@@ -1,7 +1,7 @@
 ---
 name: delayedentrycox
 title: Delayed-Entry Cox Regression
-menuGroup: SurvivalD
+menuGroup: SurvivalT
 menuSubgroup: ClinicoPath Survival
 menuSubtitle: Cox regression with explicit entry and exit times
 version: '1.1.5'

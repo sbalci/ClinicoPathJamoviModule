@@ -452,20 +452,18 @@ test_that("jjwithinstats handles extreme values", {
   expect_s3_class(result, "Group")
 })
 
-test_that("jjwithinstats works with minimal data", {
-  # Test with minimal viable dataset
+test_that("jjwithinstats refuses fewer than 3 complete subjects", {
+  # Two subjects are below the analysis minimum of three complete cases
   minimal_data <- data.frame(
     pre = c(10, 15),
     post = c(8, 12)
   )
-  
-  result <- jjwithinstats(
+
+  expect_error(jjwithinstats(
     data = minimal_data,
     dep1 = "pre",
     dep2 = "post",
     typestatistics = "nonparametric",
     pairwisecomparisons = FALSE
-  )
-  
-  expect_s3_class(result, "Group")
+  ), "2 of 2 subjects are complete", fixed = TRUE)
 })

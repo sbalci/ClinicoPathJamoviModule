@@ -2533,14 +2533,14 @@
         `type`="software", 
         `author`="Richard Iannone, Joe Cheng, Barret Schloerke, Shannon Haughton, Ellis Hughes, Alexandra Lauer, Romain Fran\u00E7ois, JooYoung Seo, Ken Brevoort, Olivier Roy", 
         `year`=2026, 
-        `title`="gt: R package", 
+        `title`="gt: Easily Create Presentation-Ready Display Tables", 
         `publisher`="[R package]. Retrieved from https://CRAN.R-project.org/package=gt", 
         `url`="https://CRAN.R-project.org/package=gt"), 
     `gtExtras`=list(
         `type`="software", 
         `author`="Thomas Mock, Daniel D. Sjoberg", 
-        `year`=2023, 
-        `title`="gtExtras", 
+        `year`=2026, 
+        `title`="gtExtras: Extending 'gt' for Beautiful HTML Tables", 
         `publisher`="[R package]. Retrieved from https://cran.r-project.org/web/packages/gtExtras/", 
         `url`="https://cran.r-project.org/web/packages/gtExtras/"), 
     `gtsummary`=list(

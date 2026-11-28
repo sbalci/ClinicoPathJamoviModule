@@ -76,7 +76,7 @@ test_that("C08: parametric Welch t-test matches closed-form Welch-Satterthwaite 
   df_exp <- (v1 + v2)^2 / (v1^2 / 4 + v2^2 / 5)
   p_exp <- 2 * stats::pt(-abs(t_exp), df = df_exp)
 
-  expect_equal(tb$method[1], "t-test")
+  expect_equal(tb$method[1], "Welch t-test")
   expect_equal(tb$statistic[1], t_exp, tolerance = 1e-10)
   expect_equal(tb$p_value[1], p_exp, tolerance = 1e-10)
 })

@@ -395,11 +395,10 @@ test_that("C25 (VAL-jjwithinstats-04 / IR-04): companion ggpubrPlot refuses n < 
   # Oracle: minimum 3 complete cases required across the analysis (.prepareData line 823)
   skip_if_not_installed("ggpubr")
   d_n2 <- data.frame(Pre = c(10, 20), Post = c(25, 35.01))
-  gg_n2 <- jw_val_render_ggpubr(d_n2, dep1 = "Pre", dep2 = "Post", addGGPubrPlot = TRUE,
-                                ggpubrPlotType = "boxplot", ggpubrAddStats = TRUE)
-  expect_null(gg_n2$plot)
-  expect_false(isTRUE(gg_n2$analysis$results$plot$visible))
-  expect_false(isTRUE(gg_n2$analysis$results$ggpubrPlot$visible))
+  # refused through jmvcore::reject() before any panel is drawn
+  expect_error(jw_val_render_ggpubr(d_n2, dep1 = "Pre", dep2 = "Post", addGGPubrPlot = TRUE,
+                                    ggpubrPlotType = "boxplot", ggpubrAddStats = TRUE),
+               "needs at least 3 subjects", fixed = TRUE)
 })
 
 test_that("C26 (VAL-jjwithinstats-02 / IR-02): companion ggpubrPlot 2-group Wilcoxon test agrees with documented normal approximation in main plot and pairedChanges", {

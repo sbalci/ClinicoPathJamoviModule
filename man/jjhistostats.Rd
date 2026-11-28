@@ -17,12 +17,12 @@ jjhistostats(
   showInterpretation = FALSE,
   clinicalPreset = "custom",
   enableOneSampleTest = FALSE,
-  test.value = 0,
+  testValue = 0,
   alternative = "two.sided",
   trimlevel = 0.2,
   bfprior = 0.707,
-  conf.level = 0.95,
-  bf.message = FALSE,
+  confLevel = 0.95,
+  bfMessage = FALSE,
   digits = 2,
   xlab = "",
   title = "",
@@ -107,7 +107,7 @@ uses ggstatsplot's own default null of 0, which is rarely a meaningful
 comparison for clinical data. To suppress the test entirely, turn off
 'Statistical Results'.}
 
-\item{test.value}{Value to compare the sample against in one-sample test.
+\item{testValue}{Value to compare the sample against in one-sample test.
 Only used when enableOneSampleTest is TRUE. Note: Testing against 0 is
 rarely clinically meaningful for most biomedical data. Consider using a
 clinically relevant threshold (e.g., reference range limit, treatment
@@ -131,13 +131,13 @@ value, so it is reported alongside the result. Larger values place more
 prior mass on large effects, which lowers the Bayes factor for small
 observed effects.}
 
-\item{conf.level}{Confidence level for the interval reported in the plot
+\item{confLevel}{Confidence level for the interval reported in the plot
 subtitle, between 0.5 and 0.999. The old bounds allowed 1, at which the
 entire statistical subtitle disappeared with no message, and 0, which
 printed a zero-width "0 percent CI".}
 
-\item{bf.message}{Whether to display a Bayes factor caption beneath the
-plot when using parametric analysis with statistical results enabled. In
+\item{bfMessage}{Whether to display a Bayes factor caption beneath the plot
+when using parametric analysis with statistical results enabled. In
 Bayesian mode, the Bayes factor is always displayed in the subtitle
 regardless of this setting.}
 

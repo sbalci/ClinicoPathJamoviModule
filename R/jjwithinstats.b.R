@@ -174,7 +174,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Shared welcome / getting-started message (used by .init and .run) ----
         .welcomeMessage = function() {
             paste0(
-                "<br><strong>Welcome to ClinicoPath</strong><br><br>",
+                "<br><strong>Welcome to jjstatsplot</strong><br><br>",
                 "This tool generates Violin Plots for repeated measurements (e.g., biomarker levels over time, treatment responses).<br><br>",
                 "<strong>Data Format:</strong> Wide format required - each row = one subject, columns = separate time points/measurements.<br><br>",
                 "<strong>Requirements:</strong><br>",
@@ -327,6 +327,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 confidence = self$options$conflevel, samples = self$options$pairedBootstrap,
                 seed = self$options$seed, ratios = self$options$pairedTimeRatios,
                 checkpoint = private$.checkpoint), error = function(e) e)
+            if (inherits(effects, "error") && identical(effects$code, "restart")) stop(effects)
             if (inherits(effects, "error")) {
                 table$setNote("unavailable", sprintf(
                     .("Paired changes could not be calculated: %s"),
@@ -427,6 +428,15 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                             fallback = private$.subtitleFallback)
             private$.subtitle_cache_key <- key
             expr
+        },
+
+        # TRUE when every subject has the same value at every measurement (all
+        # paired differences are 0): t, W, F and their effect sizes are undefined,
+        # and ggstatsplot would print NA statistics or a spurious r = 1.00.
+        .noWithinChange = function(long_data) {
+            if (is.null(long_data) || nrow(long_data) == 0) return(FALSE)
+            spread <- tapply(long_data$value, long_data$rowid, function(v) diff(range(v, na.rm = TRUE)))
+            all(is.finite(spread)) && all(spread == 0)
         },
 
         .computeSubtitleExpr = function(long_data, opts, num_measurements) {
@@ -736,9 +746,10 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             
             # Check for empty dataset
             if (nrow(mydata) == 0) {
-                private$.accumulateDataMessage(
-                    .("<br> Dataset is empty (0 rows). Please load data first.<br>")
-                )
+                # .run() (emit_messages = TRUE) refuses; .init() and the renderers
+                # only learn that there is nothing to draw.
+                if (isTRUE(emit_messages))
+                    jmvcore::reject(.("Dataset is empty (0 rows). Please load data first."))
                 private$.prepared_data <- NULL
                 return(NULL)
             }
@@ -759,6 +770,9 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Check if required variables exist in dataset (raw names)
             missing_vars <- vars[!vars %in% names(mydata)]
             if (length(missing_vars) > 0) {
+                if (isTRUE(emit_messages))
+                    jmvcore::reject(.fmt(.("Variables not found in the dataset: {vars}."),
+                                         vars = paste(missing_vars, collapse = ", ")))
                 private$.accumulateDataMessage(
                     paste0(
                         "<br>",
@@ -813,6 +827,10 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             missing_pct <- (1 - complete_cases/n_rows) * 100
 
             if (complete_cases < 3) {
+                if (isTRUE(emit_messages))
+                    jmvcore::reject(.fmt(
+                        .("Within-subjects analysis needs at least 3 subjects with every measurement present; {complete} of {total} subjects are complete ({pct}% have a missing measurement)."),
+                        complete = complete_cases, total = n_rows, pct = round(missing_pct, 1)))
                 warning_msg <- paste0(
                     "<div style='background-color: rgba(255, 202, 33, 0.23); border-left:4px solid #ff9800; padding:15px; margin:10px 0; color: inherit;'>",
                     "<h4 style='color:#ff6f00; margin-top:0;'> Insufficient Complete Cases for Paired Analysis</h4>",
@@ -1198,6 +1216,11 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             ld, opts_now, length(unique(ld$measurement))))
                     }
                 })
+                if (isTRUE(self$options$resultssubtitle) && private$.noWithinChange(prepared))
+                    private$.accumulateMessage(paste0(
+                        "<br><strong>", .("No within-subject change:"), "</strong> ",
+                        .("every subject has the same value at every measurement, so no paired test or effect size can be computed and the plot subtitle is left out."),
+                        "<br>"))
                 if (!is.null(private$.subtitleFallback))
                     private$.accumulateMessage(paste0(
                         "<br><strong>", .("Note:"), "</strong> ",
@@ -1252,6 +1275,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     )
                     self$results$interpretation$setContent(clinical_interp)
                 }, error = function(e) {
+                    if (identical(e$code, "restart")) stop(e)
                     self$results$interpretation$setContent(paste0("<br>", .("Clinical interpretation temporarily unavailable"), "<br>"))
                 })
                 
@@ -1264,6 +1288,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     self$results$summary$setContent(
                         paste0(analysis_summary, private$.renderInfoBlock()))
                 }, error = function(e) {
+                    if (identical(e$code, "restart")) stop(e)
                     self$results$summary$setContent(paste0("<br>", .("Analysis summary temporarily unavailable"), "<br>"))
                 })
 
@@ -1334,7 +1359,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 bf_active)
                 withr::local_seed(self$options$seed)
 
-            sub_expr <- private$.subtitleExpr(long_data, opts, n_meas)
+            no_change <- private$.noWithinChange(long_data)
+            sub_expr <- if (no_change) NULL else private$.subtitleExpr(long_data, opts, n_meas)
 
             tryCatch({
                 plot <- ggstatsplot::ggwithinstats(
@@ -1370,7 +1396,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     centrality.path.args = opts$centralitypathargs,
                     # When we supply our own subtitle (below) ggstatsplot must
                     # not also compute one.
-                    results.subtitle = if (is.null(sub_expr)) opts$resultssubtitle else FALSE,
+                    results.subtitle = if (no_change || !is.null(sub_expr)) FALSE else opts$resultssubtitle,
                     # Updated parameter names for current API
                     bf.message = opts$bfmessage,
                     conf.level = opts$conflevel,
@@ -1411,20 +1437,13 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 TRUE
                 
             }, error = function(e) {
-                # htmlEscape e$message - ggwithinstats errors may include user column-name fragments
-                error_msg <- paste0(
-                    "<br>",
-                    .fmt(
-                        .("The within-subjects plot could not be created: {error}"),
-                        error = private$.safeHtmlOutput(e$message)),
-                    "<br><br>", .("Please check that:"),
-                    "<br>\u2022 ", .("All measurement variables contain numeric values"),
-                    "<br>\u2022 ", .("Data has at least 3 complete rows"),
-                    "<br>\u2022 ", .("Variables have sufficient variance for statistical tests"),
-                    "<br>\u2022 ", .("No extreme outliers that might affect analysis"),
-                    "<br><hr>"
-                )
-                self$results$todo$setContent(error_msg)
+                if (identical(e$code, "restart")) stop(e)
+                # Writing to an Html item from a renderer is discarded (jamovi has
+                # already sent the results), which left a blank plot. Raise instead:
+                # jamovi shows a renderer's error on the plot itself.
+                jmvcore::reject(.fmt(
+                    .("The within-subjects plot could not be created: {error}. Check that every measurement is numeric, at least 3 subjects are complete, and the values vary."),
+                    error = conditionMessage(e)))
             })
 
         }
@@ -1637,16 +1656,12 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 TRUE
 
             }, error = function(e) {
-                # Surface the (html-escaped) error instead of failing silently.
-                # ggpubr messages may embed user column-name fragments.
-                error_msg <- paste0(
-                    "<br>",
-                    .fmt(
-                        .("The ggpubr plot could not be created: {error}"),
-                        error = private$.safeHtmlOutput(e$message)),
-                    "<br>", .("The primary within-subjects plot above is unaffected."), "<br><hr>"
-                )
-                self$results$todo$setContent(error_msg)
+                if (identical(e$code, "restart")) stop(e)
+                # Raised so jamovi shows it on this plot; an Html write from a
+                # renderer is discarded. The primary plot is a separate item.
+                jmvcore::reject(.fmt(
+                    .("The ggpubr plot could not be created: {error}. The primary within-subjects plot is unaffected."),
+                    error = conditionMessage(e)))
             })
         },
 

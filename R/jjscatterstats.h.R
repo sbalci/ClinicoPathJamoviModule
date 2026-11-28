@@ -502,7 +502,7 @@ jjscatterstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot2",
-                title="`${dep} vs ${group} by ${grvar}`",
+                title="`{dep} vs {group} by {grvar}`",
                 width=1200,
                 height=450,
                 renderFun=".plot2",
@@ -511,7 +511,7 @@ jjscatterstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot",
-                title="`${dep} vs ${group}`",
+                title="`{dep} vs {group}`",
                 width=600,
                 height=450,
                 renderFun=".plot",
@@ -519,7 +519,7 @@ jjscatterstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot3",
-                title="`Plot with Aesthetics - ${dep} vs ${group}`",
+                title="`Plot with Aesthetics - {dep} vs {group}`",
                 width=600,
                 height=450,
                 renderFun=".plot3",
@@ -552,7 +552,7 @@ jjscatterstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             self$add(jmvcore::Image$new(
                 options=options,
                 name="ggpubrPlot2",
-                title="`Publication-Ready Scatter Plot by ${grvar} (ggpubr)`",
+                title="`Publication-Ready Scatter Plot by {grvar} (ggpubr)`",
                 width=1200,
                 height=450,
                 renderFun=".plotGGPubr2",

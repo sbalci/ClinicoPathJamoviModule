@@ -219,11 +219,8 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 \code{as.data.frame(results$statistics)}
 }
 \description{
-'Create advanced ridgeline plots.
-Visualize distributions across groups with multiple style options,
-annotations,
-statistical overlays, and publication-ready formatting. Supports both basic
-and
-complex ridge plots with inside plots, double ridgelines, and color
-gradients.'
+Create advanced ridgeline plots. Visualize distributions across groups with
+multiple style options, annotations, statistical overlays, and
+publication-ready formatting. Supports both basic and complex ridge plots
+with inside plots, double ridgelines, and color gradients.
 }

@@ -108,7 +108,7 @@ test_that("jjpiestats handles edge cases", {
   )
 
   expect_s3_class(result_no_dep, "Group")
-  expect_match(as.character(result_no_dep$todo$content), "Welcome to ClinicoPath")
+  expect_match(as.character(result_no_dep$todo$content), "Welcome to jjstatsplot")
   
   # Test with missing values
   iris_na <- iris

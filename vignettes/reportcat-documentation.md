@@ -36,7 +36,6 @@
 | `text1` | `Html` | `Summary Table` |  |
 | `reportSentences` | `Html` | `Copy-Ready Clinical Summary` |  |
 | `dataWarnings` | `Html` | `Data Warnings` |  |
-| `error` | `Html` | `Error Message` |  |
 
 ## 4. Architecture & Data Flow Diagram
 

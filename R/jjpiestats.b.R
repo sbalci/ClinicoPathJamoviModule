@@ -167,21 +167,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ggpubrDonutPalette = ggpubrDonutPalette
             )
 
-            preset <- opts$clinicalpreset
-            if (!is.null(preset) && preset != "custom") {
-                if (preset == "diagnostic") {
-                    opts$resultssubtitle <- TRUE
-                    opts$proportiontest <- TRUE
-                } else if (preset == "treatment") {
-                    opts$typestatistics <- "parametric"
-                    opts$resultssubtitle <- TRUE
-                    opts$proportiontest <- TRUE
-                } else if (preset == "biomarker") {
-                    opts$typestatistics <- "robust"
-                    opts$resultssubtitle <- TRUE
-                    opts$label <- "both"
-                }
-            }
+            # A clinical preset no longer overrides options here. It used to, so
+            # unticking "Statistical results" or choosing Bayes under a preset changed
+            # nothing and the panel disagreed with what ran. jjpiestats.events.js now
+            # writes the preset's values into the controls, as jjbarstats does, and the
+            # user can change any of them afterwards.
 
             # Parse the ratio once. .parseRatio() coerces with as.numeric(), which
             # warns on non-numeric input; jamovi shows raw R warnings in the
@@ -301,6 +291,15 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )
         },
         
+        # ggpiestats routes parametric, nonparametric and robust alike to Pearson's
+        # chi-squared, so the type label is not the name of the test.
+        .testName = function(opts) {
+            if (identical(opts$typestatistics, "bayes")) return(.("Bayesian contingency table analysis"))
+            if (private$.isMcNemar()) return(.("McNemar's test without continuity correction"))
+            if (!is.null(opts$group) && nzchar(opts$group)) return(.("Pearson's chi-squared test of independence"))
+            .("Pearson's chi-squared goodness-of-fit test")
+        },
+
         .generateSummaryContent = function() {
             # Basic summary based on current selections
             dep_info <- if (!is.null(self$options$dep)) {
@@ -311,7 +310,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 paste(.('Comparing across groups:'), htmltools::htmlEscape(self$options$group))
             } else { .('No grouping variable - single pie chart') }
             
-            method_info <- paste(.('Statistical method:'), if (private$.isMcNemar()) 'McNemar' else tools::toTitleCase(private$.effectiveOptionsList()$typestatistics))
+            method_info <- paste(.('Statistical method:'), private$.testName(private$.effectiveOptionsList()))
             
             glue::glue(
                 "<h4>{summary_title}</h4>
@@ -499,7 +498,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             clinical_context <- switch(opts$clinicalpreset,
                 "diagnostic" = .('For diagnostic tests: Focus on sensitivity (true positive rate) and specificity (true negative rate). Example: Sensitivity = 85% means test correctly identifies 85 out of 100 diseased patients. Specificity = 92% means test correctly identifies 92 out of 100 healthy individuals. PPV and NPV depend on disease prevalence in your population.'),
-                "treatment" = .('For treatment response: Look for significant differences between treatment arms. Example: 45% response in Treatment A vs 25% in Treatment B (p = 0.012, Cram\u00e9r\'s V = 0.31) indicates a moderate effect size. Whether a difference of this magnitude matters for patients is a judgement about the outcome, not a property of the statistic; on the count scale the same contrast is an absolute risk difference of 20 percentage points, i.e. a number needed to treat of 1/0.20 = 5.'),
+                "treatment" = .('For treatment response: Look for significant differences between treatment arms. Example: 45% response in Treatment A vs 25% in Treatment B with 100 patients per arm (p = 0.003, Cram\u00e9r\'s V = 0.21) lies between the small (0.10) and medium (0.30) landmarks for a 2 x 2 table. Whether a difference of this magnitude matters for patients is a judgement about the outcome, not a property of the statistic; on the count scale the same contrast is an absolute risk difference of 20 percentage points, i.e. a number needed to treat of 1/0.20 = 5.'),
                 "biomarker" = .('For biomarker analysis: Examine distribution patterns across patient groups. Example: High biomarker expression in 65% of responders vs 30% in non-responders (p < 0.001, OR = 4.3, 95% CI 2.1 to 8.7) describes an association between expression and response in this sample. A cross-sectional association does not establish predictive value; that requires evaluation in an independent cohort.'),
                 .('Interpret results in the context of your specific research question and clinical setting. Focus on effect sizes (Cram\u00e9r\'s V, odds ratios) alongside p-values for clinical significance assessment.')
             )
@@ -518,14 +517,28 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
             } else ""
 
+            # Cohen's 0.10 / 0.30 / 0.50 hold for df* = 1. An r x c table divides them
+            # by sqrt(min(r, c) - 1), so a 3 x 3 is not read on the 2 x 2 scale.
+            dfstar <- 1
+            if (has_group && !is.null(self$data)) {
+                d_v <- self$data[c(self$options$dep, self$options$group)]
+                d_v <- d_v[stats::complete.cases(d_v), , drop = FALSE]
+                dfstar <- max(1, min(length(unique(d_v[[1]])), length(unique(d_v[[2]]))) - 1)
+            }
+            v_cut <- c(0.1, 0.3, 0.5) / sqrt(dfstar)
+            v_scale_note <- if (dfstar > 1)
+                paste0("<p>", .fmt(.('These landmarks are Cohen\'s 0.10 / 0.30 / 0.50 divided by the square root of min(rows, columns) - 1 = {k}, the scale for this table.'),
+                                   k = dfstar), "</p>")
+            else ""
             effect_size_guide <- paste0(
                 one_way_guide,
                 "<p><strong>", .('Effect Size Interpretation (Cram\u00e9r\'s V):'), "</strong></p>",
                 "<ul>",
-                "<li>", .('Small effect: V = 0.10 (subtle association, may require large samples to detect)'), "</li>",
-                "<li>", .('Medium effect: V = 0.30 (noticeable association)'), "</li>",
-                "<li>", .('Large effect: V = 0.50 (strong association)'), "</li>",
+                "<li>", .fmt(.('Small effect: V = {v} (subtle association, may require large samples to detect)'), v = sprintf("%.2f", v_cut[1])), "</li>",
+                "<li>", .fmt(.('Medium effect: V = {v} (noticeable association)'), v = sprintf("%.2f", v_cut[2])), "</li>",
+                "<li>", .fmt(.('Large effect: V = {v} (strong association)'), v = sprintf("%.2f", v_cut[3])), "</li>",
                 "</ul>",
+                v_scale_note,
                 "<p><em>", .('Note: the chart subtitle reports the bias-corrected Cram\u00e9r\'s V (Bergsma 2013), which is smaller than the classical statistic these landmarks describe - especially in small samples and larger tables. Treat the thresholds as approximate, and read the confidence interval next to V rather than the point estimate alone.'), "</em></p>"
             )
 
@@ -1556,7 +1569,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 <br>
                 {citation}
                 <br><hr>",
-                welcome = .('Welcome to ClinicoPath'),
+                welcome = .('Welcome to jjstatsplot'),
                 description = .('This tool will help you generate Pie Charts with statistical analysis.'),
                 documentation = .('This function uses ggplot2 and ggstatsplot packages. See documentations <a href = \'https://www.indrapatil.com/ggstatsplot/reference/ggpiestats.html\' target=\'_blank\'>ggpiestats</a> and <a href = \'https://www.indrapatil.com/ggstatsplot/reference/grouped_ggpiestats.html\' target=\'_blank\'>grouped_ggpiestats</a>.'),
                 citation = .('Please cite jamovi and the packages as given below.')
@@ -1619,7 +1632,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     todo <- glue::glue(
                         "<br>{ready_msg} {dep_info}{group_info}{split_info}.<br>
                         <br>{data_msg}: {obs_count} {obs_msg}{cache_status}.<br>
-                        <br>{method_msg}: {if (private$.isMcNemar()) 'McNemar' else tools::toTitleCase(eff_opts$typestatistics)} {analysis_msg}.<br>
+                        <br>{method_msg}: {private$.testName(eff_opts)}.<br>
                         {perf_warning}
                         {if(prep_time > 0.1) paste0('<br>', prep_time_msg, ': ', prep_time, ' ', seconds_msg, '.<br>') else ''}
                         <hr>",
@@ -1627,7 +1640,6 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         data_msg = .('Data prepared'),
                         obs_msg = .('observations'),
                         method_msg = .('Statistical method'),
-                        analysis_msg = .('analysis'),
                         prep_time_msg = .('Preparation time'),
                         seconds_msg = .('seconds')
                     )

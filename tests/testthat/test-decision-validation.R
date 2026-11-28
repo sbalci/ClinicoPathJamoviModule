@@ -225,7 +225,8 @@ test_that("C54 VAL-decision-02: the summary never calls a poor or worse-than-cha
   # Expected words: Hosmer, Lemeshow & Sturdivant (2013) AUC bands with AUC = (1 + J)/2.
   word <- function(r) sub(".*the test shows ([[:alpha:]-]+) discrimination \\(equivalent AUC.*", "\\1",
                           val_strip(r$naturalLanguageSummary$content))
-  expect_equal(word(val_run(val_mk(15, 16, 5, 4), showNaturalLanguage = TRUE)), "worse-than-chance")  # J = -0.05
+  expect_match(val_strip(val_run(val_mk(15, 16, 5, 4), showNaturalLanguage = TRUE)$naturalLanguageSummary$content),
+               "no statistically detectable discrimination", fixed = TRUE)  # J CI includes zero
   expect_equal(word(val_run(val_mk(95, 70, 5, 30), showNaturalLanguage = TRUE)), "poor")               # AUC 0.625
   expect_equal(word(val_run(val_mk(35, 15, 15, 35), showNaturalLanguage = TRUE)), "acceptable")         # AUC 0.70 exactly
   expect_equal(word(val_run(val_mk(95, 5, 5, 95), showNaturalLanguage = TRUE)), "outstanding")          # AUC 0.95

@@ -177,6 +177,16 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .addAnalysisNote = function(msg) {
                 private$.analysis_notes <- c(private$.analysis_notes, msg)
             },
+            # The statistics panels compare Fill levels pooled across X when a Fill
+            # variable is set; the plot is drawn by X, so say which grouping was tested.
+            .poolingNote = function(x_var, group_var) {
+                if (identical(group_var, x_var)) return("")
+                paste0("<p style='font-size: 12px; margin: 0 0 10px 0;'><em>",
+                    htmltools::htmlEscape(.fmt(
+                        .("Groups compared: levels of '{fill}', pooled across all levels of '{x}'."),
+                        fill = group_var, x = x_var)),
+                    "</em></p>")
+            },
             .appendPlotNote = function(plot, note) {
                 current <- plot$labels$caption
                 caption <- if (is.null(current) || !nzchar(current)) {
@@ -189,7 +199,9 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .renderAnalysisNotes = function() {
                 notes <- private$.analysis_notes
                 if (is.null(notes) || length(notes) == 0) {
-                    self$results$analysisNotes$setContent("")
+                    # "" is skipped by the jamovi client and would leave the previous
+                    # run's notes on screen; send blank markup instead.
+                    self$results$analysisNotes$setContent("<div></div>")
                     return()
                 }
                 items <- paste0(
@@ -419,6 +431,12 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         if ((self$options$outlier_method != "none" || isTRUE(self$options$log_transform)) &&
                             all(c(y_var, x_var, id_var) %in% names(analysis_data))) {
                             change_data <- analysis_data[, c(y_var, x_var, id_var), drop = FALSE]
+                            # analysis_data holds log(y + 0.01) when the log transform is on.
+                            # Percent change and responder thresholds are defined on the
+                            # measurement scale, so undo the transform; rows trimmed or
+                            # winsorized by the outlier step stay as they are.
+                            if (isTRUE(self$options$log_transform))
+                                change_data[[y_var]] <- exp(change_data[[y_var]]) - 0.01
                         } else {
                             change_data <- as.data.frame(dataset[c(y_var, x_var, id_var)], stringsAsFactors = FALSE)
                             change_data[[y_var]] <- private$.to_numeric_safe(dataset[[y_var]])
@@ -931,6 +949,17 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     use_fallback <- TRUE
                     # Console-only; the user-facing note is added in .run().
                     warning(.("Using standard geom fallback due to high data complexity."))
+                }
+
+                # A group with one observation makes geom_rain fail when the plot is
+                # drawn (print), after the tryCatch below has returned, so decide here.
+                rain_groups <- if (!is.null(fill_var) && fill_var != "" && fill_var %in% names(analysis_data))
+                    interaction(analysis_data[[x_var]], analysis_data[[fill_var]], drop = TRUE)
+                else droplevels(as.factor(analysis_data[[x_var]]))
+                if (!use_fallback && any(table(rain_groups) < 2)) {
+                    use_fallback <- TRUE
+                    p <- private$.appendPlotNote(p, .(
+                        "Note: At least one group has a single observation, so standard violin, boxplot and point layers are shown instead of the raincloud layer."))
                 }
 
                 # Try ggrain first, with immediate fallback on any error
@@ -1487,7 +1516,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     "</p>"
                 )
 
-                return(stats_html)
+                return(paste0(private$.poolingNote(x_var, group_var), stats_html))
             },
             .hasRepeatedSubjects = function(data) {
                 id <- self$options$id_var
@@ -1574,7 +1603,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     label = private$.format_p_value(raw_p)
                 )
 
-                return(list(html = comparison_html, stats = stats))
+                return(list(html = paste0(private$.poolingNote(x_var, group_var), comparison_html), stats = stats))
             },
             .generate_interpretation_guide = function(data, y_var, x_var, id_var) {
                 n_total <- nrow(data)
@@ -1782,7 +1811,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     "<em>", .("Magnitude bands follow Cohen (1988): |d| < 0.20 negligible, 0.20-0.49 small, 0.50-0.79 medium, >= 0.80 large. Confidence intervals use a large-sample normal (z) approximation and may be too narrow for small samples; interpret with caution when group sizes are small."), "</em>",
                     "</p></div>"
                 )
-                return(html)
+                return(paste0(private$.poolingNote(x_var, group_var), html))
             },
             .calculate_effect_size = function(group1, group2, type) {
                 group1 <- group1[is.finite(group1)]
@@ -2291,7 +2320,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     html,
                     "Statistical analyses were performed using R version ",
                     R.version$major, ".", R.version$minor,
-                    " with the jamovi ClinicoPath module.",
+                    " with the jamovi jjstatsplot module.",
                     "</p></div>"
                 )
 
@@ -2441,6 +2470,9 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 } else {
                     paste0("p ", if (startsWith(as.character(stats$label), "<")) "" else "= ", stats$label)
                 }
+                fill_var <- self$options$fill_var
+                if (!is.null(fill_var) && nzchar(fill_var) && !identical(fill_var, x_var))
+                    label <- paste0(label, " (", fill_var, ")")
                 if (position == "above") {
                     y_max <- max(data[[y_var]], na.rm = TRUE)
                     y_pos <- y_max + diff(range(data[[y_var]], na.rm = TRUE)) * 0.1

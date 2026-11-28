@@ -839,7 +839,7 @@ test_that("jjpiestats BUG FIX: Handles empty string dep variable gracefully", {
   result <- jjpiestats(dep = NULL)
 
   expect_true(inherits(result, "jjpiestatsResults"))
-  expect_match(as.character(result$todo$content), "Welcome to ClinicoPath")
+  expect_match(as.character(result$todo$content), "Welcome to jjstatsplot")
 })
 
 # Test 45: Single-column dataset retains data frame structure ----

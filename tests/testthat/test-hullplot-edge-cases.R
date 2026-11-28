@@ -764,16 +764,14 @@ test_that("hullplot handles empty dataset", {
     group = character(0)
   )
 
-  # An empty dataset is explained in the instructions panel rather than thrown,
-  # so an active row filter that removes everything is diagnosable.
-  res <- hullplot(
+  # An empty dataset is refused with jmvcore::reject() and a reason naming row
+  # filters, so an active filter that removes everything is diagnosable.
+  expect_error(hullplot(
     data = empty_data,
     x_var = "x",
     y_var = "y",
     group_var = "group"
-  )
-  # "No data to plot" is an ERROR notice now; `todo` carries onboarding only.
-  expect_match(res$notices$content, "No data to plot")
+  ), "No data to plot", fixed = TRUE)
 })
 
 test_that("hullplot handles numeric group variable", {

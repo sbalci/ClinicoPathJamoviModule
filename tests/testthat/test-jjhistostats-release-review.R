@@ -104,13 +104,13 @@ test_that("the named test tracks the chosen statistic", {
 })
 
 
-test_that("every clinical preset triggers the disclosure, because each forces the subtitle on", {
-    # .applyClinicalPreset sets resultssubtitle = TRUE for all four presets, so a user who
-    # picks a preset and never touches the statistics panel lands on the silent-null path.
-    # The guard reads through private$.option(), which honours preset overrides.
+test_that("no clinical preset switches on the test against zero", {
+    # Presets used to set resultssubtitle = TRUE, which put a one-sample test against 0 on
+    # every preset plot (guaranteed significant for a positive measurement). They no longer
+    # touch the subtitle, so the zero-null disclosure has nothing to warn about.
     for (p in c("lab_values", "biomarkers", "patient_chars", "pathology_scores"))
-        expect_true(grepl("testing against zero", todo_of(hs_run(clinicalPreset = p)), fixed = TRUE),
-                    info = p)
+        expect_false(grepl("testing against zero", todo_of(hs_run(clinicalPreset = p)), fixed = TRUE),
+                     info = p)
 })
 
 
@@ -251,9 +251,9 @@ test_that("a clinical preset does not keep overriding after the user returns to 
     a$init()
     p <- a$.__enclos_env__$private
 
-    # while the preset is selected it legitimately overrides
+    # while the preset is selected it legitimately overrides (but never the subtitle)
     expect_equal(p$.option("typestatistics"), "nonparametric")
-    expect_true(p$.option("resultssubtitle"))
+    expect_false(p$.option("resultssubtitle"))
 
     # back to Custom: the user's own settings must take effect again
     op <- o$option("clinicalPreset"); op$value <- "custom"

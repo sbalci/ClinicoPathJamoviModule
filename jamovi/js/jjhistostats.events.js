@@ -2,6 +2,10 @@
 // are addressable directly via standard ui.<name> properties without bracket workarounds.
 const events = {
     // Clinical preset system with intelligent parameter configuration for histograms
+    // No preset switches on "Statistical results" or resets the test value: the
+    // subtitle is a one-sample test against that value (0 by default), which for a
+    // positive measurement is guaranteed significant and meaningless. Users turn it
+    // on with a clinically meaningful test value; mirrors R/jjhistostats.b.R.
     onChange_clinicalPreset: function(ui) {
         let preset = ui.clinicalPreset.value();
         
@@ -11,9 +15,7 @@ const events = {
                 ui.typestatistics.setValue("parametric");
                 ui.centralityline.setValue(true);
                 ui.centralitytype.setValue("parametric");
-                ui.resultssubtitle.setValue(true);
                 ui.showInterpretation.setValue(true);
-                ui.testValue.setValue(0);
                 ui.confLevel.setValue(0.95);
                 ui.bfMessage.setValue(true);
                 ui.binfill.setValue("#87CEEB");  // Light blue for lab values
@@ -27,9 +29,7 @@ const events = {
                 ui.typestatistics.setValue("nonparametric");
                 ui.centralityline.setValue(true);
                 ui.centralitytype.setValue("nonparametric");
-                ui.resultssubtitle.setValue(true);
                 ui.showInterpretation.setValue(true);
-                ui.testValue.setValue(0);
                 ui.confLevel.setValue(0.95);
                 ui.bfMessage.setValue(false);
                 ui.binfill.setValue("#98FB98");  // Pale green for biomarkers
@@ -43,9 +43,7 @@ const events = {
                 ui.typestatistics.setValue("parametric");
                 ui.centralityline.setValue(true);
                 ui.centralitytype.setValue("parametric");
-                ui.resultssubtitle.setValue(true);
                 ui.showInterpretation.setValue(false);  // Less interpretation needed for basic demographics
-                ui.testValue.setValue(0);
                 ui.confLevel.setValue(0.95);
                 ui.bfMessage.setValue(false);
                 ui.binfill.setValue("#FFB6C1");  // Light pink for demographics
@@ -59,9 +57,7 @@ const events = {
                 ui.typestatistics.setValue("nonparametric");
                 ui.centralityline.setValue(true);
                 ui.centralitytype.setValue("nonparametric");
-                ui.resultssubtitle.setValue(true);
                 ui.showInterpretation.setValue(true);
-                ui.testValue.setValue(0);
                 ui.confLevel.setValue(0.95);
                 ui.bfMessage.setValue(false);
                 ui.changebinwidth.setValue(true);

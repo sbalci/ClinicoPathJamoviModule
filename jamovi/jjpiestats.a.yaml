@@ -245,8 +245,9 @@ options:
       default: custom
       description:
           R: >
-            Predefined configurations for common clinical scenarios. 
-            Automatically sets appropriate statistical methods and parameters.
+            Predefined configurations for common clinical scenarios. In jamovi,
+            choosing a preset sets the related options in the panel, which can then
+            be changed individually. From R, set those options directly.
 
     - name: showexplanations
       title: Clinical explanations

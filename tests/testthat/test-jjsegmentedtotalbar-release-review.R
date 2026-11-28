@@ -449,15 +449,8 @@ test_that("FIX-2: dynamic footnotes clear on R6 reuse and persist across .omv pr
     expect_true("most_variable_def" %in% names(an1$results$detailed_stats$notes))
     expect_true(all(c("count_assumption", "stdres_note") %in% names(an1$results$statistical_tests$notes)))
 
-    # Protobuf round-trip (.omv reopen without re-running .run()); outside jamovi the engine's
-    # transport bindings are NULL, so borrow RProtoBuf's.
-    skip_if_not_installed("RProtoBuf")
-    if (is.null(getFromNamespace("RProtoBuf_new", "jmvcore"))) {
-        testthat::local_mocked_bindings(RProtoBuf_new = RProtoBuf::new,
-            RProtoBuf_serialize = RProtoBuf::serialize, RProtoBuf_read = RProtoBuf::read,
-            .package = "jmvcore")
-    }
-    getFromNamespace("initProtoBuf", "jmvcore")()
+    # Protobuf round-trip (.omv reopen without re-running .run()).
+    local_jamovi_protobuf()
     resp_pb <- an1$asProtoBuf(includeState = TRUE)
     an_reopen <- jjsegmentedtotalbarClass$new(options = opts, data = d3)
     an_reopen$init()

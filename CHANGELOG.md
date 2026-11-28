@@ -5,11 +5,35 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-11-28 — jjridges `visible: (x_var && y_var)` errored every run
+
+- **Failure mode:** replacing jjridges' paired `.init`/`.run` `setVisible()` calls with a declarative binding, I wrote `visible: (x_var && y_var)`. jmvcore evaluates `visible:` in R with each option bound to its value, and a `Variable` option holds a string, so `"v" && "g"` is `invalid 'x' type in 'x && y'` and the analysis could not run at all (`Could not evaluate 'x_var && y_var'`). Bare `(grvar)` works, which made the `&&` form look safe.
+- **Detection signal:** the jjridges test files went from passing to `err=` on almost every test (e.g. basic 39 errors, validation 35) right after the edit.
+- **Prevention rule:** a `Variable`/`Variables`/`Terms` option inside `&&`/`||` is always `length(opt) > 0`: `visible: (length(x_var) > 0 && length(y_var) > 0)`. Check a new expression with `<name>Options$new(...)$eval("(...)")` for empty, partial and complete selections before running the suite.
+
+## 2026-11-28 — lassocox validation test sourced a stale file list
+
+- **Failure mode:** `test-lassocox-validation.R` sources `lassocox.b.R` and its helpers by hand. When `.populateSurvivalTable` moved to `R/utils-survival-tables.R` on 2026-11-08, the hand-written list was not updated, so 13 tests on master errored with `could not find function ".populateSurvivalTable"` and 11 more failed. PR #130 then added a check indexed by coefficient row label; since the 2026-11-07 labelling change, labels read `x2: High (vs Low)`, not the design column `x2High`. It also compared at 1e-12 against an uncentred `cv.glmnet` fit, which the backend no longer matches bitwise because it centres the design first.
+- **Detection signal:** running the file on its own while rebasing #130. Under `load_all()` the whole namespace hides the missing source line.
+- **Prevention rule:** a test that sources helpers by hand must be re-run on its own whenever a helper it calls moves file (`test-zzz-analysis-file-naming.R` names the owner). Map module coefficients through the encoding table's `column`, never through the display label. A reference fit is compared at optimizer precision; the KKT stationarity check is the exact oracle.
+
 ## 2026-11-28 — archived indirect dependency broke every CI run (mltools)
 
 - **Failure mode:** CRAN archived `mltools` on 2026-11-11. `bcm-uga/hdmax2` (in Imports for the draft `causalmediation`) imports it, so pak's `lockfile_create("deps::.")` could not solve and every Ubuntu R check failed in ~90 s, on any PR, whatever it changed. The first fix, `cran/mltools` in `Remotes:` alone, still failed: pak applies the root's `Remotes` only to packages the root itself declares, never to a dependency's dependency.
 - **Detection signal:** "Could not solve package dependencies … mltools: Can't find package called mltools" in the `setup-r-dependencies` step. A one-line vignette PR (#131) failing the same way as a code PR (#133) showed it was infrastructure.
 - **Prevention rule:** when a dependency of a dependency is archived, declare it in `Imports` and add `cran/<pkg>` to `Remotes`, which also fixes `install_github` for users. Verify with `pak::lockfile_create("deps::.", lib = <empty dir>)`: against the normal library pak reports the installed copy and passes when CI would fail.
+
+## 2026-11-28 — agreementintro route catalogue went stale
+
+- **Failure mode:** `.agreementIntroCatalog()` (`R/agreementintro-rules.R`) hard-codes each target's menu group, version and state, and the "Agreement Analysis Catalogue" table shows them. Nothing updates it: the updater stamps versions into `.a.yaml` only. So 5 entries still said 1.1.1 after the 1.1.6 stamp, and `pathagreement` still read OncoPathT / testing after it was promoted to OncoPath. A user would have been told the analysis was in the test module.
+- **Detection signal:** `test-agreementintro.R` "catalogue routes and every recommended enum exist in actual target schemas", which has 6 failures comparing the catalogue with the yaml.
+- **Prevention rule:** promoting or version-bumping an analysis that agreementintro routes to means editing the catalogue too. The schema test is the guard, so run `test-agreementintro.R` after any promotion or `_updateModules.R` stamp. It cannot be derived at run time, because the targets live in other modules.
+
+## 2026-11-28 — tableone save-and-reload tests failed outside jamovi
+
+- **Failure mode:** 5 tableone tests (3 in `test-tableone-audit-fixes.R`, one each in `-label-collisions.R` and `-review-fixes.R`) failed. jmvcore 2.7.38 calls `RProtoBuf_new`/`_serialize`/`_read`, aliases that are `NULL` until the jamovi engine fills them. So `asProtoBuf()` errored with `could not find function "RProtoBuf_new"`. `.save()`/`.load()` caught the same error and only printed it, so the save/load test read back an empty analysis and failed on content instead. `skip_if_not_installed("RProtoBuf")` passed, because the package was installed; the shim was what was missing.
+- **Detection signal:** the "Error in RProtoBuf_serialize(...)" lines in the run log. The label-collision failure was a content diff with no error, which hid the shared cause.
+- **Prevention rule:** a test that crosses the protobuf boundary calls `local_jamovi_protobuf()` (`tests/testthat/helper-protobuf.R`). It binds the aliases to the real RProtoBuf functions for that test only; serialization is not mocked. After the fix: 671 expectations, 0 failed, 2 skips (the Turkish-catalogue tests). The five earlier copies of the shim now call the helper too: agreementintro, jjsegmentedtotalbar-release-review, lassocox-audit-fixes, `pa_lifecycle_transport()` in pathagreement-lifecycle, and zzz-jmvcore-notice-run-cycle. jjstatsplot carries a hand-placed copy of the jjsegmentedtotalbar test, so the helper was copied there by hand as well; `mirror_to_submodule.R` skips helpers when `copy_test_files: false`.
 
 ## 2026-11-28 — last three shipped reject-swallow sites (pathagreement, psychopdaROC, tableone)
 

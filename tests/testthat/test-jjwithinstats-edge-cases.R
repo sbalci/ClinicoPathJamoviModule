@@ -239,18 +239,14 @@ test_that("jjwithinstats handles all NA in optional third timepoint", {
   all_na_data <- jjwithinstats_test
   all_na_data$week12 <- NA_real_
 
-  # This module reports data problems in the `warnings` HTML panel rather than
-  # raising R conditions (jmvcore::Notice objects are not serialisable, so every
-  # notice in this package is rendered as HTML).
-  # Listwise deletion across all three measurements leaves nobody, which the
-  # analysis states rather than rendering an empty figure.
-  res <- jjwithinstats(
+  # Listwise deletion across all three measurements leaves nobody, so the
+  # analysis refuses with jmvcore::reject() (jamovi's error state) and says why.
+  expect_error(jjwithinstats(
     data = all_na_data,
     dep1 = "baseline",
     dep2 = "week4",
     dep3 = "week12"
-  )
-  expect_match(res$warnings$content, "Insufficient Complete Cases")
+  ), "0 of 80 subjects are complete", fixed = TRUE)
 })
 
 test_that("jjwithinstats handles reversed pattern (values increasing)", {

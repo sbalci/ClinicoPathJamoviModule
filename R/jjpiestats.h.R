@@ -487,8 +487,9 @@ jjpiestatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param messages Display statistical messages in console.  Disabling
 #'   improves performance.
 #' @param clinicalpreset Predefined configurations for common clinical
-#'   scenarios.  Automatically sets appropriate statistical methods and
-#'   parameters.
+#'   scenarios. In jamovi, choosing a preset sets the related options in the
+#'   panel, which can then be changed individually. From R, set those options
+#'   directly.
 #' @param showexplanations Display detailed explanations of statistical
 #'   methods, assumptions, and clinical interpretations to guide analysis and
 #'   result interpretation.

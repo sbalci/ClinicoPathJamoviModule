@@ -166,7 +166,7 @@ test_that("re-running the same analysis does not duplicate table rows", {
     expect_setequal(as.character(a$results$statistics$asDF$group), c("A", "B", "C"))
 
     # the copy-ready paragraph names the test that ran, not the option label
-    expect_match(a$results$reportSummary$content, "Method: t-test", fixed = TRUE)
+    expect_match(a$results$reportSummary$content, "Method: Welch t-test", fixed = TRUE)
 })
 
 

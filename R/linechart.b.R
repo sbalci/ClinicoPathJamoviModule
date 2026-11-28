@@ -313,8 +313,11 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 y_raw <- as.numeric(y_raw)
             }
             y_data <- jmvcore::toNumeric(y_raw)
-            if (!is.numeric(y_data) || all(is.na(y_data))) {
+            if (!is.numeric(y_data)) {
                 jmvcore::reject(.("Y-axis variable must be numeric (continuous variable)."))
+            }
+            if (all(is.na(y_data))) {
+                jmvcore::reject(.("Y-axis variable has no non-missing values."))
             }
             data[[yvar]] <- y_data
 
@@ -1047,7 +1050,9 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
             if (identical(palette_name, "default") && !is.null(theme) && !is.null(theme$palette)) {
                 jmv_pal <- tryCatch(
-                    jmvcore::colorPalette(n = n_colors, pal = theme$palette),
+                    # type = "color": the default "fill" gives the lighter fill shades,
+                    # not the line colours jamovi's own theme uses.
+                    jmvcore::colorPalette(n = n_colors, pal = theme$palette, type = "color"),
                     error = function(e) NULL
                 )
                 if (!is.null(jmv_pal) && length(jmv_pal) >= n_colors) {
@@ -1355,10 +1360,12 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
             # Build plot using modular approach
             p <- private$.buildBasePlot(plot_data)
+            # Theme first: jamovi's ggtheme includes colour scales that would
+            # otherwise replace the palette the user picked.
+            p <- private$.addLabelsAndTheme(p, plot_data, ggtheme = ggtheme)
             p <- private$.addGroupingAndLines(p, plot_data, theme = theme)
             p <- private$.addTrendlines(p, plot_data)
             p <- private$.addReferenceLines(p, plot_data)
-            p <- private$.addLabelsAndTheme(p, plot_data, ggtheme = ggtheme)
 
             # Print plot
             print(p)
@@ -1508,6 +1515,12 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     length(unique(round(x_diff / max_diff, 6))) > 1) {
                     warn_notices[["unequalIntervals"]] <- .("Unequal time intervals detected. Trend interpretation should account for irregular spacing.")
                 }
+            }
+
+            if (!isTRUE(self$options$smooth) &&
+                anyDuplicated(data[c(xvar, groupby)]) > 0) {
+                warn_notices[["repeatedX"]] <- .(
+                    "Several observations share the same X value, so the line joins the mean at each X and the points show the individual values. The line is not an individual trajectory.")
             }
 
             # Disclose what the shaded confidence band actually represents (model fit vs observed line)
@@ -1678,6 +1691,14 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         # Add grouping, lines, confidence intervals, and points
         .addGroupingAndLines = function(p, plot_data, theme = NULL) {
             groupby <- self$options$groupby
+            # Several rows at one X (patients x visits) make geom_line zigzag through
+            # them in row order, which reads as a trajectory. Join the per-X means
+            # instead; the points still show every observation.
+            repeated_x <- anyDuplicated(plot_data[c(self$options$xvar, groupby)]) > 0
+            line_layer <- function(...) {
+                if (repeated_x) ggplot2::stat_summary(fun = mean, geom = "line", ...)
+                else ggplot2::geom_line(...)
+            }
 
             if (!is.null(groupby)) {
                 # Add grouping aesthetics
@@ -1706,7 +1727,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                             method = "lm", se = TRUE, alpha = 0.2, colour = NA
                         ) + ggplot2::scale_fill_manual(values = colors, guide = "none")
                     }
-                    p <- p + ggplot2::geom_line(linewidth = 1.2)
+                    p <- p + line_layer(linewidth = 1.2)
                 }
 
                 # Add points if requested
@@ -1742,7 +1763,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                             colour = NA, fill = color
                         )
                     }
-                    p <- p + ggplot2::geom_line(color = color, linewidth = 1.2)
+                    p <- p + line_layer(color = color, linewidth = 1.2)
                 }
 
                 # Add points if requested

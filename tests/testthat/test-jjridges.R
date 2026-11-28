@@ -382,7 +382,7 @@ test_that("statistical tests (.performSingleTest) work correctly", {
   self_obj_parametric <- create_mock_self(data.frame(), list(test_type = "parametric", effsize_type = "d"))
   result_parametric <- self_obj_parametric$private$.performSingleTest(data1, data2, "G1", "G2")
   expect_true(is.numeric(result_parametric$p_value))
-  expect_equal(result_parametric$test_method, "t-test")
+  expect_equal(result_parametric$test_method, "Welch t-test")
   
   # Non-parametric (Wilcoxon)
   self_obj_nonparametric <- create_mock_self(data.frame(), list(test_type = "nonparametric", effsize_type = "cliff_delta"))
@@ -397,7 +397,7 @@ test_that("statistical tests (.performSingleTest) work correctly", {
   if (requireNamespace("WRS2", quietly = TRUE)) {
     expect_equal(result_robust$test_method, "Yuen (robust)")
   } else {
-    expect_equal(result_robust$test_method, "t-test (WRS2 unavailable)")
+    expect_equal(result_robust$test_method, "Welch t-test (WRS2 unavailable)")
     expect_true(grepl("WRS2 package not available", result_robust$warning))
   }
   

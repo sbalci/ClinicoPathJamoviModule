@@ -144,6 +144,14 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             checkData <- private$.prepData()
             private$.warnShapeLevels(checkData)
             private$.warnGGPubrPalette()
+            bad_cols <- Filter(function(nm) {
+                val <- self$options[[nm]]
+                !identical(private$.safeColor(nm, NA_character_), val)
+            }, c("smoothlinecolor", "xsidefill", "ysidefill"))
+            if (length(bad_cols) > 0)
+                private$.appendWarning(.fmt(
+                    .("<b>Colour not recognised:</b> {values}. The default colour is drawn instead; use a colour name such as 'darkred' or a hex code such as '#1F77B4'."),
+                    values = htmltools::htmlEscape(paste(sprintf("'%s'", vapply(bad_cols, function(nm) as.character(self$options[[nm]]), "")), collapse = ", "))))
             x_vals <- checkData[[self$options$dep]]
             y_vals <- checkData[[self$options$group]]
             degenerate <- FALSE
@@ -616,7 +624,10 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # match the plot subtitle bit-for-bit. Magnitude/direction interpretation
         # uses one complete .() sentence per band (no spliced adjectives) so
         # translations remain grammatical across languages.
-        .summaryBandSentence = function(est) {
+        # significant = FALSE when the interval includes 0 (or p >= 0.05 without an
+        # interval): the strength word then describes the point estimate only, and
+        # the sentence says the data are compatible with no association.
+        .summaryBandSentence = function(est, significant = TRUE) {
             if (!is.finite(est)) return("")
             mag <- abs(est)
             band_key <- if (mag < 0.10) {
@@ -632,6 +643,18 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 else if (mag < 0.70) "neg_strong"
                 else "neg_very_strong"
             }
+            if (!isTRUE(significant) && band_key != "negligible")
+                return(switch(
+                    band_key,
+                    pos_weak        = .("The point estimate is a weak positive association, but the result is not statistically significant: the data are also compatible with no association."),
+                    pos_moderate    = .("The point estimate is a moderate positive association, but the result is not statistically significant: the data are also compatible with no association."),
+                    pos_strong      = .("The point estimate is a strong positive association, but the result is not statistically significant: the data are also compatible with no association."),
+                    pos_very_strong = .("The point estimate is a very strong positive association, but the result is not statistically significant: the data are also compatible with no association."),
+                    neg_weak        = .("The point estimate is a weak negative association, but the result is not statistically significant: the data are also compatible with no association."),
+                    neg_moderate    = .("The point estimate is a moderate negative association, but the result is not statistically significant: the data are also compatible with no association."),
+                    neg_strong      = .("The point estimate is a strong negative association, but the result is not statistically significant: the data are also compatible with no association."),
+                    neg_very_strong = .("The point estimate is a very strong negative association, but the result is not statistically significant: the data are also compatible with no association."),
+                    ""))
             switch(
                 band_key,
                 negligible      = .("The observed association is negligible in magnitude."),
@@ -688,6 +711,12 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             } else {
                 sprintf(paste0("p = %.", p_dp, "f"), st$p.value)
             }
+            significant <- if (has_ci) {
+                st$conf.low > 0 || st$conf.high < 0
+            } else {
+                is.finite(st$p.value) && st$p.value < 0.05
+            }
+            band_sentence <- private$.summaryBandSentence(st$estimate, significant)
             sym <- if (identical(st$type, "nonparametric")) "rho" else "r"
             stat_sentence <- if (has_ci) {
                 .fmt(
@@ -1116,15 +1145,15 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ),
                 smooth.line.args = list(
                     linewidth = self$options$smoothlinesize,
-                    color = self$options$smoothlinecolor,
+                    color = private$.safeColor("smoothlinecolor", "blue"),
                     method = self$options$smoothMethod,
                     formula = smooth_formula
                 )
             )
 
             if (private$.option("marginal")) {
-                .args$xsidehistogram.args <- list(fill = self$options$xsidefill, color = "black", na.rm = TRUE)
-                .args$ysidehistogram.args <- list(fill = self$options$ysidefill, color = "black", na.rm = TRUE)
+                .args$xsidehistogram.args <- list(fill = private$.safeColor("xsidefill", "#009E73"), color = "black", na.rm = TRUE)
+                .args$ysidehistogram.args <- list(fill = private$.safeColor("ysidefill", "#D55E00"), color = "black", na.rm = TRUE)
             }
 
             plot <- do.call(ggstatsplot::ggscatterstats, .args)
@@ -1207,8 +1236,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # splicing marginal histogram args cleanly without duplicating the call.
             extra_marg <- if (private$.option("marginal")) {
                 list(
-                    xsidehistogram.args = list(fill = self$options$xsidefill, color = "black", na.rm = TRUE),
-                    ysidehistogram.args = list(fill = self$options$ysidefill, color = "black", na.rm = TRUE)
+                    xsidehistogram.args = list(fill = private$.safeColor("xsidefill", "#009E73"), color = "black", na.rm = TRUE),
+                    ysidehistogram.args = list(fill = private$.safeColor("ysidefill", "#D55E00"), color = "black", na.rm = TRUE)
                 )
             } else {
                 list()
@@ -1236,7 +1265,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # and overwriting that list without them silently reverts to loess.
                     smooth.line.args = !!list(
                         linewidth = self$options$smoothlinesize,
-                        color = self$options$smoothlinecolor,
+                        color = private$.safeColor("smoothlinecolor", "blue"),
                         method = self$options$smoothMethod,
                         formula = smooth_formula
                     ),
@@ -1396,7 +1425,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 se = TRUE,
                 level = self$options$conflevel,
                 linewidth = self$options$smoothlinesize,
-                color = self$options$smoothlinecolor
+                color = private$.safeColor("smoothlinecolor", "blue")
             )
 
             # Add rug plot if requested
@@ -1510,6 +1539,15 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Append to the Messages output. Kept in one place because the previous inline
         # copies read $state while writing setContent(), which are different slots on an
         # Html item, so each warning silently replaced the one before it.
+        # A colour typed into a String option is used only if R can parse it;
+        # otherwise the default is drawn. .run() names the rejected values.
+        .safeColor = function(name, default) {
+            val <- self$options[[name]]
+            ok <- is.character(val) && length(val) == 1L && nzchar(val) &&
+                tryCatch({ grDevices::col2rgb(val); TRUE }, error = function(e) FALSE)
+            if (ok) val else default
+        },
+
         .appendWarning = function(html) {
             if (!("warnings" %in% self$results$itemNames)) return(invisible(NULL))
             current <- self$results$warnings$content

@@ -214,7 +214,9 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .fmtStatVal = function(val, digits = 2L) {
             digits <- as.integer(digits)
             if (!is.finite(val)) return(NA_character_)
-            if (val != 0 && abs(val) < 1e-4 && abs(val) < 10^(-digits)) {
+            # Anything that would round to zero at this precision goes to scientific
+            # notation; a 1e-4 floor here printed p = 0.0018 as "0.00".
+            if (val != 0 && abs(val) < 10^(-digits)) {
                 formatC(val, digits = digits, format = "e")
             } else {
                 sprintf(paste0("%.", digits, "f"), val)
@@ -560,7 +562,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     private$.withBaseFormulaChar({
                         bf_obj <- BayesFactor::anovaBF(
                             .jj_y ~ .jj_g, data = df_bf,
-                            rscaleFixed = "medium", progress = FALSE
+                            rscaleFixed = sqrt(2) / 2, progress = FALSE
                         )
                         bf_tbl <- BayesFactor::extractBF(bf_obj)
                         bf10 <- as.numeric(bf_tbl$bf[1])
@@ -587,7 +589,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             widehat(italic(R)^2)["Bayesian"] == .(private$.fmtStatVal(r2_med, opts$digits)),
                             CI[.(ci_lbl)]^ETI ~ "[" * .(private$.fmtStatVal(r2_ci[1], opts$digits)),
                             .(private$.fmtStatVal(r2_ci[2], opts$digits)) * "]",
-                            italic(r)["Cauchy"]^"JZS" == .(private$.fmtStatVal(0.5, opts$digits)),
+                            italic(r)["Cauchy"]^"JZS" == .(private$.fmtStatVal(sqrt(2) / 2, opts$digits)),
                             italic("n")["obs"] == .(as.character(n_obs_bf))
                         ))
                     })
@@ -934,7 +936,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ng <- length(vg)
                 if (opts$typestatistics %in% c("parametric", "bayes")) {
                     m_s  <- if (ng > 0L) private$.fmtStatVal(mean(vg), opts$digits) else "NA"
-                    sd_s <- if (ng >= 2L) private$.fmtStatVal(stats::sd(vg), opts$digits) else "NA"
+                    sd_s <- if (ng >= 2L) private$.fmtStatVal(stats::sd(vg), opts$digits) else .("not estimable")
                     sprintf("%s (n = %d, mean = %s, SD = %s)", lv, ng, m_s, sd_s)
                 } else if (identical(opts$typestatistics, "nonparametric")) {
                     med_s <- if (ng > 0L) private$.fmtStatVal(stats::median(vg), opts$digits) else "NA"
@@ -1054,7 +1056,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .("Groups do NOT have to share the same spread."),
                     .("Observations are independent across patients or specimens. In small groups, trimming 20 percent from each tail leaves few effective observations - check per-group sizes.")),
                 bayes = c(
-                    .("The Bayes factor is computed under a default Jeffreys-Zellner-Siow Cauchy prior on standardized effects (r = 0.707 for two groups; r = 0.5 for three or more groups) assuming a shared residual variance across groups. Treat it as relative evidence under a conventional prior, not as a posterior probability that a hypothesis is true."),
+                    .("The Bayes factor is computed under a default Jeffreys-Zellner-Siow Cauchy prior on standardized effects (r = 0.707) assuming a shared residual variance across groups. Treat it as relative evidence under a conventional prior, not as a posterior probability that a hypothesis is true."),
                     .("Observations are independent across patients or specimens; repeated or multi-core measurements from one patient violate independence."),
                     .("The figure displays log_e(BF_01), the natural logarithm of the Bayes factor favoring the null over the alternative: 0 indicates equal support (BF_01 = 1), negative values favor a group difference (below -1.10 moderate evidence, BF_10 > 3; below -2.30 strong evidence, BF_10 > 10), and positive values (above +1.10 or +2.30) favor the null hypothesis of no difference.")),
                 .("Observations are independent."))
@@ -2053,6 +2055,8 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         }
                     }
                 }, error = function(e) {
+                    # .checkpoint() signals an option change as an error with code "restart".
+                    if (identical(e$code, "restart")) stop(e)
                     private$.addNotice(.fmt(
                         .("Data processing failed: {reason}. Please check your variable selections and try again."),
                         reason = htmltools::htmlEscape(e$message)), "ERROR")

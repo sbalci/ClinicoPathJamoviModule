@@ -47,8 +47,7 @@ test_that("unsupported classes are omitted before exclusion and reporting", {
 })
 
 test_that("real protobuf style restoration cannot retain obsolete reports", {
-  skip_if_not_installed("RProtoBuf")
-  jmvcore:::initProtoBuf()
+  local_jamovi_protobuf()
   d <- data.frame(x = 1:40)
   origin <- tableone_audit_analysis(d, vars = "x", sty = "t1",
                                     showSummary = TRUE, showReportSentence = TRUE)
@@ -80,8 +79,7 @@ test_that("real protobuf style restoration cannot retain obsolete reports", {
 })
 
 test_that("all no-table and failed-engine paths clear restored outputs", {
-  skip_if_not_installed("RProtoBuf")
-  jmvcore:::initProtoBuf()
+  local_jamovi_protobuf()
   origin <- tableone_audit_analysis(data.frame(x = 1:40), vars = "x",
                                     showSummary = TRUE, showReportSentence = TRUE,
                                     showAbout = TRUE)
@@ -212,7 +210,7 @@ test_that("table statistics and recorded denominators agree with base R", {
 
 test_that("installed analysis serializes full responses and reruns exported syntax", {
   skip_if_not_installed("ClinicoPath")
-  skip_if_not_installed("RProtoBuf")
+  local_jamovi_protobuf()
   d <- setNames(data.frame(x = 1:40, g = factor(rep(c("A", "B"), 20))),
                 c("Ki67 {%}", "a`b"))
   for (style in c("t1", "t2", "t3", "t4")) {

@@ -316,7 +316,10 @@ test_that("[C11] Sparse Split By notice reports exact Fisher p-values per stratu
 
   res_preset <- suppressWarnings(ClinicoPath::jjpiestats(
     data = d_b4, dep = "resp", group = "arm", grvar = "site", counts = "n",
-    typestatistics = "bayes", clinicalpreset = "treatment"
+    # The treatment preset sets these in the GUI (jjpiestats.events.js); the
+    # backend no longer forces Bayes back to parametric behind the user's back.
+    typestatistics = "parametric", proportiontest = TRUE, resultssubtitle = TRUE,
+    clinicalpreset = "treatment"
   ))
   expect_match(strip_html_tags(res_preset$notices$content), "Split By panels: use these exact p-values", fixed = TRUE)
 })
@@ -596,7 +599,8 @@ test_that("[C25] Analysis Summary panel (showSummary = TRUE) reports variable na
   sum_txt <- strip_html_tags(res$summary$content)
   expect_match(sum_txt, "Analyzing variable: dep", fixed = TRUE)
   expect_match(sum_txt, "Comparing across groups: grp", fixed = TRUE)
-  expect_match(sum_txt, "Statistical method: Parametric", fixed = TRUE)
+  # names the test that ran: every frequentist type is Pearson's chi-squared
+  expect_match(sum_txt, "Statistical method: Pearson's chi-squared test of independence", fixed = TRUE)
   expect_match(sum_txt, "80 input rows", fixed = TRUE)
 })
 

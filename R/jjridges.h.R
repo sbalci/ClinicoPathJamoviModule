@@ -612,6 +612,7 @@ jjridgesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="plot",
                 title="Ridge Plot",
+                visible="(length(x_var) > 0 && length(y_var) > 0)",
                 width=600,
                 height=450,
                 renderFun=".plot",
@@ -662,7 +663,7 @@ jjridgesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 name="statistics",
                 title="Statistical Summary",
                 rows=0,
-                visible=FALSE,
+                visible="(length(x_var) > 0 && length(y_var) > 0)",
                 columns=list(
                     list(
                         `name`="group", 
@@ -772,7 +773,7 @@ jjridgesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="interpretation",
                 title="Interpretation",
-                visible=FALSE,
+                visible="(length(x_var) > 0 && length(y_var) > 0)",
                 clearWith=list(
                     "x_var",
                     "y_var",

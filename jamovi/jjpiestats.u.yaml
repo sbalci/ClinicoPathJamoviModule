@@ -43,6 +43,8 @@ children:
       - type: ComboBox
         name: clinicalpreset
         label: Analysis type
+        events:
+          change: ./jjpiestats.events::onChange_clinicalpreset
       - type: CheckBox
         name: showexplanations
         label: Clinical guidance

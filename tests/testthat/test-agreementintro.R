@@ -378,15 +378,8 @@ test_that("all decision path identifiers have a documentation entry", {
   for (id in ids) expect_true(grepl(id, doc, fixed = TRUE), info = id)
 })
 
-# Use the real engine transport functions when running outside the desktop.
 test_that("full native responses serialize and saved analyses reproduce after reopening", {
-  skip_if_not_installed("RProtoBuf")
-  if (is.null(getFromNamespace("RProtoBuf_new", "jmvcore"))) {
-    testthat::local_mocked_bindings(RProtoBuf_new = RProtoBuf::new,
-      RProtoBuf_serialize = RProtoBuf::serialize, RProtoBuf_read = RProtoBuf::read,
-      .package = "jmvcore")
-  }
-  getFromNamespace("initProtoBuf", "jmvcore")()
+  local_jamovi_protobuf()
   encode <- function(value) {
     item <- RProtoBuf::P("jamovi.coms.AnalysisOption")$new()
     if (is.null(value)) item$o <- 2L else if (is.list(value) || length(value) != 1L) {

@@ -185,14 +185,7 @@ lassocox_audit_options_pb <- function(options) {
 }
 
 test_that("LASSO results reload and active scores retain alignment on the protobuf wire", {
-  skip_if_not_installed("RProtoBuf")
-  # Standalone development jmvcore leaves the engine's protobuf aliases NULL.
-  # Supply the actual RProtoBuf functions locally; serialization is not mocked.
-  if (is.null(getFromNamespace("RProtoBuf_new", "jmvcore"))) {
-    testthat::local_mocked_bindings(RProtoBuf_new = RProtoBuf::new,
-      RProtoBuf_serialize = RProtoBuf::serialize, RProtoBuf_read = RProtoBuf::read,
-      .package = "jmvcore")
-  }
+  local_jamovi_protobuf()
   d <- lassocox_audit_data()
   d$x[2] <- NA_real_
   make <- function(data = d, ...) {

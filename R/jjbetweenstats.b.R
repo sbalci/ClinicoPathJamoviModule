@@ -478,7 +478,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 !identical(self$options$pairwisedisplay, "none")) {
                 out <- c(out, paste0(
                     "<br>",
-                    .("Note: 'Equal variances' applies to the overall test only. Parametric pairwise brackets use the Games-Howell comparison (or Welch pairwise t-tests when adjustment is 'none'), which does not assume equal variances, so brackets may differ from a pooled-variance post-hoc test."),
+                    .("Note: 'Equal variances' applies to the overall test only. Parametric pairwise brackets use the Games-Howell comparison, which does not assume equal variances, so brackets may differ from a pooled-variance post-hoc test. When the pairwise adjustment is 'none', unadjusted pooled-variance t-tests are shown instead."),
                     "<br>"
                 ))
             }
@@ -1891,7 +1891,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         # Format a single dependent variable's computed statistics into a copy-ready sentence
-        .formatAutoFilledReportLine = function(var_name, sub_v, opts) {
+        # p_adj / adj_label: the endpoint-corrected p-value for this variable (see
+        # .generateCopyReadyReport); the verdict then uses it instead of the raw p.
+        .formatAutoFilledReportLine = function(var_name, sub_v, opts, p_adj = NULL, adj_label = NULL) {
             grp_col <- self$options$group
             n_lev <- private$.nGroupLevels(sub_v, grp_col)
             if (is.na(n_lev) || n_lev < 2L) return(NULL)
@@ -1993,8 +1995,15 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             ci_lo_str <- if (is.finite(ci_lo)) private$.fmtStatVal(ci_lo, opts$k) else as.character(ci_lo)
             ci_hi_str <- if (is.finite(ci_hi)) private$.fmtStatVal(ci_hi, opts$k) else as.character(ci_hi)
             p_str <- private$.fmtStatVal(pval, opts$k)
+            p_verdict <- pval
+            if (!is.null(p_adj) && is.finite(p_adj)) {
+                p_verdict <- p_adj
+                p_str <- .fmt(.("{p}; {method}-adjusted p = {padj}"),
+                              # at least 3 decimals: 0.0548 shown as "0.05" beside "not significant" reads as a contradiction
+                              p = p_str, method = adj_label, padj = private$.fmtStatVal(p_adj, max(opts$k, 3L)))
+            }
 
-            if (pval < 0.05) {
+            line <- if (p_verdict < 0.05) {
                 .fmt(
                     .("{method} showed a statistically significant difference in {var} across the {nGroups} groups ({statLabel} = {statVal}, p = {pVal}, {effLabel} = {effVal}, {ci}% CI: {ciLo} to {ciHi}, n = {nObs})."),
                     method = method_lbl, var = var_esc, nGroups = n_lev,
@@ -2011,6 +2020,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     ci = ci_pct, ciLo = ci_lo_str, ciHi = ci_hi_str, nObs = n_obs
                 )
             }
+            attr(line, "p_raw") <- pval
+            line
         },
 
         .generateCopyReadyReport = function() {
@@ -2051,6 +2062,15 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             is_bayes <- identical(self$options$typestatistics, "bayes")
 
+            # With several endpoints and a correction chosen, "significant" must mean
+            # significant after that correction: the guidance panel tells the reader
+            # to compare against the adjusted threshold, so the report has to as well.
+            correction <- self$options$multiEndpointCorrection
+            adj_method <- switch(correction, bonferroni = "bonferroni", holm = "holm", fdr = "BH", NULL)
+            adj_label <- switch(correction, bonferroni = "Bonferroni", holm = "Holm",
+                                fdr = "Benjamini-Hochberg", NULL)
+            adjust_endpoints <- !is_bayes && length(deps) > 1L && !is.null(adj_method)
+
             methods_tail <- if (is_bayes && n_groups <= 2L) {
                 .fmt(
                     .("Posterior difference estimates are reported with {ci}% equal-tailed credible intervals (ETI) and natural-log Bayes factors (log_e BF_01)."),
@@ -2061,6 +2081,11 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("Posterior Bayesian R\u00b2 estimates are reported with {ci}% highest density credible intervals (HDI) and natural-log Bayes factors (log_e BF_01)."),
                     ci = round(100 * self$options$conflevel)
                 )
+            } else if (adjust_endpoints) {
+                .fmt(
+                    .("Effect sizes are reported with {ci}% confidence intervals; two-sided statistical significance was evaluated at \u03b1 = 0.05 after {method} adjustment of the p-values across the {k} dependent variables."),
+                    ci = round(100 * self$options$conflevel), method = adj_label, k = length(deps)
+                )
             } else {
                 .fmt(
                     .("Effect sizes are reported with {ci}% confidence intervals; two-sided statistical significance was evaluated at \u03b1 = 0.05."),
@@ -2070,9 +2095,23 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             auto_lines <- character()
             if (isTRUE(self$options$resultssubtitle)) {
-                for (v in deps) {
-                    sub_v <- private$.subsetVar(mydata, v, include_grvar = FALSE)
-                    line_v <- private$.formatAutoFilledReportLine(v, sub_v, opts)
+                subs <- lapply(deps, function(v) private$.subsetVar(mydata, v, include_grvar = FALSE))
+                lines <- lapply(seq_along(deps), function(i)
+                    private$.formatAutoFilledReportLine(deps[i], subs[[i]], opts))
+                if (adjust_endpoints) {
+                    p_raw <- vapply(lines, function(l) {
+                        pr <- attr(l, "p_raw")
+                        if (is.null(pr)) NA_real_ else pr
+                    }, numeric(1))
+                    # n = every endpoint tested, matching the guidance panel's 0.05 / k
+                    p_adj <- stats::p.adjust(p_raw, method = adj_method, n = length(deps))
+                    lines <- lapply(seq_along(deps), function(i) {
+                        if (is.na(p_adj[i])) return(lines[[i]])
+                        private$.formatAutoFilledReportLine(deps[i], subs[[i]], opts,
+                                                            p_adj = p_adj[i], adj_label = adj_label)
+                    })
+                }
+                for (line_v in lines) {
                     if (!is.null(line_v) && nzchar(line_v)) {
                         auto_lines <- c(auto_lines, paste0("<p>", line_v, "</p>"))
                     }

@@ -94,8 +94,9 @@ the plot caption during frequentist analyses.}
 improves performance.}
 
 \item{clinicalpreset}{Predefined configurations for common clinical
-scenarios.  Automatically sets appropriate statistical methods and
-parameters.}
+scenarios. In jamovi, choosing a preset sets the related options in the
+panel, which can then be changed individually. From R, set those options
+directly.}
 
 \item{showexplanations}{Display detailed explanations of statistical
 methods, assumptions, and clinical interpretations to guide analysis and

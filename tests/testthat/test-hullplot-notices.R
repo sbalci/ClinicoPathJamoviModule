@@ -23,7 +23,8 @@ test_that("a clean run produces no notices", {
   res <- hullplot(
     data = hullplot_notice_data(), x_var = "Biomarker", y_var = "Ki67",
     group_var = "Grade")
-  expect_equal(res$notices$content, "")
+  # blank markup, not "": the jamovi client skips an empty-string update
+  expect_equal(res$notices$content, "<div></div>")
 })
 
 test_that("excluded rows are reported as a notice, not buried in the guide", {
@@ -60,28 +61,20 @@ test_that("groups too small for a hull are flagged", {
   expect_match(res$notices$content, "Groups too small for a meaningful hull")
 })
 
-test_that("an empty dataset yields an ERROR notice, not a silent blank pane", {
-  res <- hullplot(
+test_that("an empty dataset is refused with a reason, not a silent blank pane", {
+  expect_error(hullplot(
     data = hullplot_notice_data()[0, ], x_var = "Biomarker", y_var = "Ki67",
-    group_var = "Grade")
-  expect_match(res$notices$content, "No data to plot")
-  # `todo` carries onboarding only
-  expect_equal(res$todo$content, "")
+    group_var = "Grade"), "No data to plot", fixed = TRUE)
 })
 
 test_that("notices render on every early return", {
-  # .run() has three early returns; .renderNotices() is wired through on.exit()
-  # rather than as a trailing statement, which used to drop them silently.
-  res <- hullplot(
-    data = hullplot_notice_data()[0, ], x_var = "Biomarker", y_var = "Ki67",
-    group_var = "Grade")
-  expect_gt(nchar(res$notices$content), 0)
-
+  # .renderNotices() is wired through on.exit(), so the early returns still clear the
+  # panel. (An empty dataset is now refused with jmvcore::reject(), tested above.)
   # the no-variables-selected path shows the welcome panel and no notices
   res2 <- hullplot(
     data = hullplot_notice_data(), x_var = "Biomarker", y_var = "Ki67")
   expect_match(res2$todo$content, "Welcome to Hull Plot")
-  expect_equal(res2$notices$content, "")
+  expect_equal(res2$notices$content, "<div></div>")
 })
 
 test_that("notices do not accumulate across repeated runs", {

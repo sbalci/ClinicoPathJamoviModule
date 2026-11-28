@@ -353,7 +353,7 @@ jjdotplotstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot2",
-                title="`${dep} - ${group} by ${grvar}`",
+                title="`{dep} - {group} by {grvar}`",
                 width=800,
                 height=300,
                 renderFun=".plot2",
@@ -362,7 +362,7 @@ jjdotplotstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot",
-                title="`${dep} - ${group}`",
+                title="`{dep} - {group}`",
                 width=400,
                 height=300,
                 renderFun=".plot",

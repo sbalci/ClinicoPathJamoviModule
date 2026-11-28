@@ -92,7 +92,7 @@ test_that("collision labels use the compiled Turkish translations", {
 })
 
 test_that("reserved-label repairs survive actual framework save and load", {
-  skip_if_not_installed("RProtoBuf")
+  local_jamovi_protobuf()
   ns <- environment(tableone)
   d <- data.frame(g = factor(rep(c("Total", "NA", "Unknown", NA), 10)))
   make <- function(data, style) {

@@ -266,10 +266,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .validateInputs = function() {
             if (length(self$options$dep) < 2)
                 return(FALSE)
-            if (nrow(self$data) == 0) {
-                private$.addWarning("ERROR", .('Data contains no complete rows. Please check for missing values in selected variables.'))
-                return(FALSE)
-            }
+            if (nrow(self$data) == 0)
+                jmvcore::reject(.('Data contains no complete rows. Please check for missing values in selected variables.'))
 
             # Enhanced validation for correlation analysis
             mydata <- self$data
@@ -278,16 +276,15 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Check if variables exist in data
             for (var in self$options$dep) {
                 varname <- resolve_name(var)
-                if (!(varname %in% names(mydata))) {
-                    private$.addWarning("ERROR", sprintf(.('Variable "%s" not found in data. Please select valid variables and re-run.'), htmltools::htmlEscape(var)))
-                    return(FALSE)
-                }
+                if (!(varname %in% names(mydata)))
+                    jmvcore::reject(sprintf(.('Variable "%s" not found in data. Please select valid variables and re-run.'), var))
             }
 
             # VALIDATE NUMERIC VARIABLES - check for categorical
             numeric_vars <- 0
             factor_warnings <- character()
             constant_vars <- character()
+            sparse_vars <- character()
 
             for (var in unique(self$options$dep)) {
                 private$.checkpoint()  # Before numeric conversion operations
@@ -295,7 +292,13 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Check if variable is a factor BEFORE conversion
                 varname <- resolve_name(var)
 
-                if (is.factor(mydata[[varname]])) {
+                # An ordinal integer column arrives as an ordered factor carrying its
+                # codes in the "values" attribute; toNumeric() recovers them, and a
+                # (Spearman) correlation of an ordinal grade is legitimate. Only a
+                # nominal factor, or text with no numeric codes, is categorical.
+                col_v <- mydata[[varname]]
+                if (is.factor(col_v) &&
+                    !(is.ordered(col_v) && !is.null(attr(col_v, "values", exact = TRUE)))) {
                     factor_warnings <- c(factor_warnings, var)
                 }
 
@@ -308,6 +311,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     } else {
                         constant_vars <- c(constant_vars, var)
                     }
+                } else {
+                    sparse_vars <- c(sparse_vars, var)
                 }
             }
 
@@ -320,14 +325,31 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     htmltools::htmlEscape(paste(constant_vars, collapse = ', '))))
 
             # Stop if correlating category codes
-            if (length(factor_warnings) > 0) {
-                private$.addWarning("ERROR", sprintf(.('Correlation analysis requires numeric variables. The following are categorical: %s. Please select continuous numeric variables.'), htmltools::htmlEscape(paste(factor_warnings, collapse = ', '))))
-                return(FALSE)
-            }
+            if (length(factor_warnings) > 0)
+                jmvcore::reject(sprintf(.('Correlation analysis requires numeric variables. The following are categorical: %s. Please select continuous numeric variables.'), paste(factor_warnings, collapse = ', ')))
 
             if (numeric_vars < 2) {
-                private$.addWarning("ERROR", sprintf(.('Correlation analysis requires at least 2 numeric variables with sufficient variation. Found %d valid variable(s). Please select additional variables.'), numeric_vars))
-                return(FALSE)
+                why <- c(
+                    if (length(sparse_vars)) .fmt(.('fewer than 3 non-missing values: {vars}'), vars = paste(sparse_vars, collapse = ', ')),
+                    if (length(constant_vars)) .fmt(.('no variation: {vars}'), vars = paste(constant_vars, collapse = ', ')))
+                jmvcore::reject(.fmt(
+                    .('Correlation analysis requires at least 2 numeric variables, each with at least 3 non-missing values and some variation; {n} qualify ({why}).'),
+                    n = numeric_vars, why = if (length(why)) paste(why, collapse = '; ') else .('too few variables selected')))
+            }
+
+            # Listwise deletion keeps only rows complete on every selected variable,
+            # so one mostly-empty variable can remove everything. Name it here rather
+            # than failing later with a generic "no correlations could be computed".
+            if (identical(self$options$naHandling, "listwise") || isTRUE(self$options$partial)) {
+                cols <- vapply(unique(self$options$dep), resolve_name, character(1))
+                n_complete <- sum(stats::complete.cases(mydata[cols]))
+                if (n_complete < 3) {
+                    n_missing <- vapply(cols, function(cc) sum(is.na(mydata[[cc]])), numeric(1))
+                    worst <- unique(self$options$dep)[n_missing == max(n_missing)]
+                    jmvcore::reject(.fmt(
+                        .('Listwise deletion leaves {n} complete row(s), too few for a correlation. Most missing values are in: {vars}. Remove that variable or switch Missing Data Handling to pairwise.'),
+                        n = n_complete, vars = paste(worst, collapse = ', ')))
+                }
             }
 
             return(TRUE)
@@ -792,9 +814,9 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 correlation_type_info <- paste0(
                     "<p><strong>", .("Partial Correlations Explained:"), "</strong><br>",
                     "\u2022 ", .("Partial correlations show the relationship between two variables while controlling for all other variables in the analysis"), "<br>",
-                    "\u2022 ", .("Unlike zero-order (regular) correlations, partial correlations remove the influence of confounding variables"), "<br>",
+                    "\u2022 ", .("Unlike zero-order (regular) correlations, partial correlations adjust each pair linearly for the other selected variables; confounders that were not selected are not adjusted for"), "<br>",
                     "\u2022 ", .("Values closer to zero indicate that the relationship is largely explained by other variables"), "<br>",
-                    "\u2022 ", .("Strong partial correlations suggest a direct relationship that persists even after controlling for other factors"), "</p>"
+                    "\u2022 ", .("A strong partial correlation is an association that remains after linear adjustment for the other selected variables; it does not establish a direct or causal relationship"), "</p>"
                 )
             } else if (isTRUE(options_data$partial) && n_vars < 3) {
                 correlation_type_info <- paste0(
@@ -859,7 +881,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "<br>\u2022 ", .("Remember that correlation does not imply causation."),
                 "<br>\u2022 ", .("Consider potential confounding variables in your analysis."),
                 if (partial_on) {
-                    paste0("<br>\u2022 ", .("Partial correlations help identify direct relationships by controlling for confounding variables in your dataset."))
+                    paste0("<br>\u2022 ", .("Partial correlations show which associations remain after linear adjustment for the other selected variables; they cannot adjust for confounders that were not selected."))
                 } else {
                     ""
                 },
@@ -899,10 +921,9 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         self$results$todo$setContent(todo)
 
         if (nrow(self$data) == 0) {
+            # clear first: a reused instance must not keep the previous data's rows
             private$.clearOutputs()
-            private$.addWarning("ERROR", .('Data contains no complete rows after filtering. Please check for missing values.'))
-            private$.displayWarnings()
-            return()
+            jmvcore::reject(.('Data contains no complete rows after filtering. Please check for missing values.'))
         }
 
         # Validate inputs before processing
@@ -1462,7 +1483,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         res <- private$.computeCorrelations(df, options_data)
         if (is.null(res) || nrow(res) == 0 || all(is.na(res$r))) {
             if (is.null(group))
-                private$.addWarning("ERROR", .('No correlations could be computed with the selected options. If partial correlations are switched on, check that the variables are not collinear and that complete observations exceed the number of variables (n &gt; p, and effective h &gt; p for robust).'))
+                jmvcore::reject(.('No correlations could be computed with the selected options. If partial correlations are switched on, check that the variables are not collinear and that complete observations exceed the number of variables (n > p, and effective h > p for robust).'))
             else
                 private$.addWarning("WARNING", sprintf(
                     .('No correlations could be computed for group "%s"; it is omitted from the table.'),
@@ -1638,13 +1659,13 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     n_hi <- max(ns_valid)
     if (n_lo == n_hi) {
         legend_title <- bquote(atop(
-            atop(scriptstyle(bold(.(n_heading))), italic(n) ~ "=" ~ .(format(n_hi, big.mark = ","))),
+            atop(scriptstyle(bold(.(n_heading))), italic(n) ~ "=" ~ .(base::format(n_hi, big.mark = ","))),
             atop(scriptstyle(bold(.(r_type))), .(r_method_text))
         ))
     } else {
         legend_title <- bquote(atop(
             atop(scriptstyle(bold(.(n_heading))),
-                 italic(n) ~ "=" ~ .(paste0(format(n_lo, big.mark = ","), " - ", format(n_hi, big.mark = ",")))),
+                 italic(n) ~ "=" ~ .(paste0(base::format(n_lo, big.mark = ","), " - ", base::format(n_hi, big.mark = ",")))),
             atop(scriptstyle(bold(.(r_type))), .(r_method_text))
         ))
     }

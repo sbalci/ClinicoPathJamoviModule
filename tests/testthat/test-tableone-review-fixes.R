@@ -129,8 +129,7 @@ test_that("dichotomous rows identify the counted level", {
 })
 
 test_that("canonical factor results survive protobuf and style restoration", {
-  skip_if_not_installed("RProtoBuf")
-  jmvcore:::initProtoBuf()
+  local_jamovi_protobuf()
   d <- data.frame(g = factor(c(rep("A", 20), rep("B", 10), rep(NA, 10)),
                             exclude = NULL))
   origin <- tableone_review_analysis(d, vars = "g", sty = "t3", excl = TRUE,

@@ -171,8 +171,9 @@ test_that("C01/C04/C18: metamorphic invariances (permutation, affine, zero-order
 
 test_that("C22/C02: boundary inputs (n=0,1,2 refused; n=3 NA CI; jamovi values-attr factor rejected)", {
   # Oracle: parameter domain & jamovi Nominal-integer factor representation
-  expect_equal(nrow(jjcorrmat(data = data.frame(a = numeric(0), b = numeric(0)), dep = c("a", "b"))$table$asDF), 0L)
-  expect_equal(nrow(jjcorrmat(data = data.frame(a = 1:2, b = 3:4), dep = c("a", "b"))$table$asDF), 0L)
+  # refusals are jmvcore::reject() errors (jamovi's error state), not empty tables
+  expect_error(jjcorrmat(data = data.frame(a = numeric(0), b = numeric(0)), dep = c("a", "b")), "no complete rows")
+  expect_error(jjcorrmat(data = data.frame(a = 1:2, b = 3:4), dep = c("a", "b")), "fewer than 3 non-missing values")
 
   tb3 <- jjcorrmat(data = data.frame(a = c(1, 2, 4), b = c(1.5, 2.2, 5.0)), dep = c("a", "b"), padjustmethod = "none")$table$asDF
   expect_true(is.na(tb3$conf_low[1]) && is.na(tb3$conf_high[1]))
@@ -180,8 +181,8 @@ test_that("C22/C02: boundary inputs (n=0,1,2 refused; n=3 NA CI; jamovi values-a
 
   f_nom <- factor(rep(1:5, length.out = 20))
   attr(f_nom, "values") <- as.integer(levels(f_nom))
-  res_nom <- jjcorrmat(data = data.frame(a = f_nom, b = seq_len(20) * 1.0), dep = c("a", "b"))
-  expect_equal(nrow(res_nom$table$asDF), 0L)
+  expect_error(jjcorrmat(data = data.frame(a = f_nom, b = seq_len(20) * 1.0), dep = c("a", "b")),
+               "categorical: a", fixed = TRUE)
 })
 
 # ==============================================================================
@@ -212,8 +213,8 @@ test_that("C12 [VAL-JJCORRMAT-01]: partial Pearson uses df = n - 2 - q, SE = 1/s
   set.seed(123)
   d_sat <- as.data.frame(matrix(rnorm(25), nrow = 5, ncol = 5))
   names(d_sat) <- paste0("v", 1:5)
-  tb_sat <- jjcorrmat(data = d_sat, dep = !!names(d_sat), partial = TRUE, padjustmethod = "none")$table$asDF
-  expect_true(nrow(tb_sat) == 0L || all(is.na(tb_sat$p)))
+  expect_error(jjcorrmat(data = d_sat, dep = !!names(d_sat), partial = TRUE, padjustmethod = "none"),
+               "No correlations could be computed", fixed = TRUE)
 })
 
 test_that("C11/C15 [VAL-JJCORRMAT-02]: Bayesian credible intervals honor conflevel (0.80 < 0.95 < 0.99)", {
@@ -420,7 +421,7 @@ test_that("IND-JJCORRMAT-02: reused R6 instance clears stale outputs on error an
 
   # Transition to empty data must clear stale rows and narrative
   a_obj$.__enclos_env__$private$.data <- data.frame(a = numeric(0), b = numeric(0))
-  a_obj$run()
+  expect_error(a_obj$run(), "no complete rows")   # refused via jmvcore::reject()
   expect_equal(a_obj$results$table$rowCount, 0L)
   expect_identical(a_obj$results$interpretation$content, "")
 })

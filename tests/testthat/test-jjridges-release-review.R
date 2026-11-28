@@ -113,7 +113,7 @@ test_that("the copy-ready report names the tests actually run, not the one reque
     # mean-comparison estimand. The report and table should retain Welch throughout.
     a <- rg_run(five_groups(), show_stats = TRUE)
     methods <- a$results$tests$asDF$method
-    expect_equal(unique(methods), "t-test")               # preserve the selected estimand
+    expect_equal(unique(methods), "Welch t-test")         # preserve the selected estimand
 
     rep_txt <- a$results$reportSummary$content
     expect_false(grepl("mixed", rep_txt, fixed = TRUE))

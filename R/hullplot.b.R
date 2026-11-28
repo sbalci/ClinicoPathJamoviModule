@@ -34,8 +34,9 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
 
         .renderNotices = function() {
             if (length(private$.noticeList) == 0) {
-                # Clear a panel left over from a previous run.
-                self$results$notices$setContent("")
+                # Clear a panel left over from a previous run. "" is skipped by the
+                # jamovi client and would leave the old notices on screen.
+                self$results$notices$setContent("<div></div>")
                 return()
             }
 
@@ -395,19 +396,14 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 self$results$todo$setContent(intro_msg)
                 return()
             } else {
-                self$results$todo$setContent("")
+                self$results$todo$setContent("<div></div>")   # "" would leave the welcome text on screen
             }
 
             # ggforce (>= 0.5.0) computes concave hulls itself: geom_mark_hull()
             # carries its own C++ port of concaveman, so neither the concaveman
             # package nor V8 is needed and there is no convex fallback.
-            if (!requireNamespace("ggforce", quietly = TRUE)) {
-                private$.addNotice(
-                    "ERROR",
-                    "The ggforce package is required",
-                    "Hull plots are drawn with ggforce::geom_mark_hull(). Install it with install.packages('ggforce') and re-run the analysis.")
-                return()
-            }
+            if (!requireNamespace("ggforce", quietly = TRUE))
+                jmvcore::reject("Hull plots are drawn with ggforce::geom_mark_hull(). Install it with install.packages('ggforce') and re-run the analysis.")
 
             # Prepare data using cached method
             prepared <- private$.prepare_data()
@@ -415,11 +411,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 # All three variables are selected (checked above), so reaching
                 # here means the dataset is empty or absent. Previously every
                 # panel was simply left blank with no explanation.
-                private$.addNotice(
-                    "ERROR",
-                    "No data to plot",
-                    "The dataset contains no rows. Check any row filters that are active, and confirm the data has been loaded.")
-                return()
+                jmvcore::reject("No data to plot: the dataset contains no rows. Check any row filters that are active, and confirm the data has been loaded.")
             }
 
             plot_data <- prepared$data
@@ -529,12 +521,30 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             # Create base plot
             p <- ggplot2::ggplot(plot_data, ggplot2::aes(.data[[x_var]], .data[[y_var]]))
 
+            # ggforce converts the padding with convertWidth(), so a hull grows by
+            # e x panel WIDTH in every direction. The default 5% axis margin cannot hold
+            # that and hulls were cut off at the panel edge. A margin m on an axis whose
+            # panel length is L holds a pad of e x W when m / (1 + 2m) * L >= e * W, i.e.
+            # m >= k / (1 - 2k) with k = e * W / L (W / L = 1 for x, the aspect for y).
+            # The extra 0.05 keeps ggplot's usual breathing room.
+            aspect <- if (is.numeric(image$width) && is.numeric(image$height) && image$height > 0)
+                image$width / image$height else 4 / 3
+            axis_margin <- function(k) { k <- min(k, 0.45); 0.05 + k / (1 - 2 * k) }
+            p <- p +
+                ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = axis_margin(self$options$hull_expand))) +
+                ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = axis_margin(self$options$hull_expand * aspect)))
+
             # Add hull polygons via ggforce with proper concavity handling
             if (self$options$show_labels) {
                 p <- p + ggforce::geom_mark_hull(
                     ggplot2::aes(fill = .data[[group_var]], label = .data[[group_var]]),
                     concavity = hull_concavity,
                     expand = hull_expand,
+                    # radius = expand: ggforce offsets by (expand - radius) with MITER
+                    # joins (miterlim 1000), which shot long spikes from every sharp
+                    # concave corner far past the data; with nothing left for that step
+                    # the hull is a plain rounded offset of exactly `expand`.
+                    radius = hull_expand,
                     alpha = self$options$hull_alpha,
                     show.legend = TRUE
                 )
@@ -543,6 +553,11 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                     ggplot2::aes(fill = .data[[group_var]]),
                     concavity = hull_concavity,
                     expand = hull_expand,
+                    # radius = expand: ggforce offsets by (expand - radius) with MITER
+                    # joins (miterlim 1000), which shot long spikes from every sharp
+                    # concave corner far past the data; with nothing left for that step
+                    # the hull is a plain rounded offset of exactly `expand`.
+                    radius = hull_expand,
                     alpha = self$options$hull_alpha,
                     show.legend = TRUE
                 )
@@ -858,9 +873,8 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 "<h4 style='color: inherit;'>How to Read Hull Plots:</h4>",
                 "<ul>",
                 "<li><strong>Data ellipses:</strong> Optional 95% ellipses describe model-based data dispersion, not confidence regions for the group means.</li>",
-                "<li><strong>Hull Boundaries:</strong> Polygonal areas show the extent of each group</li>",
-                "<li><strong>Overlap:</strong> Overlapping hulls indicate similar characteristics between groups</li>",
-                "<li><strong>Separation:</strong> Distinct hulls suggest clear group differences</li>",
+                "<li><strong>Hull Boundaries:</strong> Each polygon is drawn through the outermost points of a group, padded by the Hull Boundary Expansion margin</li>",
+                "<li><strong>Overlap and separation:</strong> Because a hull is set by its most extreme points, one outlying observation can create overlap, or apparent separation, on its own. Overlapping hulls do not show that groups are similar, and separate hulls do not show that they differ: compare the centres and spread (for example with the data ellipses) instead.</li>",
                 "<li><strong>Point Density:</strong> Clustered points within hulls show group cohesion</li>",
                 "</ul>",
 
@@ -980,7 +994,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                     htmltools::htmlEscape(group_var), ". ",
                     "The visualization shows the relationship between ", htmltools::htmlEscape(x_var),
                     " and ", htmltools::htmlEscape(y_var), " across ", n_total, " observations, ",
-                    "with a hull boundary delineating the extent of that group's distribution. ",
+                    "with a hull drawn through that group's outermost points. ",
                     "No between-group comparison is possible from a single group.</strong>"
                 ) else if (is.na(discrim_index)) paste0(
                     "<strong>Hull plot analysis visualized ", n_groups, " groups defined by ",
@@ -988,7 +1002,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                     "The visualization shows the relationship between ", htmltools::htmlEscape(x_var),
                     " and ", htmltools::htmlEscape(y_var), " across ", n_total, " observations. ",
                     "Standardized centroid separation could not be calculated because within-group variability was zero or not estimable on at least one axis; ",
-                    "hull boundaries delineate the extent of each group's distribution.</strong>"
+                    "each hull is drawn through its group's outermost points.</strong>"
                 ) else paste0(
                     "<strong>Hull plot analysis visualized ", n_groups, " groups defined by ",
                     htmltools::htmlEscape(group_var), ". ",
@@ -997,7 +1011,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                     "The closest pair of group centroids, measured in within-group SD units (index = ",
                     sprintf("%.2f", discrim_index), "), is described as ",
                     separation_quality, "; this describes centroid distance, not hull overlap, ",
-                    "with hull boundaries clearly delineating the extent of each group's distribution.</strong>"
+                    "with each hull drawn through its group's outermost points.</strong>"
                 ),
                 "</p>",
                 "</div>",

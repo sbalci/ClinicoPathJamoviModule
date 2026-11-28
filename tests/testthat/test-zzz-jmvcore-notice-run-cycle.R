@@ -6,14 +6,7 @@
 # of the previous cycle's protobuf. Guide section 13.
 
 test_that("run-time Notice does not accumulate across cycles; appended Html content does", {
-  skip_if_not_installed("RProtoBuf")
-  ns <- asNamespace("jmvcore")
-  if (is.null(get0("RProtoBuf_new", envir = ns))) {
-    testthat::local_mocked_bindings(RProtoBuf_new = RProtoBuf::new,
-      RProtoBuf_serialize = RProtoBuf::serialize, RProtoBuf_read = RProtoBuf::read,
-      .package = "jmvcore")
-  }
-  getFromNamespace("initProtoBuf", "jmvcore")()
+  local_jamovi_protobuf()
 
   Res <- R6::R6Class("Res", inherit = jmvcore::Group, public = list(
     initialize = function(options) {

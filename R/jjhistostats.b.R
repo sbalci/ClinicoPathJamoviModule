@@ -57,33 +57,34 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     }
                 }
 
-                # Apply preset-specific configurations (synchronized with jjhistostats.events.js)
+                # Apply preset-specific configurations (synchronized with jjhistostats.events.js).
+                # No preset switches on "Statistical results": the subtitle is a one-sample
+                # test against the test value, 0 unless the user sets one, and for a
+                # positive lab value or biomarker that test is guaranteed significant and
+                # meaningless (p printed as 2.23e-308). The user turns it on, with a
+                # clinically meaningful test value, when it answers their question.
                 if (preset == 'lab_values') {
                     set_if_default("typestatistics", 'parametric')
                     set_if_default("centralityline", TRUE)
                     set_if_default("centralitytype", 'parametric')
-                    set_if_default("resultssubtitle", TRUE)
                     set_if_default("showInterpretation", TRUE)
                     set_if_default("bfMessage", TRUE)
                 } else if (preset == 'biomarkers') {
                     set_if_default("typestatistics", 'nonparametric')
                     set_if_default("centralityline", TRUE)
                     set_if_default("centralitytype", 'nonparametric')
-                    set_if_default("resultssubtitle", TRUE)
                     set_if_default("showInterpretation", TRUE)
                     set_if_default("bfMessage", FALSE)
                 } else if (preset == 'patient_chars') {
                     set_if_default("typestatistics", 'parametric')
                     set_if_default("centralityline", TRUE)
                     set_if_default("centralitytype", 'parametric')
-                    set_if_default("resultssubtitle", TRUE)
                     set_if_default("showInterpretation", FALSE)
                     set_if_default("bfMessage", FALSE)
                 } else if (preset == 'pathology_scores') {
                     set_if_default("typestatistics", 'nonparametric')
                     set_if_default("centralityline", TRUE)
                     set_if_default("centralitytype", 'nonparametric')
-                    set_if_default("resultssubtitle", TRUE)
                     set_if_default("showInterpretation", TRUE)
                     set_if_default("bfMessage", FALSE)
                     set_if_default("changebinwidth", TRUE)
@@ -338,7 +339,10 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
 
             # Replace WRS2::trimcibt zero-exceedance .Machine$double.xmin (~2.225e-308 at any digits)
             # with the Phipson-Smyth (2010) bound p < 0.005 (1 / (200 + 1)).
-            .patchRobustZeroP = function(expr) {
+            # bound: robust p comes from a B = 200 bootstrap, so "< 0.005" is its
+            # resolution; analytic p that underflows (2.23e-308) is reported as
+            # "< 2.2e-16", the conventional machine-precision bound.
+            .patchRobustZeroP = function(expr, bound = "0.005") {
                 if (is.null(expr) || !is.call(expr)) return(expr)
                 for (i in seq_along(expr)) {
                     el <- expr[[i]]
@@ -347,10 +351,10 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                         is.character(el[[3]])) {
                         p_num <- suppressWarnings(as.numeric(el[[3]]))
                         if (!is.na(p_num) && p_num <= 1e-300) {
-                            expr[[i]] <- call("<", el[[2]], "0.005")
+                            expr[[i]] <- call("<", el[[2]], bound)
                         }
                     } else if (is.call(el)) {
-                        expr[[i]] <- private$.patchRobustZeroP(el)
+                        expr[[i]] <- private$.patchRobustZeroP(el, bound)
                     }
                 }
                 expr
@@ -486,6 +490,8 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     } else if (identical(stat_type, "robust")) {
                         # Two-sided robust: replace impossible B=200 p~2.225e-308 with p < "0.005"
                         p$labels$subtitle <- private$.patchRobustZeroP(p$labels$subtitle)
+                    } else if (identical(alt, "two.sided") && stat_type %in% c("parametric", "nonparametric")) {
+                        p$labels$subtitle <- private$.patchRobustZeroP(p$labels$subtitle, bound = "2.2e-16")
                     } else if (!identical(alt, "two.sided") && stat_type %in% c("parametric", "nonparametric")) {
                         # One-sided parametric/nonparametric: match effect-size CI to `alternative`
                         es_df <- tryCatch({
@@ -715,7 +721,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     for (var in variables) {
                         if (!var %in% names(data)) next
                         var_data <- data[[var]][!is.na(data[[var]])]
-                        if (length(var_data) > 0) {
+                        if (length(unique(var_data)) > 1) {   # a constant variable gets no test
                             if (all(var_data > 0) || all(var_data < 0)) {
                                 has_irrelevant_test <- TRUE
                                 break

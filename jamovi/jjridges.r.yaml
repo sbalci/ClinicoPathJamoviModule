@@ -90,6 +90,7 @@ items:
     - name: plot
       title: Ridge Plot
       type: Image
+      visible: (length(x_var) > 0 && length(y_var) > 0)
       width:  600
       height: 450
       renderFun: .plot
@@ -140,7 +141,7 @@ items:
       title: Statistical Summary
       type: Table
       rows: 0
-      visible: false
+      visible: (length(x_var) > 0 && length(y_var) > 0)
       columns:
         - name: group
           title: Group
@@ -233,7 +234,7 @@ items:
     - name: interpretation
       title: Interpretation
       type: Html
-      visible: false
+      visible: (length(x_var) > 0 && length(y_var) > 0)
       clearWith:
         - x_var
         - y_var

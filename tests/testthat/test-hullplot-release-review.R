@@ -196,12 +196,9 @@ test_that("a single group does not get a comparative conclusion", {
 
 
 test_that("an empty dataset explains itself instead of rendering nothing", {
-    a <- hp_run(hp_data()[0, ])
-    expect_match(hp_text(a$results$notices$content), "No data to plot")
-    expect_match(hp_text(a$results$notices$content), "row filters")
-    # and the plot declines rather than erroring
-    expect_false(a$.__enclos_env__$private$.plot(
-        a$results$plot, ggtheme = ggplot2::theme_bw(), theme = NULL))
+    # refused through jmvcore::reject(), with the reason
+    expect_error(hp_run(hp_data()[0, ]), "No data to plot")
+    expect_error(hp_run(hp_data()[0, ]), "row filters")
 })
 
 

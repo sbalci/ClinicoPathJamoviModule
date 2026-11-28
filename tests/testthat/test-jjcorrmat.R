@@ -94,13 +94,10 @@ test_that("jjcorrmat validates input parameters", {
   )
 
   # A data frame that has the columns but no rows reaches the backend's own
-  # guard, which reports through the HTML notices panel rather than throwing
-  # (jmvcore::Notice objects are not serialisable).
-  res <- jjcorrmat(
+  # guard, which refuses with jmvcore::reject() (jamovi's error state).
+  expect_error(jjcorrmat(
     data = iris[0, ],
     dep = c("Sepal.Length", "Sepal.Width"),
     typestatistics = "parametric"
-  )
-  expect_match(res$warnings$content, "no complete rows")
-  expect_equal(nrow(as.data.frame(res$table)), 0L)
+  ), "no complete rows")
 })
