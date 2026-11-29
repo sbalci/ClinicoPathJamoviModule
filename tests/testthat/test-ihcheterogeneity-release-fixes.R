@@ -849,12 +849,14 @@ test_that("Clinical Impact states the zone at the user's margin with the 90% CI 
         imp <- ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2", bias_margin = mg)$samplingbiastable$asDF$clinical_impact
         for (i in 1:3) {
             ci90 <- ratio_ci(diffs[[i]], d$whole, 0.90)
-            ci_adj <- ratio_ci(diffs[[i]], d$whole, 1 - 0.10 / 3)       # Bonferroni over 3 rows
+            ci_adj <- ratio_ci(diffs[[i]], d$whole, 1 - 0.05 / 3)       # two-sided Bonferroni over 3 rows (FWER <= 5%)
             material <- min(ci_adj) > mg || max(ci_adj) < -mg
             zone <- if (material) "shown to exceed" else if (all(abs(ci90) <= mg)) "ruled out" else "inconclusive"
             expect_match(imp[i], zone, fixed = TRUE)
-            # a material row shows the interval the decision used (2026-10-19)
-            shown <- if (material) sprintf("96.7%% CI %.1f%% to %.1f%%", ci_adj[1], ci_adj[2])
+            # a material row (or an inconclusive row whose 90% CI lay beyond mg)
+            # shows the materiality interval the decision used
+            show_mat <- material || (zone == "inconclusive" && (min(ci90) > mg || max(ci90) < -mg))
+            shown <- if (show_mat) sprintf("98.3%% CI %.1f%% to %.1f%%", ci_adj[1], ci_adj[2])
                      else sprintf("90%% CI %.1f%% to %.1f%%", ci90[1], ci90[2])
             expect_match(imp[i], shown, fixed = TRUE)
             expect_match(imp[i], sprintf("the %s%% margin", mg), fixed = TRUE)

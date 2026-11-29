@@ -1,9 +1,12 @@
 # A long reader study is converted to case rows only once, before resampling.
 # Internal names are generated; identifiers containing separators cannot collide.
 .paReaderPrepareLong <- function(data, o) {
-  required <- c(o$caseID, o$readerID, o$modality, o$rating)
+  required <- c(o[["caseID"]], o[["readerID"]], o[["modality"]], o[["rating"]])
   if (length(required) != 4L) return(list(ready = FALSE,
     message = "Select case ID, reader ID, modality and rating for long input."))
+  if (anyDuplicated(required)) {
+    stop("Select distinct columns for case ID, reader ID, modality and rating.")
+  }
   if (!all(c(required, o$referenceStandard, o$readerCluster) %in% names(data))) {
     stop("A selected long-input column is not in the data.")
   }
@@ -23,14 +26,17 @@
     stop("Select two distinct observed modality labels.")
   }
   if (o$useMetadataRows) stop("Long input uses explicit IDs, not metadata rows.")
-  cases <- sort(unique(case)); readers <- sort(unique(reader[modality %in% mods]))
-  first <- match(cases, case)
+  in_mods <- modality %in% mods
+  cases <- sort(unique(case[in_mods]))
+  readers <- sort(unique(reader[in_mods]))
+  case_sub <- case[in_mods]
+  first <- match(cases, case_sub)
   consistent <- function(v, what) {
-    x <- as.character(data[[v]])
-    if (any(vapply(split(x, case), function(z) length(unique(z)) != 1L, logical(1)))) {
+    x <- as.character(data[[v]][in_mods])
+    if (any(vapply(split(x, case_sub), function(z) length(unique(z)) != 1L, logical(1)))) {
       stop(paste(what, "must be consistent within each case, including missingness."))
     }
-    data[[v]][first]
+    data[[v]][in_mods][first]
   }
   wide <- data.frame(.case = cases)
   if (length(o$referenceStandard)) wide$.reference <- consistent(o$referenceStandard, "Reference")

@@ -489,6 +489,9 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "measurementUnit",
                     "groupVar",
                     "responseCategoryVar",
+                    "confirmationVar",
+                    "annotationVars",
+                    "showWaterfallPlot",
                     "showSpiderPlot",
                     "showConfidenceIntervals",
                     "showResponseDuration",
@@ -500,6 +503,7 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 visible="(showClinicalSummary || showExplanations)",
                 clearWith=list(
                     "showClinicalSummary",
+                    "showExplanations",
                     "patientID",
                     "responseVar",
                     "timeVar",
@@ -515,6 +519,7 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 visible="(showAboutAnalysis || showExplanations)",
                 clearWith=list(
                     "showAboutAnalysis",
+                    "showExplanations",
                     "patientID",
                     "responseVar",
                     "timeVar",
@@ -546,7 +551,8 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "timeVar",
                     "inputType",
                     "measurementUnit",
-                    "responseCategoryVar")))
+                    "responseCategoryVar",
+                    "timeUnitLabel")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="personTimeTable",
@@ -588,7 +594,8 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "timeVar",
                     "inputType",
                     "measurementUnit",
-                    "responseCategoryVar")))
+                    "responseCategoryVar",
+                    "timeUnitLabel")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="clinicalMetrics",
@@ -609,7 +616,8 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "timeVar",
                     "inputType",
                     "measurementUnit",
-                    "responseCategoryVar")))
+                    "responseCategoryVar",
+                    "timeUnitLabel")))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="waterfallplot",
@@ -825,7 +833,8 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "timeVar",
                     "inputType",
                     "measurementUnit",
-                    "responseCategoryVar"),
+                    "responseCategoryVar",
+                    "timeUnitLabel"),
                 columns=list(
                     list(
                         `name`="metric", 

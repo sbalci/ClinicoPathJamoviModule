@@ -29,8 +29,8 @@
     labels <- as.character(d$original_raw[[j]])
     for (value in unique(labels)) {
       idx <- if (is.na(value)) is.na(labels) else !is.na(labels) & labels == value
-      mapping[[length(mapping) + 1L]] <- data.frame(reader = d$vars[j],
-        value = if (is.na(value)) "(missing)" else value, status = unique(state[idx])[1],
+      mapping[[length(mapping) + 1L]] <- data.frame(reader = .diagCellText(d$vars[j]),
+        value = if (is.na(value)) "(missing)" else .diagCellText(value), status = unique(state[idx])[1],
         call = if (all(is.na(d$calls[idx, j]))) "Unavailable" else
           if (all(d$calls[idx, j], na.rm = TRUE)) "Positive" else "Negative", n = sum(idx))
     }
@@ -48,10 +48,11 @@
         tab$lower <- ci[, 1]; tab$upper <- ci[, 2]
         tab$status <- ifelse(tab$denominator > 0, "Exact binomial; independent cases", "No eligible readings")
       } else if (d$options$readerBootstrap) {
-        df <- data.frame(call = d$calls[, j], reference = d$reference, status = state)
+        elig <- !is.na(d$reference) & state %in% c("determinate", "nondiagnostic")
+        df <- data.frame(call = d$calls[elig, j], reference = d$reference[elig], status = state[elig])
         stat <- function(z) stats::setNames(.paReaderObserved(z$call, z$reference, z$status)$estimate,
                                             c("positive", "negative", "definitive", "yield"))
-        ci <- .readerResample(df, stat, d$clusters, d$options$bootstrapSamples,
+        ci <- .readerResample(df, stat, d$clusters[elig], d$options$bootstrapSamples,
           d$options$readerConfidence, d$options$seed, checkpoint)
         tab$lower <- ci$lower; tab$upper <- ci$upper; tab$status <- ci$status
         tab$attempted <- ci$attempted; tab$undefined <- ci$undefined
@@ -60,11 +61,11 @@
     observed[[length(observed) + 1L]] <- tab
   }
   bind <- function(x) if (length(x)) do.call(rbind, x) else data.frame()
-  ref_excluded <- which(d$reference_state != "eligible")
+  ref_excluded <- if (isTRUE(d$reference_ready)) which(d$reference_state != "eligible") else integer(0)
   reference_exclusions <- lapply(unique(d$reference_raw[ref_excluded]), function(value) {
     idx <- if (is.na(value)) is.na(d$reference_raw[ref_excluded]) else
       !is.na(d$reference_raw[ref_excluded]) & d$reference_raw[ref_excluded] == value
-    data.frame(value = if (is.na(value)) "(missing)" else value,
+    data.frame(value = if (is.na(value)) "(missing)" else .diagCellText(value),
       status = if (is.na(value)) "missing" else "excluded_level", n = sum(idx))
   })
   list(readerAvailability = bind(availability), readerMapping = bind(mapping),

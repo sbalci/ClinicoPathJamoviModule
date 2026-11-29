@@ -25,11 +25,17 @@ const events = {
         }
     },
 
-    // Selecting a group variable implies group-based coloring.
+    // Selecting a group variable implies group-based coloring; clearing it
+    // reverts to RECIST/response coloring so the UI matches what is rendered.
     onChange_groupVar: function(ui) {
         if (ui.groupVar.value()) {
             ui.colorBy.setValue("group");
             ui.spiderColorBy.setValue("group");
+        } else {
+            if (ui.colorBy.value() === "group")
+                ui.colorBy.setValue("recist");
+            if (ui.spiderColorBy.value() === "group")
+                ui.spiderColorBy.setValue("response");
         }
     }
 };

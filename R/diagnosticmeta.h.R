@@ -314,7 +314,14 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     "publication_bias",
                     "bivariate_analysis",
                     "hsroc_analysis",
-                    "heterogeneity_analysis")))
+                    "heterogeneity_analysis",
+                    "show_individual_studies",
+                    "forest_plot",
+                    "sroc_plot",
+                    "funnel_plot",
+                    "show_analysis_summary",
+                    "show_interpretation",
+                    "show_methodology")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="summary",
@@ -329,7 +336,8 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     "zero_cell_correction",
                     "confidence_level",
                     "method",
-                    "bivariate_analysis")))
+                    "bivariate_analysis",
+                    "show_individual_studies")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="about",
@@ -352,7 +360,8 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     "confidence_level",
                     "method",
                     "zero_cell_correction",
-                    "bivariate_analysis"),
+                    "bivariate_analysis",
+                    "sroc_plot"),
                 columns=list(
                     list(
                         `name`="parameter", 
@@ -728,7 +737,8 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     "true_negatives",
                     "method",
                     "zero_cell_correction",
-                    "confidence_level")))
+                    "confidence_level",
+                    "bivariate_analysis")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="forestplot_explanation",

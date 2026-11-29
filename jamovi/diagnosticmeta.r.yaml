@@ -28,6 +28,13 @@ items:
           - bivariate_analysis
           - hsroc_analysis
           - heterogeneity_analysis
+          - show_individual_studies
+          - forest_plot
+          - sroc_plot
+          - funnel_plot
+          - show_analysis_summary
+          - show_interpretation
+          - show_methodology
 
     - name: summary
       title: Analysis Summary
@@ -43,6 +50,7 @@ items:
           - confidence_level
           - method
           - bivariate_analysis
+          - show_individual_studies
 
     - name: about
       title: About This Analysis
@@ -66,6 +74,7 @@ items:
           - method
           - zero_cell_correction
           - bivariate_analysis
+          - sroc_plot
       columns:
         - name: parameter
           title: Parameter
@@ -398,6 +407,7 @@ items:
         - method
         - zero_cell_correction
         - confidence_level
+        - bivariate_analysis
 
     # The three explanation panels are static interpretation guides populated
     # once in .init(); they carry no clearWith so a data change can never leave

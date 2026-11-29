@@ -4876,13 +4876,13 @@ analyses:
     menuGroup: OncoPath
     menuSubgroup: Agreement
     menuTitle: Pathology Interrater Reliability
-    description: |
+    description: >
       Interrater reliability analysis including Cohen's kappa (2 raters),
       Fleiss' kappa (3+ raters), Krippendorff's alpha, and consensus analysis.
-      Provides agreement statistics, visualization, and clinical
-      interpretation for categorical rating data. Optional independent-reader
-      workflows report disease-positive accuracy and binary, ordinal or numeric
-      cutoff disagreement with explicit case populations and exploratory cluster
+      Provides agreement statistics, visualization, and clinical interpretation
+      for categorical rating data. Optional independent-reader workflows report
+      disease-positive accuracy and binary, ordinal or numeric cutoff
+      disagreement with explicit case populations and exploratory cluster
       intervals. The default retains standard categorical agreement.
     menuSubtitle: Agreement on Categorical and Ordinal Data
   - title: Auto-Plot (esquisse)

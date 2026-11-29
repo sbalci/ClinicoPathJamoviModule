@@ -4,11 +4,46 @@ jus: '3.0'
 stage: 0
 compilerMode: tame
 children:
+  - type: VariableSupplier
+    persistentItems: false
+    stretchFactor: 1
+    children:
+      - type: TargetLayoutBox
+        label: Categorical reader variables
+        children:
+          - type: VariablesListBox
+            name: vars
+            enable: (readerWorkflow:off || readerWorkflow:binary || readerWorkflow:ordinal_cutoff)
+            isTarget: true
+            itemDropBehaviour: emptyspace
+      - type: TargetLayoutBox
+        label: Case ID variable (optional)
+        children:
+          - type: VariablesListBox
+            name: caseID
+            maxItemCount: 1
+            isTarget: true
+      - type: TargetLayoutBox
+        label: Reference/expert standard (optional)
+        children:
+          - type: VariablesListBox
+            name: referenceStandard
+            maxItemCount: 1
+            isTarget: true
+            enable: (performClustering || categoryAnalysis || pathologyContext || readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+      - type: TargetLayoutBox
+        label: Trend sequence variable (optional)
+        children:
+          - type: VariablesListBox
+            name: sequenceVariable
+            maxItemCount: 1
+            isTarget: true
+            enable: (readerWorkflow:off && (agreementTrendAnalysis))
   - type: ComboBox
     name: readerWorkflow
   - type: CollapseBox
     label: Reference interpretation and reader study design
-    collapsed: false
+    collapsed: true
     children:
     - type: ComboBox
       name: readerFormat
@@ -103,41 +138,6 @@ children:
         isTarget: true
         enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
         maxItemCount: 1
-  - type: VariableSupplier
-    persistentItems: false
-    stretchFactor: 1
-    children:
-      - type: TargetLayoutBox
-        label: Categorical reader variables
-        children:
-          - type: VariablesListBox
-            name: vars
-            enable: (readerWorkflow:off || readerWorkflow:binary || readerWorkflow:ordinal_cutoff)
-            isTarget: true
-            itemDropBehaviour: emptyspace
-      - type: TargetLayoutBox
-        label: Case ID variable (optional)
-        children:
-          - type: VariablesListBox
-            name: caseID
-            maxItemCount: 1
-            isTarget: true
-      - type: TargetLayoutBox
-        label: Reference/expert standard (optional)
-        children:
-          - type: VariablesListBox
-            name: referenceStandard
-            maxItemCount: 1
-            isTarget: true
-            enable: (performClustering || categoryAnalysis || pathologyContext || readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
-      - type: TargetLayoutBox
-        label: Trend sequence variable (optional)
-        children:
-          - type: VariablesListBox
-            name: sequenceVariable
-            maxItemCount: 1
-            isTarget: true
-            enable: (readerWorkflow:off && (agreementTrendAnalysis))
   - type: CollapseBox
     label: Reader Accuracy and Cutoff Agreement
     collapsed: true
@@ -234,15 +234,6 @@ children:
             name: multiraterMethod
             enable: (readerWorkflow:off)
             label: Primary analysis method
-            options:
-              - title: Automatic (recommended for most users)
-                name: auto
-              - title: Cohen's Kappa (exactly 2 raters)
-                name: cohen
-              - title: Fleiss' Kappa (3 or more raters)
-                name: fleiss
-              - title: Krippendorff's Alpha (universal method)
-                name: krippendorff
       - type: LayoutBox
         margin: large
         children:
@@ -252,13 +243,6 @@ children:
             name: wght
             enable: (readerWorkflow:off || readerWorkflow:ordinal_cutoff)
             label: Weighting scheme
-            options:
-              - title: Unweighted (nominal/categorical data)
-                name: unweighted
-              - title: Linear Weighted (ordinal data, equal steps)
-                name: equal
-              - title: Quadratic Weighted (ordinal data, penalize distant errors)
-                name: squared
       - type: LayoutBox
         margin: large
         children:
@@ -331,17 +315,6 @@ children:
             name: heatmapTheme
             label: Color theme
             enable: (readerWorkflow:off && (heatmap))
-            options:
-              - title: Color-blind safe (viridis, recommended)
-                name: viridis
-              - title: Color-blind safe (plasma)
-                name: plasma
-              - title: Color-blind safe (cividis)
-                name: cividis
-              - title: Blue-white-red
-                name: bwr
-              - title: Red-Yellow-Green (classic)
-                name: ryg
   - type: CollapseBox
     label: 'Advanced: Consensus analysis'
     collapsed: true
@@ -357,24 +330,10 @@ children:
             name: consensus_method
             label: Consensus threshold
             enable: (readerWorkflow:off && (consensus))
-            options:
-              - title: Simple Majority (>50% agreement)
-                name: majority
-              - title: Supermajority (>=67% agreement)
-                name: super_majority
-              - title: Unanimous Agreement (100%)
-                name: unanimous
           - type: ComboBox
             name: tie_breaking
             label: Handle ties by
             enable: (readerWorkflow:off && (consensus))
-            options:
-              - title: Excluding tied cases from analysis
-                name: exclude
-              - title: Flagging for expert arbitration
-                name: arbitration
-              - title: Using global most frequent category
-                name: global_mode
           - type: CheckBox
             name: show_consensus_table
             label: Case-by-case consensus results
@@ -395,16 +354,7 @@ children:
           - type: ComboBox
             name: krippMethod
             label: Data measurement level
-            enable: (readerWorkflow:off && (kripp))
-            options:
-              - title: Nominal (unordered categories)
-                name: nominal
-              - title: Ordinal (ranked categories)
-                name: ordinal
-              - title: Interval (equal intervals)
-                name: interval
-              - title: Ratio (true zero point)
-                name: ratio
+            enable: (readerWorkflow:off && (kripp || multiraterMethod:krippendorff))
           - type: CheckBox
             name: icc
             enable: (readerWorkflow:off)
@@ -440,11 +390,6 @@ children:
             name: bootstrapCIType
             label: Interval method
             enable: (readerWorkflow:off && (bootstrap || agreementStabilityAnalysis))
-            options:
-              - title: Bias-corrected and accelerated (BCa)
-                name: bca
-              - title: Percentile
-                name: percentile
   - type: CollapseBox
     label: 'Advanced: Diagnostic style clustering (Usubutun method)'
     collapsed: true
@@ -474,26 +419,10 @@ children:
             name: clusteringMethod
             label: Linkage method
             enable: (readerWorkflow:off && (performClustering))
-            options:
-              - title: Ward's method (minimize variance, recommended)
-                name: ward
-              - title: Complete linkage (furthest neighbor)
-                name: complete
-              - title: Average linkage (mean distance)
-                name: average
-              - title: Single linkage (nearest neighbor)
-                name: single
           - type: ComboBox
             name: styleDistanceMetric
             label: Distance metric
             enable: (readerWorkflow:off && (performClustering))
-            options:
-              - title: Percentage agreement (recommended)
-                name: agreement
-              - title: Correlation
-                name: correlation
-              - title: Euclidean distance
-                name: euclidean
       - type: LayoutBox
         margin: large
         children:
@@ -538,14 +467,7 @@ children:
           - type: ComboBox
             name: heatmapColorScheme
             label: Heatmap color scheme
-            enable: (readerWorkflow:off && (performClustering && showClusteringHeatmap))
-            options:
-              - title: Diagnostic categories (blue-green-gold)
-                name: diagnostic
-              - title: Color-blind safe (viridis)
-                name: viridis
-              - title: Red-Yellow-Blue (diverging)
-                name: RdYlBu
+            enable: (readerWorkflow:off && (performClustering))
           - type: CheckBox
             name: showClusteringInterpretation
             label: Clustering interpretation guide

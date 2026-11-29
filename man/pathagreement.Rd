@@ -253,7 +253,8 @@ order explicitly; otherwise the current dataset row order is used.}
 
 \item{sequenceVariable}{Optional variable defining case order for agreement
 trend analysis, such as assessment date, training sequence, or case number.
-Ties retain dataset order; missing sequence values are placed last.}
+Ties retain dataset order; missing sequence values are excluded from trend
+calculations.}
 
 \item{caseDifficultyScoring}{Difficulty of each case from the share of
 raters who chose the most common rating.}
@@ -277,7 +278,7 @@ and sensitive (aligns with expert).}
 \item{autoSelectGroups}{Use silhouette method or within-cluster sum of
 squares to automatically determine optimal number of style groups.}
 
-\item{showClusteringHeatmap}{Display Cases × Raters heatmap with
+\item{showClusteringHeatmap}{Display Raters by Cases heatmap with
 hierarchical dendrograms showing diagnostic patterns and style groups.}
 
 \item{heatmapColorScheme}{Color scheme for clustering heatmap. Diagnostic
@@ -373,9 +374,9 @@ interval.}
 
 \item{readerConfidence}{Confidence level for the new reader workflow.}
 
-\item{showKappaBalanced}{Module-specific exploratory score sqrt(BA * Cohen
-kappa), with BA from the explicitly selected reader on the pair/reference
-common cases. No clinical acceptance thresholds.}
+\item{showKappaBalanced}{Module-specific exploratory score sqrt(BA *
+Cohen's kappa), with BA from the explicitly selected reader on the
+pair/reference common cases. No clinical acceptance thresholds.}
 
 \item{compositeReader}{Which member of the selected pair supplies balanced
 accuracy for the exploratory score.}
@@ -501,12 +502,12 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 \code{as.data.frame(results$overviewTable)}
 }
 \description{
-Interrater reliability analysis including Cohen's kappa (2 raters),
-Fleiss' kappa (3+ raters), Krippendorff's alpha, and consensus analysis.
-Provides agreement statistics, visualization, and clinical
-interpretation for categorical rating data. Optional independent-reader
-workflows report disease-positive accuracy and binary, ordinal or numeric
-cutoff disagreement with explicit case populations and exploratory cluster
+Interrater reliability analysis including Cohen's kappa (2 raters), Fleiss'
+kappa (3+ raters), Krippendorff's alpha, and consensus analysis. Provides
+agreement statistics, visualization, and clinical interpretation for
+categorical rating data. Optional independent-reader workflows report
+disease-positive accuracy and binary, ordinal or numeric cutoff
+disagreement with explicit case populations and exploratory cluster
 intervals. The default retains standard categorical agreement.
 }
 \examples{

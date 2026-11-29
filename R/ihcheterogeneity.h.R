@@ -279,11 +279,13 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     "Koo2016",
                     "McGraw1996",
                     "BlandAltman1986",
+                    "BlandAltman1995",
+                    "BlandAltman1999",
                     "BonettWright2000",
                     "Schuirmann1987",
                     "Bonett2002",
-                    "BlandAltman1999",
-                    "MacKinnonWhite1985"))
+                    "MacKinnonWhite1985",
+                    "Krouwer2008"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="welcome",
@@ -304,7 +306,11 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     "correlation_threshold",
                     "bias_margin",
                     "analysis_type",
-                    "sample_size_planning")))
+                    "sample_size_planning",
+                    "show_variability_plots",
+                    "generate_recommendations",
+                    "showInterpretation",
+                    "sampling_strategy")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="interpretation",
@@ -331,6 +337,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 title="Copy-Ready Report Sentences",
                 visible="(showReportSentences)",
                 clearWith=list(
+                    "showReportSentences",
                     "wholesection",
                     "biopsy1",
                     "biopsy2",
@@ -348,6 +355,9 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 title="Methodology & Assumptions",
                 visible="(showAssumptions)",
                 clearWith=list(
+                    "showAssumptions",
+                    "variance_components",
+                    "sample_size_planning",
                     "wholesection",
                     "biopsy1",
                     "biopsy2",
@@ -365,6 +375,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 title="Summary (Plain-Language)",
                 visible="(showSummary)",
                 clearWith=list(
+                    "showSummary",
                     "wholesection",
                     "biopsy1",
                     "biopsy2",
@@ -855,8 +866,8 @@ ihcheterogeneityBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 #'   need at least 3 cases.
 #' @param analysis_type Primary focus of the heterogeneity analysis. (The
 #'   former 'bias' level was merged into 'reproducibility': the two were
-#'   computationally identical - the bias table is always computed when a
-#'   reference is supplied.)
+#'   computationally identical - the bias table is always computed in both
+#'   reference-based and inter-regional designs.)
 #' @param sampling_strategy How the regions were chosen. Recorded for
 #'   reporting only: it changes no computation. Random, systematic or stratified
 #'   sampling adds a notice on how to read the estimates; 'Not specified' adds

@@ -14,13 +14,16 @@
 .paReaderAgreement <- function(x, y) {
   ok <- !is.na(x) & !is.na(y)
   x <- x[ok]; y <- y[ok]
-  a <- sum(x & y); b <- sum(x & !y); c <- sum(!x & y); d <- sum(!x & !y)
-  n <- length(x)
+  a <- as.numeric(sum(x & y)); b <- as.numeric(sum(x & !y))
+  c <- as.numeric(sum(!x & y)); d <- as.numeric(sum(!x & !y))
+  n <- as.numeric(length(x))
   po <- .paReaderRatio(a + d, n)
   pe <- .paReaderRatio((a + b) * (a + c) + (c + d) * (b + d), n^2)
+  kap <- if (is.finite(pe) && pe < 1) (po - pe) / (1 - pe) else NA_real_
+  if (is.finite(kap) && abs(kap) <= 1e-12) kap <- 0
   c(n = n, both_positive = a, first_positive = b, second_positive = c,
     both_negative = d, observed_agreement = po, discordance = .paReaderRatio(b + c, n),
-    kappa = if (is.finite(pe) && pe < 1) (po - pe) / (1 - pe) else NA_real_,
+    kappa = kap,
     positive_agreement = .paReaderRatio(2 * a, 2 * a + b + c),
     negative_agreement = .paReaderRatio(2 * d, 2 * d + b + c))
 }
@@ -28,12 +31,12 @@
 .paReaderOrdinal <- function(x, y, weight) {
   k <- nlevels(x)
   tab <- table(x, y)
-  n <- sum(tab)
+  n <- as.numeric(sum(tab))
   if (!n || k < 2L) return(NA_real_)
   distance <- abs(outer(seq_len(k), seq_len(k), "-")) / (k - 1)
   w <- switch(weight, equal = 1 - distance, squared = 1 - distance^2, diag(k))
   observed <- sum(w * tab) / n
-  expected <- sum(w * outer(rowSums(tab), colSums(tab))) / n^2
+  expected <- sum(w * outer(as.numeric(rowSums(tab)), as.numeric(colSums(tab)))) / n^2
   if (expected >= 1) NA_real_ else (observed - expected) / (1 - expected)
 }
 

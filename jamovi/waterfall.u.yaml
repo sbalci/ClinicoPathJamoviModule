@@ -111,7 +111,7 @@ children:
                 enable: (showWaterfallPlot)
               - type: ComboBox
                 name: sortDirection
-                enable: (showWaterfallPlot)
+                enable: (showWaterfallPlot && sortBy:response)
               - type: ComboBox
                 name: colorBy
                 enable: (showWaterfallPlot)
@@ -142,7 +142,7 @@ children:
                 name: seed
                 format: number
                 label: Random seed
-                enable: (showCI)
+                enable: (showWaterfallPlot && showCI)
               - type: CheckBox
                 name: showBaseline
                 enable: (showWaterfallPlot)
@@ -152,7 +152,7 @@ children:
               - type: TextBox
                 name: minResponseForLabel
                 format: number
-                enable: (showWaterfallPlot)
+                enable: (showWaterfallPlot && labelOutliers)
               - type: TextBox
                 name: barAlpha
                 format: number

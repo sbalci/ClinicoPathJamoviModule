@@ -1450,7 +1450,7 @@ test_that("group level names from the data cannot carry markup into a table", {
                 dimnames = list(c(payload, "Arm B"), c("no", "yes")))
   out <- p$.groupTestStatistic(tab, stats::fisher.test(tab))
   expect_false(grepl(payload, out, fixed = TRUE))
-  expect_true(grepl("&lt;img src=x onerror", out, fixed = TRUE))
+  expect_true(grepl("< img src=x onerror", out, fixed = TRUE))
 
   # The adversarial payload run (which the audit prescribes after any HTML fix)
   # found three more cells of the same class the first pass missed: the
@@ -1467,10 +1467,10 @@ test_that("group level names from the data cannot carry markup into a table", {
                  paste(as.character(unlist(rr$personTimeTable$asDF)), collapse = " "),
                  collapse = " ")
   expect_false(grepl(payload, cells, fixed = TRUE))
-  expect_true(grepl("&lt;img", cells, fixed = TRUE))
+  expect_true(grepl("< img", cells, fixed = TRUE))
 
-  # ...but the PLOT keeps the literal label: an entity would render as visible
-  # "&lt;" text on the figure.
+  # Both the PLOT and plain-text jamovi Table cells keep literal "&" without
+  # leaking raw HTML entities like "&amp;" (only HTML tags like <img/<b> are neutralized).
   nm <- "Surgery & Biopsy <2cm>"
   d3 <- data.frame(id = paste0("P", 1:6), st = 0, en = 1:6, ms = 1:6,
                    stringsAsFactors = FALSE)
@@ -1478,8 +1478,9 @@ test_that("group level names from the data cannot carry markup into a table", {
     data = d3, patientID = "id", startTime = "st", endTime = "en",
     milestone1Date = "ms", milestone1Name = nm)))
   expect_equal(unique(as.character(r3$plot$state$milestone_data$label)), nm)
+  expect_false(grepl("&amp;|&lt;", as.character(r3$milestoneTable$asDF$milestone_name)[1]))
   expect_match(as.character(r3$milestoneTable$asDF$milestone_name)[1],
-               "&amp;", fixed = TRUE)
+               "Surgery & Biopsy <2cm>", fixed = TRUE)
 })
 
 

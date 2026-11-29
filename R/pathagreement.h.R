@@ -994,7 +994,8 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "kappaSize",
                     "rotondiDonnerKappaCI",
                     "psych",
-                    "ICC",
+                    "Koo2016",
+                    "McGraw1996",
                     "PathologyKappa",
                     "usubutun2012",
                     "cluster",
@@ -1024,10 +1025,31 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "useMetadataRows",
                     "multiraterMethod",
                     "wght",
+                    "fleissCI",
+                    "exct",
+                    "kripp",
+                    "krippMethod",
+                    "icc",
+                    "consensus",
+                    "consensus_method",
+                    "tie_breaking",
                     "pathologyContext",
                     "outlierAnalysis",
                     "gwetAC",
-                    "pabak")))
+                    "pabak",
+                    "performClustering",
+                    "clusteringMethod",
+                    "styleDistanceMetric",
+                    "nStyleGroups",
+                    "autoSelectGroups",
+                    "raterCharacteristics",
+                    "agreementTrendAnalysis",
+                    "sequenceVariable",
+                    "referenceStandard",
+                    "bootstrap",
+                    "bootstrapCIType",
+                    "bootstrapSamples",
+                    "seed")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="overviewTable",
@@ -1434,7 +1456,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="discordantCasesTable",
                 title="Cases Distinguishing Diagnostic Styles",
-                visible="(readerWorkflow:off && (identifyDiscordantCases))",
+                visible="(readerWorkflow:off && (performClustering && identifyDiscordantCases))",
                 clearWith=list(
                     "vars",
                     "caseID",
@@ -1686,7 +1708,8 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "referenceStandard",
                     "identifyDiscordant",
                     "discordantThreshold",
-                    "raterCharacteristics")))
+                    "raterCharacteristics",
+                    "heatmapColorScheme")))
             self$add(R6::R6Class(
                 inherit = jmvcore::Group,
                 active = list(
@@ -2242,7 +2265,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="characteristicAssociations",
                 title="Style Group Associations with Rater Characteristics",
-                visible="(readerWorkflow:off && (performClustering))",
+                visible="(readerWorkflow:off && (performClustering && raterCharacteristics))",
                 clearWith=list(
                     "vars",
                     "caseID",
@@ -2339,7 +2362,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Image$new(
                 options=options,
                 name="clusteringHeatmap",
-                title="Hierarchical Clustering Heatmap (Cases \u00D7 Raters)",
+                title="Hierarchical Clustering Heatmap (Raters by Cases)",
                 width=1000,
                 height=800,
                 renderFun=".clusteringHeatmap",
@@ -2707,7 +2730,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="cutoffAgreementTable",
                 title="Reader Agreement at the Clinical Cutoff",
-                visible="(readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)",
+                visible="(readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))",
                 rows=0,
                 clearWith=list(
                     "referenceType",
@@ -2842,7 +2865,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="readerOriginalAgreement",
                 title="Original Ordinal Score Agreement",
-                visible="(readerWorkflow:ordinal_cutoff)",
+                visible="(readerFormat:wide && readerWorkflow:ordinal_cutoff)",
                 rows=0,
                 clearWith=list(
                     "referenceType",
@@ -2915,7 +2938,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="cutoffDisagreementCases",
                 title="Cases with Different Clinical Calls",
-                visible="(readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)",
+                visible="(readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))",
                 rows=0,
                 clearWith=list(
                     "referenceType",
@@ -3003,7 +3026,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="kappaBalancedTable",
                 title="Exploratory Kappa-Balanced Score",
-                visible="(showKappaBalanced && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))",
+                visible="(readerFormat:wide && showKappaBalanced && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))",
                 rows=0,
                 clearWith=list(
                     "referenceType",
@@ -3838,6 +3861,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="pathReferenceDefinition",
                 title="Reference and Target Definition",
+                visible="(readerWorkflow != 'off' || !is.null(referenceStandard) || pathologyContext || referenceType != 'legacy')",
                 rows=0,
                 clearWith=list(
                     "referenceType",
@@ -3944,12 +3968,12 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 
 #' Pathology Interrater Reliability
 #'
-#' Interrater reliability analysis including Cohen's kappa (2 raters),
-#' Fleiss' kappa (3+ raters), Krippendorff's alpha, and consensus analysis.
-#' Provides agreement statistics, visualization, and clinical
-#' interpretation for categorical rating data. Optional independent-reader
-#' workflows report disease-positive accuracy and binary, ordinal or numeric
-#' cutoff disagreement with explicit case populations and exploratory cluster
+#' Interrater reliability analysis including Cohen's kappa (2 raters), Fleiss' 
+#' kappa (3+ raters), Krippendorff's alpha, and consensus analysis. Provides 
+#' agreement statistics, visualization, and clinical interpretation for 
+#' categorical rating data. Optional independent-reader workflows report 
+#' disease-positive accuracy and binary, ordinal or numeric cutoff 
+#' disagreement with explicit case populations and exploratory cluster 
 #' intervals. The default retains standard categorical agreement.
 #' 
 #'
@@ -4072,7 +4096,8 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   order explicitly; otherwise the current dataset row order is used.
 #' @param sequenceVariable Optional variable defining case order for agreement
 #'   trend analysis, such as assessment date, training sequence, or case number.
-#'   Ties retain dataset order; missing sequence values are placed last.
+#'   Ties retain dataset order; missing sequence values are excluded from trend
+#'   calculations.
 #' @param caseDifficultyScoring Difficulty of each case from the share of
 #'   raters who chose the most common rating.
 #' @param agreementStabilityAnalysis Bootstrap-based stability measures to
@@ -4089,7 +4114,7 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   and sensitive (aligns with expert).
 #' @param autoSelectGroups Use silhouette method or within-cluster sum of
 #'   squares to automatically determine optimal number of style groups.
-#' @param showClusteringHeatmap Display Cases × Raters heatmap with
+#' @param showClusteringHeatmap Display Raters by Cases heatmap with
 #'   hierarchical dendrograms showing diagnostic patterns and style groups.
 #' @param heatmapColorScheme Color scheme for clustering heatmap. Diagnostic
 #'   uses distinct colors per category as in Usubutun (2012).
@@ -4156,9 +4181,9 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   fixed selected readers. Undefined or constant draws suppress the affected
 #'   interval.
 #' @param readerConfidence Confidence level for the new reader workflow.
-#' @param showKappaBalanced Module-specific exploratory score sqrt(BA * Cohen
-#'   kappa), with BA from the explicitly selected reader on the pair/reference
-#'   common cases. No clinical acceptance thresholds.
+#' @param showKappaBalanced Module-specific exploratory score sqrt(BA *
+#'   Cohen's kappa), with BA from the explicitly selected reader on the
+#'   pair/reference common cases. No clinical acceptance thresholds.
 #' @param compositeReader Which member of the selected pair supplies balanced
 #'   accuracy for the exploratory score.
 #' @param readerCode Display the selected options as an R call using a data

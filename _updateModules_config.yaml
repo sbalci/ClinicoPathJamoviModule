@@ -335,6 +335,8 @@ modules:
       - "diagnosticmeta_test_categorical.rda" # diagnosticmeta, 20 studies + imaging_modality
                                               # (CT 5 / MRI 9 / US 6): heterogeneity and an
                                               # exploratory meta-regression, which 5 studies cannot support
+      - "ihc_reader_reproducibility.rda"      # pathagreement, independent-reader cutoff & accuracy example
+      - "pathagreement_clustering.rda"        # pathagreement, 12-rater multi-rater agreement & style clustering
   JamoviTest:
     directory: "/Users/serdarbalci/Documents/GitHub/JamoviTest"
     toggle: "TEST"          # enabled by the top-level TEST switch

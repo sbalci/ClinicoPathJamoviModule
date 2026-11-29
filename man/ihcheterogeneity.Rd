@@ -76,8 +76,8 @@ need at least 3 cases.}
 
 \item{analysis_type}{Primary focus of the heterogeneity analysis. (The
 former 'bias' level was merged into 'reproducibility': the two were
-computationally identical - the bias table is always computed when a
-reference is supplied.)}
+computationally identical - the bias table is always computed in both
+reference-based and inter-regional designs.)}
 
 \item{sampling_strategy}{How the regions were chosen. Recorded for
 reporting only: it changes no computation. Random, systematic or stratified

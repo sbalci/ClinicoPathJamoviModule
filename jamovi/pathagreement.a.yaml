@@ -8,7 +8,7 @@ version: '1.1.6'
 jas: '1.2'
 
 description:
-    main: |
+    main: >
         Interrater reliability analysis including Cohen's kappa (2 raters),
         Fleiss' kappa (3+ raters), Krippendorff's alpha, and consensus analysis.
         Provides agreement statistics, visualization, and clinical
@@ -169,7 +169,7 @@ options:
             Choose specific method for multi-rater agreement analysis or use automatic selection.
 
     - name: fleissCI
-      title: Fleiss Kappa Confidence Intervals
+      title: Fleiss' Kappa Confidence Intervals
       type: Bool
       default: true
       description:
@@ -500,7 +500,7 @@ options:
           R: >
             Optional variable defining case order for agreement trend analysis, such as
             assessment date, training sequence, or case number. Ties retain dataset order;
-            missing sequence values are placed last.
+            missing sequence values are excluded from trend calculations.
 
     - name: caseDifficultyScoring
       title: Case Difficulty Analysis
@@ -572,7 +572,7 @@ options:
       default: true
       description:
           R: >
-            Display Cases × Raters heatmap with hierarchical dendrograms showing diagnostic patterns and style groups.
+            Display Raters by Cases heatmap with hierarchical dendrograms showing diagnostic patterns and style groups.
 
     - name: heatmapColorScheme
       title: 'Heatmap Color Scheme'
@@ -833,7 +833,7 @@ options:
       type: Bool
       default: false
       description:
-        R: Module-specific exploratory score sqrt(BA * Cohen kappa), with BA from the explicitly selected
+        R: Module-specific exploratory score sqrt(BA * Cohen's kappa), with BA from the explicitly selected
           reader on the pair/reference common cases. No clinical acceptance thresholds.
     - name: compositeReader
       title: Accuracy reader column name

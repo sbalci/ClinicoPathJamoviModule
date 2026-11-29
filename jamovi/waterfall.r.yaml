@@ -54,6 +54,9 @@ items:
          - measurementUnit
          - groupVar
          - responseCategoryVar
+         - confirmationVar
+         - annotationVars
+         - showWaterfallPlot
          - showSpiderPlot
          - showConfidenceIntervals
          - showResponseDuration
@@ -66,6 +69,7 @@ items:
       visible: (showClinicalSummary || showExplanations)
       clearWith:
          - showClinicalSummary
+         - showExplanations
          - patientID
          - responseVar
          - timeVar
@@ -81,6 +85,7 @@ items:
       visible: (showAboutAnalysis || showExplanations)
       clearWith:
          - showAboutAnalysis
+         - showExplanations
          - patientID
          - responseVar
          - timeVar
@@ -110,6 +115,7 @@ items:
          - inputType
          - measurementUnit
          - responseCategoryVar
+         - timeUnitLabel
 
     - name: personTimeTable
       title: Person-Time Analysis
@@ -147,6 +153,7 @@ items:
          - inputType
          - measurementUnit
          - responseCategoryVar
+         - timeUnitLabel
 
 
     - name: clinicalMetrics
@@ -167,6 +174,7 @@ items:
          - inputType
          - measurementUnit
          - responseCategoryVar
+         - timeUnitLabel
 
     - name: waterfallplot
       title: 'Waterfall Plot'
@@ -387,6 +395,7 @@ items:
          - inputType
          - measurementUnit
          - responseCategoryVar
+         - timeUnitLabel
       columns:
          - name: metric
            title: "Metric"

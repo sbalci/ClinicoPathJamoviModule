@@ -105749,7 +105749,7 @@ msgstr "Krippendorff Alfasu"
 #: R/agreementintro.b.R
 #: agreement/options/kripp.title
 msgid "Krippendorff's alpha"
-msgstr "Krippendorff alfasu"
+msgstr "Krippendorff alfası"
 
 #: R/pathagreement.b.R
 msgid "Krippendorff's Alpha ({level})"

@@ -25,6 +25,10 @@ items:
         - bias_margin
         - analysis_type
         - sample_size_planning
+        - show_variability_plots
+        - generate_recommendations
+        - showInterpretation
+        - sampling_strategy
 
     - name: interpretation
       title: Clinical Interpretation and Analysis Summary
@@ -52,6 +56,7 @@ items:
       visible: (showReportSentences)
       description: Pre-formatted sentences ready for clinical reports and publications
       clearWith:
+        - showReportSentences
         - wholesection
         - biopsy1
         - biopsy2
@@ -70,6 +75,9 @@ items:
       visible: (showAssumptions)
       description: Analysis assumptions, data requirements, and methodological considerations
       clearWith:
+        - showAssumptions
+        - variance_components
+        - sample_size_planning
         - wholesection
         - biopsy1
         - biopsy2
@@ -88,6 +96,7 @@ items:
       visible: (showSummary)
       description: Natural-language summary of heterogeneity analysis results
       clearWith:
+        - showSummary
         - wholesection
         - biopsy1
         - biopsy2
@@ -463,9 +472,11 @@ refs:
     - Koo2016
     - McGraw1996
     - BlandAltman1986
+    - BlandAltman1995
+    - BlandAltman1999
     - BonettWright2000
     - Schuirmann1987
     - Bonett2002
-    - BlandAltman1999
     - MacKinnonWhite1985
+    - Krouwer2008
 ...

@@ -15,12 +15,29 @@ items:
           - censorVar
           - censorCoding
           - timeUnit
+          - timeDisplay
           - groupVar
+          - showEventMarkers
           - eventVar
+          - eventTimeVar
           - personTimeAnalysis
           - responseAnalysis
           - maxMilestones
+          - milestone1Date
+          - milestone1Name
+          - milestone2Date
+          - milestone2Name
+          - milestone3Date
+          - milestone3Name
+          - milestone4Date
+          - milestone4Name
+          - milestone5Date
+          - milestone5Name
+          - referenceLines
+          - customReferenceDate
           - sortOrder
+          - sortVariable
+          - colorPalette
           # a type-mismatch ERROR raised under one input type must clear when
           # the user switches the type, not linger beside valid results
           - timeType
@@ -385,6 +402,7 @@ items:
           # censoring classification and its ORR/DCR sentence on responseAnalysis
           - censorVar
           - censorCoding
+          - personTimeAnalysis
           - responseAnalysis
           - timeUnit
           - showCopyReady

@@ -112,8 +112,15 @@
         return(fallback(.("the censoring indicator and time vector had different lengths"),
                         n_total = sum(!is.na(time))))
 
-    cens <- as.integer(!is.na(censored) & (censored == 1 | censored %in% TRUE))
-    usable <- !is.na(time) & is.finite(time) & time >= 0
+    if (is.logical(censored)) {
+        cens_valid <- !is.na(censored)
+        cens <- as.integer(censored)
+    } else {
+        cens_num <- suppressWarnings(as.numeric(censored))
+        cens_valid <- !is.na(cens_num) & cens_num %in% c(0, 1)
+        cens <- as.integer(cens_num == 1)
+    }
+    usable <- !is.na(time) & is.finite(time) & time >= 0 & cens_valid
     time_u <- time[usable]
     cens_u <- cens[usable]
     n_total <- length(time_u)

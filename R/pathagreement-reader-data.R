@@ -21,11 +21,11 @@
 }
 
 .paReaderPrepare <- function(data, options) {
-  o <- utils::modifyList(.paReaderDefaults(), options)
+  o <- utils::modifyList(.paReaderDefaults(), options, keep.null = TRUE)
   # NA factor levels carry integer codes; restore missing codes before cutoff
   # comparisons and status counts. Keep declared order and variable metadata.
-  selected <- unique(c(o$vars, o$readerScores, o$referenceStandard, o$caseID,
-                       o$readerCluster, o$readerID, o$modality, o$rating))
+  selected <- unique(c(o[["vars"]], o[["readerScores"]], o[["referenceStandard"]], o[["caseID"]],
+                       o[["readerCluster"]], o[["readerID"]], o[["modality"]], o[["rating"]]))
   for (v in intersect(selected, names(data))) {
     x <- data[[v]]
     if (is.factor(x) && anyNA(levels(x))) {
@@ -62,14 +62,26 @@
     attr(raw[[v]], "values") <- attr(data[[v]], "values", exact = TRUE)
   }
   original_raw <- raw
-  if (o$readerNondiagnostic) {
+  nd_match <- function(vec) {
+    if (!isTRUE(o[["readerNondiagnostic"]])) return(rep(FALSE, length(vec)))
+    nd_lbl <- o[["readerNondiagnosticLevel"]]
+    hit <- !is.na(vec) & as.character(vec) == nd_lbl
+    if (numeric_mode && is.numeric(vec)) {
+      nd_num <- suppressWarnings(as.numeric(nd_lbl))
+      if (length(nd_num) == 1L && is.finite(nd_num)) {
+        hit <- hit | (!is.na(vec) & abs(vec - nd_num) <= 1e-12 * max(1, abs(nd_num)))
+      }
+    }
+    hit
+  }
+  if (isTRUE(o[["readerNondiagnostic"]])) {
     if (!nzchar(o$readerNondiagnosticLevel)) return(pending("Enter the exact nondiagnostic label."))
     if (o$readerWorkflow == "binary" &&
         o$readerNondiagnosticLevel %in% c(o$readerPositive, o$readerNegative)) {
       stop("Nondiagnostic and positive/negative reader labels must differ.")
     }
     for (v in vars) {
-      nd <- !is.na(raw[[v]]) & as.character(raw[[v]]) == o$readerNondiagnosticLevel
+      nd <- nd_match(raw[[v]])
       raw[[v]][nd] <- NA
       if (is.factor(raw[[v]])) {
         raw[[v]] <- factor(as.character(raw[[v]]),
@@ -112,9 +124,15 @@
       return(pending(paste0("Specify positive and negative reader labels. Available: ",
                             paste(available, collapse = ", "))))
     }
-    labels(o$readerPositive, o$readerNegative,
-      if (o$readerNondiagnostic) union(available, c(o$readerPositive, o$readerNegative)) else available,
-      "Reader")
+    # When nondiagnostic is active and non-factor readings are all ND/single-class,
+    # an unobserved label is allowed; declared factor levels still reject typos.
+    allowed <- if (isTRUE(o[["readerNondiagnostic"]]) &&
+                   (!length(available) || !any(vapply(raw, is.factor, logical(1))))) {
+      union(available, c(o$readerPositive, o$readerNegative))
+    } else {
+      available
+    }
+    labels(o$readerPositive, o$readerNegative, allowed, "Reader")
     for (j in seq_along(vars)) {
       x <- as.character(raw[[j]])
       calls[, j] <- ifelse(x %in% c(o$readerPositive, o$readerNegative),
@@ -133,7 +151,7 @@
       if (nzchar(o$nearCutoffWidth)) {
         width <- number(o$nearCutoffWidth, "Near-cutoff width")
         if (width < 0) stop("Near-cutoff width must be nonnegative.")
-        near <- abs(scores - boundary) <= width
+        near <- abs(scores - boundary) <= width + 1e-12 * pmax(1, abs(boundary), abs(scores))
         has_band <- TRUE
       }
     } else {
@@ -173,8 +191,13 @@
   ref_ready <- FALSE
   ref_message <- "Reference accuracy is off or no reference was selected."
   if (o$referenceAccuracy && length(o$referenceStandard)) {
-    ref_raw <- as.character(data[[o$referenceStandard]][rows])
-    ref_levels <- levels_for(data[[o$referenceStandard]][rows])
+    ref_col <- data[[o$referenceStandard]]
+    ref_raw <- as.character(ref_col[rows])
+    ref_levels <- levels_for(ref_col[rows])
+    if (any(meta) && is.factor(ref_col)) {
+      only_meta_ref <- setdiff(as.character(ref_col[meta]), ref_raw)
+      ref_levels <- setdiff(ref_levels, only_meta_ref)
+    }
     if (!nzchar(o$referencePositive) || !nzchar(o$referenceNegative)) {
       ref_message <- paste("Specify both reference labels. Available:", paste(ref_levels, collapse = ", "))
     } else {
@@ -208,20 +231,22 @@
   for (j in seq_along(vars)) {
     status[is.na(calls[, j]), j] <- "unmapped"
     status[is.na(original_raw[[j]]), j] <- "missing"
-    if (o$readerNondiagnostic) {
-      nd <- !is.na(original_raw[[j]]) &
-        as.character(original_raw[[j]]) == o$readerNondiagnosticLevel
+    if (isTRUE(o[["readerNondiagnostic"]])) {
+      nd <- nd_match(original_raw[[j]])
       status[nd, j] <- "nondiagnostic"
     }
   }
-  if (o$readerNondiagnostic && any(status == "unmapped")) {
+  if (isTRUE(o[["readerNondiagnostic"]]) && any(status == "unmapped")) {
     bad <- unique(unlist(lapply(seq_along(vars), function(j)
       as.character(original_raw[[j]][status[, j] == "unmapped"]))))
     stop(paste("Unmapped reader labels:", paste(bad, collapse = ", "),
                "Map them explicitly; they are not nondiagnostic."))
   }
-  reference_state <- ifelse(is.na(ref_raw), "missing",
-                            ifelse(is.na(ref), "excluded_level", "eligible"))
+  reference_state <- if (!ref_ready) {
+    rep("missing", nrow(raw))
+  } else {
+    ifelse(is.na(ref_raw), "missing", ifelse(is.na(ref), "excluded_level", "eligible"))
+  }
   list(ready = TRUE, options = o, raw = raw, original_raw = original_raw,
        status = status, reference_state = reference_state, calls = calls, near = near,
        has_band = has_band, reference = ref, reference_raw = ref_raw,

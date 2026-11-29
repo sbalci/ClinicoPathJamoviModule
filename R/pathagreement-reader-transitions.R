@@ -2,12 +2,11 @@
 # Nondiagnostic is an adequacy state, never the lowest severity category.
 .paReaderTransitions <- function(d) {
   empty <- list(readerTransitionsTable = data.frame(), readerTransitionMatrix = data.frame())
-  if (!d$options$readerTransitions) return(empty)
-  if (d$options$readerWorkflow != "ordinal_cutoff") {
-    stop("Category transitions require the ordinal cutoff workflow.")
-  }
+  if (!isTRUE(d$options$readerTransitions)) return(empty)
+  if (d$options$readerWorkflow != "ordinal_cutoff") return(empty)
   if (is.null(d$long)) {
     labels <- c(d$options$transitionBaseline, d$options$transitionComparison)
+    if (any(!nzchar(labels))) return(empty)
     idx <- match(labels, d$vars)
     if (anyNA(idx) || idx[1] == idx[2]) {
       stop("Select distinct baseline and comparison reader column names for transitions.")
@@ -20,6 +19,8 @@
     })
     names(pairs) <- d$long$readers
   }
+  has_nd <- isTRUE(d$options[["readerNondiagnostic"]]) && nzchar(d$options[["readerNondiagnosticLevel"]])
+  nd_lbl <- if (has_nd) d$options[["readerNondiagnosticLevel"]] else NA_character_
   summaries <- matrices <- list()
   for (p in seq_along(pairs)) {
     pair <- pairs[[p]]; i <- pair[1]; j <- pair[2]
@@ -41,16 +42,14 @@
       population = c(rep("Both determinate", 5), rep("Both observed", 3), "All case pairs"),
       numerator = counts, denominator = denominator,
       estimate = ifelse(denominator > 0, counts / denominator, NA_real_))
-    categories <- c(d$scale, if (d$options$readerNondiagnostic) d$options$readerNondiagnosticLevel)
+    categories <- c(d$scale, if (has_nd) nd_lbl)
     ca <- factor(as.character(d$original_raw[[i]][obs]), levels = categories)
     cb <- factor(as.character(d$original_raw[[j]][obs]), levels = categories)
     tab <- as.data.frame(table(baseline = ca, comparison = cb), stringsAsFactors = FALSE)
     names(tab)[3] <- "n"
     tab$pair <- names(pairs)[p]; tab$denominator <- sum(obs)
-    tab$baseline_status <- ifelse(tab$baseline == d$options$readerNondiagnosticLevel,
-                                   "nondiagnostic", "determinate")
-    tab$comparison_status <- ifelse(tab$comparison == d$options$readerNondiagnosticLevel,
-                                     "nondiagnostic", "determinate")
+    tab$baseline_status <- if (has_nd) ifelse(tab$baseline == nd_lbl, "nondiagnostic", "determinate") else "determinate"
+    tab$comparison_status <- if (has_nd) ifelse(tab$comparison == nd_lbl, "nondiagnostic", "determinate") else "determinate"
     matrices[[p]] <- tab
   }
   list(readerTransitionsTable = do.call(rbind, summaries),

@@ -78,14 +78,15 @@ test_that("the default output states the scope and points only at visible panels
 test_that("with one comparison the sentences quote the interval the rule used (R27/R35)", {
     # Was: "95% CI 2.38 to 4.62" (raw units, reaching inside the margin) beside
     # "shown to exceed", and Methods describing a mean of all regions and Bonferroni.
+    # Materiality (H0: |theta| <= margin) is a two-sided minimal-effect test, so
+    # at m = 1 it uses the 95% Fieller CI (holding Type I error <= 5%).
     set.seed(27); n <- 40; w <- runif(n, 30, 70)
     d <- data.frame(whole = w, b1 = w + 0.09 * mean(w) + rnorm(n, 0, 3))
     res <- ihc(d, wholesection = "whole", biopsy1 = "b1", showReportSentences = TRUE)
     rep <- txt(res$report_sentences$content)
-    ci <- ratio_ci(d$b1 - d$whole, d$whole, 0.90)
+    ci <- ratio_ci(d$b1 - d$whole, d$whole, 0.95)
     expect_gt(min(ci), 5)
-    expect_match(rep, sprintf("90%% CI %.1f%% to %.1f%%); the difference is shown to exceed", ci[1], ci[2]), fixed = TRUE)
-    expect_false(grepl("95% CI [-0-9.]+ to [-0-9.]+\\); the difference is shown to exceed", rep))
+    expect_match(rep, sprintf("95%% CI %.1f%% to %.1f%%); the difference is shown to exceed", ci[1], ci[2]), fixed = TRUE)
     expect_false(grepl("mean of all regions", rep, fixed = TRUE))
     expect_false(grepl("Bonferroni", rep, fixed = TRUE))
 })
@@ -120,14 +121,14 @@ test_that("identical differences in every case are never ruled out (R30)", {
     expect_false(identical(verdict_of(res), "Agreement thresholds met"))
     icc <- res$reproducibilitytable$asDF
     expect_true(all(is.na(icc$ci_lower[grepl("^ICC", icc$metric)])))
-    # an offset beyond the margin is material only with enough cases for the sign
-    # test at the adjusted level: m = 3 needs 0.5^n <= 0.05 / 3, so n >= 6
+    # an offset beyond the margin is material only with enough cases for the
+    # two-sided sign test at the adjusted level: m = 3 needs 0.5^n <= 0.025 / 3, so n >= 7
     impact <- function(n) {
         w <- seq(20, 70, length.out = n)
         ihc(data.frame(w = w, a = w - 5, b = w - 5), wholesection = "w", biopsy1 = "a", biopsy2 = "b")$samplingbiastable$asDF$clinical_impact[1]
     }
-    expect_match(impact(5), "not ruled out", fixed = TRUE)
-    expect_match(impact(6), "beyond the 5% margin", fixed = TRUE)
+    expect_match(impact(6), "not ruled out", fixed = TRUE)
+    expect_match(impact(7), "beyond the 5% margin", fixed = TRUE)
     # ... and only when every case lies beyond the margin in the same direction: a
     # 5-point offset is within 5% of a case at 200
     w <- c(20, 25, 30, 35, 40, 45, 50, 200)
@@ -311,12 +312,12 @@ test_that("a skipped pair is counted, named and never blamed on a near-zero mean
     expect_equal(b$comparison, c("B vs A", "C vs A"))
     n_txt <- notes_of(res$samplingbiastable)
     expect_match(n_txt, "2 paired comparisons are reported", fixed = TRUE)
-    expect_match(n_txt, "Bonferroni-adjusted 96.7% CI", fixed = TRUE)    # three planned pairs
+    expect_match(n_txt, "Bonferroni-adjusted 98.3% CI", fixed = TRUE)    # three planned pairs (1 - 0.05/3)
     expect_match(n_txt, "The adjustment also counts the comparisons that could not be made.", fixed = TRUE)
-    expect_match(n_txt, "C vs B", fixed = TRUE)
+    expect_match(n_txt, "B / C", fixed = TRUE)
     interp <- txt(res$interpretation$content)
     expect_false(grepl("near zero", interp, fixed = TRUE))
-    expect_match(interp, "'C vs B'", fixed = TRUE)
+    expect_match(interp, "'B / C'", fixed = TRUE)
 })
 
 

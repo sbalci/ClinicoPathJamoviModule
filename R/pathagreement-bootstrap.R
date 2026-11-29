@@ -18,7 +18,7 @@
     if (length(values) < 20 || length(jack) < 3 || !is.finite(original)) {
         return(list(ci = percentile, method = "percentile", fallback = TRUE))
     }
-    probability <- mean(values < original)
+    probability <- mean(values < original) + 0.5 * mean(values == original)
     probability <- min(
         max(probability, 1 / (2 * length(values))),
         1 - 1 / (2 * length(values))
@@ -31,8 +31,12 @@
     }
     acceleration <- sum(influence^3) / denominator
     z_alpha <- stats::qnorm(c(0.025, 0.975))
+    bca_denom <- 1 - acceleration * (z0 + z_alpha)
+    if (any(!is.finite(bca_denom)) || any(bca_denom <= 0)) {
+        return(list(ci = percentile, method = "percentile", fallback = TRUE))
+    }
     adjusted <- stats::pnorm(
-        z0 + (z0 + z_alpha) / (1 - acceleration * (z0 + z_alpha))
+        z0 + (z0 + z_alpha) / bca_denom
     )
     if (any(!is.finite(adjusted)) || adjusted[1] >= adjusted[2]) {
         return(list(ci = percentile, method = "percentile", fallback = TRUE))
@@ -41,6 +45,9 @@
         pmax(adjusted, 1 / (length(values) + 1)),
         length(values) / (length(values) + 1)
     )
+    if (adjusted[1] >= adjusted[2]) {
+        return(list(ci = percentile, method = "percentile", fallback = TRUE))
+    }
     list(
         ci = stats::quantile(values, adjusted, names = FALSE),
         method = "BCa",

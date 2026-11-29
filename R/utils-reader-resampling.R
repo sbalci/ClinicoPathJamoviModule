@@ -3,8 +3,10 @@
 .readerResample <- function(data, statistic, clusters = NULL, samples = 1000L,
                             confidence = 0.95, seed = 42L, checkpoint = NULL) {
   stopifnot(is.data.frame(data), is.function(statistic), length(samples) == 1L,
-            is.finite(samples), samples >= 20, samples == as.integer(samples),
+            is.finite(samples), samples >= 20,
             length(confidence) == 1L, is.finite(confidence), confidence > 0, confidence < 1)
+  samples <- as.integer(round(samples))
+  seed <- as.integer(round(seed))
   point <- statistic(data)
   if (is.null(names(point)) || anyDuplicated(names(point))) stop("Statistics need unique names.")
   n <- nrow(data)
@@ -36,7 +38,14 @@
     out$attempted[j] <- samples
     out$valid[j] <- sum(ok)
     out$undefined[j] <- sum(!ok)
-    out$boundary[j] <- sum(x[ok] %in% c(-1, 0, 1))
+    nm <- names(point)[j]
+    # Kappa and modality differences span [-1, 1], where 0 is an interior value,
+    # not a boundary; proportions and rates lie on [0, 1].
+    out$boundary[j] <- if (grepl("kappa|difference", nm, ignore.case = TRUE)) {
+      sum(abs(x[ok] - 1) <= 1e-12 | abs(x[ok] + 1) <= 1e-12)
+    } else {
+      sum(abs(x[ok]) <= 1e-12 | abs(x[ok] - 1) <= 1e-12)
+    }
     out$constant[j] <- all(ok) && diff(range(x)) < .Machine$double.eps^0.5
     out$status[j] <- if (!is.finite(point[j])) "Point estimate is undefined" else
       if (any(!ok)) "Undefined bootstrap draws; CI unavailable" else

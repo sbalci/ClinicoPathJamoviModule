@@ -366,7 +366,7 @@ diagnosticmetaClass <- R6::R6Class(
             }
             for (name in c("individualstudies", "metaregression")) {
                 table <- self$results[[name]]
-                table$deleteRows()
+                .deleteTableRows(table)
                 for (key in names(table$notes)) table$setNote(key, NULL)
             }
             self$results$summary$setContent("")
@@ -777,12 +777,15 @@ diagnosticmetaClass <- R6::R6Class(
                         mada_data = mada_data
                     )
                 }, error = function(e) {
-                    # Table notes are plain text - do not HTML-escape.
+                    msg <- gsub("[\r\n]+", " ", trimws(conditionMessage(e)))
+                    private$.addNotice("WARNING", .("Proportional-hazards SROC model failed"), sprintf(
+                        .("The proportional-hazards SROC model could not be completed (%s). Other results are unaffected."),
+                        msg))
                     self$results$hsrocresults$setNote(
-                        "error",
+                        "fit_status",
                         sprintf(
                             .("Proportional-hazards SROC analysis error: %s"),
-                            e$message
+                            .rocLabel(msg, note = TRUE)
                         )
                     )
                 })
@@ -795,8 +798,14 @@ diagnosticmetaClass <- R6::R6Class(
                 tryCatch({
                     private$.performHeterogeneityAnalysis(analysis_data = model_data)
                 }, error = function(e) {
-                    # Table notes are plain text - do not HTML-escape.
-                    self$results$heterogeneity$setNote("error", sprintf(.("Heterogeneity analysis error: %s"), e$message))
+                    msg <- gsub("[\r\n]+", " ", trimws(conditionMessage(e)))
+                    private$.addNotice("WARNING", .("Heterogeneity analysis failed"), sprintf(
+                        .("The heterogeneity analysis could not be completed (%s). Other results are unaffected."),
+                        msg))
+                    self$results$heterogeneity$setNote(
+                        "fit_status",
+                        sprintf(.("Heterogeneity analysis error: %s"), .rocLabel(msg, note = TRUE))
+                    )
                 })
             }
 
@@ -808,8 +817,14 @@ diagnosticmetaClass <- R6::R6Class(
                     private$.performMetaRegression(meta_data = meta_data,
                                                    analysis_data = model_data)
                 }, error = function(e) {
-                    # Table notes are plain text - do not HTML-escape.
-                    self$results$metaregression$setNote("error", sprintf(.("Meta-regression error: %s"), e$message))
+                    msg <- gsub("[\r\n]+", " ", trimws(conditionMessage(e)))
+                    private$.addNotice("WARNING", .("Meta-regression failed"), sprintf(
+                        .("Meta-regression could not be completed (%s). Other results are unaffected."),
+                        msg))
+                    self$results$metaregression$setNote(
+                        "fit_status",
+                        sprintf(.("Meta-regression error: %s"), .rocLabel(msg, note = TRUE))
+                    )
                 })
             }
 
@@ -826,8 +841,14 @@ diagnosticmetaClass <- R6::R6Class(
                 tryCatch({
                     private$.performPublicationBiasAssessment(analysis_data = meta_data)
                 }, error = function(e) {
-                    # Table notes are plain text - do not HTML-escape.
-                    self$results$publicationbias$setNote("error", sprintf(.("Publication bias analysis error: %s"), e$message))
+                    msg <- gsub("[\r\n]+", " ", trimws(conditionMessage(e)))
+                    private$.addNotice("WARNING", .("Publication bias assessment failed"), sprintf(
+                        .("Deeks' funnel plot asymmetry test could not be completed (%s). Other results are unaffected."),
+                        msg))
+                    self$results$publicationbias$setNote(
+                        "fit_status",
+                        sprintf(.("Publication bias analysis error: %s"), .rocLabel(msg, note = TRUE))
+                    )
                 })
             }
             
@@ -942,7 +963,7 @@ diagnosticmetaClass <- R6::R6Class(
                         correction = 0.5,
                         correction.control = if (identical(correction_method, "none")) "single" else "all",
                         control = control
-                    ), deprecation_pattern = "non zero decimal places"),
+                    ), deprecation_pattern = "non zero decimal places|very few primary studies"),
                     warning = function(w) {
                         if (grepl("convergence not reached", conditionMessage(w), fixed = TRUE)) {
                             hit_limit <<- TRUE
@@ -1622,7 +1643,8 @@ diagnosticmetaClass <- R6::R6Class(
                                 hit_max <<- TRUE
                                 invokeRestart("muffleWarning")
                             }
-                            if (grepl("non zero decimal places", msg, fixed = TRUE))
+                            if (grepl("non zero decimal places", msg, fixed = TRUE) ||
+                                grepl("very few primary studies", msg, fixed = TRUE))
                                 invokeRestart("muffleWarning")
                         })
                     list(model = model, converged = !hit_max)
@@ -1635,6 +1657,7 @@ diagnosticmetaClass <- R6::R6Class(
                 # did not converge.
                 biv_state <- if (!is.null(private$.pooled_sensitivity)) "pooled"
                     else if (isTRUE(self$options$bivariate_analysis)) "unusable" else "off"
+                phm_failed_msg <- NULL
                 hsroc_model <- tryCatch({
                     fit <- phm_fit_once(100)
                     if (!is.null(fit$model) && !fit$converged) {
@@ -1654,13 +1677,17 @@ diagnosticmetaClass <- R6::R6Class(
                                     unusable = .("The bivariate model gives no usable curve here either; reduce the heterogeneity by restricting the study set."))))
                     }
                     if (is.null(fit$model)) {
-                        stop("Proportional-hazards SROC model fitting returned NULL")
+                        stop(.("Proportional-hazards SROC model fitting returned NULL"))
                     }
                     fit$model
                 }, error = function(e) {
+                    phm_failed_msg <<- gsub("[\r\n]+", " ", trimws(conditionMessage(e)))
+                    private$.addNotice("WARNING", .("Proportional-hazards SROC model failed"), sprintf(
+                        .("The proportional-hazards SROC model could not be fitted (%s). Other results are unaffected."),
+                        phm_failed_msg))
                     self$results$hsrocresults$setNote(
-                        "error",
-                        sprintf(.("Proportional-hazards SROC fitting error: %s"), e$message)
+                        "fit_status",
+                        sprintf(.("Proportional-hazards SROC fitting error: %s"), .rocLabel(phm_failed_msg, note = TRUE))
                     )
                     return(NULL)
                 })
@@ -1670,12 +1697,16 @@ diagnosticmetaClass <- R6::R6Class(
                 # blank and raises no AUC verdict from the last iterate.
                 if (!is.null(hsroc_model) && !phm_converged) return()
 
-                # Validate model object
+                # Validate model object (avoid duplicate note if catch already reported error)
                 if (is.null(hsroc_model)) {
-                    self$results$hsrocresults$setNote(
-                        "failed",
-                        .("Proportional-hazards SROC fitting failed; check data quality")
-                    )
+                    if (is.null(phm_failed_msg)) {
+                        private$.addNotice("WARNING", .("Proportional-hazards SROC model failed"),
+                            .("Proportional-hazards SROC fitting failed; check data quality. Other results are unaffected."))
+                        self$results$hsrocresults$setNote(
+                            "fit_status",
+                            .("Proportional-hazards SROC fitting failed; check data quality")
+                        )
+                    }
                     return()
                 }
 
@@ -1686,13 +1717,16 @@ diagnosticmetaClass <- R6::R6Class(
                         level = private$.metaforLevel() / 100
                     )
                     if (is.null(result)) {
-                        stop("Proportional-hazards SROC summary is NULL")
+                        stop(.("Proportional-hazards SROC summary is NULL"))
                     }
                     result
                 }, error = function(e) {
+                    msg <- gsub("[\r\n]+", " ", trimws(conditionMessage(e)))
+                    private$.addNotice("WARNING", .("Proportional-hazards SROC summary unavailable"), sprintf(
+                        .("The proportional-hazards SROC summary could not be extracted (%s)."), msg))
                     self$results$hsrocresults$setNote(
                         "summary_error",
-                        sprintf(.("Proportional-hazards SROC summary error: %s"), e$message)
+                        sprintf(.("Proportional-hazards SROC summary error: %s"), .rocLabel(msg, note = TRUE))
                     )
                     return(NULL)
                 })
@@ -1773,7 +1807,7 @@ diagnosticmetaClass <- R6::R6Class(
                                         # invalid - so no p is shown for it.
                                         if (identical(param_name, "theta")) {
                                             z_value <- (estimate - 1) / std_error
-                                            p_value <- 2 * (1 - stats::pnorm(abs(z_value)))
+                                            p_value <- 2 * stats::pnorm(-abs(z_value))
                                         }
                                     }
                                 }
@@ -1829,6 +1863,11 @@ diagnosticmetaClass <- R6::R6Class(
                             private$.addNotice("STRONG_WARNING", .("Low SROC AUC"), sprintf(
                                 .("The proportional-hazards SROC AUC is %.2f (< 0.70), indicating poor overall discrimination."), auc_val))
                         }
+                    } else if (is.finite(theta_val) && theta_val <= 0) {
+                        hsroc_table$setNote(
+                            "invalid_theta",
+                            .("The fitted proportional-hazards accuracy parameter theta is non-positive, which lies outside the Lehmann family domain (theta > 0), so the SROC area under the curve is not reported.")
+                        )
                     }
 
                     hsroc_table$setNote(
@@ -1917,23 +1956,52 @@ diagnosticmetaClass <- R6::R6Class(
                         return(NULL)
                     }
 
-                    tryCatch(
+                    fit_once <- function(ctrl = list()) {
                         metafor::rma(
                             yi = data$effect,
                             vi = data$variance,
                             method = rma_method,
-                            level = rma_level
-                        ),
+                            level = rma_level,
+                            control = ctrl
+                        )
+                    }
+                    tryCatch(
+                        fit_once(),
                         error = function(e) {
+                            # Retry with damped Fisher scoring (matching reitsma/phm retries)
+                            retry <- tryCatch(
+                                fit_once(list(stepadj = 0.5, maxiter = 1000)),
+                                error = function(e2) e2
+                            )
+                            if (!inherits(retry, "error")) {
+                                return(retry)
+                            }
+                            clean_err <- sub("\\s*See 'help\\(rma\\)'[^.]*\\.?$", "",
+                                             gsub("[\r\n]+", " ", trimws(conditionMessage(retry))))
+                            private$.addNotice("WARNING",
+                                if (identical(key, "sens"))
+                                    .("Sensitivity heterogeneity model failed")
+                                else
+                                    .("Specificity heterogeneity model failed"),
+                                sprintf(
+                                    .("The %s random-effects heterogeneity model could not converge (%s). Closed-form Cochran's Q is still reported where estimable; I-squared and tau-squared are unavailable for this margin."),
+                                    measure, clean_err))
                             het_table$setNote(
                                 paste0("error_", key),
                                 sprintf(if (identical(key, "sens"))
                                             .("The sensitivity heterogeneity model failed: %s")
                                         else
                                             .("The specificity heterogeneity model failed: %s"),
-                                        e$message)
+                                        .rocLabel(clean_err, note = TRUE))
                             )
-                            NULL
+                            # Preserve closed-form Cochran's Q even when iterative tau^2 failed
+                            w <- 1 / data$variance
+                            mu_fe <- sum(w * data$effect) / sum(w)
+                            q_stat <- sum(w * (data$effect - mu_fe)^2)
+                            df_q <- nrow(data) - 1L
+                            list(QE = q_stat, k = nrow(data),
+                                 QEp = stats::pchisq(q_stat, df = df_q, lower.tail = FALSE),
+                                 I2 = NA_real_, tau2 = NA_real_)
                         }
                     )
                 }
@@ -2047,7 +2115,11 @@ diagnosticmetaClass <- R6::R6Class(
             # while the pooled estimates above still used it, so the two tables
             # described different study sets with nothing saying so.
             n_before_covariate <- nrow(analysis_data)
-            cov_ok <- if (is.numeric(analysis_data$covariate)) is.finite(analysis_data$covariate) else !is.na(analysis_data$covariate)
+            cov_ok <- if (is.numeric(analysis_data$covariate)) {
+                is.finite(analysis_data$covariate)
+            } else {
+                !is.na(analysis_data$covariate) & nzchar(trimws(as.character(analysis_data$covariate)))
+            }
             analysis_data <- analysis_data[cov_ok, , drop = FALSE]
             if (nrow(analysis_data) < n_before_covariate)
                 self$results$metaregression$setNote("covariate_missing", sprintf(
@@ -2185,7 +2257,7 @@ diagnosticmetaClass <- R6::R6Class(
                             measure, nrow(data), n_param, resid_df))
                     }
 
-                    model <- tryCatch(
+                    fit_mr_once <- function(ctrl = list()) {
                         metafor::rma(
                             yi = data[[effect]],
                             vi = data[[variance]],
@@ -2197,15 +2269,22 @@ diagnosticmetaClass <- R6::R6Class(
                             # materially less anticonservative than Wald z at
                             # the small k typical of DTA meta-regression. Not
                             # defined for fixed-effect models.
-                            test = if (identical(rma_method, "FE")) "z" else "knha"
-                        ),
+                            test = if (identical(rma_method, "FE")) "z" else "knha",
+                            control = ctrl
+                        )
+                    }
+                    model <- tryCatch(
+                        fit_mr_once(),
                         error = function(e) {
-                            # The bare library message used to be the whole
-                            # notice ("Number of parameters to be estimated is
-                            # larger than the number of observations"), with no
-                            # statement of what is missing or what to do. It can
-                            # also carry newlines, which a single-line notice
-                            # must not. Frame it, as every sibling error path does.
+                            retry <- tryCatch(
+                                fit_mr_once(list(stepadj = 0.5, maxiter = 1000)),
+                                error = function(e2) e2
+                            )
+                            if (!inherits(retry, "error")) {
+                                return(retry)
+                            }
+                            clean_err <- sub("\\s*See 'help\\(rma\\)'[^.]*\\.?$", "",
+                                             gsub("[\r\n]+", " ", trimws(conditionMessage(retry))))
                             private$.addNotice("WARNING",
                                 if (identical(key, "sens"))
                                     .("Sensitivity meta-regression failed")
@@ -2213,7 +2292,7 @@ diagnosticmetaClass <- R6::R6Class(
                                     .("Specificity meta-regression failed"),
                                 sprintf(
                                     .("The %s meta-regression model could not be fitted, so no covariate effect is reported for that measure; the pooled estimates are unaffected. The underlying error was: %s"),
-                                    measure, gsub("[\r\n]+", " ", trimws(conditionMessage(e)))))
+                                    measure, clean_err))
                             NULL
                         }
                     )
@@ -2411,11 +2490,15 @@ diagnosticmetaClass <- R6::R6Class(
                         .("%s: %s uses contrast coding, not level-versus-reference coefficients. The intercept is the fitted logit when all contrast columns are zero. Fitted design columns (level=coding): %s."),
                         measure, covariate_note, paste(columns, collapse = "; "))
                 }
-                metareg_table$setNote("scale", paste(
-                    .("Estimates, standard errors and confidence intervals are on the LOGIT scale, not the percentage scale used by the pooled results above: a coefficient of 0 means no association."),
-                    paste(c(describe_coding(sens_metareg, .("Sensitivity")),
-                            describe_coding(spec_metareg, .("Specificity"))),
-                          collapse = " ")))
+                if (!is.null(sens_metareg) || !is.null(spec_metareg)) {
+                    metareg_table$setNote("scale", trimws(paste(
+                        sprintf(
+                            .("Estimates, standard errors and %g%% confidence intervals are on the LOGIT scale (not percentage): a coefficient of 0 means no association."),
+                            rma_level),
+                        paste(c(describe_coding(sens_metareg, .("Sensitivity")),
+                                describe_coding(spec_metareg, .("Specificity"))),
+                              collapse = " "))))
+                }
 
                 omnibus_txt <- c(describe_omnibus(sens_metareg, .("sensitivity")),
                                  describe_omnibus(spec_metareg, .("specificity")))
@@ -2464,12 +2547,6 @@ diagnosticmetaClass <- R6::R6Class(
             self$results$publicationbias$setRow(rowKey = "deeks_test", values = private$.tableValues(list(
                 statistic = NA_real_, p_value = NA_real_, interpretation = NA_character_)))
 
-            if (!requireNamespace("metafor", quietly = TRUE)) {
-                self$results$publicationbias$setNote("package_error",
-                    .("The metafor package is not available, so publication bias could not be assessed."))
-                return()
-            }
-
             if (is.null(analysis_data) || nrow(analysis_data) == 0) {
                 self$results$publicationbias$setNote("data_error",
                     .("Analysis data is missing or empty, so publication bias could not be assessed."))
@@ -2510,6 +2587,17 @@ diagnosticmetaClass <- R6::R6Class(
                         statistic = NA_real_, p_value = NA_real_,
                         interpretation = .("Not estimable: at least 3 studies with finite odds ratios are required")
                     )))
+                } else if (diff(range(fit_data$log_dor)) < 1e-10) {
+                    # Identical diagnostic odds ratios across studies have zero true
+                    # slope and zero residual variance; running lm() divides
+                    # IEEE-754 rounding noise by rounding noise (NaN or spurious
+                    # large |t|).
+                    bias_table$setRow(rowKey = "deeks_test", values = private$.tableValues(list(
+                        statistic = NA_real_, p_value = NA_real_,
+                        interpretation = .("Not estimable: all studies have identical diagnostic odds ratios")
+                    )))
+                    bias_table$setNote("deeks_method",
+                        .("Deeks' test regresses the log diagnostic odds ratio on 1/sqrt(effective sample size). Every study here has the same diagnostic odds ratio (zero variation across study sizes), so the regression slope is identically zero and its test statistic is undefined."))
                 } else {
                     deeks_fit <- stats::lm(log_dor ~ inv_root_ess,
                                            data = fit_data, weights = fit_data$ess)
@@ -2534,6 +2622,14 @@ diagnosticmetaClass <- R6::R6Class(
                     # Share of studies whose zero cell forced the correction.
                     zero_share <- n_zero / nrow(analysis_data)
                     too_many_zeros <- zero_share > 0.25
+
+                    if (!is.finite(deeks_t) || !is.finite(deeks_p)) {
+                        bias_table$setRow(rowKey = "deeks_test", values = private$.tableValues(list(
+                            statistic = NA_real_, p_value = NA_real_,
+                            interpretation = .("Not estimable: regression standard error is zero or undefined")
+                        )))
+                        return()
+                    }
 
                     bias_table$setRow(rowKey = "deeks_test", values = private$.tableValues(list(
                         statistic = deeks_t,
@@ -3003,8 +3099,18 @@ diagnosticmetaClass <- R6::R6Class(
             # which fixed effects sets to zero. Say so on the plot rather than
             # leaving the reader to wonder where the curve went.
             curve_note <- NULL
-            if (is.null(sroc_curve) && identical(self$options$method, "fixed")) {
-                curve_note <- .("No SROC curve: the fixed-effects model assumes no between-study heterogeneity, so the curve is undefined. The summary point and its confidence region are shown. Choose REML for the curve.")
+            if (is.null(sroc_curve)) {
+                if (identical(self$options$method, "fixed")) {
+                    curve_note <- .("No SROC curve: the fixed-effects model assumes no between-study heterogeneity, so the curve is undefined. The summary point and its confidence region are shown. Choose REML for the curve.")
+                } else if (!is.null(biv_model) && !isTRUE(private$.biv_unconverged)) {
+                    obs_fpr_chk <- meta_data$fp / (meta_data$fp + meta_data$tn)
+                    obs_fpr_chk <- obs_fpr_chk[is.finite(obs_fpr_chk)]
+                    if (length(obs_fpr_chk) <= 1 || diff(range(obs_fpr_chk)) == 0) {
+                        curve_note <- .("No SROC curve: all studies share the same false-positive rate, so the curve range collapses to a single point.")
+                    } else {
+                        curve_note <- .("No SROC curve: estimated between-study variance is near zero in at least one margin, so the bivariate SROC slope is not identifiable. The summary point and regions are shown.")
+                    }
+                }
             }
 
             plot_state <- list(
@@ -3199,23 +3305,22 @@ diagnosticmetaClass <- R6::R6Class(
                 fit_label <- NULL
                 if (sum(ok_plot) >= 3) {
                     fd <- meta_data[ok_plot, , drop = FALSE]
-                    pfit <- stats::lm(log_dor ~ inv_root_ess, data = fd, weights = fd$ess)
-                    fit_line <- data.frame(log_dor = stats::fitted(pfit),
-                                           inv_root_ess = fd$inv_root_ess)
-                    fit_line <- fit_line[order(fit_line$inv_root_ess), , drop = FALSE]
-                    pcf <- summary(pfit)$coefficients
-                    # Every study the same size - six readers on one set of
-                    # slides - makes inv_root_ess constant, the slope aliased and
-                    # this a one-row matrix. The test path guards it; the
-                    # renderer has no tryCatch, so an unguarded pcf[2, 3] took
-                    # the whole plot down with "subscript out of bounds".
-                    if (nrow(pcf) >= 2) {
-                        fit_label <- private$.deeksFitLabel(
-                            pcf[2, 3], stats::df.residual(pfit), pcf[2, 4],
-                            k = nrow(meta_data), zero_share = n_zero_plot / nrow(meta_data))
-                    } else {
-                        # an intercept-only fit would draw a meaningless flat line
-                        fit_line <- NULL
+                    if (diff(range(fd$log_dor)) >= 1e-10) {
+                        pfit <- stats::lm(log_dor ~ inv_root_ess, data = fd, weights = fd$ess)
+                        fit_line <- data.frame(log_dor = stats::fitted(pfit),
+                                               inv_root_ess = fd$inv_root_ess)
+                        fit_line <- fit_line[order(fit_line$inv_root_ess), , drop = FALSE]
+                        pcf <- summary(pfit)$coefficients
+                        # Every study the same size - six readers on one set of
+                        # slides - makes inv_root_ess constant, the slope aliased and
+                        # this a one-row matrix. Guard NaN/Inf t or p as well.
+                        if (nrow(pcf) >= 2 && is.finite(pcf[2, 3]) && is.finite(pcf[2, 4])) {
+                            fit_label <- private$.deeksFitLabel(
+                                pcf[2, 3], stats::df.residual(pfit), pcf[2, 4],
+                                k = nrow(meta_data), zero_share = n_zero_plot / nrow(meta_data))
+                        } else {
+                            fit_line <- NULL
+                        }
                     }
                 }
                 sub_parts <- c(fit_label, if (n_zero_plot > 0) sprintf(
@@ -3654,16 +3759,24 @@ diagnosticmetaClass <- R6::R6Class(
             # library-audit 2026-09-16 OncoPath [INFO] DONE: no " [" inside .() - jmvcore's translator reads
             #   " [..]" as a context marker and cut these sentences short in any language without a catalog
             plr_text <- if (is.finite(lr_pos)) {
-                paste0("<p>", sprintf(.("<strong>Positive Likelihood Ratio:</strong> %.2f - A positive test is %.1fx more likely in disease than healthy"),
-                        lr_pos, lr_pos), "</p>")
+                if (lr_pos >= 1) {
+                    paste0("<p>", sprintf(.("<strong>Positive Likelihood Ratio:</strong> %s - A positive test is %sx more likely in disease than healthy"),
+                            private$.fmtRatio(lr_pos), private$.fmtRatio(lr_pos)), "</p>")
+                } else {
+                    paste0("<p>", sprintf(.("<strong>Positive Likelihood Ratio:</strong> %s - A positive test is less likely in disease than healthy (below chance; check column assignment)"),
+                            private$.fmtRatio(lr_pos)), "</p>")
+                }
             } else {
                 paste0("<p>", .("<strong>Positive Likelihood Ratio:</strong> Not estimable with the current data (specificity \u2248 100% or model unstable)."), "</p>")
             }
 
             nlr_text <- if (is.finite(lr_neg)) {
-                if (is.finite(inv_lr_neg)) {
-                    paste0("<p>", sprintf(.("<strong>Negative Likelihood Ratio:</strong> %s - A negative test is %.1fx more likely in healthy than disease"),
-                            private$.fmtRatio(lr_neg), inv_lr_neg), "</p>")
+                if (is.finite(inv_lr_neg) && lr_neg <= 1) {
+                    paste0("<p>", sprintf(.("<strong>Negative Likelihood Ratio:</strong> %s - A negative test is %sx more likely in healthy than disease"),
+                            private$.fmtRatio(lr_neg), private$.fmtRatio(inv_lr_neg)), "</p>")
+                } else if (is.finite(inv_lr_neg) && lr_neg > 1) {
+                    paste0("<p>", sprintf(.("<strong>Negative Likelihood Ratio:</strong> %s - A negative test is more likely in disease than healthy (below chance; check column assignment)"),
+                            private$.fmtRatio(lr_neg)), "</p>")
                 } else {
                     paste0("<p>", sprintf(
                         .("<strong>Negative Likelihood Ratio:</strong> %s - Interpretation unstable (sensitivity \u2248 100%%)."),
@@ -3727,9 +3840,9 @@ diagnosticmetaClass <- R6::R6Class(
                     # This panel is HTML, so the study names are escaped. The
                     # plain-text version of this disclosure is a table note set
                     # in .run().
-                    safe_studies_html <- paste(
-                        htmltools::htmlEscape(head(private$.corrected_study_names, 5)),
-                        collapse = ", "
+                    safe_studies_html <- paste0(
+                        paste(htmltools::htmlEscape(head(private$.corrected_study_names, 5)), collapse = ", "),
+                        if (n_corrected > 5) ", ..." else ""
                     )
 
                     correction_disclosure <- paste0(
@@ -3782,7 +3895,7 @@ diagnosticmetaClass <- R6::R6Class(
                 <div style='margin-top: 15px;'>
                     <button onclick='navigator.clipboard.writeText(this.getAttribute(\"data-text\"))'
                             data-text='%s'
-                            style='background-color: #007bff; color: #ffffff; color: white; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;'>
+                            style='background-color: #007bff; color: #ffffff; border: none; padding: 8px 16px; border-radius: 4px; cursor: pointer;'>
                         %s
                     </button>
                 </div>
@@ -3999,8 +4112,8 @@ diagnosticmetaClass <- R6::R6Class(
             if (sens >= 90) {
                 parts <- c(parts,
                     if (sens_uncertain) {
-                        sprintf(.("On the pooled estimate this test would detect about %.0f of 100 patients with disease, but the interval%s admits materially worse performance."),
-                                sens, ci_txt(sens_ci))
+                        sprintf(.("On the pooled estimate (%s%%) this test would detect most patients with disease, but the interval%s admits materially worse performance."),
+                                sens_txt, ci_txt(sens_ci))
                     } else {
                         if (sens > 99 && round(10 * (100 - sens)) < 1)
                             sprintf(.("With %s%% sensitivity, this test will miss fewer than 1 in 1,000 patients with disease."),
@@ -4014,9 +4127,9 @@ diagnosticmetaClass <- R6::R6Class(
                     },
                     switch(nlr_key,
                         strong = sprintf(.("Rule-out power is governed by the negative likelihood ratio rather than by sensitivity alone; here LR- = %s, which lowers the post-test odds substantially (the SnNout pattern)."), private$.fmtRatio(lr_neg)),
-                        moderate = sprintf(.("Rule-out power is governed by the negative likelihood ratio rather than by sensitivity alone; here LR- = %.2f, which provides moderate evidence against disease after a negative result."), lr_neg),
-                        weak = sprintf(.("Rule-out power is governed by the negative likelihood ratio rather than by sensitivity alone; here LR- = %.2f, which provides weak evidence against disease after a negative result."), lr_neg),
-                        minimal = sprintf(.("Rule-out power is governed by the negative likelihood ratio rather than by sensitivity alone; here LR- = %.2f, which provides minimal evidence against disease after a negative result."), lr_neg),
+                        moderate = sprintf(.("Rule-out power is governed by the negative likelihood ratio rather than by sensitivity alone; here LR- = %s, which provides moderate evidence against disease after a negative result."), private$.fmtRatio(lr_neg)),
+                        weak = sprintf(.("Rule-out power is governed by the negative likelihood ratio rather than by sensitivity alone; here LR- = %s, which provides weak evidence against disease after a negative result."), private$.fmtRatio(lr_neg)),
+                        minimal = sprintf(.("Rule-out power is governed by the negative likelihood ratio rather than by sensitivity alone; here LR- = %s, which provides minimal evidence against disease after a negative result."), private$.fmtRatio(lr_neg)),
                         not_estimable = .("Rule-out power is governed by the negative likelihood ratio rather than by sensitivity alone, and LR- is not estimable here."),
                         correction = sprintf(.("Rule-out power is governed by the negative likelihood ratio rather than by sensitivity alone; here LR- = %s, but with no false negatives in most studies this value and its interval are set by the continuity correction rather than by the data, so it is not graded."), private$.fmtRatio(lr_neg))
                     ),
@@ -4049,22 +4162,26 @@ diagnosticmetaClass <- R6::R6Class(
 
             if (spec >= 90) {
                 parts <- c(parts,
-                    if (spec > 99 && round(10 * (100 - spec)) < 1)
+                    if (spec_uncertain) {
+                        sprintf(.("On the pooled estimate (%s%%) false positives would be uncommon, but the interval%s admits materially worse specificity."),
+                                spec_txt, ci_txt(spec_ci))
+                    } else if (spec > 99 && round(10 * (100 - spec)) < 1) {
                         sprintf(.("With %s%% specificity, fewer than 1 in 1,000 healthy individuals will test positive (false alarms)."),
                                 spec_txt)
-                    else if (spec > 99)
+                    } else if (spec > 99) {
                         sprintf(.("With %s%% specificity, only %.0f out of 1,000 healthy individuals will test positive (false alarms)."),
                                 spec_txt, 10 * (100 - spec))
-                    else
+                    } else {
                         sprintf(.("With %s%% specificity, only %.0f out of 100 healthy individuals will test positive (false alarms)."),
-                                spec_txt, 100 - spec),
+                                spec_txt, 100 - spec)
+                    },
                     switch(plr_key,
-                        strong = sprintf(.("Rule-in power is governed by the positive likelihood ratio rather than by specificity alone; here LR+ = %.2f, which raises the post-test odds substantially (the SpPin pattern)."), lr_pos),
-                        moderate = sprintf(.("Rule-in power is governed by the positive likelihood ratio rather than by specificity alone; here LR+ = %.2f, which provides moderate evidence for disease after a positive result."), lr_pos),
-                        weak = sprintf(.("Rule-in power is governed by the positive likelihood ratio rather than by specificity alone; here LR+ = %.2f, which provides weak evidence for disease after a positive result."), lr_pos),
-                        minimal = sprintf(.("Rule-in power is governed by the positive likelihood ratio rather than by specificity alone; here LR+ = %.2f, which provides minimal evidence for disease after a positive result."), lr_pos),
+                        strong = sprintf(.("Rule-in power is governed by the positive likelihood ratio rather than by specificity alone; here LR+ = %s, which raises the post-test odds substantially (the SpPin pattern)."), private$.fmtRatio(lr_pos)),
+                        moderate = sprintf(.("Rule-in power is governed by the positive likelihood ratio rather than by specificity alone; here LR+ = %s, which provides moderate evidence for disease after a positive result."), private$.fmtRatio(lr_pos)),
+                        weak = sprintf(.("Rule-in power is governed by the positive likelihood ratio rather than by specificity alone; here LR+ = %s, which provides weak evidence for disease after a positive result."), private$.fmtRatio(lr_pos)),
+                        minimal = sprintf(.("Rule-in power is governed by the positive likelihood ratio rather than by specificity alone; here LR+ = %s, which provides minimal evidence for disease after a positive result."), private$.fmtRatio(lr_pos)),
                         not_estimable = .("Rule-in power is governed by the positive likelihood ratio rather than by specificity alone, and LR+ is not estimable here."),
-                        correction = sprintf(.("Rule-in power is governed by the positive likelihood ratio rather than by specificity alone; here LR+ = %.2f, but with no false positives in most studies this value and its interval are set by the continuity correction rather than by the data, so it is not graded."), lr_pos)
+                        correction = sprintf(.("Rule-in power is governed by the positive likelihood ratio rather than by specificity alone; here LR+ = %s, but with no false positives in most studies this value and its interval are set by the continuity correction rather than by the data, so it is not graded."), private$.fmtRatio(lr_pos))
                     ),
                     if (plr_key != "correction" && lr_spans(lr_ci$plr, plr_band)) lr_note(lr_ci$plr)
                 )
@@ -4084,43 +4201,47 @@ diagnosticmetaClass <- R6::R6Class(
 
             # Add likelihood ratio interpretation if available
             if (!plr_key %in% c("not_estimable", "correction")) {
+                lr_pos_txt <- private$.fmtRatio(lr_pos)
                 parts <- c(parts,
                     sprintf(switch(plr_key,
-                        strong   = .("<br><br><strong>Your positive LR of %.2f</strong> provides <em>strong</em> evidence FOR disease when test is positive."),
-                        moderate = .("<br><br><strong>Your positive LR of %.2f</strong> provides <em>moderate</em> evidence FOR disease when test is positive."),
-                        weak     = .("<br><br><strong>Your positive LR of %.2f</strong> provides <em>weak</em> evidence FOR disease when test is positive."),
-                        minimal  = .("<br><br><strong>Your positive LR of %.2f</strong> provides <em>minimal</em> evidence FOR disease when test is positive.")),
-                        lr_pos),
+                        strong   = .("<br><br><strong>Your positive LR of %s</strong> provides <em>strong</em> evidence FOR disease when test is positive."),
+                        moderate = .("<br><br><strong>Your positive LR of %s</strong> provides <em>moderate</em> evidence FOR disease when test is positive."),
+                        weak     = .("<br><br><strong>Your positive LR of %s</strong> provides <em>weak</em> evidence FOR disease when test is positive."),
+                        minimal  = .("<br><br><strong>Your positive LR of %s</strong> provides <em>minimal</em> evidence FOR disease when test is positive.")),
+                        lr_pos_txt),
                     if (!(spec >= 90) && lr_spans(lr_ci$plr, plr_band)) lr_note(lr_ci$plr),
                     if (lr_pos > 10) {
-                        sprintf(.("A positive result increases disease probability substantially (multiplies pre-test odds by %.1fx)."),
-                                lr_pos)
+                        sprintf(.("A positive result increases disease probability substantially (multiplies pre-test odds by %sx)."),
+                                lr_pos_txt)
                     } else if (lr_pos >= 5) {
                         .("A positive result moderately increases disease probability.")
                     } else {
-                        sprintf(.("A positive result multiplies the pre-test odds by %.2fx; the post-test probability also depends on the pre-test probability."),
-                                lr_pos)
+                        sprintf(.("A positive result multiplies the pre-test odds by %sx; the post-test probability also depends on the pre-test probability."),
+                                lr_pos_txt)
                     }
                 )
             }
 
             if (!nlr_key %in% c("not_estimable", "correction")) {
+                lr_neg_txt <- private$.fmtRatio(lr_neg)
                 parts <- c(parts,
                     sprintf(switch(nlr_key,
                         strong   = .("<strong>Your negative LR of %s</strong> provides <em>strong</em> evidence AGAINST disease when test is negative."),
-                        moderate = .("<strong>Your negative LR of %.2f</strong> provides <em>moderate</em> evidence AGAINST disease when test is negative."),
-                        weak     = .("<strong>Your negative LR of %.2f</strong> provides <em>weak</em> evidence AGAINST disease when test is negative."),
-                        minimal  = .("<strong>Your negative LR of %.2f</strong> provides <em>minimal</em> evidence AGAINST disease when test is negative.")),
-                        if (identical(nlr_key, "strong")) private$.fmtRatio(lr_neg) else lr_neg),
+                        moderate = .("<strong>Your negative LR of %s</strong> provides <em>moderate</em> evidence AGAINST disease when test is negative."),
+                        weak     = .("<strong>Your negative LR of %s</strong> provides <em>weak</em> evidence AGAINST disease when test is negative."),
+                        minimal  = .("<strong>Your negative LR of %s</strong> provides <em>minimal</em> evidence AGAINST disease when test is negative.")),
+                        lr_neg_txt),
                     if (!(sens >= 90) && lr_spans(lr_ci$nlr, nlr_band)) lr_note(lr_ci$nlr),
-                    if (lr_neg < 0.1) {
-                        sprintf(.("A negative result substantially decreases disease probability (divides pre-test odds by %.1fx)."),
-                                1 / lr_neg)
+                    if (lr_neg < 0.1 && lr_neg > 0) {
+                        sprintf(.("A negative result substantially decreases disease probability (divides pre-test odds by %sx)."),
+                                private$.fmtRatio(1 / lr_neg))
+                    } else if (lr_neg <= 0) {
+                        .("A negative result substantially decreases disease probability (pooled sensitivity near 100%).")
                     } else if (lr_neg <= 0.2) {
                         .("A negative result moderately decreases disease probability.")
                     } else {
-                        sprintf(.("A negative result multiplies the pre-test odds by %.2fx; the post-test probability also depends on the pre-test probability."),
-                                lr_neg)
+                        sprintf(.("A negative result multiplies the pre-test odds by %sx; the post-test probability also depends on the pre-test probability."),
+                                lr_neg_txt)
                     }
                 )
             }
@@ -4518,7 +4639,7 @@ diagnosticmetaClass <- R6::R6Class(
         #' Generate R source code for diagnostic test meta-analysis
         #' @return Character string with reproducible R syntax
         asSource = function() {
-            required <- c(
+            required <- list(
                 self$options$study,
                 self$options$true_positives,
                 self$options$false_positives,

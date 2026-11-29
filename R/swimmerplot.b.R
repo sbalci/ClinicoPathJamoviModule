@@ -2,10 +2,8 @@
 
 # jmvcore's `.()` translator is a BARE SYMBOL: listing jmvcore in Imports: puts
 # nothing in scope, so the @importFrom tag below has to travel with the analysis.
-# swimmerplot is OncoPath's only analysis now that waterfall moved to JamoviTest,
-# and waterfall.b.R was the file that used to carry the tag for that module --
-# without it swimmerplot-html.R dies with `could not find function "."` in the
-# installed module (2026-09-20; same class as the 2026-09-16 %>% audit).
+# Without it swimmerplot-html.R fails with `could not find function "."` in an
+# installed submodule (2026-09-20; same class as the 2026-09-16 %>% audit).
 
 #' @title Swimmer Plot
 #' @description 
@@ -335,21 +333,9 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         .validateClinicalData = function(patient_data) {
             warnings <- list()
             
-            # Check for realistic time ranges.
-            # Compute durations in the SELECTED time unit. For Date/POSIXct input a raw
-            # subtraction yields an auto-unit difftime (secs/hours/days), which would make
-            # the day/month thresholds below meaningless; convert via lubridate so the
-            # >10-year / zero-duration checks are correct in datetime/absolute mode too.
-            if (inherits(patient_data$start_time, c("Date", "POSIXct", "POSIXlt")) ||
-                inherits(patient_data$end_time, c("Date", "POSIXct", "POSIXlt"))) {
-                intervals <- suppressWarnings(lubridate::interval(patient_data$start_time, patient_data$end_time))
-                durations <- suppressWarnings(lubridate::time_length(intervals, unit = self$options$timeUnit))
-            } else {
-                durations <- as.numeric(patient_data$end_time) - as.numeric(patient_data$start_time)
-            }
-            # (No negative-duration or missing-ID checks here: those rows are
-            # filtered and disclosed by .validateAndProcessData BEFORE this
-            # function runs, so such branches could never fire.)
+            # Validate patient-level follow-up spans and multi-episode consistency.
+            # (Negative-duration and missing-ID rows are already filtered and
+            # disclosed by .validateAndProcessData BEFORE this function runs.)
 
             # EVERY check below is about patients, so it counts patients.
             #
@@ -468,8 +454,10 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             
             # Extract and process core variables
             patient_data <- tryCatch({
+                pid_raw <- .patientIDLabels(df[[self$options$patientID]])
+                pid_raw[!is.na(pid_raw) & !nzchar(trimws(pid_raw))] <- NA_character_
                 data.frame(
-                    patient_id = .patientIDLabels(df[[self$options$patientID]]),
+                    patient_id = pid_raw,
                     start_time = df[[self$options$startTime]],
                     end_time = df[[self$options$endTime]],
                     stringsAsFactors = FALSE
@@ -493,9 +481,10 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 } else suppressWarnings(as.numeric(as.character(values)))
                 bad_rows <- which(is.infinite(numeric_values))
                 if (length(bad_rows)) {
-                    jmvcore::reject("{}", code = "nonfinite_times", msg = sprintf(
+                    safe_msg <- gsub("{", "(", gsub("}", ")", sprintf(
                         .("Infinite time values in variable '%s', analysis row(s) %s. Enter finite start and end times or mark unavailable values as missing."),
-                        variable, paste(utils::head(bad_rows, 10), collapse = ", ")))
+                        variable, paste(utils::head(bad_rows, 10), collapse = ", ")), fixed = TRUE), fixed = TRUE)
+                    jmvcore::reject(safe_msg, code = "nonfinite_times")
                 }
             }
 
@@ -567,13 +556,34 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     anchor <- patient_data$original_start[aidx]
                     patient_data$anchor_start <- anchor
 
+                    # Allocate fresh numeric vectors: subassigning into a Date/POSIXct
+                    # column preserves the Date/POSIXct class (turning 12 months into
+                    # 1970-01-13 or 1970-01-01 00:00:12 UTC), breaking the x-axis,
+                    # reference lines, status arrows, event filtering, and timeline export.
                     has_anchor <- !is.na(anchor)
-                    patient_data$start_time[has_anchor] <- lubridate::time_length(
-                        lubridate::interval(anchor[has_anchor], patient_data$original_start[has_anchor]),
-                        unit = self$options$timeUnit)
-                    patient_data$end_time[has_anchor] <- lubridate::time_length(
-                        lubridate::interval(anchor[has_anchor], patient_data$original_end[has_anchor]),
-                        unit = self$options$timeUnit)
+                    rel_start <- rep(NA_real_, nrow(patient_data))
+                    rel_end <- rep(NA_real_, nrow(patient_data))
+                    if (any(has_anchor)) {
+                        rel_start[has_anchor] <- lubridate::time_length(
+                            lubridate::interval(anchor[has_anchor], patient_data$original_start[has_anchor]),
+                            unit = self$options$timeUnit)
+                        rel_end[has_anchor] <- lubridate::time_length(
+                            lubridate::interval(anchor[has_anchor], patient_data$original_end[has_anchor]),
+                            unit = self$options$timeUnit)
+                    }
+                    # Preserve end < start ordering for rows whose patient has no valid
+                    # anchor so the exclusion notice still reports end < start accurately.
+                    no_anchor_both <- !has_anchor &
+                        !is.na(patient_data$original_start) & !is.na(patient_data$original_end)
+                    if (any(no_anchor_both)) {
+                        rel_start[no_anchor_both] <- 0
+                        rel_end[no_anchor_both] <- lubridate::time_length(
+                            lubridate::interval(patient_data$original_start[no_anchor_both],
+                                                patient_data$original_end[no_anchor_both]),
+                            unit = self$options$timeUnit)
+                    }
+                    patient_data$start_time <- rel_start
+                    patient_data$end_time <- rel_end
                 }
             } else {
                 # Enhanced date format detection, over every start AND end value:
@@ -805,7 +815,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 )
             }
 
-            patient_data <- patient_data[valid_rows, ]
+            patient_data$.src_row <- seq_len(nrow(patient_data))
+            patient_data <- patient_data[valid_rows, , drop = FALSE]
             attr(patient_data, "valid_rows") <- which(valid_rows)
 
             # One censoring coding per run, from every analysed row; every
@@ -815,6 +826,47 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 private$.censor_coding <- coding
                 private$.censorCodingNotice(coding)
                 patient_data$censor_status <- coding$status
+
+                # Disclose multi-episode censoring anomalies rather than silently
+                # carrying forward over a final NA or letting a later censored row
+                # overwrite an earlier terminal event.
+                if (any(!is.na(patient_data$censor_status))) {
+                    pid_c <- .patientIDLabels(patient_data$patient_id)
+                    end_c <- private$.asNumericTime(patient_data$end_time)
+                    n_carry <- 0L
+                    n_ev_over <- 0L
+                    for (ix in split(seq_along(pid_c), pid_c)) {
+                        if (length(ix) < 2L) next
+                        st_x <- patient_data$censor_status[ix]
+                        if (all(is.na(st_x))) next
+                        en_x <- end_c[ix]
+                        max_en <- max(en_x, na.rm = TRUE)
+                        at_max <- !is.na(en_x) & en_x == max_en
+                        if (all(is.na(st_x[at_max]))) n_carry <- n_carry + 1L
+                        ev_t <- en_x[!is.na(st_x) & st_x == "event"]
+                        ce_t <- en_x[!is.na(st_x) & st_x == "censored"]
+                        if (length(ev_t) > 0L && length(ce_t) > 0L &&
+                            max(ce_t, na.rm = TRUE) > min(ev_t, na.rm = TRUE)) {
+                            n_ev_over <- n_ev_over + 1L
+                        }
+                    }
+                    if (n_ev_over > 0L) {
+                        private$.addNotice(
+                            "WARNING",
+                            .("Conflicting censoring status across episodes"),
+                            sprintf(
+                                .("%d patient(s) have an event recorded on an earlier episode and a censored status on a later episode. The status at the latest episode is used for reverse Kaplan-Meier follow-up and status arrows; verify that follow-up coding is terminal."),
+                                n_ev_over))
+                    }
+                    if (n_carry > 0L) {
+                        private$.addNotice(
+                            "INFO",
+                            .("Censoring status carried forward"),
+                            sprintf(
+                                .("%d patient(s) have no censoring/event value on their latest episode; the status from their most recent earlier episode with a recorded value was carried forward."),
+                                n_carry))
+                    }
+                }
             }
 
             # Group is a patient-level attribute for the ORR/DCR comparisons.
@@ -943,29 +995,52 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
 
                 if (!is.null(self$options[[date_opt]]) && nzchar(milestone_label)) {
 
-                    vr <- attr(patient_data, "valid_rows")
-                    src_df <- if (!is.null(vr)) self$data[vr, , drop = FALSE] else self$data
-                    milestone_dates <- src_df[[self$options[[date_opt]]]]
-
-                    # Realign to the validated patient table BY PATIENT ID,
-                    # taking each patient's FIRST NON-MISSING milestone value.
-                    #
-                    # milestone_dates is read from the surviving source rows, while
-                    # patient_data has had rows removed and deduplicated. A plain
-                    # match() took the FIRST source row per patient, so in
-                    # multi-episode data a milestone recorded on a later episode
-                    # row was silently lost from the plot and the summary table.
-                    if (!is.null(self$options$patientID) &&
-                        self$options$patientID %in% names(src_df)) {
-                        src_ids <- .patientIDLabels(src_df[[self$options$patientID]])
-                        # A blank cell is not a value: it hid a later episode's
-                        # real milestone, which was then dropped unannounced.
-                        nn <- which(!is.na(milestone_dates) &
-                                    nzchar(trimws(as.character(milestone_dates))))
-                        first_nn <- nn[!duplicated(src_ids[nn])]
-                        lookup <- stats::setNames(first_nn, src_ids[first_nn])
-                        align <- unname(lookup[.patientIDLabels(patient_data$patient_id)])
-                        milestone_dates <- milestone_dates[align]
+                    # Read milestone values aligned 1-to-1 with `episodes` via .src_row,
+                    # then order chronologically (earliest start, then earliest end)
+                    # before deduplicating per patient so multi-episode results are
+                    # invariant to input row order.
+                    if (".src_row" %in% names(episodes)) {
+                        ep_dates <- self$data[[self$options[[date_opt]]]][episodes$.src_row]
+                        ep_ids <- .patientIDLabels(episodes$patient_id)
+                        ep_ids[!is.na(ep_ids) & !nzchar(trimws(ep_ids))] <- NA_character_
+                        nn <- which(!is.na(ep_ids) & !is.na(ep_dates) &
+                                    nzchar(trimws(as.character(ep_dates))))
+                        if (length(nn) > 0) {
+                            ep_start_num <- private$.asNumericTime(episodes$start_time[nn])
+                            ep_end_num <- private$.asNumericTime(episodes$end_time[nn])
+                            ep_val_chr <- trimws(as.character(ep_dates[nn]))
+                            nn_ord <- nn[order(ep_start_num, ep_end_num, ep_val_chr, na.last = TRUE)]
+                            n_ms_conflicts <- sum(vapply(split(ep_val_chr, ep_ids[nn]), function(v) length(unique(v)) > 1L, logical(1)))
+                            if (n_ms_conflicts > 0L) {
+                                private$.addNotice(
+                                    "WARNING",
+                                    .("Conflicting milestone values across episodes"),
+                                    sprintf(
+                                        .("Milestone '%s' has more than one distinct value across episodes for %d patient(s); the value from each patient's earliest chronological episode was used."),
+                                        milestone_label, n_ms_conflicts))
+                            }
+                            first_nn <- nn_ord[!duplicated(ep_ids[nn_ord])]
+                            lookup <- stats::setNames(first_nn, ep_ids[first_nn])
+                            align <- unname(lookup[.patientIDLabels(patient_data$patient_id)])
+                            milestone_dates <- ep_dates[align]
+                        } else {
+                            milestone_dates <- rep(NA, nrow(patient_data))
+                        }
+                    } else {
+                        vr <- attr(patient_data, "valid_rows")
+                        src_df <- if (!is.null(vr)) self$data[vr, , drop = FALSE] else self$data
+                        milestone_dates <- src_df[[self$options[[date_opt]]]]
+                        if (!is.null(self$options$patientID) &&
+                            self$options$patientID %in% names(src_df)) {
+                            src_ids <- .patientIDLabels(src_df[[self$options$patientID]])
+                            src_ids[!is.na(src_ids) & !nzchar(trimws(src_ids))] <- NA_character_
+                            nn <- which(!is.na(src_ids) & !is.na(milestone_dates) &
+                                        nzchar(trimws(as.character(milestone_dates))))
+                            first_nn <- nn[!duplicated(src_ids[nn])]
+                            lookup <- stats::setNames(first_nn, src_ids[first_nn])
+                            align <- unname(lookup[.patientIDLabels(patient_data$patient_id)])
+                            milestone_dates <- milestone_dates[align]
+                        }
                     }
 
                     # Skip if all NA
@@ -1708,8 +1783,11 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 # .asNumericTime() now returns epoch seconds for every time
                 # class, so no per-class rescaling is needed (and a mixed
                 # Date/POSIXct pair can no longer pick the wrong one).
-                seg_start <- as.POSIXct(merged_starts, origin = "1970-01-01", tz = "UTC")
-                seg_end   <- as.POSIXct(merged_ends, origin = "1970-01-01", tz = "UTC")
+                tz <- attr(start_times, "tzone")
+                if (is.null(tz) || !nzchar(tz)) tz <- attr(end_times, "tzone")
+                if (is.null(tz) || !nzchar(tz)) tz <- "UTC"
+                seg_start <- as.POSIXct(merged_starts, origin = "1970-01-01", tz = tz)
+                seg_end   <- as.POSIXct(merged_ends, origin = "1970-01-01", tz = tz)
 
                 total_time <- sum(lubridate::time_length(
                     lubridate::interval(seg_start, seg_end),
@@ -2123,9 +2201,10 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             }
 
             num <- suppressWarnings(as.numeric(vals))
-            # One distinct number cannot show its coding: an all-1 column is all
-            # events under 0/1 and all censored under 1/2 (release review SW-7).
-            if (!anyNA(num) && length(vals) == 1) return(done("pending", status))
+            # One distinct number in {0, 1, 2} cannot show its coding: an all-1
+            # column is all events under 0/1 and all censored under 1/2 (SW-7).
+            # Any other single number (e.g., all 99) has no matching coding option.
+            if (!anyNA(num) && length(vals) == 1 && all(num %in% c(0, 1, 2))) return(done("pending", status))
             if (!anyNA(num) && all(num %in% c(0, 1))) {
                 n <- suppressWarnings(as.numeric(raw))
                 status[!is.na(n)] <- ifelse(n[!is.na(n)] == 1, "event", "censored")
@@ -2227,6 +2306,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 # a blank rather than a fabricated interval.
                 median_followup_ci_lower = median_fu_res$ci_lower %||% NA_real_,
                 median_followup_ci_upper = median_fu_res$ci_upper %||% NA_real_,
+                median_followup_n_total = median_fu_res$n_total %||% NA_integer_,
                 median_followup_reason = median_fu_res$reason %||% "",
                 median_followup_reason_code = median_fu_res$reason_code %||% "",
                 median_duration = if (length(valid_follow_up) > 0) stats::median(valid_follow_up) else NA_real_,
@@ -2504,10 +2584,27 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         # no values, and no response rows at all. Called at the top of every run so
         # an aborted run cannot leave last run's numbers under an error message,
         # and by .updateSummaryTable() when the set of response categories changes.
+        .clearTableNotes = function(tbl, keys) {
+            for (k in keys)
+                try(tbl$setNote(k, NULL), silent = TRUE)
+        },
+
+        .resetAdvancedMetrics = function() {
+            advanced_labels <- private$.advancedMetricLabels()
+            scaffolded <- as.character(unlist(self$results$advancedMetrics$rowKeys))
+            for (key in names(advanced_labels))
+                if (key %in% scaffolded)
+                    self$results$advancedMetrics$setRow(rowKey = key, values = private$.tableValues(list(
+                        metric_name = advanced_labels[[key]], metric_value = NA_real_,
+                        confidence_interval = NA_character_, metric_unit = NA_character_,
+                        clinical_interpretation = NA_character_)))
+        },
+
         .resetSummaryTable = function() {
             tbl <- self$results$summary
             labs <- private$.summaryMetricLabels()
             .deleteTableRows(tbl)
+            private$.clearTableNotes(tbl, c("response_denominator"))
             for (i in seq_along(labs))
                 tbl$addRow(rowKey = i, values = private$.tableValues(list(metric = labs[i], value = NA_real_)))
         },
@@ -2580,6 +2677,14 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             for (tbl in c("personTimeTable", "milestoneTable", "eventMarkerTable",
                           "groupComparisonTest", "timelineData", "summaryData"))
                 .deleteTableRows(self$results[[tbl]])
+            private$.clearTableNotes(self$results$personTimeTable, c("empty", "excluded", "density", "guarantee_time"))
+            private$.clearTableNotes(self$results$milestoneTable, c("empty"))
+            private$.clearTableNotes(self$results$eventMarkerTable, c("empty", "denominator"))
+            private$.clearTableNotes(self$results$groupComparisonTest,
+                c("fisher_error_ORR", "fisher_error_DCR", "not_testable",
+                  "orr_not_testable", "dcr_not_testable", "skipped",
+                  "not_run", "denominator", "multiplicity"))
+            private$.clearTableNotes(self$results$timelineData, c("scale", "capped"))
             self$results$interpretation$setContent('<div></div>')
             self$results$copyReadyReport$setContent('<div></div>')
             self$results$exportInfo$setContent('<div></div>')
@@ -2591,14 +2696,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # advancedMetrics rows are scaffolded in .init(), and jamovi can restore
             # a previous run's values into them. Blank them here, so an early
             # return or error below leaves empty cells, not the last numbers.
-            advanced_labels <- private$.advancedMetricLabels()
-            scaffolded <- as.character(unlist(self$results$advancedMetrics$rowKeys))
-            for (key in names(advanced_labels))
-                if (key %in% scaffolded)
-                    self$results$advancedMetrics$setRow(rowKey = key, values = private$.tableValues(list(
-                        metric_name = advanced_labels[[key]], metric_value = NA_real_,
-                        confidence_interval = NA_character_, metric_unit = NA_character_,
-                        clinical_interpretation = NA_character_)))
+            private$.resetAdvancedMetrics()
 
             # Static educational panels: populate whenever requested, BEFORE any
             # early return - previously an incomplete selection or a validation
@@ -2687,7 +2785,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # Check for validation errors
             if (isTRUE(validation_result$error)) {
                 error_msg <- paste0(
-                    "<div style='color: red; padding: 15px; border: 1px solid red; border-radius: 5px; margin: 10px;'>",
+                    "<div style='background-color: rgba(220, 53, 69, 0.12); color: inherit; padding: 15px; border: 1px solid #dc3545; border-radius: 5px; margin: 10px;'>",
                     "<h4>", .("Data Validation Error"), "</h4>",
                     .fmt(
                         .("<p><strong>Error:</strong> {message}</p>"),
@@ -2705,8 +2803,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     "</div>"
                 )
                 self$results$instructions$setContent(error_msg)
-                jmvcore::reject("{}", msg = as.character(validation_result$message),
-                                code = "invalid_timeline")
+                safe_msg <- gsub("{", "(", gsub("}", ")", as.character(validation_result$message), fixed = TRUE), fixed = TRUE)
+                jmvcore::reject(safe_msg, code = "invalid_timeline")
             }
 
             tryCatch({
@@ -2882,10 +2980,11 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 try(self$results$copyReadyReport$setContent('<div></div>'), silent = TRUE)
                 try(self$results$exportInfo$setContent('<div></div>'), silent = TRUE)
                 try(private$.resetSummaryTable(), silent = TRUE)
+                try(private$.resetAdvancedMetrics(), silent = TRUE)
                 try(self$results$plot$setState(NULL), silent = TRUE)
 
                 error_msg <- paste(
-                    "<div style='color: red; padding: 10px; border: 1px solid red; border-radius: 5px;'>",
+                    "<div style='background-color: rgba(220, 53, 69, 0.12); color: inherit; padding: 10px; border: 1px solid #dc3545; border-radius: 5px;'>",
                     "<h4>", .("Error in Swimmer Plot Analysis"), "</h4>",
                     .fmt(
                         .("<p><strong>Error:</strong> {message}</p>"),
@@ -3004,6 +3103,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # Clear FIRST: the early returns below used to precede deleteRows(),
             # so a run whose data no longer supports the table kept stale rows.
             .deleteTableRows(self$results$personTimeTable)
+            private$.clearTableNotes(self$results$personTimeTable, c("empty", "excluded", "density", "guarantee_time"))
 
             # This table is person-time BY BEST RESPONSE, so it needs both
             # options. With "Response analysis" off it went on printing CR/PR/
@@ -3043,7 +3143,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
 
             for (i in seq_len(nrow(person_time_data))) {
                 self$results$personTimeTable$addRow(rowKey = i, values = private$.tableValues(list(
-                    response_type = jmvcore::htmlEscape(as.character(person_time_data$response[i])),
+                    response_type = .rocLabel(as.character(person_time_data$response[i]), note = FALSE),
                     n_patients = person_time_data$n_patients[i],
                     total_time = round(person_time_data$total_time[i], 2),
                     mean_time = round(person_time_data$mean_time[i], 2),
@@ -3082,6 +3182,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         .updateMilestoneTable = function(patient_data, milestone_data) {
             # Clear FIRST so an empty-input run does not keep stale rows
             .deleteTableRows(self$results$milestoneTable)
+            private$.clearTableNotes(self$results$milestoneTable, c("empty"))
 
             # The table is visible as soon as a milestone variable is chosen, so
             # an empty one has to say why instead of sitting there blank.
@@ -3127,7 +3228,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # Populate the table
             for (i in seq_len(nrow(milestone_stats))) {
                 self$results$milestoneTable$addRow(rowKey = i, values = private$.tableValues(list(
-                    milestone_name = jmvcore::htmlEscape(as.character(milestone_stats$label[i])),
+                    milestone_name = .rocLabel(as.character(milestone_stats$label[i]), note = FALSE),
                     n_events = milestone_stats$n_events[i],
                     median_time = round(milestone_stats$median_time[i], 2),
                     time_range = milestone_stats$time_range[i]
@@ -3139,6 +3240,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         .updateEventMarkerTable = function(patient_data, event_data) {
             # Clear FIRST so an empty-input run does not keep stale rows
             .deleteTableRows(self$results$eventMarkerTable)
+            private$.clearTableNotes(self$results$eventMarkerTable, c("empty", "denominator"))
 
             if (!self$options$showEventMarkers) return()
             if (is.null(event_data) || nrow(event_data) == 0) {
@@ -3181,7 +3283,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # Populate the table
             for (i in seq_len(nrow(event_stats))) {
                 self$results$eventMarkerTable$addRow(rowKey = i, values = private$.tableValues(list(
-                    event_type = jmvcore::htmlEscape(as.character(event_stats$label[i])),
+                    event_type = .rocLabel(as.character(event_stats$label[i]), note = FALSE),
                     n_events = event_stats$n_events[i],
                     percent = event_stats$percent[i],
                     median_time = round(event_stats$median_time[i], 2)
@@ -3237,14 +3339,14 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         # With no patient censored the observed times ARE the
                         # complete follow-up, so the "not follow-up" lead would
                         # contradict the reason printed after it.
-                        paste(
+                        trimws(paste(
                             if (identical(stats$median_followup_reason_code, "no_censoring"))
                                 .("Plain median of the observed durations, because no patient was censored.")
                             else
                                 .("Plain median of the observed durations, because the reverse Kaplan-Meier estimate was not available. Read it as the median time to event-or-censoring, not as the length of follow-up."),
                             private$.followUpReasonText(
                                 stats$median_followup_reason_code %||% "",
-                                stats$median_followup_reason %||% ""))
+                                stats$median_followup_reason %||% "")))
                 ),
                 list(
                     key = "iqr",
@@ -3423,8 +3525,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             est_txt <- if (is.finite(est)) sprintf("%.2f", est) else .("not estimable (a zero cell)")
             # Level names come from the user's data and this string is a table
             # CELL, which jamovi renders with renderMode = "rich".
-            g2 <- jmvcore::htmlEscape(lv[2])
-            g1 <- jmvcore::htmlEscape(lv[1])
+            g2 <- .rocLabel(lv[2], note = FALSE)
+            g1 <- .rocLabel(lv[1], note = FALSE)
             if (is.null(ci) || !any(is.finite(ci)))
                 return(sprintf(.("Fisher's exact test, OR (%s vs %s) = %s"),
                                g2, g1, est_txt))
@@ -3448,7 +3550,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # Clear FIRST so a run without a group variable does not keep stale rows
             .deleteTableRows(self$results$groupComparisonTest)
             for (key in c("fisher_error_ORR", "fisher_error_DCR", "not_testable",
-                          "orr_not_testable", "dcr_not_testable", "skipped"))
+                          "orr_not_testable", "dcr_not_testable", "skipped",
+                          "not_run", "denominator", "multiplicity"))
                 self$results$groupComparisonTest$setNote(key, NULL)
 
             if (is.null(self$options$groupVar)) return()
@@ -3567,18 +3670,26 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # Per-group counts, so the reader can see the cohort the test used
             # and check it against the rates above. Without these the odds ratio
             # was a bare number with no way to tell which group did better.
-            per_group <- vapply(levels_order, function(g) {
+            per_group_orr <- vapply(levels_order, function(g) {
                 inb <- as.character(df$patient_group) == g
                 resp <- sum(df$response[inb] %in% c("CR", "PR"))
                 sprintf(.("%s: %d of %d responded (%.1f%%)"),
-                        jmvcore::htmlEscape(g), resp, sum(inb),
+                        .rocLabel(g, note = TRUE), resp, sum(inb),
                         if (sum(inb) > 0) resp / sum(inb) * 100 else NA_real_)
+            }, character(1))
+            per_group_dcr <- vapply(levels_order, function(g) {
+                inb <- as.character(df$patient_group) == g
+                ctrl <- sum(df$response[inb] %in% c("CR", "PR", "SD"))
+                sprintf(.("%s: %d of %d achieved disease control (%.1f%%)"),
+                        .rocLabel(g, note = TRUE), ctrl, sum(inb),
+                        if (sum(inb) > 0) ctrl / sum(inb) * 100 else NA_real_)
             }, character(1))
             self$results$groupComparisonTest$setNote("denominator", paste(
                 sprintf(
                     .("Rates are over all %d patients in the comparison who have a group value, split by group below: not-evaluable and unrecorded responses count as non-responders, the same rule the Objective Response Rate uses. This is what lets the test and the rate above it be read together."),
                     nrow(df)),
-                sprintf(.("Objective response by group - %s."), paste(per_group, collapse = "; "))))
+                sprintf(.("Objective response by group - %s."), paste(per_group_orr, collapse = "; ")),
+                sprintf(.("Disease control by group - %s."), paste(per_group_dcr, collapse = "; "))))
 
             # Perform Fisher's exact test for ORR (CR + PR vs others)
             orr_contingency <- tryCatch({
@@ -3685,6 +3796,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 # their clearWith (laneWidth, showLegend, ...) duplicated every
                 # exported row.
                 .deleteTableRows(tbl)
+                private$.clearTableNotes(tbl, c("scale", "capped"))
 
                 per_patient <- stats$patient_summary
                 if (!is.null(per_patient) && nrow(per_patient) > 0) {
@@ -3773,6 +3885,15 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         summary_export <- rbind(summary_export, data.frame(
                             metric = .rocLabel(paste0(response, "_percent"), note = FALSE),
                             value = stats$response_percentages[[response]],
+                            stringsAsFactors = FALSE
+                        ))
+                    }
+                    n_missing_resp <- (stats$response_denominator %||% stats$n_patients) - sum(stats$response_counts)
+                    if (is.finite(n_missing_resp) && n_missing_resp > 0) {
+                        denom <- stats$response_denominator %||% stats$n_patients
+                        summary_export <- rbind(summary_export, data.frame(
+                            metric = c("no_recorded_response_count", "no_recorded_response_percent"),
+                            value = c(n_missing_resp, round(n_missing_resp / denom * 100, 1)),
                             stringsAsFactors = FALSE
                         ))
                     }
@@ -3979,8 +4100,9 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # Add milestone markers if available  
             if (!is.null(milestone_data) && nrow(milestone_data) > 0) {
                 unique_milestones <- unique(milestone_data$label)
-                milestone_shapes <- c(15, 16, 17, 18, 19)[seq_along(unique_milestones)]
+                milestone_shapes <- c(15, 16, 17, 18, 8)[seq_along(unique_milestones)]
                 names(milestone_shapes) <- unique_milestones
+                milestone_colour <- if (identical(opts$theme, "ggswim_dark")) "grey90" else "grey15"
                 
                 # Milestones are distinguished by SHAPE only, drawn in one fixed
                 # colour. Mapping them to `color` as well added a second
@@ -3996,7 +4118,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         y = patient_id,
                         shape = label
                     ),
-                    colour = "grey15",
+                    colour = milestone_colour,
                     size = opts$markerSize + 1
                 ) +
                 ggplot2::scale_shape_manual(
@@ -4043,47 +4165,38 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # Apply color palette (colorblind-safe options)
             color_pal <- opts$colorPalette %||% self$options$colorPalette
             if (!is.null(color_pal) && color_pal != "default") {
-                if (color_pal == "jamovi") {
-                    # Library-review rule: offer the global jamovi palette so a
-                    # figure matches the rest of the user's output. `theme` is a
-                    # parameter of every render function and carries the palette
-                    # the user chose in jamovi's preferences; fall back to "jmv"
-                    # when a caller (a test harness) passes none.
-                    pal <- if (!is.null(theme)) theme$palette else NULL
-                    n_lv <- if ("response" %in% names(patient_data))
-                        length(unique(stats::na.omit(as.character(patient_data$response)))) else 1L
-                    cols <- jmvcore::colorPalette(max(n_lv, 1L), pal %||% "jmv", "color")
-                    p <- p + ggplot2::scale_color_manual(values = unname(cols))
-                    p <- p + ggplot2::scale_fill_manual(values = unname(cols))
-                } else if (color_pal == "viridis") {
-                    # Viridis palette - perceptually uniform and colorblind-safe
-                    p <- p + ggplot2::scale_color_viridis_d(option = "D", end = 0.9)
-                    p <- p + ggplot2::scale_fill_viridis_d(option = "D", end = 0.9)
-                } else if (color_pal == "contrast") {
-                    # High contrast palette (Okabe-Ito colorblind-safe palette).
-                    # It has exactly 8 colours, and a manual scale ERRORS when
-                    # the data has more levels ("Insufficient values in manual
-                    # scale") - the error was caught by the renderer's fallback,
-                    # so choosing High Contrast with 9+ response categories
-                    # silently replaced the whole swimmer plot with the
-                    # simplified one. Hand those cases to viridis, which
-                    # generates as many colours as are needed.
-                    contrast_colors <- c("#000000", "#E69F00", "#56B4E9", "#009E73",
-                                        "#F0E442", "#0072B2", "#D55E00", "#CC79A7")
-                    n_lvl <- if ("response" %in% names(patient_data))
-                        length(unique(stats::na.omit(as.character(patient_data$response)))) else 0
-                    if (n_lvl > length(contrast_colors)) {
-                        p <- p + ggplot2::scale_color_viridis_d(option = "D", end = 0.9)
-                        p <- p + ggplot2::scale_fill_viridis_d(option = "D", end = 0.9)
+                # Suppress ggplot2's "Scale for colour/fill is already present"
+                # message when overriding ggtheme's built-in scales.
+                p <- suppressMessages({
+                    if (color_pal == "jamovi") {
+                        pal <- if (!is.null(theme)) theme$palette else NULL
+                        n_lv <- if ("response" %in% names(patient_data))
+                            length(unique(stats::na.omit(as.character(patient_data$response)))) else 1L
+                        cols <- jmvcore::colorPalette(max(n_lv, 1L), pal %||% "jmv", "color")
+                        p + ggplot2::scale_color_manual(values = unname(cols)) +
+                            ggplot2::scale_fill_manual(values = unname(cols))
+                    } else if (color_pal == "viridis") {
+                        p + ggplot2::scale_color_viridis_d(option = "D", end = 0.9) +
+                            ggplot2::scale_fill_viridis_d(option = "D", end = 0.9)
+                    } else if (color_pal == "contrast") {
+                        contrast_colors <- c("#000000", "#E69F00", "#56B4E9", "#009E73",
+                                            "#F0E442", "#0072B2", "#D55E00", "#CC79A7")
+                        n_lvl <- if ("response" %in% names(patient_data))
+                            length(unique(stats::na.omit(as.character(patient_data$response)))) else 0
+                        if (n_lvl > length(contrast_colors)) {
+                            p + ggplot2::scale_color_viridis_d(option = "D", end = 0.9) +
+                                ggplot2::scale_fill_viridis_d(option = "D", end = 0.9)
+                        } else {
+                            p + ggplot2::scale_color_manual(values = contrast_colors) +
+                                ggplot2::scale_fill_manual(values = contrast_colors)
+                        }
+                    } else if (color_pal == "monochrome") {
+                        p + ggplot2::scale_color_grey(start = 0.2, end = 0.8) +
+                            ggplot2::scale_fill_grey(start = 0.2, end = 0.8)
                     } else {
-                        p <- p + ggplot2::scale_color_manual(values = contrast_colors)
-                        p <- p + ggplot2::scale_fill_manual(values = contrast_colors)
+                        p
                     }
-                } else if (color_pal == "monochrome") {
-                    # Monochrome with varying shades for grayscale publications
-                    p <- p + ggplot2::scale_color_grey(start = 0.2, end = 0.8)
-                    p <- p + ggplot2::scale_fill_grey(start = 0.2, end = 0.8)
-                }
+                })
             }
 
             # Add labels with clinical context
@@ -4096,6 +4209,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                                  stats$total_person_time, private$.timeUnitWord(opts$timeUnit)),
                 x = x_label,
                 y = .("Patient ID"),
+                colour = if (!is.null(opts$responseVar)) .("Response") else NULL,
                 # ggswim's arrow layer maps no aesthetic, so it never produces a
                 # legend key: the reader saw green arrows with nothing naming
                 # them, and the only explanation lived in a glossary panel that
@@ -4131,6 +4245,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         x = stats$median_duration,
                         y = 1,
                         label = sprintf(.("Median duration: %s"), round(stats$median_duration, 1)),
+                        colour = if (identical(opts$theme, "ggswim_dark")) "grey90" else "grey20",
                         hjust = -0.1,
                         vjust = 0,
                         angle = 90,
@@ -4197,33 +4312,57 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         # Apply patient sorting based on options (affects y-axis order)
         .applySorting = function(patient_data) {
             if (nrow(patient_data) == 0) return(patient_data)
-            # Duration key = the PATIENT's total span (earliest start to latest
-            # end), constant across a patient's rows - sorting by per-row episode
-            # duration scattered multi-episode patients by whichever episode
-            # happened to come first.
+            # Duration key = the PATIENT's total span in the selected timeUnit
+            # (earliest start to latest end), computed via .calendarTimes() and
+            # .calculateFollowUp() so toggling timeDisplay (relative vs absolute)
+            # never changes duration sort order and always agrees with timelineData.
             pid_chr <- .patientIDLabels(patient_data$patient_id)
-            startn <- private$.asNumericTime(patient_data$start_time)
-            endn <- private$.asNumericTime(patient_data$end_time)
-            sort_durations <-
-                stats::ave(endn, pid_chr, FUN = function(v) suppressWarnings(max(v, na.rm = TRUE))) -
-                stats::ave(startn, pid_chr, FUN = function(v) suppressWarnings(min(v, na.rm = TRUE)))
+            ct_all <- private$.calendarTimes(
+                patient_data$start_time, patient_data$end_time,
+                patient_data$original_start, patient_data$original_end)
+            if (inherits(ct_all$start, c("Date", "POSIXct", "POSIXlt")) ||
+                inherits(ct_all$end, c("Date", "POSIXct", "POSIXlt"))) {
+                by_pt_dur <- vapply(split(seq_along(pid_chr), pid_chr), function(ix) {
+                    private$.calculateFollowUp(ct_all$start[ix], ct_all$end[ix])
+                }, numeric(1))
+                sort_durations <- unname(by_pt_dur[pid_chr])
+            } else {
+                startn <- private$.asNumericTime(ct_all$start)
+                endn <- private$.asNumericTime(ct_all$end)
+                sort_durations <-
+                    stats::ave(endn, pid_chr, FUN = function(v) suppressWarnings(max(v, na.rm = TRUE))) -
+                    stats::ave(startn, pid_chr, FUN = function(v) suppressWarnings(min(v, na.rm = TRUE)))
+            }
 
             ord <- seq_len(nrow(patient_data))
             if (!is.null(self$options$sortVariable)) {
                 sv <- self$options$sortVariable
-                vr <- attr(patient_data, "valid_rows")
-                df <- if (!is.null(vr)) self$data[vr, , drop = FALSE] else self$data
-                tmp <- data.frame(
-                    patient_id = .patientIDLabels(df[[self$options$patientID]]),
-                    sort_val = df[[sv]],
-                    stringsAsFactors = FALSE
-                )
-                # The patient's first NON-MISSING value: an empty first row used
-                # to send the patient to the bottom although a later row had one.
-                tmp <- tmp[!is.na(tmp$patient_id) & !is.na(tmp$sort_val), ]
-                tmp <- tmp[!duplicated(tmp$patient_id), ]
-                map <- stats::setNames(tmp$sort_val, tmp$patient_id)
-                key <- unname(map[.patientIDLabels(patient_data$patient_id)])
+                if (".src_row" %in% names(patient_data)) {
+                    sv_vals <- self$data[[sv]][patient_data$.src_row]
+                    sv_ids <- pid_chr
+                    sv_start <- private$.asNumericTime(patient_data$start_time)
+                    sv_end <- private$.asNumericTime(patient_data$end_time)
+                } else {
+                    vr <- attr(patient_data, "valid_rows")
+                    df <- if (!is.null(vr)) self$data[vr, , drop = FALSE] else self$data
+                    sv_vals <- df[[sv]]
+                    sv_ids <- .patientIDLabels(df[[self$options$patientID]])
+                    sv_start <- seq_along(sv_vals)
+                    sv_end <- seq_along(sv_vals)
+                }
+                sv_ids[!is.na(sv_ids) & !nzchar(trimws(sv_ids))] <- NA_character_
+                keep_sv <- !is.na(sv_ids) & !is.na(sv_vals) &
+                           nzchar(trimws(as.character(sv_vals)))
+                if (any(keep_sv)) {
+                    idx_sv <- which(keep_sv)
+                    idx_sv <- idx_sv[order(sv_start[idx_sv], sv_end[idx_sv],
+                                           as.character(sv_vals[idx_sv]), na.last = TRUE)]
+                    first_sv <- idx_sv[!duplicated(sv_ids[idx_sv])]
+                    map <- stats::setNames(sv_vals[first_sv], sv_ids[first_sv])
+                    key <- unname(map[pid_chr])
+                } else {
+                    key <- rep(NA, nrow(patient_data))
+                }
                 ord <- order(key, na.last = TRUE, method = "auto")
 
                 # A Sort Variable wins over Sort Order, which is reasonable but
@@ -4434,6 +4573,13 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             fu_value_text <- if (!is.na(fu_ci))
                 sprintf(.("%.1f %s (95%% CI %s)"), fu_value, private$.timeUnitWord(), fu_ci)
                 else sprintf("%.1f %s", fu_value, private$.timeUnitWord())
+            if (identical(fu_method, "reverse_km") &&
+                !is.na(stats$median_followup_n_total) &&
+                stats$median_followup_n_total < stats$n_patients) {
+                fu_value_text <- sprintf(
+                    .("%s, based on %d of %d patients with known censoring status"),
+                    fu_value_text, stats$median_followup_n_total, stats$n_patients)
+            }
 
             # "1 patients" appeared in text offered for direct use in a
             # manuscript. Two complete alternatives rather than a bare %d, so a
@@ -4503,10 +4649,15 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     # underscored placeholder names ({orr_n}) unreplaced, so this
                     # sentence used to paste literal "{orr_n}"/"{orr_ci}" into
                     # manuscripts.
-                    trimws(paste(sprintf(
-                        .("Response evaluation showed an objective response rate (ORR) of %.1f%% (%d/%d patients%s) and a disease control rate (DCR) of %.1f%% (%d/%d patients%s). Rates are over all patients analyzed, with not-evaluable and unrecorded responses counted as non-responders (RECIST 1.1 section 4.9.1)."),
-                        orr_pct, orr_count, n_eval, orr_ci_text,
-                        dcr_pct, dcr_count, n_eval, dcr_ci_text),
+                    trimws(paste(if (isTRUE(n_eval == 1))
+                        sprintf(
+                            .("Response evaluation showed an objective response rate (ORR) of %.1f%% (%d/%d patient%s) and a disease control rate (DCR) of %.1f%% (%d/%d patient%s). Rates are over all patients analyzed, with not-evaluable and unrecorded responses counted as non-responders (RECIST 1.1 section 4.9.1)."),
+                            orr_pct, orr_count, n_eval, orr_ci_text,
+                            dcr_pct, dcr_count, n_eval, dcr_ci_text)
+                        else sprintf(
+                            .("Response evaluation showed an objective response rate (ORR) of %.1f%% (%d/%d patients%s) and a disease control rate (DCR) of %.1f%% (%d/%d patients%s). Rates are over all patients analyzed, with not-evaluable and unrecorded responses counted as non-responders (RECIST 1.1 section 4.9.1)."),
+                            orr_pct, orr_count, n_eval, orr_ci_text,
+                            dcr_pct, dcr_count, n_eval, dcr_ci_text),
                         if (isTRUE((stats$n_response_derived %||% 0) > 0))
                             .("For patients with more than one different response recorded, best response was the best category recorded up to and including the first progression; those responses were not confirmed and no minimum duration was required for stable disease.")
                         else ""))
@@ -4559,7 +4710,9 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         #' Generate R source code for Swimmer Plot analysis
         #' @return Character string with R syntax for reproducible analysis
         asSource = function() {
-            if (is.null(self$options$startTime) || is.null(self$options$endTime))
+            if (is.null(self$options$patientID) ||
+                is.null(self$options$startTime) ||
+                is.null(self$options$endTime))
                 return('')
 
             # Build the argument list in option-declaration order.

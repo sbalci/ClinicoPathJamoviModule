@@ -4,7 +4,7 @@ utils::globalVariables(c(
     "Var1", "Var2", "value", "pair", "lo", "hi", "band", "category", "label",
     "reference", "observed", "on_dark", "x", "y", "xend", "yend", "xmin", "xmax",
     "ymin", "ymax", "Rater", "Case", "Diagnosis", "group", "rater", "bias",
-    "severity", "score", "level", "case", "diagnosis"
+    "severity", "score", "level", "case", ".case_idx", "diagnosis"
 ))
 
 #' @title Pathology Interrater Reliability Analysis
@@ -155,7 +155,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         .("Intervals concern the selected fixed readers. Exact binomial intervals assume independent cases. Bootstrap intervals resample whole cases or patient clusters and preserve specimen weighting. Undefined or constant resampling distributions suppress the affected interval; attempted and invalid draw counts are shown. Percentile bootstrap intervals are exploratory: simulation found undercoverage even with 60 clusters. Rare categories and few clusters can make intervals unavailable."))
                 }
                 self$results$kappaBalancedTable$setNote("experimental",
-                    .("Exploratory module-specific definition: balanced accuracy of the named reader and unweighted Cohen kappa of the selected pair, on the same reference-complete cases. This is not a reporting standard or a verified reproduction of the paper's reader aggregation rule. Negative or undefined kappa makes the composite unavailable. No clinical acceptance bands are defined."))
+                    .("Exploratory module-specific definition: balanced accuracy of the named reader and unweighted Cohen's kappa of the selected pair, on the same reference-complete cases. This is not a reporting standard or a verified reproduction of the paper's reader aggregation rule. Negative or undefined kappa makes the composite unavailable. No clinical acceptance bands are defined."))
                 if (o$readerCode) {
                     code <- c("# Replace your_data with the original input data frame.",
                         "reader_options <-", utils::capture.output(dput(o)),
@@ -215,10 +215,16 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     apply(utils::combn(vars, 2), 2, paste, collapse = " vs ")
                 } else character())
                 cats <- private$.categoryLabels(dm)
-                add("categoryTable", if (self$options$categoryAnalysis) cats else character())
                 ref <- self$options$referenceStandard
                 valid_ref <- !is.null(ref) && ref %in% names(self$data) &&
                     sum(!is.na(self$data[[ref]][kept])) >= 2
+                cat_keys <- cats
+                if (valid_ref) {
+                    ref_obs <- unique(stats::na.omit(as.character(self$data[[ref]][kept])))
+                    ref_lv <- if (is.factor(self$data[[ref]])) intersect(levels(self$data[[ref]]), ref_obs) else sort(ref_obs)
+                    cat_keys <- union(cats, ref_lv)
+                }
+                add("categoryTable", if (self$options$categoryAnalysis) cat_keys else character())
                 add("diagnosticAccuracyTable", if (self$options$pathologyContext && valid_ref) vars else character())
                 add("diagnosticStyleTable", if (self$options$performClustering && raters >= 3 && n >= 5) vars else character())
                 add("consensusSummary", if (self$options$consensus) {
@@ -231,14 +237,24 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 add("stabilityTable", if (self$options$agreementStabilityAnalysis) {
                     c("overall_agreement", "kappa")
                 } else character())
-                group_size <- max(10, floor(n / 5))
-                trend_keys <- vapply(seq_len(ceiling(n / group_size)), function(i) {
-                    .fmt(
-                        .("Cases {start}-{end}"),
-                        start = (i - 1) * group_size + 1,
-                        end = min(i * group_size, n)
-                    )
-                }, character(1))
+                seq_var <- self$options$sequenceVariable
+                n_trend <- if (!is.null(seq_var) && seq_var %in% names(self$data)) {
+                    sum(!is.na(self$data[[seq_var]][kept]))
+                } else {
+                    n
+                }
+                group_size <- if (n_trend > 50) ceiling(n_trend / 5) else max(10, floor(n_trend / 5))
+                trend_keys <- if (n_trend > 0) {
+                    vapply(seq_len(ceiling(n_trend / group_size)), function(i) {
+                        .fmt(
+                            .("Cases {start}-{end}"),
+                            start = (i - 1) * group_size + 1,
+                            end = min(i * group_size, n_trend)
+                        )
+                    }, character(1))
+                } else {
+                    character()
+                }
                 add("agreementTrendTable", if (self$options$agreementTrendAnalysis) trend_keys else character())
                 sample_keys <- if (length(cats) %in% 2:5) {
                     vapply(sort(unique(c(2, 3, min(max(raters, 2), 6)))), function(x) {
@@ -421,6 +437,9 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             .("The selected overall agreement method requires jointly complete rows, so it could not be calculated.")
                         )
                     }
+                    if (self$options$showClinicalSummary) {
+                        private$.generateClinicalSummary()
+                    }
                     private$.storePlotStates()
                     private$.renderNotices()
                     return()
@@ -577,6 +596,12 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # Clear derived data before validation, including data used by renderers.
             .resetMessages = function() {
                 for (name in private$.plotNames()) self$results[[name]]$setState(NULL)
+                for (tbl_name in c("styleSummaryTable", "discordantCasesTable",
+                                   "styleGroupSummary", "styleGroupProfiles",
+                                   "discordantCasesCluster", "characteristicAssociations",
+                                   "referenceComparison")) {
+                    .deleteTableRows(self$results[[tbl_name]])
+                }
                 private$.restored_plot <- FALSE
                 private$.plot_reference <- NULL
                 private$.plot_case_labels <- NULL
@@ -785,11 +810,49 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 }
             },
 
-            # Run Cohen's kappa without losing the declared order of an ordinal
-            # factor. irr::kappa2() first converts a data frame to a character
-            # matrix, then recreates factors alphabetically. Numeric codes based
-            # on the shared declared level order preserve the intended weights.
+            # Run Cohen's kappa without losing the declared order or unused interior
+            # levels of an ordinal factor. irr::kappa2() drops unused categories,
+            # which compresses ordinal distances when a grade (e.g. HER2 1+) is
+            # unobserved. On a common ordered scale, vcd::Kappa() over the full
+            # declared level grid preserves exact linear/quadratic spacing.
             .cohenKappa = function(pair, wght = "unweighted") {
+                if (wght %in% c("equal", "squared") && private$.commonOrdinalScale(pair)) {
+                    lv <- levels(pair[[1]])
+                    a <- as.character(pair[[1]])
+                    b <- as.character(pair[[2]])
+                    tab <- table(factor(a, levels = lv), factor(b, levels = lv))
+                    vcd_w <- if (identical(wght, "equal")) "Equal-Spacing" else "Fleiss-Cohen"
+                    vk <- tryCatch(vcd::Kappa(tab, weights = vcd_w), error = function(e) NULL)
+                    if (!is.null(vk)) {
+                        val <- unname(vk$Weighted[["value"]])
+                        if (!is.finite(val)) val <- NA_real_
+                        # Null z/p from irr::kappa2 on integer codes matching full declared levels
+                        # when all observed levels match full range, else compute exact null SE
+                        k <- length(lv)
+                        idx <- seq_len(k)
+                        wmat <- if (identical(wght, "equal")) {
+                            1 - abs(outer(idx, idx, "-")) / (k - 1)
+                        } else {
+                            1 - (outer(idx, idx, "-") / (k - 1))^2
+                        }
+                        n <- sum(tab)
+                        pmat <- tab / n
+                        pi_row <- rowSums(pmat)
+                        pi_col <- colSums(pmat)
+                        pe <- sum(wmat * outer(pi_row, pi_col))
+                        w_bar_i <- as.numeric(wmat %*% pi_col)
+                        w_bar_j <- as.numeric(pi_row %*% wmat)
+                        se0_num <- sum(outer(pi_row, pi_col) * (wmat - outer(w_bar_i, w_bar_j, "+"))^2) - pe^2
+                        se0 <- if (is.finite(pe) && pe < 1 && is.finite(se0_num) && se0_num > 0) {
+                            sqrt(se0_num) / ((1 - pe) * sqrt(n))
+                        } else {
+                            NA_real_
+                        }
+                        z_stat <- if (is.finite(val) && is.finite(se0) && se0 > 0) val / se0 else NA_real_
+                        p_val <- if (is.finite(z_stat)) 2 * stats::pnorm(-abs(z_stat)) else NA_real_
+                        return(list(value = val, statistic = z_stat, p.value = p_val))
+                    }
+                }
                 input <- pair
                 if (wght %in% c("equal", "squared")) {
                     labels <- private$.categoryLabels(pair)
@@ -797,7 +860,11 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         match(as.character(col), labels)
                     }))
                 }
-                irr::kappa2(input, weight = wght)
+                res <- suppressWarnings(irr::kappa2(input, weight = wght))
+                if (!is.finite(res$value)) res$value <- NA_real_
+                if (!is.finite(res$statistic)) res$statistic <- NA_real_
+                if (!is.finite(res$p.value)) res$p.value <- NA_real_
+                res
             },
 
             # Non-null asymptotic SE for Cohen's kappa.
@@ -817,9 +884,13 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             .kappaASE = function(pair, wght) {
                 a <- as.character(pair[[1]])
                 b <- as.character(pair[[2]])
-                lv <- private$.categoryLabels(pair)
-                lv <- lv[lv %in% c(a, b)]
-                if (length(lv) < 2) {
+                if (wght %in% c("equal", "squared") && private$.commonOrdinalScale(pair)) {
+                    lv <- levels(pair[[1]])
+                } else {
+                    lv <- private$.categoryLabels(pair)
+                    lv <- lv[lv %in% c(a, b)]
+                }
+                if (length(lv) < 2 || length(unique(stats::na.omit(c(a, b)))) < 2) {
                     return(NULL)
                 }
                 tryCatch(
@@ -834,7 +905,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         }
                         comp <- if (identical(wght, "unweighted")) vk$Unweighted else vk$Weighted
                         ase <- unname(comp[["ASE"]])
-                        if (is.na(ase) || ase <= 0) NULL else ase
+                        if (is.na(ase) || !is.finite(ase) || ase <= 0) NULL else ase
                     },
                     error = function(e) NULL
                 )
@@ -986,18 +1057,34 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 # standard error, so the interval columns stay empty here.
                 res <- tryCatch(private$.krippendorffAlpha(kripp_method), error = function(e) NULL)
 
-                if (is.null(res)) {
+                if (is.null(res) || !is.finite(res$alpha)) {
+                    if (is.null(private$.n_cases) || private$.n_cases < 2) {
+                        private$.accumulateMessage(
+                            .("Krippendorff's alpha could not be calculated for these data, and fewer than 2 jointly complete cases are available for fallback kappa."),
+                            severity = "strong_warning"
+                        )
+                        table$setRow(rowKey = "krippendorff", values = list(
+                            method = .fmt(.("Krippendorff's Alpha ({level})"), level = private$.krippScaleLabel(kripp_method)),
+                            kappa = NA_real_, se = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_,
+                            z = NA_real_, p = NA_real_, interpretation = .("Cannot calculate")
+                        ))
+                        return()
+                    }
                     private$.accumulateMessage(
                         .("Krippendorff's alpha could not be calculated for these data. Falling back to the kappa appropriate for the number of raters."),
                         severity = "strong_warning"
                     )
+                    .deleteTableRows(table)
                     if (private$.n_raters == 2) {
+                        table$addRow(rowKey = "cohens")
                         return(private$.performCohensKappa(table))
                     }
+                    table$addRow(rowKey = "fleiss")
                     return(private$.performFleissKappa(table))
                 }
 
                 private$.noteKrippDowngrade(res, kripp_method)
+                actual_method <- if (!is.null(res$actual_method)) res$actual_method else kripp_method
                 alpha_value <- res$alpha
                 se_value <- res$se
                 zc <- qnorm(0.975)
@@ -1008,7 +1095,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 table$setRow(rowKey = "krippendorff", values = list(
                     method = .fmt(
                         .("Krippendorff's Alpha ({level})"),
-                        level = private$.krippScaleLabel(kripp_method)
+                        level = private$.krippScaleLabel(actual_method)
                     ),
                     kappa = alpha_value,
                     se = se_value,
@@ -1039,33 +1126,50 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 # Calculate Fleiss' kappa
-                result <- irr::kappam.fleiss(private$.data_matrix, exact = exact, detail = TRUE)
+                result <- suppressWarnings(irr::kappam.fleiss(private$.data_matrix, exact = exact, detail = TRUE))
+                kappa_val <- if (length(result$value) == 1L && is.finite(result$value)) as.numeric(result$value) else NA_real_
+                z_val <- if (length(result$statistic) == 1L && is.finite(result$statistic)) as.numeric(result$statistic) else NA_real_
 
-                # Interpretation
-                interpretation <- private$.interpretKappa(result$value)
+                # Interpretation (irr::kappam.fleiss returns -Inf/NaN when all
+                # complete cases fall into a single category; Po = Pe = 1)
+                if (is.na(kappa_val)) {
+                    all_complete_vals <- unique(stats::na.omit(unlist(lapply(private$.data_matrix, as.character), use.names = FALSE)))
+                    if (length(all_complete_vals) < 2) {
+                        interpretation <- .("Not estimable (all complete cases in one category)")
+                        private$.accumulateMessage(
+                            .("All jointly complete cases fall into a single category (100% observed and 100% chance agreement), so kappa is undefined (0/0)."),
+                            severity = "strong_warning"
+                        )
+                    } else {
+                        interpretation <- private$.interpretKappa(kappa_val)
+                    }
+                } else {
+                    interpretation <- private$.interpretKappa(kappa_val)
+                }
 
                 # Calculate standard error and confidence interval
-                se_value <- NA
-                ci_lower <- NA
-                ci_upper <- NA
+                se_value <- NA_real_
+                ci_lower <- NA_real_
+                ci_upper <- NA_real_
 
                 # Confidence interval from the NON-NULL asymptotic SE.
                 # irr::kappam.fleiss()$statistic is the H0:kappa=0 z, so
                 # se = kappa/z recovers the NULL SE and yields an interval that
                 # is too narrow. irrCAC returns the published non-null SE for the
                 # estimator actually reported: fleiss.kappa.raw() for Fleiss' kappa,
-                # conger.kappa.raw() for Conger's kappa (exact = TRUE).
-                if (show_ci) {
+                # conger.kappa.raw() for Conger's kappa (exact = TRUE), using a t
+                # reference distribution with n - 1 degrees of freedom.
+                if (show_ci && !is.na(kappa_val) && private$.n_cases > 1) {
                     se_value <- tryCatch(
                         as.numeric((if (exact) irrCAC::conger.kappa.raw else irrCAC::fleiss.kappa.raw)(private$.data_matrix)$est$coeff.se),
                         error = function(e) NA_real_
                     )
-                    if (!is.na(se_value) && se_value > 0 && !is.na(result$value)) {
-                        zc <- qnorm((1 + conf_level) / 2)
-                        ci_lower <- max(-1, result$value - zc * se_value)
-                        ci_upper <- min(1, result$value + zc * se_value)
+                    if (is.finite(se_value) && se_value > 0) {
+                        tc <- stats::qt((1 + conf_level) / 2, df = private$.n_cases - 1)
+                        ci_lower <- max(-1, kappa_val - tc * se_value)
+                        ci_upper <- min(1, kappa_val + tc * se_value)
                     } else {
-                        se_value <- NA
+                        se_value <- NA_real_
                     }
                 }
 
@@ -1081,23 +1185,25 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 } else {
                     NA_real_
                 }
-                if (!is.finite(p_value)) p_value <- NA_real_
+                if (!is.finite(p_value) || is.na(kappa_val)) p_value <- NA_real_
 
                 # Add to table
                 table$setRow(rowKey = "fleiss", values = list(
                     method = method_name,
-                    kappa = result$value,
+                    kappa = kappa_val,
                     se = se_value,
                     ci_lower = ci_lower,
                     ci_upper = ci_upper,
-                    # Original code (commented out due to non-numeric error):
-                    # se = sqrt(result$var.kappa),
-                    # ci_lower = result$value - qnorm((1 + conf_level)/2) * sqrt(result$var.kappa),
-                    # ci_upper = result$value + qnorm((1 + conf_level)/2) * sqrt(result$var.kappa),
-                    z = result$statistic,
+                    z = z_val,
                     p = p_value,
                     interpretation = interpretation
                 ))
+                if (show_ci && is.finite(se_value)) {
+                    table$setNote(
+                        "se_method",
+                        .("Confidence intervals use the non-null linearization standard error (irrCAC, t distribution with n - 1 df), whereas z and p test the null hypothesis kappa = 0.")
+                    )
+                }
             },
 
             # ICC analysis
@@ -1171,6 +1277,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     return()
                 }
                 private$.noteKrippDowngrade(res, kripp_method)
+                actual_method <- if (!is.null(res$actual_method)) res$actual_method else kripp_method
 
                 # "Bootstrap Confidence Intervals" used to compute nothing - it only
                 # wrote NaN into the interval cells. Resample CASES (the unit of
@@ -1183,8 +1290,8 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 if (self$options$bootstrap) {
                     withr::local_seed(self$options$seed) # reproducible; restores the RNG on exit
                     dm <- private$.kripp_data_matrix
-                    labels <- private$.categoryLabels(dm)
-                    n_boot <- self$options$bootstrapSamples
+                    labels <- private$.declaredCategoryLabels(dm)
+                    n_boot <- as.integer(round(self$options$bootstrapSamples))
                     boots <- numeric(n_boot)
                     for (b in seq_len(n_boot)) {
                         if (b %% 50 == 0) {
@@ -1196,39 +1303,51 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             error = function(e) NA_real_
                         )
                     }
+                    n_valid <- sum(is.finite(boots))
                     boots <- boots[is.finite(boots)]
-                    jackknife <- if (self$options$bootstrapCIType == "bca") {
-                        vapply(seq_len(nrow(dm)), function(i) {
-                            if (i %% 25 == 1) private$.checkpoint(flush = FALSE)
-                            tryCatch(
-                                private$.krippendorffAlpha(
-                                    kripp_method, dm[-i, , drop = FALSE], labels
-                                )$alpha,
-                                error = function(e) NA_real_
-                            )
-                        }, numeric(1))
+                    if (n_valid < max(20L, ceiling(0.8 * n_boot))) {
+                        private$.accumulateMessage(.fmt(
+                            .("The bootstrap interval for Krippendorff's alpha was withheld because only {valid} of {total} resamples yielded a finite alpha."),
+                            valid = n_valid, total = n_boot
+                        ))
+                        kripp_table$setNote("boot", .fmt(
+                            .("{dataNote} Bootstrap interval withheld ({valid}/{total} finite resamples)."),
+                            dataNote = private$.krippDataNote(), valid = n_valid, total = n_boot
+                        ))
                     } else {
-                        numeric()
+                        jackknife <- if (self$options$bootstrapCIType == "bca") {
+                            vapply(seq_len(nrow(dm)), function(i) {
+                                if (i %% 25 == 1) private$.checkpoint(flush = FALSE)
+                                tryCatch(
+                                    private$.krippendorffAlpha(
+                                        kripp_method, dm[-i, , drop = FALSE], labels
+                                    )$alpha,
+                                    error = function(e) NA_real_
+                                )
+                            }, numeric(1))
+                        } else {
+                            numeric()
+                        }
+                        interval <- private$.bootstrapInterval(boots, res$alpha, jackknife)
+                        ci <- interval$ci
+                        interval_method <- interval$method
+                        if (isTRUE(interval$fallback)) {
+                            private$.accumulateMessage(
+                                .("The BCa interval for Krippendorff's alpha could not be estimated from the leave-one-case-out values, so a percentile interval was reported.")
+                            )
+                        }
+                        kripp_table$setNote("boot", .fmt(
+                            .("{dataNote} 95% {method} bootstrap interval from {resamples} case resamples ({valid} valid, seed {seed})."),
+                            dataNote = private$.krippDataNote(), method = interval_method,
+                            resamples = n_boot, valid = n_valid, seed = self$options$seed
+                        ))
                     }
-                    interval <- private$.bootstrapInterval(boots, res$alpha, jackknife)
-                    ci <- interval$ci
-                    interval_method <- interval$method
-                    if (isTRUE(interval$fallback)) {
-                        private$.accumulateMessage(
-                            .("The BCa interval for Krippendorff's alpha could not be estimated from the leave-one-case-out values, so a percentile interval was reported.")
-                        )
-                    }
-                    kripp_table$setNote("boot", .fmt(
-                        .("{dataNote} 95% {method} bootstrap interval from {resamples} case resamples (seed {seed})."),
-                        dataNote = private$.krippDataNote(), method = interval_method,
-                        resamples = n_boot, seed = self$options$seed
-                    ))
                 } else {
                     kripp_table$setNote("data", private$.krippDataNote())
                 }
 
                 kripp_table$setRow(rowKey = "kripp", values = list(
-                    data_type = kripp_method,
+                    data_type = actual_method,
                     alpha = res$alpha,
                     ci_lower = if (self$options$bootstrap) ci[1] else NULL,
                     ci_upper = if (self$options$bootstrap) ci[2] else NULL,
@@ -1383,9 +1502,16 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         }
                     } else if (length(mode_scores) > 1) {
                         n_agreeing[i] <- max_count
+                        # Global-mode tie-breaking applies only to exact 50/50
+                        # splits under majority consensus (e.g. 2-2 among 4 raters),
+                        # never to zero-agreement splits (1-1-1-1) or stricter rules
+                        # (supermajority / unanimous) where no tied score can qualify.
+                        can_resolve <- identical(method, "majority") &&
+                            max_count >= 2L &&
+                            (2L * max_count >= n_raters)
                         if (tie_breaking == "arbitration") {
                             agreement_levels[i] <- .("Tie: arbitration needed")
-                        } else if (tie_breaking == "global_mode" && global_mode %in% mode_scores) {
+                        } else if (tie_breaking == "global_mode" && can_resolve && global_mode %in% mode_scores) {
                             consensus_scores[i] <- global_mode
                             agreement_levels[i] <- .("Tie resolved by overall most common rating")
                         } else {
@@ -1434,7 +1560,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     within_group_agreement <- if (length(same_group_raters) > 0) {
                         private$.calculateWithinGroupAgreement(i, same_group_raters)
                     } else {
-                        100.0
+                        NA_real_
                     }
 
                     style_table$setRow(rowKey = rater_names[i], values = list(
@@ -1467,10 +1593,14 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 n_raters <- private$.n_raters
                 n_cases <- private$.n_cases
 
-                labels <- private$.categoryLabels(data_matrix)
-                numeric_ratings <- lapply(data_matrix, function(x) match(as.character(x), labels))
+                labels <- private$.declaredCategoryLabels(data_matrix)
                 ordered_scale <- all(vapply(data_matrix, is.ordered, logical(1))) &&
                     all(vapply(data_matrix, function(x) identical(levels(x), levels(data_matrix[[1]])), logical(1)))
+                numeric_ratings <- if (ordered_scale) {
+                    lapply(data_matrix, as.integer)
+                } else {
+                    lapply(data_matrix, function(x) match(as.character(x), labels))
+                }
                 if (distance_metric != "agreement" && !ordered_scale) {
                     private$.accumulateMessage(.("Numeric clustering distances require ordered factors with the same category order. Percentage disagreement distance was used for these ratings."))
                     distance_metric <- "agreement"
@@ -1519,7 +1649,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # Calculate within-group agreement for a rater
             .calculateWithinGroupAgreement = function(rater_index, same_group_indices) {
                 if (length(same_group_indices) == 0) {
-                    return(100.0)
+                    return(NA_real_)
                 }
 
                 data_matrix <- private$.data_matrix
@@ -1537,12 +1667,13 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     n_comparisons <- n_comparisons + 1
                 }
 
-                return(if (n_comparisons > 0) total_agreement / n_comparisons else 100.0)
+                return(if (n_comparisons > 0) total_agreement / n_comparisons else NA_real_)
             },
 
             # Generate style group summary
             .generateStyleSummary = function(style_groups) {
                 style_summary_table <- self$results$styleSummaryTable
+                .deleteTableRows(style_summary_table)
 
                 unique_groups <- sort(unique(style_groups))
 
@@ -1568,9 +1699,9 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             }
                         }
 
-                        avg_agreement <- if (n_pairs > 0) total_agreement / n_pairs else 100.0
+                        avg_agreement <- if (n_pairs > 0) total_agreement / n_pairs else NA_real_
                     } else {
-                        avg_agreement <- 100.0 # Single member group
+                        avg_agreement <- NA_real_ # Single-member group has no within-group pair
                     }
 
                     # Identify predominant characteristics
@@ -1607,6 +1738,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # Identify discordant cases that distinguish style groups
             .identifyDiscordantCases = function(style_groups) {
                 discordant_table <- self$results$discordantCasesTable
+                .deleteTableRows(discordant_table)
 
                 data_matrix <- private$.data_matrix
                 n_cases <- private$.n_cases
@@ -1745,7 +1877,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
             # Helper functions
             .interpretKappa = function(kappa) {
-                if (is.na(kappa)) {
+                if (is.na(kappa) || !is.finite(kappa)) {
                     return(.("Cannot calculate"))
                 }
                 if (kappa < 0) {
@@ -1856,6 +1988,15 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 lv[lv %in% used]
             },
 
+            # Full declared scale when all raters share an ordered factor scale
+            # (preserving unused interior levels for weighted kappa, AC1/AC2, PABAK).
+            .declaredCategoryLabels = function(dm = private$.data_matrix) {
+                if (private$.commonOrdinalScale(dm)) {
+                    return(levels(dm[[1]]))
+                }
+                private$.categoryLabels(dm)
+            },
+
             .commonOrdinalScale = function(dm = private$.data_matrix) {
                 if (ncol(dm) == 0 || !all(vapply(dm, is.ordered, logical(1)))) {
                     return(FALSE)
@@ -1879,14 +2020,20 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # weights are Gwet's, giving .834 and .800 - so it is not used here.
             # Codes follow the factor-level order, which ordinal distances depend on;
             # interval and ratio use the category values and need numeric categories.
-            .krippendorffAlpha = function(level, dm = private$.kripp_data_matrix, labels = private$.categoryLabels(dm)) {
+            .krippendorffAlpha = function(level, dm = private$.kripp_data_matrix, labels = private$.declaredCategoryLabels(dm)) {
                 numeric_labels <- length(labels) > 0 && !anyNA(suppressWarnings(as.numeric(labels)))
                 method <- if (level %in% c("nominal", "ordinal", "interval", "ratio")) level else "nominal"
+                downgraded <- method %in% c("interval", "ratio") && !numeric_labels
+                if (downgraded) {
+                    method <- "ordinal"
+                }
                 if (method == "ordinal" && !private$.commonCategoryOrder(dm)) {
                     stop(.("Ordinal Krippendorff's alpha requires factors with the same category levels in the same order."))
                 }
-                if (method %in% c("interval", "ratio") && !numeric_labels) {
-                    method <- "ordinal"
+                if (method == "ordinal" && !private$.commonOrdinalScale(dm)) {
+                    private$.accumulateMessage(
+                        .("Ordinal Krippendorff's alpha was computed using factor level order on unordered factors; mark the variables as ordinal if this order is clinically meaningful, or choose nominal.")
+                    )
                 }
                 to_number <- if (method %in% c("interval", "ratio")) {
                     function(col) as.numeric(as.character(col))
@@ -1895,11 +2042,14 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 }
                 # matrix(..., nrow) keeps the orientation when dm has a single row
                 m <- t(matrix(vapply(dm, to_number, numeric(nrow(dm))), nrow = nrow(dm)))
+                alpha_val <- suppressWarnings(as.numeric(irr::kripp.alpha(m, method = method)$value))
+                if (!is.finite(alpha_val)) alpha_val <- NA_real_
                 list(
-                    alpha = as.numeric(irr::kripp.alpha(m, method = method)$value),
+                    alpha = alpha_val,
                     se = NA_real_,
                     p = NA_real_,
-                    downgraded = level %in% c("interval", "ratio") && !numeric_labels
+                    downgraded = downgraded,
+                    actual_method = method
                 )
             },
 
@@ -2045,6 +2195,11 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 cats <- private$.categoryLabels(dm)
                 chr <- as.data.frame(lapply(dm, as.character), stringsAsFactors = FALSE)
                 gold <- private$.referenceStandardValues()
+                if (!is.null(gold)) {
+                    gold_obs <- unique(stats::na.omit(as.character(gold)))
+                    gold_lv <- if (is.factor(gold)) intersect(levels(gold), gold_obs) else sort(gold_obs)
+                    cats <- union(cats, gold_lv)
+                }
 
                 out <- list()
                 for (cat in cats) {
@@ -2054,9 +2209,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                     bin <- as.data.frame(lapply(hit, function(col) factor(ifelse(col, "yes", "no"), levels = c("no", "yes"))))
                     kappa <- tryCatch(
-                        if (ncol(bin) == 2) irr::kappa2(bin)$value else irr::kappam.fleiss(bin)$value,
+                        suppressWarnings(if (ncol(bin) == 2) irr::kappa2(bin)$value else irr::kappam.fleiss(bin)$value),
                         error = function(e) NA_real_
                     )
+                    if (!is.finite(kappa)) kappa <- NA_real_
 
                     sens <- NA_real_
                     spec <- NA_real_
@@ -2066,12 +2222,12 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         gneg <- observed & as.character(gold) != cat
                         # Averaged over raters: each rater is scored against the
                         # reference standard for this one category.
-                        sens <- mean(vapply(chr, function(col) {
-                            if (sum(gpos) == 0) NA_real_ else mean(col[gpos] == cat)
-                        }, numeric(1)), na.rm = TRUE)
-                        spec <- mean(vapply(chr, function(col) {
-                            if (sum(gneg) == 0) NA_real_ else mean(col[gneg] != cat)
-                        }, numeric(1)), na.rm = TRUE)
+                        if (sum(gpos) > 0) {
+                            sens <- mean(vapply(chr, function(col) mean(col[gpos] == cat), numeric(1)), na.rm = TRUE)
+                        }
+                        if (sum(gneg) > 0) {
+                            spec <- mean(vapply(chr, function(col) mean(col[gneg] != cat), numeric(1)), na.rm = TRUE)
+                        }
                     }
 
                     out[[length(out) + 1]] <- data.frame(
@@ -2103,7 +2259,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         specificity = res$specificity[r]
                     ))
                 }
-                note <- .("Category kappa collapses the ratings to \u{201C}this category vs. all others\u{201D}. Frequency counts cases in which at least one rater used the category.")
+                note <- .("Category kappa and Agreement % collapse ratings to \u201Cthis category vs. all others\u201D (one-vs-rest exact agreement is high for rare categories). Frequency counts cases in which at least one rater used the category. Sensitivity and specificity (or PPA/NPA) are shown as proportions (0 to 1).")
                 if (all(is.na(res$sensitivity))) {
                     note <- paste0(note, "\n\n", .("Reference-conditioned rates require a reference/comparator variable."))
                 }
@@ -2198,6 +2354,11 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     return(NULL)
                 }
                 cats <- sort(unique(gold_chr[ok]))
+                any_unpredicted <- FALSE
+                safe_macro <- function(v) {
+                    v <- v[is.finite(v)]
+                    if (length(v) == 0L) NA_real_ else mean(v) * 100
+                }
 
                 out <- list()
                 for (i in seq_along(nm)) {
@@ -2218,28 +2379,35 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             npv  = if ((tn + fn) == 0) NA_real_ else tn / (tn + fn)
                         )
                     }, numeric(4))
+                    if (anyNA(per_cat["ppv", ]) || anyNA(per_cat["npv", ])) {
+                        any_unpredicted <- TRUE
+                    }
 
                     lv <- union(levels(as.factor(g)), levels(as.factor(rater)))
                     kappa_vs_gold <- tryCatch(
-                        irr::kappa2(data.frame(
+                        suppressWarnings(irr::kappa2(data.frame(
                             gold = factor(g, levels = lv),
                             rater = factor(rater, levels = lv)
-                        ))$value,
+                        ))$value),
                         error = function(e) NA_real_
                     )
+                    if (!is.finite(kappa_vs_gold)) kappa_vs_gold <- NA_real_
 
                     out[[length(out) + 1]] <- data.frame(
                         rater = nm[i],
                         accuracy = accuracy,
-                        sensitivity = mean(per_cat["sens", ], na.rm = TRUE) * 100,
-                        specificity = mean(per_cat["spec", ], na.rm = TRUE) * 100,
-                        ppv = mean(per_cat["ppv", ], na.rm = TRUE) * 100,
-                        npv = mean(per_cat["npv", ], na.rm = TRUE) * 100,
+                        sensitivity = safe_macro(per_cat["sens", ]),
+                        specificity = safe_macro(per_cat["spec", ]),
+                        ppv = safe_macro(per_cat["ppv", ]),
+                        npv = safe_macro(per_cat["npv", ]),
                         kappa_vs_gold = kappa_vs_gold,
                         stringsAsFactors = FALSE
                     )
                 }
-                do.call(rbind, out)
+                df <- do.call(rbind, out)
+                attr(df, "n_cats") <- length(cats)
+                attr(df, "any_unpredicted") <- any_unpredicted
+                df
             },
 
             .performPathologyAnalysis = function() {
@@ -2258,6 +2426,14 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 tbl$setNote("macro", if (self$options$referenceType %in% c("consensus", "method"))
                     .("PPA, NPA and reverse conditional agreement are macro-averaged over comparator categories, each scored one-vs-rest. Exact agreement is the proportion matching the comparator. These quantities do not establish disease accuracy or disease predictive values.") else
                     .("Sensitivity, specificity, PPV and NPV are macro-averaged over the categories of the reference standard (each scored one-vs-rest, then averaged). Accuracy is the percentage of cases the rater classified exactly as the reference standard."))
+                if (identical(attr(res, "n_cats"), 2L)) {
+                    msg_bin <- .("With a 2-category reference standard, macro-averaged sensitivity and specificity are both equal to balanced accuracy ((Sensitivity + Specificity) / 2), because no positive class is declared in standard mode. For disease-positive sensitivity and specificity, switch Reader Workflow to Binary ratings and specify explicit positive and negative labels.")
+                    tbl$setNote("binary_macro", msg_bin)
+                    private$.accumulateMessage(msg_bin, severity = "strong_warning")
+                }
+                if (isTRUE(attr(res, "any_unpredicted"))) {
+                    tbl$setNote("unpredicted", .("At least one reference category was never predicted by one or more raters; macro-averaged PPV/NPV averages over categories with defined denominators only."))
+                }
             },
 
             # Visualization functions
@@ -2341,17 +2517,24 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             },
 
             # Landis & Koch bands, used to colour the agreement plots
-            # consistently with .interpretKappa().
+            # consistently with .interpretKappa() (< 0 Poor, 0-0.20 Slight, etc.).
             .kappaBands = function() {
                 list(
-                    breaks = c(-1, 0.20, 0.40, 0.60, 0.80, 1),
-                    labels = c(.("Slight"), .("Fair"), .("Moderate"), .("Substantial"), .("Almost perfect")),
-                    colors = c("#d73027", "#fc8d59", "#fee090", "#91bfdb", "#4575b4")
+                    breaks = c(-Inf, 0, 0.20, 0.40, 0.60, 0.80, Inf),
+                    labels = c(.("Poor"), .("Slight"), .("Fair"), .("Moderate"), .("Substantial"), .("Almost perfect")),
+                    colors = c("#b2182b", "#d73027", "#fc8d59", "#fee090", "#91bfdb", "#4575b4")
                 )
             },
             .kappaBandFactor = function(x) {
                 b <- private$.kappaBands()
-                cut(x, breaks = b$breaks, labels = b$labels, include.lowest = TRUE)
+                # Match .interpretKappa(): < 0 is Poor, 0..0.20 is Slight, etc.
+                idx <- ifelse(is.na(x), NA_integer_,
+                       ifelse(x < 0, 1L,
+                       ifelse(x <= 0.20, 2L,
+                       ifelse(x <= 0.40, 3L,
+                       ifelse(x <= 0.60, 4L,
+                       ifelse(x <= 0.80, 5L, 6L))))))
+                factor(b$labels[idx], levels = b$labels)
             },
             # Every renderer runs on resize and on .omv reopen, including after
             # .run() returned early - so each one re-checks its option and its
@@ -2441,7 +2624,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         breaks = seq(0, 1, 0.2)) +
                     ggplot2::labs(
                         title = .("Agreement Within Each Rating Category"),
-                        subtitle = .("Kappa for \u{201C}this category vs. all others\u{201D}; n = cases using it"),
+                        subtitle = .("Kappa for \u201Cthis category vs. all others\u201D; n = cases using it"),
                         x = .("Category kappa"), y = NULL
                     ) +
                     ggplot2::guides(fill = ggplot2::guide_legend(nrow = 1)) +
@@ -2853,8 +3036,8 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 empty_plot <- ggplot() +
                     theme_void()
 
-                # Combine all plots using grid.arrange with proper proportions
-                combined_plot <- gridExtra::grid.arrange(
+                # Combine all plots using arrangeGrob so the layout is drawn once
+                combined_plot <- gridExtra::arrangeGrob(
                     rater_dend_plot, empty_plot,
                     main_heatmap, case_dend_plot,
                     nrow = 2, ncol = 2,
@@ -2865,6 +3048,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     )
                 )
 
+                grid::grid.newpage()
                 grid::grid.draw(combined_plot)
                 TRUE
             },
@@ -2972,15 +3156,14 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     # Add style group labels
                     {
                         group_labels <- data.frame()
-                        group_names <- toupper(c(.("Green"), .("Yellow"), .("Red")))
-                        for (group in seq_len(min(n_groups, 3))) {
+                        for (group in seq_len(n_groups)) {
                             group_members <- which(ordered_groups == group)
                             if (length(group_members) > 0) {
                                 x_center <- mean(group_members)
                                 y_top <- max(dend_data$segments$y, na.rm = TRUE)
                                 group_labels <- rbind(group_labels, data.frame(
                                     x = x_center, y = y_top * 1.07,
-                                    label = group_names[group]
+                                    label = .fmt(.("Group {group}"), group = group)
                                 ))
                             }
                         }
@@ -3076,7 +3259,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 if (!is.null(case_hc)) {
                     case_dend_data <- ggdendro::dendro_data(case_hc)
 
-                    # Create case dendrogram (rotated 90 degrees to align with heatmap)
+                    # Create case dendrogram (rotated 90 degrees, leaves on the right touching the heatmap)
                     case_dend_plot <- ggplot() +
                         geom_segment(
                             data = case_dend_data$segments,
@@ -3084,7 +3267,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             color = "black", linewidth = 0.3
                         ) +
                         scale_y_continuous(expand = c(0.02, 0.02), trans = "reverse") + # Reverse to match heatmap
-                        scale_x_continuous(expand = c(0.02, 0.02)) +
+                        ggplot2::scale_x_reverse(expand = c(0.02, 0.02)) +
                         theme_void() +
                         theme(plot.margin = margin(0, 0, 5, 5))
                 } else {
@@ -3104,8 +3287,8 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     theme_void()
 
                 # === COMBINE ALL PLOTS ===
-                # Create a comprehensive two-way clustered plot with dendrograms on both axes
-                combined_plot <- gridExtra::grid.arrange(
+                # Use arrangeGrob so the combined layout is drawn once
+                combined_plot <- gridExtra::arrangeGrob(
                     empty_plot, dend_plot,
                     case_dend_plot, heatmap_plot,
                     nrow = 2, ncol = 2,
@@ -3117,6 +3300,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 )
 
                 # Print the combined plot
+                grid::grid.newpage()
                 grid::grid.draw(combined_plot)
                 TRUE
             },
@@ -3318,7 +3502,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     "<ul style='margin: 0; padding-left: 20px; font-size: 14px;'>",
                     .("<li><strong>Sample size:</strong> Required sample size depends on expected agreement, category prevalence, rater count, and target precision; use the sample-size planning output.</li>"),
                     .("<li><strong>Category prevalence:</strong> Report rare categories and consider a prevalence-robust coefficient such as Gwet's AC1.</li>"),
-                    .("<li><strong>Interpretation:</strong> Landis &amp; Koch (1977) bands for \u{03BA}: 0.20 or less slight, 0.21-0.40 fair, 0.41-0.60 moderate, 0.61-0.80 substantial, above 0.80 almost perfect. These are descriptive conventions, not clinical thresholds.</li>"),
+                    .("<li><strong>Interpretation:</strong> Landis &amp; Koch (1977) bands for \u03BA: 0.20 or less slight, 0.21-0.40 fair, 0.41-0.60 moderate, 0.61-0.80 substantial, above 0.80 almost perfect. These are descriptive conventions, not clinical thresholds.</li>"),
                     .("<li><strong>Clinical context:</strong> Consider the clinical consequences of disagreement when interpreting results.</li>"),
                     "</ul></div></div>"
                 )
@@ -3348,85 +3532,55 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     return()
                 }
 
-                # Extract kappa value and interpretation from first row using row index.
-                # Table$getCell() returns a jmvcore Cell object, not the value: reading
-                # it without $value made as.numeric() fail, so this summary was never
-                # generated (it used to be hidden silently) and the report sentence
-                # never carried its confidence interval.
-                # Try to safely get the first row from the kappa table
-                kappa_val <- NA
+                # Find first row with a finite kappa/alpha value (pairwise Cohen
+                # can have NA on pair 1 while later pairs are valid).
+                kappa_val <- NA_real_
                 interpretation <- ""
                 method_name <- ""
-                p_value <- NA
+                p_value <- NA_real_
+                selected_key <- NULL
 
-                # Use tryCatch to handle potential table access errors
                 tryCatch(
                     {
-                        if (length(kappa_table$rowKeys) > 0) {
-                            # Try direct row access by index position
-                            first_key <- kappa_table$rowKeys[[1]]
-
-                            # For regular jamovi tables, try accessing columns directly
-                            kappa_cell <- kappa_table$getCell(rowKey = first_key, "kappa")$value
-                            interpretation <- kappa_table$getCell(rowKey = first_key, "interpretation")$value
-                            method_name <- kappa_table$getCell(rowKey = first_key, "method")$value
-                            p_value <- kappa_table$getCell(rowKey = first_key, "p")$value
-
-                            # Convert kappa_cell to numeric if it's not already
-                            if (!is.null(kappa_cell)) {
-                                kappa_val <- tryCatch(
-                                    {
-                                        as.numeric(kappa_cell)
-                                    },
-                                    error = function(e) {
-                                        # If conversion fails, try to extract from environment or list
-                                        if (is.environment(kappa_cell) || is.list(kappa_cell)) {
-                                            NA
-                                        } else {
-                                            as.numeric(kappa_cell)
-                                        }
-                                    }
-                                )
+                        for (rk in kappa_table$rowKeys) {
+                            kc <- suppressWarnings(as.numeric(kappa_table$getCell(rowKey = rk, "kappa")$value))
+                            if (length(kc) == 1L && is.finite(kc)) {
+                                selected_key <- rk
+                                kappa_val <- kc
+                                interpretation <- kappa_table$getCell(rowKey = rk, "interpretation")$value
+                                method_name <- kappa_table$getCell(rowKey = rk, "method")$value
+                                p_value <- kappa_table$getCell(rowKey = rk, "p")$value
+                                break
                             }
                         }
                     },
                     error = function(e) {
-                        # If table access fails, explain the unavailable output in its panel.
                         private$.clinicalSummaryUnavailable()
                         return(NULL)
                     }
                 )
 
-                # Check if we got valid data (handle vector case)
-                if (is.null(kappa_val) || length(kappa_val) == 0 || all(is.na(kappa_val))) {
+                if (is.null(selected_key) || !is.finite(kappa_val)) {
                     private$.clinicalSummaryUnavailable()
                     return()
                 }
-
-                # Ensure kappa_val is numeric and scalar
-                if (length(kappa_val) > 1) {
-                    kappa_val <- as.numeric(kappa_val[1])
-                } else {
-                    kappa_val <- as.numeric(kappa_val)
-                }
-
-                # Final check that kappa_val is a valid numeric value
-                if (!is.numeric(kappa_val) || is.na(kappa_val)) {
-                    private$.clinicalSummaryUnavailable()
-                    return()
-                }
-                if (length(interpretation) > 1) {
-                    interpretation <- interpretation[1]
-                }
-                if (length(method_name) > 1) {
-                    method_name <- method_name[1]
-                }
-                p_value <- if (length(p_value) == 1L) {
-                    suppressWarnings(as.numeric(p_value))
-                } else {
-                    NA_real_
-                }
+                if (length(interpretation) > 1) interpretation <- interpretation[1]
+                if (length(method_name) > 1) method_name <- method_name[1]
+                p_value <- if (length(p_value) == 1L) suppressWarnings(as.numeric(p_value)) else NA_real_
                 if (!is.finite(p_value)) p_value <- NA_real_
+
+                is_kripp <- grepl("Krippendorff", method_name, fixed = TRUE)
+                # Actual cases used by the reported row
+                n_used <- if (is_kripp && !is.null(private$.kripp_data_matrix)) {
+                    nrow(private$.kripp_data_matrix)
+                } else if (grepl("^cohens_", as.character(selected_key)) && !is.null(private$.available_data_matrix)) {
+                    parts <- suppressWarnings(as.integer(strsplit(as.character(selected_key), "_")[[1]][2:3]))
+                    if (length(parts) == 2L && !anyNA(parts)) {
+                        sum(stats::complete.cases(private$.available_data_matrix[, parts, drop = FALSE]))
+                    } else private$.n_cases
+                } else {
+                    private$.n_cases
+                }
 
                 # Get overall agreement percentage
                 overview_table <- self$results$overviewTable
@@ -3436,20 +3590,26 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         if (overview_table$rowCount > 0 && length(overview_table$rowKeys) > 0) {
                             first_overview_key <- overview_table$rowKeys[[1]]
                             overall_agreement <- overview_table$getCell(rowKey = first_overview_key, "overall_agreement")$value
-                            # Handle vector case
-                            if (length(overall_agreement) > 1) {
-                                overall_agreement <- overall_agreement[1]
-                            }
+                            if (length(overall_agreement) > 1) overall_agreement <- overall_agreement[1]
+                            if (!is.finite(suppressWarnings(as.numeric(overall_agreement)))) overall_agreement <- NA
                         }
                     },
                     error = function(e) {
-                        # Overall agreement is supplemental; omit it if the table is unavailable.
                         overall_agreement <- NA
                     }
                 )
 
-                # Generate clinical interpretation
-                clinical_interp <- private$.getClinicalInterpretation(kappa_val)
+                # Generate clinical interpretation (alpha-specific for Krippendorff,
+                # Landis & Koch for kappa)
+                clinical_interp <- if (is_kripp) {
+                    paste(
+                        .fmt(.("Krippendorff's alpha is <strong>{val}</strong> ({interp})."),
+                             val = sprintf("%.3f", kappa_val), interp = tolower(interpretation)),
+                        .("The 0.667 and 0.80 thresholds are conventional reliability guidelines (Krippendorff 2004), not clinical acceptability thresholds; judge adequacy from the bootstrap confidence interval and the clinical consequence of a disagreement.")
+                    )
+                } else {
+                    private$.getClinicalInterpretation(kappa_val)
+                }
                 method_name_html <- jmvcore::htmlEscape(method_name)
 
                 summary_html <- paste0(
@@ -3460,7 +3620,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     .fmt(
                         .("Inter-rater agreement analysis of <strong>{raters} raters</strong> evaluating <strong>{cases} cases</strong> using <strong>{categories} categories</strong>."),
                         raters = private$.n_raters,
-                        cases = private$.n_cases,
+                        cases = n_used,
                         categories = length(private$.categories)
                     ),
                     "</p>",
@@ -3495,9 +3655,9 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 self$results$clinicalSummary$setContent(summary_html)
 
                 # Generate copy-ready report template
-                private$.generateReportTemplate(kappa_val, method_name, p_value, overall_agreement, interpretation)
+                private$.generateReportTemplate(kappa_val, method_name, p_value, overall_agreement, interpretation, selected_key = selected_key, n_used = n_used)
             },
-            .generateReportTemplate = function(kappa_val, method_name, p_value, overall_agreement, interpretation) {
+            .generateReportTemplate = function(kappa_val, method_name, p_value, overall_agreement, interpretation, selected_key = NULL, n_used = private$.n_cases) {
                 # Generate copy-ready report sentences for clinical/research use
 
                 # Get confidence interval if available
@@ -3506,9 +3666,9 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 if (kappa_table$rowCount > 0 && length(kappa_table$rowKeys) > 0) {
                     tryCatch(
                         {
-                            first_key <- kappa_table$rowKeys[[1]]
-                            ci_lower <- kappa_table$getCell(rowKey = first_key, "ci_lower")$value
-                            ci_upper <- kappa_table$getCell(rowKey = first_key, "ci_upper")$value
+                            row_key <- if (!is.null(selected_key)) selected_key else kappa_table$rowKeys[[1]]
+                            ci_lower <- kappa_table$getCell(rowKey = row_key, "ci_lower")$value
+                            ci_upper <- kappa_table$getCell(rowKey = row_key, "ci_upper")$value
                             if (!is.na(ci_lower) && !is.na(ci_upper)) {
                                 ci_text <- sprintf(", 95%% CI %.3f-%.3f", ci_lower, ci_upper)
                             }
@@ -3528,20 +3688,26 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     sprintf(", p = %.3f", p_value)
                 }
 
-                # Generate main result sentence.
-                # Name the estimate by the method actually reported: the primary row can
-                # be Krippendorff's alpha (not kappa) or, when Cohen's kappa is forced with
-                # more than 2 raters, a single rater pair. The sentence used to say
-                # "kappa" and "for the 5 raters" in both cases.
+                is_kripp <- grepl("Krippendorff", method_name, fixed = TRUE)
                 pair <- if (grepl(" vs ", method_name, fixed = TRUE)) sub("^[^:]*: ", "", method_name) else NA_character_
                 pair_html <- if (is.na(pair)) pair else jmvcore::htmlEscape(pair)
                 method_name_html <- jmvcore::htmlEscape(method_name)
-                estimate_label <- if (grepl("Krippendorff", method_name, fixed = TRUE)) "\u{03B1}" else "\u{03BA}"
-                main_sentence <- if (!is.na(kappa_val) && is.na(pair)) {
+                estimate_label <- if (is_kripp) "\u03B1" else "\u03BA"
+                main_sentence <- if (!is.na(kappa_val) && is_kripp) {
+                    .fmt(
+                        .("Inter-rater reliability among {raters} raters evaluating {cases} cases was {symbol} = {estimate}{ci} ({interpretation})."),
+                        raters = private$.n_raters,
+                        cases = n_used,
+                        interpretation = tolower(interpretation),
+                        symbol = estimate_label,
+                        estimate = sprintf("%.3f", kappa_val),
+                        ci = ci_text
+                    )
+                } else if (!is.na(kappa_val) && is.na(pair)) {
                     .fmt(
                         .("Inter-rater agreement among {raters} raters evaluating {cases} cases was {interpretation} ({symbol} = {estimate}{ci}{p})."),
                         raters = private$.n_raters,
-                        cases = private$.n_cases,
+                        cases = n_used,
                         interpretation = tolower(interpretation),
                         symbol = estimate_label,
                         estimate = sprintf("%.3f", kappa_val),
@@ -3557,14 +3723,14 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         estimate = sprintf("%.3f", kappa_val),
                         ci = ci_text,
                         p = p_text,
-                        cases = private$.n_cases,
+                        cases = n_used,
                         raters = private$.n_raters
                     )
                 } else {
                     .fmt(
                         .("Inter-rater agreement could not be reliably calculated for the {raters} raters evaluating {cases} cases. Data quality or sample size may be insufficient."),
                         raters = private$.n_raters,
-                        cases = private$.n_cases
+                        cases = n_used
                     )
                 }
 
@@ -3581,8 +3747,13 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     method = method_name_html
                 )
 
-                # Clinical recommendation based on kappa value
-                recommendation <- if (!is.na(kappa_val)) {
+                # Clinical recommendation based on statistic family
+                recommendation <- if (!is.na(kappa_val) && is_kripp) {
+                    .fmt(
+                        .("By conventional Krippendorff's alpha guidelines (Krippendorff 2004: 0.667 tentative, 0.80 reliable), this estimate is {interp}; whether it is adequate depends on the bootstrap confidence interval, category prevalence, and the clinical consequence of a disagreement."),
+                        interp = tolower(interpretation)
+                    )
+                } else if (!is.na(kappa_val)) {
                     band <- private$.interpretKappa(kappa_val)
                     .fmt(
                         .("By the Landis and Koch (1977) convention this is {band} agreement; whether it is adequate depends on the confidence interval, the prevalence of each category and the clinical consequence of a disagreement."),
@@ -3592,23 +3763,23 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     .("Agreement could not be assessed - review data quality and sample size requirements.")
                 }
 
-                # Create copy-ready template
+                # Create copy-ready template (no invalid onclick='this.select()' on div elements)
                 report_html <- paste0(
                     "<div style='font-family: Arial, sans-serif; max-width: 700px; line-height: 1.6;'>",
                     "<div style='background-color: rgba(33, 152, 239, 0.13); border: 1px solid #1976d2; padding: 15px; margin-bottom: 15px; color: inherit;'>",
                     .("<h4 style='margin: 0 0 10px 0; color: #1976d2; font-size: 16px;'>Copy-ready report template</h4>"),
-                    .("<p style='margin: 0; font-size: 13px; color: inherit;'>Click inside the boxes to select text, then copy (Ctrl+C/Cmd+C) for use in reports:</p>"),
+                    .("<p style='margin: 0; font-size: 13px; color: inherit;'>Select text inside the boxes below and copy (Ctrl+C/Cmd+C) for use in reports:</p>"),
                     "</div>",
                     "<div style='background-color: rgba(138, 155, 172, 0.06); border: 1px solid #dee2e6; padding: 12px; margin-bottom: 10px; border-radius: 4px; color: inherit;'>",
                     .("<h5 style='margin: 0 0 8px 0; font-size: 14px; color: inherit;'>Main result:</h5>"),
-                    "<div style='font-family: Times, serif; font-size: 14px; line-height: 1.5; padding: 8px; background: rgba(138, 155, 172, 0.06); color: inherit; border: 1px solid #ced4da; cursor: text;' onclick='this.select()' contenteditable='false'>",
+                    "<div style='font-family: Times, serif; font-size: 14px; line-height: 1.5; padding: 8px; background: rgba(138, 155, 172, 0.06); color: inherit; border: 1px solid #ced4da; cursor: text;'>",
                     main_sentence,
                     "</div></div>",
                     if (nchar(overall_sentence) > 0) {
                         paste0(
                             "<div style='background-color: rgba(138, 155, 172, 0.06); border: 1px solid #dee2e6; padding: 12px; margin-bottom: 10px; border-radius: 4px; color: inherit;'>",
                             .("<h5 style='margin: 0 0 8px 0; font-size: 14px; color: inherit;'>Additional detail:</h5>"),
-                            "<div style='font-family: Times, serif; font-size: 14px; line-height: 1.5; padding: 8px; background: rgba(138, 155, 172, 0.06); color: inherit; border: 1px solid #ced4da; cursor: text;' onclick='this.select()' contenteditable='false'>",
+                            "<div style='font-family: Times, serif; font-size: 14px; line-height: 1.5; padding: 8px; background: rgba(138, 155, 172, 0.06); color: inherit; border: 1px solid #ced4da; cursor: text;'>",
                             paste(method_sentence, overall_sentence),
                             "</div></div>"
                         )
@@ -3617,7 +3788,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     },
                     "<div style='background-color: rgba(138, 155, 172, 0.06); border: 1px solid #dee2e6; padding: 12px; margin-bottom: 10px; border-radius: 4px; color: inherit;'>",
                     .("<h5 style='margin: 0 0 8px 0; font-size: 14px; color: inherit;'>Clinical interpretation:</h5>"),
-                    "<div style='font-family: Times, serif; font-size: 14px; line-height: 1.5; padding: 8px; background: rgba(138, 155, 172, 0.06); color: inherit; border: 1px solid #ced4da; cursor: text;' onclick='this.select()' contenteditable='false'>",
+                    "<div style='font-family: Times, serif; font-size: 14px; line-height: 1.5; padding: 8px; background: rgba(138, 155, 172, 0.06); color: inherit; border: 1px solid #ced4da; cursor: text;'>",
                     recommendation,
                     "</div></div>",
                     "<div style='background-color: rgba(255, 169, 33, 0.14); border: 1px solid #f57c00; padding: 10px; font-size: 12px; color: inherit;'>",
@@ -3679,7 +3850,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     "</ul>",
                     .("<h4 style='margin: 15px 0 8px 0; color: inherit; font-size: 15px;'>Key outputs:</h4>"),
                     "<ul style='margin: 0; padding-left: 20px; font-size: 14px;'>",
-                    .("<li><strong>Kappa coefficient (\u{03BA})</strong> - primary agreement measure corrected for chance</li>"),
+                    .("<li><strong>Kappa coefficient (\u03BA)</strong> - primary agreement measure corrected for chance</li>"),
                     .("<li><strong>95% confidence intervals</strong> - precision of the agreement estimate</li>"),
                     .("<li><strong>P-values</strong> - statistical significance testing</li>"),
                     .("<li><strong>Clinical interpretation</strong> - practical meaning of agreement levels</li>"),
@@ -3720,12 +3891,12 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     "<div style='background-color: rgba(138, 138, 138, 0.06); padding: 12px; border-radius: 4px; font-size: 14px; color: inherit;'>",
                     .("<p style='margin: 0 0 8px 0;'><strong>Kappa interpretation (Landis & Koch, 1977):</strong></p>"),
                     "<ul style='margin: 0 0 8px 0; padding-left: 20px;'>",
-                    .("<li>\u{03BA} &lt; 0.00: Poor agreement (worse than chance)</li>"),
-                    .("<li>\u{03BA} 0.00-0.20: Slight agreement</li>"),
-                    .("<li>\u{03BA} 0.21-0.40: Fair agreement</li>"),
-                    .("<li>\u{03BA} 0.41-0.60: Moderate agreement</li>"),
-                    .("<li>\u{03BA} 0.61-0.80: Substantial agreement</li>"),
-                    .("<li>\u{03BA} 0.81-1.00: Almost perfect agreement</li>"),
+                    .("<li>\u03BA &lt; 0.00: Poor agreement (worse than chance)</li>"),
+                    .("<li>\u03BA 0.00-0.20: Slight agreement</li>"),
+                    .("<li>\u03BA 0.21-0.40: Fair agreement</li>"),
+                    .("<li>\u03BA 0.41-0.60: Moderate agreement</li>"),
+                    .("<li>\u03BA 0.61-0.80: Substantial agreement</li>"),
+                    .("<li>\u03BA 0.81-1.00: Almost perfect agreement</li>"),
                     "</ul>",
                     "<p style='margin: 0; color: inherit; font-style: italic;'>",
                     .("Note: The required agreement depends on the consequences of disagreement; the Landis and Koch bands are descriptive conventions."),
@@ -3857,7 +4028,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                     # Cohen's Kappa
                     "<div style='border: 1px solid #e0e0e0; padding: 15px; margin-bottom: 15px; background-color: rgba(172, 172, 172, 0.06); color: inherit;'>",
-                    .("<h4 style='margin: 0 0 10px 0; color: #1976d2; font-size: 16px;'>Cohen's kappa (\u{03BA})</h4>"),
+                    .("<h4 style='margin: 0 0 10px 0; color: #1976d2; font-size: 16px;'>Cohen's kappa (\u03BA)</h4>"),
                     .("<p style='margin: 0 0 8px 0; font-size: 14px;'><strong>What it measures:</strong> Agreement between exactly 2 raters, corrected for chance agreement</p>"),
                     .("<p style='margin: 0 0 8px 0; font-size: 14px;'><strong>Range:</strong> -1 to +1 (0 = chance agreement, 1 = perfect agreement)</p>"),
                     .("<p style='margin: 0 0 8px 0; font-size: 14px;'><strong>Clinical use:</strong> Comparing two pathologists, radiologists, or clinicians</p>"),
@@ -3875,7 +4046,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                     # Krippendorff's Alpha
                     "<div style='border: 1px solid #e0e0e0; padding: 15px; margin-bottom: 15px; background-color: rgba(172, 172, 172, 0.06); color: inherit;'>",
-                    .("<h4 style='margin: 0 0 10px 0; color: #1976d2; font-size: 16px;'>Krippendorff's alpha (\u{03B1})</h4>"),
+                    .("<h4 style='margin: 0 0 10px 0; color: #1976d2; font-size: 16px;'>Krippendorff's alpha (\u03B1)</h4>"),
                     .("<p style='margin: 0 0 8px 0; font-size: 14px;'><strong>What it measures:</strong> Reliability using nominal, ordinal, interval, or ratio disagreement functions</p>"),
                     .("<p style='margin: 0 0 8px 0; font-size: 14px;'><strong>Range:</strong> Values can be negative; 0 indicates chance-level agreement and 1 indicates perfect agreement</p>"),
                     .("<p style='margin: 0 0 8px 0; font-size: 14px;'><strong>Data used here:</strong> Factor ratings; most analyses use complete rows, while Krippendorff's alpha also uses cases with at least two observed ratings</p>"),
@@ -4026,17 +4197,26 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # coefficient, AC2 the weighted one, and it returns the published
             # standard error.
             .gwetCoefficient = function(weights) {
-                res <- irrCAC::gwet.ac1.raw(private$.data_matrix, weights = weights, categ.labels = private$.categoryLabels())$est
+                res <- irrCAC::gwet.ac1.raw(private$.data_matrix, weights = weights, categ.labels = private$.declaredCategoryLabels())$est
                 est <- as.numeric(res$coeff.val)
                 se <- as.numeric(res$coeff.se)
+                if (!is.finite(est)) est <- NA_real_
+                if (!is.finite(se)) se <- NA_real_
                 # irrCAC estimates uncertainty from case-level influence values
                 # and uses a t critical value with n - 1 degrees of freedom.
-                zc <- stats::qt(0.975, df = private$.n_cases - 1)
+                if (private$.n_cases > 1 && is.finite(est) && is.finite(se)) {
+                    zc <- stats::qt(0.975, df = private$.n_cases - 1)
+                    ci_lower <- max(-1, est - zc * se)
+                    ci_upper <- min(1, est + zc * se)
+                } else {
+                    ci_lower <- NA_real_
+                    ci_upper <- NA_real_
+                }
                 list(
                     estimate = est,
                     se = se,
-                    ci_lower = max(-1, est - zc * se),
-                    ci_upper = min(1, est + zc * se)
+                    ci_lower = ci_lower,
+                    ci_upper = ci_upper
                 )
             },
             .calculateGwetAC1 = function() {
@@ -4141,7 +4321,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # any sub-analysis, and a reject() here sat inside the catch-all
             # of .performPABAKAnalysis().
             .calculatePABAK = function() {
-                res <- irrCAC::bp.coeff.raw(private$.data_matrix)$est
+                res <- irrCAC::bp.coeff.raw(private$.data_matrix, categ.labels = private$.declaredCategoryLabels())$est
                 list(
                     observed_agreement = as.numeric(res$pa),
                     pabak = as.numeric(res$coeff.val),
@@ -4161,22 +4341,23 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             .calculateStandardKappa = function() {
                 data_matrix <- private$.data_matrix
                 if (ncol(data_matrix) < 2) {
-                    return(list(kappa = NaN))
+                    return(list(kappa = NA_real_))
                 }
                 kappa_result <- tryCatch(
-                    if (ncol(data_matrix) == 2) {
+                    suppressWarnings(if (ncol(data_matrix) == 2) {
                         irr::kappa2(data_matrix[, 1:2, drop = FALSE])
                     } else {
                         irr::kappam.fleiss(data_matrix)
-                    },
-                    error = function(e) list(value = NaN)
+                    }),
+                    error = function(e) list(value = NA_real_)
                 )
-                list(kappa = kappa_result$value)
+                val <- if (length(kappa_result$value) == 1L && is.finite(kappa_result$value)) as.numeric(kappa_result$value) else NA_real_
+                list(kappa = val)
             },
 
             # Interpret PABAK vs standard kappa
             .interpretPABAK = function(pabak_value, standard_kappa) {
-                if (is.na(pabak_value)) {
+                if (is.na(pabak_value) || !is.finite(pabak_value)) {
                     return(.("PABAK could not be calculated."))
                 }
 
@@ -4195,9 +4376,9 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 # Compare with standard kappa if available
-                if (!is.na(standard_kappa)) {
+                if (!is.na(standard_kappa) && is.finite(standard_kappa)) {
                     difference <- pabak_value - standard_kappa
-                    return(if (abs(difference) < 0.05) {
+                    return(if (abs(difference) <= 0.05) {
                         .fmt(
                             .("{interpretation} (similar to standard kappa)"),
                             interpretation = base_interpretation
@@ -4401,18 +4582,25 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
             # Identify rater tendency patterns
             .identifyRaterTendency = function(rater_dist, consensus_dist) {
-                # Compare category preferences
+                # Compare category preferences over the FULL union of categories so
+                # categories absent from consensus (over-diagnosis) or never used by
+                # the rater (under-diagnosis) are both captured with proportion 0.
                 rater_props <- rater_dist / sum(rater_dist)
                 consensus_props <- consensus_dist / sum(consensus_dist)
-
-                # Find categories where rater differs most from consensus
-                differences <- rater_props - consensus_props[names(rater_props)]
-                differences[is.na(differences)] <- 0
+                all_cats <- union(names(rater_props), names(consensus_props))
+                if (length(all_cats) == 0L) {
+                    return(.("No clear systematic tendency"))
+                }
+                r_vec <- stats::setNames(numeric(length(all_cats)), all_cats)
+                c_vec <- stats::setNames(numeric(length(all_cats)), all_cats)
+                r_vec[names(rater_props)] <- as.numeric(rater_props)
+                c_vec[names(consensus_props)] <- as.numeric(consensus_props)
+                differences <- r_vec - c_vec
 
                 max_diff_category <- names(which.max(abs(differences)))
-                max_diff_value <- differences[max_diff_category]
+                max_diff_value <- unname(differences[max_diff_category])
 
-                if (abs(max_diff_value) < 0.1) {
+                if (!is.finite(max_diff_value) || abs(max_diff_value) < 0.1) {
                     return(.("No clear systematic tendency"))
                 } else if (max_diff_value > 0) {
                     return(.fmt(
@@ -4455,8 +4643,8 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             sequence_values <- self$data[[sequence_var]][private$.keptRows()]
                             if (anyNA(sequence_values)) {
                                 private$.accumulateMessage(.fmt(
-                                    .("The trend sequence variable '{variable}' has missing values. Those cases were placed after cases with observed sequence values, while preserving their dataset order."),
-                                    variable = sequence_var
+                                    .("The trend sequence variable '{variable}' has {missing} missing value(s); those cases were excluded from the trend analysis rather than assigned to the end of the sequence."),
+                                    variable = sequence_var, missing = sum(is.na(sequence_values))
                                 ))
                             }
                         }
@@ -4481,7 +4669,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             )
                         } else {
                             trend_table$setNote("order", .fmt(
-                                .("Cases were ordered by '{variable}'; ties preserve their dataset order."),
+                                .("Cases were ordered by '{variable}' (cases with missing sequence values were excluded); Spearman trend correlation respects tied sequence values."),
                                 variable = sequence_var
                             ))
                         }
@@ -4502,11 +4690,15 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
             # Analyze agreement trends over case sequences
             .analyzeAgreementTrends = function() {
-                data_matrix <- private$.data_matrix[private$.trendOrder(), , drop = FALSE]
+                ord <- private$.trendOrder()
+                if (length(ord) == 0L) {
+                    return(list())
+                }
+                data_matrix <- private$.data_matrix[ord, , drop = FALSE]
                 n_cases <- nrow(data_matrix)
 
-                # Divide cases into sequential groups for trend analysis
-                group_size <- max(10, floor(n_cases / 5)) # At least 10 cases per group, max 5 groups
+                # Divide cases into up to 5 balanced sequential groups (at least 10 cases/group)
+                group_size <- if (n_cases > 50) ceiling(n_cases / 5) else max(10, floor(n_cases / 5))
                 n_groups <- ceiling(n_cases / group_size)
 
                 results <- list()
@@ -4538,7 +4730,8 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                 # Calculate overall trend
                 if (n_cases >= 10) {
-                    trend_test <- private$.calculateTrendSignificance(data_matrix)
+                    seq_x <- attr(ord, "seq_x")
+                    trend_test <- private$.calculateTrendSignificance(data_matrix, seq_x = seq_x)
 
                     # Update trend information for all groups
                     for (group_name in names(results)) {
@@ -4558,12 +4751,31 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 n <- nrow(private$.data_matrix)
                 sequence_var <- self$options$sequenceVariable
                 if (is.null(sequence_var) || !sequence_var %in% names(self$data)) {
-                    return(seq_len(n))
+                    ord <- seq_len(n)
+                    attr(ord, "seq_x") <- as.numeric(ord)
+                    return(ord)
                 }
                 values <- self$data[[sequence_var]][private$.keptRows()]
-                # A second key makes ties deterministic and preserves their order
-                # in the analysed dataset. Missing values are explicitly placed last.
-                order(values, seq_along(values), na.last = TRUE)
+                keep <- !is.na(values)
+                if (!any(keep)) {
+                    ord <- integer(0)
+                    attr(ord, "seq_x") <- numeric(0)
+                    return(ord)
+                }
+                kept_idx <- which(keep)
+                v_kept <- values[keep]
+                sub_ord <- order(v_kept, kept_idx)
+                ord <- kept_idx[sub_ord]
+                v_ord <- v_kept[sub_ord]
+                seq_x <- if (is.numeric(v_ord) || inherits(v_ord, c("Date", "POSIXt"))) {
+                    as.numeric(v_ord)
+                } else if (is.factor(v_ord)) {
+                    as.numeric(v_ord)
+                } else {
+                    as.numeric(factor(as.character(v_ord), levels = unique(as.character(v_ord))))
+                }
+                attr(ord, "seq_x") <- seq_x
+                ord
             },
 
             # Calculate agreement for a subset of data
@@ -4604,23 +4816,20 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
             # Calculate kappa for a group (simplified)
             .calculateGroupKappa = function(group_data) {
-                # Kappa over ALL raters, matching the group's agreement column. This
-                # used only raters 1-2 without saying so - a group could show 79%
-                # all-rater agreement beside kappa = 1.00 - and passed
-                # cbind(<factor>, <factor>), i.e. integer level codes, to kappa2.
                 ok <- stats::complete.cases(group_data)
                 if (ncol(group_data) < 2 || sum(ok) < 5) {
                     return(NA_real_)
                 }
                 gd <- group_data[ok, , drop = FALSE]
-                tryCatch(
-                    if (ncol(gd) == 2) irr::kappa2(gd)$value else irr::kappam.fleiss(gd)$value,
+                val <- tryCatch(
+                    suppressWarnings(if (ncol(gd) == 2) irr::kappa2(gd)$value else irr::kappam.fleiss(gd)$value),
                     error = function(e) NA_real_
                 )
+                if (length(val) == 1L && is.finite(val)) as.numeric(val) else NA_real_
             },
 
             # Test for significant trend in agreement over time
-            .calculateTrendSignificance = function(data_matrix) {
+            .calculateTrendSignificance = function(data_matrix, seq_x = NULL) {
                 # A real test on CASE-level agreement. This labelled the correlation
                 # of 3-5 group means "Improving agreement" / "Moderate trend" by |r|
                 # alone - no test; with 5 points r = 0.4 has p ~ 0.5.
@@ -4633,12 +4842,22 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     counts <- table(v)
                     sum(counts * (counts - 1)) / (length(v) * (length(v) - 1))
                 }, numeric(1))
-                ok <- !is.na(per_case)
-                if (sum(ok) < 10 || stats::sd(per_case[ok]) == 0) {
+                x_vals <- if (!is.null(seq_x) && length(seq_x) == length(per_case)) {
+                    as.numeric(seq_x)
+                } else {
+                    seq_along(per_case)
+                }
+                ok <- !is.na(per_case) & is.finite(x_vals)
+                if (sum(ok) < 10 || stats::sd(per_case[ok]) == 0 || stats::sd(x_vals[ok]) == 0) {
                     return(list(direction = .("Insufficient data"), significance = .("Cannot assess")))
                 }
-                ct <- suppressWarnings(stats::cor.test(which(ok), per_case[ok], method = "spearman", exact = FALSE))
+                ct <- suppressWarnings(stats::cor.test(x_vals[ok], per_case[ok], method = "spearman", exact = FALSE))
                 rho <- unname(ct$estimate)
+                p_str <- if (ct$p.value < 0.001) {
+                    .("p < 0.001")
+                } else {
+                    .fmt(.("p = {pvalue}"), pvalue = sprintf("%.3f", ct$p.value))
+                }
                 direction <- if (ct$p.value >= 0.05) {
                     .("No significant trend")
                 } else if (rho > 0) {
@@ -4649,8 +4868,8 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 list(
                     direction = direction,
                     significance = .fmt(
-                        .("Spearman rho = {rho}, p = {pvalue}, across the ordered case sequence"),
-                        rho = sprintf("%.2f", rho), pvalue = format.pval(ct$p.value, digits = 2)
+                        .("Spearman rho = {rho}, {p_str}, across the ordered case sequence"),
+                        rho = sprintf("%.2f", rho), p_str = p_str
                     )
                 )
             },
@@ -4778,10 +4997,19 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         for (statistic_name in names(stability_results)) {
                             stat_info <- stability_results[[statistic_name]]
 
+                            kappa_label <- if (identical(self$options$multiraterMethod, "krippendorff")) {
+                                .("Krippendorff's alpha")
+                            } else if (private$.n_raters == 2) {
+                                .("Cohen's kappa")
+                            } else if (isTRUE(self$options$exct)) {
+                                .("Conger's kappa")
+                            } else {
+                                .("Fleiss' kappa")
+                            }
                             stability_table$setRow(rowKey = statistic_name, values = list(
                                 statistic = switch(statistic_name,
                                     overall_agreement = .("Pairwise agreement"),
-                                    kappa = if (private$.n_raters == 2) .("Cohen's kappa") else .("Fleiss' kappa"),
+                                    kappa = kappa_label,
                                     statistic_name
                                 ),
                                 original_value = stat_info$original,
@@ -4814,12 +5042,19 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 data_matrix <- private$.data_matrix
                 n_cases <- nrow(data_matrix)
                 # Use user-specified bootstrap samples, with validation
-                n_bootstrap <- self$options$bootstrapSamples
-                if (is.null(n_bootstrap) || n_bootstrap < 100) n_bootstrap <- 1000
-                if (n_bootstrap > 5000) n_bootstrap <- 5000 # Cap for performance
+                n_bootstrap <- as.integer(round(self$options$bootstrapSamples))
+                if (is.null(n_bootstrap) || is.na(n_bootstrap) || n_bootstrap < 100L) n_bootstrap <- 1000L
+                if (n_bootstrap > 5000L) n_bootstrap <- 5000L # Cap for performance
 
                 # Store original statistics
                 original_stats <- private$.calculateOriginalStatistics()
+                if (n_cases < 4L) {
+                    return(lapply(original_stats, function(orig) list(
+                        original = orig, bootstrap_mean = NA_real_, bootstrap_se = NA_real_,
+                        stability_index = NA_real_,
+                        interpretation = .("Too few complete cases for bootstrap stability (need at least 4)")
+                    )))
+                }
 
                 # Bootstrap sampling
                 bootstrap_results <- list(
@@ -4849,18 +5084,18 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     original_value <- original_stats[[stat_name]]
                     bootstrap_values <- bootstrap_results[[stat_name]]
 
-                    # Remove NA values
-                    bootstrap_values <- bootstrap_values[!is.na(bootstrap_values)]
+                    # Remove non-finite values
+                    bootstrap_values <- bootstrap_values[is.finite(bootstrap_values)]
 
-                    if (length(bootstrap_values) > 0) {
+                    if (length(bootstrap_values) >= 20L) {
                         bootstrap_mean <- mean(bootstrap_values)
-                        bootstrap_se <- sd(bootstrap_values)
+                        bootstrap_se <- stats::sd(bootstrap_values)
 
-                        # Stability index (inverse of coefficient of variation)
-                        stability_index <- if (bootstrap_mean != 0) {
-                            1 / abs(bootstrap_se / bootstrap_mean)
+                        # Stability index (|mean / SE|); undefined when SE == 0
+                        stability_index <- if (is.finite(bootstrap_se) && bootstrap_se > 0) {
+                            abs(bootstrap_mean / bootstrap_se)
                         } else {
-                            0
+                            NA_real_
                         }
 
                         # Report the bootstrap interval. Labels from the index ("Very
@@ -4882,11 +5117,15 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         )
                         ci <- interval$ci
                         fallback_used <- fallback_used || isTRUE(interval$fallback)
-                        interpretation <- .fmt(
-                            .("95% {method} bootstrap interval {lower} to {upper}"),
-                            method = interval$method,
-                            lower = sprintf("%.3f", ci[1]), upper = sprintf("%.3f", ci[2])
-                        )
+                        interpretation <- if (all(is.finite(ci))) {
+                            .fmt(
+                                .("95% {method} bootstrap interval {lower} to {upper}"),
+                                method = interval$method,
+                                lower = sprintf("%.3f", ci[1]), upper = sprintf("%.3f", ci[2])
+                            )
+                        } else {
+                            .("Bootstrap interval unavailable")
+                        }
 
                         results[[stat_name]] <- list(
                             original = original_value,
@@ -4894,6 +5133,14 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             bootstrap_se = bootstrap_se,
                             stability_index = stability_index,
                             interpretation = interpretation
+                        )
+                    } else {
+                        results[[stat_name]] <- list(
+                            original = original_value,
+                            bootstrap_mean = NA_real_,
+                            bootstrap_se = NA_real_,
+                            stability_index = NA_real_,
+                            interpretation = .("Too few valid bootstrap resamples for interval")
                         )
                     }
                 }
@@ -4951,19 +5198,26 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 return(if (total_comparisons > 0) total_agreements / total_comparisons else NA)
             },
 
-            # Calculate kappa from data matrix (simplified)
-            # Kappa over ALL raters (Cohen for 2, Fleiss for 3 or more). This used
-            # raters 1 and 2 only, via cbind(<factor>, <factor>) - integer level
-            # codes - so a 4-rater study's stability row ignored two raters.
+            # Calculate primary agreement statistic from data matrix (respecting
+            # wght for 2 raters, exct for 3+ raters, and krippendorff if primary).
             .calculateKappaFromMatrix = function(data_matrix) {
                 dm <- data_matrix[stats::complete.cases(data_matrix), , drop = FALSE]
                 if (ncol(dm) < 2 || nrow(dm) < 3) {
                     return(NA_real_)
                 }
-                tryCatch(
-                    if (ncol(dm) == 2) irr::kappa2(dm)$value else irr::kappam.fleiss(dm)$value,
-                    error = function(e) NA_real_
-                )
+                val <- tryCatch({
+                    if (identical(self$options$multiraterMethod, "krippendorff")) {
+                        labels <- private$.declaredCategoryLabels(private$.data_matrix)
+                        private$.krippendorffAlpha(self$options$krippMethod, dm, labels)$alpha
+                    } else if (ncol(dm) == 2) {
+                        w <- self$options$wght
+                        if (w %in% c("equal", "squared") && !private$.commonOrdinalScale(dm)) w <- "unweighted"
+                        private$.cohenKappa(dm, w)$value
+                    } else {
+                        suppressWarnings(irr::kappam.fleiss(dm, exact = isTRUE(self$options$exct))$value)
+                    }
+                }, error = function(e) NA_real_)
+                if (length(val) == 1L && is.finite(val)) as.numeric(val) else NA_real_
             },
 
             # Simple kappa calculation for original stats
@@ -5044,28 +5298,28 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             .generateInterpretationGuide = function() {
                 guides <- c(
                     .("<strong>Kappa interpretation (Landis & Koch):</strong>"),
-                    .("\u{2022} 0.00-0.20: Slight agreement"),
-                    .("\u{2022} 0.21-0.40: Fair agreement"),
-                    .("\u{2022} 0.41-0.60: Moderate agreement"),
-                    .("\u{2022} 0.61-0.80: Substantial agreement"),
-                    .("\u{2022} 0.81-1.00: Almost perfect agreement"),
+                    .("\u2022 0.00-0.20: Slight agreement"),
+                    .("\u2022 0.21-0.40: Fair agreement"),
+                    .("\u2022 0.41-0.60: Moderate agreement"),
+                    .("\u2022 0.61-0.80: Substantial agreement"),
+                    .("\u2022 0.81-1.00: Almost perfect agreement"),
                     "",
                     if (self$options$gwetAC) {
                         c(
                             .("<strong>Gwet's AC versus kappa:</strong>"),
-                            .("\u{2022} AC coefficients are less affected by prevalence imbalance"),
-                            .("\u{2022} AC values can differ materially from kappa"),
-                            .("\u{2022} AC1 is the nominal-data coefficient"),
-                            .("\u{2022} AC2 applies disagreement weights for ordinal data")
+                            .("\u2022 AC coefficients are less affected by prevalence imbalance"),
+                            .("\u2022 AC values can differ materially from kappa"),
+                            .("\u2022 AC1 is the nominal-data coefficient"),
+                            .("\u2022 AC2 applies disagreement weights for ordinal data")
                         )
                     } else {
                         NULL
                     },
                     "",
                     .("<strong>Clinical significance:</strong>"),
-                    .("\u{2022} Landis &amp; Koch bands are descriptive conventions, not clinical acceptability thresholds"),
-                    .("\u{2022} The agreement required depends on the clinical consequence of a disagreement"),
-                    .("\u{2022} Consider confidence intervals; wide intervals indicate imprecision")
+                    .("\u2022 Landis &amp; Koch bands are descriptive conventions, not clinical acceptability thresholds"),
+                    .("\u2022 The agreement required depends on the clinical consequence of a disagreement"),
+                    .("\u2022 Consider confidence intervals; wide intervals indicate imprecision")
                 )
 
                 return(paste(guides[!sapply(guides, is.null)], collapse = "<br>"))
@@ -5075,33 +5329,33 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             .generateEducationalInsights = function() {
                 insights <- c(
                     .("<strong>Why agreement matters:</strong>"),
-                    .("\u{2022} Assesses consistency across clinicians"),
-                    .("\u{2022} Evaluates diagnostic criteria and protocols"),
-                    .("\u{2022} Identifies training needs and calibration opportunities"),
-                    .("\u{2022} Supports research reproducibility and multi-center studies"),
+                    .("\u2022 Assesses consistency across clinicians"),
+                    .("\u2022 Evaluates diagnostic criteria and protocols"),
+                    .("\u2022 Identifies training needs and calibration opportunities"),
+                    .("\u2022 Supports research reproducibility and multi-center studies"),
                     "",
                     .("<strong>Advanced features explained:</strong>"),
                     if (self$options$agreementStabilityAnalysis) {
-                        .("\u{2022} <em>Stability analysis:</em> Bootstrap resampling assesses how the agreement statistics vary across resampled cases.")
+                        .("\u2022 <em>Stability analysis:</em> Bootstrap resampling assesses how the agreement statistics vary across resampled cases.")
                     } else {
                         NULL
                     },
                     if (self$options$agreementTrendAnalysis) {
-                        .("\u{2022} <em>Trend analysis:</em> Tracks agreement over the case sequence to explore learning effects or fatigue.")
+                        .("\u2022 <em>Trend analysis:</em> Tracks agreement over the case sequence to explore learning effects or fatigue.")
                     } else {
                         NULL
                     },
                     if (self$options$sampleSizePlanning) {
-                        .("\u{2022} <em>Sample-size planning:</em> Helps design future studies for a target confidence-interval precision.")
+                        .("\u2022 <em>Sample-size planning:</em> Helps design future studies for a target confidence-interval precision.")
                     } else {
                         NULL
                     },
                     "",
                     .("<strong>Best practices:</strong>"),
-                    .("\u{2022} Pre-specify agreement thresholds before data collection"),
-                    .("\u{2022} Use complementary agreement measures when their assumptions match the data"),
-                    .("\u{2022} Consider clinical context when interpreting statistical results"),
-                    .("\u{2022} Use calibration sessions when the study protocol calls for them")
+                    .("\u2022 Pre-specify agreement thresholds before data collection"),
+                    .("\u2022 Use complementary agreement measures when their assumptions match the data"),
+                    .("\u2022 Consider clinical context when interpreting statistical results"),
+                    .("\u2022 Use calibration sessions when the study protocol calls for them")
                 )
 
                 return(paste(insights[!sapply(insights, is.null)], collapse = "<br>"))
@@ -5111,24 +5365,24 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             .generateImportantConsiderations = function() {
                 considerations <- c(
                     .("<strong>Statistical assumptions:</strong>"),
-                    .("\u{2022} Raters should be independent (no collaboration during rating)"),
-                    .("\u{2022} Cases should be representative of the target population"),
-                    .("\u{2022} Missing-data patterns may affect results"),
-                    .("\u{2022} Category definitions should be clear and consistent"),
+                    .("\u2022 Raters should be independent (no collaboration during rating)"),
+                    .("\u2022 Cases should be representative of the target population"),
+                    .("\u2022 Missing-data patterns may affect results"),
+                    .("\u2022 Category definitions should be clear and consistent"),
                     "",
                     .("<strong>Clinical interpretation:</strong>"),
-                    .("\u{2022} High statistical agreement does not automatically establish clinical acceptability"),
-                    .("\u{2022} Consider the consequences of disagreement in the specific context"),
-                    .("\u{2022} Some diagnostic categories may inherently have lower agreement"),
-                    .("\u{2022} Training and protocol changes may alter agreement over time"),
+                    .("\u2022 High statistical agreement does not automatically establish clinical acceptability"),
+                    .("\u2022 Consider the consequences of disagreement in the specific context"),
+                    .("\u2022 Some diagnostic categories may inherently have lower agreement"),
+                    .("\u2022 Training and protocol changes may alter agreement over time"),
                     "",
                     .("<strong>Precision note:</strong> Judge estimate stability from its confidence interval and use the planning output when designing a future study."),
                     "",
                     .("<strong>Next steps:</strong>"),
-                    .("\u{2022} Review cases with poor agreement for learning opportunities"),
-                    .("\u{2022} Consider whether disagreements reveal protocol ambiguities"),
-                    .("\u{2022} Plan follow-up calibration sessions if agreement is below the prespecified target"),
-                    .("\u{2022} Document agreement thresholds in the research protocol")
+                    .("\u2022 Review cases with poor agreement for learning opportunities"),
+                    .("\u2022 Consider whether disagreements reveal protocol ambiguities"),
+                    .("\u2022 Plan follow-up calibration sessions if agreement is below the prespecified target"),
+                    .("\u2022 Document agreement thresholds in the research protocol")
                 )
 
                 return(paste(considerations[!sapply(considerations, is.null)], collapse = "<br>"))
@@ -5202,7 +5456,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     agreement = vapply(res, function(x) as.numeric(x$agreement_percent), numeric(1)),
                     kappa = vapply(res, function(x) as.numeric(x$kappa), numeric(1))
                 )
-                df$label <- ifelse(is.na(df$kappa), "", sprintf("\u{03BA} = %.2f", df$kappa))
+                df$label <- ifelse(is.na(df$kappa), "", sprintf("\u03BA = %.2f", df$kappa))
                 trend <- res[[1]]$trend_direction
                 subtitle <- if (is.null(trend) || identical(trend, "Calculating...")) {
                     .("Pairwise agreement in consecutive case groups")
@@ -5218,7 +5472,11 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     ggplot2::labs(
                         title = .("Agreement Across Sequential Case Groups"),
                         subtitle = subtitle,
-                        x = .("Case group (data order)"),
+                        x = if (!is.null(self$options$sequenceVariable)) {
+                            .fmt(.("Case group (ordered by {var})"), var = self$options$sequenceVariable)
+                        } else {
+                            .("Case group (data order)")
+                        },
                         y = .("Pairwise agreement (%)")
                     )
             },
@@ -5267,8 +5525,8 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     return(NULL)
                 }
                 level_names <- c(
-                    "Easy (high consensus)", "Moderate difficulty",
-                    "Difficult (significant disagreement)", "Very difficult (high disagreement)"
+                    .("Easy (high consensus)"), .("Moderate difficulty"),
+                    .("Difficult (significant disagreement)"), .("Very difficult (high disagreement)")
                 )
                 # Short legend labels: the full wording is in the table, and it was
                 # clipped at the declared 700px width.
@@ -5522,6 +5780,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # Populate style group summary table
             .populateStyleGroupSummary = function(clustering_result) {
                 table <- self$results$styleGroupSummary
+                .deleteTableRows(table)
 
                 cluster_assignments <- clustering_result$cluster_assignments
                 n_clusters <- clustering_result$n_clusters
@@ -5540,7 +5799,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         within_agreements <- agreement_matrix[cluster_members, cluster_members]
                         within_agreement <- mean(within_agreements[upper.tri(within_agreements)]) * 100
                     } else {
-                        within_agreement <- 100
+                        within_agreement <- NA_real_
                     }
 
                     # Calculate between-group agreement
@@ -5594,6 +5853,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # Populate style group diagnostic profiles
             .populateStyleGroupProfiles = function(clustering_result) {
                 table <- self$results$styleGroupProfiles
+                .deleteTableRows(table)
 
                 cluster_assignments <- clustering_result$cluster_assignments
                 n_clusters <- clustering_result$n_clusters
@@ -5675,6 +5935,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # Identify high-disagreement cases between style groups
             .identifyClusteringDiscordantCases = function(clustering_result) {
                 table <- self$results$discordantCasesCluster
+                .deleteTableRows(table)
 
                 cluster_assignments <- clustering_result$cluster_assignments
                 n_clusters <- clustering_result$n_clusters
@@ -5685,15 +5946,18 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 threshold <- self$options$discordantThreshold
+                max_entropy <- log2(max(length(private$.categories), 2L))
 
                 # For each case, calculate disagreement between groups
                 for (i in 1:private$.n_cases) {
                     case_diagnoses <- private$.rowLabels(private$.data_matrix, i)
 
-                    # Calculate entropy of diagnoses in this case
+                    # Calculate exact Shannon entropy of diagnoses in this case
                     diagnosis_freq <- table(case_diagnoses)
-                    diagnosis_prop <- diagnosis_freq / sum(diagnosis_freq)
-                    entropy <- -sum(diagnosis_prop * log2(diagnosis_prop + 1e-10))
+                    diagnosis_prop <- as.numeric(diagnosis_freq) / sum(diagnosis_freq)
+                    diagnosis_prop <- diagnosis_prop[diagnosis_prop > 0]
+                    entropy <- -sum(diagnosis_prop * log2(diagnosis_prop))
+                    norm_entropy <- entropy / max_entropy
 
                     # Calculate between-group disagreement
                     disagreement_scores <- numeric()
@@ -5731,12 +5995,12 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                     # Only include cases with high disagreement
                     if (max_disagreement >= threshold) {
-                        # Difficulty level based on entropy
-                        difficulty <- if (entropy < 0.5) {
+                        # Difficulty level based on normalized entropy (0 to 1)
+                        difficulty <- if (norm_entropy < 0.25) {
                             .("Low disagreement")
-                        } else if (entropy < 1.0) {
+                        } else if (norm_entropy < 0.50) {
                             .("Moderate disagreement")
-                        } else if (entropy < 1.5) {
+                        } else if (norm_entropy < 0.75) {
                             .("High disagreement")
                         } else {
                             .("Very high disagreement")
@@ -5756,6 +6020,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # Test associations between style groups and rater characteristics
             .testCharacteristicAssociations = function(clustering_result) {
                 table <- self$results$characteristicAssociations
+                .deleteTableRows(table)
 
                 cluster_assignments <- clustering_result$cluster_assignments
 
@@ -5807,12 +6072,16 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             # was unseeded, so it changed on every run.
             .testCharacteristicAssociation = function(char_data, clusters, char_name) {
                 if (is.numeric(char_data)) {
-                    test <- tryCatch(stats::kruskal.test(char_data ~ factor(clusters)), error = function(e) NULL)
+                    ok <- is.finite(char_data) & !is.na(clusters)
+                    if (sum(ok) < 2L || length(unique(clusters[ok])) < 2L) {
+                        return(NULL)
+                    }
+                    test <- tryCatch(stats::kruskal.test(char_data[ok] ~ factor(clusters[ok])), error = function(e) NULL)
                     if (is.null(test)) {
                         return(NULL)
                     }
-                    # epsilon-squared for Kruskal-Wallis: H / (n - 1)
-                    effect_size <- unname(test$statistic) / (length(char_data) - 1)
+                    # epsilon-squared for Kruskal-Wallis: H / (n_obs - 1)
+                    effect_size <- unname(test$statistic) / (sum(ok) - 1)
                     return(list(
                         characteristic = char_name,
                         test_statistic = unname(test$statistic),
@@ -5853,18 +6122,23 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 if (length(p_value) != 1 || is.na(p_value)) {
                     return(.("Association could not be tested"))
                 }
-                sig_text <- if (p_value < 0.05) {
-                    .fmt(.("p = {p}"), p = format.pval(p_value, digits = 2, eps = 0.001))
+                sig_text <- if (p_value < 0.001) {
+                    .("p < 0.001")
+                } else if (p_value < 0.05) {
+                    .fmt(.("p = {p}"), p = sprintf("%.3f", p_value))
                 } else {
-                    .fmt(.("not significant, p = {p}"), p = format.pval(p_value, digits = 2))
+                    .fmt(.("not significant, p = {p}"), p = sprintf("%.3f", p_value))
                 }
+                # Squared variance-explained thresholds for Kruskal-Wallis epsilon-squared
+                # (0.01 / 0.06 / 0.14) vs correlation-scale Cramer's V (0.10 / 0.30 / 0.50).
+                cuts <- if (isTRUE(is_numeric)) c(0.01, 0.06, 0.14) else c(0.10, 0.30, 0.50)
                 effect_text <- if (length(effect_size) != 1 || is.na(effect_size)) {
                     ""
-                } else if (effect_size < 0.1) {
+                } else if (effect_size < cuts[1]) {
                     .("negligible effect")
-                } else if (effect_size < 0.3) {
+                } else if (effect_size < cuts[2]) {
                     .("small effect")
-                } else if (effect_size < 0.5) {
+                } else if (effect_size < cuts[3]) {
                     .("moderate effect")
                 } else {
                     .("large effect")
@@ -5927,6 +6201,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
             .compareWithReference = function(clustering_result) {
                 table <- self$results$referenceComparison
+                .deleteTableRows(table)
                 reference <- private$.referenceStandardValues()
                 valid <- !is.na(reference)
                 if (is.null(reference) || sum(valid) < 2) {
@@ -6056,25 +6331,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                 clustering_result <- private$.style_clustering_results
 
-                # Create matrix for heatmap (cases x raters)
-                heatmap_matrix <- as.matrix(private$.data_matrix)
-
-                # Convert to numeric if categorical
-                if (!is.numeric(heatmap_matrix[1, 1])) {
-                    # Map categories to numbers
-                    all_categories <- sort(unique(as.vector(heatmap_matrix)))
-                    category_map <- seq_along(all_categories)
-                    names(category_map) <- all_categories
-
-                    heatmap_numeric <- matrix(category_map[heatmap_matrix],
-                        nrow = nrow(heatmap_matrix),
-                        ncol = ncol(heatmap_matrix)
-                    )
-                    colnames(heatmap_numeric) <- colnames(heatmap_matrix)
-                    rownames(heatmap_numeric) <- rownames(heatmap_matrix)
-                } else {
-                    heatmap_numeric <- heatmap_matrix
-                }
+                # Preserve declared factor level ordering instead of alphabetical sorting
+                heatmap_numeric <- private$.numericRatingMatrix()
+                colnames(heatmap_numeric) <- private$.rater_names
+                rownames(heatmap_numeric) <- private$.caseLabels()
 
                 # Use pheatmap if available
                 if (requireNamespace("pheatmap", quietly = TRUE)) {
@@ -6093,13 +6353,13 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         )(100)
                     }
 
-                    # Create heatmap
+                    # Create heatmap (raters as rows, cases as columns)
                     pheatmap::pheatmap(
-                        t(heatmap_numeric), # Transpose: raters as rows
+                        t(heatmap_numeric),
                         cluster_rows = clustering_result$hclust_object,
                         cluster_cols = TRUE,
                         color = colors,
-                        main = .("Rater Clustering Heatmap"),
+                        main = .("Rater Clustering Heatmap (Raters x Cases)"),
                         fontsize = 10,
                         angle_col = 45,
                         cutree_rows = clustering_result$n_clusters
@@ -6119,13 +6379,13 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                 clustering_result <- private$.style_clustering_results
 
-                # Prepare data for ggplot
+                # Prepare data for ggplot (use internal .case_idx to avoid colliding with a rater named "case")
                 heatmap_data <- private$.data_matrix
-                heatmap_data$case <- seq_len(nrow(heatmap_data))
+                heatmap_data$.case_idx <- seq_len(nrow(heatmap_data))
 
                 # Melt to long format
                 heatmap_long <- reshape2::melt(heatmap_data,
-                    id.vars = "case",
+                    id.vars = ".case_idx",
                     variable.name = "rater",
                     value.name = "diagnosis"
                 )
@@ -6138,7 +6398,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 # Create plot
                 p <- ggplot2::ggplot(
                     heatmap_long,
-                    ggplot2::aes(x = case, y = rater, fill = diagnosis)
+                    ggplot2::aes(x = .case_idx, y = rater, fill = diagnosis)
                 ) +
                     ggplot2::geom_tile(color = "white", linewidth = 0.5) +
                     ggplot2::scale_fill_viridis_d(option = "D") +

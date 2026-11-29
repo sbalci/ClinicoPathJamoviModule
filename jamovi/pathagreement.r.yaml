@@ -23,10 +23,31 @@ items:
         - useMetadataRows
         - multiraterMethod
         - wght
+        - fleissCI
+        - exct
+        - kripp
+        - krippMethod
+        - icc
+        - consensus
+        - consensus_method
+        - tie_breaking
         - pathologyContext
         - outlierAnalysis
         - gwetAC
         - pabak
+        - performClustering
+        - clusteringMethod
+        - styleDistanceMetric
+        - nStyleGroups
+        - autoSelectGroups
+        - raterCharacteristics
+        - agreementTrendAnalysis
+        - sequenceVariable
+        - referenceStandard
+        - bootstrap
+        - bootstrapCIType
+        - bootstrapSamples
+        - seed
     - name: overviewTable
       visible: (readerWorkflow:off)
       title: Agreement Analysis Summary
@@ -373,7 +394,7 @@ items:
     - name: discordantCasesTable
       title: 'Cases Distinguishing Diagnostic Styles'
       type: Table
-      visible: (readerWorkflow:off && (identifyDiscordantCases))
+      visible: (readerWorkflow:off && (performClustering && identifyDiscordantCases))
       clearWith:
         - vars
         - caseID
@@ -609,6 +630,7 @@ items:
         - identifyDiscordant
         - discordantThreshold
         - raterCharacteristics
+        - heatmapColorScheme
     - name: raterFrequencyTables
       title: 'Individual Rater Frequencies'
       type: Group
@@ -1116,7 +1138,7 @@ items:
     - name: characteristicAssociations
       title: 'Style Group Associations with Rater Characteristics'
       type: Table
-      visible: (readerWorkflow:off && (performClustering))
+      visible: (readerWorkflow:off && (performClustering && raterCharacteristics))
       clearWith:
         - vars
         - caseID
@@ -1200,7 +1222,7 @@ items:
           type: text
 
     - name: clusteringHeatmap
-      title: 'Hierarchical Clustering Heatmap (Cases × Raters)'
+      title: 'Hierarchical Clustering Heatmap (Raters by Cases)'
       type: Image
       width: 1000
       height: 800
@@ -1455,7 +1477,7 @@ items:
     - name: cutoffAgreementTable
       title: Reader Agreement at the Clinical Cutoff
       type: Table
-      visible: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+      visible: (readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
       rows: 0
       clearWith: *id001
       columns:
@@ -1501,7 +1523,7 @@ items:
     - name: readerOriginalAgreement
       title: Original Ordinal Score Agreement
       type: Table
-      visible: (readerWorkflow:ordinal_cutoff)
+      visible: (readerFormat:wide && readerWorkflow:ordinal_cutoff)
       rows: 0
       clearWith: *id001
       columns:
@@ -1521,7 +1543,7 @@ items:
     - name: cutoffDisagreementCases
       title: Cases with Different Clinical Calls
       type: Table
-      visible: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+      visible: (readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
       rows: 0
       clearWith: *id001
       columns:
@@ -1552,7 +1574,7 @@ items:
     - name: kappaBalancedTable
       title: Exploratory Kappa-Balanced Score
       type: Table
-      visible: (showKappaBalanced && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
+      visible: (readerFormat:wide && showKappaBalanced && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
       rows: 0
       clearWith: *id001
       columns:
@@ -1848,6 +1870,7 @@ items:
     - name: pathReferenceDefinition
       title: Reference and Target Definition
       type: Table
+      visible: (readerWorkflow != 'off' || !is.null(referenceStandard) || pathologyContext || referenceType != 'legacy')
       rows: 0
       clearWith: [referenceType, referenceDescription, targetDefinition]
       columns:
@@ -1884,7 +1907,8 @@ refs:
     - kappaSize
     - rotondiDonnerKappaCI
     - psych
-    - ICC
+    - Koo2016
+    - McGraw1996
     - PathologyKappa
     - usubutun2012
     - cluster

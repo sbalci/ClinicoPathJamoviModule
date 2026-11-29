@@ -3,7 +3,12 @@
 .diagCellText <- function(x) gsub("<(?=[A-Za-z/!?])", "< ", x, perl = TRUE)
 
 # Half-up rounding to one decimal, as the tables display (sprintf rounds ties to even).
-.diagHalfUp1 <- function(x) sign(x) * floor(abs(x) * 10 + 0.5) / 10
+# Add a tiny relative tolerance so exact binary-unrepresentable .x5 fractions (e.g. 7.25)
+# do not round downward under IEEE 754 representation error.
+.diagHalfUp1 <- function(x) {
+  scaled <- abs(x) * 10
+  sign(x) * floor(scaled + 0.5 + 1e-11 * pmax(1, scaled)) / 10
+}
 
 # Every user-visible string of these helpers. File-level code cannot call .(), so an
 # analysis that wants translated output passes utils::modifyList(.diagText, <translated>)

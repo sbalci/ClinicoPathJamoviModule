@@ -1,4 +1,14 @@
 .paReaderLayout <- function(o, prepared = NULL) {
+  if (!is.null(prepared) && !isTRUE(prepared$ready)) {
+    return(list(readerSettings = 1L, readerDataSummary = integer(0),
+                readerAccuracyTable = integer(0), cutoffAgreementTable = integer(0),
+                readerOriginalAgreement = integer(0), kappaBalancedTable = integer(0),
+                cutoffDisagreementCases = integer(0), readerAvailability = integer(0),
+                readerMapping = integer(0), readerReferenceExclusions = integer(0),
+                readerObservedAgreement = integer(0), readerModalitySummary = integer(0),
+                readerModalityContrast = integer(0), readerTransitionsTable = integer(0),
+                readerTransitionMatrix = integer(0)))
+  }
   vars <- if (isTRUE(prepared$ready)) prepared$vars else
     if (o$readerWorkflow == "numeric_cutoff") o$readerScores else o$vars
   np <- if (length(vars) >= 2L) {
@@ -14,22 +24,25 @@
     }, numeric(1))))
   }
   if (!is.null(prepared$long)) np <- 0L
-  advanced <- isTRUE(prepared$ready) && (o$readerNondiagnostic || o$readerFormat == "long")
+  ref_ready <- if (isTRUE(prepared$ready)) isTRUE(prepared$reference_ready) else
+    (isTRUE(o$referenceAccuracy) && length(o$referenceStandard) > 0L)
+  advanced <- isTRUE(prepared$ready) && (isTRUE(o[["readerNondiagnostic"]]) || o$readerFormat == "long")
   mapping_n <- if (advanced) sum(vapply(prepared$original_raw,
     function(x) length(unique(as.character(x))), integer(1))) else 0L
-  transitions <- if (isTRUE(prepared$ready) && o$readerTransitions)
+  transitions <- if (isTRUE(prepared$ready) && isTRUE(o$readerTransitions))
     tryCatch(.paReaderTransitions(prepared), error = function(e) list()) else list()
   modality_k <- if (o$modalityPopulation == "all_observed") 4L else 3L
   modality_ready <- isTRUE(prepared$ready) && !is.null(prepared$long) &&
     o$readerModalityComparison && prepared$reference_ready
   list(readerSettings = seq_len(24L), readerDataSummary = seq_len(length(vars) + 1L),
-       readerAccuracyTable = seq_len(length(vars) * pops * 3L),
+       readerAccuracyTable = seq_len(if (ref_ready) length(vars) * pops * 3L else 0L),
        cutoffAgreementTable = seq_len(np * (1L + band) * 5L),
-       readerOriginalAgreement = seq_len(np), kappaBalancedTable = 1L,
+       readerOriginalAgreement = seq_len(if (o$readerWorkflow == "ordinal_cutoff") np else 0L),
+       kappaBalancedTable = if (isTRUE(o$showKappaBalanced) && o$readerFormat != "long" && is.null(prepared$long) && np > 0L) 1L else integer(0),
        cutoffDisagreementCases = seq_len(case_count),
        readerAvailability = seq_len(if (advanced) length(vars) * 16L else 0L),
        readerMapping = seq_len(mapping_n),
-       readerReferenceExclusions = seq_len(if (advanced)
+       readerReferenceExclusions = seq_len(if (advanced && ref_ready)
          length(unique(prepared$reference_raw[prepared$reference_state != "eligible"])) else 0L),
        readerObservedAgreement = seq_len(if (advanced && o$readerAllObservedAgreement &&
          prepared$reference_ready) length(vars) * 4L else 0L),
@@ -72,7 +85,7 @@
     `Reference description` = o$referenceDescription, `Target definition` = o$targetDefinition,
     `Nondiagnostic label` = if (o$readerNondiagnostic) o$readerNondiagnosticLevel else "Not declared",
     `Input format` = o$readerFormat)
-  for (key in names(settings)) add("readerSettings", list(setting = key, value = settings[[key]]))
+  for (key in names(settings)) add("readerSettings", list(setting = key, value = .diagCellText(as.character(settings[[key]]))))
   for (j in seq_along(d$vars)) {
     missing <- is.na(d$original_raw[[j]])
     add("readerDataSummary", list(reader = d$vars[j], total = n, missing = sum(missing),
@@ -163,15 +176,17 @@
     disagree <- which(observed & d$calls[, i] != d$calls[, j])
     remaining <- max(0L, o$readerCaseLimit - length(output$cutoffDisagreementCases))
     for (row in utils::head(disagree, remaining)) {
-      add("cutoffDisagreementCases", list(row = d$rows[row], case = d$ids[row], pair = pair_name,
-        score1 = as.character(d$raw[[i]][row]), score2 = as.character(d$raw[[j]][row]),
+      add("cutoffDisagreementCases", list(row = d$rows[row], case = .diagCellText(d$ids[row]),
+        pair = .diagCellText(pair_name),
+        score1 = .diagCellText(as.character(d$raw[[i]][row])),
+        score2 = .diagCellText(as.character(d$raw[[j]][row])),
         call1 = if (d$calls[row, i]) "Positive" else "Negative",
         call2 = if (d$calls[row, j]) "Positive" else "Negative",
         near = if (!d$has_band) "Not requested" else as.character(d$near[row, i] || d$near[row, j])))
     }
   }
-  if (o$showKappaBalanced) {
-    if (o$readerPairs != "selected" || !d$reference_ready ||
+  if (isTRUE(o$showKappaBalanced) && o$readerFormat != "long" && is.null(d$long) && length(d$pairs) > 0L) {
+    if (o$readerPairs != "selected" || length(d$pairs) < 1L || !d$reference_ready ||
         !o$compositeReader %in% d$vars[d$pairs[[1]]]) {
       add("kappaBalancedTable", list(status = "Select one reader pair, its accuracy reader, and reference labels."))
     } else {
