@@ -2,10 +2,17 @@
 # and for the outcomeorganizer hand-off.
 
 get_util <- function(nm) {
-    if (exists(nm, inherits = TRUE)) return(get(nm, inherits = TRUE))
-    pkg <- intersect(c("ClinicoPath", "jsurvival"), loadedNamespaces())[1]
+    pkg <- intersect(local({
+      description <- testthat::test_path("..", "..", "DESCRIPTION")
+      package <- if (file.exists(description)) {
+        read.dcf(description, fields = "Package")[1, 1]
+      } else testthat::testing_package()
+      if (length(package) != 1L || is.na(package) || !nzchar(package))
+        stop("The package under test could not be determined.")
+      package
+    }), loadedNamespaces())[1]
     if (is.na(pkg)) return(NULL)
-    tryCatch(get(nm, envir = asNamespace(pkg)), error = function(e) NULL)
+    tryCatch(get(nm, envir = asNamespace(pkg), inherits = FALSE), error = function(e) NULL)
 }
 
 test_that("cause-specific censoring is disclosed even with only two observed levels", {

@@ -175,7 +175,10 @@ interpretation.}
 
 \item{showExplanations}{Show explanations of the statistical results}
 
-\item{clinicalPreset}{Clinical analysis preset}
+\item{clinicalPreset}{Clinical analysis preset. An explicitly selected
+preset keeps its preset settings for R callers; use clinicalPreset =
+"custom" for manual settings. In jamovi, editing a preset-owned control
+automatically selects Custom.}
 }
 \value{
 A results object containing:

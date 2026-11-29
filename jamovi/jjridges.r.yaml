@@ -45,8 +45,9 @@ items:
     - name: clinicalSummary
       title: Clinical Summary
       type: Html
-      visible: false
+      visible: (showClinicalSummary && length(x_var) > 0 && length(y_var) > 0)
       clearWith:
+        - showClinicalSummary
         - x_var
         - y_var
         - fill_var
@@ -57,8 +58,9 @@ items:
     - name: reportSummary
       title: Report Summary (Copy-Ready)
       type: Html
-      visible: true
+      visible: (showReportSummary && length(x_var) > 0 && length(y_var) > 0)
       clearWith:
+        - showReportSummary
         - x_var
         - y_var
         - fill_var
@@ -234,8 +236,9 @@ items:
     - name: interpretation
       title: Interpretation
       type: Html
-      visible: (length(x_var) > 0 && length(y_var) > 0)
+      visible: (showInterpretation && length(x_var) > 0 && length(y_var) > 0)
       clearWith:
+        - showInterpretation
         - x_var
         - y_var
         - plot_type

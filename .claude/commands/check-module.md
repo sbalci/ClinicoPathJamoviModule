@@ -130,6 +130,14 @@ Since jamovi 28.3: a `type: Text` inside a Table's `columns:` (e.g. classificati
 
 ## Check Profiles
 
+Tests use the package named in their own tree's `DESCRIPTION`. Umbrella tests may use
+`ClinicoPath`; sibling tests must resolve their module namespace, including private classes and
+fixtures. Do not choose from a list of installed packages or inherited/global symbols. A shared
+test reads `Package` from its local `DESCRIPTION` when present; installed-check layouts without
+that file use `testthat::testing_package()` and reject missing context. Retrieve objects from
+that namespace with `inherits = FALSE`. Run `tools/check_test_namespaces.R` on the sibling and
+verify that an installed umbrella cannot take over the test in either layout.
+
 ### Quick Profile
 - File existence check
 - Basic schema validation
@@ -188,6 +196,12 @@ Since jamovi 28.3: a `type: Text` inside a Table's `columns:` (e.g. classificati
 6. If the module has a sibling repo, `diff` each analysis's 4 files + .b.R against
    it and report drift before checking anything
 ```
+
+For the Release profile, also inspect the sibling-owned `DESCRIPTION` and `NEWS.md` directly:
+dependency API floors, inert `Remotes:` entries, and the current version heading can differ from
+the umbrella. Run `python3 tools/release_gate.py --root ../<sibling>` from the umbrella and record
+the root, date, and commit or working-tree fingerprint alongside the counts. Keep audited-build
+counts separate from the current tree; a historical detector hit is not an open finding (§18).
 
 ## Execution Order & Workflow
 

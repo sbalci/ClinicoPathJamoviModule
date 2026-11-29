@@ -23,6 +23,8 @@ clearWith:
     - clinicalpreset
     - showexplanations
     - showSummary
+    - showAbout
+    - showReport
     - showAssumptions
     - showInterpretation
     - addGGPubrDonut
@@ -49,7 +51,7 @@ items:
     - name: about
       title: About This Analysis
       type: Html
-      visible: true
+      visible: (showAbout || showexplanations)
 
     - name: summary
       title: Analysis Summary
@@ -59,17 +61,17 @@ items:
     - name: assumptions
       title: Statistical Assumptions & Warnings
       type: Html
-      visible: (showAssumptions || showexplanations || clinicalpreset != 'custom')
+      visible: (showAssumptions || showexplanations)
 
     - name: interpretation
       title: Results Interpretation
       type: Html
-      visible: (showInterpretation || showexplanations || clinicalpreset != 'custom')
+      visible: (showInterpretation || showexplanations)
 
     - name: report
       title: Copy-Ready Report
       type: Html
-      visible: (dep)
+      visible: (length(dep) > 0 && (showReport || showexplanations))
 
     - name:  todo
       title: Analysis Setup

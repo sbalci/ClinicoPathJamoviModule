@@ -25,7 +25,15 @@ library(testthat)
   env <- NULL
   function() {
     if (!is.null(env)) return(env)
-    pkg <- intersect(c("ClinicoPath", "jsurvival"), loadedNamespaces())
+    pkg <- intersect(local({
+      description <- testthat::test_path("..", "..", "DESCRIPTION")
+      package <- if (file.exists(description)) {
+        read.dcf(description, fields = "Package")[1, 1]
+      } else testthat::testing_package()
+      if (length(package) != 1L || is.na(package) || !nzchar(package))
+        stop("The package under test could not be determined.")
+      package
+    }), loadedNamespaces())
     for (p in pkg) {
       ns <- asNamespace(p)
       if (exists(".defineEventIndicator", envir = ns, inherits = FALSE)) {
@@ -42,8 +50,8 @@ library(testthat)
   }
 })
 
-define   <- function(...) get(".defineEventIndicator",   envir = .sa_utils())(...)
-describe <- function(...) get(".describeEventIndicator", envir = .sa_utils())(...)
+define   <- function(...) get(".defineEventIndicator",   envir = .sa_utils(), inherits = FALSE)(...)
+describe <- function(...) get(".describeEventIndicator", envir = .sa_utils(), inherits = FALSE)(...)
 
 
 # L2 -- a fully censored cohort is a result, not an error --------------------

@@ -315,31 +315,30 @@ options:
             to use Welch's heteroscedasticity-robust test (recommended default).
 
     - name: multiEndpointCorrection
-      title: Multiple endpoint correction guidance
+      title: Multiple endpoint correction
       type: List
       options:
         - title: None (warning only)
           name: none
-        - title: Bonferroni (manual guidance)
+        - title: Bonferroni
           name: bonferroni
-        - title: Holm (manual guidance)
+        - title: Holm
           name: holm
-        - title: Benjamini-Hochberg FDR (manual guidance)
+        - title: Benjamini-Hochberg FDR
           name: fdr
       default: none
       description:
           R: >
-            Display guidance for multiple testing correction when analyzing multiple dependent variables.
-            IMPORTANT: This option does NOT automatically adjust p-values. It provides instructions for
-            manual correction. When testing multiple endpoints (e.g., cholesterol, glucose, triglycerides),
-            the family-wise error rate increases. For example, testing 3 variables at alpha = 0.05 gives an
-            error rate of ~14 percent. Select a correction method to see step-by-step instructions for manually
-            applying that correction to the p-values shown in the plots.
+            Adjust p-values across dependent variables in the copy-ready report and display
+            matching multiple-testing guidance. The report's significance statements use the
+            selected correction. Plot subtitles retain their original per-endpoint p-values;
+            apply the displayed correction guidance when interpreting those plot p-values.
+            This setting is separate from within-endpoint pairwise-comparison adjustment.
           ui: >
-            Get guidance for correcting multiple endpoint testing. IMPORTANT: Corrections are NOT applied
-            automatically - you must manually compare p-values to adjusted thresholds. Select 'None' to see
-            warning about inflated error rates, or select a correction method to see detailed instructions
-            for manual application.
+            Apply the selected multiple-endpoint correction to p-values and significance
+            statements in the copy-ready report. Plot subtitles keep their original
+            per-endpoint p-values, with correction guidance shown separately. Select
+            'None' for unadjusted report p-values and a multiple-testing warning.
 
     - name: plotwidth
       title: Plot width

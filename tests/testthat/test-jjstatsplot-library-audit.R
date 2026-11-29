@@ -417,16 +417,25 @@ test_that("jjbetweenstats 3-group parametric subtitle stays non-NULL with formul
   expect_false(is.null(seen_sub))
 })
 
-# library-audit 2026-09-16 jjstatsplot [LOW/INFO] DONE: jjstatsplot DESCRIPTION declares ggstatsplot >= 0.13.0
+# library-audit 2026-09-16 jjstatsplot [LOW/INFO] DONE: jjstatsplot DESCRIPTION declares ggstatsplot >= 1.0.0
 #   and does not keep a dead Remote for the vendored arcdiagram helpers.
-test_that("jjstatsplot DESCRIPTION pins ggstatsplot >= 0.13.0 and drops dead arcdiagram Remote", {
+test_that("jjstatsplot DESCRIPTION supports the ggstatsplot palette and subject-ID APIs", {
   desc_path <- testthat::test_path("..", "..", "DESCRIPTION")
   skip_if_not(file.exists(desc_path))
   dcf <- read.dcf(desc_path)
-  skip_if_not(identical(unname(dcf[, "Package"]), "jjstatsplot"), "sibling jjstatsplot package check")
+  skip_if_not(unname(dcf[, "Package"]) %in% c("ClinicoPath", "jjstatsplot"))
   imports <- unname(dcf[, "Imports"])
   remotes <- if ("Remotes" %in% colnames(dcf)) unname(dcf[, "Remotes"]) else ""
-  expect_match(imports, "ggstatsplot\\s*\\(>=\\s*0\\.13\\.0\\)")
+  dependency <- trimws(strsplit(imports, ",", fixed = TRUE)[[1L]])
+  dependency <- dependency[grepl("^ggstatsplot(?:\\s|$)", dependency)]
+  expect_length(dependency, 1L)
+  versioned <- length(dependency) == 1L &&
+    grepl("^ggstatsplot\\s*\\(>=\\s*[0-9.]+\\)$", dependency)
+  expect_true(versioned, info = "ggstatsplot needs an explicit compatible minimum")
+  if (versioned) {
+    minimum <- sub("^ggstatsplot\\s*\\(>=\\s*([0-9.]+)\\)$", "\\1", dependency)
+    expect_gte(utils::compareVersion(minimum, "1.0.0"), 0L)
+  }
   expect_false(grepl("arcdiagram", remotes, fixed = TRUE))
 })
 

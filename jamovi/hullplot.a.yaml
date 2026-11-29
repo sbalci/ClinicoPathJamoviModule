@@ -314,4 +314,12 @@ options:
         R: >
           If TRUE, displays data requirements, assumptions, and usage guidelines.
 
+    - name: show_interpretation
+      title: Interpretation guide
+      type: Bool
+      default: false
+      description:
+        R: >
+          If TRUE, displays guidance on reading hull plots and their applications.
+
 ...

@@ -19,10 +19,18 @@ test_that("smoothed hazard curve recovers a constant hazard", {
     skip_if_not_installed("survival")
     skip_if_not_installed("ggplot2")
 
-    # Whichever of the two shipping packages is actually loaded for this run.
-    pkg <- intersect(c("ClinicoPath", "jsurvival"), loadedNamespaces())[1]
-    skip_if(is.na(pkg), "neither ClinicoPath nor jsurvival is loaded")
-    cls <- tryCatch(get("singlearmClass", envir = asNamespace(pkg)),
+    # Resolve only the package named by this checkout DESCRIPTION.
+    pkg <- intersect(local({
+      description <- testthat::test_path("..", "..", "DESCRIPTION")
+      package <- if (file.exists(description)) {
+        read.dcf(description, fields = "Package")[1, 1]
+      } else testthat::testing_package()
+      if (length(package) != 1L || is.na(package) || !nzchar(package))
+        stop("The package under test could not be determined.")
+      package
+    }), loadedNamespaces())[1]
+    skip_if(is.na(pkg), "the package under test is not loaded")
+    cls <- tryCatch(get("singlearmClass", envir = asNamespace(pkg), inherits = FALSE),
                     error = function(e) NULL)
     skip_if(is.null(cls), "singlearmClass not available")
 

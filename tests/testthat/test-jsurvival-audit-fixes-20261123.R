@@ -1,14 +1,22 @@
 # Regression tests for the 2026-11-23 module audit of the survival analyses.
 # One block per finding; each failed on the tree the audit read.
 af23_namespace <- function() {
-  for (pkg in c("jsurvival", "ClinicoPath"))
+  for (pkg in local({
+    description <- testthat::test_path("..", "..", "DESCRIPTION")
+    package <- if (file.exists(description)) {
+      read.dcf(description, fields = "Package")[1, 1]
+    } else testthat::testing_package()
+    if (length(package) != 1L || is.na(package) || !nzchar(package))
+      stop("The package under test could not be determined.")
+    package
+  }))
     if (pkg %in% loadedNamespaces()) return(asNamespace(pkg))
   skip("analysis namespace is not loaded")
 }
 af23_run <- function(name, data, args, run = TRUE) {
   ns <- af23_namespace()
-  options <- do.call(get(paste0(name, "Options"), ns)$new, args)
-  a <- get(paste0(name, "Class"), ns)$new(options = options, data = data)
+  options <- do.call(get(paste0(name, "Options"), ns, inherits = FALSE)$new, args)
+  a <- get(paste0(name, "Class"), ns, inherits = FALSE)$new(options = options, data = data)
   a$init()
   if (run) a$run()
   a
@@ -212,12 +220,12 @@ test_that("the restricted-mean narrative and the multi-cut medians keep the tabl
 
 test_that("no method key that the code compares is passed through the translator", {
   ns <- af23_namespace()
-  src <- paste(unlist(lapply(get("survivalcontClass", ns)$private_methods, deparse)), collapse = "\n")
+  src <- paste(unlist(lapply(get("survivalcontClass", ns, inherits = FALSE)$private_methods, deparse)), collapse = "\n")
   expect_false(grepl('.("quantile', src, fixed = TRUE))
 })
 
 af23_multi_src <- function() {
-  paste(unlist(lapply(get("multisurvivalClass", af23_namespace())$private_methods, deparse)), collapse = "\n")
+  paste(unlist(lapply(get("multisurvivalClass", af23_namespace(), inherits = FALSE)$private_methods, deparse)), collapse = "\n")
 }
 af23_multi_args <- list(elapsedtime = "time", outcome = "status", outcomeLevel = "Dead",
   explanatory = "grp", contexpl = "age")
@@ -348,13 +356,13 @@ test_that("a level that starts like an HTML tag is kept readable in native table
 test_that("the factory plot window means five years and one year in every time unit", {
   ns <- af23_namespace()
   expect_true(exists(".plotWindow", envir = ns, inherits = FALSE))
-  window <- get(".plotWindow", ns)
+  window <- get(".plotWindow", ns, inherits = FALSE)
   expect_equal(window(60, 12, "months"), list(end = 60, by = 12))
   expect_equal(window(60, 12, "days"), list(end = 1825, by = 365))
   expect_equal(window(60, 12, "years"), list(end = 5, by = 1))
   expect_equal(window(100, 10, "days"), list(end = 100, by = 10))   # the user's own values stand
   for (name in c("survival", "singlearm", "multisurvival", "survivalcont")) {
-    src <- paste(unlist(lapply(get(paste0(name, "Class"), ns)$private_methods, deparse)), collapse = "\n")
+    src <- paste(unlist(lapply(get(paste0(name, "Class"), ns, inherits = FALSE)$private_methods, deparse)), collapse = "\n")
     expect_false(grepl("xlim = c(0, self$options$endplot)", src, fixed = TRUE), info = name)
     expect_false(grepl("break.time.by = self$options$byplot", src, fixed = TRUE), info = name)
   }
@@ -400,9 +408,9 @@ test_that("static help panels are filled before any variable is selected", {
 # Review pass on the fixes above (same day).
 test_that("a date-time with a zone offset is not reported as a two-digit year", {
   ns <- af23_namespace()
-  two <- get(".twoDigitYears", ns)
+  two <- get(".twoDigitYears", ns, inherits = FALSE)
   raw <- c("2020-12-31T23:30:00-05:00", "2020-06-01T10:00:00+02:00")
-  parsed <- get(".parseDateText", ns)(raw, "ymdhms")
+  parsed <- get(".parseDateText", ns, inherits = FALSE)(raw, "ymdhms")
   expect_false(anyNA(parsed))
   expect_equal(base::format(parsed[1], "%Y"), "2021")  # honestly in 2021 once converted to UTC; base::, jmvcore masks format()
   expect_equal(two(raw, parsed)$n, 0)
@@ -411,7 +419,7 @@ test_that("a date-time with a zone offset is not reported as a two-digit year", 
 })
 
 test_that("a short custom plot window still gets several ticks", {
-  window <- get(".plotWindow", af23_namespace())
+  window <- get(".plotWindow", af23_namespace(), inherits = FALSE)
   short <- window(90, 12, "days")            # the user's 90 days, untouched spacing
   expect_equal(short$end, 90)
   expect_lte(short$by, 45)
@@ -649,7 +657,7 @@ test_that("LASSO Cox reuses the cross-validated fit when only a display option c
   d$status <- factor(sample(c("Dead", "Alive"), n, TRUE, prob = c(0.8, 0.2)), levels = c("Alive", "Dead"))
   base_args <- list(elapsedtime = "time", outcome = "status", outcomeLevel = "Dead",
     explanatory = c("stage", "age", "noise"), lambda = "lambda.min")
-  cache <- get(".lassocoxCvCache", af23_namespace())
+  cache <- get(".lassocoxCvCache", af23_namespace(), inherits = FALSE)
   rm(list = ls(cache, all.names = TRUE), envir = cache)
   coefs <- function(a) a$results$coefficients$asDF
   first <- af23_run("lassocox", d, base_args)
@@ -874,7 +882,7 @@ test_that("the change after age adjustment is the change in the hazard ratio, no
 
 test_that("the clinical summary counts significance at the three decimals the table prints", {
   # p = 0.0496 prints as 0.050 in the table, so it is not "p < 0.05" in the summary either.
-  summarise <- get(".generateClinicalSummary", af23_namespace())
+  summarise <- get(".generateClinicalSummary", af23_namespace(), inherits = FALSE)
   coefs <- data.frame(HR = c(1.8, 1.1), p = c(0.0496, 0.30))
   text <- summarise(coefs, n_vars = 2, n_events = 80, term_map = list(a = 1L, b = 2L))
   expect_no_match(paste(text, collapse = " "), "1 out of 2", fixed = TRUE)

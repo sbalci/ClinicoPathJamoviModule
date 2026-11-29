@@ -1,13 +1,21 @@
 # Framework failures and native result grids from the November module audit.
 audit_fix_namespace <- function() {
-  for (pkg in c("jsurvival", "ClinicoPath"))
+  for (pkg in local({
+    description <- testthat::test_path("..", "..", "DESCRIPTION")
+    package <- if (file.exists(description)) {
+      read.dcf(description, fields = "Package")[1, 1]
+    } else testthat::testing_package()
+    if (length(package) != 1L || is.na(package) || !nzchar(package))
+      stop("The package under test could not be determined.")
+    package
+  }))
     if (pkg %in% loadedNamespaces()) return(asNamespace(pkg))
   skip("analysis namespace is not loaded")
 }
 audit_fix_analysis <- function(name, data, args) {
   ns <- audit_fix_namespace()
-  options <- do.call(get(paste0(name, "Options"), ns)$new, args)
-  a <- get(paste0(name, "Class"), ns)$new(options = options, data = data)
+  options <- do.call(get(paste0(name, "Options"), ns, inherits = FALSE)$new, args)
+  a <- get(paste0(name, "Class"), ns, inherits = FALSE)$new(options = options, data = data)
   a$init()
   a
 }
@@ -46,7 +54,7 @@ test_that("native datetime grids preserve preview values and parsing counts", {
 
 test_that("native grid replacement clears surplus columns and keeps user strings literal", {
   ns <- audit_fix_namespace()
-  fill <- get(".populateSurvivalTable", ns)
+  fill <- get(".populateSurvivalTable", ns, inherits = FALSE)
   table <- jmvcore::Table$new(options = jmvcore::Options$new(), name = "grid",
     title = "Grid", columns = list(), rows = 0)
   d <- data.frame(x = c("<img src=x>", "A&B"), count = c(2, 5), check.names = FALSE)
@@ -66,7 +74,7 @@ test_that("native grid replacement clears surplus columns and keeps user strings
 
 test_that("shared bootstrap fallback formula preserves quoted model matrices", {
   ns <- audit_fix_namespace()
-  parse_formula <- get(".asSurvivalFormula", ns)
+  parse_formula <- get(".asSurvivalFormula", ns, inherits = FALSE)
   for (name in c("Age (years)", "A+B", "Grade 2/3", "marker value")) {
     d <- stats::setNames(data.frame(factor(c("low", "high", "low"))), name)
     quoted <- jmvcore::composeTerm(name)
@@ -78,14 +86,22 @@ test_that("shared bootstrap fallback formula preserves quoted model matrices", {
 
 
 .dq_ns <- function() {
-  for (p in c('jsurvival', 'ClinicoPath')) if (p %in% loadedNamespaces()) return(asNamespace(p))
+  for (p in local({
+    description <- testthat::test_path("..", "..", "DESCRIPTION")
+    package <- if (file.exists(description)) {
+      read.dcf(description, fields = "Package")[1, 1]
+    } else testthat::testing_package()
+    if (length(package) != 1L || is.na(package) || !nzchar(package))
+      stop("The package under test could not be determined.")
+    package
+  })) if (p %in% loadedNamespaces()) return(asNamespace(p))
   stop('Load the analysis namespace first')
 }
 testthat::test_that('native datetime percentages use all observations for every row', {
   ns <- .dq_ns()
   for (counts in list(c(4, 1, 2, 1), c(4, 4, 0, 0), c(5, 2, 0, 3))) {
-    o <- get('datetimeconverterOptions', ns)$new(datetime_var = 'date')
-    a <- get('datetimeconverterClass', ns)$new(options = o,
+    o <- get('datetimeconverterOptions', ns, inherits = FALSE)$new(datetime_var = 'date')
+    a <- get('datetimeconverterClass', ns, inherits = FALSE)$new(options = o,
       data = data.frame(date = c('2020-01-01', 'bad', NA_character_)))
     a$init()
     q <- stats::setNames(as.list(counts), c('total_observations', 'original_missing',

@@ -11,19 +11,21 @@ reportcat(data, vars = NULL)
 
 \item{vars}{Select the variables from your data frame that you wish to
 summarize. Only categorical variables (nominal, ordinal, or factors) are
-allowed.}
+allowed. Note: from R, the generated wrapper coerces non-factor columns
+with as.factor(); pass factor or character columns rather than continuous
+numeric measurements. Passing vars = NULL displays the welcome panel.}
 }
 \value{
 A results object containing:
 \tabular{llllll}{
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
+\code{results$dataWarnings} \tab \tab \tab \tab \tab a html \cr
 \code{results$clinicalSummary} \tab \tab \tab \tab \tab a html \cr
 \code{results$aboutAnalysis} \tab \tab \tab \tab \tab a html \cr
 \code{results$assumptions} \tab \tab \tab \tab \tab a html \cr
 \code{results$text} \tab \tab \tab \tab \tab a html \cr
 \code{results$text1} \tab \tab \tab \tab \tab a html \cr
 \code{results$reportSentences} \tab \tab \tab \tab \tab a html \cr
-\code{results$dataWarnings} \tab \tab \tab \tab \tab a html \cr
 }
 }
 \description{
@@ -31,4 +33,14 @@ Generates a detailed summary of categorical variables including counts,
 percentages, and missing value information. The output is presented in both
 textual and visual formats, making it easy to interpret the distribution of
 your data.
+}
+\examples{
+\donttest{
+# Example usage:
+data(reportcat_test)
+reportcat(
+  data = reportcat_test,
+  vars = c("sex", "stage", "grade")
+)
+}
 }

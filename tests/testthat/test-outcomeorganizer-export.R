@@ -17,10 +17,17 @@
 
 .oo_ns <- NULL
 for (.p in local({
-    # The package under test, else whichever candidate is already loaded. Never load the other
-    # one: an installed umbrella build would be tested in place of this tree.
-    p <- c("ClinicoPath", "jsurvival"); t <- Sys.getenv("TESTTHAT_PKG")
-    if (t %in% p) t else if (any(p %in% loadedNamespaces())) intersect(p, loadedNamespaces()) else p
+    # Local DESCRIPTION wins; installed checks use the testthat package context.
+    p <- local({
+      description <- testthat::test_path("..", "..", "DESCRIPTION")
+      package <- if (file.exists(description)) {
+        read.dcf(description, fields = "Package")[1, 1]
+      } else testthat::testing_package()
+      if (length(package) != 1L || is.na(package) || !nzchar(package))
+        stop("The package under test could not be determined.")
+      package
+    })
+        p
 })) {
     if (.p %in% loadedNamespaces() || requireNamespace(.p, quietly = TRUE)) {
         .cand <- asNamespace(.p)
@@ -48,7 +55,7 @@ test_that("administrative censoring truncates the analysed status in a competing
         cut = rep(20, 24),
         stringsAsFactors = FALSE)
 
-    r <- quiet(get("outcomeorganizer", envir = .oo_ns)(
+    r <- quiet(get("outcomeorganizer", envir = .oo_ns, inherits = FALSE)(
         data = d, outcome = "out", outcomeLevel = "DOD", recurrenceLevel = NULL,
         multievent = TRUE, analysistype = "compete",
         dod = "DOD", dooc = "DOOC", awd = "AWD", awod = "AWOD",
@@ -62,7 +69,7 @@ test_that("administrative censoring truncates the analysed status in a competing
 })
 
 test_that("the exported outcome column is derived from the final status, not a stale snapshot", {
-    gen <- get("outcomeorganizerClass", envir = .oo_ns)
+    gen <- get("outcomeorganizerClass", envir = .oo_ns, inherits = FALSE)
     src <- paste(vapply(gen$private_methods,
                         function(f) paste(deparse(f), collapse = " "),
                         character(1)), collapse = " ")
@@ -80,7 +87,7 @@ test_that("the exported outcome column is derived from the final status, not a s
 test_that(".causeFactor is still captured, so competing-risks runs keep their labelled form", {
     # It remains the "this was a competing-risks run" flag -- the fix must not
     # have removed the distinction between the labelled and 0/1 export forms.
-    gen <- get("outcomeorganizerClass", envir = .oo_ns)
+    gen <- get("outcomeorganizerClass", envir = .oo_ns, inherits = FALSE)
     src <- paste(vapply(gen$private_methods,
                         function(f) paste(deparse(f), collapse = " "),
                         character(1)), collapse = " ")

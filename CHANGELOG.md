@@ -5,6 +5,95 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-11-29 — jjstatsplot module audit repairs
+
+- **Numerical counterexamples:** tied-perfect Spearman tests need the actual tied-margin
+  permutation count; shortest-path tie tolerances must scale with the compared distances;
+  unestimable correlations must remain missing at the plotting boundary.
+- **Data and names:** isolate dependency aesthetic names and working/summary columns from
+  selected user names. Normalize genuine missing factor codes locally while retaining literal
+  `NA` categories, ordering and label/value metadata.
+- **Lifecycle and controls:** retain output clearing before configured fatal rejection and
+  propagate restart conditions. GUI manual edits select Custom before R preset defaults can
+  overwrite the displayed controls; explicit R preset behavior remains available.
+- **Output contracts:** advanced raincloud uses native numeric tables, report text describes
+  completed steps, and optional educational panels have explicit controls. Module-wide theme,
+  remaining HTML-table and full translation work stays deferred.
+- **Verification:** regressions replay immutable original sources and repaired sources; generated
+  headers/docs and sibling distribution use the compiler/builder. See the module repair report
+  for exact current checks and the separate native-desktop/clinical/release limitations.
+
+## 2026-11-28 — qualify the dependency minimum and repair release-test assumptions
+
+- **Failure mode:** the ggstatsplot minimum copied an incorrect source comment. Version 0.13.0
+  prepends a package name to the already qualified palette and ignores `subject.id`; current
+  1.1.1 tests therefore hid an unsupported allowed installation.
+- **Repair:** both package descriptions require ggstatsplot >= 1.0.0 and its effective R >= 4.3.0
+  prerequisite. The source comment and existing dependency-contract regression agree. The updater's
+  actual metadata write paths preserve these constraints. No statistical defaults or methods changed.
+- **Metadata and tests:** jjstatsplot CFF now identifies the plotting module and credits the umbrella
+  separately; NEWS folds development notes into 1.1.6. Six canonical release tests use correct fixture,
+  namespace, initialization and option-update assumptions; a simulated R6 transition is labeled as such.
+- **Evidence:** frozen-original dependency declarations fail the repaired contract test; both repaired
+  trees pass. An isolated installation of the official ggstatsplot 1.0.0 tag passes 216 numerical/API
+  checks and all 19 nominal analyses. See the release-fix report for final package/test counts and limits.
+
+## 2026-11-28 — test namespaces follow the package under test
+
+- **Failure mode:** shared test preambles selected an installed umbrella or inherited global
+  helper before the sibling package. A passing sibling test could therefore exercise another build.
+- **Detection signal:** frozen-original resolver probes failed for jjstatsplot, jsurvival and
+  meddecide when another package or inherited object was available. Direct `DESCRIPTION` lookup
+  also needed an installed-check path, where the source file is absent.
+- **Prevention rule:** local `DESCRIPTION` is authoritative; otherwise use the explicit testthat
+  package context and reject missing identity. Retrieve wrappers/classes with `inherits = FALSE`.
+  Umbrella tests may resolve `ClinicoPath`; sibling tests resolve their own module. The namespace
+  scanner checks executable umbrella references and common aliases while allowing metadata/comments.
+- **Verification:** 26 canonical test/helper files and their sibling copies were repaired. Final
+  unmasked sibling suites pass 922 jjstatsplot and 1,692 jsurvival expectations with ClinicoPath
+  unloaded; meddecide helper probes and a real installed-layout fixture pass. Six sibling test
+  trees have no detected foreign umbrella resolution. See `quality-reports/TEST_NAMESPACE_OWNERSHIP_2026-11-28.md`.
+
+## 2026-11-28 — jjstatsplot check-module repairs: preserve restarts, bound canvases, validate roles
+
+- **Failure mode:** six ridge/arc/pie error handlers replaced checkpoint restart signals with notices
+  or fresh rejections. Bar, histogram, pie and correlation-matrix canvas sizes grew with split levels
+  or variable count without a ceiling. Raincloud factor conversion could overwrite its numeric outcome
+  when roles shared a column.
+- **Detection signal:** source-handler probes, actual 10,000-level canvas requests, and the raincloud
+  public wrapper. Focused regressions failed on frozen originals (restart 20 failures, dimensions 63,
+  role validation 6; zero skips). The sizing-class sweep extended the original two-analysis finding
+  to pie and correlation matrices.
+- **Prevention rule:** rethrow restart conditions before ordinary error handling; bound every bar/
+  histogram image dimension and grouped pie/correlation width at most 4096; reject outcome reuse before
+  categorical coercion. Three shipped audit test files enforce these contracts and preserve ordinary
+  errors, normal image sizes, and valid categorical-role reuse.
+- **Behavior check:** nine normal original/repaired runs have identical table values, text and image
+  state/sizes. The existing spelling regression now requires the American invalid-color warning.
+  Statistical methods, cutoffs, option defaults and routing were retained. See the repair report in
+  `quality-reports/` for the final sibling suite and bounded verification evidence.
+
+## 2026-11-28 — library audit round 4 (jjstatsplot): refresh the measured tree and the test boundary
+
+### Resolved findings stayed open in guidance, while renderer tests were described as native reopening
+
+- **Failure mode:** after two learn passes, round-4 guidance still called correlation rows and the
+  dead arcdiagram Remote open; the status scoreboard still showed 14 unanswered findings. The
+  report's fresh-render fixtures copy the same state object, inject data and call private renderers.
+  They measure drawing without `.run()` and serialized size, not an engine reload or desktop reopen.
+- **Detection signal:** read every finding and prior jjstatsplot response, trace sibling history
+  (`729c062` summary-only row fix; umbrella `f78966d93` versus sibling `bd15f6e` Remote removal),
+  reconcile the current gate on audited `081a5de` and all five siblings, and inspect test bodies.
+- **Prevention rule:** review guide §18 now gives all 14 classifications, dated per-root counts and
+  explicit coverage limits. Create/review/check-module commands require sibling metadata and
+  distinguish direct render, serialization round trip, engine dataset reload and desktop reopening.
+  `check_dotted_options` is now FAIL after a zero-hit umbrella/five-sibling sweep; the new regression
+  fails with the old WARN and passes with the shipped FAIL, preserving D/P/T promotion debt.
+- **Verification:** full Python gate selfcheck passes. The sibling audit file under `Rscript --vanilla`
+  passes 89 expectations, zero failures/errors, one umbrella-only skip; installed ClinicoPath remains
+  unloaded. The existing jjstatsplot spelling blocker remains (gate 1 blocking / 3 advisory).
+  Dispositions stay 13 DONE / 1 DEFERRED; analysis sources, versions and personal memory were not changed.
+
 ## 2026-11-28 — jjridges `visible: (x_var && y_var)` errored every run
 
 - **Failure mode:** replacing jjridges' paired `.init`/`.run` `setVisible()` calls with a declarative binding, I wrote `visible: (x_var && y_var)`. jmvcore evaluates `visible:` in R with each option bound to its value, and a `Variable` option holds a string, so `"v" && "g"` is `invalid 'x' type in 'x && y'` and the analysis could not run at all (`Could not evaluate 'x_var && y_var'`). Bare `(grvar)` works, which made the `&&` form look safe.

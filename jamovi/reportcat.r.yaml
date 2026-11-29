@@ -19,6 +19,13 @@ items:
       clearWith:
           - vars
 
+    - name:  dataWarnings
+      title: 'Data Warnings'
+      type:  Html
+      visible: false
+      clearWith:
+          - vars
+
     - name:  clinicalSummary
       title: 'Clinical Interpretation'
       type:  Html
@@ -59,16 +66,10 @@ items:
       clearWith:
           - vars
 
-    - name:  dataWarnings
-      title: 'Data Warnings'
-      type:  Html
-      visible: false
-      clearWith:
-          - vars
-
 
 refs:
     - ClinicoPathJamoviModule
     - gt
     - gtExtras
+    - cochran1954
 ...

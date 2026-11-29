@@ -458,90 +458,55 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .groups = 'drop'
                 )
 
-            # Build plain text summary
             text_summary <- paste0(
                 "<div style='background-color: rgba(255, 203, 33, 0.14); border:1px solid #ffc107; padding:15px; margin:10px 0; font-family:monospace; color: inherit;'>",
-                "<h4 style='color:#f57c00; margin-top:0;'> Copy-Ready Report Summary</h4>",
+                "<h4 style='color:#f57c00; margin-top:0;'>", .("Copy-Ready Report Summary"), "</h4>",
                 "<p style='font-size:11px; opacity:0.75; margin-bottom:10px;'>",
-                "Select and copy the text below for inclusion in reports or presentations.",
-                "</p>",
-                "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding:12px; border:1px solid rgba(127, 127, 127, 0.35);'>"
+                .("Select and copy the text below for inclusion in reports or presentations."), "</p>",
+                "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding:12px; border:1px solid rgba(127, 127, 127, 0.35);'>",
+                "<p><strong>", .("Ridge plot analysis"), "</strong></p><p>",
+                .fmt(.("Variable: {variable} by {groups}"), variable = x_var, groups = y_var),
+                "</p><p>", .fmt(.("Total N = {n} across {groups} groups"), n = n_total, groups = n_groups),
+                "</p><p><strong>", .("Descriptive statistics by group:"), "</strong></p>"
             )
-
-            # Add header
-            text_summary <- paste0(text_summary,
-                "<p><strong>RIDGE PLOT ANALYSIS</strong></p>",
-                "<p>Variable: ", x_var, " by ", y_var, "</p>",
-                "<p>Total N = ", n_total, " across ", n_groups, " groups</p>",
-                "<p></p>"
-            )
-
-            # Add group-specific summaries (including fill/facet strata when present)
-            text_summary <- paste0(text_summary, "<p><strong>DESCRIPTIVE STATISTICS BY GROUP:</strong></p>")
             for (i in seq_len(nrow(stats_by_group))) {
                 row <- stats_by_group[i, ]
                 grp_lbl <- as.character(row$y)
-                if ("fill" %in% names(stats_by_group)) {
+                if ("fill" %in% names(stats_by_group))
                     grp_lbl <- paste0(grp_lbl, " [", as.character(row$fill), "]")
-                }
-                if ("facet" %in% names(stats_by_group)) {
+                if ("facet" %in% names(stats_by_group))
                     grp_lbl <- paste0(grp_lbl, " (", as.character(row$facet), ")")
-                }
-                text_summary <- paste0(text_summary,
-                    "<p>", htmltools::htmlEscape(grp_lbl), " (n=", row$n, "): ",
-                    "Mean=", sprintf("%.2f", row$mean), " (SD=", sprintf("%.2f", row$sd), "), ",
-                    "Median=", sprintf("%.2f", row$median), " (IQR: ",
-                    sprintf("%.2f", row$q1), "-", sprintf("%.2f", row$q3), ")",
-                    "</p>"
-                )
+                text_summary <- paste0(text_summary, "<p>", .fmt(
+                    .("{group} (n={n}): Mean={mean} (SD={sd}), Median={median} (IQR: {q1}-{q3})"),
+                    group = htmltools::htmlEscape(grp_lbl), n = row$n,
+                    mean = sprintf("%.2f", row$mean), sd = sprintf("%.2f", row$sd),
+                    median = sprintf("%.2f", row$median), q1 = sprintf("%.2f", row$q1),
+                    q3 = sprintf("%.2f", row$q3)), "</p>")
             }
-
-            # Add statistical test results if available
             if (has_stats && !is.null(self$results$tests) && self$results$tests$rowCount > 0) {
-                text_summary <- paste0(text_summary, "<p></p><p><strong>STATISTICAL COMPARISONS:</strong></p>")
+                text_summary <- paste0(text_summary, "<p><strong>",
+                                       .("Statistical comparisons:"), "</strong></p>")
                 test_type <- private$.option("test_type")
-
-                # Report the tests that were actually RUN, not the one that was requested.
-                # When parametric assumptions fail, .performSingleTest silently switches that
-                # comparison to Wilcoxon, so the table can hold a mix. This block used to print
-                # the requested test_type regardless: on five groups drawn from one N(10, 2),
-                # a single chance Shapiro result (p = 0.031) switched 4 of 10 comparisons to
-                # Wilcoxon while this text still read "Method: Parametric". That paragraph is
-                # explicitly offered as copy-ready text for manuscripts, so it must not
-                # misdescribe the analysis.
-                if (self$results$tests$rowCount > 0) {
-                    methods_used <- tryCatch(self$results$tests$asDF$method,
-                                             error = function(e) character(0))
-                    methods_used <- methods_used[!is.na(methods_used) & nzchar(methods_used)]
-                    method_line <- if (length(methods_used) == 0) {
-                        tools::toTitleCase(gsub("_", " ", test_type))
-                    } else {
-                        tab <- sort(table(methods_used), decreasing = TRUE)
-                        if (length(tab) == 1) names(tab)[1]
-                        else paste0("mixed - ",
-                                    paste0(names(tab), " (", as.integer(tab), ")", collapse = ", "),
-                                    "; requested ", tools::toTitleCase(gsub("_", " ", test_type)))
-                    }
-                    text_summary <- paste0(text_summary,
-                        "<p>Method: ", htmltools::htmlEscape(method_line), "</p>",
-                        if (length(unique(methods_used)) > 1)
-                            paste0("<p>Note: not every comparison used the same test. Some ",
-                                   "comparisons fell back to a different method or could not ",
-                                   "be computed; the Method column of the statistical table ",
-                                   "records what each row actually used.</p>")
-                        else "",
-                        "<p>See full statistical table for p-values, effect sizes, and confidence intervals.</p>"
-                    )
+                requested <- switch(test_type, parametric = .("Parametric"),
+                                    nonparametric = .("Nonparametric"), robust = .("Robust"),
+                                    bayes = .("Bayesian"), test_type)
+                methods_used <- tryCatch(self$results$tests$asDF$method,
+                                         error = function(e) character())
+                methods_used <- methods_used[!is.na(methods_used) & nzchar(methods_used)]
+                method_line <- if (length(methods_used) == 0L) requested else {
+                    tab <- sort(table(methods_used), decreasing = TRUE)
+                    if (length(tab) == 1L) names(tab)[1L] else .fmt(
+                        .("mixed - {methods}; requested {requested}"), requested = requested,
+                        methods = paste0(names(tab), " (", as.integer(tab), ")", collapse = ", "))
                 }
+                text_summary <- paste0(text_summary, "<p>",
+                    .fmt(.("Method: {method}"), method = htmltools::htmlEscape(method_line)), "</p>",
+                    if (length(unique(methods_used)) > 1L) paste0("<p>",
+                        .("Note: not every comparison used the same test. Some comparisons fell back to a different method or could not be computed; the Method column records what each row actually used."), "</p>") else "",
+                    "<p>", .("See the statistical table for p-values, effect sizes, and confidence intervals."), "</p>")
             }
-
-            text_summary <- paste0(text_summary,
-                "</div>",
-                "<p style='font-size:10px; opacity:0.6; margin-top:10px;'>",
-                "Generated by jjstatsplot Advanced Ridge Plot Analysis",
-                "</p>",
-                "</div>"
-            )
+            text_summary <- paste0(text_summary, "</div><p style='font-size:10px; opacity:0.6; margin-top:10px;'>",
+                                   .("Generated by jjstatsplot Advanced Ridge Plot Analysis"), "</p></div>")
 
             return(text_summary)
         },
@@ -925,7 +890,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             all_warnings <- c(input_warnings, data_warnings)
             if (length(all_warnings) > 0) {
                 for (i in seq_along(all_warnings)) {
-                    private$.addNotice('WARNING', 'Data Quality Warning', all_warnings[i])
+                    private$.addNotice('WARNING', .("Data Quality Warning"), all_warnings[i])
                 }
             }
             
@@ -941,11 +906,9 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 repeated_measures_warning <- private$.checkRepeatedMeasures(plot_data)
                 if (!is.null(repeated_measures_warning)) {
                     # Create STRONG_WARNING Notice about independence assumption violation
-                    notice_msg <- paste0(
-                        "INDEPENDENCE ASSUMPTION: ", repeated_measures_warning, " \u2022 ",
-                        "Statistical tests assume independent observations. Repeated measures, matched samples, or clustered data may produce invalid results. \u2022 ",
-                        "Recommendations: Aggregate to one value per subject, use specialized repeated measures models, or treat statistics as exploratory only."
-                    )
+                    notice_msg <- .fmt(
+                        .("INDEPENDENCE ASSUMPTION: {details} \u2022 Statistical tests assume independent observations. Repeated measures, matched samples, or clustered data may produce invalid results. \u2022 Recommendations: Aggregate to one value per subject, use specialized repeated measures models, or treat statistics as exploratory only."),
+                        details = repeated_measures_warning)
                     private$.addNotice(
                         type = "STRONG_WARNING",
                         title = .("Independence Assumption Violation"),
@@ -960,11 +923,11 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 tryCatch(
                     private$.generateTests(plot_data),
                     error = function(e) {
+                        if (identical(e$code, "restart")) stop(e)
                         private$.addNotice(
-                            'ERROR', 'Statistical tests could not be computed',
-                            paste0(conditionMessage(e),
-                                   ". The ridge plot below is unaffected; switch off ",
-                                   "'Show statistics' to remove this message.")
+                            'ERROR', .("Statistical tests could not be computed"),
+                            .fmt(.("{error}. The ridge plot below is unaffected; switch off 'Show statistics' to remove this message."),
+                                 error = conditionMessage(e))
                         )
                     }
                 )
@@ -980,18 +943,17 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 overrides = private$overrides
             ))
             
-            # Generate interpretation
-            private$.generateInterpretation(plot_data)
-            
-            # Set clinical summary
-            clinical_summary <- private$.generateClinicalSummary(plot_data, private$.option("show_stats"))
-            self$results$clinicalSummary$setContent(clinical_summary)
-            self$results$clinicalSummary$setVisible(TRUE)
-
-            # Generate and set report summary (always visible for clinicians)
-            report_summary <- private$.generateReportSummary(plot_data, private$.option("show_stats"))
-            self$results$reportSummary$setContent(report_summary)
-            self$results$reportSummary$setVisible(TRUE)
+            # Educational narratives are optional; data-quality notices above
+            # remain visible independently of these presentation choices.
+            if (isTRUE(self$options$showInterpretation))
+                private$.generateInterpretation(plot_data)
+            else self$results$interpretation$setContent("")
+            self$results$clinicalSummary$setContent(
+                if (isTRUE(self$options$showClinicalSummary))
+                    private$.generateClinicalSummary(plot_data, private$.option("show_stats")) else "")
+            self$results$reportSummary$setContent(
+                if (isTRUE(self$options$showReportSummary))
+                    private$.generateReportSummary(plot_data, private$.option("show_stats")) else "")
 
             # Generate and set about panel (if requested)
             if (self$options$showAboutPanel) {
@@ -1083,12 +1045,11 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             n_removed_na <- n_before_na - nrow(plot_data)
             if (isTRUE(emit_notices) && n_removed_na > 0L) {
                 private$.addNotice(
-                    'INFO', 'Missing values excluded',
-                    paste0(n_removed_na, " row", if (n_removed_na == 1L) "" else "s",
-                           " with missing values in selected variables ",
-                           if (n_removed_na == 1L) "was" else "were",
-                           " excluded (complete-case analysis). ", nrow(plot_data),
-                           " observations remain.")
+                    'INFO', .("Missing values excluded"),
+                    .fmt(if (n_removed_na == 1L)
+                        .("One row with missing values in selected variables was excluded (complete-case analysis). {remaining} observations remain.")
+                    else .("{removed} rows with missing values in selected variables were excluded (complete-case analysis). {remaining} observations remain."),
+                        removed = n_removed_na, remaining = nrow(plot_data))
                 )
             }
 
@@ -1101,12 +1062,11 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 plot_data <- plot_data[is.finite(plot_data$x), , drop = FALSE]
                 if (isTRUE(emit_notices)) {
                     private$.addNotice(
-                        'WARNING', 'Non-finite values removed',
-                        paste0(n_nonfinite, " row", if (n_nonfinite == 1) "" else "s",
-                               " with an infinite value in '", x_var,
-                               "' ", if (n_nonfinite == 1) "was" else "were",
-                               " excluded. ", nrow(plot_data),
-                               " observations remain.")
+                        'WARNING', .("Non-finite values removed"),
+                        .fmt(if (n_nonfinite == 1L)
+                            .("One row with an infinite value in '{variable}' was excluded. {remaining} observations remain.")
+                        else .("{removed} rows with an infinite value in '{variable}' were excluded. {remaining} observations remain."),
+                            removed = n_nonfinite, variable = x_var, remaining = nrow(plot_data))
                     )
                 }
             }
@@ -1863,12 +1823,10 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Guard for insufficient observations
             if (length(data1) < 2 || length(data2) < 2) {
-                warning_msg <- paste0(
-                    "Insufficient observations for comparison ",
-                    group1, " vs ", group2,
-                    if (stratum_label != "") paste0(" (", stratum_label, ")") else "",
-                    ". Need at least 2 observations per group."
-                )
+                warning_msg <- .fmt(
+                    .("Insufficient observations for comparison {first} vs {second}{stratum}. Need at least 2 observations per group."),
+                    first = group1, second = group2,
+                    stratum = if (nzchar(stratum_label)) paste0(" (", stratum_label, ")") else "")
                 private$.testWarnings <- c(private$.testWarnings, warning_msg)
                 return(list(
                     comparison = paste(group1, "vs", group2),
@@ -1881,7 +1839,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     effect_ci_upper = NA,
                     # NOT test_type: that is the option VALUE ("parametric"), which read as a
                     # test name in the Method column of a row where no test was run.
-                    test_method = "not testable (n < 2)",
+                    test_method = .("not testable (n < 2)"),
                     warning = warning_msg
                 ))
             }
@@ -1894,20 +1852,17 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # table. Return an explicit NA row instead.
             if (stats::var(data1) == 0 && stats::var(data2) == 0 &&
                 (test_type != "nonparametric" || length(unique(c(data1, data2))) == 1)) {
-                private$.testWarnings <- c(private$.testWarnings, paste0(
-                    "Comparison ", group1, " vs ", group2,
-                    if (stratum_label != "") paste0(" (", stratum_label, ")") else "",
-                    ": every value is identical within both groups, so there is ",
-                    "no variability to test."))
+                warning_msg <- .fmt(
+                    .("Comparison {first} vs {second}{stratum}: every value is identical within both groups, so there is no variability to test."),
+                    first = group1, second = group2,
+                    stratum = if (nzchar(stratum_label)) paste0(" (", stratum_label, ")") else "")
+                private$.testWarnings <- c(private$.testWarnings, warning_msg)
                 return(list(
                     comparison = paste(group1, "vs", group2),
                     statistic = NA, p_value = NA, ci_lower = NA, ci_upper = NA,
                     effect_size = NA, effect_ci_lower = NA, effect_ci_upper = NA,
-                    test_method = "not testable (no variability)",
-                    warning = paste0("Comparison ", group1, " vs ", group2,
-                                     if (stratum_label != "") paste0(" (", stratum_label, ")") else "",
-                                     ": every value is identical within both groups, so there is ",
-                                     "no variability to test.")
+                    test_method = .("not testable (no variability)"),
+                    warning = warning_msg
                 ))
             }
 
@@ -1919,13 +1874,17 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (length(data1) >= 3 && length(data1) <= 500) {
                     sw1 <- tryCatch(shapiro.test(data1), error = function(e) NULL)
                     if (!is.null(sw1) && !is.na(sw1$p.value) && sw1$p.value < 0.05) {
-                        assumption_violations <- c(assumption_violations, paste0(group1, " non-normal (Shapiro p", fmt_p_diag(sw1$p.value), ")"))
+                        assumption_violations <- c(assumption_violations, .fmt(
+                            .("{group} non-normal (Shapiro p{p})"),
+                            group = group1, p = fmt_p_diag(sw1$p.value)))
                     }
                 }
                 if (length(data2) >= 3 && length(data2) <= 500) {
                     sw2 <- tryCatch(shapiro.test(data2), error = function(e) NULL)
                     if (!is.null(sw2) && !is.na(sw2$p.value) && sw2$p.value < 0.05) {
-                        assumption_violations <- c(assumption_violations, paste0(group2, " non-normal (Shapiro p", fmt_p_diag(sw2$p.value), ")"))
+                        assumption_violations <- c(assumption_violations, .fmt(
+                            .("{group} non-normal (Shapiro p{p})"),
+                            group = group2, p = fmt_p_diag(sw2$p.value)))
                     }
                 }
 
@@ -1945,9 +1904,9 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         # a true null with n = 40 (sd 1) vs n = 10 (sd 4), 3000 replicates,
                         # Wilcoxon rejects at 0.146 against a nominal 0.05 while Welch holds at
                         # 0.0487. Only non-normality is grounds for the rank-based switch.
-                        variance_note <- paste0("Variance heterogeneity (Levene p",
-                                                fmt_p_diag(lv$`Pr(>F)`[1]),
-                                                "); handled by Welch's t-test")
+                        variance_note <- .fmt(
+                            .("Variance heterogeneity (Levene p{p}); handled by Welch's t-test"),
+                            p = fmt_p_diag(lv$`Pr(>F)`[1]))
                     }
                 }
 
@@ -1978,7 +1937,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 p_value <- test_result$p.value
                 ci_lower <- test_result$conf.int[1]
                 ci_upper <- test_result$conf.int[2]
-                test_method <- "Welch t-test"
+                test_method <- .("Welch t-test")
 
             } else if (test_type == "nonparametric") {
                 test_result <- wilcox.test(data1, data2, conf.int = TRUE)
@@ -1986,7 +1945,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 p_value <- test_result$p.value
                 ci_lower <- if(!is.null(test_result$conf.int)) test_result$conf.int[1] else NA
                 ci_upper <- if(!is.null(test_result$conf.int)) test_result$conf.int[2] else NA
-                test_method <- "Wilcoxon"
+                test_method <- .("Wilcoxon")
 
             } else if (test_type == "robust") {
                 # CRITICAL FIX: Warn if WRS2 unavailable instead of silent fallback
@@ -2005,11 +1964,11 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         p_value <- NA_real_
                         ci_lower <- NA_real_
                         ci_upper <- NA_real_
-                        test_method <- "not testable (zero trimmed variance)"
-                        private$.testWarnings <- c(private$.testWarnings, paste0(
-                            "Comparison ", group1, " vs ", group2,
-                            if (stratum_label != "") paste0(" (", stratum_label, ")") else "",
-                            ": zero Winsorized variance after 20% trimming; Yuen's test is undefined."))
+                        test_method <- .("not testable (zero trimmed variance)")
+                        private$.testWarnings <- c(private$.testWarnings, .fmt(
+                            .("Comparison {first} vs {second}{stratum}: zero Winsorized variance after 20% trimming; Yuen's test is undefined."),
+                            first = group1, second = group2,
+                            stratum = if (nzchar(stratum_label)) paste0(" (", stratum_label, ")") else ""))
                     } else {
                         # WRS2::yuen()$test returns unsigned abs(t); restore contrast direction sign
                         # matching Welch's t-test (group1 < group2 => negative statistic).
@@ -2017,7 +1976,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         p_value <- raw_p
                         ci_lower <- test_result$conf.int[1]
                         ci_upper <- test_result$conf.int[2]
-                        test_method <- "Yuen (robust)"
+                        test_method <- .("Yuen (robust)")
                     }
                 } else {
                     # Fallback with warning
@@ -2026,13 +1985,12 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     p_value <- test_result$p.value
                     ci_lower <- test_result$conf.int[1]
                     ci_upper <- test_result$conf.int[2]
-                    test_method <- "Welch t-test (WRS2 unavailable)"
+                    test_method <- .("Welch t-test (WRS2 unavailable)")
 
-                    private$.addNotice('WARNING', 'WRS2 Package Unavailable', paste0(
-                        "WRS2 package not available for robust test. Falling back to standard t-test for comparison: ",
-                        group1, " vs ", group2,
-                        if(stratum_label != "") paste0(" (", stratum_label, ")") else ""
-                    ))
+                    private$.addNotice('WARNING', .("WRS2 Package Unavailable"), .fmt(
+                        .("WRS2 is unavailable for the robust test. Falling back to Welch's t-test for comparison {first} vs {second}{stratum}."),
+                        first = group1, second = group2,
+                        stratum = if (nzchar(stratum_label)) paste0(" (", stratum_label, ")") else ""))
                 }
 
             } else if (test_type == "bayes") {
@@ -2048,42 +2006,43 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         bf_val <- exp(bf_log)
                         if (!is.finite(bf_val)) {
                             statistic <- NA_real_
-                            private$.testWarnings <- c(private$.testWarnings, paste0(
-                                "Comparison ", group1, " vs ", group2,
-                                if (stratum_label != "") paste0(" (", stratum_label, ")") else "",
-                                ": Bayes Factor exceeds floating-point range (log BF10 = ",
-                                sprintf("%.1f", bf_log), ", BF10 > 1e300; overflow prevented)."))
+                            private$.testWarnings <- c(private$.testWarnings, .fmt(
+                                .("Comparison {first} vs {second}{stratum}: Bayes factor exceeds floating-point range (log BF10 = {logbf}, BF10 > 1e300; overflow prevented)."),
+                                first = group1, second = group2, logbf = sprintf("%.1f", bf_log),
+                                stratum = if (nzchar(stratum_label)) paste0(" (", stratum_label, ")") else ""))
                         } else {
                             statistic <- bf_val
                         }
                         p_value <- NA  # Bayesian inference doesn't use p-values
                         ci_lower <- NA
                         ci_upper <- NA
-                        test_method <- "Bayesian t-test"
+                        test_method <- .("Bayesian t-test")
                     } else {
                         statistic <- NA
                         p_value <- NA
                         ci_lower <- NA
                         ci_upper <- NA
-                        test_method <- "Bayesian (failed)"
+                        test_method <- .("Bayesian (failed)")
 
-                        private$.addNotice('WARNING', 'Bayesian Test Failed', paste0("Bayesian test failed for: ", group1, " vs ", group2))
+                        private$.addNotice('WARNING', .("Bayesian Test Failed"), .fmt(
+                            .("Bayesian test failed for {first} vs {second}."), first = group1, second = group2))
                     }
                 } else {
                     statistic <- NA
                     p_value <- NA
                     ci_lower <- NA
                     ci_upper <- NA
-                    test_method <- "Bayesian (unavailable)"
+                    test_method <- .("Bayesian (unavailable)")
 
-                    private$.addNotice('WARNING', 'BayesFactor Package Unavailable', paste0(
-                        "BayesFactor package not available. Cannot perform Bayesian test for: ",
-                        group1, " vs ", group2
-                    ))
+                    private$.addNotice('WARNING', .("BayesFactor Package Unavailable"), .fmt(
+                        .("BayesFactor is unavailable. Cannot perform the Bayesian test for {first} vs {second}."),
+                        first = group1, second = group2))
                 }
 
             } else {
-                private$.addNotice('WARNING', 'Unknown Test Type', paste0("Unknown test type '", test_type, "' for: ", group1, " vs ", group2))
+                private$.addNotice('WARNING', .("Unknown Test Type"), .fmt(
+                    .("Unknown test type '{type}' for {first} vs {second}."),
+                    type = test_type, first = group1, second = group2))
             }
 
             # Calculate effect size with proper CIs
@@ -2131,8 +2090,9 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     effect_size = NA,
                     ci_lower = NA,
                     ci_upper = NA,
-                    warning = paste0("Insufficient sample size for effect size (n1=", n1, ", n2=", n2, "). ",
-                                   "Minimum 3 observations per group required.")
+                    warning = .fmt(
+                        .("Insufficient sample size for effect size (n1={first}, n2={second}). Minimum 3 observations per group required."),
+                        first = n1, second = n2)
                 ))
             }
 
@@ -2144,7 +2104,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     effect_size = NA_real_,
                     ci_lower = NA_real_,
                     ci_upper = NA_real_,
-                    warning = paste0("Zero within-group variance in both groups; ", effsize_type, " effect size is undefined.")
+                    warning = .fmt(.("Zero within-group variance in both groups; {effect} effect size is undefined."),
+                                   effect = effsize_type)
                 ))
             }
 
@@ -2160,7 +2121,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         ci_lower <- result$CI_low
                         ci_upper <- result$CI_high
                     } else {
-                        warning_msg <- "effectsize package not available for Cohen's d"
+                        warning_msg <- .("effectsize package not available for Cohen's d")
                     }
 
                 } else if (effsize_type == "g") {
@@ -2172,7 +2133,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         ci_lower <- result$CI_low
                         ci_upper <- result$CI_high
                     } else {
-                        warning_msg <- "effectsize package not available for Hedges' g"
+                        warning_msg <- .("effectsize package not available for Hedges' g")
                     }
 
                 } else if (effsize_type == "eta") {
@@ -2190,7 +2151,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         ci_lower <- result$CI_low
                         ci_upper <- result$CI_high
                     } else {
-                        warning_msg <- "effectsize package not available for Eta squared"
+                        warning_msg <- .("effectsize package not available for Eta squared")
                     }
 
                 } else if (effsize_type == "omega") {
@@ -2206,7 +2167,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         ci_lower <- result$CI_low
                         ci_upper <- result$CI_high
                     } else {
-                        warning_msg <- "effectsize package not available for Omega squared"
+                        warning_msg <- .("effectsize package not available for Omega squared")
                     }
 
                 } else if (effsize_type == "cliff_delta") {
@@ -2237,15 +2198,13 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                     bci <- private$.cliffBoundaryCI(n1, n2, effect_size, conf = 0.95)
                                     ci_lower <- bci[["lower"]]
                                     ci_upper <- bci[["upper"]]
-                                    warning_msg <- paste0(
-                                        "Complete separation (Cliff's delta = ", sprintf("%.2f", effect_size),
-                                        "); bootstrap replicates were constant, so a Newcombe (2006) Method 5 ",
-                                        "score boundary 95% CI was used instead of a degenerate zero-width interval."
-                                    )
+                                    warning_msg <- .fmt(
+                                        .("Complete separation (Cliff's delta = {delta}); bootstrap replicates were constant, so a Newcombe (2006) Method 5 score boundary 95% CI was used instead of a degenerate zero-width interval."),
+                                        delta = sprintf("%.2f", effect_size))
                                 } else {
                                     ci_lower <- NA_real_
                                     ci_upper <- NA_real_
-                                    warning_msg <- "Constant bootstrap replicates; Cliff's delta CI could not be estimated."
+                                    warning_msg <- .("Constant bootstrap replicates; Cliff's delta CI could not be estimated.")
                                 }
                             } else {
                                 ci_result <- tryCatch(
@@ -2282,7 +2241,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
 
             }, error = function(e) {
-                private$.addNotice('WARNING', 'Effect Size Calculation Error', paste0("Error calculating effect size: ", e$message))
+                private$.addNotice('WARNING', .("Effect Size Calculation Error"),
+                                  .fmt(.("Error calculating effect size: {error}"), error = conditionMessage(e)))
             })
 
             return(list(
@@ -2307,10 +2267,9 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 vals <- df[[col]]
                 vals <- vals[!is.na(vals)]
                 if (length(vals) > 0L && anyDuplicated(vals) > 0L) {
-                    return(paste0(
-                        "Identifier column '", col, "' contains repeated values across rows. ",
-                        "Multiple observations per subject violate the independence assumption."
-                    ))
+                    return(.fmt(
+                        .("Identifier column '{column}' contains repeated values across rows. Multiple observations per subject violate the independence assumption."),
+                        column = col))
                 }
             }
             NULL
@@ -2531,7 +2490,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # and thrown away, leaving NA statistic/p-value cells with no reason given.
             if (length(private$.testWarnings) > 0) {
                 private$.addNotice(
-                    'WARNING', 'Some comparisons could not be computed',
+                    'WARNING', .("Some comparisons could not be computed"),
                     paste(unique(private$.testWarnings), collapse = " | ")
                 )
             }
@@ -2540,9 +2499,9 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # is worse than no table. Say why it is empty.
             if (self$results$tests$rowCount == 0) {
                 private$.addNotice(
-                    'WARNING', 'No comparisons available',
-                    paste0("No pairwise comparison could be made: at least two groups of '",
-                           self$options$y_var, "' are needed within each stratum.")
+                    'WARNING', .("No comparisons available"),
+                    .fmt(.("No pairwise comparison could be made: at least two groups of '{variable}' are needed within each stratum."),
+                         variable = self$options$y_var)
                 )
             }
 
@@ -2552,13 +2511,11 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 n_switch <- length(private$.assumptionSwitches)
                 private$.addNotice(
                     'WARNING',
-                    'Assumption Check Failed',
-                    paste0(
-                        n_switch,
-                        if (n_switch == 1) " comparison was" else " comparisons were",
-                        " flagged by normality diagnostics. The selected Welch t-test was retained; assess its assumptions and prespecify the estimand rather than selecting tests from diagnostic p-values: ",
-                        paste(private$.assumptionSwitches, collapse = " | ")
-                    )
+                    .("Assumption Check Failed"),
+                    .fmt(if (n_switch == 1L)
+                        .("One comparison was flagged by normality diagnostics. The selected Welch t-test was retained; assess its assumptions and prespecify the estimand rather than selecting tests from diagnostic p-values: {details}")
+                    else .("{count} comparisons were flagged by normality diagnostics. The selected Welch t-test was retained; assess its assumptions and prespecify the estimand rather than selecting tests from diagnostic p-values: {details}"),
+                        count = n_switch, details = paste(private$.assumptionSwitches, collapse = " | "))
                 )
             }
 
@@ -2566,15 +2523,12 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # (Welch already handles it), but the user should still know.
             if (length(private$.assumptionNotes) > 0) {
                 private$.addNotice(
-                    'INFO', 'Unequal variances (handled by Welch)',
-                    paste0(
-                        "Levene's test indicated unequal variances for ",
-                        length(private$.assumptionNotes),
-                        if (length(private$.assumptionNotes) == 1) " comparison" else " comparisons",
-                        ". These still used Welch's t-test, which does not assume equal ",
-                        "variances, so no change of method was needed: ",
-                        paste(private$.assumptionNotes, collapse = " | ")
-                    )
+                    'INFO', .("Unequal variances (handled by Welch)"),
+                    .fmt(if (length(private$.assumptionNotes) == 1L)
+                        .("Levene's test indicated unequal variances for one comparison. This still used Welch's t-test, which does not assume equal variances, so no change of method was needed: {details}")
+                    else .("Levene's test indicated unequal variances for {count} comparisons. These still used Welch's t-test, which does not assume equal variances, so no change of method was needed: {details}"),
+                        count = length(private$.assumptionNotes),
+                        details = paste(private$.assumptionNotes, collapse = " | "))
                 )
             }
 
@@ -2586,17 +2540,9 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 identical(private$.option("p_adjust_method"), "none")) {
                 private$.addNotice(
                     'WARNING',
-                    'Unadjusted p-values',
-                    paste0(
-                        n_valid_p, " pairwise comparisons are reported and no correction ",
-                        "for multiple testing has been applied, so the P-adj column repeats the ",
-                        "unadjusted p-value. Across ", n_valid_p,
-                        " tests at the 0.05 level the chance of at least one false ",
-                        "positive is up to about ",
-                        round(100 * (1 - 0.95^n_valid_p)), "% (assuming independent tests) when every null is true. ",
-                        "Choose Bonferroni, Holm or FDR under 'P-value adjustment' if these ",
-                        "comparisons are being screened rather than pre-specified."
-                    )
+                    .("Unadjusted p-values"),
+                    .fmt(.("{count} pairwise comparisons are reported and no correction for multiple testing has been applied, so the P-adj column repeats the unadjusted p-value. Across {count} tests at the 0.05 level the chance of at least one false positive is up to about {percent}% (assuming independent tests) when every null is true. Choose Bonferroni, Holm or FDR under 'P-value adjustment' if these comparisons are being screened rather than pre-specified."),
+                         count = n_valid_p, percent = round(100 * (1 - 0.95^n_valid_p)))
                 )
             }
         },

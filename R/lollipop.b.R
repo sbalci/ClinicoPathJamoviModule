@@ -1220,8 +1220,9 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # variables" bug). All non-variable options keep jmvcore's per-option
             # sourcify so formatting stays consistent with jamovi.
             args <- character(0)
+            declared <- setdiff(names(formals(self$options$initialize)), c("data", "..."))
             for (option in private$.options$options) {
-                if (option$name == 'data')
+                if (!option$name %in% declared || is.list(option$value))
                     next
                 if (inherits(option, 'OptionString') || inherits(option, 'OptionVariables')) {
                     val <- option$value

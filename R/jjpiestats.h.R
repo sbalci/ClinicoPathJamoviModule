@@ -24,6 +24,8 @@ jjpiestatsOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             clinicalpreset = "custom",
             showexplanations = FALSE,
             resultssubtitle = FALSE,
+            showAbout = FALSE,
+            showReport = FALSE,
             showSummary = FALSE,
             showAssumptions = FALSE,
             showInterpretation = FALSE,
@@ -145,6 +147,14 @@ jjpiestatsOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 "resultssubtitle",
                 resultssubtitle,
                 default=FALSE)
+            private$..showAbout <- jmvcore::OptionBool$new(
+                "showAbout",
+                showAbout,
+                default=FALSE)
+            private$..showReport <- jmvcore::OptionBool$new(
+                "showReport",
+                showReport,
+                default=FALSE)
             private$..showSummary <- jmvcore::OptionBool$new(
                 "showSummary",
                 showSummary,
@@ -188,6 +198,8 @@ jjpiestatsOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..clinicalpreset)
             self$.addOption(private$..showexplanations)
             self$.addOption(private$..resultssubtitle)
+            self$.addOption(private$..showAbout)
+            self$.addOption(private$..showReport)
             self$.addOption(private$..showSummary)
             self$.addOption(private$..showAssumptions)
             self$.addOption(private$..showInterpretation)
@@ -213,6 +225,8 @@ jjpiestatsOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         clinicalpreset = function() private$..clinicalpreset$value,
         showexplanations = function() private$..showexplanations$value,
         resultssubtitle = function() private$..resultssubtitle$value,
+        showAbout = function() private$..showAbout$value,
+        showReport = function() private$..showReport$value,
         showSummary = function() private$..showSummary$value,
         showAssumptions = function() private$..showAssumptions$value,
         showInterpretation = function() private$..showInterpretation$value,
@@ -237,6 +251,8 @@ jjpiestatsOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..clinicalpreset = NA,
         ..showexplanations = NA,
         ..resultssubtitle = NA,
+        ..showAbout = NA,
+        ..showReport = NA,
         ..showSummary = NA,
         ..showAssumptions = NA,
         ..showInterpretation = NA,
@@ -296,6 +312,8 @@ jjpiestatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "clinicalpreset",
                     "showexplanations",
                     "showSummary",
+                    "showAbout",
+                    "showReport",
                     "showAssumptions",
                     "showInterpretation",
                     "addGGPubrDonut",
@@ -320,7 +338,7 @@ jjpiestatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="about",
                 title="About This Analysis",
-                visible=TRUE))
+                visible="(showAbout || showexplanations)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="summary",
@@ -330,17 +348,17 @@ jjpiestatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="assumptions",
                 title="Statistical Assumptions & Warnings",
-                visible="(showAssumptions || showexplanations || clinicalpreset != 'custom')"))
+                visible="(showAssumptions || showexplanations)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="interpretation",
                 title="Results Interpretation",
-                visible="(showInterpretation || showexplanations || clinicalpreset != 'custom')"))
+                visible="(showInterpretation || showexplanations)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="report",
                 title="Copy-Ready Report",
-                visible="(dep)"))
+                visible="(length(dep) > 0 && (showReport || showexplanations))"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
@@ -497,6 +515,10 @@ jjpiestatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   subtitle in the pie chart. Shows test statistics, p-values, effect sizes,
 #'   and confidence intervals for categorical association tests. Provides
 #'   detailed statistical summary.
+#' @param showAbout Display the optional analysis guide. Also enabled by
+#'   Clinical explanations.
+#' @param showReport Display the optional report template. Also enabled by
+#'   Clinical explanations.
 #' @param showSummary Display natural-language summary paragraph with key
 #'   findings suitable for copying into reports and publications.
 #' @param showAssumptions Display statistical assumptions panel with detected
@@ -543,6 +565,8 @@ jjpiestats <- function(
     clinicalpreset = "custom",
     showexplanations = FALSE,
     resultssubtitle = FALSE,
+    showAbout = FALSE,
+    showReport = FALSE,
     showSummary = FALSE,
     showAssumptions = FALSE,
     showInterpretation = FALSE,
@@ -587,6 +611,8 @@ jjpiestats <- function(
         clinicalpreset = clinicalpreset,
         showexplanations = showexplanations,
         resultssubtitle = resultssubtitle,
+        showAbout = showAbout,
+        showReport = showReport,
         showSummary = showSummary,
         showAssumptions = showAssumptions,
         showInterpretation = showInterpretation,

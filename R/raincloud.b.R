@@ -52,6 +52,19 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             }
         },
 
+        .sourcifyOption = function(option) {
+            declared <- setdiff(names(formals(self$options$initialize)), "...")
+            if (!option$name %in% declared) return("")
+            value <- option$value
+            if (is.list(value)) return("")
+            if (is.character(value)) {
+                if (length(value) != 1L || is.na(value) || identical(value, option$default))
+                    return("")
+                return(paste0(option$name, " = ", encodeString(value, quote = '"')))
+            }
+            super$.sourcifyOption(option)
+        },
+
         .escapeVar = function(var_name) {
             # Safely escape variable names for FORMULA strings only (not data[[ ]] keys).
             # jmvcore::composeTerm() backtick-quotes AND escapes any embedded backtick,
@@ -66,6 +79,12 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             group_var <- self$options$group_var
             facet_var <- self$options$facet_var
             color_var <- self$options$color_var
+
+            # Keep categorical role conversion from overwriting the numeric outcome.
+            if (!is.null(dep_var) && dep_var %in% c(group_var, facet_var, color_var)) {
+                jmvcore::reject(
+                    .("The dependent variable cannot be the grouping, facet, or color variable."))
+            }
 
             stat_vars <- unique(c(dep_var, group_var))
             required_vars <- stat_vars
@@ -103,9 +122,11 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             # Keep statistical tables on complete cases of (dep_var, group_var) so
             # missing values in optional visual facet_var/color_var do not silently
             # alter unstratified statistics or group comparisons.
-            raw_subset$.row_id <- seq_len(nrow(raw_subset))
+            row_id <- ".row_id"
+            while (row_id %in% required_vars) row_id <- paste0(row_id, "_")
+            raw_subset[[row_id]] <- seq_len(nrow(raw_subset))
             stats_cc <- complete.cases(raw_subset[stat_vars])
-            stats_data <- raw_subset[stats_cc, c(stat_vars, ".row_id"), drop = FALSE]
+            stats_data <- raw_subset[stats_cc, c(stat_vars, row_id), drop = FALSE]
             n_missing_rows <- nrow(dataset) - nrow(stats_data)
 
             if (nrow(stats_data) == 0) {
@@ -151,14 +172,14 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     idx <- which(stats_data[[group_var]] == grp)
                     flags <- private$.detect_outliers(stats_data[[dep_var]][idx], outlier_method)
                     if (!is.null(flags)) {
-                        stats_outlier_ids <- c(stats_outlier_ids, stats_data$.row_id[idx[which(flags)]])
+                        stats_outlier_ids <- c(stats_outlier_ids, stats_data[[row_id]][idx[which(flags)]])
                     }
                 }
             }
 
             # Build plot_data (also filtering on optional facet_var / color_var)
             plot_cc <- complete.cases(raw_subset[required_vars])
-            plot_data <- raw_subset[plot_cc, c(required_vars, ".row_id"), drop = FALSE]
+            plot_data <- raw_subset[plot_cc, c(required_vars, row_id), drop = FALSE]
             plot_data[[dep_var]] <- coerce_dep(plot_data[[dep_var]])
             plot_data <- plot_data[is.finite(plot_data[[dep_var]]), , drop = FALSE]
             if (nrow(plot_data) == 0)
@@ -173,10 +194,12 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             }
 
             if (isTRUE(self$options$show_outliers)) {
-                plot_data$.is_outlier <- plot_data$.row_id %in% stats_outlier_ids
+                outlier_col <- ".is_outlier"
+                while (outlier_col %in% required_vars) outlier_col <- paste0(outlier_col, "_")
+                plot_data[[outlier_col]] <- plot_data[[row_id]] %in% stats_outlier_ids
             }
-            stats_data$.row_id <- NULL
-            plot_data$.row_id <- NULL
+            stats_data[[row_id]] <- NULL
+            plot_data[[row_id]] <- NULL
 
             list(
                 stats_data = stats_data,
@@ -188,6 +211,12 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 has_facet = has_facet,
                 has_color = has_color
             )
+        },
+
+        # Both guidance and rendering describe the plotted complete-case cohort.
+        .logScaleAllowed = function(data, dep_var) {
+            isTRUE(self$options$log_transform) && nrow(data) > 0L &&
+                all(is.finite(data[[dep_var]]) & data[[dep_var]] > 0)
         },
 
         .run = function() {
@@ -360,7 +389,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             # Log-transform validation lives in .run() (never in the render function):
             # a non-positive dependent variable cannot be shown on a log scale.
             if (isTRUE(self$options$log_transform)) {
-                if (any(analysis_data[[dep_var]] <= 0)) {
+                if (!private$.logScaleAllowed(plot_data, dep_var)) {
                     interpretation_html <- paste0(
                         interpretation_html,
                         "<div style='background-color: rgba(216, 33, 50, 0.18);color: inherit;padding:12px;border-radius:8px;margin-top:12px;'>",
@@ -442,10 +471,13 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 )
             }
 
+            outlier_col <- ".is_outlier"
+            selected <- c(dep_var, group_var, facet_var, color_var)
+            while (outlier_col %in% selected) outlier_col <- paste0(outlier_col, "_")
             if (isTRUE(self$options$show_outliers) &&
-                ".is_outlier" %in% names(analysis_data) &&
-                any(analysis_data$.is_outlier, na.rm = TRUE)) {
-                outlier_rows <- analysis_data[analysis_data$.is_outlier, , drop = FALSE]
+                outlier_col %in% names(analysis_data) &&
+                any(analysis_data[[outlier_col]], na.rm = TRUE)) {
+                outlier_rows <- analysis_data[analysis_data[[outlier_col]], , drop = FALSE]
                 p <- p + ggplot2::geom_point(
                     data = outlier_rows,
                     shape = 16,
@@ -501,7 +533,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
             # Render-only: apply the log scale when valid. The non-positive-value
             # warning is emitted in .run() (render functions must not mutate other outputs).
-            if (isTRUE(self$options$log_transform) && !any(analysis_data[[dep_var]] <= 0)) {
+            if (private$.logScaleAllowed(analysis_data, dep_var)) {
                 p <- p + ggplot2::scale_y_continuous(trans = "log10")
             }
             
@@ -696,19 +728,20 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             }
 
             private$.checkpoint()  # Checkpoint before calculating statistics for all groups
-            stats_summary <- data |>
-                dplyr::group_by(.data[[group_var]]) |>
+            summary_input <- data.frame(.group = data[[group_var]], .value = data[[dep_var]])
+            stats_summary <- summary_input |>
+                dplyr::group_by(.data$.group) |>
                 dplyr::summarise(
                     n = dplyr::n(),
-                    mean = round(mean(.data[[dep_var]], na.rm = TRUE), 3),
-                    median = round(median(.data[[dep_var]], na.rm = TRUE), 3),
-                    sd = round(sd(.data[[dep_var]], na.rm = TRUE), 3),
-                    mad = round(mad(.data[[dep_var]], na.rm = TRUE), 3),
-                    iqr = round(stats::IQR(.data[[dep_var]], na.rm = TRUE), 3),
-                    min_val = round(min(.data[[dep_var]], na.rm = TRUE), 3),
-                    max_val = round(max(.data[[dep_var]], na.rm = TRUE), 3),
-                    skewness = round(calc_skewness(.data[[dep_var]]), 3),
-                    kurtosis = round(calc_kurtosis(.data[[dep_var]]), 3),
+                    mean = round(mean(.data$.value, na.rm = TRUE), 3),
+                    median = round(median(.data$.value, na.rm = TRUE), 3),
+                    sd = round(sd(.data$.value, na.rm = TRUE), 3),
+                    mad = round(mad(.data$.value, na.rm = TRUE), 3),
+                    iqr = round(stats::IQR(.data$.value, na.rm = TRUE), 3),
+                    min_val = round(min(.data$.value, na.rm = TRUE), 3),
+                    max_val = round(max(.data$.value, na.rm = TRUE), 3),
+                    skewness = round(calc_skewness(.data$.value), 3),
+                    kurtosis = round(calc_kurtosis(.data$.value), 3),
                     .groups = "drop"
                 )
             
@@ -735,7 +768,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 stats_html <- paste0(
                     stats_html,
                     "<tr style='background-color: ", row_bg, "; color: inherit;'>",
-                    "<td><strong>", htmltools::htmlEscape(as.character(stats_summary[[group_var]][i])), "</strong></td>",
+                    "<td><strong>", htmltools::htmlEscape(as.character(stats_summary$.group[i])), "</strong></td>",
                     "<td>", stats_summary$n[i], "</td>",
                     "<td>", fmt_stat(stats_summary$mean[i]), "</td>",
                     "<td>", fmt_stat(stats_summary$median[i]), "</td>",

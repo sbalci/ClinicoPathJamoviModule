@@ -62,10 +62,14 @@ children:
               # The option's own min/max (0.5-0.999) bound the value without a custom JS clamp.
               - type: TextBox
                 name: confLevel
+                events:
+                  change: ./jjhistostats.events::onChange_confLevel
                 format: number
                 enable: (resultssubtitle)
               - type: CheckBox
                 name: bfMessage
+                events:
+                  change: ./jjhistostats.events::onChange_bfMessage
                 enable: (resultssubtitle)
               - type: TextBox
                 name: digits
@@ -75,6 +79,8 @@ children:
                   change: ./jjhistostats.events::onChange_digits
               - type: CheckBox
                 name: showInterpretation
+                events:
+                  change: ./jjhistostats.events::onChange_showInterpretation
       - type: Label
         label: Test parameters
         fitToGrid: true
@@ -109,6 +115,8 @@ children:
             children:
               - type: CheckBox
                 name: changebinwidth
+                events:
+                  change: ./jjhistostats.events::onChange_changebinwidth
                 children:
                   - type: TextBox
                     name: binwidth
@@ -131,6 +139,8 @@ children:
                   change: ./jjhistostats.events::onChange_binfill
               - type: TextBox
                 name: bincolor
+                events:
+                  change: ./jjhistostats.events::onChange_bincolor
                 format: string
                 width: large
               - type: TextBox
@@ -151,8 +161,12 @@ children:
             children:
               - type: CheckBox
                 name: centralityline
+                events:
+                  change: ./jjhistostats.events::onChange_centralityline
               - type: ComboBox
                 name: centralitytype
+                events:
+                  change: ./jjhistostats.events::onChange_centralitytype
                 enable: (centralityline)
       - type: Label
         label: Line appearance
@@ -163,6 +177,8 @@ children:
             children:
               - type: TextBox
                 name: centralitylinecolor
+                events:
+                  change: ./jjhistostats.events::onChange_centralitylinecolor
                 format: string
                 enable: (centralityline)
               - type: TextBox

@@ -95,9 +95,11 @@ threshold and sample size) as initial screening guidance, not formal
 diagnostic criteria. Should be supplemented with formal normality tests and
 expert judgment.}
 
-\item{clinicalPreset}{Predefined configurations optimized for common
-clinical data types. Automatically sets appropriate statistical methods and
-visualization options.}
+\item{clinicalPreset}{Presets fill default-valued settings for R callers;
+use clinicalPreset = "custom" for manual settings. In jamovi, editing a
+preset-owned control automatically selects Custom. Predefined
+configurations optimized for common clinical data types. Automatically sets
+appropriate statistical methods and visualization options.}
 
 \item{enableOneSampleTest}{Whether the Test Value below is used as the null
 value of the one-sample test. IMPORTANT: this does not control whether a

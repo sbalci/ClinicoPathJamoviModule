@@ -583,14 +583,12 @@ jjbetweenstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #' @param conflevel Confidence or credible level for effect-size intervals.
 #' @param varequal Whether to assume equal variances across groups for
 #'   parametric tests.
-#' @param multiEndpointCorrection Display guidance for multiple testing
-#'   correction when analyzing multiple dependent variables. IMPORTANT: This
-#'   option does NOT automatically adjust p-values. It provides instructions for
-#'   manual correction. When testing multiple endpoints (e.g., cholesterol,
-#'   glucose, triglycerides), the family-wise error rate increases. For example,
-#'   testing 3 variables at alpha = 0.05 gives an error rate of ~14 percent.
-#'   Select a correction method to see step-by-step instructions for manually
-#'   applying that correction to the p-values shown in the plots.
+#' @param multiEndpointCorrection Adjust p-values across dependent variables
+#'   in the copy-ready report and display matching multiple-testing guidance.
+#'   The report's significance statements use the selected correction. Plot
+#'   subtitles retain their original per-endpoint p-values; apply the displayed
+#'   correction guidance when interpreting those plot p-values. This setting is
+#'   separate from within-endpoint pairwise-comparison adjustment.
 #' @param plotwidth Width of the plot in pixels. Default is 650.
 #' @param plotheight Height of the plot in pixels. Default is 450.
 #' @param colorblindSafe Whether to apply a colorblind-safe Viridis palette to

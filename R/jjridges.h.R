@@ -51,6 +51,9 @@ jjridgesOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             width = 800,
             height = 600,
             clinicalPreset = "custom",
+            showClinicalSummary = FALSE,
+            showReportSummary = FALSE,
+            showInterpretation = FALSE,
             showAboutPanel = FALSE,
             showAssumptions = FALSE, ...) {
 
@@ -328,6 +331,18 @@ jjridgesOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "lab_values_by_group",
                     "survival_time_distribution"),
                 default="custom")
+            private$..showClinicalSummary <- jmvcore::OptionBool$new(
+                "showClinicalSummary",
+                showClinicalSummary,
+                default=FALSE)
+            private$..showReportSummary <- jmvcore::OptionBool$new(
+                "showReportSummary",
+                showReportSummary,
+                default=FALSE)
+            private$..showInterpretation <- jmvcore::OptionBool$new(
+                "showInterpretation",
+                showInterpretation,
+                default=FALSE)
             private$..showAboutPanel <- jmvcore::OptionBool$new(
                 "showAboutPanel",
                 showAboutPanel,
@@ -382,6 +397,9 @@ jjridgesOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..width)
             self$.addOption(private$..height)
             self$.addOption(private$..clinicalPreset)
+            self$.addOption(private$..showClinicalSummary)
+            self$.addOption(private$..showReportSummary)
+            self$.addOption(private$..showInterpretation)
             self$.addOption(private$..showAboutPanel)
             self$.addOption(private$..showAssumptions)
         }),
@@ -431,6 +449,9 @@ jjridgesOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         width = function() private$..width$value,
         height = function() private$..height$value,
         clinicalPreset = function() private$..clinicalPreset$value,
+        showClinicalSummary = function() private$..showClinicalSummary$value,
+        showReportSummary = function() private$..showReportSummary$value,
+        showInterpretation = function() private$..showInterpretation$value,
         showAboutPanel = function() private$..showAboutPanel$value,
         showAssumptions = function() private$..showAssumptions$value),
     private = list(
@@ -479,6 +500,9 @@ jjridgesOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..width = NA,
         ..height = NA,
         ..clinicalPreset = NA,
+        ..showClinicalSummary = NA,
+        ..showReportSummary = NA,
+        ..showInterpretation = NA,
         ..showAboutPanel = NA,
         ..showAssumptions = NA)
 )
@@ -568,8 +592,9 @@ jjridgesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="clinicalSummary",
                 title="Clinical Summary",
-                visible=FALSE,
+                visible="(showClinicalSummary && length(x_var) > 0 && length(y_var) > 0)",
                 clearWith=list(
+                    "showClinicalSummary",
                     "x_var",
                     "y_var",
                     "fill_var",
@@ -580,8 +605,9 @@ jjridgesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="reportSummary",
                 title="Report Summary (Copy-Ready)",
-                visible=TRUE,
+                visible="(showReportSummary && length(x_var) > 0 && length(y_var) > 0)",
                 clearWith=list(
+                    "showReportSummary",
                     "x_var",
                     "y_var",
                     "fill_var",
@@ -773,8 +799,9 @@ jjridgesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="interpretation",
                 title="Interpretation",
-                visible="(length(x_var) > 0 && length(y_var) > 0)",
+                visible="(showInterpretation && length(x_var) > 0 && length(y_var) > 0)",
                 clearWith=list(
+                    "showInterpretation",
                     "x_var",
                     "y_var",
                     "plot_type",
@@ -890,15 +917,24 @@ jjridgesBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   'x,y,text;x2,y2,text2'.
 #' @param width Width of the plot in pixels.
 #' @param height Height of the plot in pixels.
-#' @param clinicalPreset Clinical analysis preset for ridge plots. Biomarker
-#'   Distribution: nonparametric tests with Cliff's delta and FDR correction.
-#'   Treatment Response: violin plots with nonparametric tests, Cliff's delta,
-#'   and Bonferroni correction. Age by Stage: parametric tests with Cohen's d
-#'   and Holm correction. Tumor Size: nonparametric tests with Hodges-Lehmann
-#'   shift and Holm correction. Lab Values: robust tests with Hedges' g and FDR
-#'   correction. Survival Time: descriptive median and quartiles only (ridge
-#'   plots cannot account for right-censoring; use Kaplan-Meier / log-rank for
-#'   censored survival inference).
+#' @param clinicalPreset Presets fill default-valued settings for R callers;
+#'   use clinicalPreset = "custom" for manual settings. In jamovi, editing a
+#'   preset-owned control automatically selects Custom. Clinical analysis preset
+#'   for ridge plots. Biomarker Distribution: nonparametric tests with Cliff's
+#'   delta and FDR correction. Treatment Response: violin plots with
+#'   nonparametric tests, Cliff's delta, and Bonferroni correction. Age by
+#'   Stage: parametric tests with Cohen's d and Holm correction. Tumor Size:
+#'   nonparametric tests with Hodges-Lehmann shift and Holm correction. Lab
+#'   Values: robust tests with Hedges' g and FDR correction. Survival Time:
+#'   descriptive median and quartiles only (ridge plots cannot account for
+#'   right-censoring; use Kaplan-Meier / log-rank for censored survival
+#'   inference).
+#' @param showClinicalSummary Display the optional descriptive clinical
+#'   summary and reading guide.
+#' @param showReportSummary Display the optional copy-ready report based on
+#'   the current data and tests.
+#' @param showInterpretation Display the optional guide to reading the
+#'   selected ridge plot.
 #' @param showAboutPanel Display comprehensive information about ridge plots,
 #'   interpretation guidance, and clinical examples.
 #' @param showAssumptions Display statistical assumptions, caveats, and
@@ -972,6 +1008,9 @@ jjridges <- function(
     width = 800,
     height = 600,
     clinicalPreset = "custom",
+    showClinicalSummary = FALSE,
+    showReportSummary = FALSE,
+    showInterpretation = FALSE,
     showAboutPanel = FALSE,
     showAssumptions = FALSE) {
 
@@ -1040,6 +1079,9 @@ jjridges <- function(
         width = width,
         height = height,
         clinicalPreset = clinicalPreset,
+        showClinicalSummary = showClinicalSummary,
+        showReportSummary = showReportSummary,
+        showInterpretation = showInterpretation,
         showAboutPanel = showAboutPanel,
         showAssumptions = showAssumptions)
 

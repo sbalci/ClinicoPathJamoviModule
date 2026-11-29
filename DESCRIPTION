@@ -30,7 +30,7 @@ URL: https://www.serdarbalci.com/ClinicoPathJamoviModule,
         https://github.com/sbalci/jjstatsplot,
         https://www.serdarbalci.com/ClinicoPathJamoviModule/
 BugReports: https://github.com/sbalci/ClinicoPathJamoviModule/issues/
-Depends: R (>= 4.1.0)
+Depends: R (>= 4.3.0)
 Imports: aftgee, anytime, arsenal, assertions, BART, base64enc, BayesFactor, bayesplot,
     bbplot, benford.analysis, betareg, bigutilsr, binom, BoomSpikeSlab, boot,
     Boruta, brms, broom, broom.mixed, car, cardx, caret, censored, checkmate,
@@ -48,7 +48,7 @@ Imports: aftgee, anytime, arsenal, assertions, BART, base64enc, BayesFactor, bay
     ggeconodist, ggExtra, ggfittext, ggflowchart, ggforce (>= 0.5.0), ggfortify, ggiraph,
     ggmice, ggpattern, ggplot2, ggprism, ggpubr, ggrain, ggraph, ggrastr,
     ggrepel, ggridges, ggsci, ggsegmentedtotalbar, ggside, ggsignif, ggstats,
-    ggstatsplot, ggstream, ggswim, ggvenn, ggVennDiagram, giscoR, glmmTMB,
+    ggstatsplot (>= 1.0.0), ggstream, ggswim, ggvenn, ggVennDiagram, giscoR, glmmTMB,
     glmnet, glue, GPArotation, grafify, graphics, grDevices, grid, gridExtra,
     grpreg, gsDesign, gsDesign2, gt, gtExtras, gtsummary, haven, hdmax2,
     Hmisc, hrbrthemes, htmltools, htmlwidgets, httr, huge, icenReg,

@@ -150,7 +150,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }, c("smoothlinecolor", "xsidefill", "ysidefill"))
             if (length(bad_cols) > 0)
                 private$.appendWarning(.fmt(
-                    .("<b>Colour not recognised:</b> {values}. The default colour is drawn instead; use a colour name such as 'darkred' or a hex code such as '#1F77B4'."),
+                    .("<b>Color not recognized:</b> {values}. The default color is drawn instead; use a color name such as 'darkred' or a hex code such as '#1F77B4'."),
                     values = htmltools::htmlEscape(paste(sprintf("'%s'", vapply(bad_cols, function(nm) as.character(self$options[[nm]]), "")), collapse = ", "))))
             x_vals <- checkData[[self$options$dep]]
             y_vals <- checkData[[self$options$group]]
@@ -944,10 +944,16 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (!has_ties && n <= 1290L) {
                     pv <- suppressWarnings(stats::cor.test(x, y, method = "spearman", exact = TRUE)$p.value)
                 } else {
-                    # With ties and |rho| == 1 on very small n, the t-approx gives Inf -> 0;
-                    # fall back to the exact permutation bound 2/n! if needed instead of 2.23e-308.
+                    # At perfect correlation, count the achievable extreme rank
+                    # alignments among distinct permutations of the tied Y margin.
+                    # The opposite sign is achievable only when the tie counts fit.
                     if (abs(rho) >= 1 - 1e-12 && n <= 10L) {
-                        pv <- min(1, 2 / factorial(n))
+                        x_counts <- as.integer(table(x))
+                        y_counts <- as.integer(table(y))
+                        extremes <- as.integer(identical(x_counts, y_counts)) +
+                            as.integer(identical(x_counts, rev(y_counts)))
+                        permutations <- factorial(n) / prod(factorial(y_counts))
+                        pv <- min(1, extremes / permutations)
                     } else {
                         pv <- suppressWarnings(stats::cor.test(x, y, method = "spearman", exact = FALSE)$p.value)
                     }

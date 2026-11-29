@@ -1741,6 +1741,17 @@
         `pages`="256-266", 
         `doi`="10.1093/biomet/37.3-4.256", 
         `url`="https://doi.org/10.1093/biomet/37.3-4.256"), 
+    `cochran1954`=list(
+        `type`="article", 
+        `author`="Cochran, W. G.", 
+        `year`=1954, 
+        `title`="Some Methods for Strengthening the Common Chi-Square Tests", 
+        `publisher`="Biometrics", 
+        `volume`=10, 
+        `issue`=4, 
+        `pages`="417-451", 
+        `doi`="10.2307/3001616", 
+        `url`="https://doi.org/10.2307/3001616"), 
     `coda`=list(
         `type`="software", 
         `author`="Martyn Plummer , Nicky Best , Kate Cowles , Karen Vines , Deepayan Sarkar , Douglas Bates , Russell Almond , Arni Magnusson", 
@@ -2538,11 +2549,11 @@
         `url`="https://CRAN.R-project.org/package=gt"), 
     `gtExtras`=list(
         `type`="software", 
-        `author`="Thomas Mock, Daniel D. Sjoberg", 
+        `author`="Thomas Mock", 
         `year`=2026, 
         `title`="gtExtras: Extending 'gt' for Beautiful HTML Tables", 
-        `publisher`="[R package]. Retrieved from https://cran.r-project.org/web/packages/gtExtras/", 
-        `url`="https://cran.r-project.org/web/packages/gtExtras/"), 
+        `publisher`="[R package]. Retrieved from https://github.com/jthomasmock/gtExtras", 
+        `url`="https://github.com/jthomasmock/gtExtras"), 
     `gtsummary`=list(
         `type`="software", 
         `author`="Daniel D. Sjoberg, Margie Hannum, Karissa Whiting and Emily C. Zabor", 

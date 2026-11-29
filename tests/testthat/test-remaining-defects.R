@@ -7,10 +7,17 @@
 
 .rd_ns <- NULL
 for (.p in local({
-    # The package under test, else whichever candidate is already loaded. Never load the other
-    # one: an installed umbrella build would be tested in place of this tree.
-    p <- c("ClinicoPath", "jsurvival"); t <- Sys.getenv("TESTTHAT_PKG")
-    if (t %in% p) t else if (any(p %in% loadedNamespaces())) intersect(p, loadedNamespaces()) else p
+    # Local DESCRIPTION wins; installed checks use the testthat package context.
+    p <- local({
+      description <- testthat::test_path("..", "..", "DESCRIPTION")
+      package <- if (file.exists(description)) {
+        read.dcf(description, fields = "Package")[1, 1]
+      } else testthat::testing_package()
+      if (length(package) != 1L || is.na(package) || !nzchar(package))
+        stop("The package under test could not be determined.")
+      package
+    })
+        p
 })) {
     if (.p %in% loadedNamespaces() || requireNamespace(.p, quietly = TRUE)) {
         .cand <- asNamespace(.p)
@@ -23,11 +30,11 @@ for (.p in local({
 skip_if(is.null(.rd_ns), "package namespace not available")
 
 quiet <- function(expr) { sink(tempfile()); on.exit(sink()); suppressWarnings(force(expr)) }
-jsv   <- function(f) get(f, envir = .rd_ns)
+jsv   <- function(f) get(f, envir = .rd_ns, inherits = FALSE)
 
 # --- Phase 1a/1b: cut-off methods must be distinct and must all populate ----
 test_that("each cut-off method produces cut-points, and tree is not an alias for quantile", {
-    skip_if_not(exists("survivalcont", envir = .rd_ns, inherits = TRUE),
+    skip_if_not(exists("survivalcont", envir = .rd_ns, inherits = FALSE),
                 "analysis wrapper not exported here")
     set.seed(3); n <- 400
     x <- runif(n, 0, 100)
@@ -105,7 +112,7 @@ test_that("failed bootstrap replicates become NA, not 0", {
 })
 
 test_that("bootstrapIDI p-value can never be exactly zero", {
-    bi <- tryCatch(get("bootstrapIDI", envir = .rd_ns, inherits = TRUE), error = function(e) NULL)
+    bi <- tryCatch(get("bootstrapIDI", envir = .rd_ns, inherits = FALSE), error = function(e) NULL)
     skip_if(is.null(bi), "bootstrapIDI not available in this distribution")
     set.seed(9); n <- 200
     actual <- rbinom(n, 1, 0.4)
@@ -118,7 +125,7 @@ test_that("bootstrapIDI p-value can never be exactly zero", {
 
 # --- Phase 4: event-count policy --------------------------------------------
 test_that("a 4-event cohort still produces descriptive survival output", {
-    skip_if_not(exists("survival", envir = .rd_ns, inherits = TRUE),
+    skip_if_not(exists("survival", envir = .rd_ns, inherits = FALSE),
                 "analysis wrapper not exported here")
     set.seed(5); n <- 40
     d <- data.frame(t = round(runif(n, 1, 60), 1),
@@ -135,7 +142,7 @@ test_that("a 4-event cohort still produces descriptive survival output", {
 
 # --- Phase 5: administrative censoring is applied when time is supplied -----
 test_that("administrative censoring truncates follow-up only when a time variable is given", {
-    skip_if_not(exists("outcomeorganizer", envir = .rd_ns, inherits = TRUE),
+    skip_if_not(exists("outcomeorganizer", envir = .rd_ns, inherits = FALSE),
                 "analysis wrapper not exported here")
     d <- data.frame(pid = paste0("p", 1:20),
                     out = factor(rep(c("Alive", "Dead"), 10)),
@@ -162,7 +169,7 @@ test_that("administrative censoring truncates follow-up only when a time variabl
 
 # --- Regression: NRI must not manufacture a zero from a fitting failure ------
 test_that("computeNRI returns NA, not 0, when predicted probabilities are unavailable", {
-    cn <- tryCatch(get("computeNRI", envir = .rd_ns, inherits = TRUE), error = function(e) NULL)
+    cn <- tryCatch(get("computeNRI", envir = .rd_ns, inherits = FALSE), error = function(e) NULL)
     skip_if(is.null(cn), "computeNRI not available in this distribution")
 
     set.seed(1); n <- 120

@@ -37,13 +37,13 @@ reportcatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
+        dataWarnings = function() private$.items[["dataWarnings"]],
         clinicalSummary = function() private$.items[["clinicalSummary"]],
         aboutAnalysis = function() private$.items[["aboutAnalysis"]],
         assumptions = function() private$.items[["assumptions"]],
         text = function() private$.items[["text"]],
         text1 = function() private$.items[["text1"]],
-        reportSentences = function() private$.items[["reportSentences"]],
-        dataWarnings = function() private$.items[["dataWarnings"]]),
+        reportSentences = function() private$.items[["reportSentences"]]),
     private = list(),
     public=list(
         initialize=function(options) {
@@ -54,11 +54,19 @@ reportcatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 refs=list(
                     "ClinicoPathJamoviModule",
                     "gt",
-                    "gtExtras"))
+                    "gtExtras",
+                    "cochran1954"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
                 title="To Do",
+                visible=FALSE,
+                clearWith=list(
+                    "vars")))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="dataWarnings",
+                title="Data Warnings",
                 visible=FALSE,
                 clearWith=list(
                     "vars")))
@@ -101,13 +109,6 @@ reportcatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="Copy-Ready Clinical Summary",
                 visible=FALSE,
                 clearWith=list(
-                    "vars")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="dataWarnings",
-                title="Data Warnings",
-                visible=FALSE,
-                clearWith=list(
                     "vars")))}))
 
 reportcatBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -118,7 +119,7 @@ reportcatBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "reportcat",
-                version = c(1,1,6),
+                version = c(1,2,0),
                 options = options,
                 results = reportcatResults$new(options=options),
                 data = data,
@@ -128,7 +129,7 @@ reportcatBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 pause = NULL,
                 completeWhenFilled = FALSE,
                 requiresMissings = FALSE,
-                weightsSupport = 'auto')
+                weightsSupport = 'full')
         }))
 
 #' Summary of Categorical Variables
@@ -138,20 +139,32 @@ reportcatBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' textual and visual formats, making it easy to interpret the distribution of 
 #' your data.
 #' 
+#'
+#' @examples
+#' \donttest{
+#' # Example usage:
+#' data(reportcat_test)
+#' reportcat(
+#'   data = reportcat_test,
+#'   vars = c("sex", "stage", "grade")
+#' )
+#'}
 #' @param data The data as a data frame.
 #' @param vars Select the variables from your data frame that you wish to
 #'   summarize. Only categorical variables (nominal, ordinal, or factors) are
-#'   allowed.
+#'   allowed. Note: from R, the generated wrapper coerces non-factor columns
+#'   with as.factor(); pass factor or character columns rather than continuous
+#'   numeric measurements. Passing vars = NULL displays the welcome panel.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$dataWarnings} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$clinicalSummary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$aboutAnalysis} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$assumptions} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text1} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$reportSentences} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$dataWarnings} \tab \tab \tab \tab \tab a html \cr
 #' }
 #'
 #' @export

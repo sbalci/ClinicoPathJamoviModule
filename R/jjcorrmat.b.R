@@ -184,11 +184,11 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # would size the grouped plot to zero width.
                 grvar <- private$.resolveName(self$options$grvar, mydata)
 
-                num_levels <- nlevels(
-                    as.factor(mydata[[grvar]])
-                )
+                # Unused factor levels do not need panels or a larger raster canvas.
+                split_values <- as.character(mydata[[grvar]])
+                num_levels <- max(1L, length(unique(split_values[!is.na(split_values)])))
 
-                self$results$plot2$setSize(max(num_levels, 1L) * plotwidth, plotheight)
+                self$results$plot2$setSize(min(num_levels * plotwidth, 4096), plotheight)
 
             }
 
@@ -1634,9 +1634,13 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     if (length(keep_vars) < 2L) return(NULL)
 
     pv <- length(keep_vars)
-    corr_mat <- diag(1, nrow = pv, ncol = pv)
+    # Unestimable pairs must remain absent, including when both variables have
+    # estimable correlations with a third variable and therefore stay in the plot.
+    corr_mat <- matrix(NA_real_, nrow = pv, ncol = pv)
+    diag(corr_mat) <- 1
     dimnames(corr_mat) <- list(keep_vars, keep_vars)
-    p_mat <- matrix(0, nrow = pv, ncol = pv, dimnames = list(keep_vars, keep_vars))
+    p_mat <- matrix(NA_real_, nrow = pv, ncol = pv, dimnames = list(keep_vars, keep_vars))
+    diag(p_mat) <- 0
 
     for (k in seq_len(nrow(valid_rows))) {
         v1 <- valid_rows$var1[k]
@@ -1644,7 +1648,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         if (v1 %in% keep_vars && v2 %in% keep_vars) {
             corr_mat[v1, v2] <- valid_rows$r[k]
             corr_mat[v2, v1] <- valid_rows$r[k]
-            pk <- if (is.na(valid_rows$p_adj[k])) 0 else valid_rows$p_adj[k]
+            pk <- valid_rows$p_adj[k]
             p_mat[v1, v2] <- pk
             p_mat[v2, v1] <- pk
         }

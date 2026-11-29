@@ -214,6 +214,11 @@ These properties can be used with any option type, except that not every type ac
 - **Rules**: Must be a valid R **and JavaScript** identifier — camelCase or snake_case, starts with a letter, **no dots** (`.`). Although `test.value` is valid in R, a dot breaks JavaScript `ui.<name>` access in `.events.js` (forcing bracket workarounds) and cannot be used in `.u.yaml` `enable:` binding expressions (2026-09-16 jjstatsplot [LOW]: `jjhistostats`; `tools/release_gate.py` `check_dotted_options`). Map camelCase option names to dotted R package argument names at the call site inside `.b.R`.
 - **Example**: `name: survivalTime`
 
+`tools/release_gate.py` blocks dotted option names in shipped analyses; D/P/T analyses are
+reported as promotion debt. Renaming a shipped option can reset its saved value in existing
+`.omv` files, so document the compatibility effect when making the change. Map `testValue` to
+the third-party `test.value` argument inside `.b.R`, leaving dotted names out of the schema.
+
 #### `title` (Recommended)
 
 - **Type**: String  

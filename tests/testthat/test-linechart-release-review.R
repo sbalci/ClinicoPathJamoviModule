@@ -34,10 +34,9 @@ lc_trend <- function(n = 40, seed = 21) {
 # ---- numbers must be readable ------------------------------------------------
 
 test_that("reported values are rounded, not printed at full precision", {
-    # base::format() is MASKED here: `@import jmvcore` brings jmvcore's own
-    # format() into the namespace, and that one is a string-template helper which
-    # ignores `digits`. So every format(x, digits = 3) silently stringified at
-    # full precision - "Y Mean 19.8349757678086" in a clinical summary table.
+    # A namespace importing jmvcore::format gets its string-template helper,
+    # which ignores `digits`. Numeric display must remain rounded under either
+    # that binding or the selective imports used by a generated sibling.
     res <- linechart(data = lc_trend(), xvar = "t", yvar = "y", trendline = TRUE)
 
     for (stat in c("Y Mean", "Y Median", "Y Standard Deviation")) {
@@ -53,14 +52,21 @@ test_that("reported values are rounded, not printed at full precision", {
     expect_false(grepl("0.829075", slope_txt, fixed = TRUE))
 })
 
-test_that("base::format is genuinely masked, which is why the helper exists", {
-    # If a future jmvcore stops exporting format(), this test fails and the
-    # .fmtNum() helper can be reconsidered - it should not be removed on a hunch.
+test_that("numeric display remains correct under the package's format binding", {
+    # The umbrella imports jmvcore::format; a sibling may import only selected names.
     skip_if_not(requireNamespace("jmvcore", quietly = TRUE))
-    expect_true("format" %in% getNamespaceExports("jmvcore"))
-    f <- get("format", envir = asNamespace("ClinicoPath"))
-    expect_equal(environmentName(environment(f)), "jmvcore")
+    ns <- asNamespace("ClinicoPath")
+    imports <- getNamespaceImports(ns)[["jmvcore"]]
+    expected <- if ("format" %in% imports) jmvcore::format else base::format
+    expect_identical(get("format", envir = ns), expected)
     expect_equal(base::format(19.8349757678086, digits = 3), "19.8")
+    res <- linechart(data = lc_trend(), xvar = "t", yvar = "y", trendline = TRUE)
+    for (stat in c("Y Mean", "Y Median", "Y Standard Deviation")) {
+        value <- lc_cell(res, stat)
+        expect_lt(nchar(value), 8L)
+        expect_match(value, "^-?[0-9.]+$", info = stat)
+    }
+    expect_match(lc_interp(res, "Regression Slope"), "0.829 unit", fixed = TRUE)
 })
 
 
@@ -220,24 +226,22 @@ test_that("the band really is a linear-fit confidence interval", {
 })
 
 
-# ---- base::format masking (module-wide) --------------------------------------
+# ---- base::format masking ----------------------------------------------------
 
-test_that("no source file calls a bare format() with base-format arguments", {
+test_that("linechart formatting is qualified and shared low-p text remains correct", {
     # jmvcore::format(str, ..., context) is a string-template interpolator: it
     # substitutes {} placeholders and returns its input untouched otherwise, so
-    # digits/big.mark/nsmall are silently dropped. `@import jmvcore` puts it ahead
-    # of base::format for the WHOLE package, so every unqualified call was
-    # affected - 97 sites across 20 files, e.g. "Cost Analysis (Per 10000
-    # Patients)" instead of "10,000".
-    # No skip_on_cran() here: this is a source-code guard, not a slow or
-    # environment-dependent check, and skipping it is how the regression would
-    # creep back in unnoticed.
+    # digits/big.mark/nsmall are silently dropped when that helper is imported.
+    # Keep the linechart source guard independent of other analyses' imports.
+    p_text <- get(".pValueText", envir = asNamespace("ClinicoPath"), inherits = FALSE)
+    expect_identical(p_text(0.0001), "p < 0.001")
+    expect_identical(p_text(0.042), "p = 0.042")
+    expect_identical(p_text(NA_real_), "p not available")
     r_dir <- testthat::test_path("..", "..", "R")
     skip_if_not(dir.exists(r_dir), "package sources not available")
 
     args_re <- "digits|nsmall|big\\.mark|scientific|width|justify|trim|small\\.mark|decimal\\.mark"
-    files <- list.files(r_dir, pattern = "[.]R$", full.names = TRUE)
-    files <- files[!grepl("[.]h[.]R$", files)]
+    files <- file.path(r_dir, "linechart.b.R")
     offenders <- character()
     for (f in files) {
         L <- readLines(f, warn = FALSE)

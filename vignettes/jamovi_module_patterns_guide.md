@@ -154,9 +154,12 @@ the **sibling's** `DESCRIPTION`, not the umbrella's (`tools/release_gate.py --ro
 
 **Pin minimum versions in `Imports:` when code relies on a version-specific API.**
 If a `.b.R` call assumes a package behaviour introduced in a specific release
-(e.g. `ggstatsplot >= 0.13` `"package::palette"` strings, 2026-09-16 jjstatsplot [LOW]),
-declare `ggstatsplot (>= 0.13.0)` in `Imports:` so the floor is checked at install time
-rather than failing or warning at render time.
+(e.g. ggstatsplot's `"package::palette"` and `subject.id` APIs require 1.0.0),
+declare `ggstatsplot (>= 1.0.0)` in `Imports:` so the floor is checked at install time.
+Verify the API in the tagged upstream source and run against that exact minimum in an isolated
+library. The earlier 0.13.0 floor copied an incorrect backend comment: 0.13.0 prepends another
+package name to a qualified palette and does not consume `subject.id`. Both the umbrella and
+jjstatsplot now declare 1.0.0 and its effective R >= 4.3.0 prerequisite (2026-11-28 repair).
 
 **Pin every `Remotes:` entry to a full commit SHA**, so a push to the upstream
 default branch cannot silently change what a build pulls in.

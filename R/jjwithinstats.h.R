@@ -713,10 +713,10 @@ jjwithinstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   notes in Messages without overriding Statistical test type, or select
 #'   Custom for no preset guidance.
 #' @param typestatistics Parametric: Assumes normal distribution, most
-#'   powerful when appropriate.  Nonparametric: No distribution assumptions,
-#'   robust for skewed biomarker data. Robust: Uses trimmed means, reduces
-#'   outlier influence. Bayesian: Provides evidence strength rather than
-#'   p-values.
+#'   powerful when appropriate.  Nonparametric: Rank-based tests; the
+#'   two-measurement location-shift interpretation assumes symmetric paired
+#'   differences. Robust: Uses trimmed means, reduces outlier influence.
+#'   Bayesian: Provides evidence strength rather than p-values.
 #' @param seed Random seed for the statistics computed by resampling or
 #'   posterior sampling (robust tests, Bayesian estimates, and some
 #'   nonparametric effect-size intervals). The plot caption names the seed

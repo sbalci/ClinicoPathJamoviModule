@@ -487,6 +487,8 @@ options:
           ui: >
             Apply a preset for a specific clinical analysis
           R: >
-            Clinical analysis preset
+            Clinical analysis preset. An explicitly selected preset keeps its preset
+            settings for R callers; use clinicalPreset = "custom" for manual settings.
+            In jamovi, editing a preset-owned control automatically selects Custom.
 
 ...

@@ -44,16 +44,18 @@ testthat::test_that("reportcat shows welcome message with no variables", {
         Gender = factor(c("Male", "Female", "Male", "Female"))
     )
 
-    # The welcome message is what the jamovi GUI shows. Through the R wrapper,
-    # jmvcore's select() builds a zero-column frame from an empty variable list
-    # and fails in row.names<- before .run() is entered. That is a jmvcore-level
-    # limitation shared by every analysis in the module (agreement(), which has
-    # `default: NULL` on its Variables option, fails identically), so the welcome
-    # branch is not reachable from R and this block could never pass.
-    testthat::expect_error(
-        ClinicoPath::reportcat(data = test_data, vars = character(0)),
-        "row.names"
-    )
+    # reportcatClass$initialize handles empty/NULL vars with a non-empty data
+    # frame so the R wrapper reaches the welcome branch cleanly instead of
+    # failing inside jmvcore::select() with "invalid 'row.names' length".
+    res_null <- ClinicoPath::reportcat(data = test_data)
+    testthat::expect_true(res_null$todo$visible)
+    testthat::expect_true(res_null$aboutAnalysis$visible)
+    testthat::expect_false(res_null$text$visible)
+
+    res_empty <- ClinicoPath::reportcat(data = test_data, vars = character(0))
+    testthat::expect_true(res_empty$todo$visible)
+    testthat::expect_true(res_empty$aboutAnalysis$visible)
+    testthat::expect_false(res_empty$text$visible)
 })
 
 testthat::test_that("reportcat handles sparse categories", {

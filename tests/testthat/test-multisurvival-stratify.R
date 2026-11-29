@@ -7,13 +7,20 @@
 # stratified variable is absorbed into the baseline hazard and has no coefficient,
 # so both cannot be true.
 
-.ms_ns <- if (exists(".multisurvival_ns", mode = "function")) .multisurvival_ns() else NULL
+.ms_ns <- NULL
 if (is.null(.ms_ns)) {
     for (.p in local({
-        # The package under test, else whichever candidate is already loaded. Never load the other
-        # one: an installed umbrella build would be tested in place of this tree.
-        p <- c("ClinicoPath", "jsurvival"); t <- Sys.getenv("TESTTHAT_PKG")
-        if (t %in% p) t else if (any(p %in% loadedNamespaces())) intersect(p, loadedNamespaces()) else p
+        # Local DESCRIPTION wins; installed checks use the testthat package context.
+        p <- local({
+          description <- testthat::test_path("..", "..", "DESCRIPTION")
+          package <- if (file.exists(description)) {
+            read.dcf(description, fields = "Package")[1, 1]
+          } else testthat::testing_package()
+          if (length(package) != 1L || is.na(package) || !nzchar(package))
+            stop("The package under test could not be determined.")
+          package
+        })
+        p
     })) {
         if (.p %in% loadedNamespaces() || requireNamespace(.p, quietly = TRUE)) {
             .cand <- asNamespace(.p)
@@ -40,7 +47,7 @@ quiet <- function(expr) { sink(tempfile()); on.exit(sink()); suppressWarnings(fo
 }
 
 .ms_run <- function(d, expl, ...) {
-    quiet(do.call(get("multisurvival", envir = .ms_ns),
+    quiet(do.call(get("multisurvival", envir = .ms_ns, inherits = FALSE),
                   c(list(data = d, elapsedtime = "t", outcome = "ev", outcomeLevel = NULL,
                          explanatory = expl, contexpl = "age",
                          dod = NULL, dooc = NULL, awd = NULL, awod = NULL), list(...))))
@@ -119,7 +126,7 @@ test_that("the two significance summaries agree and name the strongest predictor
 })
 
 test_that(".summariseCoxSignificance counts variables, not coefficient rows", {
-    ms <- get("multisurvivalClass", envir = .ms_ns)
+    ms <- get("multisurvivalClass", envir = .ms_ns, inherits = FALSE)
     f <- ms$private_methods$.summariseCoxSignificance
     skip_if(is.null(f), "helper not present in this build")
 

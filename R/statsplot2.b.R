@@ -110,7 +110,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
 
                 # Basic data validation
                 if (nrow(data) < 2) {
-                    private$.addNotice('ERROR', 'Insufficient Data', glue::glue(
+                    jmvcore::reject(glue::glue(
                         "Insufficient data for {plot_type}.\n",
                         " - Variables: {y_var} by {x_var}\n",
                         " - Found: {nrow(data)} observation(s)\n",
@@ -126,7 +126,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
 
                 # Check for sufficient non-missing values
                 if (length(y_data_clean) < 2) {
-                    private$.addNotice('ERROR', 'Insufficient Dependent Values', glue::glue(
+                    jmvcore::reject(glue::glue(
                         "Dependent variable '{y_var}' has insufficient non-missing values for {plot_type}.\n",
                         " - Found: {length(y_data_clean)} valid value(s)\n",
                         " - Required: >=2 valid values\n",
@@ -136,7 +136,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 }
 
                 if (length(x_data_clean) < 2) {
-                    private$.addNotice('ERROR', 'Insufficient Grouping Values', glue::glue(
+                    jmvcore::reject(glue::glue(
                         "Grouping variable '{x_var}' has insufficient non-missing values for {plot_type}.\n",
                         " - Found: {length(x_data_clean)} valid value(s)\n",
                         " - Required: >=2 valid values\n",
@@ -149,7 +149,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 if (is.factor(data[[y_var]])) {
                     y_levels <- length(unique(y_data_clean))
                     if (y_levels < 1) {
-                        private$.addNotice('ERROR', 'No Valid Dependent Levels', glue::glue(
+                        jmvcore::reject(glue::glue(
                             "Factor variable '{y_var}' has no valid levels for {plot_type}.\n",
                             " - All values are missing after data cleaning\n",
                             " - Check data for: {paste(unique(data[[y_var]]), collapse=', ')}"
@@ -161,7 +161,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 if (is.factor(data[[x_var]])) {
                     x_levels <- length(unique(x_data_clean))
                     if (x_levels < 1) {
-                        private$.addNotice('ERROR', 'No Valid Grouping Levels', glue::glue(
+                        jmvcore::reject(glue::glue(
                             "Factor variable '{x_var}' has no valid levels for {plot_type}.\n",
                             " - All values are missing after data cleaning\n",
                             " - Check data for: {paste(unique(data[[x_var]]), collapse=', ')}"
@@ -841,8 +841,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
 
                 # Enhanced data validation with context
                 if (nrow(self$data) == 0) {
-                    private$.addNotice('ERROR', 'No data available',
-                        "The dataset has no rows. Check data loading, filters and variable selection.")
+                    jmvcore::reject("The dataset has no rows. Check data loading, filters and variable selection.")
                     return()
                 }
 
@@ -918,8 +917,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         .n_grp <- length(unique(prepared_data$data[[.gv]][.cc_dg]))
                         if (.n_grp < 2) {
                             blocking <- TRUE
-                            private$.addNotice('ERROR', 'Only one group to compare',
-                                glue::glue(
+                            jmvcore::reject(glue::glue(
                                     "'{.gv}' has a single level with complete observations, so there is nothing to compare against. ",
                                     "Any test or effect size shown describes one group on its own. ",
                                     "Choose a grouping variable with at least two levels."))
@@ -959,8 +957,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         .vals <- prepared_data$data[[.dv]][.cc_dg]
                         if (length(.vals) > 0 && length(unique(.vals)) < 2) {
                             blocking <- TRUE
-                            private$.addNotice('ERROR', 'Outcome has no variation',
-                                glue::glue(
+                            jmvcore::reject(glue::glue(
                                     "'{.dv}' takes a single value, so it cannot be compared across groups. ",
                                     "Note that a constant numeric variable is also read as categorical by the ",
                                     "automatic plot selection, which changes the analysis type - the plot below ",
@@ -982,7 +979,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         .viable_panels <- setdiff(.present, .thin)
                         if (length(.viable_panels) == 0) {
                             blocking <- TRUE
-                            private$.addNotice('ERROR', 'No viable split panels', glue::glue(
+                            jmvcore::reject(glue::glue(
                                 "Every level of '{.sv}' has fewer than 2 complete observations, so a split analysis cannot be computed. ",
                                 "Choose a categorical split variable with at least 2 observations per level, or clear 'Split By'."))
                         } else if (length(.thin) > 0) {
@@ -1200,6 +1197,24 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 return(plot)
             },
             
+            # Normalize true NA factor codes on a local copy; literal "NA" remains observed.
+            # Keep ordered levels, labels and level-aligned jamovi values metadata intact.
+            .normalizeFactorNA = function(x, drop = FALSE) {
+                if (!is.factor(x)) return(x)
+                old_levels <- levels(x)
+                metadata <- attributes(x)
+                if (drop) x <- droplevels(x)
+                levels(x) <- levels(x)
+                class(x) <- metadata$class
+                for (name in setdiff(names(metadata), c("levels", "class", "values", "names")))
+                    attr(x, name) <- metadata[[name]]
+                if (!is.null(metadata$values)) {
+                    attr(x, "values") <- if (length(metadata$values) == length(old_levels))
+                        metadata$values[match(levels(x), old_levels)] else metadata$values
+                }
+                x
+            },
+
             # Prepare data for plotting (handle NA exclusion, term composition)
             .prepareDataForPlot = function(analysis_info) {
                 if (identical(analysis_info$dep_var, analysis_info$group_var)) {
@@ -1224,6 +1239,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     jmvcore::reject("Select a Subject ID for repeated continuous outcomes, or use Repeated Measurements (jjwithinstats) for wide-format data.")
                 selected <- unique(c(analysis_info$dep_var, analysis_info$group_var, analysis_info$grvar, subject_id))
                 mydata <- self$data[, selected, drop = FALSE]
+                for (.vname in selected)
+                    mydata[[.vname]] <- private$.normalizeFactorNA(mydata[[.vname]])
 
                 # Exclude non-finite numeric values (Inf / -Inf / NaN) in dep or group
                 for (.vname in intersect(c(analysis_info$dep_var, analysis_info$group_var), names(mydata))) {
@@ -1432,6 +1449,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             
             # Main dispatcher for plot generation
             .generatePlot = function(analysis_info, prepared_data) {
+                # Validate outside third-party fallback handlers so reject() propagates.
+                private$.validatePlotData(prepared_data, private$.plotTypeLabel(analysis_info$plot_type))
                 withr::local_seed(self$options$seed)
                 # Check if grouped plot is needed
                 if (!is.null(prepared_data$grvar)) {

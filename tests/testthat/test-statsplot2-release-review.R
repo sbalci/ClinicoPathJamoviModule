@@ -12,6 +12,19 @@ sp_notices <- function(res)
   # "recommended for n=2 valid values", merging two notices.
   gsub("[[:space:]]+", " ", paste(as.character(res$notices$content), collapse = " "))
 
+sp_fixture <- function(name = "statsplot2_test") {
+  env <- new.env(parent = emptyenv())
+  path <- testthat::test_path("..", "..", "data", paste0(name, ".rda"))
+  if (file.exists(path)) {
+    load(path, envir = env)
+  } else {
+    suppressWarnings(utils::data(list = name, package = "ClinicoPath", envir = env))
+  }
+  skip_if_not(exists(name, envir = env, inherits = FALSE),
+              paste(name, "fixture is not shipped by the package under test"))
+  get(name, envir = env, inherits = FALSE)
+}
+
 sp_big <- function(n = 30000, seed = 1) {
   set.seed(seed)
   data.frame(y = rnorm(n), g = factor(sample(c("A", "B"), n, TRUE)))
@@ -68,7 +81,7 @@ test_that("N counts usable observations, not rows", {
   # With `Exclude missing values` off (the default) missing values stay in the
   # frame and ggstatsplot drops them, so nrow() over-reported: 180 rows with 155
   # usable outcomes was announced as "Observations used: 180 of 180".
-  data(statsplot2_test)
+  statsplot2_test <- sp_fixture()
   d <- statsplot2_test
   d$tumor_reduction[1:20] <- NA
   usable <- sum(stats::complete.cases(d[, c("tumor_reduction", "treatment")]))
@@ -81,7 +94,7 @@ test_that("N counts usable observations, not rows", {
 # ---- setups that cannot mean anything ---------------------------------------
 
 test_that("a one-group comparison is rejected, not called successful", {
-  data(statsplot2_test)
+  statsplot2_test <- sp_fixture()
   d <- statsplot2_test
   d$treatment <- "Placebo"
   n <- sp_notices(statsplot2(data = d, dep = "tumor_reduction", group = "treatment"))
@@ -93,7 +106,7 @@ test_that("a constant outcome is flagged, including the analysis-type switch", {
   # A constant numeric has one unique value, so the automatic plot selection
   # reads it as a FACTOR: the analysis silently changes from
   # independent_factor_continuous to independent_factor_factor.
-  data(statsplot2_test)
+  statsplot2_test <- sp_fixture()
   d <- statsplot2_test
   d$tumor_reduction <- 50
   n <- sp_notices(statsplot2(data = d, dep = "tumor_reduction", group = "treatment"))
@@ -103,7 +116,7 @@ test_that("a constant outcome is flagged, including the analysis-type switch", {
 })
 
 test_that("an ordinary analysis still reports success", {
-  data(statsplot2_test)
+  statsplot2_test <- sp_fixture()
   n <- sp_notices(statsplot2(data = statsplot2_test, dep = "tumor_reduction",
                              group = "treatment"))
   expect_match(n, "completed successfully")
@@ -119,11 +132,18 @@ test_that("statsplot2 datasets load under the names they are documented by", {
   # those differ, data(foo) succeeds and `foo` still does not exist:
   # statsplot2_repeated.rda held `repeated_measures_data` and
   # statsplot2_clinical.rda held `clinical_trial_data`.
-  for (n in c("statsplot2_test", "statsplot2_repeated", "statsplot2_clinical",
-              "statsplot2_skewed", "statsplot2_outliers")) {
+  names <- c("statsplot2_test", "statsplot2_repeated", "statsplot2_clinical",
+             "statsplot2_skewed", "statsplot2_outliers")
+  catalog <- suppressWarnings(utils::data(package = "ClinicoPath"))$results
+  available <- if (is.null(catalog)) character() else catalog[, "Item"]
+  skip_if_not(any(names %in% available),
+              "statsplot2 dataset catalog is not shipped by the package under test")
+  for (n in names) {
     e <- new.env()
-    data(list = n, package = "ClinicoPath", envir = e)
-    expect_true(exists(n, envir = e), info = n)
+    path <- testthat::test_path("..", "..", "data", paste0(n, ".rda"))
+    if (file.exists(path)) load(path, envir = e)
+    else suppressWarnings(utils::data(list = n, package = "ClinicoPath", envir = e))
+    expect_true(exists(n, envir = e, inherits = FALSE), info = n)
   }
 })
 

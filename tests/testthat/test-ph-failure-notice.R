@@ -14,10 +14,17 @@
 
 .sc_ns <- NULL
 for (.p in local({
-    # The package under test, else whichever candidate is already loaded. Never load the other
-    # one: an installed umbrella build would be tested in place of this tree.
-    p <- c("ClinicoPath", "jsurvival"); t <- Sys.getenv("TESTTHAT_PKG")
-    if (t %in% p) t else if (any(p %in% loadedNamespaces())) intersect(p, loadedNamespaces()) else p
+    # Local DESCRIPTION wins; installed checks use the testthat package context.
+    p <- local({
+      description <- testthat::test_path("..", "..", "DESCRIPTION")
+      package <- if (file.exists(description)) {
+        read.dcf(description, fields = "Package")[1, 1]
+      } else testthat::testing_package()
+      if (length(package) != 1L || is.na(package) || !nzchar(package))
+        stop("The package under test could not be determined.")
+      package
+    })
+        p
 })) {
     if (.p %in% loadedNamespaces() || requireNamespace(.p, quietly = TRUE)) {
         .cand <- asNamespace(.p)
@@ -30,7 +37,7 @@ for (.p in local({
 skip_if(is.null(.sc_ns), "survivalcont not available in this distribution")
 
 .sc_src <- function() {
-    gen <- get("survivalcontClass", envir = .sc_ns)
+    gen <- get("survivalcontClass", envir = .sc_ns, inherits = FALSE)
     src <- paste(vapply(gen$private_methods,
                         function(f) paste(deparse(f), collapse = " "),
                         character(1)), collapse = " ")

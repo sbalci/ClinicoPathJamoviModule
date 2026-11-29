@@ -13,10 +13,17 @@
 # module) alike.
 .sa_ns <- NULL
 for (.p in local({
-    # The package under test, else whichever candidate is already loaded. Never load the other
-    # one: an installed umbrella build would be tested in place of this tree.
-    p <- c("ClinicoPath", "jsurvival"); t <- Sys.getenv("TESTTHAT_PKG")
-    if (t %in% p) t else if (any(p %in% loadedNamespaces())) intersect(p, loadedNamespaces()) else p
+    # Local DESCRIPTION wins; installed checks use the testthat package context.
+    p <- local({
+      description <- testthat::test_path("..", "..", "DESCRIPTION")
+      package <- if (file.exists(description)) {
+        read.dcf(description, fields = "Package")[1, 1]
+      } else testthat::testing_package()
+      if (length(package) != 1L || is.na(package) || !nzchar(package))
+        stop("The package under test could not be determined.")
+      package
+    })
+        p
 })) {
     if (.p %in% loadedNamespaces() || requireNamespace(.p, quietly = TRUE)) {
         .cand <- asNamespace(.p)
@@ -38,8 +45,8 @@ if (is.null(.sa_ns))
 # them plainly. Resolving them at each call site is what let run_with_outputs()
 # keep a bare `singlearmOptions` reference long after render_km() was fixed --
 # the file then failed only in the two tests that happened to use that helper.
-singlearmOptions <- get("singlearmOptions", envir = .sa_ns)
-singlearmClass   <- get("singlearmClass",   envir = .sa_ns)
+singlearmOptions <- get("singlearmOptions", envir = .sa_ns, inherits = FALSE)
+singlearmClass   <- get("singlearmClass",   envir = .sa_ns, inherits = FALSE)
 
 run_singlearm <- function(...) {
     args <- list(...)

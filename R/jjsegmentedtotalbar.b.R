@@ -114,9 +114,16 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             var_name
         },
 
-        .metricVec = function(df, metric = "value") {
+        .metricName = function(df = NULL, metric = "value") {
+            # Deterministic names also resolve correctly after state serialization.
+            roles <- c(self$options$x_var, self$options$fill_var, self$options$facet_var)
             internal_nm <- paste0("..", metric)
-            if (internal_nm %in% names(df)) df[[internal_nm]] else df[[metric]]
+            while (internal_nm %in% roles) internal_nm <- paste0(internal_nm, "_")
+            if (is.null(df) || internal_nm %in% names(df)) internal_nm else metric
+        },
+
+        .metricVec = function(df, metric = "value") {
+            df[[private$.metricName(df, metric)]]
         },
 
         # The Value Variable is `permitted: [numeric]` and `suggested: [continuous]`,
@@ -432,10 +439,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
             # Validate data
             if (nrow(data) == 0) {
-                self$results$instructions$setContent(.("No data available for analysis."))
-                self$results$instructions$setVisible(TRUE)
-                private$.renderNotices()
-                return()
+                jmvcore::reject(.("No data available for analysis. Check the active row filters and selected variables."))
             }
 
             # Hide onboarding instructions once active data processing begins
@@ -547,7 +551,26 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             )
         },
 
+        # Normalize true NA factor codes on a local copy; literal "NA" remains observed.
+        # Keep ordered levels, labels and level-aligned jamovi values metadata intact.
+        .normalizeFactorNA = function(x, drop = FALSE) {
+            if (!is.factor(x)) return(x)
+            old_levels <- levels(x)
+            metadata <- attributes(x)
+            if (drop) x <- droplevels(x)
+            levels(x) <- levels(x)
+            class(x) <- metadata$class
+            for (name in setdiff(names(metadata), c("levels", "class", "values", "names")))
+                attr(x, name) <- metadata[[name]]
+            if (!is.null(metadata$values)) {
+                attr(x, "values") <- if (length(metadata$values) == length(old_levels))
+                    metadata$values[match(levels(x), old_levels)] else metadata$values
+            }
+            x
+        },
+
         .prepFactor = function(x, exclude_missing = TRUE) {
+            x <- private$.normalizeFactorNA(x)
             # Decode haven_labelled / labelled value labels while preserving label definition order
             val_labels <- attr(x, "labels", exact = TRUE)
             if (!is.factor(x) && !is.null(val_labels) && length(val_labels) > 0 && !is.null(names(val_labels))) {
@@ -571,9 +594,19 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 }
                 chr <- as.character(f)
                 chr[is.na(chr)] <- missing_lbl
-                return(factor(chr, levels = c(present_lvls, missing_lbl)))
+                out <- factor(chr, levels = c(present_lvls, missing_lbl), ordered = is.ordered(f))
+                class(out) <- class(f)
+                for (name in c("label", "labels"))
+                    if (!is.null(attr(f, name, exact = TRUE)))
+                        attr(out, name) <- attr(f, name, exact = TRUE)
+                values <- attr(f, "values", exact = TRUE)
+                if (!is.null(values)) {
+                    attr(out, "values") <- if (length(values) == length(levels(f)))
+                        c(values[match(present_lvls, levels(f))], NA) else values
+                }
+                return(out)
             }
-            droplevels(f)
+            private$.normalizeFactorNA(f, drop = TRUE)
         },
 
         .processData = function(data, x_var, y_var, fill_var, facet_var) {
@@ -582,35 +615,32 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             required_vars <- c(x_var, y_var, fill_var)
             missing_vars <- setdiff(required_vars, names(data))
             if (length(missing_vars) > 0) {
-                private$.addNotice("ERROR", "Missing Variables",
-                    .fmt(.("Missing variables in data: {vars}"), vars = paste(missing_vars, collapse = ", ")))
+                jmvcore::reject(.fmt(.("Missing variables in data: {vars}"), vars = paste(missing_vars, collapse = ", ")))
                 return()
             }
 
             if (!is.null(facet_var) && !facet_var %in% names(data)) {
-                private$.addNotice("ERROR", "Missing Facet Variable",
-                    .fmt(.("Facet variable {var} not found in data"), var = facet_var))
+                jmvcore::reject(.fmt(.("Facet variable {var} not found in data"), var = facet_var))
                 return()
             }
 
             # Reject duplicate role assignments before grouping
             role_vars <- c(x_var, y_var, fill_var, facet_var)
             if (anyDuplicated(role_vars) > 0L) {
-                private$.addNotice("ERROR", "Duplicate Variables",
-                    .("Selected variables must be distinct across Category, Value, Segment, and Panel roles."))
+                jmvcore::reject(.("Selected variables must be distinct across Category, Value, Segment, and Panel roles."))
                 return()
             }
 
             # Check if y_var is numeric before subsetting rows
             if (!is.numeric(data[[y_var]])) {
-                private$.addNotice("ERROR", "Invalid Variable Type",
-                    .fmt(.("{var} must be a numeric variable"), var = y_var))
+                jmvcore::reject(.fmt(.("{var} must be a numeric variable"), var = y_var))
                 return()
             }
 
             # Check for NA values in categorical grouping variables (including facet_var)
             cat_vars <- unique(c(x_var, fill_var, facet_var))
             for (cv in cat_vars) {
+                data[[cv]] <- private$.normalizeFactorNA(data[[cv]])
                 na_count <- sum(is.na(data[[cv]]))
                 if (na_count > 0) {
                     if (isTRUE(self$options$exclude_missing)) {
@@ -625,8 +655,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             }
 
             if (!nrow(data)) {
-                private$.addNotice("ERROR", "No Valid Data",
-                    .("No valid data after removing missing categorical values."))
+                jmvcore::reject(.("No valid data after removing missing categorical values."))
                 return()
             }
 
@@ -646,19 +675,16 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 data <- data[!invalid_values, , drop = FALSE]
             }
             if (!nrow(data)) {
-                private$.addNotice("ERROR", "No Valid Data",
-                    .("No valid data after excluding missing or non-finite values."))
+                jmvcore::reject(.("No valid data after excluding missing or non-finite values."))
                 return()
             }
             if (any(data[[y_var]] < 0)) {
-                private$.addNotice("ERROR", "Negative values",
-                    .("Composition charts require non-negative values on every row."))
+                jmvcore::reject(.("Composition charts require non-negative values on every row."))
                 return()
             }
             if (isTRUE(private$.optionOr("y_is_count", FALSE)) &&
                 any(abs(data[[y_var]] - round(data[[y_var]])) > 1e-9)) {
-                private$.addNotice("ERROR", "Fractional case counts",
-                    .("Case frequencies must be whole numbers on every row; fractional values cannot be made valid by summing them."))
+                jmvcore::reject(.("Case frequencies must be whole numbers on every row; fractional values cannot be made valid by summing them."))
                 return()
             }
 
@@ -671,20 +697,17 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
             # Check for sufficient levels
             if (length(levels(data[[x_var]])) < 1) {
-                private$.addNotice("ERROR", "Empty Variable",
-                    .fmt(.("{var} must have at least one category"), var = x_var))
+                jmvcore::reject(.fmt(.("{var} must have at least one category"), var = x_var))
                 return()
             }
 
             if (length(levels(data[[fill_var]])) < 1) {
-                private$.addNotice("ERROR", "Empty Variable",
-                    .fmt(.("{var} must have at least one segment"), var = fill_var))
+                jmvcore::reject(.fmt(.("{var} must have at least one segment"), var = fill_var))
                 return()
             }
 
             if (!is.null(facet_var) && length(levels(data[[facet_var]])) < 1) {
-                private$.addNotice("ERROR", "Empty Variable",
-                    .fmt(.("{var} must have at least one panel level"), var = facet_var))
+                jmvcore::reject(.fmt(.("{var} must have at least one panel level"), var = facet_var))
                 return()
             }
 
@@ -727,12 +750,10 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             }
 
             unobserved_cells <- sum(agg$.n_obs == 0L)
-            agg$.n_obs <- NULL
 
             # Guard against negative summed values.
             if (any(agg$..value < 0, na.rm = TRUE)) {
-                private$.addNotice("ERROR", "Negative Values",
-                    .("Value Variable produced negative category totals. Segmented total bar charts require non-negative values because each bar represents a 100% composition. Please check your data."))
+                jmvcore::reject(.("Value Variable produced negative category totals. Segmented total bar charts require non-negative values because each bar represents a 100% composition. Please check your data."))
                 return()
             }
 
@@ -764,41 +785,38 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
             # Check for empty groups
             if (nrow(agg) == 0) {
-                private$.addNotice("ERROR", "No Valid Data",
-                    .("No valid data after processing. Please check your input variables."))
+                jmvcore::reject(.("No valid data after processing. Please check your input variables."))
                 return()
             }
 
             # Assemble processed_data with user variable names plus internal ..* metrics
             # (and standard value/count/percentage aliases whenever non-colliding).
-            processed_data <- data.frame(..row_id = seq_len(nrow(agg)))
+            processed_data <- data.frame(row.names = seq_len(nrow(agg)))
             processed_data[[x_var]] <- agg$..x
             processed_data[[fill_var]] <- agg$..fill
             if (!is.null(facet_var)) {
                 processed_data[[facet_var]] <- agg$..facet
             }
-            processed_data$..row_id <- NULL
-            processed_data$..value <- agg$..value
-            processed_data$..count <- agg$..count
-            processed_data$..percentage <- agg$..percentage
-            processed_data$..overall_percentage <- agg$..overall_percentage
-            processed_data$..total_in_category <- agg$..total_in_category
+            metrics <- c("value", "count", "percentage", "overall_percentage", "total_in_category")
+            for (metric in metrics)
+                processed_data[[private$.metricName(metric = metric)]] <- agg[[paste0("..", metric)]]
+            processed_data[[private$.metricName(metric = "n_obs")]] <- agg$.n_obs
 
             user_cols <- c(x_var, fill_var, facet_var)
             for (alias in c("value", "count", "percentage", "overall_percentage", "total_in_category")) {
                 if (!alias %in% user_cols) {
-                    processed_data[[alias]] <- processed_data[[paste0("..", alias)]]
+                    processed_data[[alias]] <- private$.metricVec(processed_data, alias)
                 }
             }
 
             # Check for zero totals
             if (!is.null(facet_var)) {
-                zero_totals <- processed_data %>%
-                    dplyr::group_by(!!rlang::sym(x_var), !!rlang::sym(facet_var)) %>%
+                zero_totals <- agg %>%
+                    dplyr::group_by(.data$..x, .data$..facet) %>%
                     dplyr::summarise(..tot = sum(.data$..value, na.rm = TRUE), .groups = "drop") %>%
                     dplyr::filter(.data$..tot == 0)
                 if (nrow(zero_totals) > 0) {
-                    zero_labels <- paste0(as.character(zero_totals[[x_var]]), " (", as.character(zero_totals[[facet_var]]), ")")
+                    zero_labels <- paste0(as.character(zero_totals$..x), " (", as.character(zero_totals$..facet), ")")
                     private$.addNotice("WARNING", "Zero Total Categories",
                         .fmt(
                             .("Category-panel bars with zero totals found: {bars} - these may appear empty in the plot"),
@@ -806,15 +824,15 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         ))
                 }
             } else {
-                zero_totals <- processed_data %>%
-                    dplyr::group_by(!!rlang::sym(x_var)) %>%
+                zero_totals <- agg %>%
+                    dplyr::group_by(.data$..x) %>%
                     dplyr::summarise(..tot = sum(.data$..value, na.rm = TRUE), .groups = "drop") %>%
                     dplyr::filter(.data$..tot == 0)
                 if (nrow(zero_totals) > 0) {
                     private$.addNotice("WARNING", "Zero Total Categories",
                         .fmt(
                             .("Categories with zero totals found: {cats} - these may appear empty in the plot"),
-                            cats = paste(zero_totals[[x_var]], collapse = ", ")
+                            cats = paste(zero_totals$..x, collapse = ", ")
                         ))
                 }
             }
@@ -837,10 +855,10 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             composition_data <- data.frame(
                 category = cat_chr,
                 segment = as.character(processed_data[[fill_var]]),
-                count = processed_data$..count,
-                percentage = processed_data$..percentage,
-                overall_percentage = processed_data$..overall_percentage,
-                total_in_category = processed_data$..total_in_category,
+                count = private$.metricVec(processed_data, "count"),
+                percentage = private$.metricVec(processed_data, "percentage"),
+                overall_percentage = private$.metricVec(processed_data, "overall_percentage"),
+                total_in_category = private$.metricVec(processed_data, "total_in_category"),
                 stringsAsFactors = FALSE
             )
             private$.composition_data <- composition_data
@@ -849,22 +867,24 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
         .applySorting = function(data, x_var, fill_var, facet_var) {
 
             sort_type <- self$options$sort_categories
+            work <- data.frame(category = data[[x_var]], segment = data[[fill_var]],
+                               value = private$.metricVec(data, "value"))
 
             if (sort_type == "total") {
-                category_totals <- data %>%
-                    dplyr::group_by(!!rlang::sym(x_var)) %>%
-                    dplyr::summarise(..tot = sum(.data$..value, na.rm = TRUE), .groups = "drop") %>%
+                category_totals <- work %>%
+                    dplyr::group_by(.data$category) %>%
+                    dplyr::summarise(..tot = sum(.data$value, na.rm = TRUE), .groups = "drop") %>%
                     dplyr::arrange(dplyr::desc(.data$..tot))
 
-                unique_levels <- unique(as.character(category_totals[[x_var]]))
+                unique_levels <- unique(as.character(category_totals$category))
                 data[[x_var]] <- factor(data[[x_var]], levels = unique_levels)
 
             } else if (sort_type == "largest_segment") {
                 # Sort categories by largest within-category segment percentage (pooled across panels if faceted)
-                largest_segments <- data %>%
-                    dplyr::group_by(!!rlang::sym(x_var), !!rlang::sym(fill_var)) %>%
-                    dplyr::summarise(..seg_val = sum(.data$..value, na.rm = TRUE), .groups = "drop") %>%
-                    dplyr::group_by(!!rlang::sym(x_var)) %>%
+                largest_segments <- work %>%
+                    dplyr::group_by(.data$category, .data$segment) %>%
+                    dplyr::summarise(..seg_val = sum(.data$value, na.rm = TRUE), .groups = "drop") %>%
+                    dplyr::group_by(.data$category) %>%
                     dplyr::mutate(
                         ..cat_tot = sum(.data$..seg_val, na.rm = TRUE),
                         ..seg_pct = dplyr::if_else(.data$..cat_tot > 0, .data$..seg_val / .data$..cat_tot * 100, 0)
@@ -872,7 +892,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     dplyr::summarise(..max_seg_pct = max(.data$..seg_pct, na.rm = TRUE), .groups = "drop") %>%
                     dplyr::arrange(dplyr::desc(.data$..max_seg_pct))
 
-                unique_levels <- unique(as.character(largest_segments[[x_var]]))
+                unique_levels <- unique(as.character(largest_segments$category))
                 data[[x_var]] <- factor(data[[x_var]], levels = unique_levels)
 
             } else if (sort_type == "alpha") {
@@ -895,11 +915,25 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
         .validateClinicalData = function(data, x_var, fill_var, facet_var = NULL, unobserved_cells = 0L) {
 
-            # Check minimum sample sizes for statistical reliability
+            # Selected names never share a data mask with fixed summary names.
+            work <- data.frame(..x = data[[x_var]], ..fill = data[[fill_var]],
+                ..count = private$.metricVec(data, "count"),
+                ..percentage = private$.metricVec(data, "percentage"),
+                ..total_in_category = private$.metricVec(data, "total_in_category"),
+                ..n_obs = private$.metricVec(data, "n_obs"))
+            if (!is.null(facet_var)) work$..facet <- data[[facet_var]]
+            data <- work
+            x_var <- "..x"
+            fill_var <- "..fill"
+            if (!is.null(facet_var)) facet_var <- "..facet"
+            count_input <- isTRUE(private$.optionOr("y_is_count", FALSE))
+            data$..sample_n <- if (count_input) data$..count else data$..n_obs
+
+            # A measurement total is not a sample size; use its source rows instead.
             if (!is.null(facet_var)) {
                 category_counts <- data %>%
                     dplyr::group_by(!!rlang::sym(x_var), !!rlang::sym(facet_var)) %>%
-                    dplyr::summarise(..tot_cnt = sum(.data$..count, na.rm = TRUE), .groups = "drop")
+                    dplyr::summarise(..tot_cnt = sum(.data$..sample_n, na.rm = TRUE), .groups = "drop")
                 small_categories <- category_counts %>%
                     dplyr::filter(.data$..tot_cnt < 5)
                 if (nrow(small_categories) > 0) {
@@ -913,7 +947,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             } else {
                 category_counts <- data %>%
                     dplyr::group_by(!!rlang::sym(x_var)) %>%
-                    dplyr::summarise(..tot_cnt = sum(.data$..count, na.rm = TRUE), .groups = "drop")
+                    dplyr::summarise(..tot_cnt = sum(.data$..sample_n, na.rm = TRUE), .groups = "drop")
                 small_categories <- category_counts %>%
                     dplyr::filter(.data$..tot_cnt < 5)
                 if (nrow(small_categories) > 0) {
@@ -936,11 +970,14 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
             # Check for very small non-zero segments
             tiny_segments <- data %>%
-                dplyr::filter(.data$..count > 0 & .data$..percentage < 1 & .data$..count < 3)
+                dplyr::filter(.data$..count > 0 & .data$..percentage < 1 & .data$..sample_n < 3)
 
             if (nrow(tiny_segments) > 0) {
                 private$.addNotice("WARNING", "Tiny Segments",
-                    .("Some segments represent <1% with very small counts. Rare events can still be clinically important; report their counts and interpret precision cautiously."))
+                    if (count_input)
+                        .("Some segments represent <1% with very small case counts. Rare events can still be clinically important; report their counts and interpret precision cautiously.")
+                    else
+                        .("Some segments represent <1% and are based on fewer than 3 source observations. Measurement totals are not case counts; interpret these small segments cautiously."))
             }
 
             # Check for reasonable number of categories for visualization
@@ -1396,7 +1433,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             if (is.null(facet_col) || !nzchar(facet_col) || !facet_col %in% names(df)) {
                 facet_col <- NULL
             }
-            val_col <- if ("..value" %in% names(df)) "..value" else "value"
+            val_col <- private$.metricName(df, "value")
 
             # Ensure canonical factor-level row order within each bar so bar_layer,
             # label_data, and outline_layer share identical stacking order.
@@ -1569,7 +1606,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             if (is.null(facet_col) || !nzchar(facet_col) || !facet_col %in% names(df)) {
                 facet_col <- NULL
             }
-            val_col <- if ("..value" %in% names(df)) "..value" else "value"
+            val_col <- private$.metricName(df, "value")
 
             # Reuse category ordering already computed by .applySorting() in .processData();
             # only recompute if un-factored data enters .plotFlerlage() directly.

@@ -1,8 +1,6 @@
 # Release review of lollipop.
 #
-# NOTE ON READING RESULTS: .run() catches jmvcore::reject() and writes the message
-# into the `todo` HTML panel rather than letting it propagate, so a rejection is
-# NOT an R error and does NOT appear in `notices`. Assert against todo$content.
+# Fatal validation propagates as an error; informational guidance remains in todo.
 
 lol_txt <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(x)))
 lol_todo <- function(res) lol_txt(res$todo$content)
@@ -19,7 +17,7 @@ test_that("a grouping variable with one real level plus NAs is rejected", {
     # scored 2 and passed the "at least 2 categories" guard - leaving a
     # single-lollipop "comparison" after the complete-case filter.
     d <- data.frame(v = c(1, 2, 3, 4, 5), g = factor(c("a", "a", "a", NA, NA)))
-    expect_match(lol_todo(lollipop(data = d, dep = "v", group = "g", highlight = NULL)),
+    expect_error(lollipop(data = d, dep = "v", group = "g", highlight = NULL),
                  "at least 2 different categories")
 })
 

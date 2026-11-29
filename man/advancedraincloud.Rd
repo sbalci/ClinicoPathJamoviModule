@@ -175,6 +175,12 @@ A results object containing:
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$analysisNotes} \tab \tab \tab \tab \tab a html \cr
 \code{results$plot} \tab \tab \tab \tab \tab an image \cr
+\code{results$summaryTable} \tab \tab \tab \tab \tab a table \cr
+\code{results$comparisonTable} \tab \tab \tab \tab \tab a table \cr
+\code{results$effectSizeTable} \tab \tab \tab \tab \tab a table \cr
+\code{results$changeSummaryTable} \tab \tab \tab \tab \tab a table \cr
+\code{results$responseTable} \tab \tab \tab \tab \tab a table \cr
+\code{results$missingDataTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$statistics} \tab \tab \tab \tab \tab a html \cr
 \code{results$comparisons} \tab \tab \tab \tab \tab a html \cr
 \code{results$interpretation} \tab \tab \tab \tab \tab a html \cr
@@ -183,6 +189,12 @@ A results object containing:
 \code{results$clinical_report} \tab \tab \tab \tab \tab a html \cr
 \code{results$methods_text} \tab \tab \tab \tab \tab a html \cr
 }
+
+Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+
+\code{results$summaryTable$asDF}
+
+\code{as.data.frame(results$summaryTable)}
 }
 \description{
 Creates advanced raincloud plots with longitudinal connections using ggrain

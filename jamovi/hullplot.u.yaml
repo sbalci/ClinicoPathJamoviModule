@@ -151,10 +151,13 @@ children:
             label: Group statistics table (means, sample sizes)
           - type: CheckBox
             name: outlier_detection
-            label: Detect outliers within groups (IQR method)
+            label: Within-group outliers (IQR method)
           - type: CheckBox
             name: show_summary
             label: Natural language summary (copy-ready text)
           - type: CheckBox
             name: show_assumptions
             label: Data requirements and assumptions
+          - type: CheckBox
+            name: show_interpretation
+            label: Interpretation guide

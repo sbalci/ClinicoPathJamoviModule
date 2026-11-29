@@ -10,13 +10,20 @@
 # model's common risk set and were therefore the same number for every level
 # while carrying a per-level label.
 
-.msac_ns <- if (exists(".multisurvival_ns", mode = "function")) .multisurvival_ns() else NULL
+.msac_ns <- NULL
 if (is.null(.msac_ns)) {
     for (.p in local({
-        # The package under test, else whichever candidate is already loaded. Never load the other
-        # one: an installed umbrella build would be tested in place of this tree.
-        p <- c("ClinicoPath", "jsurvival"); t <- Sys.getenv("TESTTHAT_PKG")
-        if (t %in% p) t else if (any(p %in% loadedNamespaces())) intersect(p, loadedNamespaces()) else p
+        # Local DESCRIPTION wins; installed checks use the testthat package context.
+        p <- local({
+          description <- testthat::test_path("..", "..", "DESCRIPTION")
+          package <- if (file.exists(description)) {
+            read.dcf(description, fields = "Package")[1, 1]
+          } else testthat::testing_package()
+          if (length(package) != 1L || is.na(package) || !nzchar(package))
+            stop("The package under test could not be determined.")
+          package
+        })
+        p
     })) {
         if (.p %in% loadedNamespaces() || requireNamespace(.p, quietly = TRUE)) {
             .cand <- asNamespace(.p)
@@ -47,7 +54,7 @@ skip_if(is.null(.msac_ns), "multisurvival not available in this distribution")
 }
 
 .msac_run <- function(d, ...) {
-    .msac_quiet(do.call(get("multisurvival", envir = .msac_ns),
+    .msac_quiet(do.call(get("multisurvival", envir = .msac_ns, inherits = FALSE),
         c(list(data = d, elapsedtime = "t", outcome = "ev", outcomeLevel = NULL,
                explanatory = "grp", contexpl = "age",
                dod = NULL, dooc = NULL, awd = NULL, awod = NULL,
@@ -187,7 +194,7 @@ test_that("a stratified Cox fit is standardised over the union time grid, not av
     d <- data.frame(t = round(stats::rexp(n, base * exp(0.8 * (grp == "B") + 0.03 * (age - 60))), 1) + 0.1,
                     ev = stats::rbinom(n, 1, 0.85), grp = grp, age = age, site = site)
 
-    res <- .msac_quiet(do.call(get("multisurvival", envir = .msac_ns), list(
+    res <- .msac_quiet(do.call(get("multisurvival", envir = .msac_ns, inherits = FALSE), list(
         data = d, elapsedtime = "t", outcome = "ev", outcomeLevel = NULL,
         explanatory = c("grp", "site"), contexpl = "age",
         dod = NULL, dooc = NULL, awd = NULL, awod = NULL,
@@ -234,7 +241,7 @@ test_that("CR-5 does not regress: the Fine-Gray branch still draws cumulative in
     d <- data.frame(t = round(stats::rexp(n, 0.03), 1) + 0.1,
                     ev = status, grp = grp, age = age)
 
-    res <- .msac_quiet(do.call(get("multisurvival", envir = .msac_ns), list(
+    res <- .msac_quiet(do.call(get("multisurvival", envir = .msac_ns, inherits = FALSE), list(
         data = d, elapsedtime = "t", outcome = "ev", outcomeLevel = NULL,
         explanatory = "grp", contexpl = "age",
         multievent = TRUE, analysistype = "compete",

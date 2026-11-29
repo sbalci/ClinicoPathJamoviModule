@@ -11,9 +11,25 @@ audit_absent <- function(root, names, files = "R/%s.b.R") {
   Filter(function(name) !all(vapply(sprintf(files, name), on_disk, logical(1))), names)
 }
 
-# Runtime tests: which of `analyses` have their class loaded (the namespace under R CMD check,
-# load_all() in development).
-audit_loaded <- function(analyses) Filter(function(a) exists(paste0(a, "Class")), analyses)
+# Resolve helpers only from the package named by this checkout DESCRIPTION.
+jsurvival_test_ns <- function() {
+  pkg <- local({
+    description <- testthat::test_path("..", "..", "DESCRIPTION")
+    package <- if (file.exists(description)) {
+      read.dcf(description, fields = "Package")[1, 1]
+    } else testthat::testing_package()
+    if (length(package) != 1L || is.na(package) || !nzchar(package))
+      stop("The package under test could not be determined.")
+    package
+  })
+  asNamespace(pkg)
+}
+
+# Runtime tests inspect only definitions in the package under test.
+audit_loaded <- function(analyses) {
+  ns <- jsurvival_test_ns()
+  Filter(function(a) exists(paste0(a, "Class"), envir = ns, inherits = FALSE), analyses)
+}
 
 # Ends a test that could not reach `absent` with a skip naming them, and `note` if given. Given the
 # umbrella's `root` it errors instead: the umbrella keeps every analysis, parked or not, so a missing
@@ -446,7 +462,7 @@ test_that("seed-dependent jsurvival results show the seed that drew them", {
   shown <- "Random seed: 777"
   notes <- function(table) unname(vapply(table$notes, function(n) n$note, ""))
   run <- function(name, data, ...) {
-    a <- get(paste0(name, "Class"))$new(options = get(paste0(name, "Options"))$new(...), data = data)
+    a <- get(paste0(name, "Class"), envir = jsurvival_test_ns(), inherits = FALSE)$new(options = get(paste0(name, "Options"), envir = jsurvival_test_ns(), inherits = FALSE)$new(...), data = data)
     quiet(a$init())
     quiet(a$run())
     a
@@ -487,7 +503,7 @@ test_that("fixed-row jsurvival tables are scaffolded before .run()", {
   wanted <- c("survival", "singlearm", "multisurvival")
   loaded <- audit_loaded(wanted)
   after_init <- function(name, data, ...) {
-    a <- get(paste0(name, "Class"))$new(options = get(paste0(name, "Options"))$new(...), data = data)
+    a <- get(paste0(name, "Class"), envir = jsurvival_test_ns(), inherits = FALSE)$new(options = get(paste0(name, "Options"), envir = jsurvival_test_ns(), inherits = FALSE)$new(...), data = data)
     suppressWarnings(suppressMessages(a$init()))
     function(table) unlist(a$results[[table]]$rowKeys)
   }
@@ -527,8 +543,8 @@ test_that("jsurvival image states hold drawing data, not patient rows", {
     d <- data.frame(grp = factor(sample(c("A", "B"), n, TRUE)), age = round(stats::rnorm(n, 60, 10)))
     risk <- stats::plogis(-1 + 0.8 * (d$grp == "B") + 0.02 * (d$age - 60))
     d$y <- factor(ifelse(stats::runif(n) < risk, "Dead", "Alive"))
-    a <- get("oddsratioClass")$new(
-      options = get("oddsratioOptions")$new(explanatory = c("grp", "age"), outcome = "y",
+    a <- get("oddsratioClass", envir = jsurvival_test_ns(), inherits = FALSE)$new(
+      options = get("oddsratioOptions", envir = jsurvival_test_ns(), inherits = FALSE)$new(explanatory = c("grp", "age"), outcome = "y",
                                             outcomeLevel = "Dead", outcomeNegativeLevel = "Alive",
                                             showNomogram = TRUE),
       data = d)
@@ -562,8 +578,8 @@ test_that("lassocox extracted outcome-coding, design-matrix, and suitability hel
       x2 = stats::rnorm(n),
       grp = factor(sample(c("Ref", "Alt"), n, replace = TRUE), levels = c("Ref", "Alt"))
     )
-    a <- get("lassocoxClass")$new(
-      options = get("lassocoxOptions")$new(
+    a <- get("lassocoxClass", envir = jsurvival_test_ns(), inherits = FALSE)$new(
+      options = get("lassocoxOptions", envir = jsurvival_test_ns(), inherits = FALSE)$new(
         elapsedtime = "time",
         outcome = "event",
         outcomeLevel = "Event",
@@ -607,7 +623,7 @@ test_that("pre-release mathematical and clinical edge cases remain guarded", {
   loaded <- audit_loaded(wanted)
   quiet <- function(expr) suppressWarnings(suppressMessages(expr))
   run <- function(name, data, ...) {
-    a <- get(paste0(name, "Class"))$new(options = get(paste0(name, "Options"))$new(...), data = data)
+    a <- get(paste0(name, "Class"), envir = jsurvival_test_ns(), inherits = FALSE)$new(options = get(paste0(name, "Options"), envir = jsurvival_test_ns(), inherits = FALSE)$new(...), data = data)
     quiet(a$init())
     quiet(a$run())
     a
@@ -675,7 +691,7 @@ test_that("reviewed survival orchestration methods remain readable phase entry p
     lassocox = c(".cleanData", ".assessSuitability")
   )
   for (name in audit_loaded(names(sites))) {
-    methods <- get(paste0(name, "Class"))$private_methods
+    methods <- get(paste0(name, "Class"), envir = jsurvival_test_ns(), inherits = FALSE)$private_methods
     for (method in sites[[name]]) {
       # Deparse measures executable structure independently of comment density.
       expect_true(length(deparse(body(methods[[method]]), width.cutoff = 100L)) <= 200L,
@@ -688,7 +704,15 @@ test_that("reviewed survival orchestration methods remain readable phase entry p
 
 # R1: compare the rendered probabilities with an independent baseline-hazard oracle.
 .sac_ns <- function() {
-  for (p in c("jsurvival", "ClinicoPath"))
+  for (p in local({
+    description <- testthat::test_path("..", "..", "DESCRIPTION")
+    package <- if (file.exists(description)) {
+      read.dcf(description, fields = "Package")[1, 1]
+    } else testthat::testing_package()
+    if (length(package) != 1L || is.na(package) || !nzchar(package))
+      stop("The package under test could not be determined.")
+    package
+  }))
     if (p %in% loadedNamespaces()) return(asNamespace(p))
   stop("Load the analysis namespace before running this regression")
 }
@@ -709,7 +733,7 @@ test_that("reviewed survival orchestration methods remain readable phase entry p
   if (mode %in% c("age", "cross")) opts$age_stratified_cox <- TRUE
   opts <- utils::modifyList(opts, list(...), keep.null = TRUE)
   ns <- .sac_ns()
-  a <- get("survivalClass", ns)$new(options = do.call(get("survivalOptions", ns)$new, opts), data = d)
+  a <- get("survivalClass", ns, inherits = FALSE)$new(options = do.call(get("survivalOptions", ns, inherits = FALSE)$new, opts), data = d)
   a$init(); suppressMessages(a$run())
   a
 }
@@ -793,7 +817,7 @@ testthat::test_that("adjusted curve state holds coordinates and renders after da
 })
 
 testthat::test_that("adjusted curves invalidate on every stratification control", {
-  ns <- .sac_ns(); result <- get("survivalResults", ns)$new(get("survivalOptions", ns)$new())
+  ns <- .sac_ns(); result <- get("survivalResults", ns, inherits = FALSE)$new(get("survivalOptions", ns, inherits = FALSE)$new())
   clear <- result$adjustedCurvesPlot$.__enclos_env__$private$.clearWith
   testthat::expect_true(all(c("stratified_cox", "strata_variable", "age_stratified_cox",
                              "age_group_cutpoints") %in% clear))
@@ -801,7 +825,15 @@ testthat::test_that("adjusted curves invalidate on every stratification control"
 
 
 .fr_ns <- function() {
-  for(p in c('jsurvival','ClinicoPath')) if(p %in% loadedNamespaces()) return(asNamespace(p))
+  for(p in local({
+    description <- testthat::test_path("..", "..", "DESCRIPTION")
+    package <- if (file.exists(description)) {
+      read.dcf(description, fields = "Package")[1, 1]
+    } else testthat::testing_package()
+    if (length(package) != 1L || is.na(package) || !nzchar(package))
+      stop("The package under test could not be determined.")
+    package
+  })) if(p %in% loadedNamespaces()) return(asNamespace(p))
   stop('Load the analysis namespace first')
 }
 .fr_data <- function() {
@@ -812,10 +844,10 @@ testthat::test_that("adjusted curves invalidate on every stratification control"
   d$event<-rbinom(n,1,.8);d
 }
 .fr_run <- function(d,style,interactions=list(c('arm','age'))) {
-  ns<-.fr_ns();o<-get('multisurvivalOptions',ns)$new(elapsedtime='time',outcome='event',
+  ns<-.fr_ns();o<-get('multisurvivalOptions',ns, inherits = FALSE)$new(elapsedtime='time',outcome='event',
     outcomeLevel='1',explanatory=c('arm','stage'),contexpl=c('age','marker'),
     dod=NULL,dooc=NULL,awd=NULL,awod=NULL,hr=TRUE,sty=style,interactions=interactions)
-  a<-get('multisurvivalClass',ns)$new(options=o,data=d);a$init();suppressWarnings(suppressMessages(a$run()));a
+  a<-get('multisurvivalClass',ns, inherits = FALSE)$new(options=o,data=d);a$init();suppressWarnings(suppressMessages(a$run()));a
 }
 .fr_render <- function(a,style) {
   grDevices::pdf(NULL);on.exit(grDevices::dev.off(),add=TRUE)
@@ -927,8 +959,8 @@ test_that("jsurvival computed values are Table rows, not HTML grids or printed t
     age = round(stats::rnorm(n, 60, 10)))
   d$status[1:6] <- NA
   run <- function(analysis, ...) {
-    a <- get(paste0(analysis, "Class"))$new(
-      options = get(paste0(analysis, "Options"))$new(
+    a <- get(paste0(analysis, "Class"), envir = jsurvival_test_ns(), inherits = FALSE)$new(
+      options = get(paste0(analysis, "Options"), envir = jsurvival_test_ns(), inherits = FALSE)$new(
         elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", ph_cox = TRUE, ...),
       data = d)
     suppressWarnings(suppressMessages({ a$init(); a$run() }))
@@ -989,9 +1021,9 @@ test_that("jsurvival explanation panels and recode caveats go through the transl
     regmatches(text, gregexpr("[A-Za-z][A-Za-z'/-]*(?: [A-Za-z(][A-Za-z'/().,;:-]*){3,}", text, perl = TRUE))[[1]]
   }
   panels <- function(analysis, data, ...) {
-    options <- get(paste0(analysis, "Options"))$new(showExplanations = TRUE, ...)
+    options <- get(paste0(analysis, "Options"), envir = jsurvival_test_ns(), inherits = FALSE)$new(showExplanations = TRUE, ...)
     assign(".translator", list(translate = mark), envir = options$.__enclos_env__$private)
-    a <- get(paste0(analysis, "Class"))$new(options = options, data = data)
+    a <- get(paste0(analysis, "Class"), envir = jsurvival_test_ns(), inherits = FALSE)$new(options = options, data = data)
     suppressWarnings(suppressMessages({ a$init(); a$run() }))
     items <- a$results$items
     keep <- vapply(items, function(i) inherits(i, "Html") &&
@@ -1028,11 +1060,19 @@ test_that("jsurvival explanation panels and recode caveats go through the transl
   }
 
   # The zero-event and disease-free caveats, through the file-level helper's caller translator.
-  helpers <- intersect(c("jsurvival", "ClinicoPath"), loadedNamespaces())
+  helpers <- intersect(local({
+    description <- testthat::test_path("..", "..", "DESCRIPTION")
+    package <- if (file.exists(description)) {
+      read.dcf(description, fields = "Package")[1, 1]
+    } else testthat::testing_package()
+    if (length(package) != 1L || is.na(package) || !nzchar(package))
+      stop("The package under test could not be determined.")
+    package
+  }), loadedNamespaces())
   if (length(helpers) > 0) {
     ns <- asNamespace(helpers[1])
-    define <- get(".defineEventIndicator", envir = ns)
-    describe <- get(".describeEventIndicator", envir = ns)
+    define <- get(".defineEventIndicator", envir = ns, inherits = FALSE)
+    describe <- get(".describeEventIndicator", envir = ns, inherits = FALSE)
     caller <- function(res) { self <- list(options = list(translate = mark)); describe(res, "Outcome") }
     zero <- define(factor(c("Alive", "Alive", "Alive"), levels = c("Alive", "Dead")), outcomeLevel = "Dead")
     dfs <- define(factor(rep(c("DOD", "DOOC", "AWOD"), 5)), multievent = TRUE, analysistype = "dfs",
@@ -1061,7 +1101,7 @@ test_that("jsurvival curve images draw from state alone and only switched-on ima
     age = round(stats::rnorm(n, 60, 10)))
   d[["Treatment Arm"]] <- factor(sample(c("A", "B"), n, TRUE))
   run <- function(analysis, ...) {
-    a <- get(paste0(analysis, "Class"))$new(options = get(paste0(analysis, "Options"))$new(...), data = d)
+    a <- get(paste0(analysis, "Class"), envir = jsurvival_test_ns(), inherits = FALSE)$new(options = get(paste0(analysis, "Options"), envir = jsurvival_test_ns(), inherits = FALSE)$new(...), data = d)
     suppressWarnings(suppressMessages({ a$init(); a$run() }))
     a
   }
@@ -1135,11 +1175,19 @@ test_that("jsurvival curve images draw from state alone and only switched-on ima
 # library-audit 2026-11-20 jsurvival [INFO] PARTIAL: the counting-process and interval branches of
 #   .buildSurvivalFormula() are kept on purpose; an unknown type is named in its message
 test_that("the survival formula builder keeps its counting-process branch and names an unknown type", {
-  ns <- intersect(c("jsurvival", "ClinicoPath"), loadedNamespaces())
+  ns <- intersect(local({
+    description <- testthat::test_path("..", "..", "DESCRIPTION")
+    package <- if (file.exists(description)) {
+      read.dcf(description, fields = "Package")[1, 1]
+    } else testthat::testing_package()
+    if (length(package) != 1L || is.na(package) || !nzchar(package))
+      stop("The package under test could not be determined.")
+    package
+  }), loadedNamespaces())
   ns <- Filter(function(p) exists(".buildSurvivalFormula", envir = asNamespace(p), inherits = FALSE), ns)
   if (length(ns) == 0) audit_skip_unloaded("multisurvival")
   skip_if(length(ns) == 0, "formula builder not in a loaded namespace")
-  build <- get(".buildSurvivalFormula", envir = asNamespace(ns[1]))
+  build <- get(".buildSurvivalFormula", envir = asNamespace(ns[1]), inherits = FALSE)
   counting <- build("t0", "event", "arm", survival_type = "counting", start_var = "t0", stop_var = "t1")
   expect_identical(paste(deparse(counting), collapse = ""), "survival::Surv(t0, t1, event) ~ arm")
   expect_error(build("t0", "event", "arm", survival_type = "counting"), "Start and stop")
@@ -1186,9 +1234,9 @@ test_that("jsurvival summaries and messages built around values go through the t
     dx = format(as.Date("2018-01-01") + sample(0:700, n, TRUE)), stringsAsFactors = FALSE)
   d$fu <- format(as.Date(d$dx) + sample(30:900, n, TRUE))
   shown <- function(analysis, ...) {
-    options <- get(paste0(analysis, "Options"))$new(...)
+    options <- get(paste0(analysis, "Options"), envir = jsurvival_test_ns(), inherits = FALSE)$new(...)
     assign(".translator", list(translate = mark), envir = options$.__enclos_env__$private)
-    a <- get(paste0(analysis, "Class"))$new(options = options, data = d)
+    a <- get(paste0(analysis, "Class"), envir = jsurvival_test_ns(), inherits = FALSE)$new(options = options, data = d)
     suppressWarnings(suppressMessages({ a$init(); a$run() }))
     keep <- Filter(function(i) inherits(i, c("Html", "Preformatted")), a$results$items)
     stats::setNames(lapply(keep, function(i) paste(i$content, collapse = "\n")), vapply(keep, function(i) i$name, ""))
@@ -1222,7 +1270,7 @@ test_that("an entirely missing time column is reported as missing data", {
                   arm = factor(sample(c("A", "B"), n, TRUE)), age = round(stats::rnorm(n, 60, 10)),
                   marker = stats::rnorm(n))
   failure <- function(analysis, ...) {
-    a <- get(paste0(analysis, "Class"))$new(options = get(paste0(analysis, "Options"))$new(...), data = d)
+    a <- get(paste0(analysis, "Class"), envir = jsurvival_test_ns(), inherits = FALSE)$new(options = get(paste0(analysis, "Options"), envir = jsurvival_test_ns(), inherits = FALSE)$new(...), data = d)
     tryCatch({ suppressWarnings(suppressMessages({ a$init(); a$run() })); "" }, error = function(e) conditionMessage(e))
   }
   wanted <- c("survival", "multisurvival", "lassocox")
@@ -1232,7 +1280,7 @@ test_that("an entirely missing time column is reported as missing data", {
     expect_match(msg, "No complete records remain")
     # The horizon a reader sees is the horizon the estimate used (it was shown to one decimal).
     d$time <- round(stats::rexp(n, 0.05) + 0.513, 3)
-    a <- get("survivalClass")$new(options = get("survivalOptions")$new(
+    a <- get("survivalClass", envir = jsurvival_test_ns(), inherits = FALSE)$new(options = get("survivalOptions", envir = jsurvival_test_ns(), inherits = FALSE)$new(
       elapsedtime = "time", outcome = "status", outcomeLevel = "Dead", explanatory = "arm", rmst_analysis = TRUE), data = d)
     suppressWarnings(suppressMessages({ a$init(); a$run() }))
     shown <- a$results$rmstTable$asDF

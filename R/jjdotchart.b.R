@@ -873,26 +873,20 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         # ---- validation -------------------------------------------------------
 
-        .validate = function(prep) {
+        .validate = function(prep, emit_notices = TRUE) {
             mydata <- prep$data
 
             if (nrow(mydata) == 0L) {
-                private$.addNotice(
-                    .("No rows remain after removing missing values. Check the selected variables."),
-                    "ERROR"
-                )
-                return(FALSE)
+                jmvcore::reject(
+                    .("No rows remain after removing missing values. Check the selected variables."))
             }
 
             tv <- self$options$testvalue
             if (!is.numeric(tv) || length(tv) != 1L || !is.finite(tv)) {
-                private$.addNotice(
-                    .("Reference value must be a finite number."),
-                    "ERROR"
-                )
-                return(FALSE)
+                jmvcore::reject(
+                    .("Reference value must be a finite number."))
             }
-            if (prep$n_inf > 0L) {
+            if (isTRUE(emit_notices) && prep$n_inf > 0L) {
                 private$.addNotice(.fmt(
                     .("{ninf} row(s) had an infinite value for '{dep}' and were excluded. Infinite values usually mean a division by zero or an out-of-range entry - check the source data."),
                     ninf = prep$n_inf,
@@ -902,21 +896,19 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             tab <- private$.groupTable(mydata)
             if (is.null(tab)) {
-                private$.addNotice(
-                    .("The group summaries could not be computed for this data. Check that the Measurement variable is numeric and that each group has usable observations."),
-                    "ERROR"
-                )
-                return(FALSE)
+                jmvcore::reject(
+                    .("The group summaries could not be computed for this data. Check that the Measurement variable is numeric and that each group has usable observations."))
             }
             k <- nrow(tab)
 
             if (k < 2L) {
-                private$.addNotice(.fmt(
+                jmvcore::reject(.fmt(
                     .("Only {k} group has data. A dot chart needs at least two groups, and the statistical test needs at least three to be meaningful."),
                     k = k
-                ), "ERROR")
-                return(FALSE)
+                ))
             }
+
+            if (!isTRUE(emit_notices)) return(TRUE)
 
             private$.addNotice(.fmt(
                 .("Each of the {k} groups is reduced to one point (its {stat}), so the {test} runs on {k} group summaries, NOT on the {nobs} observations. This tests the unweighted group summaries against the Reference Value; it does not compare the groups with each other."),
@@ -1151,6 +1143,19 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.ostMain <- NULL
             private$.splitCache <- NULL
 
+            # Reject configured fatal inputs after invalidating every old output.
+            if (!is.null(self$options$dep) && !is.null(self$options$group)) {
+                selected <- c(self$options$dep, self$options$group, self$options$grvar)
+                if (anyDuplicated(selected) > 0L)
+                    jmvcore::reject(.("Measurement, Groups, and Split By must be distinct variables."))
+                if (nrow(self$data) == 0L)
+                    jmvcore::reject(.("Data contains no rows."))
+                prepared <- private$.prepareData()
+                if (is.null(prepared))
+                    jmvcore::reject(.("A selected variable was not found in the data. Check the Measurement, Groups, and Split By selections."))
+                private$.validate(prepared, emit_notices = FALSE)
+            }
+
             if (is.null(self$options$dep) || is.null(self$options$group)) {
                 missing_slots <- c(
                     if (is.null(self$options$dep)) .("Measurement"),
@@ -1177,19 +1182,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
             self$results$todo$setContent("")
 
-            sel_vars <- c(self$options$dep, self$options$group, self$options$grvar)
-            if (anyDuplicated(sel_vars) > 0L) {
-                private$.addNotice(
-                    .("Measurement, Groups, and Split By must be distinct variables."),
-                    "ERROR"
-                )
-                return()
-            }
-
-            if (nrow(self$data) == 0L) {
-                private$.addNotice(.("Data contains no rows."), "ERROR")
-                return()
-            }
+            # Configured fatal preconditions were checked before result clearing.
 
             prep <- private$.prepareData()
             if (is.null(prep)) return()
@@ -1215,7 +1208,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("The statistics could not be computed for this data ({reason}), so the chart carries NO test result - only the points. This usually means the Reference Value is far from the group {stats} or the group summaries have zero variance; retain the scientifically prespecified reference value and consider a different inferential method."),
                         reason = htmltools::htmlEscape(ost$reason),
                         stats  = private$.summaryLabelPluralLower()
-                    ), "ERROR")
+                    ), "WARNING")
                 } else if (length(ost$warnings) > 0L) {
                     for (wmsg in ost$warnings) {
                         private$.addNotice(htmltools::htmlEscape(wmsg), "WARNING")

@@ -729,6 +729,9 @@ test_that("every user-facing notice is translatable", {
     # a trailing " [...]" in a .() string is treated as msgctxt and stripped from output
     expect_false(grepl('\\.\\("[^"]* \\[', b))
 
+    # A sibling can ship no catalog; the four source assertions still run above.
+    skip_if_not(file.exists("../../jamovi/i18n/tr.po"),
+                "Turkish catalog is not shipped; translation-catalog coverage omitted")
     # and the Turkish catalog carries them, with placeholders intact
     po <- paste(readLines("../../jamovi/i18n/tr.po", warn = FALSE, encoding = "UTF-8"),
                 collapse = "\n")

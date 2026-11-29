@@ -1,12 +1,20 @@
 # Inspect retained guidance through the same noThrow/status contract as the engine.
 .audit_failed_result <- function(name, ...) {
   args <- list(...)
-  pkg <- if ("jsurvival" %in% loadedNamespaces()) "jsurvival" else "ClinicoPath"
+  pkg <- local({
+    description <- testthat::test_path("..", "..", "DESCRIPTION")
+    package <- if (file.exists(description)) {
+      read.dcf(description, fields = "Package")[1, 1]
+    } else testthat::testing_package()
+    if (length(package) != 1L || is.na(package) || !nzchar(package))
+      stop("The package under test could not be determined.")
+    package
+  })
   ns <- asNamespace(pkg)
   data <- args$data
   args$data <- NULL
-  options <- do.call(get(paste0(name, "Options"), ns)$new, args)
-  analysis <- get(paste0(name, "Class"), ns)$new(options = options, data = data)
+  options <- do.call(get(paste0(name, "Options"), ns, inherits = FALSE)$new, args)
+  analysis <- get(paste0(name, "Class"), ns, inherits = FALSE)$new(options = options, data = data)
   analysis$init(noThrow = TRUE)
   analysis$run(noThrow = TRUE)
   testthat::expect_identical(analysis$status, "error")

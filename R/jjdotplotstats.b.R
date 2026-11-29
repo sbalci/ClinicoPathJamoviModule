@@ -247,56 +247,49 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
 ,
         # Shared validation helper operating on the cleaned finite analysis data
-        .validateInputs = function(mydata = NULL) {
+        .validateInputs = function(mydata = NULL, emit_notices = TRUE) {
             if (is.null(self$options$dep) || is.null(self$options$group))
                 return(FALSE)
 
             if (nrow(self$data) == 0) {
-                private$.addNotice(.("Data contains no complete rows. Please check for missing values in your selected variables."), "ERROR")
-                return(FALSE)
+                jmvcore::reject(.("Data contains no complete rows. Please check for missing values in your selected variables."))
             }
 
             if (!(self$options$dep %in% names(self$data))) {
-                available_vars <- htmltools::htmlEscape(paste(names(self$data), collapse = ", "))
-                private$.addNotice(.fmt(
+                available_vars <- paste(names(self$data), collapse = ", ")
+                jmvcore::reject(.fmt(
                     .("Variable '{name}' was not found in the data. Available variables are: {available}. Please select a valid continuous variable for the dependent variable."),
-                    name = htmltools::htmlEscape(self$options$dep), available = available_vars), "ERROR")
-                return(FALSE)
+                    name = self$options$dep, available = available_vars))
             }
 
             if (!(self$options$group %in% names(self$data))) {
-                available_vars <- htmltools::htmlEscape(paste(names(self$data), collapse = ", "))
-                private$.addNotice(.fmt(
+                available_vars <- paste(names(self$data), collapse = ", ")
+                jmvcore::reject(.fmt(
                     .("Variable '{name}' was not found in the data. Available variables are: {available}. Please select a valid grouping variable."),
-                    name = htmltools::htmlEscape(self$options$group), available = available_vars), "ERROR")
-                return(FALSE)
+                    name = self$options$group, available = available_vars))
             }
 
             if (!is.null(self$options$grvar) && !(self$options$grvar %in% names(self$data))) {
-                available_vars <- htmltools::htmlEscape(paste(names(self$data), collapse = ", "))
-                private$.addNotice(.fmt(
+                available_vars <- paste(names(self$data), collapse = ", ")
+                jmvcore::reject(.fmt(
                     .("Variable '{name}' was not found in the data. Available variables are: {available}. Please select a valid Split By variable."),
-                    name = htmltools::htmlEscape(self$options$grvar), available = available_vars), "ERROR")
-                return(FALSE)
+                    name = self$options$grvar, available = available_vars))
             }
 
             if (identical(self$options$dep, self$options$group)) {
-                private$.addNotice(.("Dependent Variable and Grouping Variable must be distinct columns."), "ERROR")
-                return(FALSE)
+                jmvcore::reject(.("Dependent Variable and Grouping Variable must be distinct columns."))
             }
             if (!is.null(self$options$grvar) &&
                 (identical(self$options$grvar, self$options$dep) ||
                  identical(self$options$grvar, self$options$group))) {
-                private$.addNotice(.("The Split By variable must be distinct from Dependent Variable and Grouping Variable."), "ERROR")
-                return(FALSE)
+                jmvcore::reject(.("The Split By variable must be distinct from Dependent Variable and Grouping Variable."))
             }
 
             raw_dep_num <- suppressWarnings(jmvcore::toNumeric(self$data[[self$options$dep]]))
             if (sum(is.finite(raw_dep_num)) == 0L) {
-                private$.addNotice(.fmt(
+                jmvcore::reject(.fmt(
                     .("Variable '{name}' contains no finite numeric measurements. Please select a valid continuous numeric variable."),
-                    name = htmltools::htmlEscape(self$options$dep)), "ERROR")
-                return(FALSE)
+                    name = self$options$dep))
             }
 
             if (is.null(mydata))
@@ -306,11 +299,22 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             clean_grp <- droplevels(private$.cleanFactor(mydata[[self$options$group]]))
             group_levels <- nlevels(clean_grp)
             if (group_levels < 2) {
-                private$.addNotice(.fmt(
+                jmvcore::reject(.fmt(
                     .("At least two groups with data are required for a comparison. Groups found with complete data: {found}. Please check for missing values or select different variables."),
-                    found = group_levels), "ERROR")
-                return(FALSE)
+                    found = group_levels))
             }
+
+            # Guard against constant dependent variable before plotting
+            dep_vals <- jmvcore::toNumeric(mydata[[self$options$dep]])
+            dep_vals <- dep_vals[is.finite(dep_vals)]
+            if (length(dep_vals) > 0 && length(unique(dep_vals)) < 2) {
+                jmvcore::reject(.fmt(
+                    .("'{name}' takes the same value ({value}) in every row, so there is no variation to compare between groups. Check that the correct variable is selected."),
+                    name = self$options$dep,
+                    value = base::format(dep_vals[1])))
+            }
+
+            if (!isTRUE(emit_notices)) return(TRUE)
 
             # Check total finite sample size
             n_total <- nrow(mydata)
@@ -328,17 +332,6 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.addNotice(.fmt(
                     .("Very small group sizes detected: the smallest is n = {n} in group '{group}'. Groups below 10 observations may produce unreliable test results. Consider combining groups or collecting more data."),
                     n = min_group_n, group = htmltools::htmlEscape(min_group_name)), "STRONG_WARNING")
-            }
-
-            # Guard against constant dependent variable before plotting
-            dep_vals <- jmvcore::toNumeric(mydata[[self$options$dep]])
-            dep_vals <- dep_vals[is.finite(dep_vals)]
-            if (length(dep_vals) > 0 && length(unique(dep_vals)) < 2) {
-                private$.addNotice(.fmt(
-                    .("'{name}' takes the same value ({value}) in every row, so there is no variation to compare between groups. Check that the correct variable is selected."),
-                    name = htmltools::htmlEscape(self$options$dep),
-                    value = base::format(dep_vals[1])), "ERROR")
-                return(FALSE)
             }
 
             # Validate centrality parameter consistency
@@ -1887,6 +1880,9 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.captionCache <- NULL
             private$.captionUnavailable <- NULL
             private$.lastExactP <- NA_real_
+            private$.publishRenderState()
+            if (!is.null(self$options$dep) && !is.null(self$options$group))
+                private$.validateInputs(emit_notices = FALSE)
 
             # Initial Message ----
             if (is.null(self$options$dep) || is.null(self$options$group)) {
@@ -1909,8 +1905,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (nrow(self$data) == 0) {
                     self$results$todo$setContent("")
                     private$.publishRenderState()
-                    private$.addNotice(.("Data contains no complete rows after filtering. Please check for missing values."), "ERROR")
-                    return()
+                    jmvcore::reject(.("Data contains no complete rows after filtering. Please check for missing values."))
                 }
 
                 private$.inputsValid <- FALSE
@@ -2055,18 +2050,35 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         }
                     }
                 }, error = function(e) {
-                    # .checkpoint() signals an option change as an error with code "restart".
-                    if (identical(e$code, "restart")) stop(e)
-                    private$.addNotice(.fmt(
-                        .("Data processing failed: {reason}. Please check your variable selections and try again."),
-                        reason = htmltools::htmlEscape(e$message)), "ERROR")
-                    return()
+                    # Preserve reject/restart conditions and the engine error state.
+                    stop(e)
                 })
             }
         }
 
 
         ,
+        # Reserve aliases without overwriting any selected or unselected column.
+        .plotColumnAliases = function(data, dep, group) {
+            use_alias <- !identical(make.names(dep), dep) ||
+                !identical(make.names(group), group)
+            if (!use_alias) return(list(data = data, x = group, y = dep))
+            reserve <- function(stem, used) {
+                candidate <- stem
+                index <- 0L
+                while (candidate %in% used) {
+                    index <- index + 1L
+                    candidate <- paste0(stem, "_", index)
+                }
+                candidate
+            }
+            y_col <- reserve(".jj_dep", names(data))
+            x_col <- reserve(".jj_group", c(names(data), y_col))
+            data[[y_col]] <- as.numeric(data[[dep]])
+            data[[x_col]] <- droplevels(private$.cleanFactor(data[[group]]))
+            list(data = data, x = x_col, y = y_col)
+        },
+
         .plot = function(image, ggtheme, theme, ...) {
             rs <- private$.renderState(image)
             if (!isTRUE(rs$valid))
@@ -2093,14 +2105,10 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
-            use_alias <- !identical(make.names(options_data$dep), options_data$dep) ||
-                !identical(make.names(options_data$group), options_data$group)
-            if (use_alias) {
-                mydata$.jj_dep <- as.numeric(mydata[[options_data$dep]])
-                mydata$.jj_group <- droplevels(private$.cleanFactor(mydata[[options_data$group]]))
-            }
-            x_col <- if (use_alias) ".jj_group" else options_data$group
-            y_col <- if (use_alias) ".jj_dep" else options_data$dep
+            aliases <- private$.plotColumnAliases(mydata, options_data$dep, options_data$group)
+            mydata <- aliases$data
+            x_col <- aliases$x
+            y_col <- aliases$y
             bf_effective <- isTRUE(options_data$bfmessage) && isTRUE(options_data$resultssubtitle)
 
             plot <- tryCatch({
@@ -2189,14 +2197,10 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
-            use_alias <- !identical(make.names(options_data$dep), options_data$dep) ||
-                !identical(make.names(options_data$group), options_data$group)
-            if (use_alias) {
-                mydata$.jj_dep <- as.numeric(mydata[[options_data$dep]])
-                mydata$.jj_group <- droplevels(private$.cleanFactor(mydata[[options_data$group]]))
-            }
-            x_col <- if (use_alias) ".jj_group" else options_data$group
-            y_col <- if (use_alias) ".jj_dep" else options_data$dep
+            aliases <- private$.plotColumnAliases(mydata, options_data$dep, options_data$group)
+            mydata <- aliases$data
+            x_col <- aliases$x
+            y_col <- aliases$y
             bf_effective <- isTRUE(options_data$bfmessage) && isTRUE(options_data$resultssubtitle)
 
             run_grouped <- function(df_in, pw_arg) {

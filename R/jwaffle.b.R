@@ -946,7 +946,18 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         },
         
+        .countColumn = function(groups_var = self$options$groups, facet_var = self$options$facet) {
+            name <- "count"
+            while (name %in% c(groups_var, facet_var)) name <- paste0(".", name)
+            name
+        },
+
+        .countVec = function(data) {
+            data[[private$.countColumn()]]
+        },
+
         .aggregateData = function(data, groups_var, facet_var = NULL, counts_var = NULL) {
+            count_col <- private$.countColumn(groups_var, facet_var)
             # Pre-check for empty data
             if (is.null(data) || nrow(data) == 0) {
                 jmvcore::reject("Cannot aggregate empty dataset. Please ensure your data contains valid rows.")
@@ -969,7 +980,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             tryCatch({
                 result <- data %>%
                     dplyr::group_by(!!!rlang::syms(group_vars)) %>%
-                    dplyr::summarise(count = !!count_expr, .groups = 'drop') %>%
+                    dplyr::summarise(!!count_col := !!count_expr, .groups = 'drop') %>%
                     dplyr::ungroup()
 
                 # Drop unused factor levels so the palette length (keyed to the observed
@@ -1048,7 +1059,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 for (facet_level in unique(plotdata[[facet_var]])) {
                     facet_data <- plotdata[plotdata[[facet_var]] == facet_level, ]
-                    facet_total <- sum(facet_data$count)
+                    facet_total <- sum(private$.countVec(facet_data))
                     if (!is.finite(facet_total) || facet_total <= 0) {
                         summary_parts[[facet_level]] <- sprintf(
                             "<b>Among %s %s</b> (n=0): No positive counts available.",
@@ -1063,10 +1074,10 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # already returns rows sorted by factor level (dplyr group_by
                     # sorts on the grouping keys), and subsetting preserves that, so
                     # the natural row order is the chart's legend order.
-                    proportions <- (facet_data$count / facet_total) * 100
+                    proportions <- (private$.countVec(facet_data) / facet_total) * 100
 
                     # Create breakdown showing all categories within this facet.
-                    # counts (facet_data$count) are doubles when a numeric weight
+                    # Aggregated counts are doubles when a numeric weight
                     # variable is used, so format with %g rather than %d (sprintf
                     # "%d" errors on non-integer doubles).
                     category_breakdown <- paste(
@@ -1074,7 +1085,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                groups_var_safe,
                                facet_data[[groups_var]],
                                proportions,
-                               facet_data$count),
+                               private$.countVec(facet_data)),
                         collapse = "; "
                     )
 
@@ -1101,7 +1112,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             } else {
                 # Simple summary
-                proportions <- (plotdata$count / total_cases) * 100
+                proportions <- (private$.countVec(plotdata) / total_cases) * 100
                 dom <- private$.dominantPhrase(plotdata[[groups_var]], proportions)
                 max_prop_idx <- which.max(proportions)
                 dominant_category <- dom$label
@@ -1118,7 +1129,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     sprintf("%s: %.1f%% (n=%g)",
                            plotdata[[groups_var]],
                            proportions,
-                           plotdata$count),
+                           private$.countVec(plotdata)),
                     collapse = ", "
                 )
 
@@ -1131,7 +1142,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     total_cases, unit_label, breakdown_list, dominant_category, largest_phrase,
                     max_proportion, unit_label,
                     dominant_category, frequent_phrase, max_proportion,
-                    plotdata$count[max_prop_idx], each_suffix, total_cases, unit_label
+                    private$.countVec(plotdata)[max_prop_idx], each_suffix, total_cases, unit_label
                 )
             }
 
@@ -1265,7 +1276,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 counts_var <- self$options$counts
                 
                 plotdata <- private$.getAggregate(mydata, groups_var, facet_var, counts_var)
-                total_cases <- sum(plotdata$count)
+                total_cases <- sum(private$.countVec(plotdata))
                 is_weighted <- !is.null(counts_var) && counts_var != ""
 
                 # Generate summary if requested
@@ -1317,7 +1328,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             plotdata <- private$.getAggregate(mydata, groups_var, facet_var, counts_var)
 
             # Calculate values for caption using helper method
-            total_cases <- sum(plotdata$count)
+            total_cases <- sum(private$.countVec(plotdata))
             is_weighted <- !is.null(counts_var) && counts_var != ""
             caption_text <- private$.generateCaption(plotdata, total_cases, is_weighted, facet_var)
 
@@ -1326,14 +1337,16 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # immune to waffle:::StatWaffle's IEEE 754 as.integer(values * 100)
             # truncation bug (which turned 29%, 57%, 58% into 28, 56, 57 squares).
             plot_df <- as.data.frame(plotdata)
+            square_col <- "squares"
+            while (square_col %in% names(plot_df)) square_col <- paste0(".", square_col)
             if (!is.null(facet_var) && facet_var != "" && facet_var %in% names(plot_df)) {
-                plot_df$squares <- integer(nrow(plot_df))
+                plot_df[[square_col]] <- integer(nrow(plot_df))
                 for (flv in unique(plot_df[[facet_var]])) {
                     idx <- which(plot_df[[facet_var]] == flv)
-                    plot_df$squares[idx] <- private$.apportionSquares(plot_df$count[idx], 100L)
+                    plot_df[[square_col]][idx] <- private$.apportionSquares(private$.countVec(plot_df)[idx], 100L)
                 }
             } else {
-                plot_df$squares <- private$.apportionSquares(plot_df$count, 100L)
+                plot_df[[square_col]] <- private$.apportionSquares(private$.countVec(plot_df), 100L)
             }
 
             # Get group levels and map palette explicitly by level name so colors
@@ -1354,7 +1367,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 plot_df,
                 ggplot2::aes(
                     fill = !!rlang::sym(groups_var),
-                    values = squares
+                    values = .data[[square_col]]
                 )
             ) +
                 waffle::geom_waffle(
@@ -1381,7 +1394,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # exactly as large as one holding 600. Without the n on the strip the
                 # figure invites the reader to compare panel sizes that carry no
                 # information. Put the per-panel n where it cannot be missed.
-                panel_n <- tapply(plotdata$count, plotdata[[facet_var]], sum,
+                panel_n <- tapply(private$.countVec(plotdata), plotdata[[facet_var]], sum,
                                   na.rm = TRUE)
                 panel_n <- panel_n[!is.na(panel_n)]
                 panel_labels <- stats::setNames(

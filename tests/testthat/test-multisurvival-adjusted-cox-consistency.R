@@ -14,13 +14,20 @@
 # hazard for each unit increase in stageIV". .coefTerms() recovers variable /
 # level / reference from $assign, $contrasts and $xlevels instead.
 
-.msacc_ns <- if (exists(".multisurvival_ns", mode = "function")) .multisurvival_ns() else NULL
+.msacc_ns <- NULL
 if (is.null(.msacc_ns)) {
     for (.p in local({
-        # The package under test, else whichever candidate is already loaded. Never load the other
-        # one: an installed umbrella build would be tested in place of this tree.
-        p <- c("ClinicoPath", "jsurvival"); t <- Sys.getenv("TESTTHAT_PKG")
-        if (t %in% p) t else if (any(p %in% loadedNamespaces())) intersect(p, loadedNamespaces()) else p
+        # Local DESCRIPTION wins; installed checks use the testthat package context.
+        p <- local({
+          description <- testthat::test_path("..", "..", "DESCRIPTION")
+          package <- if (file.exists(description)) {
+            read.dcf(description, fields = "Package")[1, 1]
+          } else testthat::testing_package()
+          if (length(package) != 1L || is.na(package) || !nzchar(package))
+            stop("The package under test could not be determined.")
+          package
+        })
+        p
     })) {
         if (.p %in% loadedNamespaces() || requireNamespace(.p, quietly = TRUE)) {
             .cand <- asNamespace(.p)
@@ -58,7 +65,7 @@ skip_if(is.null(.msacc_ns), "multisurvival not available in this distribution")
 }
 
 .msacc_run <- function(d, ...) {
-    .msacc_quiet(do.call(get("multisurvival", envir = .msacc_ns),
+    .msacc_quiet(do.call(get("multisurvival", envir = .msacc_ns, inherits = FALSE),
         c(list(data = d, elapsedtime = "t", outcome = "ev", outcomeLevel = NULL,
                explanatory = c("stage", "grade", "treatment"),
                contexpl = c("age", "performance_status"),
@@ -203,7 +210,7 @@ test_that("no raw coefficient name reaches the table or the prose", {
 })
 
 test_that(".coefTerms resolves the cases that break string parsing", {
-    gen <- get("multisurvivalClass", envir = .msacc_ns)
+    gen <- get("multisurvivalClass", envir = .msacc_ns, inherits = FALSE)
     coefTerms <- gen$private_methods$.coefTerms
     skip_if(is.null(coefTerms), ".coefTerms not present")
 

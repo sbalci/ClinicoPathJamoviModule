@@ -141,15 +141,19 @@ test_that("the unit-scaling failure mode is real, which is why it is disclosed",
     expect_equal(get("cost_cents") / get("cost"), 100, tolerance = 1e-6)
 })
 
-test_that("non-integer data skips the test rather than reporting a bogus one", {
-    # NB: adding a constant to every row does NOT make the TOTALS fractional
-    # (10 rows per cell x 0.5 = +5.0), and it is the cell totals that are checked.
+test_that("affirmed non-integer case frequencies are rejected before statistical testing", {
+    # Affirmed case frequencies must be whole numbers on every source row,
+    # even when their aggregated cell totals happen to be whole numbers.
     stb_skip_without_affirm()
     d <- stb_cost(); d$cost <- d$cost + 0.07
     expect_false(all(abs(with(d, tapply(cost, list(arm, path), sum)) %% 1) < 1e-9))
-    res <- stb_tested(data = d, x_var = "arm", fill_var = "path", y_var = "cost")
-    expect_equal(nrow(res$statistical_tests$asDF), 0L)
-    expect_match(stb_warn(res), "cannot be frequencies")
+    expect_error(stb_tested(data = d, x_var = "arm", fill_var = "path", y_var = "cost"),
+                 "Case frequencies must be whole numbers")
+    opts <- jjsegmentedtotalbarOptions$new(x_var = "arm", fill_var = "path", y_var = "cost",
+                                           y_is_count = TRUE, show_statistical_tests = TRUE)
+    an <- jjsegmentedtotalbarClass$new(options = opts, data = d)
+    expect_error(an$run(), "Case frequencies must be whole numbers")
+    expect_equal(an$results$statistical_tests$rowCount, 0L)
 })
 
 test_that("sparse tables get an expected-count warning", {
@@ -227,14 +231,14 @@ test_that("negative category totals are rejected", {
     d <- data.frame(g = factor(c("A", "A", "B", "B")),
                     s = factor(c("x", "y", "x", "y")),
                     v = c(-5, 2, 3, 4))
-    expect_match(stb_warn(jjsegmentedtotalbar(data = d, x_var = "g", fill_var = "s", y_var = "v")),
-                 "Negative values")
+    expect_error(jjsegmentedtotalbar(data = d, x_var = "g", fill_var = "s", y_var = "v"),
+                 "require non-negative values")
 })
 
-test_that("an empty dataset is explained, not crashed on", {
+test_that("a configured empty dataset is rejected", {
     d <- stb_counts()[0, ]
-    res <- jjsegmentedtotalbar(data = d, x_var = "arm", fill_var = "resp", y_var = "n")
-    expect_match(as.character(res$instructions$content), "No data available")
+    expect_error(jjsegmentedtotalbar(data = d, x_var = "arm", fill_var = "resp", y_var = "n"),
+                 "No data available for analysis")
 })
 
 
@@ -478,7 +482,7 @@ test_that("FIX-2: dynamic footnotes clear on R6 reuse and persist across .omv pr
         cnt = c(-5, 10)
     )
     an1$.__enclos_env__$private$.data <- d_bad
-    an1$run()
+    expect_error(an1$run(), "require non-negative values")
     expect_false("summed_value" %in% names(an1$results$summary$notes))
     expect_false("count_assumption" %in% names(an1$results$statistical_tests$notes))
 })

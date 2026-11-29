@@ -733,7 +733,10 @@ jjscatterstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   p-value or Bayes factor, sample size, and clinical magnitude/direction
 #'   interpretation.
 #' @param showExplanations Show explanations of the statistical results
-#' @param clinicalPreset Clinical analysis preset
+#' @param clinicalPreset Clinical analysis preset. An explicitly selected
+#'   preset keeps its preset settings for R callers; use clinicalPreset =
+#'   "custom" for manual settings. In jamovi, editing a preset-owned control
+#'   automatically selects Custom.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr

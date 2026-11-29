@@ -268,6 +268,22 @@ options:
             Shows test statistics, p-values, effect sizes, and confidence intervals
             for categorical association tests. Provides detailed statistical summary.
 
+    - name: showAbout
+      title: About this analysis
+      type: Bool
+      default: false
+      description:
+          R: >
+            Display the optional analysis guide. Also enabled by Clinical explanations.
+
+    - name: showReport
+      title: Copy-ready report
+      type: Bool
+      default: false
+      description:
+          R: >
+            Display the optional report template. Also enabled by Clinical explanations.
+
     - name: showSummary
       title: Analysis summary
       type: Bool

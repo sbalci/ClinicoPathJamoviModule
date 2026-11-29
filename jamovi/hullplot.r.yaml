@@ -104,7 +104,9 @@ items:
     - name: interpretation
       title: Interpretation Guide
       type: Html
+      visible: (show_interpretation)
       clearWith:
+          - show_interpretation
           - x_var
           - y_var
           - group_var

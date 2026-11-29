@@ -1,3 +1,69 @@
+const PRESETS = {
+    "lab_values": {
+        "typestatistics": "parametric",
+        "centralityline": true,
+        "centralitytype": "parametric",
+        "showInterpretation": true,
+        "confLevel": 0.95,
+        "bfMessage": true,
+        "binfill": "#87CEEB",
+        "bincolor": "#4682B4",
+        "binalpha": 0.7,
+        "centralitylinecolor": "#1E90FF"
+    },
+    "biomarkers": {
+        "typestatistics": "nonparametric",
+        "centralityline": true,
+        "centralitytype": "nonparametric",
+        "showInterpretation": true,
+        "confLevel": 0.95,
+        "bfMessage": false,
+        "binfill": "#98FB98",
+        "bincolor": "#228B22",
+        "binalpha": 0.75,
+        "centralitylinecolor": "#32CD32"
+    },
+    "patient_chars": {
+        "typestatistics": "parametric",
+        "centralityline": true,
+        "centralitytype": "parametric",
+        "showInterpretation": false,
+        "confLevel": 0.95,
+        "bfMessage": false,
+        "binfill": "#FFB6C1",
+        "bincolor": "#DC143C",
+        "binalpha": 0.6,
+        "centralitylinecolor": "#FF69B4"
+    },
+    "pathology_scores": {
+        "typestatistics": "nonparametric",
+        "centralityline": true,
+        "centralitytype": "nonparametric",
+        "showInterpretation": true,
+        "confLevel": 0.95,
+        "bfMessage": false,
+        "changebinwidth": true,
+        "binwidth": 1.0,
+        "binfill": "#DDA0DD",
+        "bincolor": "#8B008B",
+        "binalpha": 0.8,
+        "centralitylinecolor": "#9932CC"
+    }
+};
+
+// Editing a preset-owned control selects Custom before the backend can
+// reapply its R preset defaults. Initial preset writes equal their specification.
+const leavePresetForManualEdit = function(ui, name) {
+    if (!ui.clinicalPreset || typeof ui.clinicalPreset.value !== "function")
+        return;
+    const key = ui.clinicalPreset.value();
+    const spec = Object.prototype.hasOwnProperty.call(PRESETS, key) ? PRESETS[key] : null;
+    const control = ui[name];
+    if (spec && Object.prototype.hasOwnProperty.call(spec, name) && control &&
+        typeof control.value === "function" && control.value() !== spec[name])
+        ui.clinicalPreset.setValue("custom");
+};
+
 // library-audit 2026-09-16 jjstatsplot [LOW] DONE: camelCase option names (testValue, confLevel, bfMessage)
 // are addressable directly via standard ui.<name> properties without bracket workarounds.
 const events = {
@@ -7,71 +73,17 @@ const events = {
     // positive measurement is guaranteed significant and meaningless. Users turn it
     // on with a clinically meaningful test value; mirrors R/jjhistostats.b.R.
     onChange_clinicalPreset: function(ui) {
-        let preset = ui.clinicalPreset.value();
-        
-        switch(preset) {
-            case "lab_values":
-                // Optimal settings for lab values analysis
-                ui.typestatistics.setValue("parametric");
-                ui.centralityline.setValue(true);
-                ui.centralitytype.setValue("parametric");
-                ui.showInterpretation.setValue(true);
-                ui.confLevel.setValue(0.95);
-                ui.bfMessage.setValue(true);
-                ui.binfill.setValue("#87CEEB");  // Light blue for lab values
-                ui.bincolor.setValue("#4682B4");  // Steel blue border
-                ui.binalpha.setValue(0.7);
-                ui.centralitylinecolor.setValue("#1E90FF");  // Dodger blue
-                break;
-                
-            case "biomarkers":
-                // Settings for biomarker distribution analysis
-                ui.typestatistics.setValue("nonparametric");
-                ui.centralityline.setValue(true);
-                ui.centralitytype.setValue("nonparametric");
-                ui.showInterpretation.setValue(true);
-                ui.confLevel.setValue(0.95);
-                ui.bfMessage.setValue(false);
-                ui.binfill.setValue("#98FB98");  // Pale green for biomarkers
-                ui.bincolor.setValue("#228B22");  // Forest green border
-                ui.binalpha.setValue(0.75);
-                ui.centralitylinecolor.setValue("#32CD32");  // Lime green
-                break;
-                
-            case "patient_chars":
-                // Settings for patient characteristics (age, BMI, etc.)
-                ui.typestatistics.setValue("parametric");
-                ui.centralityline.setValue(true);
-                ui.centralitytype.setValue("parametric");
-                ui.showInterpretation.setValue(false);  // Less interpretation needed for basic demographics
-                ui.confLevel.setValue(0.95);
-                ui.bfMessage.setValue(false);
-                ui.binfill.setValue("#FFB6C1");  // Light pink for demographics
-                ui.bincolor.setValue("#DC143C");  // Crimson border
-                ui.binalpha.setValue(0.6);
-                ui.centralitylinecolor.setValue("#FF69B4");  // Hot pink
-                break;
-                
-            case "pathology_scores":
-                // Settings for pathological scores (ordinal data)
-                ui.typestatistics.setValue("nonparametric");
-                ui.centralityline.setValue(true);
-                ui.centralitytype.setValue("nonparametric");
-                ui.showInterpretation.setValue(true);
-                ui.confLevel.setValue(0.95);
-                ui.bfMessage.setValue(false);
-                ui.changebinwidth.setValue(true);
-                ui.binwidth.setValue(1.0);  // Unit bins for discrete scores
-                ui.binfill.setValue("#DDA0DD");  // Plum for pathology
-                ui.bincolor.setValue("#8B008B");  // Dark magenta border
-                ui.binalpha.setValue(0.8);
-                ui.centralitylinecolor.setValue("#9932CC");  // Dark orchid
-                break;
-        }
+        const key = ui.clinicalPreset.value();
+        const spec = Object.prototype.hasOwnProperty.call(PRESETS, key) ? PRESETS[key] : null;
+        if (!spec) return;
+        for (const name of Object.keys(spec))
+            if (ui[name] && typeof ui[name].setValue === "function")
+                ui[name].setValue(spec[name]);
     },
 
     // Statistical type change with automatic parameter adjustment
     onChange_typestatistics: function(ui) {
+        leavePresetForManualEdit(ui, "typestatistics");
         let statType = ui.typestatistics.value();
         
         switch(statType) {
@@ -95,6 +107,7 @@ const events = {
 
     // Bin width validation with clinical recommendations
     onChange_binwidth: function(ui) {
+        leavePresetForManualEdit(ui, "binwidth");
         // Only the clamp survives. The guidance strings this used to compute were written
         // to `binwidth_guidance`, a control that exists in neither .u.yaml nor .a.yaml, so
         // the setValue always threw into an empty catch and the user never saw any of it.
@@ -137,6 +150,7 @@ const events = {
 
     // Centrality line color coordination with bin colors
     onChange_binfill: function(ui) {
+        leavePresetForManualEdit(ui, "binfill");
         let fillColor = ui.binfill.value();
         
         // Auto-suggest complementary centrality line color. `events.`, not `this.`: jamovi
@@ -149,6 +163,7 @@ const events = {
 
     // Alpha validation for visibility
     onChange_binalpha: function(ui) {
+        leavePresetForManualEdit(ui, "binalpha");
         let alpha = ui.binalpha.value();
         
         if (alpha < 0) {
@@ -187,4 +202,9 @@ const events = {
     }
 };
 
+for (const name of new Set(Object.values(PRESETS).flatMap(spec => Object.keys(spec)))) {
+    const handler = "onChange_" + name;
+    if (!Object.prototype.hasOwnProperty.call(events, handler))
+        events[handler] = function(ui) { leavePresetForManualEdit(ui, name); };
+}
 module.exports = events;

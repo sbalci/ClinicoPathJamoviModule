@@ -182,7 +182,7 @@ options:
       options:
         - title: 'Parametric (Normal Distribution)'
           name: parametric
-        - title: 'Nonparametric (No Distribution Assumptions)'
+        - title: 'Nonparametric (Rank-Based)'
           name: nonparametric
         - title: 'Robust (Outlier-Resistant)'
           name: robust
@@ -192,7 +192,7 @@ options:
       description:
           R: >
             Parametric: Assumes normal distribution, most powerful when appropriate. 
-            Nonparametric: No distribution assumptions, robust for skewed biomarker data.
+            Nonparametric: Rank-based tests; the two-measurement location-shift interpretation assumes symmetric paired differences.
             Robust: Uses trimmed means, reduces outlier influence.
             Bayesian: Provides evidence strength rather than p-values.
 

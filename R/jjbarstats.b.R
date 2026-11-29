@@ -69,6 +69,17 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
             # init ----
 
             .init = function() {
+                # Bound every requested raster dimension, including stacked dependent variables.
+                bounded_dimension <- function(value, fallback) {
+                    value <- suppressWarnings(as.numeric(value))
+                    if (length(value) != 1L || !is.finite(value) || value <= 0)
+                        return(fallback)
+                    min(value, 4096)
+                }
+                set_size <- function(image, width, height) {
+                    image$setSize(bounded_dimension(width, 650),
+                                  bounded_dimension(height, 450))
+                }
 
                 deplen <- length(self$options$dep)
 
@@ -81,7 +92,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     total_height <- 450
                 }
 
-                self$results$plot$setSize(650, total_height)
+                set_size(self$results$plot, 650, total_height)
 
                 if (!is.null(self$options$grvar)) {
 
@@ -89,9 +100,8 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
 
                     grvar <-  self$options$grvar
 
-                    num_levels <- nlevels(
-                        as.factor(mydata[[grvar]])
-                    )
+                    gr_chr <- as.character(mydata[[grvar]])
+                    num_levels <- max(1L, length(unique(gr_chr[!is.na(gr_chr)])))
 
                     # For grouped analysis, calculate width based on layout
                     ncol_estimate <- ceiling(sqrt(num_levels))
@@ -106,7 +116,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         grouped_height <- nrow_estimate * 450
                     }
 
-                    self$results$plot2$setSize(grouped_width, grouped_height)
+                    set_size(self$results$plot2, grouped_width, grouped_height)
 
                 }
 
@@ -1160,7 +1170,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     bf.message = if (!is.null(self$options$bfmessage)) self$options$bfmessage else FALSE,
                     conf.level = if (!is.null(self$options$conflevel)) self$options$conflevel else 0.95,
                     ratio = ratio_vec,
-                    # ggstatsplot >= 0.13 wants "package::palette"; a bare name is ignored
+                    # ggstatsplot >= 1.0.0 wants "package::palette"; a bare name is ignored
                     # with a warning and silently falls back to ggthemes::gdoc.
                     palette = if (identical(self$options$palette, "gdoc")) "ggthemes::gdoc"
                               else paste0("RColorBrewer::", self$options$palette)
@@ -1190,6 +1200,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     }
                 }, error = function(e) {
                     # Preserve original error context with enhanced information
+                    if (identical(e$code, "restart")) stop(e)
                     original_error <- conditionMessage(e)
                     context_info <- .fmt(
                         .("Variable: {var}, Groups: {groups}, N: {n}"),
@@ -1484,6 +1495,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 tryCatch({
                     mydata <- private$.getCachedData()
                 }, error = function(e) {
+                    if (identical(e$code, "restart")) stop(e)
                     jmvcore::reject(.("Plot preparation failed: {err}"), err = conditionMessage(e))
                 })
 
@@ -1533,6 +1545,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 tryCatch({
                     mydata <- private$.getCachedData()
                 }, error = function(e) {
+                    if (identical(e$code, "restart")) stop(e)
                     jmvcore::reject(.("Grouped plot preparation failed: {err}"), err = conditionMessage(e))
                 })
 
@@ -1577,6 +1590,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 tryCatch({
                     mydata <- private$.getCachedData()
                 }, error = function(e) {
+                    if (identical(e$code, "restart")) stop(e)
                     jmvcore::reject(.("Balloon plot preparation failed: {err}"), err = conditionMessage(e))
                 })
                 dep <- self$options$dep

@@ -10,6 +10,20 @@
 jbs_txt <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(x %||% "")))
 jbs_assump <- function(res) jbs_txt(res$assumptions$content)
 
+# A generated sibling may omit umbrella data; never load another package's fixture.
+jbs_fixture <- function() {
+    env <- new.env(parent = emptyenv())
+    path <- testthat::test_path("..", "..", "data", "jjbarstats_test.rda")
+    if (file.exists(path)) {
+        load(path, envir = env)
+    } else {
+        suppressWarnings(utils::data("jjbarstats_test", package = "ClinicoPath", envir = env))
+    }
+    skip_if_not(exists("jjbarstats_test", envir = env, inherits = FALSE),
+                "jjbarstats_test fixture is not shipped by the package under test")
+    get("jjbarstats_test", envir = env, inherits = FALSE)
+}
+
 # 2x2 with one expected count below 5. Chosen because Pearson and Fisher fall on
 # OPPOSITE sides of 0.05 here, which is the whole reason the old text was unsafe:
 #          A   B          expected: 7.38 8.62 / 4.62 5.38
@@ -193,7 +207,7 @@ test_that("with several dependent variables the decision is per-table", {
 # ---- 2026-09-06 release review: regression cover for the day's fixes -----------------
 
 test_that("subtitle statistics agree with base R and effectsize on the bundled data", {
-    data(jjbarstats_test)
+    jjbarstats_test <- jbs_fixture()
     d <- as.data.frame(jjbarstats_test); tb <- table(d$response, d$treatment)
     t <- jbs_plot_txt(jjbarstats(data = d, dep = "response", group = "treatment",
                                  resultssubtitle = TRUE))
@@ -204,7 +218,7 @@ test_that("subtitle statistics agree with base R and effectsize on the bundled d
 })
 
 test_that("the interpretation guide scales Cramer's V cut-offs to the table", {
-    data(jjbarstats_test)
+    jjbarstats_test <- jbs_fixture()
     d <- as.data.frame(jjbarstats_test)
     strip <- function(h) gsub("\\s+", " ", gsub("<[^>]*>", " ", as.character(h)))
     g3 <- strip(jjbarstats(data = d, dep = "response", group = "treatment",
@@ -287,7 +301,7 @@ test_that("a Bayesian paired run is not labelled McNemar", {
 })
 
 test_that("the palette option reaches ggbarstats in package::palette form", {
-    data(jjbarstats_test)
+    jjbarstats_test <- jbs_fixture()
     d <- as.data.frame(jjbarstats_test)
     fills <- function(pal) {
         p <- jjbarstats(data = d, dep = "response", group = "treatment", palette = pal)$plot
@@ -304,7 +318,7 @@ test_that("the palette option reaches ggbarstats in package::palette form", {
 })
 
 test_that("removed options are rejected rather than silently ignored", {
-    data(jjbarstats_test)
+    jjbarstats_test <- jbs_fixture()
     for (arg in list(list(pairwisecomparisons = TRUE), list(padjustmethod = "holm"), list(excl = TRUE)))
         expect_error(do.call(jjbarstats, c(list(data = jjbarstats_test, dep = "response", group = "treatment"), arg)),
                      "unused argument")

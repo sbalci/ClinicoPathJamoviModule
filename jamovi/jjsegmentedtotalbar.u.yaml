@@ -282,10 +282,10 @@ children:
             label: Exclude missing values
           - type: CheckBox
             name: showInterpretation
-            label: Show chart interpretation
+            label: Chart interpretation
           - type: CheckBox
             name: showSummary
-            label: Show clinical summary
+            label: Clinical summary
           - type: CheckBox
             name: showExplanations
-            label: Show explanations
+            label: Explanations

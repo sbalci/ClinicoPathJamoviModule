@@ -529,7 +529,7 @@ reportcat(
 
 # 1. **Variable Selection**:
 #    - Select only categorical variables (factors or characters)
-#    - Numeric variables will cause errors
+#    - Continuous numeric variables are blocked in jamovi UI and flagged if coerced in R
 #    - Ordinal variables should be properly ordered factors
 
 # 2. **Handling Missing Data**:
@@ -565,11 +565,11 @@ reportcat(
 # reportcat(data = reportcat_test, vars = 'age_numeric')  # Error!
 # reportcat(data = reportcat_test, vars = 'age_group')    # Works!
 
-# Warning: "Variables with no valid levels or all missing values"
-# Solution: Variable has all NA or zero levels
+# Error/Warning: Empty or all-missing variables
+# Solution: A single all-missing variable is rejected; when combined with valid
+# variables, empty/all-missing variables are excluded with a Data Quality warning.
 # Example:
-# reportcat(data = reportcat_test, vars = 'future_test')  # All NA
-# These variables are excluded from analysis
+# reportcat(data = reportcat_test, vars = c('sex', 'future_test'))  # future_test excluded
 
 # Issue: Character vectors instead of factors
 # Solution: reportcat automatically converts characters to factors
@@ -578,7 +578,7 @@ reportcat(
 # reportcat(data = reportcat_test, vars = 'protocol')  # Works! Converted to factor
 
 # Issue: Percentages don't sum to 100%
-# Reason: Rounding to whole percentages
+# Reason: Rounding to one decimal place (e.g., 33.3% x 3 = 99.9%)
 # Solution: This is normal and acceptable for reporting
 
 # ═══════════════════════════════════════════════════════════

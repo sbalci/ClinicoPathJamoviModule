@@ -45,6 +45,8 @@ children:
         children:
           - type: ComboBox
             name: plot_type
+            events:
+              change: ./jjridges.events::onChange_plot_type
             label: Plot type
           - type: TextBox
             name: scale
@@ -73,6 +75,8 @@ children:
         children:
           - type: CheckBox
             name: add_boxplot
+            events:
+              change: ./jjridges.events::onChange_add_boxplot
             label: Boxplot inside
           - type: CheckBox
             name: add_points
@@ -84,17 +88,25 @@ children:
             enable: (add_points)
           - type: CheckBox
             name: add_quantiles
+            events:
+              change: ./jjridges.events::onChange_add_quantiles
             label: Quantile lines
           - type: TextBox
             name: quantiles
+            events:
+              change: ./jjridges.events::onChange_quantiles
             label: Quantile values
             format: string
             enable: (add_quantiles)
           - type: CheckBox
             name: add_mean
+            events:
+              change: ./jjridges.events::onChange_add_mean
             label: Mean line
           - type: CheckBox
             name: add_median
+            events:
+              change: ./jjridges.events::onChange_add_median
             label: Median line
   - type: CollapseBox
     label: Statistical Analysis
@@ -105,17 +117,25 @@ children:
         children:
           - type: CheckBox
             name: show_stats
+            events:
+              change: ./jjridges.events::onChange_show_stats
             label: Statistics
           - type: ComboBox
             name: test_type
+            events:
+              change: ./jjridges.events::onChange_test_type
             label: Statistical test
             enable: (show_stats)
           - type: ComboBox
             name: p_adjust_method
+            events:
+              change: ./jjridges.events::onChange_p_adjust_method
             label: P-value adjustment
             enable: (show_stats)
           - type: ComboBox
             name: effsize_type
+            events:
+              change: ./jjridges.events::onChange_effsize_type
             label: Effect size type
             enable: (show_stats)
           - type: TextBox
@@ -140,6 +160,8 @@ children:
             label: Fill ridges
           - type: ComboBox
             name: color_palette
+            events:
+              change: ./jjridges.events::onChange_color_palette
             label: Color palette
           - type: TextBox
             name: custom_colors
@@ -176,6 +198,8 @@ children:
         children:
           - type: ComboBox
             name: theme_style
+            events:
+              change: ./jjridges.events::onChange_theme_style
             label: Theme style
           - type: CheckBox
             name: grid_lines
@@ -256,6 +280,15 @@ children:
       - type: LayoutBox
         margin: large
         children:
+          - type: CheckBox
+            name: showClinicalSummary
+            label: Clinical summary
+          - type: CheckBox
+            name: showReportSummary
+            label: Copy-ready report summary
+          - type: CheckBox
+            name: showInterpretation
+            label: Interpretation guide
           - type: CheckBox
             name: showAboutPanel
             label: About panel

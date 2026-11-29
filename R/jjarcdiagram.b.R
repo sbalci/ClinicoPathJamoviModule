@@ -45,9 +45,8 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 !isTRUE(self$options$arcWidth %in% c("fixed", "weight")) ||
                 !isTRUE(self$options$sortNodes %in% c("none", "name", "group", "degree")) ||
                 !isTRUE(self$options$arcColorMode %in% c("source", "target", "gradient"))) {
-                private$.addNotice("ERROR", .("Invalid Option Value"),
+                jmvcore::reject(
                     .("One or more numeric or list options are outside their permitted range."))
-                return(FALSE)
             }
             TRUE
         },
@@ -165,14 +164,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
 
             if (is.null(self$data))
-                return()
+                jmvcore::reject(.("No data available. Please load a dataset and re-run the analysis."))
 
-            if (!private$.validateOptions()) {
-                self$results$todo$setContent("")
-                self$results$networkStats$setContent("")
-                self$results$reportSentence$setContent("")
-                return()
-            }
+            private$.validateOptions()
 
             private$.checkpoint()
             private$.configurePresets()
@@ -198,12 +192,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             network_data <- private$.prepareNetworkData()
             
             if (is.null(network_data)) {
-                # Clear prior run outputs so stale results never survive beside an
-                # ERROR notice when jamovi reuses this R6 instance across option edits.
-                self$results$todo$setContent("")
-                self$results$networkStats$setContent("")
-                self$results$reportSentence$setContent("")
-                return()
+                jmvcore::reject(.("The network could not be prepared from the selected data."))
             }
             
             # Generate network statistics
@@ -279,6 +268,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.createArcPlot(network_data, theme)
                 TRUE
             }, error = function(e) {
+                if (identical(e$code, "restart")) stop(e)
                 private$.addNotice("ERROR", .("Plot Creation Error"),
                     sprintf(.("Error creating plot: %s"), conditionMessage(e)))
                 FALSE
@@ -335,7 +325,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # Exact Brandes (2001) weighted betweenness using relative-tolerance Dijkstra.
         # Used as a numerical-stability fallback when finite positive edge lengths span
-        # > 1e8 orders of magnitude (where igraph's C absolute epsilon silently corrupts
+        # a ratio > 1e8 (where igraph's C absolute epsilon silently corrupts
         # shortest-path counts even after median scaling).
         .exactWeightedBetweenness = function(g, edge_lengths, rel_eps = 1e-12) {
             n <- igraph::vcount(g)
@@ -375,7 +365,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     for (nb in adj[[v]]) {
                         w <- as.integer(nb[1L])
                         d_alt <- dist[v] + nb[2L]
-                        tol_w <- rel_eps * max(1, abs(d_alt), if (is.finite(dist[w])) abs(dist[w]) else 0)
+                        # A relative tolerance must scale with the path lengths themselves.
+                        # A unit floor makes distinct sub-unit paths spuriously tied.
+                        tol_w <- rel_eps * max(abs(d_alt), if (is.finite(dist[w])) abs(dist[w]) else 0)
                         if (d_alt < dist[w] - tol_w) {
                             dist[w] <- d_alt
                             sigma[w] <- sigma[v]
@@ -549,9 +541,8 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             mydata <- self$data
 
             if (nrow(mydata) == 0) {
-                private$.addNotice("ERROR", .("No Data Available"),
+                jmvcore::reject(
                     .("No data available. Please load a dataset and re-run the analysis."))
-                return(NULL)
             }
 
             # Get variable names
@@ -562,9 +553,8 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Validate required columns exist
             if (!source_var %in% names(mydata) || !target_var %in% names(mydata)) {
-                private$.addNotice("ERROR", .("Variables Not Found"),
+                jmvcore::reject(
                     .("Source or target variables not found in the dataset."))
-                return(NULL)
             }
 
             # Build list of required edge columns to check for NAs.
@@ -604,8 +594,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             mydata_clean <- mydata[complete_rows, , drop = FALSE]
 
             if (nrow(mydata_clean) == 0) {
-                private$.addNotice("ERROR", .("No Complete Rows"), .("No complete rows after removing missing or blank values. Check your data for NA or empty values in source, target, or weight variables."))
-                return(NULL)
+                jmvcore::reject(.("No complete rows after removing missing or blank values. Check your data for NA or empty values in source, target, or weight variables."))
             }
 
             # Dropped rows are dropped EDGES, and every number this analysis reports
@@ -637,9 +626,8 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (has_weight_col) {
                 raw_weights <- raw_weights_all[complete_rows]
                 if (!is.numeric(raw_weights) || any(!is.finite(raw_weights))) {
-                    private$.addNotice("ERROR", .("Invalid edge weights"),
+                    jmvcore::reject(
                         .("Weights must be finite numeric values on every row."))
-                    return(NULL)
                 }
                 # Shortest-path centrality is undefined on negative edge lengths, and
                 # igraph enforces that at the C level: it aborts the whole analysis with
@@ -655,10 +643,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # dropped all of this guidance), and where the counts it reported would
                 # have been of summed weights rather than of the user's own rows.
                 if (any(raw_weights < 0)) {
-                    private$.addNotice("ERROR", .("Negative Edge Weights"),
+                    jmvcore::reject(
                         sprintf(.("%d of %d edge weights in '%s' are negative, and network centrality is undefined on negative edge lengths. Weights must be non-negative on every row. If these are correlations, use their absolute value, or rescale to a non-negative strength such as (1 + r) / 2. If they are log fold-changes, use the absolute value."),
                                 sum(raw_weights < 0), length(raw_weights), weight_var))
-                    return(NULL)
                 }
                 edge_df$weight <- raw_weights
             } else {
@@ -682,12 +669,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Refuse cleanly if every row was a self-loop (prevents aggregate() crash
             # and NaN density -> missing value where TRUE/FALSE needed).
             if (nrow(edge_df) == 0) {
-                private$.addNotice(
-                    "ERROR",
-                    .("No Non-Self-Loop Edges"),
+                jmvcore::reject(
                     sprintf(.("All %d edge(s) were self-loops (source == target) and were removed. No edges remain to construct a network."), self_loops)
                 )
-                return(NULL)
             }
 
             # ONE canonical edge key, computed once and used by both the aggregate
@@ -780,8 +764,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             if (n_edges > 50000) {
-                private$.addNotice("ERROR", .("Network Too Large"), .("Network too large (> 50,000 edges after aggregation). Consider filtering or sampling data first."))
-                return(NULL)
+                jmvcore::reject(.("Network too large (> 50,000 edges after aggregation). Consider filtering or sampling data first."))
             }
 
             # NODE-LEVEL GROUP HANDLING: O(E + V) deterministic, row-order-invariant
@@ -856,12 +839,10 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             g <- tryCatch({
                 igraph::graph_from_edgelist(edgelist, directed = self$options$directed)
             }, error = function(e) {
-                private$.addNotice("ERROR", .("Invalid Edge Structure"),
+                if (identical(e$code, "restart")) stop(e)
+                jmvcore::reject(
                     .("Invalid edge structure detected. Check for duplicate or self-referencing edges."))
-                return(NULL)
             })
-
-            if (is.null(g)) return(NULL)
 
             # INJECT EDGE WEIGHTS into igraph object ONLY when a real weight variable
             # is supplied, preventing unweighted multiplicity counts from leaking into
@@ -874,10 +855,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # excluded from shortest-path betweenness below (never passed as 1/0 = Inf).
                 if (identical(self$options$weightMode, "distance") &&
                     any(w_vals == 0, na.rm = TRUE)) {
-                    private$.addNotice("ERROR", .("Zero Edge Distances"),
+                    jmvcore::reject(
                         sprintf(.("%d of %d edge weights in '%s' are zero. In Distance mode a weight is a path length, and a zero-length edge is undefined. Remove those edges, or switch Edge Weight Interpretation to Strength."),
                                 sum(w_vals == 0, na.rm = TRUE), length(w_vals), weight_var))
-                    return(NULL)
                 }
                 if (identical(self$options$weightMode, "strength") &&
                     any(w_vals == 0, na.rm = TRUE)) {

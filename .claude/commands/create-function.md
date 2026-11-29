@@ -248,14 +248,20 @@ Checklist:
       helper (`.cleandata()`, `.getData()`, a model refit) — declares `requiresData: true`;
       an `Image` that draws only from `image$state` does not.
 - [ ] `setState()` stores extracted drawing data — never a fitted model (`coxph`, `glm`,
-      `survfit`, `cv.glmnet`) or the cleaned dataset.
+      `survfit`, `cv.glmnet`), a finished `ggplot` object, or the cleaned dataset. Measure serialized
+      bytes at realistic sample sizes; round-trip the state with `unserialize(serialize(st, NULL))`
+      and render on a fresh instance without `.run()`. For `requiresData: true`, use the counting
+      dataset source and `.createImage()` recipe in `vignettes/jamovi_plots_guide.md`; a private
+      renderer call with `data = d` does not test dataset reload or native `.omv` reopen.
 - [ ] If a plot must be drawn from rows (a Kaplan-Meier curve), the state holds the drawn columns
       only, goes only to images that are switched on (`setState(NULL)` for the rest), and carries
       a `# state-payload:` line with the measured size. Titles and labels travel in state.
 - [ ] No `tryCatch(error = )` wraps code that calls `jmvcore::reject()`, and no error
       handler deletes table rows. Wrap only the third-party call.
 - [ ] Every package reached via `::` or `importFrom()` is in `Imports:` — `grDevices`,
-      `grid`, `stats`, `utils` included.
+      `grid`, `stats`, `utils` included. When shipping in a sibling, inspect its own `DESCRIPTION`:
+      pin the minimum version required by each version-specific API and remove inert `Remotes:`
+      entries. An umbrella metadata check cannot establish the sibling's dependency contract (§10).
 - [ ] Checkbox labels name the thing, not the action; individual control labels are
       sentence case; `CollapseBox` headings are Title Case; the `.u.yaml` panel title
       matches the `.a.yaml` title.

@@ -75,10 +75,10 @@ notes in Messages without overriding Statistical test type, or select
 Custom for no preset guidance.}
 
 \item{typestatistics}{Parametric: Assumes normal distribution, most
-powerful when appropriate.  Nonparametric: No distribution assumptions,
-robust for skewed biomarker data. Robust: Uses trimmed means, reduces
-outlier influence. Bayesian: Provides evidence strength rather than
-p-values.}
+powerful when appropriate.  Nonparametric: Rank-based tests; the
+two-measurement location-shift interpretation assumes symmetric paired
+differences. Robust: Uses trimmed means, reduces outlier influence.
+Bayesian: Provides evidence strength rather than p-values.}
 
 \item{seed}{Random seed for the statistics computed by resampling or
 posterior sampling (robust tests, Bayesian estimates, and some

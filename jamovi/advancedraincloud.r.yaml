@@ -73,6 +73,149 @@ items:
       # library-audit 2026-09-16 jjstatsplot [LOW] DONE: data-driven render route; .plot() reads self$data instead of storing raw rows in image$state
       requiresData: true
 
+    - name: summaryTable
+      title: Summary Statistics
+      type: Table
+      rows: 0
+      visible: (show_statistics)
+      columns:
+          - name: group
+            title: Group
+            type: text
+          - name: 'n'
+            title: 'N'
+            type: integer
+          - name: mean
+            title: Mean
+            type: number
+            format: dp:3
+          - name: median
+            title: Median
+            type: number
+            format: dp:3
+          - name: sd
+            title: SD
+            type: number
+            format: dp:3
+          - name: min
+            title: Minimum
+            type: number
+            format: dp:3
+          - name: max
+            title: Maximum
+            type: number
+            format: dp:3
+
+    - name: comparisonTable
+      title: Group Comparisons
+      type: Table
+      rows: 0
+      visible: (show_comparisons)
+      columns:
+          - name: method
+            title: Method
+            type: text
+          - name: statistic
+            title: Statistic
+            type: number
+            format: dp:4
+          - name: df
+            title: df
+            type: number
+            format: dp:0
+          - name: p_value
+            title: p
+            type: number
+            format: zto,pvalue
+          - name: result
+            title: Result
+            type: text
+
+    - name: effectSizeTable
+      title: Effect Size Estimates
+      type: Table
+      rows: 0
+      visible: (show_effect_size)
+      refs: [Cohen1988]
+      columns:
+          - name: comparison
+            title: Comparison
+            type: text
+          - name: effect_size
+            title: Effect Size
+            type: number
+            format: dp:3
+          - name: ci_lower
+            title: 95% CI Lower
+            type: number
+            format: dp:3
+          - name: ci_upper
+            title: 95% CI Upper
+            type: number
+            format: dp:3
+          - name: interpretation
+            title: Magnitude
+            type: text
+
+    - name: changeSummaryTable
+      title: Change Score Summary
+      type: Table
+      rows: 0
+      visible: (show_change_scores)
+      columns:
+          - name: 'n'
+            title: Paired Subjects
+            type: integer
+          - name: mean
+            title: Mean Change
+            type: number
+            format: dp:3
+          - name: median
+            title: Median Change
+            type: number
+            format: dp:3
+          - name: sd
+            title: SD of Change
+            type: number
+            format: dp:3
+
+    - name: responseTable
+      title: Response Categories
+      type: Table
+      rows: 0
+      visible: (show_change_scores)
+      columns:
+          - name: category
+            title: Category
+            type: text
+          - name: 'n'
+            title: 'N'
+            type: integer
+          - name: denominator
+            title: Denominator
+            type: integer
+          - name: percent
+            title: Percentage
+            type: number
+            format: dp:1
+
+    - name: missingDataTable
+      title: Missing Data by Variable
+      type: Table
+      rows: 0
+      visible: (show_missing_info)
+      columns:
+          - name: variable
+            title: Variable
+            type: text
+          - name: 'n'
+            title: Missing N
+            type: integer
+          - name: percent
+            title: Missing Percentage
+            type: number
+            format: dp:1
+
     - name: statistics
       title: Summary Statistics
       type: Html

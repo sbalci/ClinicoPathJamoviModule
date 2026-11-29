@@ -26,7 +26,8 @@ hullplot(
   outlier_detection = FALSE,
   confidence_ellipses = FALSE,
   show_summary = FALSE,
-  show_assumptions = FALSE
+  show_assumptions = FALSE,
+  show_interpretation = FALSE
 )
 }
 \arguments{
@@ -103,6 +104,9 @@ results with copy-ready text.}
 
 \item{show_assumptions}{If TRUE, displays data requirements, assumptions,
 and usage guidelines.}
+
+\item{show_interpretation}{If TRUE, displays guidance on reading hull plots
+and their applications.}
 }
 \value{
 A results object containing:

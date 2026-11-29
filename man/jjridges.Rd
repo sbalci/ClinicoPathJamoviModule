@@ -51,6 +51,9 @@ jjridges(
   width = 800,
   height = 600,
   clinicalPreset = "custom",
+  showClinicalSummary = FALSE,
+  showReportSummary = FALSE,
+  showInterpretation = FALSE,
   showAboutPanel = FALSE,
   showAssumptions = FALSE
 )
@@ -180,15 +183,27 @@ ridge's density peak, computed with the active bandwidth setting.}
 
 \item{height}{Height of the plot in pixels.}
 
-\item{clinicalPreset}{Clinical analysis preset for ridge plots. Biomarker
-Distribution: nonparametric tests with Cliff's delta and FDR correction.
-Treatment Response: violin plots with nonparametric tests, Cliff's delta,
-and Bonferroni correction. Age by Stage: parametric tests with Cohen's d
-and Holm correction. Tumor Size: nonparametric tests with Hodges-Lehmann
-shift and Holm correction. Lab Values: robust tests with Hedges' g and FDR
-correction. Survival Time: descriptive median and quartiles only (ridge
-plots cannot account for right-censoring; use Kaplan-Meier / log-rank for
-censored survival inference).}
+\item{clinicalPreset}{Presets fill default-valued settings for R callers;
+use clinicalPreset = "custom" for manual settings. In jamovi, editing a
+preset-owned control automatically selects Custom. Clinical analysis preset
+for ridge plots. Biomarker Distribution: nonparametric tests with Cliff's
+delta and FDR correction. Treatment Response: violin plots with
+nonparametric tests, Cliff's delta, and Bonferroni correction. Age by
+Stage: parametric tests with Cohen's d and Holm correction. Tumor Size:
+nonparametric tests with Hodges-Lehmann shift and Holm correction. Lab
+Values: robust tests with Hedges' g and FDR correction. Survival Time:
+descriptive median and quartiles only (ridge plots cannot account for
+right-censoring; use Kaplan-Meier / log-rank for censored survival
+inference).}
+
+\item{showClinicalSummary}{Display the optional descriptive clinical
+summary and reading guide.}
+
+\item{showReportSummary}{Display the optional copy-ready report based on
+the current data and tests.}
+
+\item{showInterpretation}{Display the optional guide to reading the
+selected ridge plot.}
 
 \item{showAboutPanel}{Display comprehensive information about ridge plots,
 interpretation guidance, and clinical examples.}

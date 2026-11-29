@@ -8,6 +8,22 @@
 #   Rscript -e 'Sys.unsetenv("ELECTRON_RUN_AS_NODE"); jmvtools::prepare()'
 # before running this file for the first time.
 
+# Tests resolve wrappers and internal classes from this source tree's package only.
+dc_test_namespace <- local({
+  description <- testthat::test_path("..", "..", "DESCRIPTION")
+  package <- if (file.exists(description)) {
+    unname(read.dcf(description, fields = "Package")[1L, 1L])
+  } else {
+    testthat::testing_package()
+  }
+  if (length(package) != 1L || is.na(package) || !nzchar(package)) {
+    stop("Cannot identify the package under test from DESCRIPTION or testthat context.")
+  }
+  asNamespace(package)
+})
+dc_internal <- function(name) get(name, envir = dc_test_namespace, inherits = FALSE)
+jjdotchart <- dc_internal("jjdotchart")
+
 dc_skew <- function() {
     set.seed(3)
     data.frame(
@@ -71,8 +87,8 @@ test_that("every table row matches the point and error bar actually drawn", {
     # Inspect the actual ggplot object built by jjdotchartClass across all four
     # statistical modes so any drift between the Group Summaries table and the
     # rendered points / horizontal error bars is caught immediately.
-    opts_cls <- if (exists("jjdotchartOptions", inherits = TRUE)) get("jjdotchartOptions", inherits = TRUE) else ClinicoPath:::jjdotchartOptions
-    ana_cls  <- if (exists("jjdotchartClass", inherits = TRUE)) get("jjdotchartClass", inherits = TRUE) else ClinicoPath:::jjdotchartClass
+    opts_cls <- dc_internal("jjdotchartOptions")
+    ana_cls  <- dc_internal("jjdotchartClass")
     d <- dc_skew()
     for (ty in c("parametric", "nonparametric", "robust", "bayes")) {
         opts <- opts_cls$new(
@@ -198,8 +214,8 @@ test_that("fewer than three groups is warned about, and one group is rejected", 
                  "inference from their summaries is imprecise")
 
     d1 <- droplevels(subset(dc_skew(), g == "A"))
-    n1 <- dc_notices(jjdotchart(data = d1, dep = "v", group = "g", testvalue = 12))
-    expect_match(n1, "at least two groups")
+    expect_error(jjdotchart(data = d1, dep = "v", group = "g", testvalue = 12),
+                 "at least two groups", fixed = TRUE)
 })
 
 test_that("empty factor levels do not become phantom points", {
@@ -411,8 +427,8 @@ test_that("haven_labelled value labels and SPSS na_values/na_range are honored",
             class = c("haven_labelled_spss", "haven_labelled", "vctrs_vctr", "double")
         )
     )
-    opts_cls <- if (exists("jjdotchartOptions", inherits = TRUE)) get("jjdotchartOptions", inherits = TRUE) else ClinicoPath:::jjdotchartOptions
-    ana_cls  <- if (exists("jjdotchartClass", inherits = TRUE)) get("jjdotchartClass", inherits = TRUE) else ClinicoPath:::jjdotchartClass
+    opts_cls <- dc_internal("jjdotchartOptions")
+    ana_cls  <- dc_internal("jjdotchartClass")
     opts <- opts_cls$new(dep = "y", group = "g", testvalue = 20)
     ana <- ana_cls$new(options = opts, data = d)
     suppressWarnings(ana$run())
@@ -450,8 +466,8 @@ test_that("variables and group levels with spaces, regex metacharacters, HTML, a
 # ---- release-review lifecycle, serialization, and scale regressions ---------
 
 test_that("stateful A -> B recalculation on one R6 instance matches fresh B", {
-    opts_cls <- if (exists("jjdotchartOptions", inherits = TRUE)) get("jjdotchartOptions", inherits = TRUE) else ClinicoPath:::jjdotchartOptions
-    ana_cls  <- if (exists("jjdotchartClass", inherits = TRUE)) get("jjdotchartClass", inherits = TRUE) else ClinicoPath:::jjdotchartClass
+    opts_cls <- dc_internal("jjdotchartOptions")
+    ana_cls  <- dc_internal("jjdotchartClass")
 
     d <- dc_skew()
     opts_a <- opts_cls$new(
@@ -484,8 +500,8 @@ test_that("stateful A -> B recalculation on one R6 instance matches fresh B", {
 })
 
 test_that(".omv reopen renders main and split plots from restored image$state without .run()", {
-    opts_cls <- if (exists("jjdotchartOptions", inherits = TRUE)) get("jjdotchartOptions", inherits = TRUE) else ClinicoPath:::jjdotchartOptions
-    ana_cls  <- if (exists("jjdotchartClass", inherits = TRUE)) get("jjdotchartClass", inherits = TRUE) else ClinicoPath:::jjdotchartClass
+    opts_cls <- dc_internal("jjdotchartOptions")
+    ana_cls  <- dc_internal("jjdotchartClass")
 
     d <- dc_skew()
     saved <- jjdotchart(
@@ -518,8 +534,8 @@ test_that(".omv reopen renders main and split plots from restored image$state wi
 })
 
 test_that("streaming bootstrap (n_g > 5000) and large numeric seeds avoid integer overflow", {
-    opts_cls <- if (exists("jjdotchartOptions", inherits = TRUE)) get("jjdotchartOptions", inherits = TRUE) else ClinicoPath:::jjdotchartOptions
-    ana_cls  <- if (exists("jjdotchartClass", inherits = TRUE)) get("jjdotchartClass", inherits = TRUE) else ClinicoPath:::jjdotchartClass
+    opts_cls <- dc_internal("jjdotchartOptions")
+    ana_cls  <- dc_internal("jjdotchartClass")
 
     set.seed(101)
     big_d <- data.frame(
@@ -810,11 +826,18 @@ test_that("security hardening: syntax codegen, non-finite testvalue, self-refere
     mc <- match.call(jjdotchart, parsed[[1]])
     expect_true(all(names(mc)[-1] %in% names(formals(jjdotchart))))
 
-    # 2. Non-finite testvalue (NA, NaN, Inf, -Inf) rejected cleanly with ERROR notice
+    # 2. Non-finite testvalue raises the framework error after invalidating results.
     for (bad_tv in list(NA_real_, NaN, Inf, -Inf)) {
-        res_tv <- jjdotchart(data = d, dep = "v", group = "g", testvalue = bad_tv)
+        an_tv <- pkg_ns$jjdotchartClass$new(
+            options = pkg_ns$jjdotchartOptions$new(dep = "v", group = "g", testvalue = bad_tv),
+            data = d
+        )
+        an_tv$init(noThrow = TRUE)
+        expect_error(an_tv$run(),
+                     "Reference value must be a finite number.", fixed = TRUE)
+        res_tv <- an_tv$results
         expect_equal(res_tv$summary$rowCount, 0L)
-        expect_match(dc_notices(res_tv), "Reference value must be a finite number", fixed = TRUE)
+        expect_identical(res_tv$plot$state, FALSE)
         expect_false(grepl("zero discrepancy", dc_notices(res_tv), fixed = TRUE))
     }
 
@@ -885,16 +908,24 @@ test_that("duplicate variable slots, per-item clearWith isolation, all-NA Split 
         spl_na = factor(rep(NA_character_, 40), levels = c("S1", "S2"))
     )
 
-    # 1. Duplicate variable slots emit a clean ERROR notice with zero R warnings
+    # 1. Duplicate variable slots raise framework errors with zero R warnings.
     warns <- character(0)
     withCallingHandlers({
-        r_dup2 <- jjdotchart(data = d, dep = "score", group = "grp", grvar = "grp", testvalue = 2)
+        an_dup2 <- pkg_ns$jjdotchartClass$new(
+            options = pkg_ns$jjdotchartOptions$new(dep = "score", group = "grp", grvar = "grp", testvalue = 2),
+            data = d
+        )
+        an_dup2$init(noThrow = TRUE)
+        expect_error(an_dup2$run(),
+                     "Measurement, Groups, and Split By must be distinct variables.", fixed = TRUE)
+        r_dup2 <- an_dup2$results
         an_dup1 <- pkg_ns$jjdotchartClass$new(
             options = pkg_ns$jjdotchartOptions$new(dep = "score", group = "score", testvalue = 2),
             data = d
         )
         an_dup1$init(noThrow = TRUE)
-        an_dup1$run(noThrow = TRUE)
+        expect_error(an_dup1$run(),
+                     "Measurement, Groups, and Split By must be distinct variables.", fixed = TRUE)
         r_dup1 <- an_dup1$results
 
         an_dup3 <- pkg_ns$jjdotchartClass$new(
@@ -902,7 +933,8 @@ test_that("duplicate variable slots, per-item clearWith isolation, all-NA Split 
             data = d
         )
         an_dup3$init(noThrow = TRUE)
-        an_dup3$run(noThrow = TRUE)
+        expect_error(an_dup3$run(),
+                     "Measurement, Groups, and Split By must be distinct variables.", fixed = TRUE)
         r_dup3 <- an_dup3$results
     }, warning = function(w) {
         warns <<- c(warns, conditionMessage(w))
@@ -911,11 +943,7 @@ test_that("duplicate variable slots, per-item clearWith isolation, all-NA Split 
     expect_length(warns, 0L)
     for (r_dup in list(r_dup1, r_dup2, r_dup3)) {
         expect_equal(r_dup$summary$rowCount, 0L)
-        expect_match(
-            dc_notices(r_dup),
-            "Measurement, Groups, and Split By must be distinct variables.",
-            fixed = TRUE
-        )
+        expect_identical(r_dup$plot$state, FALSE)
     }
 
     # 2. Per-item clearWith isolates display toggles and cosmetic plot options

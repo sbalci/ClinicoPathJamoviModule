@@ -467,8 +467,10 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
 
             # Data-quality warnings are notices now (rendered above the plot),
             # so the guide carries explanation only.
-            self$results$interpretation$setContent(
-                private$.generate_interpretation_guide(plot_data, x_var, y_var, group_var))
+            if (isTRUE(self$options$show_interpretation)) {
+                self$results$interpretation$setContent(
+                    private$.generate_interpretation_guide(plot_data, x_var, y_var, group_var))
+            }
 
             # library-audit 2026-09-16 jjstatsplot [LOW] DONE: store only a compact readiness flag in image$state;
             # .plot() rebuilds prepared data from self$data under requiresData: true (no raw rows saved in .omv).

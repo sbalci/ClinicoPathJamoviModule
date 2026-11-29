@@ -90,14 +90,19 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 grvar <- self$options$grvar
 
                 if (!is.null(mydata) && grvar %in% names(mydata)) {
-                    num_levels <- max(1L, nlevels(as.factor(mydata[[grvar]])))
+                    # Count panels with observations and bound the grouped raster canvas.
+                    split_values <- as.character(mydata[[grvar]])
+                    num_levels <- max(1L, length(unique(split_values[!is.na(split_values)])))
                     group <- self$options$group
 
                     if (!is.null(group) && nzchar(group) && group %in% names(mydata)) {
-                        num_levels_group <- max(1L, nlevels(as.factor(mydata[[group]])))
-                        self$results$plot4$setSize((num_levels + num_levels_group) * 600, 450)
+                        group_values <- as.character(mydata[[group]])
+                        num_levels_group <- max(1L,
+                            length(unique(group_values[!is.na(group_values)])))
+                        grouped_width <- min((num_levels + num_levels_group) * 600, 4096)
+                        self$results$plot4$setSize(grouped_width, 450)
                     } else {
-                        self$results$plot4$setSize(num_levels * 600, 450)
+                        self$results$plot4$setSize(min(num_levels * 600, 4096), 450)
                     }
                 }
 
@@ -211,60 +216,29 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
         
         .generateClinicalPanels = function(prepared_data = NULL) {
-            # 'about' is always visible (r.yaml visible: true), so populate it
-            # every run rather than only when 'showexplanations' is on. The old
-            # early return here left the always-visible 'about' and 'report'
-            # (visible: (dep)) panels empty by default, and also made the granular
-            # showSummary/showAssumptions/showInterpretation toggles render empty
-            # panels whenever 'showexplanations' was off. 'showexplanations' now
-            # acts as a master switch that also reveals the granular panels.
-            opts <- private$.effectiveOptionsList()
             show_expl <- isTRUE(self$options$showexplanations)
-            preset_active <- !identical(opts$clinicalpreset, "custom")
             panel_data <- prepared_data %||% self$data
-
-            # Generate About content
-            about_content <- private$.generateAboutContent()
-            self$results$about$setContent(about_content)
-
-            has_dep <- !is.null(self$options$dep)
-
-            # Placeholder shown when a toggle is on but the outcome variable is
-            # not yet selected, so an enabled panel never renders blank-but-titled.
+            has_dep <- !is.null(self$options$dep) && length(self$options$dep) == 1L &&
+                nzchar(self$options$dep)
             placeholder <- glue::glue(
                 "<p><em>{msg}</em></p><hr>",
                 msg = .('Select a dependent (outcome) variable to populate this panel.')
             )
-
-            # Summary (needs the outcome variable)
-            if (show_expl || isTRUE(self$options$showSummary)) {
-                self$results$summary$setContent(
-                    if (has_dep) private$.generateSummaryContent() else placeholder
-                )
+            populate <- function(name, enabled, content) {
+                self$results[[name]]$setContent(if (isTRUE(enabled)) content() else "")
             }
-
-            # Interpretation guidance
-            if (show_expl || isTRUE(self$options$showInterpretation) || preset_active) {
-                self$results$interpretation$setContent(
-                    if (has_dep) private$.generateInterpretationContent() else placeholder
-                )
-            }
-
-            # Assumptions & warnings (works with or without a grouping variable;
-            # the contingency-table checks are simply skipped when no group is set)
-            if (show_expl || isTRUE(self$options$showAssumptions) || preset_active) {
-                self$results$assumptions$setContent(
-                    if (has_dep) private$.generateAssumptionsContent(panel_data) else placeholder
-                )
-            }
-
-            # Copy-ready report (r.yaml gates visibility on dep, so only populate
-            # when the outcome variable is present)
-            if (has_dep) {
-                self$results$report$setContent(private$.generateReportContent(panel_data))
-            }
+            populate("about", show_expl || isTRUE(self$options$showAbout),
+                     function() private$.generateAboutContent())
+            populate("summary", show_expl || isTRUE(self$options$showSummary),
+                     function() if (has_dep) private$.generateSummaryContent() else placeholder)
+            populate("interpretation", show_expl || isTRUE(self$options$showInterpretation),
+                     function() if (has_dep) private$.generateInterpretationContent() else placeholder)
+            populate("assumptions", show_expl || isTRUE(self$options$showAssumptions),
+                     function() if (has_dep) private$.generateAssumptionsContent(panel_data) else placeholder)
+            populate("report", has_dep && (show_expl || isTRUE(self$options$showReport)),
+                     function() private$.generateReportContent(panel_data))
         },
-        
+
         .generateAboutContent = function() {
             preset_info <- switch(private$.effectiveOptionsList()$clinicalpreset,
                 "diagnostic" = .('This analysis is configured for diagnostic test evaluation using 2\u00d72 contingency table association testing and within-group proportion tests (place the reference standard in Grouping Variable and the index test in Dependent Variable so within-group slice proportions represent sensitivity and specificity).'),
@@ -585,8 +559,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # library-audit 2026-09-16 jjstatsplot [LOW] DONE: whole-sentence .fmt() template, no spliced semicolon fragment
             if (!is.null(opts$grvar) && !isTRUE(opts$paired) &&
                 !identical(opts$typestatistics, "bayes"))
-                method_name <- .fmt(
-                    .("{method}; split panels use Pearson's chi-squared test"),
+                method_name <- if (isTRUE(opts$resultssubtitle)) .fmt(
+                    .("{method}; split-panel subtitles use Fisher's exact test for sparse unpaired 2 \u00d7 2 tables and Pearson's chi-squared test otherwise"),
+                    method = method_name
+                ) else .fmt(
+                    .("{method}; statistical subtitles are disabled for the split panels"),
                     method = method_name
                 )
 
@@ -1689,6 +1666,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             tryCatch({
                 mydata <- private$.getCachedData()
             }, error = function(e) {
+                if (identical(e$code, "restart")) stop(e)
                 jmvcore::reject(.("Data preparation failed in plot1: {err}"), err = conditionMessage(e))
             })
 
@@ -1796,6 +1774,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 mydata <- private$.getCachedData()
                 options_data <- private$.prepareOptions()
             }, error = function(e) {
+                if (identical(e$code, "restart")) stop(e)
                 jmvcore::reject(.("Plot preparation failed: {err}"), err = conditionMessage(e))
             })
             
@@ -1924,6 +1903,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 mydata <- private$.getCachedData()
                 options_data <- private$.prepareOptions()
             }, error = function(e) {
+                if (identical(e$code, "restart")) stop(e)
                 jmvcore::reject(.("Grouped plot preparation failed: {err}"), err = conditionMessage(e))
             })
             
@@ -2068,6 +2048,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 mydata <- private$.getCachedData()
                 options_data <- private$.prepareOptions()
             }, error = function(e) {
+                if (identical(e$code, "restart")) stop(e)
                 jmvcore::reject(.("Donut plot preparation failed: {err}"), err = conditionMessage(e))
             })
             
@@ -2077,69 +2058,46 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
             }
             
-            # Prepare data for ggdonutchart (needs summary table)
-            # Handle weighted counts if present
-            if (!is.null(options_data$counts) && options_data$counts != "") {
-                # Weighted aggregation
-                formula_str <- paste0(jmvcore::composeTerm(options_data$counts),
-                                      " ~ ", jmvcore::composeTerm(dep))
-                if (!is.null(group) && group != "") {
-                    formula_str <- paste0(formula_str, " + ", jmvcore::composeTerm(group))
-                }
+            # ggpubr parses aesthetic strings as expressions. Copy selected columns
+            # into a fresh fixed-name frame before any aggregation or ggpubr call.
+            # Original variable names remain display labels only.
+            plot_data <- data.frame(.category = as.factor(mydata[[dep]]))
+            has_group <- !is.null(group) && nzchar(group)
+            if (has_group) plot_data$.group <- as.factor(mydata[[group]])
+            has_counts <- !is.null(options_data$counts) && nzchar(options_data$counts)
+            plot_data$.count <- if (has_counts) mydata[[options_data$counts]] else 1
+            aggregation <- if (has_group) ".count ~ .category + .group" else ".count ~ .category"
+            agg_table <- stats::xtabs(jmvcore::asFormula(aggregation), data = plot_data)
+            plot_data <- as.data.frame(agg_table, responseName = ".count")
+            plot_data <- plot_data[plot_data$.count > 0, , drop = FALSE]
 
-                # Use xtabs to sum counts
-                agg_table <- xtabs(jmvcore::asFormula(formula_str), data = mydata)
-                plot_data <- as.data.frame(agg_table, responseName = "count")
-                # as.data.frame.table() runs make.names() on the dimension names,
-                # so "Tumor Grade" came back as "Tumor.Grade" and ggdonutchart(label =
-                # dep) could not find the column. Restore the raw names; xtabs keeps
-                # the formula order (dep, then group).
-                names(plot_data) <- c(dep, if (!is.null(group) && group != "") group, "count")
-                
-            } else {
-                # Unweighted aggregation
-                if (!is.null(group) && group != "") {
-                    plot_data <- as.data.frame(table(mydata[[dep]], mydata[[group]]))
-                    names(plot_data) <- c(dep, group, "count")
-                } else {
-                    plot_data <- as.data.frame(table(mydata[[dep]]))
-                    names(plot_data) <- c(dep, "count")
-                }
-            }
-            
-            # Filter out zero counts to avoid plotting issues
-            plot_data <- plot_data[plot_data$count > 0, , drop = FALSE]
-            
-            # Create plot
             plot <- ggpubr::ggdonutchart(
-                plot_data, 
-                x = "count", 
-                label = dep,
-                fill = dep,
+                plot_data,
+                x = ".count",
+                label = ".category",
+                fill = ".category",
                 color = "white",
                 palette = options_data$ggpubrDonutPalette,
-                lab.pos = "in", 
+                lab.pos = "in",
                 lab.font = "white"
-            )
-            
-            # Facet if grouped: recompute per-group cumulative label positions and
-            # normalize to within-group percentages when group totals differ so
-            # coord_polar(theta = "y") closes a full circle in every facet.
-            if (!is.null(group) && group != "") {
+            ) + ggplot2::labs(fill = dep)
+
+            # Normalize each facet to a full circle and preserve within-group
+            # label positions when the group totals differ.
+            if (has_group) {
                 df <- plot$data
-                df[[dep]] <- factor(df[[dep]], levels = levels(as.factor(plot_data[[dep]])))
-                ord <- order(df[[group]], -as.integer(df[[dep]]))
-                df <- df[ord, , drop = FALSE]
-                grp_totals <- tapply(df$count, df[[group]], sum)
-                if (length(unique(grp_totals[!is.na(grp_totals)])) > 1L) {
-                    df$count <- 100 * df$count / as.numeric(grp_totals[as.character(df[[group]])])
-                }
-                df$.lab.ypos. <- stats::ave(df$count, df[[group]], FUN = function(v) cumsum(v) - 0.5 * v)
+                df$.category <- factor(df$.category, levels = levels(plot_data$.category))
+                df <- df[order(df$.group, -as.integer(df$.category)), , drop = FALSE]
+                grp_totals <- tapply(df$.count, df$.group, sum)
+                if (length(unique(grp_totals[!is.na(grp_totals)])) > 1L)
+                    df$.count <- 100 * df$.count / as.numeric(grp_totals[as.character(df$.group)])
+                df$.lab.ypos. <- stats::ave(df$.count, df$.group,
+                                           FUN = function(v) cumsum(v) - 0.5 * v)
                 plot$data <- df
                 plot$layers[[1]]$data <- df
-                plot <- plot + ggplot2::facet_wrap(jmvcore::asFormula(paste("~", jmvcore::composeTerm(group))))
+                plot <- plot + ggplot2::facet_wrap(jmvcore::asFormula("~ .group"))
             }
-            
+
             print(plot)
             TRUE
         },

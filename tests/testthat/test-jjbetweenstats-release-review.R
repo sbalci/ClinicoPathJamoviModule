@@ -599,7 +599,7 @@ test_that(".init() clamps malformed plot dimensions and withBaseFormulaChar() sh
 })
 
 
-test_that("overlapping variable roles and missing grvar column reject cleanly in .run()", {
+test_that("overlapping variable roles and missing grvar column reject cleanly", {
     d <- jb_3group()
     d$num_grp <- as.numeric(d$g)
 
@@ -621,8 +621,9 @@ test_that("overlapping variable roles and missing grvar column reject cleanly in
     )
     an_missing_grv <- ClinicoPath:::jjbetweenstatsClass$new(options = opts_missing_grv, data = d)
     expect_error(
-        an_missing_grv$run(),
-        'Split-by variable "nonexistent_stratum" not found in data'
+        an_missing_grv$init(),
+        "Argument 'grvar' contains 'nonexistent_stratum' which is not present in the dataset",
+        fixed = TRUE
     )
 })
 
@@ -656,7 +657,7 @@ test_that("duplicate entries in dep are deduplicated across FWER guidance, summa
 })
 
 
-test_that("disabling showexplanations clears stale explanatory HTML blocks and resultssubtitle preserves data cache", {
+test_that("a simulated R6 option transition clears explanatory HTML and preserves the data cache", {
     d <- jb_2group()
     opts <- ClinicoPath:::jjbetweenstatsOptions$new(
         dep = "y",
@@ -673,8 +674,18 @@ test_that("disabling showexplanations clears stale explanatory HTML blocks and r
     expect_true(nzchar(an$results$report$content))
 
     hash_before <- an$.__enclos_env__$private$.data_hash
-    opts$option("resultssubtitle")$value <- TRUE
-    opts$option("showexplanations")$value <- FALSE
+    # Simulate an option transition explicitly; this is not a native engine cycle.
+    subtitle_option <- opts$option("resultssubtitle")
+    explanations_option <- opts$option("showexplanations")
+    option_values <- opts$values()
+    subtitle_option$value <- TRUE
+    explanations_option$value <- FALSE
+    option_values$resultssubtitle <- TRUE
+    option_values$showexplanations <- FALSE
+    expect_identical(opts$resultssubtitle, TRUE)
+    expect_identical(opts$showexplanations, FALSE)
+    expect_identical(opts$values()$resultssubtitle, TRUE)
+    expect_identical(opts$values()$showexplanations, FALSE)
     an$run()
 
     expect_identical(an$results$about$content, "")

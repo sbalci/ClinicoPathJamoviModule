@@ -22,6 +22,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .n_outliers_winsorized = 0L,
             .analysis_data = NULL,
             .comparison_results = NULL,
+            .effect_size_summary = list(n = 0L, n_ci = 0L),
             .change_summary = NULL,
             .analysis_notes = NULL,
 
@@ -217,34 +218,67 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 self$results$analysisNotes$setContent(html)
             },
 
-            # Optimized theme-safe HTML table generation helper
-            .build_html_table = function(data_frame, title, headers, bg_color = "rgba(138, 155, 172, 0.06)", title_color = "#495057") {
-                if (nrow(data_frame) == 0) {
-                    return("")
+            # Fixed inferential/change row structures exist before computation. Group and
+            # effect rows depend on the groups that survive preprocessing.
+            .fixedNativeRows = function() {
+                list(
+                    comparisonTable = list(test = list(method = "", statistic = NA_real_,
+                        df = NA_real_, p_value = NA_real_, result = "")),
+                    changeSummaryTable = list(change = list(n = NA_integer_, mean = NA_real_,
+                        median = NA_real_, sd = NA_real_)),
+                    responseTable = list(
+                        responders = list(category = .("Responders"), n = NA_integer_,
+                            denominator = NA_integer_, percent = NA_real_),
+                        increased = list(category = .("Increased from baseline"), n = NA_integer_,
+                            denominator = NA_integer_, percent = NA_real_),
+                        decreased = list(category = .("Decreased from baseline"), n = NA_integer_,
+                            denominator = NA_integer_, percent = NA_real_),
+                        stable = list(category = .("Stable"), n = NA_integer_,
+                            denominator = NA_integer_, percent = NA_real_)))
+            },
+            .initNativeTables = function() {
+                fixed <- private$.fixedNativeRows()
+                for (name in names(fixed)) {
+                    table <- self$results[[name]]
+                    if (table$rowCount == 0L) {
+                        for (key in names(fixed[[name]]))
+                            table$addRow(rowKey = key, values = fixed[[name]][[key]])
+                    }
                 }
-
-                # Vectorized HTML generation for better performance
-                header_html <- paste0("<th style='padding: 8px; border: 1px solid #dee2e6;'>", headers, "</th>", collapse = "")
-
-                # Generate rows using theme-safe translucent tinting
-                row_colors <- ifelse(seq_len(nrow(data_frame)) %% 2 == 0, "transparent", "rgba(138, 155, 172, 0.06)")
-
-                rows_html <- vapply(seq_len(nrow(data_frame)), function(i) {
-                    row_data <- paste0("<td style='padding: 8px; border: 1px solid #dee2e6; text-align: center;'>",
-                        data_frame[i, ], "</td>",
-                        collapse = ""
-                    )
-                    paste0("<tr style='background-color: ", row_colors[i], "; color: inherit;'>", row_data, "</tr>")
-                }, character(1))
-
-                # Combine all parts efficiently
-                paste0(
-                    "<div style='background-color: ", bg_color, "; color: inherit; padding: 20px; border-radius: 8px; margin-bottom: 20px;'>",
-                    "<h3 style='color: ", title_color, "; margin-top: 0;'>", title, "</h3>",
-                    "<table style='width: 100%; border-collapse: collapse; font-family: Arial, sans-serif;'>",
-                    "<thead><tr style='background-color: #6c757d; color: #ffffff; color: white;'>", header_html, "</tr></thead>",
-                    "<tbody>", paste(rows_html, collapse = ""), "</tbody></table></div>"
-                )
+                table <- self$results$missingDataTable
+                variables <- unique(c(self$options$y_var, self$options$x_var,
+                    self$options$fill_var, self$options$id_var, self$options$cov_var))
+                variables <- unname(variables[!is.na(variables) & nzchar(variables)])
+                if (!identical(unname(as.character(unlist(table$rowKeys))), variables)) {
+                    .deleteTableRows(table)
+                    for (variable in variables)
+                        table$addRow(rowKey = unname(variable), values = list(
+                            variable = variable, n = NA_integer_, percent = NA_real_))
+                }
+            },
+            .resetNativeTable = function(name) {
+                table <- self$results[[name]]
+                fixed <- private$.fixedNativeRows()[[name]]
+                if (!is.null(fixed)) {
+                    for (key in names(fixed)) table$setRow(rowKey = key, values = fixed[[key]])
+                } else if (name == "missingDataTable") {
+                    # Clear every existing row, including a variable just deselected.
+                    for (variable in table$rowKeys)
+                        table$setRow(rowKey = unname(variable), values = list(
+                            variable = variable, n = NA_integer_, percent = NA_real_))
+                } else if (table$rowCount > 0L) {
+                    .deleteTableRows(table)
+                }
+            },
+            .writeNativeRows = function(name, rows, keys = NULL) {
+                private$.resetNativeTable(name)
+                table <- self$results[[name]]
+                fixed <- name %in% c(names(private$.fixedNativeRows()), "missingDataTable")
+                for (i in seq_along(rows)) {
+                    key <- if (is.null(keys)) i else unname(keys[[i]])
+                    if (fixed) table$setRow(rowKey = key, values = rows[[i]])
+                    else table$addRow(rowKey = key, values = rows[[i]])
+                }
             },
 
             # Checkpoint wrapper (silent to keep jamovi engine stdout clean)
@@ -252,6 +286,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 private$.checkpoint(flush = flush)
             },
             .init = function() {
+                private$.initNativeTables()
                 # Option validation is performed in .run() via private$.validate_options()
                 # so that jmvcore::reject() errors surface to the user. Performing it here
                 # (inside a swallowing tryCatch) would silently discard those errors.
@@ -259,9 +294,14 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .run = function() {
                 # Reset per-run private state and accumulated analysis notes at the top of
                 # every run so stale caches never survive early returns or option edits.
+                private$.initNativeTables()
+                for (name in c("summaryTable", "comparisonTable", "effectSizeTable",
+                               "changeSummaryTable", "responseTable", "missingDataTable"))
+                    private$.resetNativeTable(name)
                 private$.analysis_notes <- character(0)
                 private$.analysis_data <- NULL
                 private$.comparison_results <- NULL
+                private$.effect_size_summary <- list(n = 0L, n_ci = 0L)
                 private$.change_summary <- NULL
                 private$.n_nonfinite <- 0L
                 private$.n_missing_excluded <- 0L
@@ -471,7 +511,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 # Generate methods text if requested
                 if (self$options$include_methods) {
-                    methods_html <- private$.generate_methods_text(self$options)
+                    methods_html <- private$.generate_methods_text(self$options, analysis_data)
                     self$results$methods_text$setContent(methods_html)
                 }
 
@@ -791,7 +831,10 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     if (is.null(self$data) || nrow(self$data) == 0L) {
                         return(FALSE)
                     }
-                    prep <- tryCatch(private$.prepare_analysis_data(emit_notes = FALSE), error = function(e) NULL)
+                    prep <- tryCatch(private$.prepare_analysis_data(emit_notes = FALSE), error = function(e) {
+                        if (identical(e$code, "restart")) stop(e)
+                        NULL
+                    })
                     analysis_data <- if (!is.null(prep)) prep$data else NULL
                     comparison_stats <- st$comparison
                 } else {
@@ -1481,32 +1524,17 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 # analysis for anyone with the log transform on.
                 unit_suffix <- if (isTRUE(self$options$log_transform))
                     paste0(" [", .("log scale"), "]") else ""
-                headers <- c(.("Group"), .("N"),
-                             paste0(.("Mean"), unit_suffix),
-                             paste0(.("Median"), unit_suffix),
-                             paste0(.("SD"), unit_suffix),
-                             paste0(.("Range"), unit_suffix))
-
-                # Prepare data for table generation
-                table_data <- data.frame(
-                    Group = paste0(
-                        "<strong>",
-                        htmltools::htmlEscape(stats_summary[[group_var]]),
-                        "</strong>"
-                    ),
-                    N = stats_summary$n,
-                    Mean = stats_summary$mean,
-                    Median = stats_summary$median,
-                    SD = stats_summary$sd,
-                    Range = paste0(stats_summary$min_val, " - ", stats_summary$max_val),
-                    stringsAsFactors = FALSE
-                )
-
-                stats_html <- private$.build_html_table(
-                    table_data,
-                    .("Advanced Raincloud Statistics"),
-                    headers
-                )
+                for (name in c("mean", "median", "sd", "min", "max")) {
+                    title <- switch(name, mean = .("Mean"), median = .("Median"),
+                        sd = .("SD"), min = .("Minimum"), max = .("Maximum"))
+                    self$results$summaryTable$getColumn(name)$setTitle(paste0(title, unit_suffix))
+                }
+                rows <- lapply(seq_len(nrow(stats_summary)), function(i) list(
+                    group = as.character(stats_summary[[group_var]][i]), n = stats_summary$n[i],
+                    mean = stats_summary$mean[i], median = stats_summary$median[i],
+                    sd = stats_summary$sd[i], min = stats_summary$min_val[i], max = stats_summary$max_val[i]))
+                private$.writeNativeRows("summaryTable", rows)
+                stats_html <- ""
 
                 # Add summary note
                 stats_html <- paste0(
@@ -1524,6 +1552,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     anyDuplicated(data[[id]][!is.na(data[[id]])]) > 0
             },
             .generate_comparisons = function(data, y_var, x_var, fill_var) {
+                private$.resetNativeTable("comparisonTable")
                 if (private$.hasRepeatedSubjects(data))
                     return(list(html = "<p>Repeated subject IDs detected. Independent-group tests are not appropriate. Use jjwithinstats or a repeated-measures model for inference; the descriptive plot and change scores remain available.</p>", stats = NULL))
 
@@ -1580,19 +1609,14 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     )
                 }
 
+                private$.writeNativeRows("comparisonTable", list(list(method = test_name,
+                    statistic = unname(test_stat), df = unname(df_value), p_value = raw_p,
+                    result = significance)), keys = "test")
                 comparison_html <- paste0(
-                    "<div style='background-color: rgba(153, 33, 170, 0.12); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                    "<h3 style='color: #7b1fa2; margin-top: 0;'> Group Comparison Results</h3>",
-                    "<table style='width: 100%; border-collapse: collapse;'>",
-                    "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Test Method:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", test_name, "</td></tr>",
-                    "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Test Statistic:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", test_details, "</td></tr>",
-                    "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>P-value:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", p_value, "</td></tr>",
-                    "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Result:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", significance, "</td></tr>",
-                    "</table>",
                     post_hoc_warning,
                     "<p style='font-size: 12px; color: #7b1fa2; margin-top: 15px;'>",
                     "<em>", .("Two-sided non-parametric rank test evaluated at alpha = 0.05 (exact or asymptotic p-value reported directly without significance stars)."), "</em>",
-                    "</p></div>"
+                    "</p>"
                 )
 
                 stats <- list(
@@ -1698,6 +1722,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 return(data)
             },
             .generate_effect_sizes = function(data, y_var, x_var, effect_type, fill_var = NULL) {
+                private$.effect_size_summary <- list(n = 0L, n_ci = 0L)
+                private$.resetNativeTable("effectSizeTable")
                 if (private$.hasRepeatedSubjects(data))
                     return("<p>Independent-group effect-size intervals are omitted because subject IDs repeat. Use a paired effect-size analysis that accounts for within-subject covariance.</p>")
 
@@ -1726,52 +1752,24 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     effect_type
                 )
 
-                html <- paste0(
-                    "<div style='background-color: rgba(33, 159, 43, 0.1); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                    "<h3 style='color: #2e7d32; margin-top: 0;'> Effect Size Analysis</h3>",
-                    "<p>Effect size type: <strong>", htmltools::htmlEscape(effect_type_label), "</strong></p>",
-                    "<table style='width: 100%; border-collapse: collapse;'>",
-                    "<thead><tr style='background-color: #4caf50; color: #ffffff; color: white;'>",
-                    "<th style='padding: 8px; border: 1px solid #ddd;'>Comparison</th>",
-                    "<th style='padding: 8px; border: 1px solid #ddd;'>Effect Size</th>",
-                    "<th style='padding: 8px; border: 1px solid #ddd;'>95% CI</th>",
-                    "<th style='padding: 8px; border: 1px solid #ddd;'>Interpretation</th>",
-                    "</tr></thead><tbody>"
-                )
-
-                # Calculate pairwise effect sizes with progress tracking
+                self$results$effectSizeTable$getColumn("effect_size")$setTitle(effect_type_label)
+                html <- paste0("<p>Effect size type: <strong>", htmltools::htmlEscape(effect_type_label), "</strong></p>")
+                effect_rows <- list()
                 total_comparisons <- (n_groups * (n_groups - 1)) / 2
                 comparison_count <- 0
-
                 append_es_row <- function(comp_label, effect_result) {
-                    if (is.na(effect_result$effect_size)) {
-                        error_msg <- if (!is.null(effect_result$error)) effect_result$error else "Unable to calculate"
-                        paste0(
-                            "<tr style='background-color: rgba(255, 202, 33, 0.23); color: inherit;'>",
-                            "<td style='padding: 8px; border: 1px solid #ddd;'>", comp_label, "</td>",
-                            "<td colspan='3' style='padding: 8px; border: 1px solid #ddd; text-align: center;'>",
-                            " ", error_msg, "</td>",
-                            "</tr>"
-                        )
-                    } else {
-                        interpretation <- private$.interpret_effect_size(abs(effect_result$effect_size))
-                        ci_text <- if (is.na(effect_result$ci_lower) || is.na(effect_result$ci_upper)) {
-                            "N/A"
-                        } else {
-                            paste0("[", round(effect_result$ci_lower, 3), ", ", round(effect_result$ci_upper, 3), "]")
-                        }
-                        paste0(
-                            "<tr>",
-                            "<td style='padding: 8px; border: 1px solid #ddd;'>", comp_label, "</td>",
-                            "<td style='padding: 8px; border: 1px solid #ddd; text-align: center;'>",
-                            round(effect_result$effect_size, 3), "</td>",
-                            "<td style='padding: 8px; border: 1px solid #ddd; text-align: center;'>",
-                            ci_text, "</td>",
-                            "<td style='padding: 8px; border: 1px solid #ddd;'>",
-                            interpretation, "</td>",
-                            "</tr>"
-                        )
+                    estimable <- is.finite(effect_result$effect_size)
+                    if (estimable) {
+                        private$.effect_size_summary$n <- private$.effect_size_summary$n + 1L
+                        if (all(is.finite(c(effect_result$ci_lower, effect_result$ci_upper))))
+                            private$.effect_size_summary$n_ci <- private$.effect_size_summary$n_ci + 1L
                     }
+                    interpretation <- if (estimable) private$.interpret_effect_size(abs(effect_result$effect_size))
+                        else if (!is.null(effect_result$error)) effect_result$error else "Unable to calculate"
+                    effect_rows[[length(effect_rows) + 1L]] <<- list(comparison = comp_label,
+                        effect_size = effect_result$effect_size, ci_lower = effect_result$ci_lower,
+                        ci_upper = effect_result$ci_upper, interpretation = interpretation)
+                    ""
                 }
 
                 for (i in 1:(n_groups - 1)) {
@@ -1787,14 +1785,14 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         group1_data <- data[data[[group_var]] == groups[i], y_var]
                         group2_data <- data[data[[group_var]] == groups[j], y_var]
 
-                        base_label <- paste0(htmltools::htmlEscape(groups[i]), " vs ", htmltools::htmlEscape(groups[j]))
+                        base_label <- paste0(groups[i], " vs ", groups[j])
                         if (effect_type == "glass_delta") {
                             res_g1 <- private$.calculate_effect_size(group1_data, group2_data, "glass_delta")
                             res_g2 <- private$.calculate_effect_size(group1_data, group2_data, "glass_delta_g2")
                             html <- paste0(
                                 html,
-                                append_es_row(paste0(base_label, " (ref: ", htmltools::htmlEscape(groups[i]), " SD)"), res_g1),
-                                append_es_row(paste0(base_label, " (ref: ", htmltools::htmlEscape(groups[j]), " SD)"), res_g2)
+                                append_es_row(paste0(base_label, " (ref: ", groups[i], " SD)"), res_g1),
+                                append_es_row(paste0(base_label, " (ref: ", groups[j], " SD)"), res_g2)
                             )
                         } else {
                             effect_result <- private$.calculate_effect_size(
@@ -1805,11 +1803,12 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
 
+                private$.writeNativeRows("effectSizeTable", effect_rows)
                 html <- paste0(
-                    html, "</tbody></table>",
+                    html,
                     "<p style='font-size: 12px; color: #2e7d32; margin-top: 10px;'>",
                     "<em>", .("Magnitude bands follow Cohen (1988): |d| < 0.20 negligible, 0.20-0.49 small, 0.50-0.79 medium, >= 0.80 large. Confidence intervals use a large-sample normal (z) approximation and may be too narrow for small samples; interpret with caution when group sizes are small."), "</em>",
-                    "</p></div>"
+                    "</p>"
                 )
                 return(paste0(private$.poolingNote(x_var, group_var), html))
             },
@@ -1948,6 +1947,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 }
             },
             .generate_change_analysis = function(data, y_var, x_var, id_var, baseline_group, threshold) {
+                private$.resetNativeTable("changeSummaryTable")
+                private$.resetNativeTable("responseTable")
                 if (is.null(id_var) || id_var == "" || is.null(baseline_group) || baseline_group == "") {
                     return(list(
                         html = paste0(
@@ -2143,42 +2144,26 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 threshold_label <- paste0(ifelse(threshold >= 0, ">=", "<="), threshold)
 
+                private$.writeNativeRows("changeSummaryTable", list(list(n = n_total,
+                    mean = mean_change, median = median_change, sd = sd_change)), keys = "change")
+                private$.writeNativeRows("responseTable", list(
+                    list(category = paste0(.('Responders'), " (", threshold_label, "% change)"),
+                        n = n_responders, denominator = n_evaluable,
+                        percent = if (n_evaluable > 0) round(100 * n_responders / n_evaluable, 1) else NA_real_),
+                    list(category = .("Increased from baseline"), n = n_improvers,
+                        denominator = n_total, percent = pct_fmt(n_improvers)),
+                    list(category = .("Decreased from baseline"), n = n_decliners,
+                        denominator = n_total, percent = pct_fmt(n_decliners)),
+                    list(category = .("Stable"), n = n_stable,
+                        denominator = n_total, percent = pct_fmt(n_stable))),
+                    keys = c("responders", "increased", "decreased", "stable"))
                 html <- paste0(
                     cleaning_report,
-                    "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                    "<h3 style='color: #856404; margin-top: 0;'> Change Score Analysis</h3>",
-                    "<h4>", .("Analysis Parameters"), "</h4>",
-                    "<table style='width: 100%; border-collapse: collapse;'>",
-                    "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>", .("Baseline group:"), "</strong></td>",
-                    "<td style='padding: 8px; border: 1px solid #ddd;'>", htmltools::htmlEscape(baseline_group), "</td></tr>",
-                    "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>", .("Response threshold:"), "</strong></td>",
-                    "<td style='padding: 8px; border: 1px solid #ddd;'>", threshold_label, "%</td></tr>",
-                    "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>", .("Paired subjects:"), "</strong></td>",
-                    "<td style='padding: 8px; border: 1px solid #ddd;'>", n_total, "</td></tr>",
-                    "</table>",
-                    "<h4>", .("Change Score Summary"), "</h4>",
-                    "<table style='width: 100%; border-collapse: collapse;'>",
-                    "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>", .("Mean change:"), "</strong></td>",
-                    "<td style='padding: 8px; border: 1px solid #ddd;'>", mean_change, " \u{00B1} ", sd_change, "</td></tr>",
-                    "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>", .("Median change:"), "</strong></td>",
-                    "<td style='padding: 8px; border: 1px solid #ddd;'>", median_change, "</td></tr>",
-                    "</table>",
-                    "<h4>", .("Response Categories"), "</h4>",
-                    "<table style='width: 100%; border-collapse: collapse;'>",
-                    "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>", .("Responders ("), threshold_label, "% change):</strong></td>",
-                    "<td style='padding: 8px; border: 1px solid #ddd;'>", n_responders, " / ", n_evaluable, " evaluable (",
-                    if (n_evaluable > 0) round(100 * n_responders / n_evaluable, 1) else "not estimable",
-                    "%)</td></tr>",
-                    "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>", .("Increased from baseline:"), "</strong></td>",
-                    "<td style='padding: 8px; border: 1px solid #ddd;'>", n_improvers, " (", pct_fmt(n_improvers), "%)</td></tr>",
-                    "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>", .("Decreased from baseline:"), "</strong></td>",
-                    "<td style='padding: 8px; border: 1px solid #ddd;'>", n_decliners, " (", pct_fmt(n_decliners), "%)</td></tr>",
-                    "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>", .("Stable:"), "</strong></td>",
-                    "<td style='padding: 8px; border: 1px solid #ddd;'>", n_stable, " (", pct_fmt(n_stable), "%)</td></tr>",
-                    "</table>",
+                    "<p><strong>", .("Baseline group:"), "</strong> ", htmltools::htmlEscape(baseline_group),
+                    "; <strong>", .("Response threshold:"), "</strong> ", threshold_label, "%.</p>",
                     "<p style='font-size: 12px; color: #856404; margin-top: 15px;'>",
                     "<em>", .("Analysis uses each subject\u2019s last available level after baseline, according to the group factor order. Change = follow-up minus baseline; percent change = 100 \u00d7 change / absolute baseline. Zero baselines are excluded from the response percentage denominator. These thresholds describe change and do not establish clinical benefit."), "</em>",
-                    "</p></div>"
+                    "</p>"
                 )
 
                 summary <- list(
@@ -2268,7 +2253,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 return(html)
             },
-            .generate_methods_text = function(options) {
+            .generate_methods_text = function(options, data = NULL) {
                 html <- paste0(
                     "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
                     "<h3 style='color: #495057; margin-top: 0;'> Methods Section</h3>",
@@ -2296,24 +2281,41 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     )
                 }
 
+                omitted_reason <- if (!is.null(data) && private$.hasRepeatedSubjects(data)) {
+                    "subject IDs repeat and independent-group inference is inappropriate"
+                } else if (!is.null(data)) {
+                    group_var <- if (!is.null(options$fill_var) && nzchar(options$fill_var)) options$fill_var else options$x_var
+                    if (length(unique(data[[group_var]])) < 2L) "fewer than two groups are available" else "the requested estimate was not estimable"
+                } else {
+                    "no completed inferential result is available"
+                }
                 if (isTRUE(options$show_comparisons)) {
-                    html <- paste0(
-                        html,
-                        "Between-group comparisons were evaluated using two-sided non-parametric rank tests (Wilcoxon rank-sum test for two groups; Kruskal-Wallis omnibus test for three or more groups). "
-                    )
+                    comparison <- private$.comparison_results
+                    if (!is.null(comparison) && is.finite(comparison$p_value)) {
+                        html <- paste0(html, "Between-group comparisons were evaluated using the ",
+                                       htmltools::htmlEscape(comparison$method), ". ")
+                    } else {
+                        html <- paste0(html, "Between-group comparisons were not computed because ", omitted_reason, ". ")
+                    }
                 }
 
-                if (options$show_effect_size) {
+                if (isTRUE(options$show_effect_size)) {
                     es_label <- switch(options$effect_size_type,
                         "cohens_d" = "Cohen's d",
                         "hedges_g" = "Hedges' g",
                         "glass_delta" = "Glass's delta",
                         options$effect_size_type
                     )
-                    html <- paste0(
-                        html, "Standardized pairwise effect sizes were calculated using ",
-                        htmltools::htmlEscape(as.character(es_label)), " with large-sample normal 95% confidence intervals. "
-                    )
+                    completed <- private$.effect_size_summary
+                    if (!is.null(completed) && completed$n > 0L) {
+                        html <- paste0(html, completed$n, " standardized pairwise effect-size estimate(s) were calculated using ",
+                                       htmltools::htmlEscape(as.character(es_label)))
+                        html <- paste0(html, if (completed$n_ci == completed$n)
+                            " with large-sample normal 95% confidence intervals. "
+                            else paste0("; a large-sample normal 95% confidence interval was estimable for ", completed$n_ci, " estimate(s). "))
+                    } else {
+                        html <- paste0(html, "Independent-group effect sizes were not computed because ", omitted_reason, ". ")
+                    }
                 }
 
                 html <- paste0(
@@ -2422,31 +2424,11 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     outlier_line
                 )
 
-                if (length(missing_info) > 0) {
-                    html <- paste0(
-                        html, "<h4>", .("Missing Data by Variable"), "</h4>",
-                        "<table style='width: 100%; border-collapse: collapse;'>",
-                        "<thead><tr style='background-color: #ff9800; color: #111111; color: white;'>",
-                        "<th style='padding: 8px; border: 1px solid #ddd;'>", .("Variable"), "</th>",
-                        "<th style='padding: 8px; border: 1px solid #ddd;'>", .("Missing (n)"), "</th>",
-                        "<th style='padding: 8px; border: 1px solid #ddd;'>", .("Missing (%)"), "</th>",
-                        "</tr></thead><tbody>"
-                    )
-
-                    for (var_name in names(missing_info)) {
-                        info <- missing_info[[var_name]]
-                        html <- paste0(
-                            html,
-                            "<tr>",
-                            "<td style='padding: 8px; border: 1px solid #ddd;'>", htmltools::htmlEscape(var_name), "</td>",
-                            "<td style='padding: 8px; border: 1px solid #ddd; text-align: center;'>", info$n_missing, "</td>",
-                            "<td style='padding: 8px; border: 1px solid #ddd; text-align: center;'>", info$pct_missing, "%</td>",
-                            "</tr>"
-                        )
-                    }
-
-                    html <- paste0(html, "</tbody></table>")
-                }
+                missing_rows <- lapply(names(missing_info), function(variable) {
+                    info <- missing_info[[variable]]
+                    list(variable = variable, n = info$n_missing, percent = info$pct_missing)
+                })
+                private$.writeNativeRows("missingDataTable", missing_rows, keys = names(missing_info))
 
                 html <- paste0(
                     html,

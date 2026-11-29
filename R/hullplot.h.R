@@ -26,7 +26,8 @@ hullplotOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             outlier_detection = FALSE,
             confidence_ellipses = FALSE,
             show_summary = FALSE,
-            show_assumptions = FALSE, ...) {
+            show_assumptions = FALSE,
+            show_interpretation = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -167,6 +168,10 @@ hullplotOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 "show_assumptions",
                 show_assumptions,
                 default=FALSE)
+            private$..show_interpretation <- jmvcore::OptionBool$new(
+                "show_interpretation",
+                show_interpretation,
+                default=FALSE)
 
             self$.addOption(private$..x_var)
             self$.addOption(private$..y_var)
@@ -189,6 +194,7 @@ hullplotOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..confidence_ellipses)
             self$.addOption(private$..show_summary)
             self$.addOption(private$..show_assumptions)
+            self$.addOption(private$..show_interpretation)
         }),
     active = list(
         x_var = function() private$..x_var$value,
@@ -211,7 +217,8 @@ hullplotOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         outlier_detection = function() private$..outlier_detection$value,
         confidence_ellipses = function() private$..confidence_ellipses$value,
         show_summary = function() private$..show_summary$value,
-        show_assumptions = function() private$..show_assumptions$value),
+        show_assumptions = function() private$..show_assumptions$value,
+        show_interpretation = function() private$..show_interpretation$value),
     private = list(
         ..x_var = NA,
         ..y_var = NA,
@@ -233,7 +240,8 @@ hullplotOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..outlier_detection = NA,
         ..confidence_ellipses = NA,
         ..show_summary = NA,
-        ..show_assumptions = NA)
+        ..show_assumptions = NA,
+        ..show_interpretation = NA)
 )
 
 hullplotResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -363,7 +371,9 @@ hullplotResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="interpretation",
                 title="Interpretation Guide",
+                visible="(show_interpretation)",
                 clearWith=list(
+                    "show_interpretation",
                     "x_var",
                     "y_var",
                     "group_var",
@@ -512,6 +522,8 @@ hullplotBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   results with copy-ready text.
 #' @param show_assumptions If TRUE, displays data requirements, assumptions,
 #'   and usage guidelines.
+#' @param show_interpretation If TRUE, displays guidance on reading hull plots
+#'   and their applications.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
@@ -553,7 +565,8 @@ hullplot <- function(
     outlier_detection = FALSE,
     confidence_ellipses = FALSE,
     show_summary = FALSE,
-    show_assumptions = FALSE) {
+    show_assumptions = FALSE,
+    show_interpretation = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("hullplot requires jmvcore to be installed (restart may be required)")
@@ -594,7 +607,8 @@ hullplot <- function(
         outlier_detection = outlier_detection,
         confidence_ellipses = confidence_ellipses,
         show_summary = show_summary,
-        show_assumptions = show_assumptions)
+        show_assumptions = show_assumptions,
+        show_interpretation = show_interpretation)
 
     analysis <- hullplotClass$new(
         options = options,

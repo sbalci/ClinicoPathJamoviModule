@@ -1883,13 +1883,16 @@ def check_dotted_options():
     """A dot in an .a.yaml option name breaks JS property access (`ui.test.value` throws, forcing
     bracket lookups) and cannot be used in `.u.yaml` `enable:` binding expressions (2026-09-16
     jjstatsplot [LOW]: jjhistostats `test.value`, `conf.level`, `bf.message`). Use camelCase or
-    snake_case in `.a.yaml` and map to R's dotted argument names at the call site."""
+    snake_case in `.a.yaml` and map to R's dotted argument names at the call site.
+    Blocking since the 2026-11-28 sweep found zero shipped hits in all five siblings and
+    the umbrella; D/P/T analyses remain promotion debt rather than release blockers."""
     hits = [(_shipped(n), '%s::%s' % (n, o['name']))
             for n in sorted(os.path.basename(p)[:-7] for p in glob.glob('jamovi/*.a.yaml'))
             for o in _options(n)
             if '.' in str(o.get('name', ''))]
     _report('dotted_options', 'dotted option names in .a.yaml', hits,
-            'option names contain a dot (breaks JS ui.<name> and .u.yaml enable: expressions)')
+            'option names contain a dot (breaks JS ui.<name> and .u.yaml enable: expressions)',
+            fail=True)
 
 
 if __name__ == '__main__':

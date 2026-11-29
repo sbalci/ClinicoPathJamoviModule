@@ -12,9 +12,17 @@
 # from the working-tree source (R6Class() substitutes `inherit`, so the
 # undefined base class is not a problem until $new() is called).
 singlearm_generator <- function() {
-    pkg <- intersect(c("ClinicoPath", "jsurvival"), loadedNamespaces())[1]
+    pkg <- intersect(local({
+      description <- testthat::test_path("..", "..", "DESCRIPTION")
+      package <- if (file.exists(description)) {
+        read.dcf(description, fields = "Package")[1, 1]
+      } else testthat::testing_package()
+      if (length(package) != 1L || is.na(package) || !nzchar(package))
+        stop("The package under test could not be determined.")
+      package
+    }), loadedNamespaces())[1]
     if (!is.na(pkg)) {
-        g <- tryCatch(get("singlearmClass", envir = asNamespace(pkg)),
+        g <- tryCatch(get("singlearmClass", envir = asNamespace(pkg), inherits = FALSE),
                       error = function(e) NULL)
         if (!is.null(g)) return(g)
     }
@@ -25,7 +33,7 @@ singlearm_generator <- function() {
     env <- new.env(parent = globalenv())
     tryCatch({
         sys.source(src[1], envir = env)
-        get("singlearmClass", envir = env)
+        get("singlearmClass", envir = env, inherits = FALSE)
     }, error = function(e) NULL)
 }
 

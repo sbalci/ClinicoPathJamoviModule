@@ -9,15 +9,20 @@
 # against the 0.5 threshold the module uses, told the clinician the hazard was
 # "highly variable" when by construction it was constant.
 
-.bh_ns <- if (exists("singlearmClass", inherits = TRUE) &&
-              exists("singlearm", inherits = TRUE))
-    environment(get("singlearm", inherits = TRUE)) else NULL
+.bh_ns <- NULL
 if (is.null(.bh_ns)) {
     for (.p in local({
-        # The package under test, else whichever candidate is already loaded. Never load the other
-        # one: an installed umbrella build would be tested in place of this tree.
-        p <- c("ClinicoPath", "jsurvival"); t <- Sys.getenv("TESTTHAT_PKG")
-        if (t %in% p) t else if (any(p %in% loadedNamespaces())) intersect(p, loadedNamespaces()) else p
+        # Local DESCRIPTION wins; installed checks use the testthat package context.
+        p <- local({
+          description <- testthat::test_path("..", "..", "DESCRIPTION")
+          package <- if (file.exists(description)) {
+            read.dcf(description, fields = "Package")[1, 1]
+          } else testthat::testing_package()
+          if (length(package) != 1L || is.na(package) || !nzchar(package))
+            stop("The package under test could not be determined.")
+          package
+        })
+        p
     })) {
         if (.p %in% loadedNamespaces() || requireNamespace(.p, quietly = TRUE)) {
             .cand <- asNamespace(.p)
@@ -42,7 +47,7 @@ test_that("the mean baseline hazard recovers the true constant rate", {
     lambda <- 0.05
     d <- .bh_data(lambda)
 
-    r <- quiet(get("singlearm", envir = .bh_ns)(
+    r <- quiet(get("singlearm", envir = .bh_ns, inherits = FALSE)(
         data = d, elapsedtime = "t", outcome = "ev", outcomeLevel = NULL,
         dod = NULL, dooc = NULL, awd = NULL, awod = NULL,
         baseline_hazard = TRUE, showSummaries = TRUE))
@@ -79,7 +84,7 @@ test_that("the mean baseline hazard recovers the true constant rate", {
 
 test_that("constant-hazard data receives no qualitative constancy verdict", {
     d <- .bh_data(0.05)
-    r <- quiet(get("singlearm", envir = .bh_ns)(
+    r <- quiet(get("singlearm", envir = .bh_ns, inherits = FALSE)(
         data = d, elapsedtime = "t", outcome = "ev", outcomeLevel = NULL,
         dod = NULL, dooc = NULL, awd = NULL, awod = NULL,
         baseline_hazard = TRUE, showSummaries = TRUE))
@@ -113,7 +118,7 @@ test_that("the exposure-weighted rate differs from the unweighted interval mean"
 })
 
 test_that("the piecewise hazard plot uses exact interval person-time", {
-    gen <- get("singlearmClass", envir = .bh_ns)
+    gen <- get("singlearmClass", envir = .bh_ns, inherits = FALSE)
     f <- gen$private_methods$.hazardIntervals
     set.seed(19)
     d <- .bh_data(lambda = 0.08, n = 240, seed = 19)
@@ -129,7 +134,7 @@ test_that("the piecewise hazard plot uses exact interval person-time", {
 })
 
 test_that("hazard interval boundaries are not selected from event quantiles", {
-    gen <- get("singlearmClass", envir = .bh_ns)
+    gen <- get("singlearmClass", envir = .bh_ns, inherits = FALSE)
     f <- gen$private_methods$.hazardIntervals
     # Strongly cluster events near the origin. Event-quantile bins would have
     # visibly unequal widths; fixed equal-width bins must not follow them.
@@ -143,7 +148,7 @@ test_that("hazard interval boundaries are not selected from event quantiles", {
 })
 
 test_that("piecewise rates do not spread time-zero event mass over follow-up", {
-    gen <- get("singlearmClass", envir = .bh_ns)
+    gen <- get("singlearmClass", envir = .bh_ns, inherits = FALSE)
     f <- gen$private_methods$.hazardIntervals
 
     # Later subjects accrue person-time, but that does not turn an event at the

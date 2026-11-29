@@ -77,6 +77,8 @@ children:
             children:
               - type: ComboBox
                 name: typestatistics
+                events:
+                  change: ./jjscatterstats.events::onChange_typestatistics
               - type: TextBox
                 name: seed
                 format: number
@@ -121,8 +123,12 @@ children:
             children:
               - type: CheckBox
                 name: resultssubtitle
+                events:
+                  change: ./jjscatterstats.events::onChange_resultssubtitle
               - type: CheckBox
                 name: originaltheme
+                events:
+                  change: ./jjscatterstats.events::onChange_originaltheme
               - type: CheckBox
                 name: showRugPlot
   - type: CollapseBox
@@ -175,6 +181,8 @@ children:
             children:
               - type: CheckBox
                 name: marginal
+                events:
+                  change: ./jjscatterstats.events::onChange_marginal
       - type: Label
         label: Marginal Colors
         fitToGrid: true
@@ -269,6 +277,8 @@ children:
         children:
           - type: ComboBox
             name: clinicalPreset
+            events:
+              change: ./jjscatterstats.events::onChange_clinicalPreset
       - type: LayoutBox
         margin: large
         children:

@@ -24,6 +24,8 @@ jjpiestats(
   clinicalpreset = "custom",
   showexplanations = FALSE,
   resultssubtitle = FALSE,
+  showAbout = FALSE,
+  showReport = FALSE,
   showSummary = FALSE,
   showAssumptions = FALSE,
   showInterpretation = FALSE,
@@ -106,6 +108,12 @@ result interpretation.}
 subtitle in the pie chart. Shows test statistics, p-values, effect sizes,
 and confidence intervals for categorical association tests. Provides
 detailed statistical summary.}
+
+\item{showAbout}{Display the optional analysis guide. Also enabled by
+Clinical explanations.}
+
+\item{showReport}{Display the optional report template. Also enabled by
+Clinical explanations.}
 
 \item{showSummary}{Display natural-language summary paragraph with key
 findings suitable for copying into reports and publications.}

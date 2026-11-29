@@ -283,7 +283,7 @@ print('round-9 checks: ok')
 # Round 4 jjstatsplot (library-audit 2026-09-16 jjstatsplot) checks:
 # - 00refs.yaml missing author/year/title (FAIL)
 # - dead Remotes: entry not in Imports/Suggests/Depends (WARN)
-# - dotted option names in .a.yaml (WARN)
+# - dotted option names in .a.yaml (FAIL after the five-module shipped count reached zero)
 # - raw-data / ggplot object setState (setState(plot), setState(as.data.frame(data)), setState(state_df))
 # - counter-variable sequential addRow(rowKey = row_num) in .run()
 # - comma-first R6 method definition (`, .plot2 = function(`) still traced by check_requires_data
@@ -365,11 +365,39 @@ refs:
     fails, warns = '\n'.join(rg.FAIL), '\n'.join(rg.WARN)
     assert 'ggdist (author/year)' in fails and 'waffle' not in fails, fails
     assert 'arcdiagram' in warns and 'waffle' not in warns, warns
-    assert 'bad::test.value' in warns and 'bad::testValue' not in warns, warns
+    assert 'bad::test.value' in fails and 'bad::testValue' not in fails, fails
     assert 'setState(plot)' in warns and 'setState(as.data.frame(data))' in warns and 'setState(state_df)' in warns, warns
     assert 'bad::corr (3 counter rows)' in warns, warns
     assert 'bad:plot2' not in warns, warns                            # comma-first .plot2 reads self$data -> NOT surplus
 print('round-4 jjstatsplot checks: ok')
+
+# A dotted option is a release blocker only when its analysis ships. Keep D/P/T analyses
+# visible as promotion debt, while camelCase/snake_case options remain clean.
+with tempfile.TemporaryDirectory() as m:
+    for name, group in (('prod', 'JJStatsPlot'), ('draft', 'JJStatsPlotD'),
+                        ('pending', 'JJStatsPlotP'), ('testing', 'JJStatsPlotT')):
+        write(m, 'jamovi/%s.a.yaml' % name, '''name: %s
+menuGroup: %s
+options:
+  - name: conf.level
+    type: Number
+  - name: confLevel
+    type: Number
+  - name: conf_level
+    type: Number
+''' % (name, group))
+    sys.argv = ['release_gate.py', '--root', m]
+    spec = importlib.util.spec_from_file_location('release_gate', GATE)
+    rg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rg)
+    rg.check_dotted_options()
+    fails = '\n'.join(rg.FAIL)
+    assert 'prod::conf.level' in fails, fails
+    assert all(name + '::conf.level' not in fails for name in ('draft', 'pending', 'testing')), fails
+    assert 'confLevel' not in fails and 'conf_level' not in fails, fails
+    assert rg.UNSHIPPED['dotted_options'] == 3, rg.UNSHIPPED
+    assert not rg.WARN, rg.WARN
+print('dotted-options release/promotion rule: ok')
 
 # check-module 2026-11-27 jjstatsplot: a handler that re-raises (stop(e)) or rejects again does not
 # swallow a reject(); only the handler that carries on is listed.

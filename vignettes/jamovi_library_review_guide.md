@@ -150,8 +150,9 @@ Plus the cheap metadata gates the reviewer checks first:
 - Every `Remotes:` entry in the **sibling's** `DESCRIPTION` belongs to a declared dependency
   (`Imports`/`Suggests`/`Depends`) and is pinned to a full commit SHA (`check_dead_remotes` WARN);
   pin a minimum version in `Imports:` whenever code relies on a version-specific API
-  (`ggstatsplot (>= 0.13.0)`, [section 10](#10-rule-every-package-used-must-be-declared--including-base-packages)).
-- No dots in `.a.yaml` option names (`check_dotted_options` WARN; [section 12](#12-rule-ui-label-conventions)).
+  (`ggstatsplot (>= 1.0.0)`, [section 10](#10-rule-every-package-used-must-be-declared--including-base-packages)).
+- No dots in `.a.yaml` option names (`check_dotted_options` FAIL for shipped analyses;
+  [section 12](#12-rule-ui-label-conventions)).
 - Every `clearWith` entry resolves to a real option name.
 - Trace **all dependencies** of each cached result, including seed, reference/event level,
   preprocessing and nested image/Output dependencies. `check_clearwith` validates names only;
@@ -271,9 +272,9 @@ problems, not one-off bugs** — when one function does it, the whole module doe
 | 28 | User-visible English sentences outside `.()` in a module that ships a translation | JS 67 functions, JJ 67, MD 30, CPD 29, OP 4 (round 9); JS 52 after the implement pass, 0 since 2026-11-23 (three functions marked `# i18n-exempt:`) | LOW |
 | 29 | Patient rows in image state through a variable payload; a renderer that draws from state and still loads the dataset | JS 12 payloads and 8 renderers, CPD 2 and 5 (round 9; §17 class, first raised round 1); JS 17 once the check knew `cutoffdata`, 0 and 0 after the implement pass | LOW |
 | 30 | A value passed to `jmvcore::reject()` in the `code` position | JS 1 (round 9), fixed; 0 shipped in all five modules, so the check is a FAIL since 2026-11-22; 64 in unshipped analyses | INFO |
-| 31 | Dotted `.a.yaml` option names (`test.value`, `conf.level`, `bf.message`) | JJ 3 (round 4; `check_dotted_options` WARN; 0 in the other four modules) | LOW |
-| 32 | Inert `Remotes:` entry left in a sibling `DESCRIPTION` after vendoring/dropping | JJ 1 (`arcdiagram`, rounds 2 & 4; `check_dead_remotes` WARN; 2026-08-20 marked DONE after grepping umbrella `DESCRIPTION`) | LOW–INFO |
-| 33 | Finished `ggplot` object or bare/wrapped raw data frame passed to `setState()` | JJ 5 sites (round 4; `check_state_payload` WARN catches 3 direct/wrapped forms, runtime size check covers the rest) | LOW |
+| 31 | Dotted `.a.yaml` option names (`test.value`, `conf.level`, `bf.message`) | Audited JJ 3; 2026-11-28 umbrella/five-sibling sweep 0; `check_dotted_options` now FAIL for shipped analyses | LOW |
+| 32 | Inert `Remotes:` entry left in a sibling `DESCRIPTION` after vendoring/dropping | Audited JJ 1 (`arcdiagram`, rounds 2 & 4); current five-sibling count 0 on 2026-11-28; `check_dead_remotes` WARN | LOW–INFO |
+| 33 | Finished `ggplot` object or bare/wrapped raw data frame passed to `setState()` | Audited JJ 5 sites; current detector catches 4/5, helper-return hullplot needs runtime size measurement; current JJ count 0 | LOW |
 
 **The lesson:** when a review names one instance, grep for the class and fix all
 of it. The reviewer explicitly rewards this — "several of them by fixing the
@@ -1061,8 +1062,11 @@ packages wholesale. Narrow the exclusion to `base` itself and the guard covers
 - **Pin a minimum version in `Imports:` when code relies on a version-specific API.**
   2026-09-16 jjstatsplot [LOW]: `R/jjbarstats.b.R` passed `"RColorBrewer::Dark2"` with a
   comment `# ggstatsplot >= 0.13 wants "package::palette"`, while `DESCRIPTION` listed bare
-  `ggstatsplot,`. Without `ggstatsplot (>= 0.13.0)` an older installation silently receives a
-  palette string it does not understand.
+  `ggstatsplot,`. The comment itself was wrong: the tagged 0.13.0 code prepends its package
+  argument to that string and does not consume `subject.id`. The 2026-11-28 release repair
+  establishes `ggstatsplot (>= 1.0.0)` and R >= 4.3.0 in both package descriptions, with actual
+  1.0.0 runtime checks. A comment or a passing test with a newer dependency does not establish
+  a compatible minimum; inspect the tagged API and qualify the exact declared floor.
 - `Imports` *declares* the dependency; `Remotes` says *where to find it*. List
   every real runtime dependency in `Imports` even when it also appears in
   `Remotes`.
@@ -1159,8 +1163,10 @@ in `.events.js`), and `.u.yaml` `enable:` binding expressions cannot reference a
 at all (`bfprior` had to stay ungated). Name options with camelCase or snake_case and translate to
 dotted third-party argument names inside `.b.R`. Note that renaming an already-shipped option drops
 its saved value in existing `.omv` files, so weigh backward compatibility before changing legacy
-options — but never introduce a new dotted option (`check_dotted_options` WARN: 3 in `jjstatsplot`,
-0 in the other four modules and 0 in umbrella debt).
+options — but never introduce a new dotted option. `check_dotted_options` is a FAIL for shipped
+analyses and reports parked analyses as promotion debt. The audited `081a5de` build has three;
+the 2026-11-28 sweep found zero in the umbrella and all five siblings, permitting the promotion
+from WARN to FAIL (`tools/test_release_gate.py` checks both shipped failures and parked debt).
 
 Exception: a verb is correct when the checkbox really performs an action on the
 dataset — "Add test pattern to data" is fine.
@@ -1988,22 +1994,69 @@ MEDIUM stayed closed — version, read-only preset mutation, `boot`/`tools`, `cl
 "DONE" was false, and reconciling the gate against the audited build exposed two parser blind spots
 in `release_gate.py` itself.
 
-| Finding | Rule existed? | Recurrence · why |
-|---|---|---|
-| `jjdotchart` / `jjdotplotstats` plots export blank (`private$.inputsValid`, `.subtitleCache`, `.captionCache`) (HIGH) | §3/§15 prose only | **NEW for jjstatsplot, NO-CHECK + TAUGHT.** Same day as meddecide's HIGH. `check_render_private_state` (FAIL) hits **7** images on `081a5de` (all 4 named + 3 the reviewer missed: `advancedraincloud`, `jjsegmentedtotalbar`, `statsplot2`); 0 in current `jjstatsplot`. |
-| Raw datasets (×4) and a finished `ggplot` object (`jjridges` `setState(plot)`) in image state (LOW) | §17 (round 3); R1 JJ raised `setState` ggplot | **RECURRED, NO-CHECK.** `check_state_payload` read **0** on `081a5de` and on current `jjstatsplot` because `_HEAVY_NAME` missed `plot`, `analysis_data`, `state_df`, bare `data`, and `as.data.frame(data)`. The WARN branch caught 3 of 5; since 2026-11-27 it also reads `list(data = analysis_data)` behind a variable and catches **4 of 5** on `081a5de` (`raincloud` added; the same widening surfaced ClinicoPathDescriptives `outlierdetection`, fixed 2026-11-27). `hullplot` sets a helper's return (`prepared <- private$.prepare_data()`), which no name pattern can judge: the `serialize()` size assertion in `test-jjstatsplot-library-audit.R` covers it. All five fixed 2026-11-26 (data route, `list(ready = TRUE)` state). |
-| Surplus `requiresData: true` on 4 state-only images (LOW) | §15 (round 3) | **RECURRED, WARN-SKIMMED + INSTANCE.** Reconciling `check_requires_data` against `081a5de` exposed a regex bug: `_METHOD` missed comma-first R6 definitions (`, .plot2 = function(`), causing 3 false surplus hits on `jjpiestats` (and hiding `multisurvival::.executeAnalysis`). Fixed → **4/4 exact** on `081a5de`, 0 in current `jjstatsplot`. |
-| Dotted option names in `jjhistostats` (`test.value`, `conf.level`, `bf.message`) (LOW) | No (`jamovi_a_yaml_guide.md` said only "valid R variable name") | **NEW, NO-RULE + TAUGHT.** Breaks JS `ui.<name>` and `.u.yaml` `enable:` bindings. Now §12, `jamovi_a_yaml_guide.md`, and `check_dotted_options` WARN (**3/3 exact**, 0 in other four modules). |
-| Summary/correlation tables with no `clearWith` blink on visual toggles (LOW) | No | **NEW, NO-RULE.** Deliberately ungated ("cosmetic?" is not mechanical); `linechart` had explicit `clearWith`; `lollipop::summary` got one on 2026-11-26 (8 data-feeding options only). |
-| `linechart` correlation table rows added in `.run()` (LOW) | §6 (round 1; R2 JJ fixed `.populateSummary` in the **same file**) | **RECURRED, INSTANCE + NO-CHECK.** `check_init_row_structure` read **0** on `081a5de` for two reasons: `.init()` called `correlation$setVisible(FALSE)` (counted as scaffolding!) and `.populateCorrelation()` used a counter variable `row_num <- row_num + 1`. Both fixed → **1/1 exact** on `081a5de` and current `jjstatsplot`. |
-| Three `.()` fragments (`jjarcdiagram` ×2, `jjpiestats` ×1) (LOW) | §9 (R2 JJ fixed 5 other files) | **RECURRED, INSTANCE.** `check_i18n_padding` caught **3/3 exact** on `081a5de`. A later pass dropped the gate to **0** by moving `" "` and `"; "` *outside* `.()` (`paste0(method_name, "; ", .("split panels ..."))`, `sprintf("... %d %s", ..., .("nodes"))`) — silencing the check while keeping the splice. Rewritten as whole-sentence `.fmt()` templates 2026-11-26. |
-| `ggstatsplot` unversioned in `Imports:` despite `>= 0.13` palette API (LOW) | No | **NEW, NO-RULE.** Documented in §10 and `jamovi_module_patterns_guide.md`; a comment-regex gate gave false positives on defensive compatibility notes (e.g. `singlearm` avoiding a deprecated function). |
-| `ggdist` citation missing `author` and `year` (LOW) | §1 prose ("Every entry has `title`, `author`, `url`") | **RECURRED, NO-CHECK.** `check_refs` checked `url` only. Now FAILs on missing/empty `author`/`year`/`title` (**1/1 exact** on `081a5de`; **0** across umbrella and all five siblings today). |
-| Function lengths growing (55 > 120 lines) (LOW) | Standing | DEFERRED by standing decision. |
-| Leftover scaffolding: dead `arcdiagram` `Remotes:`, `utils.R` `oddsratio` comment, missing `test-jjridges-residual.R` (INFO) | §10 / §11 | **`arcdiagram` is WRONG-DONE + UMBRELLA-SCOPE:** R2 (2026-08-20) marked it DONE after grepping the umbrella `DESCRIPTION` (where it was removed 2026-07-05), never checking `../jjstatsplot/DESCRIPTION` — it is still there today. Now `check_dead_remotes` WARN (**1/1 exact** in JJ, 0 in other four siblings). `utils.R` and `jjridges.events.js` are umbrella-to-sibling mirror drift. |
-| `withBaseFormulaChar()` runtime S3 patch (INFO) | — | Not a defect; test with `formula.tools` attached belongs in `test-jjstatsplot-library-audit.R` (note `raincloud.b.R` still carries the stale `logistf` comment). |
-| Seven remaining TODOs (INFO) | Standing | DEFERRED 2026-11-26 with a stale count ("seven"); DONE 2026-11-27: the two left were comments about the `todo` welcome-panel *results item*, reworded; class test in `test-jjstatsplot-library-audit.R`. The `linechart` `e$message` dispatch was removed in `d2dd087`. |
-| Only one test in the sibling (INFO) | §14 | **NEW, UMBRELLA-SCOPE.** Umbrella tests were not mirrored; sibling now has 5 test files including `test-jjstatsplot-library-audit.R`. |
+**Learning refresh: 2026-11-28.** The table separates the audited `081a5de` build from the
+current sibling `2acabfa`. The report records 13 DONE and one standing DEFERRED (length).
+Count pairs below mean audited/current detector counts, not new implementation evidence.
+
+| Finding | Class | Recurrence | Root cause | Detector (audited → current sibling) | Docs updated |
+|---|---|---|---|---|---|
+| 1. Blank dot-plot exports (HIGH) | Private render flags/caches | NEW in JJ | NO-CHECK, TAUGHT | `check_render_private_state`: 7 → 0 images; reviewer named 4; extra 3 are `advancedraincloud`, `jjsegmentedtotalbar`, `statsplot2` | §3, §15, §17; plots guide; create/review commands |
+| 2. Raw rows and finished ggplot in state (LOW) | Heavy image state | RECURRED class; no exact-site reversion established | NO-CHECK, INSTANCE | `check_state_payload` indirect branch: 4/5 → 0; `hullplot` helper return is runtime-only; compact-state fixture measures all five | §17; plots guide; create/review commands |
+| 3. Surplus requiresData (LOW) | State-only images loading data | NEW in JJ; known across modules | INSTANCE, NO-CHECK | `check_requires_data`: 4/4 → 0 surplus; comma-first method parser previously added three false `jjpiestats` hits | §15; plots guide; engine-path verification boundary below |
+| 4. Dotted options (LOW) | Option/UI binding contract | NEW | NO-RULE, TAUGHT | `check_dotted_options`: 3/3 → 0; promoted to FAIL after six-tree zero sweep; parked hits remain debt | §12; a.yaml guide; audit/release skills |
+| 5. Tables blink on cosmetic toggles (LOW) | Cache dependency selection | NEW | NO-RULE | `check_clearwith` resolves names only; selective dependency fixture exists for `lollipop`, semantic completeness still needs A → B versus fresh B | §3, §31; tables guide; check-module command |
+| 6. Correlation rows built in run (LOW) | Fixed row scaffolding | RECURRED class | INSTANCE, NO-CHECK | `check_init_row_structure`: 1/1 → 0; literal row keys and counter variables covered, computed fixed-set loops remain a gap | §6; tables guide; audit class test |
+| 7. Three translation fragments (LOW) | Incomplete translation units | RECURRED class; interim splice remedy unverified | INSTANCE, UNVERIFIED | `check_i18n_padding`: 3/3 → 0; moving separators outside `.()` also reads 0, so inspect whole templates and test a pseudo-catalog | §9; i18n guide; learn skill |
+| 8. No ggstatsplot floor (LOW) | Version-specific dependency API | NEW; the original 0.13.0 floor was insufficient | NO-RULE | Target-specific DESCRIPTION test requires `>= 1.0.0`; tagged-source proof and actual minimum-version runtime checks supplement the contract test (2026-11-28). No generic API-floor inference from comments | §10; patterns guide; create/review/check-module commands |
+| 9. Empty ggdist author/year (LOW) | Citation field completeness | NEW subcase of recurrent citation class | INSTANCE, NO-CHECK | `check_refs`: 1/1 → 0 incomplete entries; missing author/year/title now FAIL | §1; this table; recurring-class reference |
+| 10. Growing function lengths (LOW) | Maintainability | NO-CHANNEL; standing deferral | Standing decision | No length FAIL by decision; revisit during planned feature/refactor work with behavior comparisons | §2; conventions; response remains DEFERRED |
+| 11. Leftover scaffolding (INFO) | Dead Remote and packaging context | WRONG-DONE for Remote; recurring comment class | UMBRELLA-SCOPE, UNVERIFIED, INSTANCE | `check_dead_remotes`: 1/1 → 0; comments and referenced test ownership require source inspection | §10; patterns guide; check-module command |
+| 12. Runtime S3 shield (INFO) | Compatibility test coverage | NEW observation, not a defect | NO-CHECK | Three-group parametric subtitle fixture with `formula.tools` loaded exists and passes; future R compatibility is unproven | §14; this table; existing audit test |
+| 13. Remaining annotations (INFO) | Decisions versus keyword counts | NO-CHANNEL; earlier standing deferral | INSTANCE | Shipped-analysis marker class test passes; substring-based linechart dispatch already removed in `d2dd087` | §18; existing audit test; standing length deferral unchanged |
+| 14. Only dependency test ships (INFO) | Sibling behavioral coverage | NEW | UMBRELLA-SCOPE, NO-CHECK | Sibling audit file: 89 pass, 0 fail/error, 1 explicit umbrella-only skip; package identity checked | §14; create/review/check-module commands; learn skill |
+
+**History that establishes the classifications.** The private render guard was introduced in
+`jjdotplotstats` by sibling commit `14efe5a` (2026-07-14) to avoid duplicate validation notices;
+`jjdotchart` already had it when introduced in `427cad7` (2026-08-13). August's row fix `729c062`
+changed summary scaffolding while leaving correlation rows dynamic: finding 6 is an incomplete
+class sweep, not a reverted correlation fix. The August Remote response said “Already removed”
+after a no-match grep; umbrella removal was `f78966d93` (2026-07-05), but sibling removal and the
+API floor arrive in `bd15f6e` (2026-11-28). This proves WRONG-DONE from checking the wrong tree.
+`jjarcdiagram`'s padded count predates the August i18n pass (`60479ef`, 2025-12-31); the pie suffix
+arrived later (`8865c46`, 2026-09-07). Do not attribute every fragment to that pass.
+
+**Executed evidence and its limits.** The 2026-11-28 sweep uses the current gate on all five
+sibling trees and an exported `081a5de` tree. All five siblings have zero private render-state,
+dotted-option, missing requiresData, incomplete citation, and dead-Remote hits. Remaining counts
+for the other report classes are shown below; these are detector hits, not verified defects.
+All sibling trees were clean (SHA1 of `git diff` plus porcelain status: `da39a3ee...`).
+
+| Root at 2026-11-28 | HEAD | Gate blocking/advisory | Indirect state payload | Surplus requiresData | Fixed rows | Padding |
+|---|---|---|---|---|---|---|
+| OncoPath | `cffc516` | 0/13 | 0 | 0 | 1 | 0 |
+| ClinicoPathDescriptives | `ebdebad` | 0/19 | 2 | 4 | 1 | 2 |
+| jjstatsplot | `2acabfa` | 1/3 | 0 | 0 | 0 | 0 |
+| meddecide | `9b4e8f1` | 0/4 | 0 | 0 | 0 | 0 |
+| jsurvival | `02bf256` | 0/1 | 0 | 0 | 0 | 0 |
+
+JJ's existing blocker is British spelling in `R/jjscatterstats.b.R`'s translated colour warning.
+It is outside this learning pass; a zero count for the report's classes is not a clean release gate.
+
+The sibling audit test was executed under `Rscript --vanilla` with installed ClinicoPath refused
+(`ClinicoPath loaded at the end: FALSE`): 89 expectations pass, zero fail/error, one skip for
+umbrella-only pending analyses. This rerun does not refresh the previous whole-suite totals.
+The fresh-render tests inject `data = d`, transfer the same state object, and call private
+renderers. They establish rendering without `.run()` and measure serialized state size;
+they do **not** establish a serialize/unserialize round trip, engine dataset reload, or desktop
+`.omv` reopening. To test requiresData, use `.createImage()` and a counting dataset source (plots
+guide); a desktop save/reopen remains separate evidence. Non-NULL subtitle checks also do not
+validate the statistic's numerical value. No analysis backend, schema, module version or
+disposition was changed in this learning pass.
+
+**Strengths retained.** The report credits read-only options and client-side presets, declared
+dependencies and selective imports, valid render wiring and image dimensions, tame UI compilation,
+clean clearWith names, escaped user text and controlled dynamic calls, and removal of dead XSS
+helpers. The learning changes do not alter those runtime contracts.
 
 **What to do differently (round 4, jjstatsplot):**
 
@@ -2024,6 +2077,10 @@ in `release_gate.py` itself.
    written on 2026-11-26 ahead of the implement pass, and three rows (state, `clearWith`, `.()`)
    still said "still open" a day after the responses said DONE. After implement, re-read the round's
    rows against the code, not against the responses.
+6. **Date the measured tree and name the test boundary.** An audit-build count, a current
+   sibling count and a report's earlier test total are different evidence. A private renderer
+   with data injected does not exercise requiresData; serialization size is not a round trip.
+   Repeated learn passes update the existing table and coverage limits rather than duplicating rules.
 
 ### Round 5 (2026-09-22 OncoPath)
 

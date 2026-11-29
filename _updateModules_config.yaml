@@ -48,7 +48,7 @@
 
 
 new_version: "1.1.6"
-new_date: "2026-11-26"
+new_date: "2026-11-29"
 quick: false
 TEST: false
 jjstatsplot: false
@@ -77,6 +77,10 @@ modes:
   # The small verified tests below are selected by analysis and namespace-translated.
   copy_test_files: false
   verified_test_files:
+    advancedraincloud: ["test-jjstatsplot-module-audit-A-20261129.R", "test-jjstatsplot-restart-audit.R"]
+    jjdotchart: ["test-jjdotchart.R"]
+    jjscatterstats: ["test-jjstatsplot-module-audit-B-20261129.R"]
+    jjsegmentedtotalbar: ["test-jjstatsplot-module-audit-C-20261129.R", "test-jjsegmentedtotalbar-validation.R", "test-jjsegmentedtotalbar-release-review.R"]
     waterfall: ["test-waterfall-column-identity-release.R"]
     diagnosticmeta: ["test-diagnosticmeta-release-interpretation.R"]
     datetimeconverter: ["test-jsurvival-audit-fixes-20261108.R"]

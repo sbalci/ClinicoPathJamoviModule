@@ -435,3 +435,396 @@ test_that("C04, C13, C20 (VAL-reportcat-10, VAL-reportcat-11 & recommendations):
   expect_match(val_strip_html(res1$assumptions$content), "multiple biopsies, blocks, slides, or lesions")
   expect_match(val_strip_html(res1$aboutAnalysis$content), "without confidence intervals")
 })
+
+# ==============================================================================
+# LIVE REGRESSION TESTS FOR INDEPENDENT-REVIEW FINDINGS (REV-reportcat-01 .. 08)
+# ==============================================================================
+
+test_that("C13 (REV-reportcat-01): fractional and sub-0.5 jamovi weights are computed accurately without rounding", {
+  # Oracle: exact weighted proportions on c(0.4, 1.4, 2.6) -> 9.1%, 31.8%, 59.1%;
+  # and c(0.3, 0.3, 0.4) -> 30.0%, 30.0%, 40.0% without row-filter error
+  d1 <- data.frame(grp = factor(c("A", "B", "C"), levels = c("A", "B", "C")))
+  attr(d1, "jmv-weights") <- c(0.4, 1.4, 2.6)
+  attr(d1, "jmv-weights-name") <- "ipw"
+  res1 <- val_rc_call(d1, "grp")
+  expect_match(as.character(res1$text$content), "A: n = 0\\.4, 9\\.1% of valid cases\\.")
+  expect_match(as.character(res1$text$content), "B: n = 1\\.4, 31\\.8% of valid cases\\.")
+  expect_match(as.character(res1$text$content), "C: n = 2\\.6, 59\\.1% of valid cases\\.")
+
+  d2 <- data.frame(grp = factor(c("A", "B", "C"), levels = c("A", "B", "C")))
+  attr(d2, "jmv-weights") <- c(0.3, 0.3, 0.4)
+  attr(d2, "jmv-weights-name") <- "prob_w"
+  res2 <- val_rc_call(d2, "grp")
+  expect_match(as.character(res2$text$content), "A: n = 0\\.3, 30\\.0% of valid cases\\.")
+  expect_match(as.character(res2$text$content), "B: n = 0\\.3, 30\\.0% of valid cases\\.")
+  expect_match(as.character(res2$text$content), "C: n = 0\\.4, 40\\.0% of valid cases\\.")
+
+  # Zero or negative weights rejected cleanly (never blaming row filter)
+  d_zero_w <- data.frame(grp = factor(c("A", "B")))
+  attr(d_zero_w, "jmv-weights") <- c(0, 0)
+  expect_error(val_rc_call(d_zero_w, "grp"), "total weight is zero", ignore.case = TRUE)
+
+  d_neg_w <- data.frame(grp = factor(c("A", "B")))
+  attr(d_neg_w, "jmv-weights") <- c(-1, 2)
+  expect_error(val_rc_call(d_neg_w, "grp"), "non-negative", ignore.case = TRUE)
+})
+
+test_that("C12 (REV-reportcat-02): blank strings '' and whitespace-only values are normalized to missing", {
+  # Oracle: matches R/utils.R .rocOutcomeCoding() — blank "" is missing on the R path
+  d_all <- data.frame(b = factor(c("", "", "   ")))
+  expect_error(val_rc_call(d_all, "b"), "empty or all-missing")
+
+  d_mix <- data.frame(b = factor(c("A", "", "B")))
+  res <- val_rc_call(d_mix, "b")
+  p <- val_parse_text(res$text$content)[[1]]
+  expect_identical(p$missing_n, 1L)
+  expect_identical(p$valid_n, 2L)
+  expect_identical(p$levels$level, c("A", "B"))
+  expect_identical(p$levels$pct, c("50.0%", "50.0%"))
+  expect_true(res$dataWarnings$visible)
+  expect_match(val_strip_html(res$dataWarnings$content), "Blank or whitespace-only strings")
+})
+
+test_that("C12 (REV-reportcat-03): legitimate 'Inf' factor levels are accepted while NaN/-Inf numeric coercion is rejected", {
+  # Oracle: 'Inf' (e.g. Inferior/Infiltrating) alone, with numeric codes, or unused must not be rejected;
+  # numeric decimal columns trigger continuous-value Statistical Guidance advisory
+  r1 <- val_rc_call(data.frame(site = factor(c("0", "1", "Inf"))), "site")
+  expect_true(r1$text$visible)
+  expect_true(r1$dataWarnings$visible)
+  expect_match(val_strip_html(r1$dataWarnings$content), "Observed level 'Inf'")
+
+  r2 <- val_rc_call(data.frame(site = factor(c("Inf", "Inf"))), "site")
+  expect_true(r2$text$visible)
+  expect_false(r2$dataWarnings$visible)
+
+  r3 <- val_rc_call(data.frame(site = factor(c("1", "2"), levels = c("1", "2", "Inf"))), "site")
+  expect_true(r3$text$visible)
+  expect_false(r3$dataWarnings$visible)
+
+  expect_error(val_rc_call(data.frame(x = c(1, 2, NaN)), "x"), "Non-finite numeric values")
+  expect_error(val_rc_call(data.frame(x = c(1, 2, -Inf)), "x"), "Non-finite numeric values")
+
+  r_dec <- val_rc_call(data.frame(Age = c(45.2, 62.7, 51.0, 73.4)), "Age")
+  expect_match(val_strip_html(r_dec$assumptions$content), "numeric decimal values that appear continuous")
+})
+
+test_that("C20 (REV-reportcat-04): reportcat.b.R has no unqualified head() or bare NSE desc(n)", {
+  src <- readLines(testthat::test_path("../../R/reportcat.b.R"), warn = FALSE)
+  expect_false(any(grepl("[^:]\\bhead\\(", src)))
+  expect_false(any(grepl("dplyr::desc\\(n\\)", src)))
+})
+
+test_that("C01 (REV-reportcat-05): large registry counts (n = 100000) render as plain integers, not 1e+05", {
+  d <- data.frame(reg = factor(c(rep("A", 100000L), "B"), levels = c("A", "B")))
+  res <- val_rc_call(d, "reg")
+  expect_match(as.character(res$text$content), "A: n = 100000,")
+  expect_false(grepl("1e\\+05", as.character(res$text$content)))
+})
+
+test_that("C18 (REV-reportcat-06): documented default reportcat(data = df) displays welcome screen", {
+  d <- data.frame(g = factor(c("A", "B")))
+  res <- ClinicoPath::reportcat(data = d)
+  expect_true(res$todo$visible)
+  expect_true(res$aboutAnalysis$visible)
+  expect_false(res$text$visible)
+})
+
+test_that("C21 (REV-reportcat-07): Cochran (1954) cited in prose is declared in reportcat.r.yaml and 00refs.yaml", {
+  r_yaml <- readLines(testthat::test_path("../../jamovi/reportcat.r.yaml"), warn = FALSE)
+  refs_yaml <- readLines(testthat::test_path("../../jamovi/00refs.yaml"), warn = FALSE)
+  expect_true(any(grepl("cochran1954", r_yaml, ignore.case = TRUE)))
+  expect_true(any(grepl("10\\.2307/3001616", refs_yaml)))
+})
+
+test_that("C19 (REV-reportcat-08): fallback tables report ordinal/nominal type, Valid N, count+pct Missing, and Obs/Decl Levels", {
+  d <- data.frame(grade = ordered(c("G1", "G2", NA), levels = c("G1", "G2", "G3")))
+  priv <- ClinicoPath:::reportcatClass$new(
+    options = ClinicoPath:::reportcatOptions$new(vars = "grade"),
+    data = d
+  )$.__enclos_env__$private
+  fb1 <- as.character(priv$.gtExtras_style_fallback_cat(d, "grade", reason = "test"))
+  expect_match(fb1, "ordinal", ignore.case = TRUE)
+  expect_match(fb1, "Valid N")
+  expect_match(fb1, "1 \\(33\\.3%\\)")
+  expect_match(fb1, "2 / 3")
+  # Release check: column headings must not pair white text (#FFFFFF) with pale #F8F9FA fill
+  expect_false(grepl("color:\\s*#FFFFFF[^\"']*background-color:\\s*#F8F9FA", fb1, ignore.case = TRUE))
+  expect_match(fb1, "background-color:\\s*#0076BA", ignore.case = TRUE)
+
+  fb2 <- as.character(priv$.create_simple_cat_summary_table(d, "grade", reason = "test"))
+  expect_match(fb2, "ordinal", ignore.case = TRUE)
+  expect_match(fb2, "Valid N")
+  expect_match(fb2, "1 \\(33\\.3%\\)")
+  expect_match(fb2, "2 / 3")
+})
+
+# ==============================================================================
+# LIVE REGRESSION TESTS FOR /check-function-full AUDIT FINDINGS
+# ==============================================================================
+
+test_that("Full-audit: integer weights emit top .weights Notice, disclose weighting in clinicalSummary, and align constant-var counts", {
+  d <- data.frame(only = factor(c("Pos", "Pos", "Pos")))
+  attr(d, "jmv-weights") <- c(10, 10, 10)
+  attr(d, "jmv-weights-name") <- "freq_w"
+
+  res <- val_rc_call(d, "only")
+  expect_true(".weights" %in% names(res))
+  wt_txt <- as.character(res[[".weights"]]$content)
+  expect_match(wt_txt, "weighted by 'freq_w'", fixed = TRUE)
+  expect_match(wt_txt, "3 rows; total weight 30", fixed = TRUE)
+  expect_false(grepl("\n|<[^>]+>", wt_txt))
+
+  cs <- val_strip_html(res$clinicalSummary$content)
+  expect_match(cs, "3 rows \\(weighted total 30\\)")
+
+  as_txt <- val_strip_html(res$assumptions$content)
+  expect_match(as_txt, "3 unweighted valid rows; weighted total 30")
+
+  # Unnamed integer weights also emit .weights Notice cleanly
+  d_un <- data.frame(grp = factor(c("A", "B", "C")))
+  attr(d_un, "jmv-weights") <- c(2, 3, 5)
+  res_un <- val_rc_call(d_un, "grp")
+  expect_true(".weights" %in% names(res_un))
+  expect_match(as.character(res_un[[".weights"]]$content), "3 rows; total weight 10", fixed = TRUE)
+})
+
+test_that("Full-audit: native jmvcore::Notice banners respect priority order, single-line plain text, and zero-notice clean runs", {
+  # Clean run produces zero Notice objects
+  d_clean <- data.frame(sex = factor(rep(c("Female", "Male"), each = 10)))
+  r_clean <- val_rc_call(d_clean, "sex")
+  clean_notices <- Filter(function(x) inherits(x, "Notice"), r_clean$.__enclos_env__$private$.items)
+  expect_length(clean_notices, 0L)
+
+  # Combined warnings trigger priority-ordered, single-line plain-text Notices
+  d_warn <- data.frame(
+    allna = factor(rep(NA_character_, 10), levels = c("X", "Y")),
+    dec = c(1.1, 2.2, 3.3, 4.4, 5.5, 6.6, 7.7, 8.8, 9.9, 10.1),
+    hm = factor(c("A", "A", "B", rep(NA, 7))),
+    blk = factor(c("P", "Q", "", "P", "Q", "P", "Q", "P", "Q", "P"))
+  )
+  attr(d_warn, "jmv-weights") <- rep(2, 10)
+  attr(d_warn, "jmv-weights-name") <- "w_col"
+  r_warn <- val_rc_call(d_warn, c("allna", "dec", "hm", "blk"))
+
+  expected_order <- c("excludedVars", "continuousDecimals", "highMissing", "sparseCategories", ".weights", "blankRecoded")
+  expect_identical(names(r_warn)[seq_along(expected_order)], expected_order)
+  for (nm in expected_order) {
+    txt <- as.character(r_warn[[nm]]$content)
+    expect_true(nzchar(txt), label = nm)
+    expect_false(grepl("[\r\n]", txt), label = nm)
+    expect_false(grepl("<[^>]+>|&lt;|&gt;", txt), label = nm)
+    expect_false(grepl("\\{[A-Za-z0-9_]+\\}", txt), label = nm)
+  }
+
+  # Reused R6 instance does not duplicate dynamic notices across runs
+  a <- ClinicoPath:::reportcatClass$new(
+    options = ClinicoPath:::reportcatOptions$new(vars = c("allna", "hm")),
+    data = d_warn
+  )
+  old_cache <- getOption("sass.cache")
+  options(sass.cache = FALSE)
+  on.exit(options(sass.cache = old_cache), add = TRUE)
+  a$run()
+  n1 <- names(a$results)
+  a$run()
+  expect_identical(names(a$results), n1)
+  expect_identical(sum(names(a$results) == "excludedVars"), 1L)
+})
+
+test_that("Full-audit: schema cleanup, top-placed dataWarnings, no dead .fmtPercent helper, and zero <<-", {
+  src <- readLines(testthat::test_path("../../R/reportcat.b.R"), warn = FALSE)
+  expect_false(any(grepl("\\.fmtPercent\\s*=", src)))
+  expect_false(any(grepl("<<-", src, fixed = TRUE)))
+  r_yaml <- readLines(testthat::test_path("../../jamovi/reportcat.r.yaml"), warn = FALSE)
+  dw_line <- grep("name:\\s*dataWarnings", r_yaml)[1]
+  cs_line <- grep("name:\\s*clinicalSummary", r_yaml)[1]
+  expect_lt(dw_line, cs_line)
+})
+
+test_that("Review refactor: extracted .summarizeVariable() and .buildNotices() handle fallback notice cleanly", {
+  d <- data.frame(grade = ordered(c("G1", "G2", "G2"), levels = c("G1", "G2", "G3")))
+  priv <- ClinicoPath:::reportcatClass$new(
+    options = ClinicoPath:::reportcatOptions$new(vars = "grade"),
+    data = d
+  )$.__enclos_env__$private
+  wt <- priv$.computeWeights(d)
+
+  s <- priv$.summarizeVariable("grade", d, wt)
+  expect_match(s, "<strong>grade</strong> has 3 rows and 3 levels\\.")
+  expect_match(s, "1 of these levels has no observations\\.")
+  expect_match(s, "G1: n = 1, 33\\.3% of valid cases\\.")
+
+  notices <- priv$.buildNotices(
+    empty_vars = character(0),
+    kept_blank_vars = character(0),
+    kept_inf_vars = character(0),
+    misuse = list(decimal_vars = character(0), high_missing_vars = character(0),
+                  max_missing_rate = 0, sparse_vars = "grade"),
+    fallback_reason = "simulated\nline break",
+    wt = list(weighted = TRUE, is_int = TRUE, total = 30, name = "freq_w"),
+    raw_n = 3L
+  )
+  nms <- vapply(notices, `[[`, character(1), "name")
+  expect_identical(nms, c("sparseCategories", "summaryTableFallback", ".weights"))
+  fb_txt <- notices[[2]]$content
+  expect_match(fb_txt, "simulated line break", fixed = TRUE)
+  expect_false(grepl("[\r\n]|\\{[A-Za-z0-9_]+\\}|<[^>]+>", fb_txt))
+})
+
+test_that("Release review: A -> B protobuf restore matches fresh B byte-for-byte with zero stale notices", {
+  local_jamovi_protobuf()
+  d <- ClinicoPath::reportcat_test
+
+  run_once <- function(vars) {
+    a <- ClinicoPath:::reportcatClass$new(
+      options = ClinicoPath:::reportcatOptions$new(vars = vars),
+      data = d
+    )
+    a$run()
+    a$results
+  }
+
+  old_cache <- getOption("sass.cache")
+  options(sass.cache = FALSE)
+  on.exit(options(sass.cache = old_cache), add = TRUE)
+
+  res_a <- run_once(c("sex", "genetic_marker", "diagnosis_rare", "future_test"))
+  pb_a <- res_a$asProtoBuf()
+
+  a_b <- ClinicoPath:::reportcatClass$new(
+    options = ClinicoPath:::reportcatOptions$new(vars = "sex"),
+    data = d
+  )
+  a_b$init()
+  a_b$results$fromProtoBuf(pb_a, list(), list())
+  a_b$run()
+  res_ab <- a_b$results
+  res_fresh <- run_once("sex")
+
+  expect_identical(names(res_ab), names(res_fresh))
+  for (nm in c("todo", "clinicalSummary", "aboutAnalysis", "assumptions",
+               "text", "text1", "reportSentences", "dataWarnings")) {
+    expect_identical(isTRUE(res_ab[[nm]]$visible), isTRUE(res_fresh[[nm]]$visible), label = nm)
+    expect_identical(as.character(res_ab[[nm]]$content), as.character(res_fresh[[nm]]$content), label = nm)
+  }
+})
+
+# ==============================================================================
+# LIVE REGRESSION TESTS FOR SECURITY AUDIT FINDINGS (#1 G1 & #2 Category I)
+# ==============================================================================
+
+test_that("Security #1 (G1): .sourcifyOption() escapes column-name payloads, drops undeclared options and list values", {
+  df <- data.frame(sex = factor(c("F", "M")), grade = factor(c("G1", "G2")))
+
+  # 1. Poisoned CSV column names (code break, quotes, trailing backslash, newline)
+  payloads <- list(
+    single_stmt = 'sex); stop("CANARY"); list(a = 1',
+    quote_break = 'sex", vars = {stop("CANARY"); "sex',
+    backslash   = "sex\\",
+    newline     = "sex\nfoo",
+    multi_vec   = c("sex", 'grade"); stop("CANARY"); c("a')
+  )
+  for (nm in names(payloads)) {
+    val <- payloads[[nm]]
+    opts <- ClinicoPath:::reportcatOptions$new(vars = NULL)
+    an <- ClinicoPath:::reportcatClass$new(options = opts, data = df)
+    o <- an$options$option("vars")
+    o$value <- val
+    src <- an$asSource()
+    parsed <- parse(text = src)
+    expect_length(parsed, 1L)
+    ex <- parsed[[1]]
+    expect_identical(sort(names(ex)[-1]), c("data", "vars"), label = nm)
+    if (length(val) == 1L) {
+      expect_identical(ex$vars, val, label = nm)
+    } else {
+      expect_true(is.call(ex$vars) && identical(ex$vars[[1]], as.symbol("c")), label = nm)
+      expect_identical(vapply(as.list(ex$vars)[-1], identity, character(1)), val, label = nm)
+    }
+  }
+
+  # 2. Undeclared option name injected from a crafted .omv/.omt is dropped
+  opts_u <- ClinicoPath:::reportcatOptions$new(vars = "sex")
+  an_u <- ClinicoPath:::reportcatClass$new(options = opts_u, data = df)
+  an_u$options$.addOption(jmvcore:::Option$new('vars = "sex"); stop("CANARY") #', 1))
+  src_u <- an_u$asSource()
+  parsed_u <- parse(text = src_u)
+  expect_length(parsed_u, 1L)
+  expect_identical(sort(names(parsed_u[[1]])[-1]), c("data", "vars"))
+  expect_identical(parsed_u[[1]]$vars, "sex")
+
+  # 3. List value injected into vars (via OptionVariables active binding or raw protobuf private$.value)
+  opts_l <- ClinicoPath:::reportcatOptions$new(vars = NULL)
+  an_l <- ClinicoPath:::reportcatClass$new(options = opts_l, data = df)
+  o_l <- an_l$options$option("vars")
+  o_l$.__enclos_env__$private$.value <- list('a"b' = 'x", vars = {stop("CANARY"); "y')
+  src_l <- an_l$asSource()
+  parsed_l <- parse(text = src_l)
+  expect_length(parsed_l, 1L)
+  expect_identical(names(parsed_l[[1]])[-1], "data")
+
+  # 4. Standard single & multi-variable syntax stays clean and valid
+  opts_ok <- ClinicoPath:::reportcatOptions$new(vars = c("sex", "grade"))
+  an_ok <- ClinicoPath:::reportcatClass$new(options = opts_ok, data = df)
+  ex_ok <- parse(text = an_ok$asSource())[[1]]
+  expect_identical(names(ex_ok)[-1], c("data", "vars"))
+})
+
+test_that("Security #2 (Category I): direct R6 .run() rejects missing column names and non-character vars cleanly", {
+  df <- data.frame(sex = factor(c("F", "M")))
+
+  opts_miss <- ClinicoPath:::reportcatOptions$new(vars = "nonexistent_col")
+  a_miss <- ClinicoPath:::reportcatClass$new(options = opts_miss, data = df)
+  expect_error(a_miss$.__enclos_env__$private$.run(), "not found in the dataset")
+
+  opts_bad <- ClinicoPath:::reportcatOptions$new(vars = "sex")
+  a_bad <- ClinicoPath:::reportcatClass$new(options = opts_bad, data = df)
+  o_bad <- a_bad$options$option("vars")
+  o_bad$.__enclos_env__$private$.value <- 123
+  expect_error(a_bad$.__enclos_env__$private$.run(), "non-missing character strings")
+})
+
+test_that("Fix-function: 0-row welcome, tibble input, NA weights, zero valid weight, and 50-level SVG bounds", {
+  # 0-row, >=1-col data.frame with vars = NULL shows welcome panel cleanly
+  r_0w <- ClinicoPath::reportcat(data = data.frame(g = factor(character(0))))
+  expect_true(r_0w$todo$visible)
+  expect_true(r_0w$aboutAnalysis$visible)
+  expect_false(r_0w$text$visible)
+
+  # tibble input works identically to base data.frame
+  if (requireNamespace("tibble", quietly = TRUE)) {
+    tb <- tibble::tibble(
+      g = factor(c("A", "B", "A", NA)),
+      ord = ordered(c("L", "M", "H", "M"), levels = c("L", "M", "H"))
+    )
+    r_tb <- val_rc_call(tb, c("g", "ord"))
+    expect_true(r_tb$text$visible)
+    expect_false(grepl("could not be produced", as.character(r_tb$text1$content), fixed = TRUE))
+  }
+
+  # NA weights mixed with positive weights compute weighted totals over positive weights
+  d_naw <- data.frame(g = factor(c("A", "B", "A")))
+  attr(d_naw, "jmv-weights") <- c(NA, 2, 3)
+  attr(d_naw, "jmv-weights-name") <- "w_na"
+  r_naw <- val_rc_call(d_naw, "g")
+  expect_match(as.character(r_naw[[".weights"]]$content), "total weight 5", fixed = TRUE)
+  expect_match(as.character(r_naw$text$content), "A: n = 3, 60\\.0% of valid cases\\.")
+  expect_match(as.character(r_naw$text$content), "B: n = 2, 40\\.0% of valid cases\\.")
+
+  # All positive weight on NA rows (zero valid weight) rejected cleanly
+  d_zw <- data.frame(g = factor(c("A", NA)))
+  attr(d_zw, "jmv-weights") <- c(0, 5)
+  expect_error(val_rc_call(d_zw, "g"), "empty or all-missing")
+
+  # 50-level SVG stays within viewBox width 141.73
+  if (requireNamespace("xml2", quietly = TRUE)) {
+    d_50 <- data.frame(hi = factor(paste0("Cat_", sprintf("%02d", 1:50))))
+    r_50 <- val_rc_call(d_50, "hi")
+    doc50 <- xml2::read_html(paste0("<!DOCTYPE html><html><body>", as.character(r_50$text1$content), "</body></html>"))
+    rects50 <- xml2::xml_find_all(doc50, "//td[@headers='value']//*[local-name()='rect']")
+    xs50 <- as.numeric(xml2::xml_attr(rects50, "x"))
+    ws50 <- as.numeric(xml2::xml_attr(rects50, "width"))
+    expect_length(rects50, 50L)
+    expect_lte(max(xs50 + ws50), 141.78)
+  }
+})

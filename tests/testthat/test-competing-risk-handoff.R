@@ -23,10 +23,17 @@
 # the umbrella's copy and jsurvival's tests jsurvival's -- these files are synced
 # copies and it is easy to end up asserting against the wrong one.
 for (.p in local({
-    # The package under test, else whichever candidate is already loaded. Never load the other
-    # one: an installed umbrella build would be tested in place of this tree.
-    p <- c("ClinicoPath", "jsurvival"); t <- Sys.getenv("TESTTHAT_PKG")
-    if (t %in% p) t else if (any(p %in% loadedNamespaces())) intersect(p, loadedNamespaces()) else p
+    # Local DESCRIPTION wins; installed checks use the testthat package context.
+    p <- local({
+      description <- testthat::test_path("..", "..", "DESCRIPTION")
+      package <- if (file.exists(description)) {
+        read.dcf(description, fields = "Package")[1, 1]
+      } else testthat::testing_package()
+      if (length(package) != 1L || is.na(package) || !nzchar(package))
+        stop("The package under test could not be determined.")
+      package
+    })
+        p
 })) {
     if (.p %in% loadedNamespaces() || requireNamespace(.p, quietly = TRUE)) {
         .cand <- asNamespace(.p)
@@ -43,7 +50,7 @@ quiet <- function(expr) { sink(tempfile()); on.exit(sink()); suppressWarnings(fo
 # The wrapper does NSE and the `type: Level` options cannot carry defaults, so
 # they have to be passed explicitly (NULL) through do.call.
 run_singlearm <- function(d) {
-    quiet(do.call(get("singlearm", envir = .cr_ns), list(
+    quiet(do.call(get("singlearm", envir = .cr_ns, inherits = FALSE), list(
         data = d, elapsedtime = "time", outcome = "out", outcomeLevel = "Event",
         dod = NULL, dooc = NULL, awd = NULL, awod = NULL,
         multievent = FALSE, analysistype = "overall",
@@ -76,7 +83,7 @@ test_that("a recoded Censored/Event/Competing column keeps all rows and all even
 })
 
 test_that("the status vector, not the options, decides competing-risk mode", {
-    gen <- get("singlearmClass", envir = .cr_ns)
+    gen <- get("singlearmClass", envir = .cr_ns, inherits = FALSE)
     src <- paste(deparse(gen$private_methods$.isCompetingRisk), collapse = " ")
     src <- gsub("\\s+", " ", src)
 
@@ -116,7 +123,7 @@ handoff_grouped <- function() {
 }
 
 run_survival <- function(d)
-    quiet(do.call(get("survival", envir = .cr_ns), list(
+    quiet(do.call(get("survival", envir = .cr_ns, inherits = FALSE), list(
         data = d, elapsedtime = "time", outcome = "out", explanatory = "arm",
         outcomeLevel = "Event", dod = NULL, dooc = NULL, awd = NULL, awod = NULL,
         multievent = FALSE, analysistype = "overall",
@@ -161,7 +168,7 @@ test_that("survival(): rmstTable refuses instead of reporting inverted RMSTs", {
 test_that("no survival backend re-implements the option test locally", {
     for (cls in c("survivalClass", "survivalcontClass", "multisurvivalClass")) {
         if (!exists(cls, envir = .cr_ns)) next
-        gen <- get(cls, envir = .cr_ns)
+        gen <- get(cls, envir = .cr_ns, inherits = FALSE)
         src <- paste(vapply(gen$private_methods,
                             function(f) paste(deparse(f), collapse = " "),
                             character(1)), collapse = " ")
@@ -203,7 +210,7 @@ test_that("multisurvival() routes the hand-off to Fine-Gray", {
     d <- handoff_grouped()
     d$biomarker <- seq(2, 10, length.out = nrow(d))
 
-    res <- quiet(do.call(get("multisurvival", envir = .cr_ns), list(
+    res <- quiet(do.call(get("multisurvival", envir = .cr_ns, inherits = FALSE), list(
         data = d, elapsedtime = "time", outcome = "out", explanatory = "arm",
         contexpl = "biomarker", outcomeLevel = "Event",
         dod = NULL, dooc = NULL, awd = NULL, awod = NULL,

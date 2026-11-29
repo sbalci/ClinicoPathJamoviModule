@@ -155,6 +155,12 @@ children:
             margin: large
             children:
               - type: CheckBox
+                name: showAbout
+                label: About this analysis
+              - type: CheckBox
+                name: showReport
+                label: Copy-ready report
+              - type: CheckBox
                 name: showSummary
                 label: Analysis summary
               - type: CheckBox

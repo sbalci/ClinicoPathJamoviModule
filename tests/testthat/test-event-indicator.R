@@ -5,16 +5,22 @@
 #
 # `.defineEventIndicator()` / `.describeEventIndicator()` are internal, and this
 # file ships to both the umbrella package and the jsurvival distribution, so
-# resolve them from whichever namespace actually carries them instead of
-# assuming they are on the search path.
-.event_ns <- if (exists(".defineEventIndicator", inherits = TRUE))
-    environment(get(".defineEventIndicator", inherits = TRUE)) else NULL
+# resolve them only from the package named by this checkout DESCRIPTION,
+# without relying on the search path.
+.event_ns <- NULL
 if (is.null(.event_ns)) {
     for (.p in local({
-        # The package under test, else whichever candidate is already loaded. Never load the other
-        # one: an installed umbrella build would be tested in place of this tree.
-        p <- c("ClinicoPath", "jsurvival"); t <- Sys.getenv("TESTTHAT_PKG")
-        if (t %in% p) t else if (any(p %in% loadedNamespaces())) intersect(p, loadedNamespaces()) else p
+        # Local DESCRIPTION wins; installed checks use the testthat package context.
+        p <- local({
+          description <- testthat::test_path("..", "..", "DESCRIPTION")
+          package <- if (file.exists(description)) {
+            read.dcf(description, fields = "Package")[1, 1]
+          } else testthat::testing_package()
+          if (length(package) != 1L || is.na(package) || !nzchar(package))
+            stop("The package under test could not be determined.")
+          package
+        })
+        p
     })) {
         if (.p %in% loadedNamespaces() || requireNamespace(.p, quietly = TRUE)) {
             .cand <- asNamespace(.p)
@@ -25,9 +31,11 @@ if (is.null(.event_ns)) {
         }
     }
 }
+if (is.null(.event_ns))
+    stop("The package under test does not provide the event-indicator helpers")
 if (!is.null(.event_ns)) {
-    .defineEventIndicator   <- get(".defineEventIndicator",   envir = .event_ns)
-    .describeEventIndicator <- get(".describeEventIndicator", envir = .event_ns)
+    .defineEventIndicator   <- get(".defineEventIndicator",   envir = .event_ns, inherits = FALSE)
+    .describeEventIndicator <- get(".describeEventIndicator", envir = .event_ns, inherits = FALSE)
 }
 # The recode counts are rows of a results Table; this is that table as the analyses declare it.
 .recode_table <- function(res) {
@@ -35,7 +43,7 @@ if (!is.null(.event_ns)) {
     table$addColumn(name = "category", type = "text")
     table$addColumn(name = "levels", type = "text")
     table$addColumn(name = "n", type = "integer")
-    get(".fillEventRecodeTable", envir = .event_ns)(table, res)
+    get(".fillEventRecodeTable", envir = .event_ns, inherits = FALSE)(table, res)
     table
 }
 

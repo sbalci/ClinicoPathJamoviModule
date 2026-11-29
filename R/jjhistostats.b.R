@@ -95,12 +95,23 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
             # init ----
             .init = function() {
                 private$.applyClinicalPreset()
+                # Bound every requested raster dimension, including optional stacked panels.
+                bounded_dimension <- function(value, fallback) {
+                    value <- suppressWarnings(as.numeric(value))
+                    if (length(value) != 1L || !is.finite(value) || value <= 0)
+                        return(fallback)
+                    min(value, 4096)
+                }
+                set_size <- function(image, width, height) {
+                    image$setSize(bounded_dimension(width, 600),
+                                  bounded_dimension(height, 450))
+                }
 
                 deplen <- length(self$options$dep)
 
                 # Use configurable plot dimensions
-                plotwidth <- if (!is.null(self$options$plotwidth)) self$options$plotwidth else 600
-                plotheight <- if (!is.null(self$options$plotheight)) self$options$plotheight else 450
+                plotwidth <- bounded_dimension(self$options$plotwidth, 600)
+                plotheight <- bounded_dimension(self$options$plotheight, 450)
 
                 # Improved height calculation to prevent compressed plots
                 # Add extra spacing when combining multiple plots vertically
@@ -111,23 +122,23 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     total_height <- plotheight
                 }
 
-                self$results$plot$setSize(plotwidth, total_height)
+                set_size(self$results$plot, plotwidth, total_height)
 
                 # ggpubr histogram panels are stacked vertically (ggarrange nrow = length(dep));
                 # scale their height by the number of variables so multi-variable output is
                 # not compressed into the fixed r.yaml height.
                 if (isTRUE(self$options$addGGPubrPlot)) {
                     ggpubr_height <- if (deplen > 1) deplen * plotheight * 1.15 else plotheight
-                    self$results$ggpubrPlot$setSize(plotwidth, ggpubr_height)
-                    self$results$ggpubrPlot2$setSize(1200, ggpubr_height)
+                    set_size(self$results$ggpubrPlot, plotwidth, ggpubr_height)
+                    set_size(self$results$ggpubrPlot2, 1200, ggpubr_height)
                 }
 
                 # Scale diagnostic plots vertically when multiple variables are stacked
                 if (isTRUE(self$options$addDistributionDiagnostics) && deplen > 1) {
                     diag_height <- deplen * 400 * 1.15
-                    self$results$densityPlot$setSize(600, diag_height)
-                    self$results$qqPlot$setSize(600, diag_height)
-                    self$results$ecdfPlot$setSize(600, diag_height)
+                    set_size(self$results$densityPlot, 600, diag_height)
+                    set_size(self$results$qqPlot, 600, diag_height)
+                    set_size(self$results$ecdfPlot, 600, diag_height)
                 }
 
 
@@ -153,7 +164,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     grouped_height <- nrow_estimate * plotheight
                 }
 
-                self$results$plot2$setSize(grouped_width, grouped_height)
+                set_size(self$results$plot2, grouped_width, grouped_height)
 
                 }
 
@@ -743,7 +754,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                                 test = test_name),
                             if (chose_it) "" else
                                 paste0(" ", .("This is the default null, because 'Custom null value' is switched off so no test value is supplied.")),
-                            " ", .("Every value in your data lies on one side of 0, so this test is guaranteed to be significant and tells you nothing.<br><strong>What to do:</strong><br>"),
+                            " ", .("Every observed value lies on one side of 0. Whether a test against zero is significant still depends on the data, sample size and selected method. Use zero only when it is a scientifically meaningful null value.<br><strong>What to do:</strong><br>"),
                             .("\u2022 Switch on <strong>Custom null value</strong> and set <strong>Test value</strong> to a clinically meaningful comparison - a reference-range limit, a treatment threshold, or a published population norm; or<br>"),
                             .("\u2022 Switch off <strong>Statistical results</strong> for a purely descriptive histogram. Turning off 'Custom null value' alone does <em>not</em> remove the test.")
                         ))

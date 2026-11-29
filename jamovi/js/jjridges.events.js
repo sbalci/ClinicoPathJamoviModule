@@ -85,6 +85,19 @@ const PRESETS = {
     }
 };
 
+// Editing a preset-owned control selects Custom before the backend can
+// reapply its R preset defaults. Initial preset writes equal their specification.
+const leavePresetForManualEdit = function(ui, name) {
+    if (!ui.clinicalPreset || typeof ui.clinicalPreset.value !== "function")
+        return;
+    const key = ui.clinicalPreset.value();
+    const spec = Object.prototype.hasOwnProperty.call(PRESETS, key) ? PRESETS[key] : null;
+    const control = ui[name];
+    if (spec && Object.prototype.hasOwnProperty.call(spec, name) && control &&
+        typeof control.value === "function" && control.value() !== spec[name])
+        ui.clinicalPreset.setValue("custom");
+};
+
 // Look the control up defensively. A name that does not resolve returns undefined, and
 // calling .setValue() on it throws a TypeError that aborts the whole handler - which in
 // the sibling jjhistostats module silently skipped every control after the first bad one.
@@ -107,4 +120,6 @@ const events = {
     }
 };
 
+for (const name of new Set(Object.values(PRESETS).flatMap(spec => Object.keys(spec))))
+    events["onChange_" + name] = function(ui) { leavePresetForManualEdit(ui, name); };
 module.exports = events;

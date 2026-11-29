@@ -477,6 +477,12 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
         todo = function() private$.items[["todo"]],
         analysisNotes = function() private$.items[["analysisNotes"]],
         plot = function() private$.items[["plot"]],
+        summaryTable = function() private$.items[["summaryTable"]],
+        comparisonTable = function() private$.items[["comparisonTable"]],
+        effectSizeTable = function() private$.items[["effectSizeTable"]],
+        changeSummaryTable = function() private$.items[["changeSummaryTable"]],
+        responseTable = function() private$.items[["responseTable"]],
+        missingDataTable = function() private$.items[["missingDataTable"]],
         statistics = function() private$.items[["statistics"]],
         comparisons = function() private$.items[["comparisons"]],
         interpretation = function() private$.items[["interpretation"]],
@@ -562,6 +568,178 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                 height=600,
                 renderFun=".plot",
                 requiresData=TRUE))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="summaryTable",
+                title="Summary Statistics",
+                rows=0,
+                visible="(show_statistics)",
+                columns=list(
+                    list(
+                        `name`="group", 
+                        `title`="Group", 
+                        `type`="text"),
+                    list(
+                        `name`="n", 
+                        `title`="N", 
+                        `type`="integer"),
+                    list(
+                        `name`="mean", 
+                        `title`="Mean", 
+                        `type`="number", 
+                        `format`="dp:3"),
+                    list(
+                        `name`="median", 
+                        `title`="Median", 
+                        `type`="number", 
+                        `format`="dp:3"),
+                    list(
+                        `name`="sd", 
+                        `title`="SD", 
+                        `type`="number", 
+                        `format`="dp:3"),
+                    list(
+                        `name`="min", 
+                        `title`="Minimum", 
+                        `type`="number", 
+                        `format`="dp:3"),
+                    list(
+                        `name`="max", 
+                        `title`="Maximum", 
+                        `type`="number", 
+                        `format`="dp:3"))))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="comparisonTable",
+                title="Group Comparisons",
+                rows=0,
+                visible="(show_comparisons)",
+                columns=list(
+                    list(
+                        `name`="method", 
+                        `title`="Method", 
+                        `type`="text"),
+                    list(
+                        `name`="statistic", 
+                        `title`="Statistic", 
+                        `type`="number", 
+                        `format`="dp:4"),
+                    list(
+                        `name`="df", 
+                        `title`="df", 
+                        `type`="number", 
+                        `format`="dp:0"),
+                    list(
+                        `name`="p_value", 
+                        `title`="p", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="result", 
+                        `title`="Result", 
+                        `type`="text"))))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="effectSizeTable",
+                title="Effect Size Estimates",
+                rows=0,
+                visible="(show_effect_size)",
+                refs=list(
+                    "Cohen1988"),
+                columns=list(
+                    list(
+                        `name`="comparison", 
+                        `title`="Comparison", 
+                        `type`="text"),
+                    list(
+                        `name`="effect_size", 
+                        `title`="Effect Size", 
+                        `type`="number", 
+                        `format`="dp:3"),
+                    list(
+                        `name`="ci_lower", 
+                        `title`="95% CI Lower", 
+                        `type`="number", 
+                        `format`="dp:3"),
+                    list(
+                        `name`="ci_upper", 
+                        `title`="95% CI Upper", 
+                        `type`="number", 
+                        `format`="dp:3"),
+                    list(
+                        `name`="interpretation", 
+                        `title`="Magnitude", 
+                        `type`="text"))))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="changeSummaryTable",
+                title="Change Score Summary",
+                rows=0,
+                visible="(show_change_scores)",
+                columns=list(
+                    list(
+                        `name`="n", 
+                        `title`="Paired Subjects", 
+                        `type`="integer"),
+                    list(
+                        `name`="mean", 
+                        `title`="Mean Change", 
+                        `type`="number", 
+                        `format`="dp:3"),
+                    list(
+                        `name`="median", 
+                        `title`="Median Change", 
+                        `type`="number", 
+                        `format`="dp:3"),
+                    list(
+                        `name`="sd", 
+                        `title`="SD of Change", 
+                        `type`="number", 
+                        `format`="dp:3"))))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="responseTable",
+                title="Response Categories",
+                rows=0,
+                visible="(show_change_scores)",
+                columns=list(
+                    list(
+                        `name`="category", 
+                        `title`="Category", 
+                        `type`="text"),
+                    list(
+                        `name`="n", 
+                        `title`="N", 
+                        `type`="integer"),
+                    list(
+                        `name`="denominator", 
+                        `title`="Denominator", 
+                        `type`="integer"),
+                    list(
+                        `name`="percent", 
+                        `title`="Percentage", 
+                        `type`="number", 
+                        `format`="dp:1"))))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="missingDataTable",
+                title="Missing Data by Variable",
+                rows=0,
+                visible="(show_missing_info)",
+                columns=list(
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text"),
+                    list(
+                        `name`="n", 
+                        `title`="Missing N", 
+                        `type`="integer"),
+                    list(
+                        `name`="percent", 
+                        `title`="Missing Percentage", 
+                        `type`="number", 
+                        `format`="dp:1"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="statistics",
@@ -703,6 +881,12 @@ advancedraincloudBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$analysisNotes} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
+#'   \code{results$summaryTable} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$comparisonTable} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$effectSizeTable} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$changeSummaryTable} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$responseTable} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$missingDataTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$statistics} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$comparisons} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$interpretation} \tab \tab \tab \tab \tab a html \cr
@@ -711,6 +895,12 @@ advancedraincloudBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
 #'   \code{results$clinical_report} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$methods_text} \tab \tab \tab \tab \tab a html \cr
 #' }
+#'
+#' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+#'
+#' \code{results$summaryTable$asDF}
+#'
+#' \code{as.data.frame(results$summaryTable)}
 #'
 #' @export
 advancedraincloud <- function(

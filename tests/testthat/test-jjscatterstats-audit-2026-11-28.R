@@ -31,7 +31,7 @@ test_that("plot titles with several placeholders carry no stray dollar sign", {
     expect_equal(res$plot$title, "a vs b")
 })
 
-test_that("an unrecognised colour falls back to the default and is reported", {
+test_that("an unrecognized color falls back to the default and is reported", {
     set.seed(15)
     d <- data.frame(a = rnorm(30), b = rnorm(30))
     res <- jjscatterstats(data = d, dep = "a", group = "b", smoothlinecolor = "notacolour",
@@ -40,7 +40,7 @@ test_that("an unrecognised colour falls back to the default and is reported", {
     expect_no_error(print(res$plot))
     grDevices::dev.off()
     w <- sc_txt(res$warnings$content)
-    expect_match(w, "Colour not recognised", fixed = TRUE)
+    expect_match(w, "Color not recognized", fixed = TRUE)
     expect_match(w, "'notacolour'", fixed = TRUE)
     expect_match(w, "'#12345'", fixed = TRUE)
 })

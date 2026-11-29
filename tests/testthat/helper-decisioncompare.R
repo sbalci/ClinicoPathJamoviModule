@@ -20,10 +20,12 @@
 # This is a test-harness convenience only. Real user code and the roxygen @examples
 # pass the arguments directly, because that is the API once the module is built.
 .decisioncompare_fn <- function() {
-    if ("ClinicoPath" %in% loadedNamespaces()) return(get("decisioncompare", asNamespace("ClinicoPath")))
-    if ("meddecide" %in% loadedNamespaces()) return(get("decisioncompare", asNamespace("meddecide")))
-    if (exists("decisioncompare", envir = globalenv(), mode = "function")) return(get("decisioncompare", globalenv()))
-    ClinicoPath::decisioncompare
+    description <- testthat::test_path("..", "..", "DESCRIPTION")
+    package <- if (file.exists(description)) read.dcf(description, fields = "Package")[[1L]]
+               else testthat::testing_package()
+    if (length(package) != 1L || is.na(package) || !nzchar(trimws(package)))
+        stop("Cannot determine package under test", call. = FALSE)
+    get("decisioncompare", envir = asNamespace(package), inherits = FALSE)
 }
 
 call_decisioncompare <- function(...) {

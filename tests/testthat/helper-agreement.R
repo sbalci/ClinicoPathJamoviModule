@@ -6,16 +6,18 @@
 # isTRUE(private$.value$value) - so a test that passes consensusVar = TRUE that way
 # is testing the OFF state. Same shape as run_survivalcont_jamovi().
 agreement_run <- function(data, ..., outputs = character()) {
-    ns <- if ("ClinicoPath" %in% loadedNamespaces()) asNamespace("ClinicoPath")
-          else if ("meddecide" %in% loadedNamespaces()) asNamespace("meddecide")
-          else if (exists("agreementOptions", envir = globalenv())) globalenv()
-          else asNamespace("ClinicoPath")
-    options <- ns$agreementOptions$new(...)
+    description <- testthat::test_path("..", "..", "DESCRIPTION")
+    package <- if (file.exists(description)) read.dcf(description, fields = "Package")[[1L]]
+               else testthat::testing_package()
+    if (length(package) != 1L || is.na(package) || !nzchar(trimws(package)))
+        stop("Cannot determine package under test", call. = FALSE)
+    ns <- asNamespace(package)
+    options <- get("agreementOptions", ns, inherits = FALSE)$new(...)
     for (nm in outputs) {
         opt <- options$option(nm)   # an R6 reference, so this sets it on `options`
         opt$value <- list(value = TRUE, synced = FALSE)
     }
-    analysis <- ns$agreementClass$new(options = options, data = data)
+    analysis <- get("agreementClass", ns, inherits = FALSE)$new(options = options, data = data)
     suppressWarnings(suppressMessages(analysis$run()))
     analysis
 }
