@@ -13,6 +13,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             # Cache for analysis results to avoid redundant calculations
             .cached_analysis = NULL,
             .cached_plot = NULL,
+            .plot_used_fallback = FALSE,
 
             # Plot dimension constants
             .PLOT_DIMENSIONS = list(
@@ -653,6 +654,30 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             ))
                         }
                     }
+                    if (!is.null(analysis_info$grvar) && analysis_info$grvar %in% names(data)) {
+                        gv_col <- data[[analysis_info$grvar]]
+                        sparse_strata <- character(0)
+                        for (lv in levels(droplevels(as.factor(gv_col)))) {
+                            m_lv <- complete_mask & !is.na(gv_col) & (as.character(gv_col) == lv)
+                            if (sum(m_lv) < 2) next
+                            tb_lv <- table(droplevels(as.factor(dep_data[m_lv])),
+                                           droplevels(as.factor(group_data[m_lv])))
+                            if (nrow(tb_lv) >= 2 && ncol(tb_lv) >= 2) {
+                                exp_lv <- tryCatch(suppressWarnings(stats::chisq.test(tb_lv)$expected),
+                                                   error = function(e) NULL)
+                                if (!is.null(exp_lv) && any(exp_lv < 5)) {
+                                    sparse_strata <- c(sparse_strata, lv)
+                                }
+                            }
+                        }
+                        if (length(sparse_strata) > 0) {
+                            private$.addNotice('WARNING', 'Small Expected Cell Counts in Split Panels', glue::glue(
+                                "Expected contingency cell counts are below 5 in split panel(s): {paste(sQuote(sparse_strata, FALSE), collapse = ', ')}.\n",
+                                " - Asymptotic Pearson Chi-square p-values may be inaccurate in those panel(s)\n",
+                                " - Consider Fisher's exact test or Bayesian contingency analysis (distribution='bf')"
+                            ))
+                        }
+                    }
                 }
 
                 invisible(NULL)
@@ -744,8 +769,12 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     return(box(sprintf("<p>The %s test could not be computed for this comparison; the figure is shown without a test result (see the warning above).</p>", private$.safeHtmlOutput(approach))))
                 }
                 n_unit <- if (identical(analysis_info$plot_type, "repeated_factor_continuous")) " subjects" else ""
+                sent_dep <- if (identical(analysis_info$plot_type, "independent_continuous_factor"))
+                    analysis_info$group_var else analysis_info$dep_var
+                sent_grp <- if (identical(analysis_info$plot_type, "independent_continuous_factor"))
+                    analysis_info$dep_var else analysis_info$group_var
                 sentences_html <- paste(vapply(stats, function(st) {
-                    paste0("<p>", private$.sentence(st$sd, analysis_info$dep_var, analysis_info$group_var, st$label, n_unit = n_unit), "</p>")
+                    paste0("<p>", private$.sentence(st$sd, sent_dep, sent_grp, st$label, n_unit = n_unit), "</p>")
                 }, ""), collapse = "")
                 mult_html <- ""
                 if (length(stats) >= 2L) {
@@ -913,7 +942,19 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         stats::complete.cases(prepared_data$data[, .dg_vars, drop = FALSE])
                     else rep(TRUE, nrow(prepared_data$data))
 
-                    if (!is.null(.gv) && .gv %in% names(prepared_data$data)) {
+                    if (isTRUE(prepared_data$reshaped_wide) && !is.null(prepared_data$tp_cols) &&
+                        all(prepared_data$tp_cols %in% names(prepared_data$data))) {
+                        .all_tp_vals <- unlist(lapply(prepared_data$tp_cols, function(col) {
+                            as.character(prepared_data$data[[col]])
+                        }), use.names = FALSE)
+                        .all_tp_vals <- .all_tp_vals[!is.na(.all_tp_vals)]
+                        if (length(unique(.all_tp_vals)) < 2) {
+                            blocking <- TRUE
+                            jmvcore::reject(glue::glue(
+                                "'{.dv}' takes a single category across all timepoints, so no transitions exist to display. Choose an outcome with at least two categories."
+                            ))
+                        }
+                    } else if (!is.null(.gv) && .gv %in% names(prepared_data$data)) {
                         .n_grp <- length(unique(prepared_data$data[[.gv]][.cc_dg]))
                         if (.n_grp < 2) {
                             blocking <- TRUE
@@ -928,7 +969,9 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     # identifier, not a grouping. ggstatsplot would still run its
                     # k(k-1)/2 pairwise tests (25 s for 200 levels here) and then die
                     # with "not enough observations", so stop before drawing.
-                    .cat_var <- if (analysis_info$group_type == "factor") {
+                    .cat_var <- if (isTRUE(prepared_data$reshaped_wide)) {
+                        NULL
+                    } else if (analysis_info$group_type == "factor") {
                         .gv
                     } else if (identical(analysis_info$plot_type, "independent_continuous_factor")) {
                         .dv
@@ -953,7 +996,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     # constant numeric outcome (one unique value) is read as a
                     # factor and the whole analysis silently switches from a
                     # continuous comparison to a categorical one.
-                    if (!is.null(.dv) && .dv %in% names(prepared_data$data)) {
+                    if (!isTRUE(prepared_data$reshaped_wide) && !is.null(.dv) && .dv %in% names(prepared_data$data)) {
                         .vals <- prepared_data$data[[.dv]][.cc_dg]
                         if (length(.vals) > 0 && length(unique(.vals)) < 2) {
                             blocking <- TRUE
@@ -973,7 +1016,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     .viable_panels <- character(0)
                     .degenerate_panels <- character(0)
                     if (!is.null(.sv) && .sv %in% names(prepared_data$data)) {
-                        .present <- unique(stats::na.omit(as.character(prepared_data$data[[.sv]])))
+                        .present <- levels(droplevels(as.factor(prepared_data$data[[.sv]])))
                         .per_level <- table(factor(as.character(prepared_data$data[[.sv]])[.cc_dg], levels = .present))
                         .thin <- names(.per_level)[.per_level < 2]
                         .viable_panels <- setdiff(.present, .thin)
@@ -989,7 +1032,16 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         }
                         for (.vp in .viable_panels) {
                             .vp_mask <- .cc_dg & (as.character(prepared_data$data[[.sv]]) == .vp)
-                            if (length(unique(prepared_data$data[[.gv]][.vp_mask])) < 2 ||
+                            if (identical(analysis_info$plot_type, "repeated_factor_continuous") &&
+                                !is.null(prepared_data$subject_id) &&
+                                prepared_data$subject_id %in% names(prepared_data$data)) {
+                                .n_subj_vp <- length(unique(prepared_data$data[[prepared_data$subject_id]][.vp_mask]))
+                                if (.n_subj_vp < 3L ||
+                                    length(unique(prepared_data$data[[.gv]][.vp_mask])) < 2 ||
+                                    length(unique(prepared_data$data[[.dv]][.vp_mask])) < 2) {
+                                    .degenerate_panels <- c(.degenerate_panels, .vp)
+                                }
+                            } else if (length(unique(prepared_data$data[[.gv]][.vp_mask])) < 2 ||
                                 length(unique(prepared_data$data[[.dv]][.vp_mask])) < 2) {
                                 .degenerate_panels <- c(.degenerate_panels, .vp)
                             }
@@ -1088,11 +1140,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     } else {
                         analysis_info$distribution
                     }
-                    subj_note <- if ((identical(analysis_info$plot_type, "repeated_factor_continuous") ||
-                                      isTRUE(prepared_data$reshaped_wide)) &&
-                                     !is.null(prepared_data$subject_id) &&
-                                     prepared_data$subject_id %in% names(prepared_data$data))
-                        sprintf(" (%d subjects)", length(unique(prepared_data$data[[prepared_data$subject_id]])))
+                    subj_note <- if (!is.null(prepared_data$n_subjects) && is.finite(prepared_data$n_subjects))
+                        sprintf(" (%d subjects)", as.integer(prepared_data$n_subjects))
                     else ""
 
                     private$.addNotice('INFO', 'Analysis Summary', glue::glue(
@@ -1194,6 +1243,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         plot.title = ggplot2::element_text(size = 12, face = "bold")
                     )
                 
+                private$.plot_used_fallback <- TRUE
                 return(plot)
             },
             
@@ -1317,7 +1367,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         if (subject_id %in% c(analysis_info$dep_var, analysis_info$group_var, analysis_info$grvar)) {
                             jmvcore::reject("Subject ID must differ from the outcome, condition and split variables.")
                         }
-                        if (any(duplicated(mydata[[subject_id]]))) {
+                        if (anyDuplicated(stats::na.omit(mydata[[subject_id]])) > 0L) {
                             mydata_cc <- mydata[stats::complete.cases(mydata), , drop = FALSE]
                             cond_levels <- levels(droplevels(as.factor(mydata_cc[[analysis_info$group_var]])))
                             if (anyDuplicated(mydata_cc[c(subject_id, analysis_info$group_var)]) > 0) {
@@ -1430,6 +1480,14 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 group_var <- analysis_info$group_var
                 grvar <- analysis_info$grvar
                 
+                n_subjects <- if (repeated_continuous && !is.null(subject_id) && subject_id %in% names(mydata)) {
+                    length(unique(mydata[[subject_id]]))
+                } else if (isTRUE(reshaped_wide)) {
+                    nrow(mydata)
+                } else {
+                    NULL
+                }
+
                 # Return prepared data and variable names
                 list(
                     data = mydata,
@@ -1442,6 +1500,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     dropped = before_n - after_n,
                     sampled = sampled_flag,
                     reshaped_wide = reshaped_wide,
+                    n_subjects = n_subjects,
                     tp_cols = tp_cols,
                     tp_labels = tp_labels
                 )
@@ -1451,6 +1510,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             .generatePlot = function(analysis_info, prepared_data) {
                 # Validate outside third-party fallback handlers so reject() propagates.
                 private$.validatePlotData(prepared_data, private$.plotTypeLabel(analysis_info$plot_type))
+                private$.plot_used_fallback <- FALSE
                 withr::local_seed(self$options$seed)
                 # Check if grouped plot is needed
                 if (!is.null(prepared_data$grvar)) {
@@ -1654,7 +1714,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 private$.checkpoint(flush = FALSE)
 
                 if (!is.null(prepared_data$tp_cols) &&
-                    length(prepared_data$tp_cols) >= 3L &&
+                    length(prepared_data$tp_cols) >= 2L &&
                     all(prepared_data$tp_cols %in% names(prepared_data$data))) {
                     n_subj <- nrow(prepared_data$data)
                     n_tp   <- length(prepared_data$tp_cols)
@@ -1687,7 +1747,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             ggplot2::aes(label = ggplot2::after_stat(stratum))
                         ) +
                         ggplot2::xlab(prepared_data$group) +
-                        ggplot2::ylab(prepared_data$dep) +
+                        ggplot2::ylab("Count") +
+                        ggplot2::labs(fill = prepared_data$dep, colour = prepared_data$dep) +
                         ggplot2::theme_minimal()
                     return(plot)
                 }
@@ -1724,7 +1785,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             .plotAlluvialEasy = function(prepared_data) {
                 # easyalluvial is an Import; see .plotAlluvialGG() for why there is no reject() here.
                 if (!is.null(prepared_data$tp_cols) &&
-                    length(prepared_data$tp_cols) >= 3L &&
+                    length(prepared_data$tp_cols) >= 2L &&
                     all(prepared_data$tp_cols %in% names(prepared_data$data))) {
                     alluvial_data <- prepared_data$data[, prepared_data$tp_cols, drop = FALSE]
                     names(alluvial_data) <- make.unique(as.character(prepared_data$tp_labels))
@@ -1819,14 +1880,15 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 
                 # If no native grouped function, create multiple plots
                 if (!grouped_func_available) {
-                    # Get unique viable levels of grouping variable
+                    # Get unique viable levels of grouping variable in factor order
                     grvar_col <- grouped_data[[prepared_data$grvar]]
                     # NA is not a level: `NA == level` selects phantom all-NA rows into
                     # every panel and drew an 'NA' stratum in split alluvial diagrams.
-                    grvar_levels <- unique(stats::na.omit(grvar_col))
+                    grvar_levels <- levels(droplevels(as.factor(grvar_col)))
                     
                     # Create a list to store individual plots
                     plot_list <- list()
+                    any_specialized <- FALSE
                     
                     # Generate plot for each level of grouping variable
                     for (i in seq_along(grvar_levels)) {
@@ -1836,30 +1898,43 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         
                         # Filter data for this level
                         level_data <- prepared_data
-                        level_data$data <- grouped_data[which(grvar_col == level), , drop = FALSE]
+                        level_data$data <- grouped_data[which(as.character(grvar_col) == level), , drop = FALSE]
                         level_data$grvar <- NULL  # Remove grvar to avoid recursion
 
                         # Skip thin panels (< 2 complete observations) without posting
                         # a global ERROR notice
                         if (nrow(level_data$data) < 2) next
-                        
+
+                        private$.plot_used_fallback <- FALSE
+
                         # Generate plot for this subset with error handling
                         subplot <- tryCatch({
-                            switch(analysis_info$plot_type,
-                                "independent_continuous_continuous" = private$.plotScatterStats(level_data),
-                                "independent_factor_factor" = private$.plotBarStats(level_data),
-                                "independent_continuous_factor" = private$.plotDotplotStats(level_data),
-                                "repeated_factor_continuous" = private$.plotWithinStats(level_data),
-                                "repeated_factor_factor" = private$.plotAlluvial(level_data),
-                                # Default: factor vs continuous
-                                private$.plotBetweenStats(level_data)
-                            )
+                            if (identical(analysis_info$plot_type, "repeated_factor_continuous") &&
+                                !is.null(level_data$subject_id) &&
+                                level_data$subject_id %in% names(level_data$data) &&
+                                length(unique(level_data$data[[level_data$subject_id]])) < 3L) {
+                                private$.plotFallback(level_data, analysis_info)
+                            } else {
+                                switch(analysis_info$plot_type,
+                                    "independent_factor_continuous" = private$.plotBetweenStats(level_data),
+                                    "independent_continuous_continuous" = private$.plotScatterStats(level_data),
+                                    "independent_factor_factor" = private$.plotBarStats(level_data),
+                                    "independent_continuous_factor" = private$.plotDotplotStats(level_data),
+                                    "repeated_factor_continuous" = private$.plotWithinStats(level_data),
+                                    "repeated_factor_factor" = private$.plotAlluvial(level_data),
+                                    # Default (e.g., repeated_continuous_continuous / repeated_continuous_factor)
+                                    private$.plotFallback(level_data, analysis_info)
+                                )
+                            }
                         }, error = function(e) {
                             if (identical(e$code, "restart")) stop(e)  # see .generatePlot()
                             # If specialized function fails, use fallback for this subset
                             message("Specialized grouped plot failed for level ", level, ": ", conditionMessage(e))
                             private$.plotFallback(level_data, analysis_info)
                         })
+                        if (!is.null(subplot) && !isTRUE(private$.plot_used_fallback)) {
+                            any_specialized <- TRUE
+                        }
                         
                         # Add title to identify the group (append compactly so plot_list has no NULL gaps)
                         if (!is.null(subplot)) {
@@ -1868,6 +1943,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             plot_list[[length(plot_list) + 1L]] <- subplot
                         }
                     }
+                    private$.plot_used_fallback <- !any_specialized
                     
                     plot_list <- Filter(Negate(is.null), plot_list)
 
@@ -1982,7 +2058,9 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 }
 
                 # Statistics drawn by resampling or posterior sampling name the seed they came from.
-                if (inherits(plot, "ggplot") || inherits(plot, "patchwork")) {
+                # Do not stamp a seed on descriptive fallback plots.
+                if (!isTRUE(private$.plot_used_fallback) &&
+                    (inherits(plot, "ggplot") || inherits(plot, "patchwork"))) {
                     design <- switch(analysis_info$plot_type,
                         independent_factor_continuous = "between", independent_continuous_factor = "between",
                         repeated_factor_continuous = "within", independent_continuous_continuous = "correlation",
@@ -1993,7 +2071,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         prepared_data$dep else prepared_data$group
                     k <- if (isTRUE(factor_var %in% names(prepared_data$data)))
                         nlevels(droplevels(factor(prepared_data$data[[factor_var]]))) else 2L
-                    if (statsSeedMatters(type, design, k))
+                    if (statsSeedMatters(type, design, k) ||
+                        captionSeedMatters(type, design, k, bfmessage = TRUE))
                         plot <- addSeedCaption(plot, self, self$options$seed)
                 }
 

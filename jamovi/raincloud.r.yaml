@@ -91,10 +91,13 @@ items:
       clearWith:
         - dep_var
         - group_var
+        - facet_var
+        - color_var
         - show_violin
         - show_boxplot
         - show_dots
         - log_transform
+        - orientation
 
 
 refs:

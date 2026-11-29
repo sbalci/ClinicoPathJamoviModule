@@ -43,6 +43,8 @@ items:
         - clinicalpreset
         - typestatistics
         - seed
+        - resultssubtitle
+        - proportiontest
         - addGGPubrBalloon
 
     - name: about
@@ -53,17 +55,17 @@ items:
     - name: summary
       title: Analysis Summary
       type: Html
-      visible: (showSummary)
+      visible: (showSummary || showexplanations)
 
     - name: assumptions
       title: Statistical Assumptions & Warnings
       type: Html
-      visible: (showAssumptions)
+      visible: (showAssumptions || showexplanations)
 
     - name: interpretation
       title: Results Interpretation
       type: Html
-      visible: (showInterpretation)
+      visible: (showInterpretation || showexplanations)
 
     - name: report
       title: Copy-Ready Report

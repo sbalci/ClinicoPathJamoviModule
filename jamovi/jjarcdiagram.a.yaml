@@ -13,50 +13,22 @@ description:
     # R:
     #     dontrun: true
     #     usage: |
-    #         # Basic social network visualization
-    #         data(jjarcdiagram_social_network, package = "ClinicoPath")
+    #         # Minimal clinical pathway edge list
+    #         edges <- data.frame(
+    #             source = c("EGFR", "EGFR", "KRAS", "PIK3CA", "AKT1"),
+    #             target = c("KRAS", "PIK3CA", "BRAF", "AKT1", "MTOR"),
+    #             weight = c(0.85, 0.72, 0.90, 0.80, 0.76),
+    #             pathway = c("MAPK", "PI3K", "MAPK", "PI3K", "PI3K")
+    #         )
     #         jjarcdiagram(
-    #             data = jjarcdiagram_social_network,
+    #             data = edges,
     #             source = "source",
     #             target = "target",
     #             weight = "weight",
-    #             group = "group",
+    #             group = "pathway",
     #             showNodes = TRUE,
     #             nodeSize = "degree",
     #             sortNodes = "group"
-    #         )
-    #
-    #         # Academic collaboration network
-    #         data(jjarcdiagram_academic_network, package = "ClinicoPath")
-    #         jjarcdiagram(
-    #             data = jjarcdiagram_academic_network,
-    #             source = "author1",
-    #             target = "author2",
-    #             weight = "publications",
-    #             group = "department",
-    #             showNodes = TRUE,
-    #             nodeSize = "degree"
-    #         )
-    #
-    #         # Organizational hierarchy
-    #         data(jjarcdiagram_org_hierarchy, package = "ClinicoPath")
-    #         jjarcdiagram(
-    #             data = jjarcdiagram_org_hierarchy,
-    #             source = "employee",
-    #             target = "reports_to",
-    #             weight = "relationship_strength",
-    #             group = "department",
-    #             nodeSize = "fixed",
-    #             nodeSizeValue = 3
-    #         )
-    #
-    #         # Simple minimal network
-    #         data(jjarcdiagram_minimal_network, package = "ClinicoPath")
-    #         jjarcdiagram(
-    #             data = jjarcdiagram_minimal_network,
-    #             source = "from",
-    #             target = "to",
-    #             weight = "strength"
     #         )
 
 options:

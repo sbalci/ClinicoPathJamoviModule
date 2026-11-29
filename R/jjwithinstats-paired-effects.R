@@ -64,10 +64,16 @@
     list(ci = unname(stats::quantile(x[good], c(alpha, 1 - alpha))), note = "")
   }
   t_interval <- function(x) {
-    if (stats::sd(x) == 0)
+    sd_x <- stats::sd(x)
+    tol <- 10 * .Machine$double.eps * max(1, abs(mean(x))) * sqrt(length(x))
+    if (!is.finite(sd_x) || sd_x <= tol)
       return(list(ci = c(NA_real_, NA_real_), note =
         "All paired changes were identical; t interval unavailable."))
-    list(ci = unname(stats::t.test(x, conf.level = confidence)$conf.int), note = "")
+    tt <- tryCatch(stats::t.test(x, conf.level = confidence), error = function(e) NULL)
+    if (is.null(tt) || length(tt$conf.int) != 2L || any(!is.finite(tt$conf.int)))
+      return(list(ci = c(NA_real_, NA_real_), note =
+        "All paired changes were essentially identical; t interval unavailable."))
+    list(ci = unname(tt$conf.int), note = "")
   }
 
   rows <- list()

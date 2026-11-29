@@ -90,6 +90,23 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             sub("\\.$", "", formatC(signif(x, digits), format = "fg", flag = "#", digits = digits))
         },
 
+        .fmtP = function(p) {
+            if (length(p) != 1L || is.na(p) || !is.finite(p)) return("= NA")
+            if (p < 0.001) return("< 0.001")
+            if (p < 0.05 && round(p, 3) >= 0.05) return(sprintf("= %.4f", p))
+            sprintf("= %.3f", p)
+        },
+
+        .isContinuousX = function(x) {
+            is.numeric(x) || inherits(x, "Date") || inherits(x, "POSIXt")
+        },
+
+        .xNumeric = function(x) {
+            if (is.numeric(x)) return(as.numeric(x))
+            if (inherits(x, "Date") || inherits(x, "POSIXt")) return(as.numeric(x))
+            NULL
+        },
+
         # Rows dropped during preparation, recorded so .checkDataQuality() can
         # report them via jamovi Notices. warning() only reaches the R console.
         .n_excluded_missing   = 0L,
@@ -151,7 +168,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             summaryTable$addRow(rowKey = "y_range", values = list(
                 statistic = .("Y Range")))
 
-            # library-audit 2026-09-16 jjstatsplot [LOW] DONE: scaffold fixed correlation rows in .init() and fill via setRow() in .run() (guide §6)
+            # library-audit 2026-09-16 jjstatsplot [LOW] DONE: scaffold fixed correlation rows in .init() and fill via setRow() in .run() (guide section 6)
             if (isTRUE(self$options$trendline) && !is.null(self$options$xvar) && !is.null(self$options$yvar)) {
                 x_col <- if (!is.null(self$data) && self$options$xvar %in% names(self$data)) self$data[[self$options$xvar]] else NULL
                 x_is_numeric_like <- is.null(x_col) || is.numeric(x_col) || inherits(x_col, "haven_labelled")
@@ -240,6 +257,14 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             yvar <- self$options$yvar
             groupby <- self$options$groupby
 
+            # Reject duplicate variable roles before subsetting
+            if (identical(xvar, yvar)) {
+                jmvcore::reject(.("X-axis and Y-axis variables must be different."))
+            }
+            if (!is.null(groupby) && nzchar(groupby) && groupby %in% c(xvar, yvar)) {
+                jmvcore::reject(.("Grouping variable must differ from the X-axis and Y-axis variables."))
+            }
+
             # Select required columns
             required_vars <- c(xvar, yvar)
             if (!is.null(groupby)) {
@@ -274,7 +299,11 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             # Validate X variable
             x_data <- data[[xvar]]
             if (inherits(x_data, "haven_labelled")) {
-                x_data <- as.numeric(x_data)
+                if (is.character(x_data) && requireNamespace("haven", quietly = TRUE)) {
+                    x_data <- haven::as_factor(x_data)
+                } else {
+                    x_data <- as.numeric(x_data)
+                }
                 data[[xvar]] <- x_data
             }
             if (is.character(x_data)) {
@@ -351,9 +380,9 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             data <- data[stats::complete.cases(data), , drop = FALSE]
 
             n_nonfinite <- 0L
-            num_cols <- names(data)[vapply(data, is.numeric, logical(1))]
+            num_cols <- names(data)[vapply(data, function(v) is.numeric(v) || inherits(v, "Date") || inherits(v, "POSIXt"), logical(1))]
             if (length(num_cols) > 0 && nrow(data) > 0) {
-                finite_rows <- Reduce(`&`, lapply(data[num_cols], is.finite))
+                finite_rows <- Reduce(`&`, lapply(data[num_cols], function(v) is.finite(as.numeric(v))))
                 n_nonfinite <- sum(!finite_rows)
                 if (n_nonfinite > 0)
                     data <- data[finite_rows, , drop = FALSE]
@@ -458,8 +487,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 avg_obs_per_x <- n_observations / n_unique_x
             }
 
-            # Flag if multiple observations occur per X-value (within group if grouped)
-            has_repeated_measures <- avg_obs_per_x > 1.5
+            # Flag if ANY duplicate X values occur (within group if grouped)
+            has_repeated_measures <- anyDuplicated(data[c(xvar, groupby)]) > 0L
 
             if (!is.null(groupby)) {
                 correlation_stats$has_grouping <- TRUE
@@ -475,11 +504,12 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     .("IMPORTANT LIMITATION: these statistics assume independent observations and pool across any groups. For longitudinal data with repeated measures or grouped cohorts they may overstate significance or mask within-group patterns (Simpson's paradox). Consider patient-level summaries, group-specific models, or mixed-effects models in specialised software.")
             }
 
-            # Overall correlation (if X is numeric)
-            x_data <- data[[xvar]]
+            # Overall correlation (if X is numeric, Date, or POSIXt)
+            x_raw <- data[[xvar]]
+            x_data <- private$.xNumeric(x_raw)
             y_data <- data[[yvar]]
 
-            if (is.numeric(x_data) && length(unique(x_data)) >= 2) {
+            if (!is.null(x_data) && length(unique(x_data)) >= 2) {
                 # NAIVE STATISTICS (assume independence - for reference only)
                 # Pearson correlation
                 cor_result <- stats::cor.test(x_data, y_data, method = "pearson")
@@ -571,8 +601,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
             } else {
                 # For categorical X, calculate one-way ANOVA across X categories
-                if ((is.ordered(x_data) || is.factor(x_data)) && length(unique(x_data)) >= 2) {
-                    n_cat <- length(unique(x_data))
+                if ((is.ordered(x_raw) || is.factor(x_raw)) && length(unique(x_raw)) >= 2) {
+                    n_cat <- length(unique(x_raw))
                     df2 <- length(y_data) - n_cat
                     if (df2 <= 0L) {
                         correlation_stats$anova_f <- NA_real_
@@ -580,7 +610,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         correlation_stats$anova_df1 <- n_cat - 1L
                         correlation_stats$anova_df2 <- 0L
                     } else {
-                        anova_result <- stats::anova(stats::lm(y_data ~ x_data))
+                        anova_result <- stats::anova(stats::lm(y_data ~ x_raw))
                         correlation_stats$anova_f <- anova_result$`F value`[1]
                         correlation_stats$anova_p <- anova_result$`Pr(>F)`[1]
                         # An F with no degrees of freedom cannot be interpreted or
@@ -1108,12 +1138,21 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
             # Trend analysis assumptions (if applicable)
             if (isTRUE(self$options$trendline) && !is.null(correlation_stats)) {
-                x_data <- data[[xvar]]
+                x_raw <- data[[xvar]]
+                x_data <- private$.xNumeric(x_raw)
                 y_data <- data[[yvar]]
+                groupby <- self$options$groupby
+                group_data <- if (!is.null(groupby) && groupby %in% names(data)) droplevels(as.factor(data[[groupby]])) else NULL
+                has_multigroup <- !is.null(group_data) && nlevels(group_data) >= 2L
 
-                # Pre-fit linear model once for numeric X
-                lm_model <- if (is.numeric(x_data) && !is.null(correlation_stats$pearson_r)) {
-                    stats::lm(y_data ~ x_data)
+                # Fit group-stratified interaction model when groupby has >= 2 levels
+                # so between-group shifts do not masquerade as non-linearity or non-normality.
+                lm_model <- if (!is.null(x_data) && !is.null(correlation_stats$pearson_r)) {
+                    if (has_multigroup) {
+                        tryCatch(stats::lm(y_data ~ x_data * group_data), error = function(e) stats::lm(y_data ~ x_data))
+                    } else {
+                        stats::lm(y_data ~ x_data)
+                    }
                 } else {
                     NULL
                 }
@@ -1122,33 +1161,38 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 is_exact_fit <- !is.null(residuals_vec) && is.finite(y_sd) && y_sd > 0 &&
                     max(abs(residuals_vec)) <= sqrt(.Machine$double.eps) * y_sd
 
-                # Check linearity using nested polynomial partial F-test (cubic when >= 4
-                # distinct X and n > 4, else quadratic when >= 3 distinct X and n > 3)
-                # rather than an unadjusted delta-R^2 heuristic.
+                # Check linearity using nested polynomial partial F-test
                 linearity_check <- if (!is.null(lm_model)) {
                     if (is_exact_fit) {
                         .("The linear relationship assumption appears reasonable (exact linear fit).")
                     } else {
                         n_ux <- length(unique(x_data))
-                        poly_deg <- if (n_ux >= 4L && length(x_data) > 4L) {
+                        df_res_base <- stats::df.residual(lm_model)
+                        poly_deg <- if (n_ux >= 4L && df_res_base > 2L) {
                             3L
-                        } else if (n_ux >= 3L && length(x_data) > 3L) {
+                        } else if (n_ux >= 3L && df_res_base > 1L) {
                             2L
                         } else {
                             0L
                         }
                         poly_model <- if (poly_deg >= 2L) {
-                            tryCatch(stats::lm(y_data ~ stats::poly(x_data, poly_deg)), error = function(e) NULL)
+                            if (has_multigroup) {
+                                tryCatch(stats::lm(y_data ~ stats::poly(x_data, poly_deg) * group_data),
+                                         error = function(e) tryCatch(stats::lm(y_data ~ stats::poly(x_data, poly_deg) + group_data),
+                                                                      error = function(e2) NULL))
+                            } else {
+                                tryCatch(stats::lm(y_data ~ stats::poly(x_data, poly_deg)), error = function(e) NULL)
+                            }
                         } else {
                             NULL
                         }
-                        if (!is.null(poly_model)) {
+                        if (!is.null(poly_model) && stats::df.residual(poly_model) > 0L) {
                             cmp <- tryCatch(stats::anova(lm_model, poly_model), error = function(e) NULL)
                             p_nl <- if (!is.null(cmp) && nrow(cmp) >= 2L) cmp$`Pr(>F)`[2] else NA_real_
                             if (is.finite(p_nl) && p_nl < 0.05) {
                                 nl_msg <- .fmt(
-                                    .("Potential non-linear relationship detected (polynomial partial F-test p = {p}). Consider polynomial or spline fitting."),
-                                    p = private$.fmtNum(p_nl))
+                                    .("Potential non-linear relationship detected (polynomial partial F-test p {p}). Consider polynomial or spline fitting."),
+                                    p = private$.fmtP(p_nl))
                                 private$.emitNotice(
                                     name = "nonLinearTrend",
                                     type = jmvcore::NoticeType$STRONG_WARNING,
@@ -1156,8 +1200,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                                 )
                                 nl_msg
                             } else if (is.finite(p_nl)) {
-                                .fmt(.("The linear relationship assumption appears reasonable (polynomial partial F-test p = {p})."),
-                                     p = private$.fmtNum(p_nl))
+                                .fmt(.("The linear relationship assumption appears reasonable (polynomial partial F-test p {p})."),
+                                     p = private$.fmtP(p_nl))
                             } else {
                                 .("Unable to assess linearity automatically.")
                             }
@@ -1165,7 +1209,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                             .("Unable to assess linearity automatically.")
                         }
                     }
-                } else if (is.numeric(x_data)) {
+                } else if (!is.null(x_data)) {
                     .("Unable to assess linearity automatically.")
                 } else {
                     .("Linearity assessment not applicable for categorical X-variable.")
@@ -1178,13 +1222,12 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         homoscedasticity_check <- .("Exact linear fit (zero residuals within numerical precision); constant-variance test is not required.")
                         .("Exact linear fit (zero residuals within numerical precision); residual normality test is not required.")
                     } else {
-                        # Use x_data when the fitted slope is numerically zero so constant
-                        # fitted values do not blind the check to heteroscedasticity across X.
-                        spread_ref <- if (isTRUE(correlation_stats$slope_is_zero)) {
-                            x_data
-                        } else {
-                            stats::fitted(lm_model)
-                        }
+                        # Use x_data when fitted values have zero variance (e.g. zero slope in ungrouped fit)
+                        fitted_vals <- stats::fitted(lm_model)
+                        use_x_ref <- (!has_multigroup && isTRUE(correlation_stats$slope_is_zero)) ||
+                            !is.finite(stats::sd(fitted_vals)) || stats::sd(fitted_vals) <= sqrt(.Machine$double.eps) * y_sd
+                        spread_ref <- if (use_x_ref) x_data else fitted_vals
+                        spread_lbl <- if (use_x_ref) xvar else .("the fitted value")
                         homoscedasticity_check <- if (length(residuals_vec) >= 4) {
                             bp <- tryCatch(
                                 suppressWarnings(stats::cor.test(abs(residuals_vec), spread_ref,
@@ -1194,8 +1237,9 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                                 .("Unable to assess constant variance automatically.")
                             } else if (bp$p.value <= 0.05) {
                                 het_msg <- .fmt(
-                                    .("Residual spread changes with the fitted value (Spearman p = {p}), so the constant-variance assumption is doubtful. Confidence intervals and p-values from the linear fit may be too narrow."),
-                                    p = private$.fmtNum(bp$p.value))
+                                    .("Residual spread changes with {ref} (Spearman p {p}), so the constant-variance assumption is doubtful. Confidence intervals and p-values from the linear fit may be too narrow."),
+                                    ref = spread_lbl,
+                                    p = private$.fmtP(bp$p.value))
                                 private$.emitNotice(
                                     name = "heteroscedasticity",
                                     type = jmvcore::NoticeType$WARNING,
@@ -1203,8 +1247,9 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                                 )
                                 het_msg
                             } else {
-                                .fmt(.("Residual spread looks constant across fitted values (Spearman p = {p})."),
-                                     p = private$.fmtNum(bp$p.value))
+                                .fmt(.("Residual spread looks constant across {ref} (Spearman p {p})."),
+                                     ref = if (use_x_ref) xvar else .("fitted values"),
+                                     p = private$.fmtP(bp$p.value))
                             }
                         } else {
                             .("Insufficient data to assess constant variance.")
@@ -1372,7 +1417,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             TRUE
         },
 
-        # library-audit 2026-09-16 jjstatsplot [LOW] DONE: store only a ready flag in image$state; .plot() rebuilds from self$data under requiresData: true (guide §17)
+        # library-audit 2026-09-16 jjstatsplot [LOW] DONE: store only a ready flag in image$state; .plot() rebuilds from self$data under requiresData: true (guide Section 17)
         .savePlotData = function(data) {
             self$results$plot$setState(list(ready = TRUE))
         },
@@ -1507,9 +1552,11 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     analyzed = private$.n_rows_analysed)
             }
 
-            # X-axis spacing for time series (scale-invariant relative tolerance)
-            if (is.numeric(data[[xvar]])) {
-                x_diff <- diff(sort(unique(data[[xvar]])))
+            # X-axis spacing for time series (scale-invariant relative tolerance; supports numeric/Date/POSIXt)
+            x_cont <- private$.isContinuousX(data[[xvar]])
+            if (x_cont) {
+                x_num <- private$.xNumeric(data[[xvar]])
+                x_diff <- diff(sort(unique(x_num)))
                 max_diff <- if (length(x_diff) > 0) max(abs(x_diff)) else 0
                 if (length(x_diff) > 1 && is.finite(max_diff) && max_diff > 0 &&
                     length(unique(round(x_diff / max_diff, 6))) > 1) {
@@ -1517,18 +1564,44 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 }
             }
 
-            if (!isTRUE(self$options$smooth) &&
-                anyDuplicated(data[c(xvar, groupby)]) > 0) {
+            repeated_x <- anyDuplicated(data[c(xvar, groupby)]) > 0L
+            if (!isTRUE(self$options$smooth) && repeated_x) {
                 warn_notices[["repeatedX"]] <- .(
                     "Several observations share the same X value, so the line joins the mean at each X and the points show the individual values. The line is not an individual trajectory.")
             }
 
-            # Disclose what the shaded confidence band actually represents (model fit vs observed line)
-            if (isTRUE(self$options$confidence)) {
-                info_notices[["confidenceBandInfo"]] <- if (isTRUE(self$options$smooth)) {
-                    .("The shaded band is the 95% confidence interval of a LOESS fit, not the uncertainty of the plotted points themselves.")
+            # Check LOESS smoothing feasibility for discrete X or groups with < 4 unique X values
+            if (isTRUE(self$options$smooth)) {
+                if (!x_cont) {
+                    warn_notices[["smoothCategoricalX"]] <- .("LOESS smoothing requires a numeric or date X variable; a regular connected line is shown instead for categorical X.")
                 } else {
-                    .("The shaded band is the 95% confidence interval of a straight-line (linear regression) fit, while the plotted line connects the observed values. The band therefore describes a linear trend, not the line you see; enable Smooth line if you want the band and the line to match.")
+                    sparse_smooth <- character(0)
+                    if (!is.null(groupby)) {
+                        for (lv in levels(droplevels(as.factor(data[[groupby]])))) {
+                            ux <- length(unique(data[[xvar]][data[[groupby]] == lv]))
+                            if (ux < 4L) sparse_smooth <- c(sparse_smooth, sprintf("%s (%d unique X)", lv, ux))
+                        }
+                    } else if (n_x < 4L) {
+                        sparse_smooth <- sprintf("%d unique X", n_x)
+                    }
+                    if (length(sparse_smooth) > 0L) {
+                        warn_notices[["smoothTooFewX"]] <- .fmt(
+                            .("LOESS smoothing requires at least 4 distinct X values per series; straight-line connection is used instead for: {grps}."),
+                            grps = paste(sparse_smooth, collapse = ", "))
+                    }
+                }
+            }
+
+            # Disclose what the shaded confidence band actually represents
+            if (isTRUE(self$options$confidence)) {
+                if (isTRUE(self$options$smooth) && x_cont) {
+                    info_notices[["confidenceBandInfo"]] <- .("The shaded band is the 95% confidence interval of a LOESS fit, not the uncertainty of the plotted points themselves.")
+                } else if (x_cont) {
+                    info_notices[["confidenceBandInfo"]] <- .("The shaded band is the 95% confidence interval of a straight-line (linear regression) fit, while the plotted line connects the observed values. The band therefore describes a linear trend, not the line you see; enable Smooth line if you want the band and the line to match.")
+                } else if (repeated_x) {
+                    info_notices[["confidenceBandInfo"]] <- .("The shaded band shows the pointwise 95% t confidence interval around the mean at each category (computed where n >= 2 within each category/group cell).")
+                } else {
+                    info_notices[["confidenceBandInfo"]] <- .("A confidence ribbon requires either repeated observations per category (for pointwise mean 95% CIs) or a numeric/date X variable (for regression CIs); no ribbon is drawn for single-observation categorical X.")
                 }
             }
 
@@ -1589,7 +1662,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             )
 
             # Add trend information if available
-            if (isTRUE(self$options$trendline) && is.numeric(data[[xvar]])) {
+            if (isTRUE(self$options$trendline) && private$.isContinuousX(data[[xvar]])) {
                 # Reuse the correlation computed once in .run(); compute here only
                 # if it was not supplied (defensive fallback).
                 if (is.null(correlation_stats)) {
@@ -1610,9 +1683,15 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     }
                     has_groups <- !is.null(groupby)
                     trend_sentence <- if (slope_is_zero) {
-                        .fmt(
-                            .("No clear linear trend was detected (R\u00b2 = {r2})."),
-                            r2 = round(correlation_stats$r_squared, 3))
+                        if (has_groups) {
+                            .fmt(
+                                .("Across all groups pooled (which may differ from within-group lines), no clear linear trend was detected (R\u00b2 = {r2})."),
+                                r2 = round(correlation_stats$r_squared, 3))
+                        } else {
+                            .fmt(
+                                .("No clear linear trend was detected (R\u00b2 = {r2})."),
+                                r2 = round(correlation_stats$r_squared, 3))
+                        }
                     } else if (!is_sig) {
                         if (has_groups) {
                             .fmt(
@@ -1690,14 +1769,26 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
         # Add grouping, lines, confidence intervals, and points
         .addGroupingAndLines = function(p, plot_data, theme = NULL) {
+            xvar <- self$options$xvar
             groupby <- self$options$groupby
+            x_cont <- private$.isContinuousX(plot_data[[xvar]])
             # Several rows at one X (patients x visits) make geom_line zigzag through
             # them in row order, which reads as a trajectory. Join the per-X means
             # instead; the points still show every observation.
-            repeated_x <- anyDuplicated(plot_data[c(self$options$xvar, groupby)]) > 0
+            repeated_x <- anyDuplicated(plot_data[c(xvar, groupby)]) > 0
             line_layer <- function(...) {
                 if (repeated_x) ggplot2::stat_summary(fun = mean, geom = "line", ...)
                 else ggplot2::geom_line(...)
+            }
+            # Pure base-R pointwise mean +/- 95% t-CI helper (no Hmisc dependency)
+            mean_t_ci <- function(v) {
+                v <- v[is.finite(v)]
+                n <- length(v)
+                m <- if (n > 0L) mean(v) else NA_real_
+                if (n < 2L) return(data.frame(y = m, ymin = m, ymax = m))
+                se <- stats::sd(v) / sqrt(n)
+                hw <- stats::qt(0.975, df = n - 1L) * se
+                data.frame(y = m, ymin = m - hw, ymax = m + hw)
             }
 
             if (!is.null(groupby)) {
@@ -1708,24 +1799,49 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 n_groups <- length(unique(plot_data[[groupby]]))
                 colors <- private$.getColorPalette(n_groups, theme = theme)
 
-                if (isTRUE(self$options$smooth)) {
-                    if (isTRUE(self$options$confidence)) {
-                        private$.checkpoint(flush = FALSE)
-                        p <- p + ggplot2::geom_smooth(
-                            ggplot2::aes(fill = .data[[groupby]]),
-                            method = "loess", se = TRUE, alpha = 0.2, linewidth = 1.2
-                        ) + ggplot2::scale_fill_manual(values = colors, guide = "none")
-                    } else {
-                        p <- p + ggplot2::geom_smooth(method = "loess", se = FALSE, linewidth = 1.2)
+                # Determine which groups can actually fit LOESS (>= 4 unique X on continuous X)
+                can_smooth_all <- isTRUE(self$options$smooth) && x_cont
+                if (can_smooth_all) {
+                    grp_ux <- tapply(plot_data[[xvar]], plot_data[[groupby]], function(v) length(unique(v)))
+                    smooth_grps <- names(grp_ux)[!is.na(grp_ux) & grp_ux >= 4L]
+                    fallback_grps <- names(grp_ux)[!is.na(grp_ux) & grp_ux < 4L]
+                    smooth_df <- plot_data[as.character(plot_data[[groupby]]) %in% smooth_grps, , drop = FALSE]
+                    fallback_df <- plot_data[as.character(plot_data[[groupby]]) %in% fallback_grps, , drop = FALSE]
+
+                    if (nrow(smooth_df) > 0L) {
+                        if (isTRUE(self$options$confidence)) {
+                            private$.checkpoint(flush = FALSE)
+                            p <- p + ggplot2::geom_smooth(
+                                data = smooth_df,
+                                ggplot2::aes(fill = .data[[groupby]]),
+                                method = "loess", se = TRUE, alpha = 0.2, linewidth = 1.2
+                            ) + ggplot2::scale_fill_manual(values = colors, guide = "none")
+                        } else {
+                            p <- p + ggplot2::geom_smooth(
+                                data = smooth_df,
+                                method = "loess", se = FALSE, linewidth = 1.2
+                            )
+                        }
+                    }
+                    if (nrow(fallback_df) > 0L) {
+                        p <- p + line_layer(data = fallback_df, linewidth = 1.2)
                     }
                 } else {
                     if (isTRUE(self$options$confidence)) {
                         private$.checkpoint(flush = FALSE)
-                        # Draw shaded CI ribbon only (colour = NA suppresses an unrequested solid regression line)
-                        p <- p + ggplot2::geom_smooth(
-                            ggplot2::aes(fill = .data[[groupby]]),
-                            method = "lm", se = TRUE, alpha = 0.2, colour = NA
-                        ) + ggplot2::scale_fill_manual(values = colors, guide = "none")
+                        if (x_cont) {
+                            # Draw shaded CI ribbon only (colour = NA suppresses an unrequested solid regression line)
+                            p <- p + ggplot2::geom_smooth(
+                                ggplot2::aes(fill = .data[[groupby]]),
+                                method = "lm", se = TRUE, alpha = 0.2, colour = NA
+                            ) + ggplot2::scale_fill_manual(values = colors, guide = "none")
+                        } else if (repeated_x) {
+                            p <- p + ggplot2::stat_summary(
+                                ggplot2::aes(fill = .data[[groupby]]),
+                                fun.data = mean_t_ci, geom = "ribbon",
+                                alpha = 0.2, colour = NA
+                            ) + ggplot2::scale_fill_manual(values = colors, guide = "none")
+                        }
                     }
                     p <- p + line_layer(linewidth = 1.2)
                 }
@@ -1742,8 +1858,9 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 # Single group: set group = 1 so discrete/factor X levels connect into one line
                 p <- p + ggplot2::aes(group = 1)
                 color <- private$.getColorPalette(1, theme = theme)
+                n_ux <- length(unique(plot_data[[xvar]]))
 
-                if (isTRUE(self$options$smooth)) {
+                if (isTRUE(self$options$smooth) && x_cont && n_ux >= 4L) {
                     if (isTRUE(self$options$confidence)) {
                         private$.checkpoint(flush = FALSE)
                         p <- p + ggplot2::geom_smooth(
@@ -1758,10 +1875,17 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 } else {
                     if (isTRUE(self$options$confidence)) {
                         private$.checkpoint(flush = FALSE)
-                        p <- p + ggplot2::geom_smooth(
-                            method = "lm", se = TRUE, alpha = 0.2,
-                            colour = NA, fill = color
-                        )
+                        if (x_cont) {
+                            p <- p + ggplot2::geom_smooth(
+                                method = "lm", se = TRUE, alpha = 0.2,
+                                colour = NA, fill = color
+                            )
+                        } else if (repeated_x) {
+                            p <- p + ggplot2::stat_summary(
+                                fun.data = mean_t_ci, geom = "ribbon",
+                                alpha = 0.2, colour = NA, fill = color
+                            )
+                        }
                     }
                     p <- p + line_layer(color = color, linewidth = 1.2)
                 }
@@ -1782,8 +1906,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             xvar <- self$options$xvar
             groupby <- self$options$groupby
 
-            # Only add trend lines for numeric X variables
-            if (is.numeric(plot_data[[xvar]])) {
+            # Only add trend lines for continuous (numeric, Date, or POSIXt) X variables
+            if (private$.isContinuousX(plot_data[[xvar]])) {
                 if (!is.null(groupby)) {
                     p <- p + ggplot2::geom_smooth(method = "lm", se = FALSE, linetype = "dashed", alpha = 0.7, linewidth = 0.8)
                 } else {
@@ -1814,10 +1938,17 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 .("Reference")
             }
 
+            x_vals <- plot_data[[self$options$xvar]]
+            x_right <- if (inherits(x_vals, "Date") || inherits(x_vals, "POSIXt")) {
+                max(x_vals, na.rm = TRUE)
+            } else {
+                Inf
+            }
+
             p <- p +
                 ggplot2::geom_hline(yintercept = refline_value,
                                    linetype = "dotted", color = "red", linewidth = 1) +
-                ggplot2::annotate("text", x = Inf, y = refline_value,
+                ggplot2::annotate("text", x = x_right, y = refline_value,
                                  label = refline_label, hjust = 1.1, vjust = -0.5,
                                  color = "red", size = 3.5, fontface = "bold")
 

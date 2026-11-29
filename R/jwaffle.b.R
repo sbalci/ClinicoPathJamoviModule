@@ -192,22 +192,30 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
         },
 
+        .optVar = function(name) {
+            val <- self$options[[name]]
+            if (is.null(val) || length(val) == 0L || is.na(val[1]) || !nzchar(as.character(val[1]))) {
+                return(NULL)
+            }
+            as.character(val[1])
+        },
+
         .init = function() {
             # Reset messages for new analysis
             private$.resetMessages()
             
             base_width <- 600
             base_height <- 500
+            facet_var <- private$.optVar("facet")
             
-            if (!is.null(self$options$facet) && !is.null(self$data)) {
-                facet_var <- self$options$facet
+            if (!is.null(facet_var) && !is.null(self$data)) {
                 if (facet_var %in% names(self$data)) {
                     num_levels <- max(1L, length(unique(stats::na.omit(self$data[[facet_var]]))))
-                    # Cap the total width so a high-cardinality facet variable does not
-                    # produce an enormous (and effectively unrenderable) image.
-                    max_total_width <- 3000
-                    width <- min(max(base_width, num_levels * base_width), max_total_width)
-                    self$results$plot$setSize(width, base_height)
+                    n_cols <- min(num_levels, 4L)
+                    n_rows_grid <- ceiling(num_levels / n_cols)
+                    width <- min(max(base_width, n_cols * base_width), 2400L)
+                    height <- min(max(base_height, n_rows_grid * base_height), 2500L)
+                    self$results$plot$setSize(width, height)
                 } else {
                     self$results$plot$setSize(base_width, base_height)
                 }
@@ -230,10 +238,10 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.severityRank(private$.max_severity))
                 private$.max_severity <- notice_type
 
-            # LEGACY: Keep HTML warnings for backward compatibility
+            # LEGACY: Populate hidden HTML warnings for backward-compatible R API access
+            # without showing a second duplicated warning box alongside `notices` in jamovi.
             if (!is.null(self$results$warnings)) {
                 self$results$warnings$setContent(paste(private$.messages, collapse = ""))
-                self$results$warnings$setVisible(TRUE)
             }
 
             # MODERN: Also add as jmvcore::Notice for consistent UX
@@ -594,86 +602,49 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
         
         .validateInputs = function() {
-            # jamovi does not surface base warning() output, so the slow-render
-            # heads-up has to reach an element the user can actually see.
-            #
-            # Two constraints decide where and how:
-            #   1. It lives HERE, not in .run(). .plot() calls .resetMessages()
-            #      (which blanks the notices item) and then calls this method again,
-            #      so only notices produced from here are re-created on the render
-            #      pass; one emitted in .run() is wiped the moment the plot draws.
-            #   2. It goes through .accumulateMessage(), NOT .addNotice().
-            #      .accumulateMessage() REPLACES the whole notice list with a single
-            #      "Data Quality Notes" block built from private$.messages, so any
-            #      notice added separately via .addNotice() is destroyed as soon as
-            #      the next message accumulates.
-            #
-            # It used to say "Rendering may be slow. Consider sampling or aggregating
-            # your data." That is measurably false: make_proportional = TRUE always
-            # draws exactly 100 squares, so render cost does not scale with n at all
-            # (measured end-to-end: 0.16 s at 20,000 rows, 0.26 s at 150,000, 1.25 s at
-            # 1,000,000). Sampling would have thrown away data to fix a non-problem.
-            # What IS true at large n is that each square hides a large absolute number
-            # of cases, so a visually negligible sliver can still be hundreds of patients.
-            if (nrow(self$data) > 100000) {
-                # base::format() explicitly: jmvcore exports its own format() generic,
-                # which silently ignores big.mark and returns the bare number.
-                per_square <- base::format(round(nrow(self$data) / 100), big.mark = ",",
-                                           scientific = FALSE, trim = TRUE)
-                private$.accumulateMessage(
-                    paste0("<br> <strong>Large Dataset:</strong> ",
-                           base::format(nrow(self$data), big.mark = ",",
-                                        scientific = FALSE, trim = TRUE),
-                           " rows. The waffle grid always holds 100 squares, so one ",
-                           "square stands for about ", per_square, " cases here. Small ",
-                           "but clinically important categories can be invisible at ",
-                           "this scale - read the proportions from the summary text, ",
-                           "not from the square count.<br>"),
-                    notice_type = "WARNING")
-            }
+            groups_opt <- private$.optVar("groups")
+            counts_opt <- private$.optVar("counts")
+            facet_opt  <- private$.optVar("facet")
 
             # Check if required groups variable exists
-            if (is.null(self$options$groups) || self$options$groups == "") {
+            if (is.null(groups_opt)) {
                 jmvcore::reject("Please specify a grouping variable for the waffle chart.")
             }
 
             # Defense-in-depth backstop for rows (covers R callers using run(noThrow = TRUE))
             rows_val <- self$options$rows
-            if (!is.numeric(rows_val) || length(rows_val) != 1L || !is.finite(rows_val) || rows_val < 1) {
-                jmvcore::reject("Number of rows must be a positive integer (>= 1).")
+            if (!is.numeric(rows_val) || length(rows_val) != 1L || !is.finite(rows_val) || rows_val < 1 || rows_val > 50) {
+                jmvcore::reject("Number of rows must be a positive integer between 1 and 50.")
             }
 
-            if (!self$options$groups %in% names(self$data)) {
+            if (!groups_opt %in% names(self$data)) {
                 jmvcore::reject(
                     code = NULL,
                     "Grouping variable '{}' not found in data. Available variables: {}",
-                    self$options$groups, paste(names(self$data), collapse = ", "))
+                    groups_opt, paste(names(self$data), collapse = ", "))
             }
 
             # Check optional counts variable
-            if (!is.null(self$options$counts) && self$options$counts != "" &&
-                !self$options$counts %in% names(self$data)) {
+            if (!is.null(counts_opt) && !counts_opt %in% names(self$data)) {
                 jmvcore::reject(
                     code = NULL,
                     "Counts variable '{}' not found in data. Available variables: {}",
-                    self$options$counts, paste(names(self$data), collapse = ", "))
+                    counts_opt, paste(names(self$data), collapse = ", "))
             }
 
             # Check optional facet variable
-            if (!is.null(self$options$facet) && self$options$facet != "" &&
-                !self$options$facet %in% names(self$data)) {
+            if (!is.null(facet_opt) && !facet_opt %in% names(self$data)) {
                 jmvcore::reject(
                     code = NULL,
                     "Facet variable '{}' not found in data. Available variables: {}",
-                    self$options$facet, paste(names(self$data), collapse = ", "))
+                    facet_opt, paste(names(self$data), collapse = ", "))
             }
 
-            if (!is.null(self$options$facet) && self$options$facet != "" &&
-                identical(self$options$groups, self$options$facet)) {
+            if (!is.null(facet_opt) && identical(groups_opt, facet_opt)) {
                 jmvcore::reject(
                     code = NULL,
                     "Grouping variable and Facet variable cannot be the same ('{}'). Please select two different variables.",
-                    self$options$groups)
+                    groups_opt)
             }
 
             # Validate data types and normalize labelled / explicit-NA factors
@@ -837,7 +808,39 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 category_counts <- table(clean_groups, useNA = "no")
             }
             category_counts <- category_counts[!is.na(category_counts)]
+            n_positive_cats <- sum(as.numeric(category_counts) > 0)
+            if (n_positive_cats < 2L) {
+                jmvcore::reject(
+                    code = NULL,
+                    "Only one category with positive counts found in '{}'. Waffle charts require at least two categories with positive counts to show proportions.",
+                    self$options$groups)
+            }
             case_label <- if (has_counts) "weighted cases" else "cases"
+
+            # Large-scale discretization notice evaluated on actual complete-case total
+            # (or largest panel total when faceted) so weighted data and NA exclusions are accurate.
+            effective_large_n <- if (has_facet) {
+                clean_facet_l <- droplevels(as.factor(clean_df$facet_col))
+                p_tots <- if (has_counts) tapply(clean_df$counts_col, clean_facet_l, sum) else table(clean_facet_l)
+                max(as.numeric(p_tots), na.rm = TRUE)
+            } else {
+                n_total
+            }
+            if (is.finite(effective_large_n) && effective_large_n > 100000) {
+                per_square <- base::format(round(effective_large_n / 100), big.mark = ",",
+                                           scientific = FALSE, trim = TRUE)
+                scope_lbl <- if (has_facet) "in the largest facet panel" else "overall"
+                private$.accumulateMessage(
+                    paste0("<br> <strong>Large Dataset:</strong> ",
+                           base::format(round(effective_large_n), big.mark = ",",
+                                        scientific = FALSE, trim = TRUE),
+                           " ", case_label, " ", scope_lbl, ". The waffle grid always holds 100 squares, so one ",
+                           "square stands for about ", per_square, " ", case_label, " here. Small ",
+                           "but clinically important categories can be invisible at ",
+                           "this scale - read the proportions from the summary text, ",
+                           "not from the square count.<br>"),
+                    notice_type = "WARNING")
+            }
 
             # User-controlled identifiers (column names, factor labels) must be HTML-escaped
             # before flowing into glue() / setContent on Html outputs.
@@ -850,30 +853,78 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ))
             }
 
-            # Check sample size adequacy on complete cases
-            if (n_total < 30) {
-                private$.accumulateMessage(glue::glue(
-                    "<br> <strong>Small Sample:</strong> Total n={n_total} {case_label}. ",
-                    "Proportions may be unstable. ",
-                    "Consider combining categories or collecting more data.<br>"
-                ))
-            }
+            # Check sample size adequacy and rare categories (per panel when faceted, overall otherwise)
+            if (has_facet) {
+                clean_facet_chk <- droplevels(as.factor(clean_df$facet_col))
+                small_panels <- character(0)
+                rare_panel_items <- character(0)
+                for (flv in levels(clean_facet_chk)) {
+                    sub_idx <- clean_facet_chk == flv
+                    sub_g <- droplevels(clean_groups[sub_idx])
+                    sub_cnt <- if (has_counts) {
+                        tapply(clean_df$counts_col[sub_idx], sub_g, sum)
+                    } else {
+                        table(sub_g, useNA = "no")
+                    }
+                    sub_cnt <- sub_cnt[!is.na(sub_cnt) & as.numeric(sub_cnt) > 0]
+                    sub_tot <- sum(as.numeric(sub_cnt))
+                    if (sub_tot < 30) {
+                        small_panels <- c(small_panels, sprintf("%s (n=%g)", htmltools::htmlEscape(flv), sub_tot))
+                    } else if (length(sub_cnt) > 0 && min(as.numeric(sub_cnt)) < 5) {
+                        rc <- names(sub_cnt)[as.numeric(sub_cnt) < 5]
+                        rare_panel_items <- c(rare_panel_items,
+                                              sprintf("%s in %s",
+                                                      paste(htmltools::htmlEscape(rc), collapse = ", "),
+                                                      htmltools::htmlEscape(flv)))
+                    }
+                }
+                if (length(small_panels) > 0) {
+                    private$.accumulateMessage(glue::glue(
+                        "<br> <strong>Small Sample:</strong> Facet panel(s) with n < 30 {case_label}: ",
+                        "{paste(small_panels, collapse = ', ')}. ",
+                        "Proportions in small panels may be unstable.<br>"
+                    ))
+                }
+                if (length(rare_panel_items) > 0) {
+                    n_rp <- length(rare_panel_items)
+                    show_rp <- min(n_rp, 8L)
+                    rp_txt <- paste0(
+                        paste(rare_panel_items[seq_len(show_rp)], collapse = "; "),
+                        if (n_rp > show_rp) paste0(" and ", n_rp - show_rp, " more") else ""
+                    )
+                    private$.accumulateMessage(glue::glue(
+                        "<br> <strong>Rare Categories:</strong> Some panel categories hold fewer than 5 ",
+                        "{case_label}: {rp_txt}. Estimates for these are unreliable - ",
+                        "consider combining them into an 'Other' group. ",
+                        "(A separate check below reports categories too small to be DRAWN at all.)<br>"
+                    ))
+                }
+            } else {
+                if (n_total < 30) {
+                    private$.accumulateMessage(glue::glue(
+                        "<br> <strong>Small Sample:</strong> Total n={n_total} {case_label}. ",
+                        "Proportions may be unstable. ",
+                        "Consider combining categories or collecting more data.<br>"
+                    ))
+                }
 
-            # Check for very small category sizes on complete cases
-            min_count <- min(category_counts)
-            if (min_count < 5 && n_total >= 30) {
-                small_cats <- names(category_counts)[category_counts < 5]
-                n_small <- length(small_cats)
-                show_small <- min(n_small, 8L)
-                small_cats_safe <- paste0(
-                    paste(htmltools::htmlEscape(small_cats[seq_len(show_small)]), collapse = ', '),
-                    if (n_small > show_small) paste0(" and ", n_small - show_small, " more") else "")
-                private$.accumulateMessage(glue::glue(
-                    "<br> <strong>Rare Categories:</strong> Some categories hold fewer than 5 ",
-                    "{case_label}: {small_cats_safe}. Estimates for these are unreliable - ",
-                    "consider combining them into an 'Other' group. ",
-                    "(A separate check below reports categories too small to be DRAWN at all.)<br>"
-                ))
+                # Check for very small category sizes on complete cases
+                pos_counts <- category_counts[as.numeric(category_counts) > 0]
+                min_count <- min(pos_counts)
+                if (min_count < 5 && n_total >= 30) {
+                    small_cats <- names(pos_counts)[as.numeric(pos_counts) < 5]
+                    n_small <- length(small_cats)
+                    show_small <- min(n_small, 8L)
+                    small_cats_safe <- paste0(
+                        paste(htmltools::htmlEscape(small_cats[seq_len(show_small)]), collapse = ', '),
+                        if (n_small > show_small) paste0(" and ", n_small - show_small, " more") else "")
+                    private$.accumulateMessage(glue::glue(
+                        "<br> <strong>Rare Categories:</strong> Some categories hold fewer than 5 ",
+                        "{case_label}: {small_cats_safe}. Estimates for these are unreliable - ",
+                        "consider combining them into an 'Other' group. ",
+                        "(A separate check below reports categories too small to be DRAWN at all.)<br>"
+                    ))
+                }
             }
 
             # EXACT VANISHING-CATEGORY CHECK (overall or per-panel when faceted).
@@ -1045,8 +1096,15 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             groups_var_safe <- htmltools::htmlEscape(groups_var)
             plotdata[[groups_var]] <- htmltools::htmlEscape(as.character(plotdata[[groups_var]]))
             facet_var_safe <- NULL
+            facet_levels_order <- NULL
             if (!is.null(facet_var) && facet_var != "" && facet_var %in% names(plotdata)) {
                 facet_var_safe <- htmltools::htmlEscape(facet_var)
+                raw_fac_lvls <- if (is.factor(plotdata[[facet_var]])) {
+                    levels(droplevels(plotdata[[facet_var]]))
+                } else {
+                    unique(as.character(plotdata[[facet_var]]))
+                }
+                facet_levels_order <- htmltools::htmlEscape(raw_fac_lvls)
                 plotdata[[facet_var]] <- htmltools::htmlEscape(as.character(plotdata[[facet_var]]))
             }
 
@@ -1054,10 +1112,10 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             unit_label <- if (is_weighted) "weighted units" else "cases"
 
             if (!is.null(facet_var) && facet_var != "" && facet_var %in% names(plotdata)) {
-                # Faceted summary
+                # Faceted summary in factor-level order
                 summary_parts <- list()
 
-                for (facet_level in unique(plotdata[[facet_var]])) {
+                for (facet_level in facet_levels_order) {
                     facet_data <- plotdata[plotdata[[facet_var]] == facet_level, ]
                     facet_total <- sum(private$.countVec(facet_data))
                     if (!is.finite(facet_total) || facet_total <= 0) {
@@ -1271,13 +1329,13 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Generate analysis summary and explanations if requested
             if (self$options$showSummaries || self$options$showExplanations) {
-                groups_var <- self$options$groups
-                facet_var <- self$options$facet
-                counts_var <- self$options$counts
+                groups_var <- private$.optVar("groups")
+                facet_var <- private$.optVar("facet")
+                counts_var <- private$.optVar("counts")
                 
                 plotdata <- private$.getAggregate(mydata, groups_var, facet_var, counts_var)
                 total_cases <- sum(private$.countVec(plotdata))
-                is_weighted <- !is.null(counts_var) && counts_var != ""
+                is_weighted <- !is.null(counts_var)
 
                 # Generate summary if requested
                 if (self$options$showSummaries) {
@@ -1319,9 +1377,10 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             private$.requireData(mydata)
 
-            groups_var <- self$options$groups
-            facet_var <- self$options$facet
-            counts_var <- self$options$counts
+            groups_var <- private$.optVar("groups")
+            facet_var <- private$.optVar("facet")
+            counts_var <- private$.optVar("counts")
+            if (is.null(groups_var)) return(FALSE)
 
             # Use consolidated data aggregation helper (memoized: .run() already
             # built this aggregate when the summary panel is on)
@@ -1329,7 +1388,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Calculate values for caption using helper method
             total_cases <- sum(private$.countVec(plotdata))
-            is_weighted <- !is.null(counts_var) && counts_var != ""
+            is_weighted <- !is.null(counts_var)
             caption_text <- private$.generateCaption(plotdata, total_cases, is_weighted, facet_var)
 
             # Compute exact integer 100-square Hamilton apportionment per panel (or
@@ -1379,6 +1438,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ) +
                 ggplot2::scale_fill_manual(
                     values = named_palette,
+                    drop = FALSE,
                     name = if (self$options$legendtitle != '')
                         self$options$legendtitle
                     else
@@ -1388,12 +1448,9 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ggplot2::theme_minimal()
 
             # Add labels in specific order
-            if (!is.null(facet_var)) {
-                # make_proportional = TRUE normalises EACH panel to 100 squares
-                # (verified against waffle 1.0.2), so a panel holding 10 cases is drawn
-                # exactly as large as one holding 600. Without the n on the strip the
-                # figure invites the reader to compare panel sizes that carry no
-                # information. Put the per-panel n where it cannot be missed.
+            if (!is.null(facet_var) && facet_var %in% names(plotdata)) {
+                # Exact per-panel Hamilton apportionment normalises EACH panel to 100
+                # squares, so put the per-panel n on each strip label.
                 panel_n <- tapply(private$.countVec(plotdata), plotdata[[facet_var]], sum,
                                   na.rm = TRUE)
                 panel_n <- panel_n[!is.na(panel_n)]
@@ -1408,7 +1465,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     ) +
                     ggplot2::facet_wrap(
                         ggplot2::vars(!!rlang::sym(facet_var)),
-                        nrow = 1,
+                        ncol = min(length(panel_n), 4L),
                         strip.position = "bottom",
                         labeller = ggplot2::as_labeller(panel_labels)
                     )

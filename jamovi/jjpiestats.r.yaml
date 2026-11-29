@@ -47,6 +47,8 @@ items:
         - clinicalpreset
         - messages
         - conflevel
+        - resultssubtitle
+        - addGGPubrDonut
 
     - name: about
       title: About This Analysis

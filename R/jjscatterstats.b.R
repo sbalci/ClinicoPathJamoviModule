@@ -182,13 +182,45 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
+            # Winsorized Pearson zero-variance collapse guard (e.g., >=80% ties/zeros):
+            # detect in .run() so users get an explicit warning instead of a silent blank
+            # subtitle and misleading "Completed" INFO notice.
+            ty_now <- as.character(private$.option("typestatistics"))
+            winsor_collapsed <- FALSE
+            if (!degenerate && !same_var && identical(ty_now, "robust") && n_complete >= 3L) {
+                win_var_ok <- function(v) {
+                    nv <- length(v)
+                    gv <- as.integer(floor(0.2 * nv))
+                    s <- sort(v)
+                    lo <- s[gv + 1L]; hi <- s[nv - gv]
+                    v[v < lo] <- lo; v[v > hi] <- hi
+                    length(unique(v)) >= 2L
+                }
+                xw_ok <- win_var_ok(x_vals[complete])
+                yw_ok <- win_var_ok(y_vals[complete])
+                if (!xw_ok || !yw_ok) {
+                    winsor_collapsed <- TRUE
+                    bad_w <- c(if (!xw_ok) self$options$dep, if (!yw_ok) self$options$group)
+                    private$.appendWarning(.fmt(
+                        .("<b>Robust correlation not computed:</b> 20% Winsorization collapsed {vars} to zero variance (common when at least 80% of values are tied). Switch Statistical Approach to Nonparametric (Spearman) instead."),
+                        vars = htmltools::htmlEscape(paste(bad_w, collapse = ", "))
+                    ))
+                }
+            }
+
             # Per-subgroup degenerate and tiny-sample guard for grouped plots.
             has_subgroup_strong <- FALSE
             n_active_groups <- 0L
+            n_complete_grouped <- n_complete
             if (!degenerate && !is.null(self$options$grvar) && !is.null(checkData[[self$options$grvar]])) {
                 g_col <- checkData[[self$options$grvar]]
                 g_non_na <- !is.na(g_col)
-                g_lvls <- unique(as.character(g_col[g_non_na]))
+                n_complete_grouped <- sum(complete & g_non_na)
+                g_lvls <- if (is.factor(g_col)) {
+                    levels(droplevels(g_col[g_non_na]))
+                } else {
+                    unique(as.character(g_col[g_non_na]))
+                }
                 n_active_groups <- length(g_lvls)
                 degen_grps <- character(0)
                 tiny_grps <- character(0)
@@ -221,7 +253,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # INFO completion summary appended at bottom via $add()). Fatal input errors
             # remain exclusively jmvcore::reject() so each error is reported once.
             has_warnings <- isTRUE(self$results$warnings$visible)
-            if (degenerate || same_var || has_subgroup_strong || has_caveat_strong) {
+            if (degenerate || winsor_collapsed || same_var || has_subgroup_strong || has_caveat_strong) {
                 private$.setNativeNotice(
                     name = "statisticalCaveat",
                     msg = .("Important data or statistical assumption cautions were detected for this correlation; review the Warnings section below before interpreting the coefficient."),
@@ -237,14 +269,19 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
             }
 
-            if (isTRUE(self$options$showSummary) && (degenerate || same_var || n_complete < 3L)) {
+            if (isTRUE(self$options$showSummary) && (degenerate || winsor_collapsed || same_var || n_complete < 3L)) {
+                msg_unavail <- if (winsor_collapsed) {
+                    .("Summary unavailable: 20% Winsorization collapsed at least one variable to zero variance. Consider Spearman (Nonparametric) correlation instead.")
+                } else {
+                    .("Summary unavailable: correlation could not be computed for the current selection.")
+                }
                 self$results$summary$setContent(paste0(
                     "<div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid rgba(128, 128, 128, 0.6); padding: 14px; margin: 8px 0; color: inherit;'>",
-                    "<p style='margin: 0;'>", .("Summary unavailable: correlation could not be computed for the current selection."), "</p></div>"
+                    "<p style='margin: 0;'>", msg_unavail, "</p></div>"
                 ))
             }
 
-            if (!degenerate && !same_var && n_complete >= 3L) {
+            if (!degenerate && !winsor_collapsed && !same_var && n_complete >= 3L) {
                 private$.generateSummary(checkData)
                 ty <- as.character(private$.option("typestatistics"))
                 method_lbl <- switch(
@@ -257,7 +294,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
                 info_msg <- if (n_active_groups > 1L) {
                     .fmt(.("Completed {method} on {n} complete pairs across {groups} groups."),
-                         method = method_lbl, n = n_complete, groups = n_active_groups)
+                         method = method_lbl, n = n_complete_grouped, groups = n_active_groups)
                 } else {
                     .fmt(.("Completed {method} on {n} complete pairs."),
                          method = method_lbl, n = n_complete)
@@ -681,8 +718,6 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             } else {
                 ""
             }
-            band_sentence <- private$.summaryBandSentence(st$estimate)
-
             if (identical(st$type, "bayes")) {
                 lbf_s <- private$.fmtStatVal(st$log_bf01, dp)
                 stat_sentence <- if (has_ci) {
@@ -698,7 +733,31 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         est = est_s, lbf = lbf_s
                     )
                 }
-                return(if (nzchar(band_sentence)) paste(stat_sentence, band_sentence) else stat_sentence)
+                # Evaluate Bayes factor evidence (log_e BF01 < 0 favors H1; > 0 favors H0)
+                # and HDI exclusion of zero instead of unconditionally asserting an association.
+                lbf01 <- st$log_bf01
+                hdi_excludes_zero <- has_ci && (st$conf.low > 0 || st$conf.high < 0)
+                bayes_ev <- if (is.finite(lbf01) && lbf01 <= -log(3)) {
+                    ev_str <- if (lbf01 <= -log(100)) .("extreme")
+                              else if (lbf01 <= -log(30)) .("very strong")
+                              else if (lbf01 <= -log(10)) .("strong")
+                              else .("moderate")
+                    dir_str <- if (st$estimate > 0) .("positive") else .("negative")
+                    .fmt(.("The Bayes factor provides {ev} evidence for a {dir} association."),
+                         ev = ev_str, dir = dir_str)
+                } else if (is.finite(lbf01) && lbf01 >= log(3)) {
+                    ev_str <- if (lbf01 >= log(100)) .("extreme")
+                              else if (lbf01 >= log(30)) .("very strong")
+                              else if (lbf01 >= log(10)) .("strong")
+                              else .("moderate")
+                    .fmt(.("The Bayes factor provides {ev} evidence in favor of no correlation (null hypothesis)."),
+                         ev = ev_str)
+                } else if (hdi_excludes_zero) {
+                    .("Evidence from the Bayes factor is anecdotal (inconclusive), though the credible interval excludes zero.")
+                } else {
+                    .("Evidence from the Bayes factor is anecdotal (inconclusive) and the credible interval includes zero.")
+                }
+                return(paste(stat_sentence, bayes_ev))
             }
 
             p_dp <- max(dp, 3L)
@@ -711,12 +770,12 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             } else {
                 sprintf(paste0("p = %.", p_dp, "f"), st$p.value)
             }
-            significant <- if (has_ci) {
-                st$conf.low > 0 || st$conf.high < 0
-            } else {
-                is.finite(st$p.value) && st$p.value < 0.05
-            }
+            alpha_sig <- round(1 - st$conf_level, 10)
+            significant <- is.finite(st$p.value) && st$p.value < alpha_sig
             band_sentence <- private$.summaryBandSentence(st$estimate, significant)
+            if (!is.na(alpha_sig) && abs(alpha_sig - 0.05) > 1e-9 && nzchar(band_sentence)) {
+                band_sentence <- paste0(band_sentence, " ", .fmt(.("(Evaluated at alpha = {a}.)"), a = base::format(alpha_sig)))
+            }
             sym <- if (identical(st$type, "nonparametric")) "rho" else "r"
             stat_sentence <- if (has_ci) {
                 .fmt(
@@ -734,10 +793,19 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (nzchar(band_sentence)) paste(stat_sentence, band_sentence) else stat_sentence
         },
 
+        # Deterministic per-stratum seed so Summary and plot2 produce identical
+        # robust bootstrap CIs and Bayesian posterior intervals for every subgroup.
+        .stratumSeed = function(base_seed, label = NULL) {
+            b <- suppressWarnings(as.numeric(base_seed))
+            if (!is.finite(b)) b <- 20250101
+            if (is.null(label)) return(as.integer(abs(b) %% 2147483629) + 1L)
+            h <- digest::digest(paste0(b, "|", as.character(label)), algo = "crc32", serialize = FALSE)
+            as.integer(strtoi(substr(h, 1L, 7L), base = 16L) %% 2147483629L) + 1L
+        },
+
         .generateSummary = function(d) {
             if (!isTRUE(self$options$showSummary)) return(invisible(NULL))
 
-            withr::local_seed(self$options$seed)
             dep <- self$options$dep
             grp <- self$options$group
             ty <- as.character(private$.option("typestatistics"))
@@ -745,9 +813,12 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             x_lbl <- htmltools::htmlEscape(dep)
             y_lbl <- htmltools::htmlEscape(grp)
 
-            st_all <- private$.computeCorrStats(
-                d[[dep]], d[[grp]],
-                type = ty, conf_level = self$options$conflevel, digits = dp
+            st_all <- withr::with_seed(
+                self$options$seed,
+                private$.computeCorrStats(
+                    d[[dep]], d[[grp]],
+                    type = ty, conf_level = self$options$conflevel, digits = dp
+                )
             )
             if (!isTRUE(st_all$valid)) return(invisible(NULL))
 
@@ -757,15 +828,22 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(self$options$grvar) && !is.null(d[[self$options$grvar]])) {
                 g_col <- d[[self$options$grvar]]
                 g_ok <- !is.na(g_col)
-                g_lvls <- unique(as.character(g_col[g_ok]))
+                g_lvls <- if (is.factor(g_col)) {
+                    levels(droplevels(g_col[g_ok]))
+                } else {
+                    unique(as.character(g_col[g_ok]))
+                }
                 if (length(g_lvls) > 1L) {
                     li_parts <- character(0)
                     for (lv in g_lvls) {
                         private$.checkpoint()
                         idx <- g_ok & (as.character(g_col) == lv)
-                        st_g <- private$.computeCorrStats(
-                            d[[dep]][idx], d[[grp]][idx],
-                            type = ty, conf_level = self$options$conflevel, digits = dp
+                        st_g <- withr::with_seed(
+                            private$.stratumSeed(self$options$seed, lv),
+                            private$.computeCorrStats(
+                                d[[dep]][idx], d[[grp]][idx],
+                                type = ty, conf_level = self$options$conflevel, digits = dp
+                            )
                         )
                         lv_esc <- htmltools::htmlEscape(lv)
                         if (isTRUE(st_g$valid)) {
@@ -945,15 +1023,15 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     pv <- suppressWarnings(stats::cor.test(x, y, method = "spearman", exact = TRUE)$p.value)
                 } else {
                     # At perfect correlation, count the achievable extreme rank
-                    # alignments among distinct permutations of the tied Y margin.
-                    # The opposite sign is achievable only when the tie counts fit.
-                    if (abs(rho) >= 1 - 1e-12 && n <= 10L) {
+                    # alignments among distinct permutations of the tied Y margin
+                    # in log-space (exact for all n, no factorial overflow).
+                    if (abs(rho) >= 1 - 1e-12) {
                         x_counts <- as.integer(table(x))
                         y_counts <- as.integer(table(y))
                         extremes <- as.integer(identical(x_counts, y_counts)) +
                             as.integer(identical(x_counts, rev(y_counts)))
-                        permutations <- factorial(n) / prod(factorial(y_counts))
-                        pv <- min(1, extremes / permutations)
+                        log_perms <- lfactorial(n) - sum(lfactorial(y_counts))
+                        pv <- if (extremes > 0L) min(1, extremes * exp(-log_perms)) else 0
                     } else {
                         pv <- suppressWarnings(stats::cor.test(x, y, method = "spearman", exact = FALSE)$p.value)
                     }
@@ -1288,18 +1366,29 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     private$.checkpoint()
                     pan <- plot[[i]]
                     pd <- pan$data
-                    st <- private$.computeCorrStats(
-                        pd[[self$options$dep]], pd[[self$options$group]],
-                        type = ty, conf_level = self$options$conflevel, digits = self$options$k
+                    lv_lbl <- if (!is.null(self$options$grvar) && self$options$grvar %in% names(pd) && nrow(pd) > 0L) {
+                        as.character(pd[[self$options$grvar]][1L])
+                    } else {
+                        as.character(i)
+                    }
+                    st <- withr::with_seed(
+                        private$.stratumSeed(self$options$seed, lv_lbl),
+                        private$.computeCorrStats(
+                            pd[[self$options$dep]], pd[[self$options$group]],
+                            type = ty, conf_level = self$options$conflevel, digits = self$options$k
+                        )
                     )
                     if (isTRUE(st$valid)) {
                         any_stats_drawn <- TRUE
                         sub_expr <- private$.buildPlotmathExpr(st, digits = self$options$k)
                         cap_expr <- NULL
                         if (identical(ty, "parametric") && isTRUE(self$options$bfmessage)) {
-                            st_bf <- private$.computeCorrStats(
-                                pd[[self$options$dep]], pd[[self$options$group]],
-                                type = "bayes", conf_level = self$options$conflevel, digits = self$options$k
+                            st_bf <- withr::with_seed(
+                                private$.stratumSeed(self$options$seed, lv_lbl),
+                                private$.computeCorrStats(
+                                    pd[[self$options$dep]], pd[[self$options$group]],
+                                    type = "bayes", conf_level = self$options$conflevel, digits = self$options$k
+                                )
                             )
                             if (isTRUE(st_bf$valid))
                                 cap_expr <- private$.buildPlotmathExpr(st_bf, digits = self$options$k)
@@ -1467,15 +1556,16 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         dp <- max(0L, min(5L, as.integer(self$options$k)))
                         cor_symbol <- switch(test_type, nonparametric = "rho", "r")
                         est <- sprintf(paste0("%s = %.", dp, "f"), cor_symbol, st$estimate)
+                        ci_label <- if (identical(test_type, "bayes")) "HDI" else "CI"
                         ci_txt <- if (is.finite(st$conf.low) && is.finite(st$conf.high)) {
-                            sprintf(paste0(", %s%% CI [%.", dp, "f, %.", dp, "f]"),
-                                    round(100 * st$conf_level, 1), st$conf.low, st$conf.high)
+                            sprintf(paste0(", %s%% %s [%.", dp, "f, %.", dp, "f]"),
+                                    round(100 * st$conf_level, 1), ci_label, st$conf.low, st$conf.high)
                         } else {
                             ""
                         }
 
-                        tail_txt <- if (identical(test_type, "bayes") && is.finite(st$bf10)) {
-                            sprintf(paste0("BF10 = %.", max(dp, 2L), "g"), st$bf10)
+                        tail_txt <- if (identical(test_type, "bayes") && is.finite(st$log_bf01)) {
+                            sprintf(paste0("log_e(BF01) = %.", dp, "f"), st$log_bf01)
                         } else if (is.finite(st$p.value)) {
                             p_dp <- max(dp, 3L)
                             p_cut <- 10^(-p_dp)
@@ -1785,7 +1875,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             if (self$options$ggpubrAddCorr && self$options$ggpubrAddSmooth && any_valid) {
-                plot <- plot + ggplot2::geom_smooth(method = "loess", se = TRUE, level = self$options$conflevel)
+                smooth_df <- if (all_valid) mydata else valid_df
+                plot <- plot + ggplot2::geom_smooth(data = smooth_df, method = "loess", se = TRUE, level = self$options$conflevel)
             }
 
             lbl <- private$.resolveLabels(includeGrvar = TRUE)

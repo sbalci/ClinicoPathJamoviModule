@@ -42,6 +42,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .n_valid_pairs = 0L,
         .winsor_collapsed = character(0),
         .effective_partial = FALSE,
+        .partial_fallback_groups = character(0),
+        .stratum_has_missing = FALSE,
         .invalid_colors = character(0),
         .corr_cache = list(),
         .data_hash = NULL,
@@ -303,7 +305,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
 
                 num_vals <- jmvcore::toNumeric(mydata[[varname]])
-                num_vals <- num_vals[!is.na(num_vals)]
+                num_vals <- num_vals[is.finite(num_vals)]
 
                 if (length(num_vals) >= 3) {  # Minimum observations for correlation
                     if (length(unique(num_vals)) >= 2) {  # Must have variation
@@ -337,18 +339,43 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     n = numeric_vars, why = if (length(why)) paste(why, collapse = '; ') else .('too few variables selected')))
             }
 
-            # Listwise deletion keeps only rows complete on every selected variable,
-            # so one mostly-empty variable can remove everything. Name it here rather
-            # than failing later with a generic "no correlations could be computed".
+            # Validate grouping variable has at least one non-missing row
+            if (!is.null(self$options$grvar)) {
+                grp_col <- resolve_name(self$options$grvar)
+                if (grp_col %in% names(mydata) && all(is.na(mydata[[grp_col]]))) {
+                    jmvcore::reject(.fmt(
+                        .('Grouping variable "{var}" contains only missing values. Remove Split By or select a grouping variable with valid levels.'),
+                        var = self$options$grvar))
+                }
+            }
+
+            # Listwise deletion (and partial correlations) require rows complete
+            # on every selected variable (excluding Inf/-Inf as non-finite).
             if (identical(self$options$naHandling, "listwise") || isTRUE(self$options$partial)) {
                 cols <- vapply(unique(self$options$dep), resolve_name, character(1))
-                n_complete <- sum(stats::complete.cases(mydata[cols]))
+                sub_fin <- mydata[cols]
+                for (cc in cols) {
+                    v <- jmvcore::toNumeric(sub_fin[[cc]])
+                    v[!is.finite(v)] <- NA_real_
+                    sub_fin[[cc]] <- v
+                }
+                if (!is.null(self$options$grvar)) {
+                    grp_col <- resolve_name(self$options$grvar)
+                    if (grp_col %in% names(mydata)) sub_fin[[grp_col]] <- mydata[[grp_col]]
+                }
+                n_complete <- sum(stats::complete.cases(sub_fin))
                 if (n_complete < 3) {
-                    n_missing <- vapply(cols, function(cc) sum(is.na(mydata[[cc]])), numeric(1))
+                    n_missing <- vapply(cols, function(cc) sum(is.na(sub_fin[[cc]])), numeric(1))
                     worst <- unique(self$options$dep)[n_missing == max(n_missing)]
-                    jmvcore::reject(.fmt(
-                        .('Listwise deletion leaves {n} complete row(s), too few for a correlation. Most missing values are in: {vars}. Remove that variable or switch Missing Data Handling to pairwise.'),
-                        n = n_complete, vars = paste(worst, collapse = ', ')))
+                    if (isTRUE(self$options$partial)) {
+                        jmvcore::reject(.fmt(
+                            .('Partial correlations require complete cases across all selected variables, leaving only {n} complete row(s). Most missing values are in: {vars}. Remove that variable or disable Partial Correlations.'),
+                            n = n_complete, vars = paste(worst, collapse = ', ')))
+                    } else {
+                        jmvcore::reject(.fmt(
+                            .('Listwise deletion leaves {n} complete row(s), too few for a correlation. Most missing values are in: {vars}. Remove that variable or switch Missing Data Handling to pairwise.'),
+                            n = n_complete, vars = paste(worst, collapse = ', ')))
+                    }
                 }
             }
 
@@ -584,7 +611,19 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         x[!is.finite(x)] <- NA_real_
                         sub[[cc]] <- x
                     }
-                    sum(stats::complete.cases(sub))
+                    if (identical(self$options$naHandling, "pairwise") && !isTRUE(self$options$partial)) {
+                        sub_p <- if (has_grp) sub[!is.na(sub[[grp_col]]), dep_cols, drop = FALSE] else sub[, dep_cols, drop = FALSE]
+                        min_n <- Inf
+                        for (i in seq_len(length(dep_cols) - 1L)) {
+                            for (j in seq.int(i + 1L, length(dep_cols))) {
+                                nij <- sum(stats::complete.cases(sub_p[[i]], sub_p[[j]]))
+                                if (nij < min_n) min_n <- nij
+                            }
+                        }
+                        if (is.finite(min_n)) min_n else 0L
+                    } else {
+                        sum(stats::complete.cases(sub))
+                    }
                 } else {
                     nrow(self$data)
                 }
@@ -636,13 +675,14 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             # Check for too many variables (interpretation complexity)
-            if (length(self$options$dep) > 10) {
-                private$.addWarning("WARNING", sprintf(.('Correlation matrix with %d variables may be complex to interpret. Consider focusing on key variables of interest.'), length(self$options$dep)))
+            n_uniq_dep <- length(unique(self$options$dep))
+            if (n_uniq_dep > 10) {
+                private$.addWarning("WARNING", sprintf(.('Correlation matrix with %d variables may be complex to interpret. Consider focusing on key variables of interest.'), n_uniq_dep))
             }
 
             # Check partial correlations requirements
-            if (self$options$partial && length(self$options$dep) < 3) {
-                private$.addWarning("WARNING", sprintf(.('Partial correlations require at least 3 variables to control for confounding. Found %d variable(s). Computing zero-order correlations instead.'), length(self$options$dep)))
+            if (self$options$partial && n_uniq_dep < 3) {
+                private$.addWarning("WARNING", sprintf(.('Partial correlations require at least 3 variables to control for confounding. Found %d variable(s). Computing zero-order correlations instead.'), n_uniq_dep))
             }
 
             return(TRUE)
@@ -818,7 +858,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "\u2022 ", .("Values closer to zero indicate that the relationship is largely explained by other variables"), "<br>",
                     "\u2022 ", .("A strong partial correlation is an association that remains after linear adjustment for the other selected variables; it does not establish a direct or causal relationship"), "</p>"
                 )
-            } else if (isTRUE(options_data$partial) && n_vars < 3) {
+            } else if (isTRUE(self$options$partial) && n_vars < 3) {
                 correlation_type_info <- paste0(
                     "<p><strong>", .("Partial Correlations Note:"), "</strong><br>",
                     "\u2022 ", .("Partial correlations require at least 3 variables to control for confounding effects"), "<br>",
@@ -902,6 +942,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     private$.warnings <- list()
     private$.winsor_collapsed <- character(0)
     private$.effective_partial <- FALSE
+    private$.partial_fallback_groups <- character(0)
+    private$.stratum_has_missing <- FALSE
 
     # Initial Message ----
     if ( is.null(self$options$dep) || length(self$options$dep) < 2 ) {
@@ -959,6 +1001,10 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         if (isTRUE(options_data$partial) && private$.n_valid_pairs > 0L && !isTRUE(private$.effective_partial)) {
             private$.addWarning("WARNING", .('Fewer than 3 variables retained non-zero variation after preprocessing, so no control variable remained (q = 0). Zero-order correlations were computed instead of partial correlations.'))
+        } else if (isTRUE(options_data$partial) && length(private$.partial_fallback_groups) > 0L) {
+            private$.addWarning("WARNING", sprintf(
+                .('In subgroup(s) %s, fewer than 3 variables retained non-zero variation after preprocessing, so zero-order correlations were computed there instead of partial correlations.'),
+                htmltools::htmlEscape(paste(unique(private$.partial_fallback_groups), collapse = ", "))))
         }
 
         if (self$options$showexplanations) {
@@ -980,8 +1026,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.n_after))
         } else if (identical(self$options$naHandling, "pairwise") &&
                    isTRUE(options_data$partial) &&
-                   length(private$.pair_n) > 0 &&
-                   min(private$.pair_n) < private$.n_before) {
+                   isTRUE(private$.stratum_has_missing) &&
+                   length(private$.pair_n) > 0) {
             # Partial correlations control for all selected variables at once
             # and therefore require complete cases across all selected variables.
             n_excl <- private$.n_before - max(private$.pair_n)
@@ -993,14 +1039,18 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.addWarning("WARNING", .('Partial correlations control for all selected variables simultaneously and use complete cases across all selected variables within each group.'))
             }
         } else if (identical(self$options$naHandling, "pairwise") &&
-                   length(private$.pair_n) > 0 &&
-                   min(private$.pair_n) < private$.n_before) {
-            # Under pairwise deletion no row is dropped from the frame, so the
-            # branch above can never fire - but each correlation is still
-            # computed on fewer rows than the data set holds.
-            private$.addWarning("WARNING", sprintf(
-                .('Pairwise deletion: each correlation uses only the rows complete for that pair, so the per-pair sample size ranges from %d to %d of %d rows.'),
-                min(private$.pair_n), max(private$.pair_n), private$.n_before))
+                   isTRUE(private$.stratum_has_missing) &&
+                   length(private$.pair_n) > 0) {
+            # Only emit when rows were actually missing in at least one pair/stratum.
+            if (is.null(self$options$grvar)) {
+                private$.addWarning("WARNING", sprintf(
+                    .('Pairwise deletion: each correlation uses only the rows complete for that pair, so the per-pair sample size ranges from %d to %d of %d rows.'),
+                    min(private$.pair_n), max(private$.pair_n), private$.n_before))
+            } else {
+                private$.addWarning("WARNING", sprintf(
+                    .('Pairwise deletion: each subgroup correlation uses only the rows complete for that pair within its subgroup (per-pair subgroup sample sizes range from %d to %d).'),
+                    min(private$.pair_n), max(private$.pair_n)))
+            }
         }
 
         # Multiplicity burden. A correlation matrix runs one test per PAIR, so
@@ -1149,7 +1199,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     ci_lvl     <- options_data$conflevel
     partial_on <- isTRUE(options_data$partial) && p_vars >= 3L
     padj_meth  <- options_data$padjustmethod
-    b_seed     <- if (identical(type, "bayes")) private$.bayesSeed() else NULL
+    b_seed     <- if (type %in% c("bayes", "robust")) private$.bayesSeed() else NULL
 
     # Memoize across table, interpretation, and plot consumers so identical
     # data/options (especially expensive Bayesian MCMC draws) run once per cycle.
@@ -1244,8 +1294,27 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         eval_bayes_r_n(r_raw, length(xi))
     }
 
-    if (identical(type, "bayes")) {
+    if (type %in% c("bayes", "robust")) {
         withr::local_seed(b_seed)
+    }
+
+    # Exact Spearman p-value helper: exact = TRUE for untied n <= 1290, exact
+    # log-space permutation for tied |rho| == 1, asymptotic otherwise.
+    spearman_pval <- function(xi, yi, rk) {
+        n_ij <- length(xi)
+        has_ties <- (length(unique(xi)) < n_ij) || (length(unique(yi)) < n_ij)
+        if (!has_ties && n_ij <= 1290L) {
+            suppressWarnings(stats::cor.test(xi, yi, method = "spearman", exact = TRUE)$p.value)
+        } else if (is.finite(rk) && abs(rk) >= 1 - 1e-12) {
+            x_counts <- as.integer(table(xi))
+            y_counts <- as.integer(table(yi))
+            extremes <- as.integer(identical(x_counts, y_counts)) +
+                as.integer(identical(x_counts, rev(y_counts)))
+            log_perms <- lfactorial(n_ij) - sum(lfactorial(y_counts))
+            if (extremes > 0L) min(1, extremes * exp(-log_perms)) else 0
+        } else {
+            suppressWarnings(stats::cor.test(xi, yi, method = "spearman", exact = FALSE)$p.value)
+        }
     }
 
     if (!partial_on) {
@@ -1265,30 +1334,19 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 rk <- unname(as.numeric(ct$estimate))
                 r_vec[k] <- rk
                 p_vec[k] <- as.numeric(ct$p.value)
-                if (n_ij > 3L) {
-                    if (abs(rk) >= 1 - 1e-15) {
-                        lo_vec[k] <- sign(rk)
-                        hi_vec[k] <- sign(rk)
-                    } else {
-                        lo_vec[k] <- as.numeric(ct$conf.int[1])
-                        hi_vec[k] <- as.numeric(ct$conf.int[2])
-                    }
+                if (n_ij > 3L && is.finite(rk) && abs(rk) < 1 - 1e-15) {
+                    lo_vec[k] <- as.numeric(ct$conf.int[1])
+                    hi_vec[k] <- as.numeric(ct$conf.int[2])
                 }
             } else if (type == "nonparametric") {
-                ct <- suppressWarnings(stats::cor.test(xi, yi, method = "spearman", exact = FALSE))
-                rk <- unname(as.numeric(ct$estimate))
+                rk <- unname(as.numeric(suppressWarnings(stats::cor(xi, yi, method = "spearman"))))
                 r_vec[k] <- rk
-                p_vec[k] <- as.numeric(ct$p.value)
-                if (n_ij > 3L) {
-                    if (abs(rk) >= 1 - 1e-15) {
-                        lo_vec[k] <- sign(rk)
-                        hi_vec[k] <- sign(rk)
-                    } else {
-                        # Fieller, Hartley & Pearson (1957) SE_z = sqrt(1.06 / (n - 3))
-                        moe <- z_crit * sqrt(1.06 / (n_ij - 3))
-                        lo_vec[k] <- tanh(atanh(rk) - moe)
-                        hi_vec[k] <- tanh(atanh(rk) + moe)
-                    }
+                p_vec[k] <- as.numeric(spearman_pval(xi, yi, rk))
+                if (n_ij > 3L && is.finite(rk) && abs(rk) < 1 - 1e-15) {
+                    # Fieller, Hartley & Pearson (1957) SE_z = sqrt(1.06 / (n - 3))
+                    moe <- z_crit * sqrt(1.06 / (n_ij - 3))
+                    lo_vec[k] <- tanh(atanh(rk) - moe)
+                    hi_vec[k] <- tanh(atanh(rk) + moe)
                 }
             } else if (type == "robust") {
                 g <- floor(0.2 * n_ij)
@@ -1307,16 +1365,30 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 r_vec[k] <- rk
                 if (abs(rk) >= 1 - 1e-15) {
                     p_vec[k] <- 0
-                    lo_vec[k] <- sign(rk)
-                    hi_vec[k] <- sign(rk)
                 } else if (df_w > 0L) {
                     # Wilcox (2012, Sec 9.3.2, eq 9.6): T_w with df = h - 2
                     t_w <- rk * sqrt((n_ij - 2) / (1 - rk^2))
                     p_vec[k] <- 2 * stats::pt(-abs(t_w), df = df_w)
                     if (n_ij > 3L) {
-                        moe <- stats::qt(1 - (1 - ci_lvl) / 2, df = df_w) / sqrt(n_ij - 3)
-                        lo_vec[k] <- tanh(atanh(rk) - moe)
-                        hi_vec[k] <- tanh(atanh(rk) + moe)
+                        # Wilcox (2012, Sec. 9.3.4) percentile bootstrap CI avoids
+                        # severe undercoverage of analytic Fisher-z CIs when rho != 0.
+                        nboot <- 599L
+                        bvec <- numeric(nboot)
+                        for (b in seq_len(nboot)) {
+                            idx <- sample.int(n_ij, n_ij, replace = TRUE)
+                            xb <- private$.winsorizeVec(xi[idx], tr = 0.2)
+                            yb <- private$.winsorizeVec(yi[idx], tr = 0.2)
+                            bvec[b] <- if (stats::sd(xb) == 0 || stats::sd(yb) == 0) NA_real_ else stats::cor(xb, yb)
+                        }
+                        bvec <- sort(bvec[is.finite(bvec)])
+                        if (length(bvec) >= 50L) {
+                            alpha_ci <- 1 - ci_lvl
+                            nb <- length(bvec)
+                            ilow <- max(1L, min(nb, as.integer(floor((alpha_ci / 2) * nb + 0.5))))
+                            ihi  <- max(1L, min(nb, nb - ilow + 1L))
+                            lo_vec[k] <- bvec[ilow]
+                            hi_vec[k] <- bvec[ihi]
+                        }
                     }
                 }
             } else if (type == "bayes") {
@@ -1403,6 +1475,29 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             df_test <- if (type == "robust") (h - 2L - q) else df_p
             if (df_test <= 0L) return(NULL)
 
+            # For robust partial correlations, compute seeded percentile bootstrap CIs
+            # by resampling complete rows simultaneously across all active variables.
+            boot_pcor <- NULL
+            if (type == "robust" && (n_cc - 3L - q) > 0L) {
+                nboot <- 599L
+                boot_pcor <- matrix(NA_real_, nrow = nboot, ncol = n_pairs)
+                for (b in seq_len(nboot)) {
+                    idx <- sample.int(n_cc, n_cc, replace = TRUE)
+                    Xb <- as.data.frame(lapply(X[idx, , drop = FALSE], private$.winsorizeVec, tr = 0.2))
+                    if (any(vapply(Xb, function(v) stats::sd(v) == 0, logical(1)))) next
+                    Rb <- tryCatch(stats::cor(Xb), error = function(e) NULL)
+                    if (is.null(Rb) || any(!is.finite(Rb))) next
+                    Pb <- tryCatch(solve(Rb), error = function(e) NULL)
+                    if (is.null(Pb) || any(!is.finite(Pb)) || any(diag(Pb) <= 0)) next
+                    mb <- pmin(pmax(-Pb / sqrt(outer(diag(Pb), diag(Pb))), -1), 1)
+                    for (k in seq_len(n_pairs)) {
+                        ai <- match(pair_i[k], act_idx)
+                        aj <- match(pair_j[k], act_idx)
+                        if (!is.na(ai) && !is.na(aj)) boot_pcor[b, k] <- mb[ai, aj]
+                    }
+                }
+            }
+
             for (k in seq_len(n_pairs)) {
                 n_vec[k] <- as.integer(n_cc)
                 ai <- match(pair_i[k], act_idx)
@@ -1412,23 +1507,31 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 r_vec[k] <- rk
                 if (abs(rk) >= 1 - 1e-15) {
                     p_vec[k] <- 0
-                    lo_vec[k] <- sign(rk)
-                    hi_vec[k] <- sign(rk)
                 } else {
                     # Exact Fisher (1924) df = n - 2 - q (and Wilcox df = h - 2 - q for robust)
                     t_val <- rk * sqrt(df_p / (1 - rk^2))
                     p_vec[k] <- 2 * stats::pt(-abs(t_val), df = df_test)
                     denom_ci <- n_cc - 3L - q
                     if (denom_ci > 0L) {
-                        moe <- if (type == "nonparametric") {
-                            z_crit * sqrt(1.06 / denom_ci)
-                        } else if (type == "robust") {
-                            stats::qt(1 - (1 - ci_lvl) / 2, df = df_test) / sqrt(denom_ci)
+                        if (type == "robust" && !is.null(boot_pcor)) {
+                            bvec <- sort(boot_pcor[is.finite(boot_pcor[, k]), k])
+                            if (length(bvec) >= 50L) {
+                                alpha_ci <- 1 - ci_lvl
+                                nb <- length(bvec)
+                                ilow <- max(1L, min(nb, as.integer(floor((alpha_ci / 2) * nb + 0.5))))
+                                ihi  <- max(1L, min(nb, nb - ilow + 1L))
+                                lo_vec[k] <- bvec[ilow]
+                                hi_vec[k] <- bvec[ihi]
+                            }
                         } else {
-                            z_crit / sqrt(denom_ci)
+                            moe <- if (type == "nonparametric") {
+                                z_crit * sqrt(1.06 / denom_ci)
+                            } else {
+                                z_crit / sqrt(denom_ci)
+                            }
+                            lo_vec[k] <- tanh(atanh(rk) - moe)
+                            hi_vec[k] <- tanh(atanh(rk) + moe)
                         }
-                        lo_vec[k] <- tanh(atanh(rk) - moe)
-                        hi_vec[k] <- tanh(atanh(rk) + moe)
                     }
                 }
             }
@@ -1473,22 +1576,35 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     table <- self$results$table
     # Clear existing rows - jamovi tables use deleteRows(), not clear()
     .deleteTableRows(table)
-    # Bayesian estimates are posterior draws: name the seed they came from
-    table$setNote("seed", if (identical(options_data$typestatistics, "bayes"))
+    # Bayesian and robust bootstrap estimates depend on the random seed
+    table$setNote("seed", if (options_data$typestatistics %in% c("bayes", "robust"))
         .fmt(.("Random seed: {seed}"), seed = private$.bayesSeed()))
     private$.pair_n <- integer(0)
     private$.n_valid_pairs <- 0L
 
     add_rows_for_subset <- function(df, grp_label = "All") {
+        n_before_sub <- length(private$.winsor_collapsed)
         res <- private$.computeCorrelations(df, options_data)
         if (is.null(res) || nrow(res) == 0 || all(is.na(res$r))) {
-            if (is.null(group))
+            if (is.null(group)) {
+                if (length(private$.winsor_collapsed) > 0L) {
+                    jmvcore::reject(.fmt(
+                        .('20%% Winsorization collapsed {vars} to zero variance (common when at least 80%% of observations share one value), so no robust correlations could be computed. Switch Statistical Approach to Nonparametric (Spearman) instead.'),
+                        vars = paste(unique(private$.winsor_collapsed), collapse = ", ")))
+                }
                 jmvcore::reject(.('No correlations could be computed with the selected options. If partial correlations are switched on, check that the variables are not collinear and that complete observations exceed the number of variables (n > p, and effective h > p for robust).'))
-            else
+            } else {
                 private$.addWarning("WARNING", sprintf(
                     .('No correlations could be computed for group "%s"; it is omitted from the table.'),
                     htmltools::htmlEscape(as.character(grp_label))))
+            }
             return(invisible(NULL))
+        }
+        if (isTRUE(options_data$partial) && !any(grepl("^Partial ", res$method))) {
+            private$.partial_fallback_groups <- unique(c(private$.partial_fallback_groups, as.character(grp_label)))
+        }
+        if (any(!is.na(res$n) & res$n < nrow(df))) {
+            private$.stratum_has_missing <- TRUE
         }
         private$.pair_n <- c(private$.pair_n, res$n[!is.na(res$n)])
         private$.n_valid_pairs <- private$.n_valid_pairs + sum(!is.na(res$r))
@@ -1536,9 +1652,9 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     # Method-specific uncertainty & multiplicity disclosure note
     method_note <- if (options_data$typestatistics == "bayes") {
         if (isTRUE(private$.effective_partial)) {
-            .("Bayesian partial correlations use the exact Fisher/Ly effective sample size (n_eff = n - q, where q is the number of controlled variables) under a fixed shifted Beta prior (rscale = 0.707, wide). Reports median posterior estimate, HDI credible interval at the selected level, and BF<sub>10</sub>; no p-value is defined.")
+            .("Bayesian partial correlations use the exact Fisher/Ly effective sample size (n_eff = n - q, where q is the number of controlled variables) under a fixed shifted Beta(1.414, 1.414) prior (rscale = 0.707). Reports median posterior estimate, HDI credible interval at the selected level, and BF<sub>10</sub>; no p-value is defined.")
         } else {
-            .("Bayesian correlations use a fixed shifted Beta prior (rscale = 0.707, wide) and report the median posterior estimate, an HDI credible interval at the selected level (not a confidence interval), and BF<sub>10</sub>; no p-value is defined.")
+            .("Bayesian correlations use a fixed shifted Beta(1.414, 1.414) prior (rscale = 0.707) and report the median posterior estimate, an HDI credible interval at the selected level (not a confidence interval), and BF<sub>10</sub>; no p-value is defined.")
         }
     } else {
         padj_txt <- if (options_data$padjustmethod == "none") {
@@ -1550,8 +1666,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 base::format(options_data$siglevel))
         }
         extra_txt <- switch(options_data$typestatistics,
-            "nonparametric" = .("Spearman confidence intervals use the Fieller, Hartley & Pearson (1957) approximation and p-values use the asymptotic t-approximation (exact = FALSE)."),
-            "robust"        = .("Winsorized Pearson (20% per tail) uses Wilcox's (2012) effective degrees of freedom (df = h - 2, reduced by control variables when partial) and t-scaled Fisher-z confidence intervals."),
+            "nonparametric" = .("Spearman confidence intervals use the Fieller, Hartley & Pearson (1957) approximation; zero-order p-values use the exact distribution when untied (n <= 1290) and exact permutation at tied |rho| = 1."),
+            "robust"        = .("Winsorized Pearson (20% per tail) uses Wilcox's (2012) effective degrees of freedom (df = h - 2, reduced by control variables when partial) and seeded percentile bootstrap confidence intervals (599 resamples)."),
             "")
         if (nzchar(extra_txt)) paste(padj_txt, extra_txt) else padj_txt
     }
@@ -1580,17 +1696,17 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         ),
         "nonparametric" = paste0(
             "<li><b>", .("Spearman:"), "</b> ",
-            .("Does not assume normality; it is based on ranks and detects monotonic relationships. Confidence intervals use the Fieller, Hartley &amp; Pearson (1957) approximation (best for |rho| \u2264 0.8), and p-values use the asymptotic t-approximation."),
+            .("Does not assume normality; it is based on ranks and detects monotonic relationships. Confidence intervals use the Fieller, Hartley &amp; Pearson (1957) approximation (best for |rho| \u2264 0.8); zero-order p-values use exact probabilities when untied (n \u2264 1290) and exact permutations at tied |rho| = 1."),
             "</li>"
         ),
         "robust" = paste0(
             "<li><b>", .("Winsorized Pearson:"), "</b> ",
-            .("Pearson's r computed after winsorizing the most extreme 20% of observations in each tail (outliers are pulled in rather than removed), tested with Wilcox's (2012) effective degrees of freedom (df = h - 2). Less sensitive to outliers than Pearson, but it still measures a linear association."),
+            .("Pearson's r computed after winsorizing the most extreme 20% of observations in each tail (outliers are pulled in rather than removed), tested with Wilcox's (2012) effective degrees of freedom (df = h - 2) and seeded percentile bootstrap confidence intervals. Less sensitive to outliers than Pearson, but it still measures a linear association."),
             "</li>"
         ),
         "bayes" = paste0(
             "<li><b>", .("Bayesian Pearson:"), "</b> ",
-            .("Evaluates evidence via BF<sub>10</sub> using a fixed shifted Beta prior with scale <code>rscale = 0.707</code> (wide, Beta(1.414, 1.414); not user-configurable) and reports the posterior median and HDI credible interval at the chosen level."),
+            .("Evaluates evidence via BF<sub>10</sub> using a fixed shifted Beta(1.414, 1.414) prior with scale <code>rscale = 0.707</code> (not user-configurable) and reports the posterior median and HDI credible interval at the chosen level."),
             if (isTRUE(private$.effective_partial))
                 paste0(" ", .("Partial Bayesian correlations use the exact Fisher/Ly effective sample size (n_eff = n - q) controlling for q covariates under multivariate normality."))
             else "",
@@ -1682,6 +1798,14 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         ggplot2::theme_bw()
     }
 
+    # ggcorrplot crosses only p.mat > sig.level, whereas caption and interpretation
+    # use strict p < sig.level; nudge exact equality cells above sig.level so both agree.
+    p_mat_plot <- p_mat
+    if (!is_bayes && !is.null(p_mat_plot)) {
+        eq_mask <- !is.na(p_mat_plot) & (p_mat_plot == options_data$siglevel)
+        if (any(eq_mask)) p_mat_plot[eq_mask] <- options_data$siglevel + 1e-12
+    }
+
     p <- ggcorrplot::ggcorrplot(
         corr = corr_mat,
         method = options_data$ggcorrplot.args$method,
@@ -1691,7 +1815,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         outline.color = options_data$ggcorrplot.args$outline.color,
         lab = TRUE,
         digits = options_data$k,
-        p.mat = if (is_bayes) NULL else p_mat,
+        p.mat = if (is_bayes) NULL else p_mat_plot,
         sig.level = if (is_bayes) Inf else options_data$siglevel,
         insig = "pch",
         pch = "cross",
@@ -1736,7 +1860,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         caption = options_data$caption
     )
     if (is.null(plot)) return(NULL)
-    if (identical(options_data$typestatistics, "bayes"))
+    if (options_data$typestatistics %in% c("bayes", "robust"))
         plot <- addSeedCaption(plot, self, private$.bayesSeed())
     plot
 },
@@ -1770,7 +1894,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             caption = options_data$caption
         )
 
-    if (identical(options_data$typestatistics, "bayes"))
+    if (options_data$typestatistics %in% c("bayes", "robust"))
         plot2 <- addSeedCaption(plot2, self, private$.bayesSeed())
     plot2
 },

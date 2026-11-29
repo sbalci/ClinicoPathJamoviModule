@@ -182,7 +182,7 @@ items:
     - name: statistical_tests
       title: 'Statistical Tests'
       type: Table
-      visible: (show_statistical_tests)
+      visible: (y_is_count && show_statistical_tests)
       clearWith:
         - x_var
         - y_var

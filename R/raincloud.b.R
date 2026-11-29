@@ -385,7 +385,9 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             }
             
             # Generate interpretation guide
-            interpretation_html <- private$.generate_interpretation_guide(analysis_data, dep_var, group_var)
+            interpretation_html <- private$.generate_interpretation_guide(
+                analysis_data, dep_var, group_var, n_plotted = nrow(plot_data)
+            )
             # Log-transform validation lives in .run() (never in the render function):
             # a non-positive dependent variable cannot be shown on a log scale.
             if (isTRUE(self$options$log_transform)) {
@@ -397,10 +399,15 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                         "</div>"
                     )
                 } else {
+                    log_note <- if (identical(self$options$orientation, "horizontal")) {
+                        .("Note: The plot X-axis (dependent variable) uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale.")
+                    } else {
+                        .("Note: The plot Y-axis uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale.")
+                    }
                     interpretation_html <- paste0(
                         interpretation_html,
                         "<div style='background-color: rgba(33, 152, 239, 0.10);color: inherit;padding:10px;border-radius:6px;margin-top:12px;font-size:12px;'>",
-                        .("Note: The plot Y-axis uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale."),
+                        log_note,
                         "</div>"
                     )
                 }
@@ -478,10 +485,18 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 outlier_col %in% names(analysis_data) &&
                 any(analysis_data[[outlier_col]], na.rm = TRUE)) {
                 outlier_rows <- analysis_data[analysis_data[[outlier_col]], , drop = FALSE]
+                outlier_pos <- if (!identical(color_mapping, group_var)) {
+                    ggplot2::position_dodge(width = self$options$box_width)
+                } else {
+                    "identity"
+                }
                 p <- p + ggplot2::geom_point(
                     data = outlier_rows,
-                    shape = 16,
-                    size = max(2, self$options$dots_size * 1.5),
+                    shape = 21,
+                    fill = "white",
+                    stroke = 1.2,
+                    size = max(2.2, self$options$dots_size * 1.5),
+                    position = outlier_pos,
                     show.legend = FALSE
                 )
             }
@@ -597,9 +612,22 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             )
             
             if (requireNamespace("ggprism", quietly = TRUE)) {
-                # Get colors from ggprism package
+                # Get colors from ggprism package, interpolating smoothly when n_colors
+                # exceeds the palette's native maximum (e.g. 6 for colorblind_safe, 9 for office).
                 tryCatch({
-                    ggprism::prism_colour_pal(palette = prism_name)(n_colors)
+                    cols <- suppressWarnings(ggprism::prism_colour_pal(palette = prism_name)(n_colors))
+                    valid_cols <- cols[!is.na(cols)]
+                    if (length(valid_cols) < n_colors) {
+                        if (length(valid_cols) >= 2L) {
+                            grDevices::colorRampPalette(valid_cols)(n_colors)
+                        } else if (requireNamespace("viridis", quietly = TRUE)) {
+                            viridis::viridis(n_colors)
+                        } else {
+                            grDevices::heat.colors(n_colors)
+                        }
+                    } else {
+                        cols
+                    }
                 }, error = function(e) {
                     # Fallback to viridis if ggprism palette fails
                     if (requireNamespace("viridis", quietly = TRUE)) {
@@ -832,9 +860,35 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 }
             }
             
+            outlier_method_label <- switch(outlier_method,
+                "iqr" = .("IQR"),
+                "zscore" = .("Z-Score"),
+                "modified_zscore" = .("Modified Z-Score"),
+                stringr::str_to_title(gsub("_", " ", outlier_method))
+            )
+            small_z_groups <- character(0)
+            if (identical(outlier_method, "zscore")) {
+                for (group in levels(data[[group_var]])) {
+                    if (sum(is.finite(data[data[[group_var]] == group, dep_var])) <= 10L) {
+                        small_z_groups <- c(small_z_groups, group)
+                    }
+                }
+            }
+            samuelson_note <- if (length(small_z_groups) > 0L) {
+                paste0(
+                    " ",
+                    sprintf(
+                        .("Note: by Samuelson's inequality, |Z| cannot exceed (n - 1) / sqrt(n) <= 3 when n <= 10, so no observation can be flagged by |Z| > 3 in group(s): %s. Use IQR or Modified Z-Score for small groups."),
+                        htmltools::htmlEscape(paste(small_z_groups, collapse = ", "))
+                    )
+                )
+            } else {
+                ""
+            }
+
             outlier_html <- paste0(
                 "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                "<h3 style='color: #856404; margin-top: 0;'> Outlier Detection (", stringr::str_to_title(outlier_method), " Method)</h3>",
+                "<h3 style='color: #856404; margin-top: 0;'> Outlier Detection (", outlier_method_label, " Method)</h3>",
                 "<ul>"
             )
             
@@ -864,7 +918,9 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     "zscore" = "Z-Score Method: |Z| > 3",
                     "modified_zscore" = "Modified Z-Score Method: |Modified Z| > 3.5"
                 ),
-                ". Consider investigating these points for data quality or interesting patterns.</em>",
+                ". Consider investigating these points for data quality or interesting patterns.",
+                samuelson_note,
+                "</em>",
                 "</p></div>"
             )
             
@@ -1000,20 +1056,31 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     "</div>"))
             }
 
-            # Variance homogeneity. Classic one-way ANOVA (aov) assumes equal
-            # variances, and with unequal variances AND unequal group sizes it is
-            # badly anti-conservative: on null data (all three group means equal)
-            # with n = 6/6/60 and sd = 8/8/1, aov reported p = 0.0005 -
-            # "Highly significant" - where Welch's ANOVA reported p = 0.16. Three
-            # of the first four seeds tried flipped that way. So test the
-            # assumption instead of hoping.
+            # Variance homogeneity via median-centered Levene / Brown-Forsythe test.
+            # Unlike Bartlett's test (which is extremely sensitive to non-normality
+            # and fails when any group has zero variance), Brown-Forsythe remains
+            # robust under skewed clinical distributions and handles zero-variance groups.
+            grp_vars <- vapply(levels(data[[group_var]]), function(g) {
+                v <- data[data[[group_var]] == g, dep_var]
+                stats::var(v, na.rm = TRUE)
+            }, numeric(1))
+            has_zero_var <- any(is.finite(grp_vars) & grp_vars == 0)
+
             var_p <- NA_real_
             if (n_groups >= 2) {
-                var_p <- tryCatch(
-                    stats::bartlett.test(
-                        stats::setNames(data[[dep_var]], NULL),
-                        data[[group_var]])$p.value,
-                    error = function(e) NA_real_)
+                var_p <- tryCatch({
+                    y_vec <- as.numeric(data[[dep_var]])
+                    g_fac <- droplevels(as.factor(data[[group_var]]))
+                    meds <- stats::ave(y_vec, g_fac, FUN = function(x) stats::median(x, na.rm = TRUE))
+                    z_dev <- abs(y_vec - meds)
+                    if (stats::var(z_dev, na.rm = TRUE) == 0) {
+                        1.0
+                    } else {
+                        fit_bf <- stats::lm(z_dev ~ g_fac)
+                        an_bf <- stats::anova(fit_bf)
+                        as.numeric(an_bf[["Pr(>F)"]][1])
+                    }
+                }, error = function(e) NA_real_)
             }
             unequal_var <- !is.na(var_p) && var_p < 0.05
 
@@ -1025,7 +1092,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
                     sw1 <- private$.safe_shapiro_p(group1_data)
                     sw2 <- private$.safe_shapiro_p(group2_data)
-                    use_parametric <- (!is.na(sw1) && !is.na(sw2) && sw1 > 0.05 && sw2 > 0.05)
+                    use_parametric <- (!has_zero_var && !is.na(sw1) && !is.na(sw2) && sw1 > 0.05 && sw2 > 0.05)
 
                     test_key <- if (use_parametric) "ttest" else "wilcoxon"
                 } else {
@@ -1036,6 +1103,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     # for the number of testable groups, and apply a stricter threshold
                     # when variances are unequal (Welch's ANOVA is robust to mild
                     # non-normality, whereas Kruskal-Wallis breaks under heteroscedasticity).
+                    # Zero-variance groups are non-normal (degenerate) and must route to Kruskal-Wallis.
                     sw_ps <- vapply(levels(data[[group_var]]), function(group) {
                         private$.checkpoint(flush = FALSE)
                         group_data <- data[data[[group_var]] == group, dep_var]
@@ -1044,7 +1112,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     sw_valid <- sw_ps[!is.na(sw_ps)]
                     any_testable <- length(sw_valid) > 0
                     sw_alpha <- if (unequal_var) 0.005 / max(1L, length(sw_valid)) else 0.05 / max(1L, length(sw_valid))
-                    overall_normal <- any_testable && all(sw_valid > sw_alpha)
+                    overall_normal <- !has_zero_var && any_testable && all(sw_valid > sw_alpha)
                     # Welch's ANOVA when the variances differ - it is the correct
                     # parametric test there, and reduces to ordinary ANOVA when
                     # they do not.
@@ -1143,6 +1211,13 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 fml <- jmvcore::asFormula(jmvcore::constructFormula(dep_var, group_var))
 
                 if (test_key == "welch") {
+                    if (has_zero_var) {
+                        return(paste0(
+                            "<div style='background-color: rgba(255, 202, 33, 0.23);padding:12px;border-radius:8px; color: inherit;'>",
+                            .("Welch's ANOVA is undefined when one or more groups have zero variance (identical values). Use Kruskal-Wallis or Automatic selection instead."),
+                            "</div>"
+                        ))
+                    }
                     # withBaseFormulaChar(): logistf pulls in formula.tools, whose
                     # as.character.formula returns one string where base R returns
                     # three, and stats::oneway.test rejects every formula with
@@ -1169,7 +1244,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     if (unequal_var)
                         assumption_note <- paste0(
                             "<div style='background-color: rgba(216, 33, 50, 0.18);color: inherit;padding:10px;border-radius:6px;margin-top:10px;'>",
-                            sprintf(.("Equal variances are doubtful (Bartlett p = %s), and ordinary ANOVA assumes them. With unequal variances and unequal group sizes it can report a significant difference where none exists. Use Welch's ANOVA (choose Welch's ANOVA or Automatic) or Kruskal-Wallis."),
+                            sprintf(.("Equal variances are doubtful (Brown-Forsythe p = %s), and ordinary ANOVA assumes them. With unequal variances and unequal group sizes it can report a significant difference where none exists. Use Welch's ANOVA (choose Welch's ANOVA or Automatic) or Kruskal-Wallis."),
                                     private$.fmtP(var_p)),
                             "</div>")
                 }
@@ -1191,7 +1266,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 if (unequal_var) {
                     assumption_note <- paste0(
                         "<div style='background-color: rgba(255, 202, 33, 0.23);color: inherit;padding:10px;border-radius:6px;margin-top:10px;'>",
-                        sprintf(.("Note: group variances appear unequal (Bartlett p = %s). Kruskal-Wallis tests differences across overall distributions (including spread), not strictly equality of medians."),
+                        sprintf(.("Note: group variances appear unequal (Brown-Forsythe p = %s). Kruskal-Wallis tests differences across overall distributions (including spread), not strictly equality of medians."),
                                 private$.fmtP(var_p)),
                         "</div>")
                 }
@@ -1305,17 +1380,22 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             )
 
             # Add copy-ready report sentence
-            report_sentence <- private$.generate_report_sentence(test_method, p_value, levels(data[[group_var]]), nrow(data), test_details)
+            report_sentence <- private$.generate_report_sentence(test_method, p_value, levels(data[[group_var]]), nrow(data), test_details, test_key = test_key)
             comparison_html <- paste0(comparison_html, report_sentence)
 
             return(comparison_html)
         },
 
-        .generate_interpretation_guide = function(data, dep_var, group_var) {
+        .generate_interpretation_guide = function(data, dep_var, group_var, n_plotted = NULL) {
             # Generate interpretation guide
             
             n_groups <- length(levels(data[[group_var]]))
             n_total <- nrow(data)
+            obs_desc <- if (!is.null(n_plotted) && is.finite(n_plotted) && n_plotted != n_total) {
+                sprintf("%d plotted data points (%d complete observations analyzed)", as.integer(n_plotted), as.integer(n_total))
+            } else {
+                sprintf("%d data points", as.integer(n_total))
+            }
             
             interpretation_html <- paste0(
                 "<div style='background-color: rgba(33, 159, 33, 0.1); padding: 20px; border-radius: 8px; color: inherit;'>",
@@ -1325,7 +1405,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 "<ul>",
                 "<li><strong>Variable:</strong> ", htmltools::htmlEscape(dep_var), " (distribution analysis)</li>",
                 "<li><strong>Groups:</strong> ", n_groups, " groups defined by ", htmltools::htmlEscape(group_var), "</li>",
-                "<li><strong>Observations:</strong> ", n_total, " data points</li>",
+                "<li><strong>Observations:</strong> ", obs_desc, "</li>",
                 "<li><strong>Visualization:</strong> ", 
                 paste(c(
                     if (self$options$show_violin) "Half-violin (density)",
@@ -1367,7 +1447,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             return(interpretation_html)
         },
         
-        .generate_report_sentence = function(test_method, p_value, groups, n_total = NULL, test_details = NULL) {
+        .generate_report_sentence = function(test_method, p_value, groups, n_total = NULL, test_details = NULL, test_key = NULL) {
             # This block is explicitly offered as "ready to copy into your research
             # report", so every word in it is a claim that ends up in a paper. The
             # previous wording made three that the data cannot support:
@@ -1385,8 +1465,13 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             groups <- htmltools::htmlEscape(groups)
 
             # What the test is actually about, so the sentence claims no more.
-            quantity <- if (grepl("Wilcoxon|Kruskal", test_method))
-                .("distributions") else .("means")
+            # Prefer untranslated test_key so translated labels remain accurate.
+            is_rank_test <- if (!is.null(test_key)) {
+                test_key %in% c("wilcoxon", "kruskal")
+            } else {
+                grepl("Wilcoxon|Kruskal", test_method)
+            }
+            quantity <- if (is_rank_test) .("distributions") else .("means")
 
             p_txt <- private$.fmtP(p_value)
             p_txt <- if (base::startsWith(p_txt, "&lt;")) paste0("p ", p_txt) else paste0("p = ", p_txt)

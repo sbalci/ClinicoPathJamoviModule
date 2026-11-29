@@ -78,6 +78,17 @@ items:
       type: Table
       rows: 0
       visible: (show_statistics)
+      clearWith:
+          - y_var
+          - x_var
+          - fill_var
+          - id_var
+          - cov_var
+          - show_longitudinal
+          - show_change_scores
+          - log_transform
+          - outlier_method
+          - show_statistics
       columns:
           - name: group
             title: Group
@@ -111,6 +122,17 @@ items:
       type: Table
       rows: 0
       visible: (show_comparisons)
+      clearWith:
+          - y_var
+          - x_var
+          - fill_var
+          - id_var
+          - cov_var
+          - show_longitudinal
+          - show_change_scores
+          - log_transform
+          - outlier_method
+          - show_comparisons
       columns:
           - name: method
             title: Method
@@ -136,6 +158,18 @@ items:
       type: Table
       rows: 0
       visible: (show_effect_size)
+      clearWith:
+          - y_var
+          - x_var
+          - fill_var
+          - id_var
+          - cov_var
+          - show_longitudinal
+          - show_change_scores
+          - log_transform
+          - outlier_method
+          - show_effect_size
+          - effect_size_type
       refs: [Cohen1988]
       columns:
           - name: comparison
@@ -162,6 +196,18 @@ items:
       type: Table
       rows: 0
       visible: (show_change_scores)
+      clearWith:
+          - y_var
+          - x_var
+          - fill_var
+          - id_var
+          - cov_var
+          - show_longitudinal
+          - show_change_scores
+          - baseline_group
+          - responder_threshold
+          - log_transform
+          - outlier_method
       columns:
           - name: 'n'
             title: Paired Subjects
@@ -184,6 +230,18 @@ items:
       type: Table
       rows: 0
       visible: (show_change_scores)
+      clearWith:
+          - y_var
+          - x_var
+          - fill_var
+          - id_var
+          - cov_var
+          - show_longitudinal
+          - show_change_scores
+          - baseline_group
+          - responder_threshold
+          - log_transform
+          - outlier_method
       columns:
           - name: category
             title: Category
@@ -204,6 +262,15 @@ items:
       type: Table
       rows: 0
       visible: (show_missing_info)
+      clearWith:
+          - y_var
+          - x_var
+          - fill_var
+          - id_var
+          - cov_var
+          - show_longitudinal
+          - show_change_scores
+          - show_missing_info
       columns:
           - name: variable
             title: Variable

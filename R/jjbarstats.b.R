@@ -142,6 +142,21 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     jmvcore::reject(.("Variables not found in data: {vars}"),
                                     vars = paste(missing_vars, collapse = ", "))
                 }
+
+                # Reject duplicate variable selections across roles (dep/group/grvar/counts)
+                # so ggbarstats does not crash with "Names must be unique".
+                if (!is.null(group_var) && group_var %in% dep_vars) {
+                    jmvcore::reject(.("Variable '{var}' cannot be selected as both Outcome Variable and Group Variable."),
+                                    var = group_var)
+                }
+                if (!is.null(self$options$grvar) && self$options$grvar %in% c(dep_vars, group_var)) {
+                    jmvcore::reject(.("Subgroup variable '{var}' must differ from the Outcome and Group variables."),
+                                    var = self$options$grvar)
+                }
+                if (!is.null(self$options$counts) && self$options$counts %in% c(dep_vars, group_var, self$options$grvar)) {
+                    jmvcore::reject(.("Counts variable '{var}' must differ from the Outcome, Group, and Subgroup variables."),
+                                    var = self$options$counts)
+                }
                 
                 # Check that variables are appropriate for bar charts (categorical)
                 # Exclude counts variable from categorical check
@@ -201,6 +216,28 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
             },
 
             .validateStatisticalRequirements = function(dep_vars, group_var, data = self$data, drop_unused = TRUE) {
+                is_paired <- isTRUE(private$.option("paired")) &&
+                    !identical(private$.option("typestatistics"), "bayes")
+
+                # For paired 2x2 McNemar data, a zero row or zero column (e.g. all subjects
+                # Negative at baseline and half converting at follow-up) is valid as long as
+                # the union of category levels across dep and group has 2 levels.
+                if (is_paired && !is.null(group_var) && group_var %in% names(data)) {
+                    for (dep_var in dep_vars) {
+                        if (!is.null(dep_var) && dep_var %in% names(data)) {
+                            private$.checkpoint(flush = FALSE)
+                            obs_dep <- names(if (drop_unused) private$.getWeightedGroupCounts(data, dep_var) else table(data[[dep_var]], useNA = "no"))
+                            obs_grp <- names(if (drop_unused) private$.getWeightedGroupCounts(data, group_var) else table(data[[group_var]], useNA = "no"))
+                            lv_union <- unique(c(obs_dep, obs_grp))
+                            if (length(lv_union) < 2L) {
+                                jmvcore::reject(.("Paired variable '{var}' and '{grp}' have fewer than 2 distinct categories in total."),
+                                                var = dep_var, grp = group_var)
+                            }
+                        }
+                    }
+                    return(invisible(NULL))
+                }
+
                 # WEIGHTED GROUP SIZES: Use weighted counts, not row counts
                 if (!is.null(group_var) && group_var %in% names(data)) {
                     # Checkpoint before table calculation
@@ -469,8 +506,13 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     ft <- stats::fisher.test(tb, conf.level = conf_level)
                     d  <- max(0L, as.integer(self$options$digits %||% 2L))
                     fmt <- function(x) formatC(x, format = "f", digits = d)
-                    p_txt <- if (ft$p.value < 0.001) "< 0.001"
-                             else formatC(ft$p.value, format = "f", digits = max(3L, d))
+                    p_digits <- max(3L, d)
+                    p_thresh <- 10^(-p_digits)
+                    p_expr_part <- if (ft$p.value < p_thresh) {
+                        sprintf('italic("p")["Fisher"] < "%s"', formatC(p_thresh, format = "f", digits = p_digits))
+                    } else {
+                        sprintf('italic("p")["Fisher"] == "%s"', formatC(ft$p.value, format = "f", digits = p_digits))
+                    }
 
                     # A zero cell sends the odds ratio to 0 or Inf; omit it rather
                     # than print an uninterpretable bound.
@@ -478,12 +520,12 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     has_or <- is.finite(or) && or > 0 && all(is.finite(ft$conf.int))
 
                     txt <- if (has_or)
-                        sprintf('list(italic("p")["Fisher"] == "%s", widehat(italic("OR")) == "%s", CI["%g%%"] ~ "[" * "%s", "%s" * "]", italic("n")["obs"] == "%d")',
-                                p_txt, fmt(or), conf_level * 100,
+                        sprintf('list(%s, widehat(italic("OR")) == "%s", CI["%g%%"] ~ "[" * "%s", "%s" * "]", italic("n")["obs"] == "%d")',
+                                p_expr_part, fmt(or), conf_level * 100,
                                 fmt(ft$conf.int[1]), fmt(ft$conf.int[2]), sum(tb))
                     else
-                        sprintf('list(italic("p")["Fisher"] == "%s", italic("n")["obs"] == "%d")',
-                                p_txt, sum(tb))
+                        sprintf('list(%s, italic("n")["obs"] == "%d")',
+                                p_expr_part, sum(tb))
 
                     parse(text = txt)[[1]]
                 }, error = function(e) NULL)
@@ -703,22 +745,60 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 else
                     "Cram\u00e9r's V measures how strong the association is on a scale from 0 (none) to 1 (perfect), and its confidence interval shows how loosely this sample pins that value down; switch on 'Statistical results in subtitle' to display them."
 
+                is_bayes <- identical(private$.option("typestatistics"), "bayes")
+                is_paired_mcnemar <- isTRUE(private$.option("paired")) && !is_bayes
+
+                # Effect-size guide tailored to actual test: Cohen's g for McNemar,
+                # Bayes factor landmarks for Bayesian, Cramer's V for chi-squared.
+                effect_section <- if (is_bayes) {
+                    paste0(
+                        "<p><strong>Bayes Factor Interpretation (log<sub>e</sub> BF<sub>01</sub>):</strong></p>",
+                        "<ul>",
+                        "<li><strong>log<sub>e</sub>(BF<sub>01</sub>) &lt; -1.10 (BF<sub>10</sub> &gt; 3):</strong> Moderate evidence for an association (&lt; -2.30 strong; &lt; -3.40 very strong)</li>",
+                        "<li><strong>-1.10 to +1.10:</strong> Anecdotal (inconclusive) evidence</li>",
+                        "<li><strong>log<sub>e</sub>(BF<sub>01</sub>) &gt; +1.10 (BF<sub>01</sub> &gt; 3):</strong> Moderate evidence in favor of independence (null hypothesis)</li>",
+                        "</ul>"
+                    )
+                } else if (is_paired_mcnemar) {
+                    paste0(
+                        "<p><strong>Effect Size Interpretation (Cohen's g for McNemar's test):</strong></p>",
+                        "<ul>",
+                        "<li><strong>Cohen's g:</strong> 0.05 (small), 0.15 (medium), 0.25 (large) departure from 0.50 among discordant pairs</li>",
+                        "</ul>"
+                    )
+                } else {
+                    paste0(
+                        "<p><strong>Effect Size Interpretation:</strong></p>",
+                        "<ul>",
+                        v_line,
+                        "<li><strong>Odds Ratio (2\u00d72 tables):</strong> &gt;1 (positive association), &lt;1 (negative association)</li>",
+                        "</ul>"
+                    )
+                }
+
+                sig_section <- if (is_bayes) {
+                    paste0(
+                        "<p><strong>Bayesian Evidence:</strong></p>",
+                        "<ul>",
+                        "<li>The subtitle reports log<sub>e</sub>(BF<sub>01</sub>), where negative values support an association and positive values support independence, together with the posterior effect-size credible interval.</li>",
+                        "</ul>"
+                    )
+                } else {
+                    paste0(
+                        "<p><strong>Statistical Significance:</strong></p>",
+                        "<ul>",
+                        "<li><strong>p &lt; 0.05:</strong> Significant association between variables</li>",
+                        paste0("<li><strong>p \u2265 0.05:</strong> No significant association was detected. This is an absence of evidence for an association, not evidence that the variables are independent - an association of small or moderate size may simply be undetectable at this sample size. ", effect_pointer, "</li>"),
+                        "<li>When several tables are tested, use adjusted p-values: the chance of at least one false positive rises with the number of comparisons.</li>",
+                        "</ul>"
+                    )
+                }
+
                 interpretation_content <- paste0(
                     "<div style='padding: 15px; background-color: rgba(33, 163, 188, 0.21); border-left: 4px solid #17a2b8; margin: 10px 0; color: inherit;'>",
                     "<h4 style='margin-top: 0;'> How to Interpret Results</h4>",
-                    
-                    "<p><strong>Statistical Significance:</strong></p>",
-                    "<ul>",
-                    "<li><strong>p < 0.05:</strong> Significant association between variables</li>",
-                    paste0("<li><strong>p \u2265 0.05:</strong> No significant association was detected. This is an absence of evidence for an association, not evidence that the variables are independent - an association of small or moderate size may simply be undetectable at this sample size. ", effect_pointer, "</li>"),
-                    "<li>When several tables are tested, use adjusted p-values: the chance of at least one false positive rises with the number of comparisons.</li>",
-                    "</ul>",
-                    
-                    "<p><strong>Effect Size Interpretation:</strong></p>",
-                    "<ul>",
-                    v_line,
-                    "<li><strong>Odds Ratio:</strong> >1 (positive association), <1 (negative association)</li>",
-                    "</ul>",
+                    sig_section,
+                    effect_section,
                     
                     "<p><strong>Clinical Context:</strong></p>",
                     switch(self$options$clinicalpreset %||% "custom",
@@ -771,6 +851,31 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
 
                 dep_vars <- htmltools::htmlEscape(paste(self$options$dep, collapse = " and "))
 
+                ci_pct <- round(100 * (self$options$conflevel %||% 0.95), 1)
+                is_bayes <- identical(private$.option("typestatistics"), "bayes")
+                is_paired_mcnemar <- isTRUE(private$.option("paired")) && !is_bayes
+                any_fisher <- !is_bayes && !is_paired_mcnemar && any(vapply(self$options$dep, function(dv) {
+                    !is.null(private$.exactSubtitle(analysis_data, dv))
+                }, logical(1)))
+                results_prompt <- if (is_bayes) {
+                    sprintf("<p>[Insert specific results here: log<sub>e</sub>(BF<sub>01</sub>), posterior Cram\u00e9r's V with %s%% credible interval]</p>", ci_pct)
+                } else if (is_paired_mcnemar) {
+                    sprintf("<p>[Insert specific results here: McNemar's \u03c7\u00b2, p-value, Cohen's g with %s%% CI]</p>", ci_pct)
+                } else if (any_fisher) {
+                    sprintf("<p>[Insert specific results here: Fisher's exact p-value, odds ratio with %s%% CI]</p>", ci_pct)
+                } else {
+                    sprintf("<p>[Insert specific results here: test statistic, p-value, Cram\u00e9r's V with %s%% CI]</p>", ci_pct)
+                }
+                results_template <- if (is_bayes) {
+                    sprintf("\"Bayesian contingency analysis provided [anecdotal / moderate / strong] evidence [for an association / for independence] between [variable 1] and [variable 2] (log<sub>e</sub>(BF<sub>01</sub>) = [value], posterior Cram\u00e9r's V = [value], %s%% HDI [lower, upper]).\"", ci_pct)
+                } else if (is_paired_mcnemar) {
+                    sprintf("\"McNemar's test indicated [a / no] statistically significant change between [measurement 1] and [measurement 2] (\u03c7\u00b2(1) = [value], p = [value], Cohen's g = [value], %s%% CI [lower, upper]).\"", ci_pct)
+                } else if (any_fisher) {
+                    sprintf("\"Fisher's exact test indicated [a / no] statistically significant association between [variable 1] and [variable 2] (p<sub>Fisher</sub> = [value], OR = [value], %s%% CI [lower, upper]).\"", ci_pct)
+                } else {
+                    sprintf("\"There was [a / no] statistically significant association between [variable 1] and [variable 2] (\u03c7\u00b2 = [value], p = [value], Cram\u00e9r's V = [value], %s%% CI [lower, upper]).\"", ci_pct)
+                }
+
                 # Generate template report
                 report_template <- paste0(
                     "<div style='padding: 15px; background-color: rgba(138, 155, 172, 0.06); border: 1px solid #dee2e6; margin: 10px 0; color: inherit;'>",
@@ -787,18 +892,17 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         "Proportion tests were carried out within each group; their p-values are not adjusted for multiple testing. "
                     else "",
                     
-                    "The confidence level was ", 100 * self$options$conflevel, "%. ",
+                    "The ", if (is_bayes) "credible" else "confidence", " level was ", ci_pct, "%. ",
                     "Analysis included ", n_total, " observations across ", n_groups, " groups.",
                     "</p>",
                     
                     "<h5>Results:</h5>",
-                    "<p>[Insert specific results here: test statistic, p-value, effect size with 95% CI]</p>",
+                    results_prompt,
                     # The example used to assert a significant association
                     # unconditionally - wrong whenever the result was null.
-                    "<p>Template (state the direction only if the test was significant): ",
-                    "\"There was [a / no] statistically significant association between [variable 1] and [variable 2] ",
-                    "(\u03c7\u00b2 = [value], p = [value], Cram\u00e9r's V = [value], 95% CI [lower, upper]).",
-                    "\"</p>",
+                    "<p>Template (state the direction only if the result supports a difference): ",
+                    results_template,
+                    "</p>",
                     
                     "<h5>Conclusion:</h5>",
                     "<p>[Interpret findings in clinical context, considering both statistical significance and clinical relevance]</p>",
@@ -832,9 +936,10 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 y <- data[[group_var]]
                 lvls_x <- if (is.factor(x)) levels(droplevels(x)) else sort(unique(as.character(stats::na.omit(x))))
                 lvls_y <- if (is.factor(y)) levels(droplevels(y)) else sort(unique(as.character(stats::na.omit(y))))
-                if (length(lvls_x) == 2L && length(lvls_y) == 2L && setequal(lvls_x, lvls_y)) {
-                    data[[dep_var]] <- factor(as.character(x), levels = lvls_x)
-                    data[[group_var]] <- factor(as.character(y), levels = lvls_x)
+                lv_union <- unique(c(lvls_x, lvls_y))
+                if (length(lv_union) == 2L) {
+                    data[[dep_var]] <- factor(as.character(x), levels = lv_union)
+                    data[[group_var]] <- factor(as.character(y), levels = lv_union)
                 }
                 data
             },
@@ -954,15 +1059,17 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 for (dep_var in self$options$dep) {
                     if (is.null(dep_var))
                         next
-                    paired_valid <- private$.validatePairedData(data, dep_var)
-                    if (!paired_valid$valid) {
-                        jmvcore::reject(paired_valid$message)
-                    } else if (identical(private$.option("typestatistics"), "bayes")) {
-                        # statsExpressions ignores `paired` for type = "bayes", so there is
-                        # no McNemar test here to describe.
+                    if (identical(private$.option("typestatistics"), "bayes")) {
+                        # statsExpressions ignores `paired` for type = "bayes", so do not
+                        # block Bayesian runs with McNemar 2x2 / n >= 10 restrictions.
                         private$.addNotice("WARNING", "Pairing not used by the Bayesian analysis", sprintf(
                             "The Bayesian contingency analysis has no paired version: for '%s' the chart shows a Bayes factor for independence of the two variables, not a test of change between the paired measurements. Choose the frequentist type of statistic for McNemar's test.",
                             dep_var))
+                        next
+                    }
+                    paired_valid <- private$.validatePairedData(data, dep_var)
+                    if (!paired_valid$valid) {
+                        jmvcore::reject(paired_valid$message)
                     } else {
                         private$.addNotice("STRONG_WARNING", "Paired Data Assumption", paired_valid$message)
                         if (isTRUE(paired_valid$mismatched_categories)) {
@@ -1028,6 +1135,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 }
 
                 mydata <- mydata[complete.cases(mydata[relevant_vars]), , drop = FALSE]
+                n_na_dropped <- nrow(self$data) - nrow(mydata)
 
                 if (nrow(mydata) == 0) {
                     jmvcore::reject(.("No complete data rows available: every row has a missing value in at least one selected variable."))
@@ -1040,18 +1148,21 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     }
                 }
 
+                is_paired_freq <- isTRUE(private$.option("paired")) &&
+                    !identical(private$.option("typestatistics"), "bayes")
                 for (v in cat_vars) {
-                    if (!is.null(self$options$counts) && self$options$counts %in% names(mydata)) {
+                    if (!is_paired_freq && !is.null(self$options$counts) && self$options$counts %in% names(mydata)) {
                         wt_sums <- tapply(mydata[[self$options$counts]], mydata[[v]], sum, na.rm = TRUE)
                         pos_lvls <- names(wt_sums[!is.na(wt_sums) & wt_sums > 0])
                         mydata <- mydata[as.character(mydata[[v]]) %in% pos_lvls, , drop = FALSE]
                     }
-                    if (is.factor(mydata[[v]])) {
+                    if (!is_paired_freq && is.factor(mydata[[v]])) {
                         mydata[[v]] <- droplevels(mydata[[v]])
                     }
                 }
 
                 private$.validateStatisticalRequirements(self$options$dep, self$options$group, mydata)
+                attr(mydata, "n_na_dropped") <- n_na_dropped
 
                 return(mydata)
             },
@@ -1154,6 +1265,19 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 exact_sub <- if (!grouped && isTRUE(want_subtitle))
                     private$.exactSubtitle(data, dep_var) else NULL
 
+                # Resolve palette with capacity check so dep with >8 levels never crashes
+                # RColorBrewer::Dark2 / Set2 (max 8) or Paired (max 12).
+                n_cats <- length(unique(as.character(stats::na.omit(data[[dep_var]]))))
+                req_pal <- self$options$palette %||% "Dark2"
+                pal_cap <- switch(req_pal, Dark2 = 8L, Set2 = 8L, Paired = 12L, gdoc = 24L, 8L)
+                resolved_pal <- if (n_cats <= pal_cap) {
+                    if (identical(req_pal, "gdoc")) "ggthemes::gdoc" else paste0("RColorBrewer::", req_pal)
+                } else if (n_cats <= 20L) {
+                    "ggthemes::Tableau_20"
+                } else {
+                    "Polychrome::palette36"
+                }
+
                 # Base arguments for ggstatsplot functions with performance optimizations
                 base_args <- list(
                     data = data,
@@ -1162,7 +1286,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     counts = if (!is.null(self$options$counts)) rlang::sym(self$options$counts) else NULL,
                     type = private$.option("typestatistics"),
                     paired = if (!is.null(private$.option("paired"))) private$.option("paired") else FALSE,
-                    results.subtitle = want_subtitle && is.null(exact_sub),
+                    results.subtitle = want_subtitle && (is.null(exact_sub) || isTRUE(self$options$bfmessage)),
                     label = if (!is.null(self$options$label)) self$options$label else "percentage",
                     digits = if (!is.null(self$options$digits)) self$options$digits else 2L,
                     digits.perc = if (!is.null(self$options$digitsperc)) self$options$digitsperc else 0L,
@@ -1172,8 +1296,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     ratio = ratio_vec,
                     # ggstatsplot >= 1.0.0 wants "package::palette"; a bare name is ignored
                     # with a warning and silently falls back to ggthemes::gdoc.
-                    palette = if (identical(self$options$palette, "gdoc")) "ggthemes::gdoc"
-                              else paste0("RColorBrewer::", self$options$palette)
+                    palette = resolved_pal
                     # NOTE: 'messages' was removed from ggbarstats/grouped_ggbarstats in
                     # recent ggstatsplot; it is no longer forwarded (was previously absorbed
                     # by ... and had no effect).
@@ -1309,7 +1432,8 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         prepared_data <- private$.getCachedData()
                         prep_time <- round(difftime(Sys.time(), start_time, units = "secs"), 2)
                         
-                        n_dropped <- nrow(self$data) - nrow(prepared_data)
+                        n_na_attr <- attr(prepared_data, "n_na_dropped")
+                        n_dropped <- if (!is.null(n_na_attr)) as.integer(n_na_attr) else (nrow(self$data) - nrow(prepared_data))
                         n_effective <- private$.getEffectiveSampleSize(prepared_data)
 
                         # Checkpoint before performance calculations
@@ -1363,19 +1487,31 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
 
                         # Multiplicity. ggbarstats' per-group proportion tests are never
                         # adjusted (p.adjust.method is forwarded into contingency_table(),
-                        # whose `...` ignores it), and several outcomes are several tests.
+                        # whose `...` ignores it), and several outcomes/strata are several tests.
                         n_grp <- length(private$.getWeightedGroupCounts(prepared_data, self$options$group))
                         n_dep <- length(self$options$dep)
+                        n_grvar <- if (!is.null(self$options$grvar) && self$options$grvar %in% names(prepared_data)) {
+                            max(1L, length(unique(stats::na.omit(as.character(prepared_data[[self$options$grvar]])))))
+                        } else {
+                            1L
+                        }
+                        n_prop_tests <- n_grp * n_dep * n_grvar
                         if (isTRUE(private$.option("proportiontest")) &&
                             !identical(private$.option("typestatistics"), "bayes") &&
-                            n_grp * n_dep > 1)
+                            n_prop_tests > 1)
                             private$.addNotice("INFO", "Proportion tests are unadjusted", sprintf(
-                                "The p-values above the bars come from %d separate goodness-of-fit tests (one per group%s) with no correction for multiple testing; adjust them before reporting.",
-                                n_grp * n_dep, if (n_dep > 1) " and outcome" else ""))
+                                "The p-values above the bars come from %d separate goodness-of-fit tests (one per group%s%s) with no correction for multiple testing; adjust them before reporting.",
+                                n_prop_tests,
+                                if (n_dep > 1) " and outcome" else "",
+                                if (n_grvar > 1) " and subgroup panel" else ""))
                         if (n_dep > 1)
                             private$.addNotice("INFO", "Several outcomes tested", sprintf(
                                 "%d outcome variables were each tested against '%s'; the %d test results are not adjusted for multiple testing.",
                                 n_dep, self$options$group, n_dep))
+                        if (n_grvar > 1)
+                            private$.addNotice("INFO", "Multiple subgroup panels tested", sprintf(
+                                "Separate omnibus tests are shown across %d subgroup panels of '%s' without multiplicity adjustment across panels.",
+                                n_grvar, self$options$grvar))
                         if (isTRUE(self$options$addGGPubrBalloon) && n_dep > 1)
                             private$.addNotice("INFO", "Balloon Plot Single Variable", sprintf(
                                 "Balloon plot created for first variable only (%s). Multiple dependent variables not supported for balloon plots.",
@@ -1470,12 +1606,6 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     return(FALSE)
                 if (isTRUE(private$.option("paired")))
                     return(FALSE)
-                if (!grouped && isTRUE(private$.option("resultssubtitle"))) {
-                    any_bf <- any(vapply(self$options$dep, function(dv) {
-                        is.null(private$.exactSubtitle(data, dv))
-                    }, logical(1)))
-                    return(any_bf)
-                }
                 TRUE
             }
 

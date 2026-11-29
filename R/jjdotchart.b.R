@@ -35,6 +35,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         .sourcifyOption = function(option) {
             if (!option$name %in% names(formals(jjdotchart))) return("")
+            if (identical(option$name, "data")) return(super$.sourcifyOption(option))
             value <- option$value
             if (identical(value, option$default)) return("")
             if (is.list(value) || length(value) != 1L) return("")
@@ -514,15 +515,22 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (ng >= 2L) {
                     g_tr <- floor(tr * ng)
                     h_tr <- ng - 2L * g_tr
-                    xw <- xg
-                    if (g_tr > 0L) {
-                        xw[seq_len(g_tr)] <- xg[g_tr + 1L]
-                        xw[(ng - g_tr + 1L):ng] <- xg[ng - g_tr]
+                    if (h_tr >= 2L) {
+                        xw <- xg
+                        if (g_tr > 0L) {
+                            xw[seq_len(g_tr)] <- xg[g_tr + 1L]
+                            xw[(ng - g_tr + 1L):ng] <- xg[ng - g_tr]
+                        }
+                        se_est <- sqrt(stats::var(xw)) / ((1 - 2 * tr) * sqrt(ng))
+                        hw <- stats::qt(1 - alpha / 2, df = h_tr - 1L) * se_est
+                        ci_lo <- val - hw
+                        ci_hi <- val + hw
+                    } else {
+                        # Trimming leaves < 2 untrimmed observations: Winsorized variance collapses to 0
+                        se_est <- NA_real_
+                        ci_lo <- NA_real_
+                        ci_hi <- NA_real_
                     }
-                    se_est <- sqrt(stats::var(xw)) / ((1 - 2 * tr) * sqrt(ng))
-                    hw <- stats::qt(1 - alpha / 2, df = max(h_tr - 1L, 1L)) * se_est
-                    ci_lo <- val - hw
-                    ci_hi <- val + hw
                 } else {
                     ci_lo <- val
                     ci_hi <- val
@@ -653,6 +661,14 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             ost_seed <- as.integer((private$.safeSeedDouble(self$options$seed) + as.double(seed_offset)) %% 2147483629) + 1L
             fmt <- function(v) sprintf(paste0("%.", dig, "f"), v)
+            fmt_p_val <- function(p) {
+                if (!is.finite(p)) return("NA")
+                if (p > 0 && p < 10^(-dig)) {
+                    sprintf(paste0("%.", max(dig, 2L), "e"), p)
+                } else {
+                    sprintf(paste0("%.", dig, "f"), p)
+                }
+            }
             ci_pct <- paste0(base::format(100 * conf, trim = TRUE), "%")
 
             if (identical(ty, "parametric")) {
@@ -709,16 +725,17 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     return(list(ok = FALSE, reason = .("Wilcoxon signed-rank p-value is undefined")))
                 }
 
-                # Delta-method Fisher-z interval including the (1 - r^2)^-1 Jacobian.
-                se_r0 <- 2 * sqrt(var_V) / M
+                # Fisher-z interval for rank-biserial r matching effectsize::rank_biserial():
+                # se_r0 = 2 * sqrt(var_V) / M is already on the atanh(r) scale; dividing by
+                # (1 - r^2) diverges as O(k^(3/2)) when |r| -> 1.
+                se_z <- 2 * sqrt(var_V) / M
                 r_clamp <- max(min(r_rb, 1 - 1 / (2 * M + 2)), -1 + 1 / (2 * M + 2))
-                se_z <- se_r0 / (1 - r_clamp^2)
                 z_crit <- stats::qnorm(1 - (1 - conf) / 2)
                 ci <- tanh(atanh(r_clamp) + c(-1, 1) * z_crit * se_z)
 
                 expr <- bquote(list(
                     italic("V")["Wilcoxon"] == .(fmt(V_stat)),
-                    italic(p) == .(fmt(p_val)),
+                    italic(p) == .(fmt_p_val(p_val)),
                     widehat(italic("r"))["biserial"]^"rank" == .(fmt(r_rb)),
                     CI[.(ci_pct)] ~ "[" * .(fmt(ci[1])), .(fmt(ci[2])) * "]",
                     italic("n")["obs"] == .(as.character(length(values)))
@@ -797,17 +814,25 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     ))
                 }
 
-                fmt_p <- fmt(p_val)
-                if (floored_p && suppressWarnings(as.numeric(fmt_p)) < min_p)
-                    fmt_p <- sprintf("%.4f", ceiling(min_p * 1e4) / 1e4)
-
-                expr <- bquote(list(
-                    italic("t")["bootstrapped"] == .(fmt(t_stat)),
-                    italic(p) == .(fmt_p),
-                    widehat(mu)["trimmed"] == .(fmt(est)),
-                    CI[.(ci_pct)] ~ "[" * .(fmt(ci[1])), .(fmt(ci[2])) * "]",
-                    italic("n")["obs"] == .(as.character(k_v))
-                ))
+                fmt_p <- fmt_p_val(p_val)
+                if (floored_p) {
+                    bound_p <- sprintf("%.4f", ceiling(min_p * 1e4) / 1e4)
+                    expr <- bquote(list(
+                        italic("t")["bootstrapped"] == .(fmt(t_stat)),
+                        italic(p) < .(bound_p),
+                        widehat(mu)["trimmed"] == .(fmt(est)),
+                        CI[.(ci_pct)] ~ "[" * .(fmt(ci[1])), .(fmt(ci[2])) * "]",
+                        italic("n")["obs"] == .(as.character(k_v))
+                    ))
+                } else {
+                    expr <- bquote(list(
+                        italic("t")["bootstrapped"] == .(fmt(t_stat)),
+                        italic(p) == .(fmt_p),
+                        widehat(mu)["trimmed"] == .(fmt(est)),
+                        CI[.(ci_pct)] ~ "[" * .(fmt(ci[1])), .(fmt(ci[2])) * "]",
+                        italic("n")["obs"] == .(as.character(k_v))
+                    ))
+                }
                 return(list(
                     ok         = TRUE,
                     expression = expr,
@@ -834,20 +859,51 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )),
                 error = function(e) e
             )
-            if (inherits(res, "condition"))
-                return(list(ok = FALSE, reason = conditionMessage(res)))
-            if (is.null(res$expression) || length(res$expression) == 0L)
-                return(list(ok = FALSE, reason = .("the Bayesian engine returned no expression")))
-            nums <- c(res$bf10[1], res$log_e_bf10[1], res$estimate[1], res$conf.low[1], res$conf.high[1])
-            if (any(!is.finite(nums)))
-                return(list(ok = FALSE, reason = .("non-finite Bayes factor or posterior interval")))
-
-            list(
-                ok         = TRUE,
-                expression = res$expression[[1]],
-                p.value    = NA_real_,
-                warnings   = character(0)
+            se_ok <- !inherits(res, "condition") &&
+                !is.null(res$expression) && length(res$expression) > 0L &&
+                all(is.finite(c(res$log_e_bf10[1], res$estimate[1], res$conf.low[1], res$conf.high[1])))
+            if (isTRUE(se_ok)) {
+                return(list(
+                    ok         = TRUE,
+                    expression = res$expression[[1]],
+                    p.value    = NA_real_,
+                    warnings   = character(0)
+                ))
+            }
+            # Direct log-scale BayesFactor::ttestBF fallback when exp(log_BF10) overflows (>709.78)
+            bf_fb <- tryCatch(
+                withr::with_seed(ost_seed, {
+                    bf_obj <- BayesFactor::ttestBF(x = values, mu = tv, rscale = bf_r)
+                    log_bf10 <- as.numeric(bf_obj@bayesFactor$bf[1])
+                    if (!is.finite(log_bf10)) return(NULL)
+                    post <- BayesFactor::posterior(bf_obj, iterations = 4000L, progress = FALSE)
+                    diff_draws <- as.numeric(post[, "mu"]) - tv
+                    diff_draws <- diff_draws[is.finite(diff_draws)]
+                    if (length(diff_draws) < 10L) return(NULL)
+                    est <- stats::median(diff_draws)
+                    a <- (1 - conf) / 2
+                    qs <- stats::quantile(diff_draws, probs = c(a, 1 - a), names = FALSE)
+                    bquote(list(
+                        log[e] * (BF["01"]) == .(fmt(-log_bf10)),
+                        widehat(delta)["difference"]^"posterior" == .(fmt(est)),
+                        CI[.(ci_pct)]^ETI ~ "[" * .(fmt(qs[1])), .(fmt(qs[2])) * "]",
+                        italic("r")["Cauchy"]^"JZS" == .(fmt(bf_r)),
+                        italic("n")["obs"] == .(as.character(length(values)))
+                    ))
+                }),
+                error = function(e) NULL
             )
+            if (!is.null(bf_fb)) {
+                return(list(
+                    ok         = TRUE,
+                    expression = bf_fb,
+                    p.value    = NA_real_,
+                    warnings   = character(0)
+                ))
+            }
+            reason_msg <- if (inherits(res, "condition")) conditionMessage(res)
+                          else .("non-finite Bayes factor or posterior interval")
+            list(ok = FALSE, reason = reason_msg)
         },
 
         .centralityStat = function(values, ctype, digits) {
@@ -970,17 +1026,31 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ), "WARNING")
             }
 
+            if (identical(as.character(self$options$typestatistics), "robust")) {
+                tr <- private$.trimVal()
+                collapsed_tr <- tab$grp[tab$n >= 2L & (tab$n - 2L * floor(tr * tab$n)) < 2L]
+                if (length(collapsed_tr) > 0L) {
+                    private$.addNotice(.fmt(
+                        .("With {pct}% trimming, {m} group(s) ({grps}) have fewer than 2 untrimmed observations; their within-group Winsorized-t confidence intervals are left blank rather than reporting zero-width bounds."),
+                        pct  = private$.trimPctLabel(),
+                        m    = length(collapsed_tr),
+                        grps = paste(collapsed_tr, collapse = ", ")
+                    ), "WARNING")
+                }
+            }
+
             unw_center <- mean(tab$value)
             w_center <- stats::weighted.mean(tab$value, tab$n)
             if (is.finite(unw_center) && is.finite(w_center) &&
                 (unw_center - tv) * (w_center - tv) < 0) {
                 private$.addNotice(.fmt(
-                    .("The unweighted mean of the {k} group summaries ({unw}) and the observation-weighted mean across all {ntot} observations ({wt}) lie on OPPOSITE sides of the Reference Value ({tv}). Equal-weight cluster testing answers a different question than patient-weighted compliance; inspect 'Weighted sensitivity table' under Output."),
-                    k    = k,
-                    unw  = base::format(signif(unw_center, 4)),
-                    ntot = sum(tab$n),
-                    wt   = base::format(signif(w_center, 4)),
-                    tv   = base::format(tv)
+                    .("The unweighted mean of the {k} group {stats} ({unw}) and the caseload-weighted average of the {k} group {stats} ({wt}, weighted by n_g / {ntot}) lie on OPPOSITE sides of the Reference Value ({tv}). Equal-weight cluster testing answers a different question than caseload-weighted compliance; inspect 'Weighted sensitivity table' under Output."),
+                    k     = k,
+                    stats = private$.summaryLabelPluralLower(),
+                    unw   = base::format(signif(unw_center, 4)),
+                    ntot  = sum(tab$n),
+                    wt    = base::format(signif(w_center, 4)),
+                    tv    = base::format(tv)
                 ), "WARNING")
             }
 
@@ -1119,8 +1189,10 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             h <- private$.plotHeightVal()
             self$results$plot$setSize(w, h)
             if (!is.null(self$options$grvar) && self$options$grvar %in% names(self$data)) {
-                n <- nlevels(private$.cleanFactor(self$data[[self$options$grvar]]))
-                self$results$plot2$setSize(min(max(n, 1L) * w, 3000L), h)
+                n <- max(1L, nlevels(private$.cleanFactor(self$data[[self$options$grvar]])))
+                ncol_s <- ceiling(sqrt(n))
+                nrow_s <- ceiling(n / ncol_s)
+                self$results$plot2$setSize(min(ncol_s * w, 3000L), min(nrow_s * h, 4096L))
             }
         },
 
@@ -1547,7 +1619,8 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             })
 
             ttl <- if (nzchar(self$options$mytitle)) self$options$mytitle else NULL
-            p <- patchwork::wrap_plots(panels) + patchwork::plot_annotation(title = ttl)
+            ncol_s <- ceiling(sqrt(length(panels)))
+            p <- patchwork::wrap_plots(panels, ncol = ncol_s) + patchwork::plot_annotation(title = ttl)
             addSeedCaption(p, self, self$options$seed)
         },
 

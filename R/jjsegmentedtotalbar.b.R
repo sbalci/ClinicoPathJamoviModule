@@ -380,7 +380,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     values = list(measure = unname(labels[[key]])))
             self$results$detailed_stats$setNote(
                 "most_variable_def",
-                .("Most Variable Segment is ranked by the across-category coefficient of variation (SD / mean of within-category percentages, including 0% cells); reported as N/A when fewer than two non-empty categories are present."),
+                .("Most Variable Segment is ranked by the across-category standard deviation (SD) of within-category percentages (including 0% cells); reported as N/A when fewer than two non-empty categories are present."),
                 init = TRUE
             )
 
@@ -1333,26 +1333,23 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             max_pct <- round(max(active_comp$percentage, na.rm = TRUE), 1)
             mean_pct <- round(mean(active_comp$percentage, na.rm = TRUE), 1)
 
-            # Calculate segment with highest cross-category variation (CV)
+            # Calculate segment with highest cross-category variation (SD of percentages;
+            # avoids CV saturating at sqrt(k) on rare single-category 0%/0%/1% segments)
             n_active_cats <- length(unique(active_comp$category))
             if (n_active_cats < 2L) {
                 most_var_str <- "N/A"
             } else {
-                seg_cv <- active_comp %>%
+                seg_var <- active_comp %>%
                     dplyr::group_by(.data$segment) %>%
                     dplyr::summarise(
-                        cv = dplyr::if_else(
-                            mean(.data$percentage, na.rm = TRUE) > 0,
-                            stats::sd(.data$percentage, na.rm = TRUE) / mean(.data$percentage, na.rm = TRUE),
-                            0
-                        ),
+                        pct_sd = stats::sd(.data$percentage, na.rm = TRUE),
                         .groups = "drop"
                     )
-                max_cv <- max(seg_cv$cv, na.rm = TRUE)
-                if (!is.finite(max_cv) || max_cv < 1e-9) {
+                max_sd <- max(seg_var$pct_sd, na.rm = TRUE)
+                if (!is.finite(max_sd) || max_sd < 1e-9) {
                     most_var_str <- .("None (uniform across categories)")
                 } else {
-                    top_segs <- seg_cv$segment[abs(seg_cv$cv - max_cv) < 1e-9]
+                    top_segs <- seg_var$segment[is.finite(seg_var$pct_sd) & abs(seg_var$pct_sd - max_sd) < 1e-9]
                     most_var_str <- paste(private$.safeLabel(top_segs, note = FALSE), collapse = ", ")
                 }
             }
@@ -1458,13 +1455,18 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 ggplot2::geom_col(position = "fill", width = self$options$bar_width) +
                 ggplot2::scale_y_continuous(labels = scales::percent)
 
-            # Orientation
-            if (identical(self$options$orientation, "horizontal"))
+            # Orientation & faceting: under coord_flip() the categorical axis becomes y,
+            # so free the category axis ("free_y" when horizontal, "free_x" when vertical)
+            # and keep the 0-100% value axis fixed across panels.
+            is_horiz <- identical(self$options$orientation, "horizontal")
+            if (is_horiz)
                 p <- p + ggplot2::coord_flip()
 
-            # Faceting
             if (!is.null(facet_col)) {
-                p <- p + ggplot2::facet_wrap(ggplot2::vars(!!rlang::sym(facet_col)), scales = "free_x")
+                p <- p + ggplot2::facet_wrap(
+                    ggplot2::vars(!!rlang::sym(facet_col)),
+                    scales = if (is_horiz) "free_y" else "free_x"
+                )
             }
 
             # Percentage and/or count labels computed on exact pre-filter stacked coordinates
@@ -1498,9 +1500,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 if (nrow(label_data) > 0) {
                     fmt <- switch(
                         private$.displayOpt("percentage_format"),
-                        "decimal1" = function(z) paste0(base::format(round(z, 1), nsmall = 1), "%"),
-                        "decimal2" = function(z) paste0(base::format(round(z, 2), nsmall = 2), "%"),
-                        function(z) paste0(round(z), "%")
+                        "decimal1" = function(z) sprintf("%.1f%%", z),
+                        "decimal2" = function(z) sprintf("%.2f%%", z),
+                        function(z) sprintf("%.0f%%", z)
                     )
                     raw_vals <- label_data[[val_col]]
                     cnt_str <- vapply(raw_vals, private$.fmtTotal, character(1))
@@ -1565,11 +1567,14 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             p <- private$.applyTheme(p, ggtheme = ggtheme)
 
             # Restore explicit user titles if bbc_style blanked them out
+            # (under coord_flip(), x_title renders on visual y-axis and y_title on visual x-axis)
             if (identical(private$.displayOpt("chart_style"), "bbc_style")) {
-                if (nzchar(self$options$x_title)) {
+                show_x_t <- nzchar(self$options$x_title)
+                show_y_t <- nzchar(self$options$y_title) && !identical(self$options$y_title, "Percentage")
+                if ((show_x_t && !is_horiz) || (show_y_t && is_horiz)) {
                     p <- p + ggplot2::theme(axis.title.x = ggplot2::element_text(size = 11, face = "bold"))
                 }
-                if (nzchar(self$options$y_title) && !identical(self$options$y_title, "Percentage")) {
+                if ((show_y_t && !is_horiz) || (show_x_t && is_horiz)) {
                     p <- p + ggplot2::theme(axis.title.y = ggplot2::element_text(size = 11, face = "bold"))
                 }
                 if (nzchar(self$options$legend_title)) {
@@ -1724,10 +1729,14 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         )
                 }
 
+                is_horiz_fl <- identical(self$options$orientation, "horizontal")
                 if (!is.null(facet_col)) {
-                    p <- p + ggplot2::facet_wrap(ggplot2::vars(!!rlang::sym(facet_col)), scales = "free_x")
+                    p <- p + ggplot2::facet_wrap(
+                        ggplot2::vars(!!rlang::sym(facet_col)),
+                        scales = if (is_horiz_fl) "free_y" else "free_x"
+                    )
                 }
-                if (identical(self$options$orientation, "horizontal")) {
+                if (is_horiz_fl) {
                     p <- p + ggplot2::coord_flip()
                 }
             }
@@ -1756,10 +1765,13 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             }
 
             if (identical(private$.displayOpt("chart_style"), "bbc_style")) {
-                if (nzchar(self$options$x_title)) {
+                is_horiz_bbc <- identical(self$options$orientation, "horizontal")
+                show_x_t <- nzchar(self$options$x_title)
+                show_y_t <- nzchar(self$options$y_title) && !identical(self$options$y_title, "Percentage")
+                if ((show_x_t && !is_horiz_bbc) || (show_y_t && is_horiz_bbc)) {
                     p <- p + ggplot2::theme(axis.title.x = ggplot2::element_text(size = 11, face = "bold"))
                 }
-                if (nzchar(self$options$y_title) && !identical(self$options$y_title, "Percentage")) {
+                if ((show_y_t && !is_horiz_bbc) || (show_x_t && is_horiz_bbc)) {
                     p <- p + ggplot2::theme(axis.title.y = ggplot2::element_text(size = 11, face = "bold"))
                 }
                 if (nzchar(self$options$legend_title)) {
@@ -1920,14 +1932,19 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 }
 
                 if (patterns_vary) {
-                    balance_summary <- .fmt(
-                        .("The '{cat}' category showed the most balanced distribution across all segments, indicating relatively equal representation of different outcomes within that group."),
-                        cat = balanced_category_safe
-                    )
-                    balance_report <- .fmt(
-                        .("Distribution patterns varied across categories, with {cat} showing the most balanced composition."),
-                        cat = balanced_category_safe
-                    )
+                    if (length(bal_cats) == nrow(cat_bal) && nrow(cat_bal) > 1L) {
+                        balance_summary <- .("All categories showed equally balanced distributions across segments.")
+                        balance_report <- .("Distribution patterns varied across categories, with equal within-category balance across groups.")
+                    } else {
+                        balance_summary <- .fmt(
+                            .("The '{cat}' category showed the most balanced distribution across all segments, indicating relatively equal representation of different outcomes within that group."),
+                            cat = balanced_category_safe
+                        )
+                        balance_report <- .fmt(
+                            .("Distribution patterns varied across categories, with {cat} showing the most balanced composition."),
+                            cat = balanced_category_safe
+                        )
+                    }
                 } else if (n_active_cats < 2L) {
                     balance_summary <- .("Only one non-empty category was analyzed, so between-category variation was not assessed.")
                     balance_report <- .("Only a single category was analyzed.")
@@ -2092,7 +2109,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 "</ul>",
                 "<p style='font-size: 13px; line-height: 1.4; margin: 5px 0;'>",
                 "Each of these applies only while you leave that control at its default \u2013 ",
-                "change one yourself and your choice is kept. The template does not change ",
+                "change one yourself and your choice is kept (switch Template back to Custom to turn ",
+                "percentage labels off). The template does not change ",
                 "your variables, the axis titles above (those are suggestions to type in), ",
                 "or anything under Statistical Tests.",
                 "</p>",
@@ -2190,7 +2208,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 x_var_cell <- private$.safeLabel(x_var, note = FALSE)
                 fill_var_cell <- private$.safeLabel(fill_var, note = FALSE)
                 conf_lvl <- self$options$confidence_level
-                alpha <- 1 - conf_lvl
+                alpha <- round(1 - conf_lvl, 10)
                 use_fisher <- isTRUE(private$.optionOr("fisher_exact", FALSE))
 
                 cnt_vec <- private$.metricVec(data, "count")
@@ -2233,9 +2251,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     if (dim(xt3)[3] >= 2L) {
                         cmh_test <- tryCatch(
                             suppressWarnings(stats::mantelhaen.test(xt3, correct = FALSE)),
-                            error = function(e) NULL
+                            error = function(e) e
                         )
-                        if (!is.null(cmh_test) && is.finite(cmh_test$p.value)) {
+                        if (!inherits(cmh_test, "error") && !is.null(cmh_test) && is.finite(cmh_test$p.value)) {
                             cmh_sig <- cmh_test$p.value < alpha
                             cmh_interp <- if (cmh_sig) {
                                 paste0("Significant conditional association between ", x_var_cell, " and ", fill_var_cell,
@@ -2251,11 +2269,38 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                                     statistic = as.numeric(cmh_test$statistic[[1]]),
                                     df = as.integer(cmh_test$parameter[[1]]),
                                     p_value = as.numeric(cmh_test$p.value),
-                                    cramers_v = NA_real_,
+                                    cramers_v = "",
                                     interpretation = cmh_interp
                                 )
                             )
                             row_idx <- row_idx + 1L
+
+                            # For 2x2xK tables, check for opposing stratum odds-ratio directions
+                            # (effect modification / qualitative heterogeneity can cancel in CMH)
+                            if (dim(xt3)[1] == 2L && dim(xt3)[2] == 2L) {
+                                log_ors <- vapply(seq_len(dim(xt3)[3]), function(kk) {
+                                    m_k <- xt3[, , kk]
+                                    if (all(m_k > 0)) log((m_k[1, 1] * m_k[2, 2]) / (m_k[1, 2] * m_k[2, 1])) else NA_real_
+                                }, numeric(1))
+                                log_ors <- log_ors[is.finite(log_ors)]
+                                if (length(log_ors) >= 2L && any(log_ors > 0.25) && any(log_ors < -0.25)) {
+                                    private$.addNotice(
+                                        "WARNING",
+                                        .("Opposing Stratum Directions (Effect Modification)"),
+                                        .("Stratum-specific odds ratios point in opposite directions across panels. The Cochran-Mantel-Haenszel test evaluates a common conditional association and can cancel opposing stratum effects; inspect the within-panel tests individually.")
+                                    )
+                                }
+                            }
+                        } else {
+                            cmh_err <- if (inherits(cmh_test, "error")) cmh_test$message else .("non-finite test statistic (e.g. a stratum with n = 1 or zero margins)")
+                            private$.addNotice(
+                                "WARNING",
+                                .("Cochran-Mantel-Haenszel Test Unavailable"),
+                                .fmt(
+                                    .("The stratified Cochran-Mantel-Haenszel test could not be computed ({reason}); inspect the individual panel tests below."),
+                                    reason = cmh_err
+                                )
+                            )
                         }
                     }
 
@@ -2403,32 +2448,60 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 if (is_significant && (nrow(contingency_matrix) > 2 || ncol(contingency_matrix) > 2)) {
 
                     residuals <- chi_test$stdres
-                    max_residual_pos <- which(abs(residuals) == max(abs(residuals), na.rm = TRUE), arr.ind = TRUE)
+                    max_abs <- max(abs(residuals), na.rm = TRUE)
+                    max_residual_pos <- which(abs(abs(residuals) - max_abs) < 1e-9, arr.ind = TRUE)
 
                     if (length(max_residual_pos) > 0 && nrow(max_residual_pos) > 0) {
-                        max_row <- private$.safeLabel(rownames(residuals)[max_residual_pos[1, 1]], note = FALSE)
-                        max_col <- private$.safeLabel(colnames(residuals)[max_residual_pos[1, 2]], note = FALSE)
-                        residual_value <- residuals[max_residual_pos[1, 1], max_residual_pos[1, 2]]
+                        n_cells <- length(residuals)
+                        z_bonf <- stats::qnorm(1 - alpha / (2 * n_cells))
+                        exceeds_bonf <- is.finite(max_abs) && max_abs >= z_bonf
 
-                        residual_interpretation <- if (residual_value > 0) {
-                            paste0("Highest positive association: ", max_row, " \u2192 ", max_col)
+                        if (nrow(max_residual_pos) == 1L) {
+                            max_row <- private$.safeLabel(rownames(residuals)[max_residual_pos[1, 1]], note = FALSE)
+                            max_col <- private$.safeLabel(colnames(residuals)[max_residual_pos[1, 2]], note = FALSE)
+                            residual_value <- residuals[max_residual_pos[1, 1], max_residual_pos[1, 2]]
+                            residual_interpretation <- if (exceeds_bonf) {
+                                if (residual_value > 0) {
+                                    paste0("Highest positive association: ", max_row, " \u2192 ", max_col)
+                                } else {
+                                    paste0("Highest negative association: ", max_row, " \u2192 ", max_col)
+                                }
+                            } else {
+                                paste0(
+                                    "Largest standardized residual (below Bonferroni |z| = ",
+                                    sprintf("%.2f", z_bonf), "): ",
+                                    max_row, " \u2192 ", max_col,
+                                    if (residual_value > 0) " (+)" else " (-)"
+                                )
+                            }
                         } else {
-                            paste0("Highest negative association: ", max_row, " \u2192 ", max_col)
+                            # Report all tied maximal cells (e.g. 2xK or Rx2 where +z and -z tie)
+                            residual_value <- residuals[max_residual_pos[1, 1], max_residual_pos[1, 2]]
+                            tie_labels <- vapply(seq_len(nrow(max_residual_pos)), function(ii) {
+                                rr <- private$.safeLabel(rownames(residuals)[max_residual_pos[ii, 1]], note = FALSE)
+                                cc <- private$.safeLabel(colnames(residuals)[max_residual_pos[ii, 2]], note = FALSE)
+                                rv <- residuals[max_residual_pos[ii, 1], max_residual_pos[ii, 2]]
+                                paste0(rr, " \u2192 ", cc, if (rv > 0) " (+)" else " (-)")
+                            }, character(1))
+                            prefix_tie <- if (exceeds_bonf) {
+                                "Tied largest associations: "
+                            } else {
+                                paste0("Tied largest residuals (below Bonferroni |z| = ", sprintf("%.2f", z_bonf), "): ")
+                            }
+                            residual_interpretation <- paste0(prefix_tie, paste(tie_labels, collapse = "; "))
                         }
 
                         residual_row <- list(
                             test_name = "Standardized Residuals",
                             statistic = residual_value,
-                            df = NA_integer_,
-                            p_value = NA_real_,
-                            cramers_v = NA_real_,
+                            df = "",
+                            p_value = "",
+                            cramers_v = "",
                             interpretation = residual_interpretation
                         )
 
                         self$results$statistical_tests$addRow(rowKey = next_row_key, values = residual_row)
 
-                        n_cells <- length(residuals)
-                        z_bonf <- stats::qnorm(1 - alpha / (2 * n_cells))
                         self$results$statistical_tests$setNote(
                             "stdres_note",
                             .fmt(

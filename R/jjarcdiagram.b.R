@@ -180,7 +180,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.addNotice(
                     'INFO',
                     .('Analysis Preset Active'),
-                    sprintf(.("Preset '%s' applied default override(s): %s."),
+                    sprintf(.("Preset '%s' applied default override(s): %s. Switch Analysis Preset to 'Custom Network' to customize overridden defaults."),
                             self$options$analysisPreset, ov_desc)
                 )
             }
@@ -257,6 +257,8 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!private$.validateOptions())
                 return(FALSE)
 
+            private$.configurePresets()
+
             private$.checkpoint()  # Before network data preparation in plot
             network_data <- private$.prepareNetworkData()
             if (is.null(network_data))
@@ -327,7 +329,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Used as a numerical-stability fallback when finite positive edge lengths span
         # a ratio > 1e8 (where igraph's C absolute epsilon silently corrupts
         # shortest-path counts even after median scaling).
-        .exactWeightedBetweenness = function(g, edge_lengths, rel_eps = 1e-12) {
+        .exactWeightedBetweenness = function(g, edge_lengths, rel_eps = 1e-14) {
             n <- igraph::vcount(g)
             vnames <- igraph::V(g)$name
             cb <- stats::setNames(numeric(n), vnames)
@@ -364,6 +366,10 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     S <- c(S, v)
                     for (nb in adj[[v]]) {
                         w <- as.integer(nb[1L])
+                        # A settled node already has its final shortest distance and
+                        # precedes v in topological order S; relaxing it would create
+                        # a predecessor cycle under floating-point tie tolerance.
+                        if (settled[w]) next
                         d_alt <- dist[v] + nb[2L]
                         # A relative tolerance must scale with the path lengths themselves.
                         # A unit floor makes distinct sub-unit paths spuriously tied.
@@ -513,7 +519,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                 },
                 "patient_network" = {
-                    private$overrides[["horizontal"]] <- TRUE
+                    if (!isTRUE(self$options$horizontal)) {
+                        private$overrides[["horizontal"]] <- TRUE
+                    }
                 },
                 "pathway_network" = {
                     if (identical(self$options$sortNodes, "none")) {
@@ -660,10 +668,14 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             escaped_to_label <- stats::setNames(names(node_map), unname(node_map))
             has_weight_var <- has_weight_col
 
-            # Remove self-loops before aggregation
+            # Remove self-loops before aggregation (also filter mydata_clean so
+            # deleted self-loop rows cannot affect node group resolution or
+            # trigger spurious Group Conflict warnings).
             self_loops <- sum(edge_df$source == edge_df$target)
             if (self_loops > 0) {
-                edge_df <- edge_df[edge_df$source != edge_df$target, , drop = FALSE]
+                keep_non_loop <- edge_df$source != edge_df$target
+                edge_df <- edge_df[keep_non_loop, , drop = FALSE]
+                mydata_clean <- mydata_clean[keep_non_loop, , drop = FALSE]
             }
 
             # Refuse cleanly if every row was a self-loop (prevents aggregate() crash
@@ -932,15 +944,28 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (is.null(fg) || length(fg) != 1 || is.na(fg) || !nzchar(fg))
                 fg <- par("fg")
 
-            # Set up margins and plotting parameters (reserve room for directed subtitle)
-            bottom_mar <- if (isTRUE(self$options$directed)) 3 else 2
-            oldpar <- par(mar = c(bottom_mar, 2, 3, 2), fg = fg, col = fg,
+            # Set up margins and plotting parameters dynamically for label length
+            # and reserve room for the directed subtitle.
+            is_horiz <- isTRUE(private$.option("horizontal"))
+            max_lbl_chars <- max(nchar(network_data$vlabels_display, type = "chars"), 1L, na.rm = TRUE)
+            lbl_lines <- min(10, max(2, ceiling(max_lbl_chars * self$options$labelSize * 0.45) + 0.8))
+            if (is_horiz) {
+                bottom_mar <- lbl_lines + if (isTRUE(self$options$directed)) 1.5 else 0
+                left_mar <- 2
+            } else {
+                bottom_mar <- if (isTRUE(self$options$directed)) 3 else 2
+                left_mar <- lbl_lines
+            }
+            oldpar <- par(mar = c(bottom_mar, left_mar, 3, 2), fg = fg, col = fg,
                           col.axis = fg, col.lab = fg, col.main = fg)
             on.exit(par(oldpar))
 
-            # Calculate node ordering
+            # Calculate node ordering. For vertical layout, arcplot maps ordering[1]
+            # to y = 0 (bottom) and ordering[n] to y = 1 (top), so reverse ordering
+            # to read top-to-bottom in the same logical order as horizontal left-to-right.
             private$.checkpoint(flush = FALSE)  # Before node calculations
             ord <- private$.calculateNodeOrdering(network_data)
+            plot_ord <- if (is_horiz) ord else rev(ord)
             
             # Calculate node sizes
             node_sizes <- private$.calculateNodeSizes(network_data)
@@ -956,8 +981,8 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.checkpoint(flush = FALSE)  # Before arcplot rendering
             arcplot(
                 network_data$edgelist,
-                ordering = ord,
-                horizontal = private$.option("horizontal"),
+                ordering = plot_ord,
+                horizontal = is_horiz,
                 labels = network_data$vlabels_display,
                 show.nodes = self$options$showNodes,
                 col.nodes = colors$node_border,
@@ -976,8 +1001,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 title(main = private$.option("plotTitle"), cex.main = 1.2)
             }
             if (isTRUE(self$options$directed)) {
+                sub_line <- if (is_horiz) max(1.2, bottom_mar - 1.3) else 1.2
                 title(sub = .("Directed network (statistics respect direction; arcs omit arrowheads)"),
-                      line = 1.2, cex.sub = 0.75, col.sub = fg)
+                      line = sub_line, cex.sub = 0.75, col.sub = fg)
             }
             
             # Add legend if groups are specified and color by group is enabled
@@ -1076,6 +1102,15 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 unique_groups <- unique_groups[!is.na(unique_groups)]
                 n_groups <- length(unique_groups)
 
+                if (n_groups == 0L) {
+                    return(list(
+                        node_fill = rep("lightgray", length(node_groups)),
+                        node_border = fg,
+                        arc_color = adjustcolor("gray50", alpha.f = self$options$arcTransparency),
+                        group_colors = NULL
+                    ))
+                }
+
                 # Get color palette (color-blind safe)
                 # Use viridis-based palettes for better accessibility
                 if (n_groups <= 8) {
@@ -1162,7 +1197,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         
         # Helper method to add legend
         .addLegend = function(colors, fg = par("fg")) {
-            if (!is.null(colors$group_colors)) {
+            if (!is.null(colors$group_colors) && length(colors$group_colors) > 0L) {
                 legend("topright", 
                       legend = names(colors$group_colors),
                       fill = colors$group_colors,
@@ -1257,9 +1292,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             dyn_range <- max(pos_w) / min(pos_w)
                             if (dyn_range > 1e8 && igraph::vcount(g_btw) <= 500L) {
                                 btw_sub <- private$.exactWeightedBetweenness(g_btw, 1 / pos_w)
-                                if (dyn_range > 1e14) {
+                                if (dyn_range > 1e12) {
                                     private$.addNotice('STRONG_WARNING', .('Extreme Edge Weight Range'),
-                                        .('Edge weights span more than 14 orders of magnitude, exceeding standard double-precision arithmetic for path-length sums. Consider log-transforming or rescaling weights.'))
+                                        .('Edge weights span more than 12 orders of magnitude, approaching double-precision arithmetic limits for path-length sums. Consider log-transforming or rescaling weights.'))
                                 }
                             } else {
                                 ig_warn <- NULL
@@ -1288,9 +1323,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         dyn_range <- max(raw_d) / min(raw_d)
                         if (dyn_range > 1e8 && igraph::vcount(g) <= 500L) {
                             betweenness <- private$.exactWeightedBetweenness(g, raw_d)
-                            if (dyn_range > 1e14) {
+                            if (dyn_range > 1e12) {
                                 private$.addNotice('STRONG_WARNING', .('Extreme Edge Weight Range'),
-                                    .('Edge distances span more than 14 orders of magnitude, exceeding standard double-precision arithmetic for path-length sums. Consider rescaling distances.'))
+                                    .('Edge distances span more than 12 orders of magnitude, approaching double-precision arithmetic limits for path-length sums. Consider rescaling distances.'))
                             }
                         } else {
                             ig_warn <- NULL
@@ -1341,10 +1376,19 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     return()
                 }
 
+                is_distance_mode <- has_weights && identical(self$options$weightMode, "distance")
+                top_unw <- if (is_distance_mode) private$.getTopNodes(network_data$degrees_unweighted, network_data) else NULL
+
                 stats_text <- paste(stats_text,
                     .("<h4>Centrality Measures:</h4>"),
                     "<ul>",
                     paste(.("<li><strong>Highest Degree:</strong>"), htmltools::htmlEscape(highest_degree_node), " (", round(max_degree, 2), " ", degree_label, ")</li>"),
+                    if (is_distance_mode && !is.null(top_unw)) {
+                        unw_lbl <- if (is_dir) .("total connections, in + out") else .("connections")
+                        paste(.("<li><strong>Most Connected (Unweighted):</strong>"), htmltools::htmlEscape(top_unw$display), " (", round(top_unw$max_val, 0), " ", unw_lbl, ")</li>")
+                    } else {
+                        ""
+                    },
                     if (max_betweenness > 0) {
                         paste(.("<li><strong>Highest Betweenness:</strong>"), htmltools::htmlEscape(highest_betweenness_node), " (", round(max_betweenness, 2), ")</li>")
                     } else {
@@ -1356,18 +1400,26 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 # Add centrality interpretation (distance-aware & tie-aware)
                 deg_val_fmt <- if (has_weights) sprintf("%.2f", max_degree) else sprintf("%.0f", max_degree)
-                is_distance_mode <- has_weights && identical(self$options$weightMode, "distance")
                 same_top_set <- identical(top_btw$labels, top_deg$labels)
 
                 centrality_interp <- paste(
                     "<div style='background-color: rgba(255, 88, 88, 0.06); padding: 8px; margin: 8px 0; border-left: 4px solid #FF6B6B; color: inherit;'>",
                     if (is_distance_mode) {
+                        unw_clause <- if (!is.null(top_unw)) {
+                            if (top_unw$n_tied > 1L) {
+                                paste0(" ", sprintf(.("By unweighted link count (used for node sizing and degree sorting), '%s' have the most connections (%.0f)."),
+                                        htmltools::htmlEscape(top_unw$display), top_unw$max_val))
+                            } else {
+                                paste0(" ", sprintf(.("By unweighted link count (used for node sizing and degree sorting), '%s' has the most connections (%.0f)."),
+                                        htmltools::htmlEscape(top_unw$display), top_unw$max_val))
+                            }
+                        } else ""
                         if (top_deg$n_tied > 1L) {
-                            sprintf(.("<p><strong>Key Players:</strong> '%s' have the largest summed edge distance (%s). Because weights are read as distances here, that marks the most peripheral entities rather than stronger hubs.</p>"),
-                                    htmltools::htmlEscape(highest_degree_node), deg_val_fmt)
+                            sprintf(.("<p><strong>Key Players:</strong> '%s' have the largest summed edge distance (%s). Because weights are read as distances here, a high sum can reflect either many connections or long distances rather than stronger hubs (and among nodes of equal degree marks the most peripheral entities).%s</p>"),
+                                    htmltools::htmlEscape(highest_degree_node), deg_val_fmt, unw_clause)
                         } else {
-                            sprintf(.("<p><strong>Key Players:</strong> '%s' has the largest summed edge distance (%s). Because weights are read as distances here, that marks the most peripheral entity rather than a stronger hub.</p>"),
-                                    htmltools::htmlEscape(highest_degree_node), deg_val_fmt)
+                            sprintf(.("<p><strong>Key Players:</strong> '%s' has the largest summed edge distance (%s). Because weights are read as distances here, a high sum can reflect either many connections or long distances rather than a stronger hub (and among nodes of equal degree marks the most peripheral entity).%s</p>"),
+                                    htmltools::htmlEscape(highest_degree_node), deg_val_fmt, unw_clause)
                         }
                     } else {
                         if (top_deg$n_tied > 1L) {
@@ -1553,7 +1605,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (!is.null(network_data$node_groups)) {
                     # Count unique NODE groups (not edge groups)
                     group_count <- length(unique(network_data$node_groups[!is.na(network_data$node_groups)]))
-                    if (isTRUE(self$options$colorByGroup)) {
+                    if (group_count == 0L) {
+                        ""
+                    } else if (isTRUE(self$options$colorByGroup)) {
                         sprintf(.("<p><strong>Grouping:</strong> %d nodes were categorized into %d distinct groups, with color-coding revealing potential functional clusters or classifications.</p>"),
                                 sum(!is.na(network_data$node_groups)), group_count)
                     } else {

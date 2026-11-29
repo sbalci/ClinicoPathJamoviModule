@@ -100,7 +100,7 @@ test_that("1b. forcing ANOVA still runs aov but warns that equal variances are d
 
     expect_match(txt, "one-way ANOVA", fixed = TRUE)
     expect_match(txt, "Equal variances are doubtful", fixed = TRUE)
-    expect_match(txt, "Bartlett p", fixed = TRUE)
+    expect_match(txt, "Brown-Forsythe p", fixed = TRUE)
     expect_match(txt, "Use Welch's ANOVA", fixed = TRUE)
     expect_match(txt, sprintf("P-value: %s", formatC(aov_p, format = "f", digits = 3)),
                  fixed = TRUE)

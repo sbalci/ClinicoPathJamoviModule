@@ -105,6 +105,8 @@ items:
         - xlabel
         - ylabel
         - title
+        - width
+        - height
 
 refs:
     - ClinicoPathJamoviModule

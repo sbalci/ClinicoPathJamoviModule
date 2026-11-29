@@ -110,9 +110,9 @@ res_path$plot
 
 ## 3. One-Sample Statistical Tests & Directionality
 
-Enable `resultssubtitle = TRUE` and `enableOneSampleTest = TRUE` to test against a clinically meaningful reference threshold (`test.value`) rather than `0`.
+Enable `resultssubtitle = TRUE` and `enableOneSampleTest = TRUE` to test against a clinically meaningful reference threshold (`testValue`) rather than `0`.
 
-### Parametric one-sided test with Bayes factor caption
+### Parametric one-sided test
 
 ```{r parametric-one-sided}
 res_param <- jjhistostats(
@@ -121,11 +121,10 @@ res_param <- jjhistostats(
   typestatistics = "parametric",
   resultssubtitle = TRUE,
   enableOneSampleTest = TRUE,
-  test.value = 100,
+  testValue = 100,
   alternative = "greater",
-  conf.level = 0.90,
-  bf.message = TRUE,
-  bfprior = 0.707,
+  confLevel = 0.90,
+  bfMessage = FALSE,
   digits = 3,
   seed = 20250101
 )
@@ -143,7 +142,7 @@ res_np <- jjhistostats(
   typestatistics = "nonparametric",
   resultssubtitle = TRUE,
   enableOneSampleTest = TRUE,
-  test.value = 5.0,
+  testValue = 5.0,
   alternative = "greater"
 )
 
@@ -154,9 +153,9 @@ res_rob <- jjhistostats(
   trimlevel = 0.15,
   resultssubtitle = TRUE,
   enableOneSampleTest = TRUE,
-  test.value = 37.0,
+  testValue = 37.0,
   alternative = "two.sided",
-  conf.level = 0.95,
+  confLevel = 0.95,
   seed = 42
 )
 res_rob$plot
@@ -172,9 +171,9 @@ res_bayes <- jjhistostats(
   bfprior = 1.0,
   resultssubtitle = TRUE,
   enableOneSampleTest = TRUE,
-  test.value = 200,
+  testValue = 200,
   alternative = "less",
-  conf.level = 0.95,
+  confLevel = 0.95,
   seed = 42
 )
 res_bayes$plot

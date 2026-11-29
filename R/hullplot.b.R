@@ -75,6 +75,51 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             self$results$notices$setContent(html)
         },
 
+        .validate_numeric_options = function() {
+            check_range <- function(val, label, lo, hi) {
+                if (is.null(val)) return()
+                if (!is.numeric(val) || length(val) != 1L || !is.finite(val) || val < lo || val > hi) {
+                    jmvcore::reject(
+                        .("{label} must be a finite number between {lo} and {hi}."),
+                        label = label, lo = lo, hi = hi
+                    )
+                }
+            }
+            check_range(self$options$hull_concavity, "Hull concavity", 0, 10)
+            check_range(self$options$hull_alpha, "Hull transparency", 0, 1)
+            check_range(self$options$hull_expand, "Hull boundary expansion", 0, 1)
+            check_range(self$options$point_size, "Point size", 0.5, 10)
+            check_range(self$options$point_alpha, "Point transparency", 0, 1)
+        },
+
+        .ellipse_eligibility = function(plot_data, x_var, y_var, group_var) {
+            lvls <- levels(droplevels(as.factor(plot_data[[group_var]])))
+            too_small <- character(0)
+            degenerate <- character(0)
+            eligible <- character(0)
+            for (lv in lvls) {
+                sub <- plot_data[plot_data[[group_var]] == lv, , drop = FALSE]
+                if (nrow(sub) < 4L) {
+                    too_small <- c(too_small, lv)
+                    next
+                }
+                gx <- sub[[x_var]]
+                gy <- sub[[y_var]]
+                vx <- stats::var(gx, na.rm = TRUE)
+                vy <- stats::var(gy, na.rm = TRUE)
+                cov_mat <- tryCatch(stats::cov(cbind(gx, gy), use = "complete.obs"), error = function(e) NULL)
+                is_ok <- is.finite(vx) && is.finite(vy) && vx > 0 && vy > 0 && !is.null(cov_mat) &&
+                    all(is.finite(cov_mat)) &&
+                    (det(cov_mat) > 1e-12 * max(1, (vx + vy)^2))
+                if (is_ok) {
+                    eligible <- c(eligible, lv)
+                } else {
+                    degenerate <- c(degenerate, lv)
+                }
+            }
+            list(eligible = eligible, too_small = too_small, degenerate = degenerate)
+        },
+
         .prepare_data = function() {
             # CRITICAL FIX: Create cache key including data CONTENT hash
             # This prevents stale data after filtering/editing
@@ -405,6 +450,9 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             if (!requireNamespace("ggforce", quietly = TRUE))
                 jmvcore::reject("Hull plots are drawn with ggforce::geom_mark_hull(). Install it with install.packages('ggforce') and re-run the analysis.")
 
+            # Validate numeric plot options before data prep/rendering
+            private$.validate_numeric_options()
+
             # Prepare data using cached method
             prepared <- private$.prepare_data()
             if (is.null(prepared)) {
@@ -424,21 +472,38 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             for (w in prepared$validation_warnings)
                 private$.addNotice(w$type, w$title, w$content)
 
-            # stat_ellipse() fits a multivariate t and needs at least 4 points; for
-            # smaller groups it silently draws nothing and emits "Too few points to
-            # calculate an ellipse" plus a "Removed 1 row" warning into jamovi's
-            # Analysis Notes, where it reads as unexplained package chatter. Say it
-            # here instead, and muffle those two in .plot().
+            if (is.numeric(self$options$hull_expand) && self$options$hull_expand > 0.25) {
+                private$.addNotice(
+                    "INFO",
+                    "Large hull expansion margin",
+                    sprintf(
+                        "Hull boundary expansion is set to %.2f (above 0.25), so wide plot margins are used to keep expanded hulls inside the frame. Values between 0.02 and 0.15 are typical.",
+                        self$options$hull_expand
+                    )
+                )
+            }
+
+            # stat_ellipse() fits a multivariate t and needs at least 4 non-collinear
+            # points; groups with < 4 points or singular 2D covariance (zero variance or
+            # exact collinearity) cannot form an ellipse. Report them here and exclude
+            # them from the stat_ellipse() layer so rendering never crashes or warns.
             if (self$options$confidence_ellipses) {
-                ellipse_counts <- table(plot_data[[group_var]])
-                too_small <- names(ellipse_counts[ellipse_counts < 4])
-                if (length(too_small) > 0) {
+                el_info <- private$.ellipse_eligibility(plot_data, x_var, y_var, group_var)
+                if (length(el_info$too_small) > 0L) {
                     private$.addNotice(
                         "WARNING",
                         "Some groups have no data ellipse",
                         sprintf(
                             "A 95 percent data ellipse needs at least 4 points, so no ellipse is drawn for: %s. The hull and the points for these groups are unaffected.",
-                            paste(too_small, collapse = ", ")))
+                            paste(el_info$too_small, collapse = ", ")))
+                }
+                if (length(el_info$degenerate) > 0L) {
+                    private$.addNotice(
+                        "WARNING",
+                        "Data ellipse omitted for collinear or constant group(s)",
+                        sprintf(
+                            "Group(s) %s have zero variance on an axis or strictly collinear points (singular 2D covariance), so no 95 percent data ellipse can be computed for them. Their hulls and points remain shown.",
+                            paste(el_info$degenerate, collapse = ", ")))
                 }
             }
 
@@ -565,30 +630,36 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 )
             }
 
-            # Add confidence ellipses if requested
+            # Add confidence ellipses if requested (restricted to non-degenerate groups with n >= 4)
             if (self$options$confidence_ellipses) {
-                if (color_mapping == group_var) {
-                    # Points and ellipses share the same colour scale (both driven
-                    # by group_var), so mapping colour is safe.
-                    p <- p + ggplot2::stat_ellipse(
-                        ggplot2::aes(color = .data[[group_var]]),
-                        level = 0.95,
-                        linetype = "dashed",
-                        linewidth = 0.8
-                    )
-                } else {
-                    # A separate color_var drives the point colour scale. Mapping
-                    # ellipse colour to group_var as well would force the single
-                    # discrete colour scale to cover the UNION of both variables'
-                    # levels, triggering "Insufficient values in manual scale".
-                    # Instead group ellipses by group_var but draw a neutral colour.
-                    p <- p + ggplot2::stat_ellipse(
-                        ggplot2::aes(group = .data[[group_var]]),
-                        level = 0.95,
-                        linetype = "dashed",
-                        linewidth = 0.8,
-                        color = "grey30"
-                    )
+                el_info <- private$.ellipse_eligibility(plot_data, x_var, y_var, group_var)
+                ellipse_data <- plot_data[as.character(plot_data[[group_var]]) %in% el_info$eligible, , drop = FALSE]
+                if (nrow(ellipse_data) > 0L) {
+                    if (color_mapping == group_var) {
+                        # Points and ellipses share the same colour scale (both driven
+                        # by group_var), so mapping colour is safe.
+                        p <- p + ggplot2::stat_ellipse(
+                            data = ellipse_data,
+                            ggplot2::aes(color = .data[[group_var]]),
+                            level = 0.95,
+                            linetype = "dashed",
+                            linewidth = 0.8
+                        )
+                    } else {
+                        # A separate color_var drives the point colour scale. Mapping
+                        # ellipse colour to group_var as well would force the single
+                        # discrete colour scale to cover the UNION of both variables'
+                        # levels, triggering "Insufficient values in manual scale".
+                        # Instead group ellipses by group_var but draw a neutral colour.
+                        p <- p + ggplot2::stat_ellipse(
+                            data = ellipse_data,
+                            ggplot2::aes(group = .data[[group_var]]),
+                            level = 0.95,
+                            linetype = "dashed",
+                            linewidth = 0.8,
+                            color = "grey30"
+                        )
+                    }
                 }
             }
             
@@ -715,7 +786,13 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             theme_name <- self$options$plot_theme
 
             if (theme_name == "jamovi") {
-                if (!is.null(ggtheme)) return(ggtheme)
+                # Apply only ggplot2 theme elements from jamovi's ggtheme so jmvcore's
+                # discrete color/fill scales do not overwrite scale_fill_manual / scale_colour_manual.
+                if (inherits(ggtheme, "theme")) return(ggtheme)
+                if (is.list(ggtheme)) {
+                    th_parts <- Filter(function(el) inherits(el, "theme"), ggtheme)
+                    if (length(th_parts) > 0L) return(th_parts)
+                }
                 return(ggplot2::theme_minimal())
             }
 
@@ -737,14 +814,22 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
         },
 
         .populate_group_statistics = function(data, x_var, y_var, group_var) {
-            group_stats <- data %>%
-                dplyr::group_by(!!rlang::sym(group_var)) %>%
+            # Copy into fixed internal column names before dplyr::summarise() so user
+            # variables named "n", "x_mean", "x_sd", "y_mean", or "y_sd" cannot shadow.
+            summary_input <- data.frame(
+                .grp = data[[group_var]],
+                .x = data[[x_var]],
+                .y = data[[y_var]],
+                stringsAsFactors = FALSE
+            )
+            group_stats <- summary_input %>%
+                dplyr::group_by(.data$.grp) %>%
                 dplyr::summarise(
                     n = dplyr::n(),
-                    x_mean = mean(!!rlang::sym(x_var), na.rm = TRUE),
-                    x_sd = sd(!!rlang::sym(x_var), na.rm = TRUE),
-                    y_mean = mean(!!rlang::sym(y_var), na.rm = TRUE),
-                    y_sd = sd(!!rlang::sym(y_var), na.rm = TRUE),
+                    x_mean = mean(.data$.x, na.rm = TRUE),
+                    x_sd = sd(.data$.x, na.rm = TRUE),
+                    y_mean = mean(.data$.y, na.rm = TRUE),
+                    y_sd = sd(.data$.y, na.rm = TRUE),
                     .groups = "drop"
                 )
 
@@ -757,7 +842,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             table$getColumn("y_sd")$setSuperTitle(y_var)
 
             for (i in seq_len(nrow(group_stats))) {
-                grp <- as.character(group_stats[[group_var]][i])
+                grp <- as.character(group_stats$.grp[i])
                 table$addRow(
                     rowKey = grp,
                     values = list(
@@ -787,6 +872,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
         .generate_outlier_analysis = function(data, x_var, y_var, group_var) {
             # Simple outlier detection using IQR method within groups
             outliers_list <- list()
+            zero_iqr_groups <- character(0)
             # Quartiles are essentially the data extremes below this n, so an IQR
             # outlier count would be statistically meaningless; report "n too small"
             # instead of a definite number for such groups.
@@ -811,6 +897,9 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 y_q3 <- quantile(group_data[[y_var]], 0.75, na.rm = TRUE)
                 y_iqr <- y_q3 - y_q1
                 y_outliers <- which(group_data[[y_var]] < (y_q1 - 1.5 * y_iqr) | group_data[[y_var]] > (y_q3 + 1.5 * y_iqr))
+                if ((is.finite(x_iqr) && x_iqr == 0) || (is.finite(y_iqr) && y_iqr == 0)) {
+                    zero_iqr_groups <- c(zero_iqr_groups, group)
+                }
                 
                 # Combined outliers
                 all_outliers <- unique(c(x_outliers, y_outliers))
@@ -839,9 +928,20 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 }
             }
             
+            zero_iqr_note <- if (length(zero_iqr_groups) > 0L) {
+                paste0(
+                    "<p style='font-size: 12px; color: inherit; margin-top: 8px;'><em>Note: ",
+                    htmltools::htmlEscape(paste(zero_iqr_groups, collapse = ", ")),
+                    " had zero IQR on at least one axis (over half the values are identical); under IQR = 0, any observation differing from the median is flagged as an outlier.</em></p>"
+                )
+            } else {
+                ""
+            }
+
             outlier_html <- paste0(outlier_html,
                 "</ul>",
                 "<p><strong>Total potential outliers in assessed groups:</strong> ", total_outliers, "</p>",
+                zero_iqr_note,
                 "<p style='font-size: 12px; color: inherit; margin-top: 15px;'>",
                 "<em>Outliers are points beyond 1.5 \u00d7 IQR from Q1/Q3 (R type-7 quartiles). The rule is applied to ",
                 "<strong>each axis separately</strong> and the two results are combined, so it finds points with an ",
@@ -901,14 +1001,21 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             n_total <- nrow(data)
 
             # Calculate a descriptive separation measure in within-group SD units.
-            # NOTE: This is a DESCRIPTIVE HEURISTIC, not a validated statistical test
-            group_stats <- data %>%
-                dplyr::group_by(!!rlang::sym(group_var)) %>%
+            # NOTE: This is a DESCRIPTIVE HEURISTIC, not a validated statistical test.
+            # Copy into fixed column names before dplyr::summarise() to prevent column shadowing.
+            summary_input <- data.frame(
+                .grp = data[[group_var]],
+                .x = data[[x_var]],
+                .y = data[[y_var]],
+                stringsAsFactors = FALSE
+            )
+            group_stats <- summary_input %>%
+                dplyr::group_by(.data$.grp) %>%
                 dplyr::summarise(
-                    x_mean = mean(!!rlang::sym(x_var), na.rm = TRUE),
-                    y_mean = mean(!!rlang::sym(y_var), na.rm = TRUE),
-                    x_sd = sd(!!rlang::sym(x_var), na.rm = TRUE),
-                    y_sd = sd(!!rlang::sym(y_var), na.rm = TRUE),
+                    x_mean = mean(.data$.x, na.rm = TRUE),
+                    y_mean = mean(.data$.y, na.rm = TRUE),
+                    x_sd = sd(.data$.x, na.rm = TRUE),
+                    y_sd = sd(.data$.y, na.rm = TRUE),
                     n = dplyr::n(),
                     .groups = "drop"
                 )
@@ -917,23 +1024,23 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 # Single group - no inter-group distances to calculate
                 separation_quality <- "single cohort (no comparison available)"
             } else {
-                # Standardize each axis separately; changing units on one axis must
-                # not change the separation descriptor. Require estimable within-group SDs.
-                axis_sd <- c(mean(group_stats$x_sd, na.rm = TRUE),
-                             mean(group_stats$y_sd, na.rm = TRUE))
+                # Standardize each axis separately using degrees-of-freedom-weighted
+                # pooled within-group SD across groups with n >= 2.
+                valid_var_grps <- group_stats[group_stats$n >= 2L & is.finite(group_stats$x_sd) & is.finite(group_stats$y_sd), , drop = FALSE]
                 discrim_index <- NA_real_
-                if (all(is.finite(axis_sd) & axis_sd > 0)) {
-                    centres <- as.matrix(group_stats[c("x_mean", "y_mean")])
-                    centres <- sweep(centres, 2, axis_sd, "/")
-                    # The CLOSEST pair decides whether the groups are actually
-                    # distinguishable. mean() let one distant group mask a fully
-                    # overlapping pair: with two identical groups plus a far
-                    # third, the mean of all pairs was 20.5 while the closest
-                    # pair was 0.10, and the summary - offered as copy-ready
-                    # manuscript text - called that "well-separated". mean() also
-                    # grows with the number of groups, so the same adjacent gap
-                    # scored 4.5 with two groups and 9.7 with six.
-                    discrim_index <- min(stats::dist(centres))
+                if (nrow(valid_var_grps) >= 2L) {
+                    df_w <- valid_var_grps$n - 1
+                    total_df <- sum(df_w)
+                    pooled_x_sd <- sqrt(sum(df_w * valid_var_grps$x_sd^2) / total_df)
+                    pooled_y_sd <- sqrt(sum(df_w * valid_var_grps$y_sd^2) / total_df)
+                    axis_sd <- c(pooled_x_sd, pooled_y_sd)
+                    if (all(is.finite(axis_sd) & axis_sd > 0)) {
+                        centres <- as.matrix(valid_var_grps[c("x_mean", "y_mean")])
+                        centres <- sweep(centres, 2, axis_sd, "/")
+                        # The CLOSEST pair decides whether the groups are actually
+                        # distinguishable.
+                        discrim_index <- min(stats::dist(centres))
+                    }
                 }
 
                 # Determine separation based on discriminability index

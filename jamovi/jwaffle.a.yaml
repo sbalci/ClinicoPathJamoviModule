@@ -52,9 +52,10 @@ options:
       type: Integer
       default: 10
       min: 1
+      max: 50
       description:
           R: >
-            Number of rows in the 100-square waffle chart grid (default: 10 for a 10x10 grid).
+            Number of rows in the 100-square waffle chart grid (default: 10 for a 10x10 grid; 1 to 50).
 
     - name: flip
       title: Flip chart

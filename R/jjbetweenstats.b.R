@@ -240,6 +240,96 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
         },
 
+        # Clamp Wilcox & Tian (2011) explanatory measure xi and its bootstrap CI
+        # to [0, 1] (WRS2::t1way does not clamp bootstrap bounds above 1.0).
+        .clampXiExpr = function(expr, digits = 2L) {
+            if (is.null(expr)) return(NULL)
+            ex <- if (is.expression(expr)) expr[[1]] else expr
+            if (!is.call(ex) || length(ex) < 6L) return(expr)
+            s <- paste(deparse(ex), collapse = " ")
+            if (!grepl("widehat(xi)", s, fixed = TRUE)) return(expr)
+            tryCatch({
+                est <- suppressWarnings(as.numeric(ex[[4]][[3]]))
+                lo  <- suppressWarnings(as.numeric(ex[[5]][[3]][[3]]))
+                hi  <- suppressWarnings(as.numeric(ex[[6]][[2]]))
+                if (is.finite(est) && (est < 0 || est > 1))
+                    ex[[4]][[3]] <- private$.fmtStatVal(min(max(est, 0), 1), digits)
+                if (is.finite(lo) && (lo < 0 || lo > 1))
+                    ex[[5]][[3]][[3]] <- private$.fmtStatVal(min(max(lo, 0), 1), digits)
+                if (is.finite(hi) && (hi < 0 || hi > 1))
+                    ex[[6]][[2]] <- private$.fmtStatVal(min(max(hi, 0), 1), digits)
+                if (is.expression(expr)) as.expression(ex) else ex
+            }, error = function(e) expr)
+        },
+
+        # Direct BayesFactor::anovaBF + Gelman et al. (2019) posterior Bayesian R^2
+        # fallback for K >= 3 when statsExpressions::oneway_anova(type = "bayes")
+        # fails inside performance::r2_bayes (or when exp(log_bf10) overflows).
+        .bayesAnovaFallback = function(data, group_var, dep_var, opts, seed_val) {
+            if (!requireNamespace("BayesFactor", quietly = TRUE)) return(NULL)
+            df_bf <- data.frame(
+                .jj_y = as.numeric(data[[dep_var]]),
+                .jj_g = droplevels(private$.cleanFactor(data[[group_var]]))
+            )
+            df_bf <- df_bf[is.finite(df_bf$.jj_y) & !is.na(df_bf$.jj_g), , drop = FALSE]
+            df_bf$.jj_g <- droplevels(df_bf$.jj_g)
+            n_obs_bf <- nrow(df_bf)
+            if (nlevels(df_bf$.jj_g) < 3L || n_obs_bf <= nlevels(df_bf$.jj_g) ||
+                !is.finite(stats::sd(df_bf$.jj_y)) || stats::sd(df_bf$.jj_y) == 0) {
+                return(NULL)
+            }
+            tryCatch(
+                withr::with_seed(seed_val,
+                    withBaseFormulaChar({
+                        bf_obj <- BayesFactor::anovaBF(
+                            .jj_y ~ .jj_g, data = df_bf,
+                            rscaleFixed = sqrt(2) / 2, progress = FALSE
+                        )
+                        log_bf10 <- as.numeric(bf_obj@bayesFactor$bf[1])
+                        if (!is.finite(log_bf10)) return(NULL)
+                        log_bf01 <- -log_bf10
+                        post <- BayesFactor::posterior(bf_obj, iterations = 4000L, progress = FALSE)
+                        g_cols <- paste0(".jj_g-", levels(df_bf$.jj_g))
+                        mu_draws <- as.numeric(post[, "mu"])
+                        eff_mat <- as.matrix(post[, g_cols, drop = FALSE])
+                        fitted_draws <- mu_draws + eff_mat[, as.integer(df_bf$.jj_g), drop = FALSE]
+                        centered <- fitted_draws - rowMeans(fitted_draws)
+                        var_fit <- rowSums(centered * centered) / (n_obs_bf - 1L)
+                        sig2_draws <- as.numeric(post[, "sig2"])
+                        r2_draws <- pmin(pmax(var_fit / (var_fit + sig2_draws), 0), 1)
+                        alpha_tail <- (1 - opts$conflevel) / 2
+                        r2_med <- stats::median(r2_draws, na.rm = TRUE)
+                        r2_ci <- stats::quantile(
+                            r2_draws, probs = c(alpha_tail, 1 - alpha_tail),
+                            na.rm = TRUE, names = FALSE
+                        )
+                        if (!all(is.finite(c(r2_med, r2_ci)))) return(NULL)
+                        ci_lbl <- paste0(round(100 * opts$conflevel), "%")
+                        expr <- bquote(list(
+                            log[e] * (BF["01"]) == .(private$.fmtStatVal(log_bf01, opts$k)),
+                            widehat(italic(R)^2)["Bayesian"] == .(private$.fmtStatVal(r2_med, opts$k)),
+                            CI[.(ci_lbl)]^ETI ~ "[" * .(private$.fmtStatVal(r2_ci[1], opts$k)),
+                            .(private$.fmtStatVal(r2_ci[2], opts$k)) * "]",
+                            italic(r)["Cauchy"]^"JZS" == .(private$.fmtStatVal(sqrt(2) / 2, opts$k)),
+                            italic("n")["obs"] == .(as.character(n_obs_bf))
+                        ))
+                        res <- data.frame(
+                            log_e_bf10 = log_bf10,
+                            bf10 = if (log_bf10 < 700) exp(log_bf10) else Inf,
+                            estimate = r2_med,
+                            conf.low = r2_ci[1],
+                            conf.high = r2_ci[2],
+                            conf.method = "ETI",
+                            n.obs = n_obs_bf,
+                            stringsAsFactors = FALSE
+                        )
+                        list(ok = TRUE, res = res, expr = expr, fallback = NULL)
+                    })
+                ),
+                error = function(e) NULL
+            )
+        },
+
         # Memoized statsExpressions computation shared across .run() diagnostics,
         # copy-ready report generation, and .plot() subtitle rendering so bootstrap
         # and Bayesian MCMC estimators never run twice for the same inputs.
@@ -312,6 +402,13 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             if (inherits(res, "condition")) {
+                if (identical(stat_type, "bayes") && n_lev >= 3L) {
+                    bf_fb <- private$.bayesAnovaFallback(data, group_var, dep_var, opts, seed_val)
+                    if (!is.null(bf_fb) && isTRUE(bf_fb$ok)) {
+                        private$.statsCache[[cache_key]] <- bf_fb
+                        return(bf_fb)
+                    }
+                }
                 fb <- conditionMessage(res)
                 if (is.null(type_override) && !identical(stat_type, "bayes")) {
                     private$.subtitleFallback <- fb
@@ -321,6 +418,13 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 return(out_err)
             }
             if (is.null(res$expression) || length(res$expression) == 0L) {
+                if (identical(stat_type, "bayes") && n_lev >= 3L) {
+                    bf_fb <- private$.bayesAnovaFallback(data, group_var, dep_var, opts, seed_val)
+                    if (!is.null(bf_fb) && isTRUE(bf_fb$ok)) {
+                        private$.statsCache[[cache_key]] <- bf_fb
+                        return(bf_fb)
+                    }
+                }
                 fb <- .("the statistics engine returned no expression")
                 if (is.null(type_override) && !identical(stat_type, "bayes")) {
                     private$.subtitleFallback <- fb
@@ -331,19 +435,38 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             bad_row <- if (identical(stat_type, "bayes")) {
-                !("bf10" %in% names(res) && is.finite(res$bf10[1])) ||
+                !("log_e_bf10" %in% names(res) && is.finite(res$log_e_bf10[1])) ||
                     ("estimate" %in% names(res) && !is.finite(res$estimate[1]))
             } else {
                 !("statistic" %in% names(res) && is.finite(res$statistic[1])) ||
                     !("p.value" %in% names(res) && is.finite(res$p.value[1]))
             }
             if (isTRUE(bad_row)) {
+                if (identical(stat_type, "bayes") && n_lev >= 3L) {
+                    bf_fb <- private$.bayesAnovaFallback(data, group_var, dep_var, opts, seed_val)
+                    if (!is.null(bf_fb) && isTRUE(bf_fb$ok)) {
+                        private$.statsCache[[cache_key]] <- bf_fb
+                        return(bf_fb)
+                    }
+                }
                 out_deg <- list(ok = FALSE, res = NULL, expr = NULL, fallback = NULL)
                 private$.statsCache[[cache_key]] <- out_deg
                 return(out_deg)
             }
 
             expr <- res$expression[[1]]
+
+            # Clamp Wilcox & Tian (2011) explanatory measure xi and its bootstrap CI
+            # to [0, 1] so neither plot subtitles nor Copy-Ready Reports print > 1.00.
+            if (n_lev >= 3L && identical(stat_type, "robust")) {
+                expr <- private$.clampXiExpr(expr, opts$k)
+                if ("estimate" %in% names(res) && is.finite(res$estimate[1]))
+                    res$estimate[1] <- min(max(res$estimate[1], 0), 1)
+                if ("conf.low" %in% names(res) && is.finite(res$conf.low[1]))
+                    res$conf.low[1] <- min(max(res$conf.low[1], 0), 1)
+                if ("conf.high" %in% names(res) && is.finite(res$conf.high[1]))
+                    res$conf.high[1] <- min(max(res$conf.high[1], 0), 1)
+            }
 
             # statsExpressions omits paired = FALSE when calling effectsize::cohens_d /
             # hedges_g, causing Student's t-test (var.equal = TRUE) to display an
@@ -472,10 +595,14 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ))
             }
 
+            any_3plus <- any(vapply(deps, function(v) {
+                private$.nGroupLevels(private$.subsetVar(mydata, v, FALSE), grp_col) >= 3L
+            }, logical(1)))
+
             if (isTRUE(self$options$varequal) &&
                 isTRUE(self$options$pairwisecomparisons) &&
                 identical(self$options$typestatistics, "parametric") &&
-                !identical(self$options$pairwisedisplay, "none")) {
+                isTRUE(any_3plus)) {
                 out <- c(out, paste0(
                     "<br>",
                     .("Note: 'Equal variances' applies to the overall test only. Parametric pairwise brackets use the Games-Howell comparison, which does not assume equal variances, so brackets may differ from a pooled-variance post-hoc test. When the pairwise adjustment is 'none', unadjusted pooled-variance t-tests are shown instead."),
@@ -485,17 +612,13 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             if (isTRUE(self$options$pairwisecomparisons) &&
                 identical(self$options$typestatistics, "parametric") &&
-                !identical(self$options$padjustmethod, "none")) {
-                any_3plus <- any(vapply(deps, function(v) {
-                    private$.nGroupLevels(private$.subsetVar(mydata, v, FALSE), grp_col) >= 3L
-                }, logical(1)))
-                if (isTRUE(any_3plus)) {
-                    out <- c(out, paste0(
-                        "<br>",
-                        .("Note: for three or more groups, parametric pairwise brackets report single-step Games-Howell studentized-range family-wise error rate adjusted p-values (p_GH-adj) rather than applying a second adjustment pass."),
-                        "<br>"
-                    ))
-                }
+                !identical(self$options$padjustmethod, "none") &&
+                isTRUE(any_3plus)) {
+                out <- c(out, paste0(
+                    "<br>",
+                    .("Note: for three or more groups, parametric pairwise brackets report single-step Games-Howell studentized-range family-wise error rate adjusted p-values (p_GH-adj) rather than applying a second adjustment pass."),
+                    "<br>"
+                ))
             }
 
             if (identical(self$options$typestatistics, "nonparametric") &&
@@ -510,7 +633,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (isTRUE(private$.bfCaptionUnavailable(mydata))) {
                 out <- c(out, paste0(
                     "<br>",
-                    .("Note: 'Bayes factor message' has no effect here. A Bayes factor caption is available only for a parametric comparison of exactly two groups; for other statistical approaches, or three or more groups, no Bayes factor is reported."),
+                    .("Note: 'Bayes factor message' has no effect here. A Bayes factor caption is available only for parametric comparisons; for nonparametric, robust, or Bayesian analyses no separate Bayes factor caption is added."),
                     "<br>"
                 ))
             }
@@ -938,7 +1061,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (!identical(opts$typestatistics, "parametric")) return(NULL)
 
             n_lev <- private$.nGroupLevels(data, group_var)
-            if (is.na(n_lev) || n_lev != 2L) return(NULL)
+            if (is.na(n_lev) || n_lev < 2L) return(NULL)
 
             st <- private$.computeStatsResult(data, group_var, dep_var, opts, type_override = "bayes")
             if (!isTRUE(st$ok)) return(NULL)
@@ -953,7 +1076,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (length(deps) == 0L) return(TRUE)
             all(vapply(deps, function(v) {
                 n_lev <- private$.nGroupLevels(private$.subsetVar(data, v, FALSE), self$options$group)
-                is.na(n_lev) || n_lev != 2L
+                is.na(n_lev) || n_lev < 2L
             }, logical(1)))
         },
 
@@ -1050,8 +1173,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (!identical(opts$padjustmethod, "none")) {
                 # Games-Howell p-values were already single-step studentized-range
                 # FWER adjusted when p.adjust.method = "none" was forwarded; relabel
-                # [unadj.] -> [GH-adj.] so the annotation accurately names the adjustment.
-                sp$annotations <- gsub("italic(p)[unadj.]", "italic(p)[GH-adj.]",
+                # [unadj.] -> ["GH-adj."] (quoted so plotmath does not parse '-' as minus).
+                sp$annotations <- gsub("italic(p)[unadj.]", 'italic(p)["GH-adj."]',
                                        sp$annotations, fixed = TRUE)
                 plot_obj$layers[[idx]]$stat_params <- sp
                 return(plot_obj)
@@ -1077,15 +1200,36 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 "non-significant" = !is.na(pvals) & pvals >= 0.05,
                 !is.na(pvals)
             )
+            test_name <- if (isTRUE(opts$varequal)) "Student's t" else "Welch's t"
+            bars_lbl <- switch(opts$pairwisedisplay,
+                "significant"     = "only significant",
+                "non-significant" = "only non-significant",
+                "all"
+            )
             if (!any(keep_mask)) {
                 plot_obj$layers[[idx]] <- NULL
-                return(plot_obj)
+            } else {
+                sp$comparisons <- comps[keep_mask]
+                sp$annotations <- vapply(pvals[keep_mask], function(pv) {
+                    paste0('list(italic(p)[unadj.] == "', private$.fmtStatVal(pv, opts$k), '")')
+                }, character(1))
+                plot_obj$layers[[idx]]$stat_params <- sp
             }
-            sp$comparisons <- comps[keep_mask]
-            sp$annotations <- vapply(pvals[keep_mask], function(pv) {
-                paste0('list(italic(p)[unadj.] == "', private$.fmtStatVal(pv, opts$k), '")')
-            }, character(1))
-            plot_obj$layers[[idx]]$stat_params <- sp
+            # Update secondary axis caption so it matches the actual unadjusted t-test
+            # and bars-shown filter instead of leaving Games-Howell / Bars shown: all.
+            if (!is.null(plot_obj$scales) && !is.null(plot_obj$scales$scales)) {
+                for (si in seq_along(plot_obj$scales$scales)) {
+                    sc <- plot_obj$scales$scales[[si]]
+                    if (!is.null(sc$secondary.axis) && !inherits(sc$secondary.axis, "waiver")) {
+                        sc$secondary.axis$name <- bquote(list(
+                            "Pairwise test:" ~ bold(.(test_name)),
+                            "Bars shown:" ~ bold(.(bars_lbl)),
+                            "p-value adjustment:" ~ bold("none")
+                        ))
+                        plot_obj$scales$scales[[si]] <- sc
+                    }
+                }
+            }
             plot_obj
         },
 
@@ -1162,14 +1306,19 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             n_groups_vec <- vapply(deps, function(v) {
                 private$.nGroupLevels(private$.subsetVar(mydata, v, FALSE), self$options$group)
             }, integer(1))
-            n_groups <- if (length(n_groups_vec) > 0L && any(!is.na(n_groups_vec))) max(n_groups_vec, na.rm = TRUE) else 0L
+            valid_ng <- n_groups_vec[is.finite(n_groups_vec) & n_groups_vec >= 2L]
+            n_groups <- if (length(valid_ng) > 0L) max(valid_ng) else 0L
             n_desc <- if (length(unique(n_per_dep)) <= 1L) {
                 as.character(n_per_dep[1])
             } else {
                 paste0(min(n_per_dep), "\u2013", max(n_per_dep))
             }
 
-            test_name <- private$.testLabel(n_groups)
+            test_name <- if (length(unique(valid_ng)) > 1L && any(valid_ng == 2L) && any(valid_ng >= 3L)) {
+                paste0(private$.testLabel(2L), " / ", private$.testLabel(3L))
+            } else {
+                private$.testLabel(n_groups)
+            }
             vars <- htmltools::htmlEscape(paste(deps, collapse = ", "))
             all_no_stat <- length(deps) > 0L && length(private$.noStatisticVars) == length(deps)
 
@@ -1740,11 +1889,17 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             } else {
                 .fmt(.("{minN}\u2013{maxN} (per variable)"), minN = min(n_per_dep), maxN = max(n_per_dep))
             }
-            n_groups <- max(vapply(deps, function(v) {
+            n_groups_vec <- vapply(deps, function(v) {
                 private$.nGroupLevels(private$.subsetVar(mydata, v, FALSE), self$options$group)
-            }, integer(1)), na.rm = TRUE)
+            }, integer(1))
+            valid_ng <- n_groups_vec[is.finite(n_groups_vec) & n_groups_vec >= 2L]
+            n_groups <- if (length(valid_ng) > 0L) max(valid_ng) else 0L
             dep_vars <- htmltools::htmlEscape(paste(deps, collapse = ", "))
-            test_method <- private$.testLabel(n_groups)
+            test_method <- if (length(unique(valid_ng)) > 1L && any(valid_ng == 2L) && any(valid_ng >= 3L)) {
+                paste0(private$.testLabel(2L), " / ", private$.testLabel(3L))
+            } else {
+                private$.testLabel(n_groups)
+            }
 
             multi_var_note <- if (length(deps) == 1L) {
                 ""
@@ -2037,9 +2192,11 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             } else {
                 paste0(min(n_per_dep), "\u2013", max(n_per_dep))
             }
-            n_groups <- max(vapply(deps, function(v) {
+            n_groups_vec <- vapply(deps, function(v) {
                 private$.nGroupLevels(private$.subsetVar(mydata, v, FALSE), self$options$group)
-            }, integer(1)), na.rm = TRUE)
+            }, integer(1))
+            valid_ng <- n_groups_vec[is.finite(n_groups_vec) & n_groups_vec >= 2L]
+            n_groups <- if (length(valid_ng) > 0L) max(valid_ng) else 0L
 
             dep_vars <- htmltools::htmlEscape(paste(deps, collapse = ", "))
             multi_var_note <- if (length(deps) == 1L) {
@@ -2053,7 +2210,11 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
             }
 
-            test_method <- private$.testLabel(n_groups)
+            test_method <- if (length(unique(valid_ng)) > 1L && any(valid_ng == 2L) && any(valid_ng >= 3L)) {
+                paste0(private$.testLabel(2L), " / ", private$.testLabel(3L))
+            } else {
+                private$.testLabel(n_groups)
+            }
             stats_source <- if (isTRUE(self$options$resultssubtitle)) {
                 .("the plot subtitle")
             } else {
@@ -2367,13 +2528,21 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         tag_levels = "A"
                     )
                 )
-                .k <- max(vapply(dep, function(v) {
-                    private$.nGroupLevels(private$.subsetVar(mydata, v, FALSE), group)
-                }, integer(1)), na.rm = TRUE)
             }
 
-            if ((isTRUE(opts$resultssubtitle) && statsSeedMatters(opts$typestatistics, "between", .k)) ||
-                captionSeedMatters(opts$typestatistics, "between", .k, opts$bfmessage))
+            .ks <- if (length(dep) == 1) {
+                n_lev
+            } else {
+                vapply(dep, function(v) {
+                    private$.nGroupLevels(private$.subsetVar(mydata, v, FALSE), group)
+                }, integer(1))
+            }
+            .ks <- .ks[is.finite(.ks)]
+            seed_used <- length(.ks) > 0L && any(vapply(.ks, function(ki) {
+                (isTRUE(opts$resultssubtitle) && statsSeedMatters(opts$typestatistics, "between", ki)) ||
+                    captionSeedMatters(opts$typestatistics, "between", ki, opts$bfmessage, opts$resultssubtitle)
+            }, logical(1)))
+            if (isTRUE(seed_used))
                 plot <- addSeedCaption(plot, self, seed_val)
 
             print(plot)
@@ -2553,13 +2722,21 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         tag_levels = "A"
                     )
                 )
-                .k <- max(vapply(dep, function(v) {
-                    private$.nGroupLevels(private$.subsetStratifiedVar(mydata, v, reject_if_empty = FALSE), group)
-                }, integer(1)), na.rm = TRUE)
             }
 
-            if ((isTRUE(opts$resultssubtitle) && statsSeedMatters(opts$typestatistics, "between", .k)) ||
-                captionSeedMatters(opts$typestatistics, "between", .k, opts$bfmessage))
+            .ks <- if (length(dep) == 1) {
+                n_lev
+            } else {
+                vapply(dep, function(v) {
+                    private$.nGroupLevels(private$.subsetStratifiedVar(mydata, v, reject_if_empty = FALSE), group)
+                }, integer(1))
+            }
+            .ks <- .ks[is.finite(.ks)]
+            seed_used <- length(.ks) > 0L && any(vapply(.ks, function(ki) {
+                (isTRUE(opts$resultssubtitle) && statsSeedMatters(opts$typestatistics, "between", ki)) ||
+                    captionSeedMatters(opts$typestatistics, "between", ki, opts$bfmessage, opts$resultssubtitle)
+            }, logical(1)))
+            if (isTRUE(seed_used))
                 plot2 <- addSeedCaption(plot2, self, seed_val)
             print(plot2)
             TRUE

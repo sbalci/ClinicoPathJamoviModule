@@ -75,14 +75,16 @@ items:
     - name: aboutPanel
       title: About Ridge Plots
       type: Html
-      visible: false
-      clearWith: []
+      visible: (showAboutPanel)
+      clearWith:
+        - showAboutPanel
 
     - name: assumptionsPanel
       title: Statistical Assumptions & Caveats
       type: Html
-      visible: false
+      visible: (showAssumptions)
       clearWith:
+        - showAssumptions
         - show_stats
         - test_type
         - effsize_type
@@ -225,6 +227,7 @@ items:
       clearWith:
         - x_var
         - y_var
+        - show_stats
         - test_type
         - p_adjust_method
         - effsize_type

@@ -235,12 +235,15 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 mydata <- self$data
                 grvar <- self$options$grvar
                 num_levels <- if (!is.null(mydata) && grvar %in% names(mydata)) {
-                    nlevels(droplevels(private$.cleanFactor(mydata[[grvar]])))
+                    max(1L, nlevels(droplevels(private$.cleanFactor(mydata[[grvar]]))))
                 } else {
                     1L
                 }
+                ncol_est <- ceiling(sqrt(num_levels))
+                nrow_est <- ceiling(num_levels / ncol_est)
                 self$results$plot2$setSize(
-                    min(max(num_levels, 1L) * plotwidth, 3000L), plotheight)
+                    min(ncol_est * plotwidth, 4096L),
+                    min(nrow_est * plotheight, 4096L))
             }
         }
 
@@ -557,9 +560,11 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             .jj_y ~ .jj_g, data = df_bf,
                             rscaleFixed = sqrt(2) / 2, progress = FALSE
                         )
-                        bf_tbl <- BayesFactor::extractBF(bf_obj)
-                        bf10 <- as.numeric(bf_tbl$bf[1])
-                        log_bf01 <- -log(bf10)
+                        # Read log(BF10) directly from @bayesFactor$bf[1] to avoid
+                        # exp() overflow to Inf when log(BF10) > 709.78.
+                        log_bf10 <- as.numeric(bf_obj@bayesFactor$bf[1])
+                        if (!is.finite(log_bf10)) stop("non-finite Bayes factor")
+                        log_bf01 <- -log_bf10
                         post <- BayesFactor::posterior(bf_obj, iterations = 4000L, progress = FALSE)
                         g_cols <- paste0(".jj_g-", levels(df_bf$.jj_g))
                         mu_draws <- as.numeric(post[, "mu"])
@@ -649,10 +654,10 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return(structure(list(), error_msg = .("insufficient variation across groups for Kruskal-Wallis test")))
             }
 
-            calc_kw <- function(yv, gv) {
+            calc_kw <- function(yv, gv, min_groups = 2L) {
                 N <- length(yv)
                 ug <- unique(gv)
-                if (length(ug) < 2L || N <= 2L) return(c(H = NA_real_, eps2 = NA_real_))
+                if (length(ug) < min_groups || N <= 2L) return(c(H = NA_real_, eps2 = NA_real_))
                 r <- rank(yv, ties.method = "average")
                 gi <- match(gv, ug)
                 ni <- tabulate(gi)
@@ -667,7 +672,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             yv <- df_kw$.jj_y
             gv <- as.integer(df_kw$.jj_g)
-            obs_kw <- calc_kw(yv, gv)
+            obs_kw <- calc_kw(yv, gv, min_groups = k_g)
             if (!is.finite(obs_kw[["H"]])) {
                 return(structure(list(), error_msg = .("the test statistic could not be evaluated (zero within-group spread)")))
             }
@@ -679,11 +684,15 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             ci_bounds <- tryCatch(
                 withr::with_seed(seed_val, {
+                    # Resample stratified by group so every replicate preserves all k_g groups
+                    grp_indices <- split(seq_len(n_obs), gv)
                     B <- 1000L
                     boot <- numeric(B)
                     for (b in seq_len(B)) {
-                        idb <- sample.int(n_obs, n_obs, replace = TRUE)
-                        boot[b] <- calc_kw(yv[idb], gv[idb])[["eps2"]]
+                        idb <- unlist(lapply(grp_indices, function(ix) {
+                            ix[sample.int(length(ix), length(ix), replace = TRUE)]
+                        }), use.names = FALSE)
+                        boot[b] <- calc_kw(yv[idb], gv[idb], min_groups = k_g)[["eps2"]]
                     }
                     boot <- boot[is.finite(boot)]
                     if (length(boot) < 20L) {
@@ -696,13 +705,13 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         if (n_obs <= 300L) {
                             jack <- numeric(n_obs)
                             for (i in seq_len(n_obs)) {
-                                jack[i] <- calc_kw(yv[-i], gv[-i])[["eps2"]]
+                                jack[i] <- calc_kw(yv[-i], gv[-i], min_groups = k_g)[["eps2"]]
                             }
                         } else {
                             n_blocks <- 200L
                             blk_id <- ((seq_len(n_obs) - 1L) %% n_blocks) + 1L
                             jack <- vapply(seq_len(n_blocks), function(b) {
-                                calc_kw(yv[blk_id != b], gv[blk_id != b])[["eps2"]]
+                                calc_kw(yv[blk_id != b], gv[blk_id != b], min_groups = k_g)[["eps2"]]
                             }, numeric(1))
                         }
                         jack <- jack[is.finite(jack)]
@@ -720,6 +729,10 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         adj_p <- ifelse(denom_bca <= 1e-6, c(0, 1),
                                         stats::pnorm(z0 + (z0 + za) / denom_bca))
                         adj_p <- pmin(pmax(adj_p, 0), 1)
+                        # Guard against boundary collapse near H0 (eps^2 >= 0): when
+                        # upward bootstrap bias drives z0 < 0, BCa pulls the upper bound
+                        # down onto est; keep at least the percentile upper quantile.
+                        if (z0 < 0) adj_p[2] <- max(adj_p[2], 1 - alpha_tail)
                         raw_ci <- stats::quantile(boot, probs = adj_p, names = FALSE, type = 7)
                         c(max(0, min(raw_ci[1], est)), min(1, max(raw_ci[2], est)))
                     }
@@ -1820,7 +1833,10 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         .applyPalette = function(plot_obj, group_levels, theme, opts) {
             pal_name <- opts$colorpalette
-            if (is.null(pal_name) || identical(pal_name, "jamovi")) {
+            if (is.null(pal_name)) {
+                return(plot_obj)
+            }
+            if (identical(pal_name, "jamovi") && isTRUE(opts$originaltheme)) {
                 return(plot_obj)
             }
             n_col <- max(length(group_levels), 1L)
@@ -2151,7 +2167,8 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     reason = conditionMessage(plot))))
 
             .k <- if (is.na(n_lev)) 0L else n_lev
-            if ((statsSeedMatters(options_data$typestatistics, "between", .k) && !uncomputable) ||
+            if ((isTRUE(options_data$resultssubtitle) &&
+                 statsSeedMatters(options_data$typestatistics, "between", .k) && !uncomputable) ||
                 (!is.null(cap_expr) && !uncomputable))
                 plot <- addSeedCaption(plot, self, private$.seed())
 
@@ -2252,9 +2269,9 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.nGroupLevels(mydata[st_fac == lv, , drop = FALSE], options_data$group)
             }, integer(1))
             k_vec <- unique(c(if (is.na(n_lev)) integer(0) else n_lev, k_vec[!is.na(k_vec)]))
-            seed_matters_split <- any(vapply(k_vec, function(ki) {
+            seed_matters_split <- isTRUE(options_data$resultssubtitle) && any(vapply(k_vec, function(ki) {
                 statsSeedMatters(options_data$typestatistics, "between", ki) ||
-                    captionSeedMatters(options_data$typestatistics, "between", ki, bf_effective)
+                    captionSeedMatters(options_data$typestatistics, "between", ki, bf_effective, options_data$resultssubtitle)
             }, logical(1)))
             if (seed_matters_split)
                 plot2 <- addSeedCaption(plot2, self, private$.seed())

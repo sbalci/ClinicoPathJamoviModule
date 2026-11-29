@@ -201,6 +201,12 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # between .run() invocations on the same R6 instance returns a stale theme.
             current_originaltheme <- isTRUE(self$options$originaltheme)
             if (!current_originaltheme && !is.null(ggtheme)) {
+                if (is.list(ggtheme) && !inherits(ggtheme, "theme")) {
+                    th_only <- Filter(function(el) inherits(el, "theme"), ggtheme)
+                    if (length(th_only) > 0L) {
+                        return(th_only[[1L]])
+                    }
+                }
                 return(ggtheme)
             }
             if (is.null(private$.plotTheme) ||
@@ -230,9 +236,9 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             populate("about", show_expl || isTRUE(self$options$showAbout),
                      function() private$.generateAboutContent())
             populate("summary", show_expl || isTRUE(self$options$showSummary),
-                     function() if (has_dep) private$.generateSummaryContent() else placeholder)
+                     function() if (has_dep) private$.generateSummaryContent(prepared_data) else placeholder)
             populate("interpretation", show_expl || isTRUE(self$options$showInterpretation),
-                     function() if (has_dep) private$.generateInterpretationContent() else placeholder)
+                     function() if (has_dep) private$.generateInterpretationContent(panel_data) else placeholder)
             populate("assumptions", show_expl || isTRUE(self$options$showAssumptions),
                      function() if (has_dep) private$.generateAssumptionsContent(panel_data) else placeholder)
             populate("report", has_dep && (show_expl || isTRUE(self$options$showReport)),
@@ -267,14 +273,21 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         
         # ggpiestats routes parametric, nonparametric and robust alike to Pearson's
         # chi-squared, so the type label is not the name of the test.
-        .testName = function(opts) {
+        .testName = function(opts, data = NULL) {
             if (identical(opts$typestatistics, "bayes")) return(.("Bayesian contingency table analysis"))
             if (private$.isMcNemar()) return(.("McNemar's test without continuity correction"))
-            if (!is.null(opts$group) && nzchar(opts$group)) return(.("Pearson's chi-squared test of independence"))
+            if (!is.null(opts$group) && nzchar(opts$group)) {
+                if (!is.null(data) && isTRUE(opts$resultssubtitle) &&
+                    !is.null(private$.exactSubtitle(data, opts$dep, opts$group,
+                                                    opts$counts, opts$conflevel, opts$digits))) {
+                    return(.("Fisher's exact test (sparse 2\u00d72 table)"))
+                }
+                return(.("Pearson's chi-squared test of independence"))
+            }
             .("Pearson's chi-squared goodness-of-fit test")
         },
 
-        .generateSummaryContent = function() {
+        .generateSummaryContent = function(data = NULL) {
             # Basic summary based on current selections
             dep_info <- if (!is.null(self$options$dep)) {
                 paste(.('Analyzing variable:'), htmltools::htmlEscape(self$options$dep))
@@ -284,8 +297,23 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 paste(.('Comparing across groups:'), htmltools::htmlEscape(self$options$group))
             } else { .('No grouping variable - single pie chart') }
             
-            method_info <- paste(.('Statistical method:'), private$.testName(private$.effectiveOptionsList()))
+            opts <- private$.effectiveOptionsList()
+            method_info <- paste(.('Statistical method:'), private$.testName(opts, data))
             
+            df <- data %||% self$data
+            cv <- opts$counts
+            has_cv <- !is.null(cv) && nzchar(cv) && cv %in% names(df) && is.numeric(df[[cv]])
+            sample_info <- if (!is.null(data)) {
+                n_eff <- if (has_cv) sum(df[[cv]], na.rm = TRUE) else nrow(df)
+                if (has_cv) {
+                    paste(.('Sample size:'), n_eff, .('weighted observations (from'), nrow(df), .('tabulated rows)'))
+                } else {
+                    paste(.('Sample size:'), n_eff, .('complete observations'))
+                }
+            } else {
+                paste(.('Sample size:'), nrow(self$data), .('input rows (before exclusions; frequencies may differ)'))
+            }
+
             glue::glue(
                 "<h4>{summary_title}</h4>
                 <p>\u2022 {dep_info}</p>
@@ -293,8 +321,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 <p>\u2022 {method_info}</p>
                 <p>\u2022 {sample_info}</p>
                 <hr>",
-                summary_title = .('Analysis Configuration'),
-                sample_info = paste(.('Sample size:'), nrow(self$data), .('input rows (before exclusions; frequencies may differ)'))
+                summary_title = .('Analysis Configuration')
             )
         },
         
@@ -452,10 +479,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )
         },
         
-        .generateInterpretationContent = function() {
+        .generateInterpretationContent = function(data = NULL) {
             # Paired runs show McNemar's test, whatever the frequentist type: the
             # chi-square, expected-count and Fisher guidance below does not apply.
             opts <- private$.effectiveOptionsList()
+            df <- data %||% self$data
             method_guidance <- if (private$.isMcNemar())
                 .('McNemar\'s test compares the pairs that changed in one direction with those that changed in the other. p < 0.05 indicates that the proportion differs between the paired measurements. The expected-count rule does not apply, and no exact p-value replaces the result on the chart.')
             else switch(opts$typestatistics,
@@ -474,47 +502,73 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "diagnostic" = .('For diagnostic tests: Focus on sensitivity (true positive rate) and specificity (true negative rate). Example: Sensitivity = 85% means test correctly identifies 85 out of 100 diseased patients. Specificity = 92% means test correctly identifies 92 out of 100 healthy individuals. PPV and NPV depend on disease prevalence in your population.'),
                 "treatment" = .('For treatment response: Look for significant differences between treatment arms. Example: 45% response in Treatment A vs 25% in Treatment B with 100 patients per arm (p = 0.003, Cram\u00e9r\'s V = 0.21) lies between the small (0.10) and medium (0.30) landmarks for a 2 x 2 table. Whether a difference of this magnitude matters for patients is a judgement about the outcome, not a property of the statistic; on the count scale the same contrast is an absolute risk difference of 20 percentage points, i.e. a number needed to treat of 1/0.20 = 5.'),
                 "biomarker" = .('For biomarker analysis: Examine distribution patterns across patient groups. Example: High biomarker expression in 65% of responders vs 30% in non-responders (p < 0.001, OR = 4.3, 95% CI 2.1 to 8.7) describes an association between expression and response in this sample. A cross-sectional association does not establish predictive value; that requires evaluation in an independent cohort.'),
-                .('Interpret results in the context of your specific research question and clinical setting. Focus on effect sizes (Cram\u00e9r\'s V, odds ratios) alongside p-values for clinical significance assessment.')
+                .('Interpret results in the context of your specific research question and clinical setting. Focus on effect sizes alongside hypothesis-test statistics for clinical significance assessment.')
             )
 
-            # Effect size interpretation guide.
-            #
-            # The chart subtitle reports the BIAS-CORRECTED Cramer's V (Bergsma
-            # 2013) for two-way tables, and Pearson's contingency coefficient (C)
-            # for one-way goodness-of-fit tests.
+            # Effect size interpretation guide matched to the active test family.
             has_group <- !is.null(self$options$group) && nzchar(self$options$group)
-            one_way_guide <- if (!has_group) {
+            effect_size_guide <- if (identical(opts$typestatistics, "bayes")) {
+                paste0(
+                    "<p><strong>", .('Evidence Strength Interpretation (Bayes Factor, log_e(BF01)):'), "</strong></p>",
+                    "<ul>",
+                    "<li>", .('log_e(BF01) < -2.30 (BF10 > 10): Strong evidence against the null hypothesis'), "</li>",
+                    "<li>", .('-2.30 to -1.10 (BF10 3 to 10): Moderate evidence against the null hypothesis'), "</li>",
+                    "<li>", .('-1.10 to +1.10 (BF01 1/3 to 3): Anecdotal / inconclusive evidence'), "</li>",
+                    "<li>", .('log_e(BF01) > +1.10 (BF01 > 3): Moderate or stronger evidence favoring the null hypothesis'), "</li>",
+                    "</ul>"
+                )
+            } else if (private$.isMcNemar()) {
+                paste0(
+                    "<p><strong>", .('Effect Size Interpretation (Paired McNemar - Cohen\'s g):'), "</strong></p>",
+                    "<ul>",
+                    "<li>", .('Small effect: g = 0.05 (55% vs 45% discordant split)'), "</li>",
+                    "<li>", .('Medium effect: g = 0.15 (65% vs 35% discordant split)'), "</li>",
+                    "<li>", .('Large effect: g = 0.25 (75% vs 25% discordant split)'), "</li>",
+                    "</ul>",
+                    "<p><em>", .('Cohen\'s g measures how far the discordant pair proportion departs from 0.50 (range 0 to 0.50).'), "</em></p>"
+                )
+            } else if (!has_group) {
                 paste0(
                     "<p><strong>", .('Effect Size Interpretation (One-Way Goodness-of-Fit - Pearson\'s C):'), "</strong> ",
                     .('For a single-variable pie chart, the subtitle reports Pearson\'s contingency coefficient (Pearson\'s C), which measures departure from expected proportions on a scale from 0 (exact match to expected proportions) toward 1 (larger departure).'),
                     "</p>"
                 )
-            } else ""
-
-            # Cohen's 0.10 / 0.30 / 0.50 hold for df* = 1. An r x c table divides them
-            # by sqrt(min(r, c) - 1), so a 3 x 3 is not read on the 2 x 2 scale.
-            dfstar <- 1
-            if (has_group && !is.null(self$data)) {
-                d_v <- self$data[c(self$options$dep, self$options$group)]
-                d_v <- d_v[stats::complete.cases(d_v), , drop = FALSE]
-                dfstar <- max(1, min(length(unique(d_v[[1]])), length(unique(d_v[[2]]))) - 1)
+            } else {
+                # Cohen's 0.10 / 0.30 / 0.50 hold for df* = 1. An r x c table divides them
+                # by sqrt(min(r, c) - 1), so a 3 x 3 is not read on the 2 x 2 scale.
+                dfstar <- 1
+                if (!is.null(df) && all(c(self$options$dep, self$options$group) %in% names(df))) {
+                    d_v <- df
+                    cv <- opts$counts
+                    if (!is.null(cv) && nzchar(cv) && cv %in% names(d_v) && is.numeric(d_v[[cv]])) {
+                        d_v <- d_v[!is.na(d_v[[cv]]) & d_v[[cv]] > 0, , drop = FALSE]
+                    }
+                    d_v <- d_v[c(self$options$dep, self$options$group)]
+                    d_v <- d_v[stats::complete.cases(d_v), , drop = FALSE]
+                    dfstar <- max(1, min(length(unique(d_v[[1]])), length(unique(d_v[[2]]))) - 1)
+                }
+                v_cut <- c(0.1, 0.3, 0.5) / sqrt(dfstar)
+                v_scale_note <- if (dfstar > 1)
+                    paste0("<p>", .fmt(.('These landmarks are Cohen\'s 0.10 / 0.30 / 0.50 divided by the square root of min(rows, columns) - 1 = {k}, the scale for this table.'),
+                                       k = dfstar), "</p>")
+                else ""
+                paste0(
+                    "<p><strong>", .('Effect Size Interpretation (Cram\u00e9r\'s V):'), "</strong></p>",
+                    "<ul>",
+                    "<li>", .fmt(.('Small effect: V = {v} (subtle association, may require large samples to detect)'), v = sprintf("%.2f", v_cut[1])), "</li>",
+                    "<li>", .fmt(.('Medium effect: V = {v} (noticeable association)'), v = sprintf("%.2f", v_cut[2])), "</li>",
+                    "<li>", .fmt(.('Large effect: V = {v} (strong association)'), v = sprintf("%.2f", v_cut[3])), "</li>",
+                    "</ul>",
+                    v_scale_note,
+                    "<p><em>", .('Note: the chart subtitle reports the bias-corrected Cram\u00e9r\'s V (Bergsma 2013), which is smaller than the classical statistic these landmarks describe - especially in small samples and larger tables. Treat the thresholds as approximate, and read the confidence interval next to V rather than the point estimate alone.'), "</em></p>"
+                )
             }
-            v_cut <- c(0.1, 0.3, 0.5) / sqrt(dfstar)
-            v_scale_note <- if (dfstar > 1)
-                paste0("<p>", .fmt(.('These landmarks are Cohen\'s 0.10 / 0.30 / 0.50 divided by the square root of min(rows, columns) - 1 = {k}, the scale for this table.'),
-                                   k = dfstar), "</p>")
-            else ""
-            effect_size_guide <- paste0(
-                one_way_guide,
-                "<p><strong>", .('Effect Size Interpretation (Cram\u00e9r\'s V):'), "</strong></p>",
-                "<ul>",
-                "<li>", .fmt(.('Small effect: V = {v} (subtle association, may require large samples to detect)'), v = sprintf("%.2f", v_cut[1])), "</li>",
-                "<li>", .fmt(.('Medium effect: V = {v} (noticeable association)'), v = sprintf("%.2f", v_cut[2])), "</li>",
-                "<li>", .fmt(.('Large effect: V = {v} (strong association)'), v = sprintf("%.2f", v_cut[3])), "</li>",
-                "</ul>",
-                v_scale_note,
-                "<p><em>", .('Note: the chart subtitle reports the bias-corrected Cram\u00e9r\'s V (Bergsma 2013), which is smaller than the classical statistic these landmarks describe - especially in small samples and larger tables. Treat the thresholds as approximate, and read the confidence interval next to V rather than the point estimate alone.'), "</em></p>"
-            )
+
+            general_guidance <- if (identical(opts$typestatistics, "bayes")) {
+                .('Pie charts show proportions visually - larger slices represent higher frequencies. In Bayesian analysis, interpret the Bayes factor together with the posterior credible interval and the assumed prior; unlike a p-value, a Bayes factor can quantify relative evidence for either the null or the alternative hypothesis.')
+            } else {
+                .('Pie charts show proportions visually - larger slices represent higher frequencies. A significance test reports how compatible the observed data are with the hypothesis of no group difference: a small p-value means data this extreme would be unusual if there were no difference. It is not the probability that the difference is due to chance, nor the probability that the null hypothesis is true, and a large p-value does not establish that the groups are the same. Report both the p-value and the effect size with its confidence interval for complete interpretation.')
+            }
 
             glue::glue(
                 "<h4>{interpretation_title}</h4>
@@ -526,8 +580,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 interpretation_title = .('How to Interpret Your Results'),
                 method_title = .('Statistical Method'),
                 clinical_title = .('Clinical Context'),
-                general_title = .('General Guidance'),
-                general_guidance = .('Pie charts show proportions visually - larger slices represent higher frequencies. A significance test reports how compatible the observed data are with the hypothesis of no group difference: a small p-value means data this extreme would be unusual if there were no difference. It is not the probability that the difference is due to chance, nor the probability that the null hypothesis is true, and a large p-value does not establish that the groups are the same. Report both the p-value and the effect size (Cram\u00e9r\'s V, odds ratios) for complete interpretation.')
+                general_title = .('General Guidance')
             )
         },
         
@@ -698,6 +751,32 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 nrow(df)
             }
             if (total_obs < 3) {
+                jmvcore::reject(
+                    .('Insufficient observations ({count}) for pie chart analysis. At least 3 complete observations are required.'),
+                    count = total_obs
+                )
+            }
+
+            # For paired McNemar analysis, a valid 2x2 table can have a zero row or
+            # zero column (e.g., all subjects Pos at T1, split Pos/Neg at T2), so
+            # validate the union of observed levels rather than each margin alone.
+            if (private$.isMcNemar() &&
+                !is.null(dep) && dep != "" && dep %in% names(df) &&
+                !is.null(group) && group != "" && group %in% names(df)) {
+                df_pair <- df
+                if (has_valid_counts) {
+                    wt <- ifelse(is.na(df_pair[[counts_var]]), 0, df_pair[[counts_var]])
+                    df_pair <- df_pair[wt > 0, , drop = FALSE]
+                }
+                df_pair <- df_pair[!is.na(df_pair[[dep]]) & !is.na(df_pair[[group]]), , drop = FALSE]
+                lev_dep <- levels(droplevels(as.factor(df_pair[[dep]])))
+                lev_grp <- levels(droplevels(as.factor(df_pair[[group]])))
+                if (length(union(lev_dep, lev_grp)) < 2L) {
+                    jmvcore::reject(
+                        .('Paired variables "{dep}" and "{grp}" have fewer than 2 distinct categories combined.'),
+                        dep = dep, grp = group
+                    )
+                }
                 return()
             }
 
@@ -847,10 +926,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
                 lev_dep <- levels(droplevels(as.factor(data[[dep_var]])))
                 lev_grp <- levels(droplevels(as.factor(data[[group_var]])))
-                if (!setequal(lev_dep, lev_grp))
+                all_lev <- union(lev_dep, lev_grp)
+                if (length(all_lev) != 2L)
                     return(NULL)
-                data[[dep_var]] <- factor(data[[dep_var]], levels = lev_dep)
-                data[[group_var]] <- factor(data[[group_var]], levels = lev_dep)
+                data[[dep_var]] <- factor(data[[dep_var]], levels = all_lev)
+                data[[group_var]] <- factor(data[[group_var]], levels = all_lev)
                 if (has_cv) {
                     formula_str <- paste0(jmvcore::composeTerm(counts_var), " ~ ",
                                           jmvcore::composeTerm(dep_var), " + ",
@@ -922,8 +1002,12 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ft <- stats::fisher.test(tb, conf.level = conf_level)
                 d  <- max(0L, as.integer(digits))
                 fmt <- function(x) formatC(x, format = "f", digits = d)
-                p_txt <- if (ft$p.value < 0.001) "< 0.001"
-                         else formatC(ft$p.value, format = "f", digits = max(3L, d))
+                p_expr <- if (ft$p.value < 0.001) {
+                    'italic("p")["Fisher"] < "0.001"'
+                } else {
+                    sprintf('italic("p")["Fisher"] == "%s"',
+                            formatC(ft$p.value, format = "f", digits = max(3L, d)))
+                }
 
                 # Odds ratio can be 0 or Inf on a zero cell; omit it rather than
                 # print an uninterpretable bound.
@@ -931,12 +1015,12 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 has_or <- is.finite(or) && or > 0 && all(is.finite(ft$conf.int))
 
                 txt <- if (has_or)
-                    sprintf('list(italic("p")["Fisher"] == "%s", widehat(italic("OR")) == "%s", CI["%g%%"] ~ "[" * "%s", "%s" * "]", italic("n")["obs"] == "%d")',
-                            p_txt, fmt(or), conf_level * 100,
+                    sprintf('list(%s, widehat(italic("OR")) == "%s", CI["%g%%"] ~ "[" * "%s", "%s" * "]", italic("n")["obs"] == "%d")',
+                            p_expr, fmt(or), conf_level * 100,
                             fmt(ft$conf.int[1]), fmt(ft$conf.int[2]), sum(tb))
                 else
-                    sprintf('list(italic("p")["Fisher"] == "%s", italic("n")["obs"] == "%d")',
-                            p_txt, sum(tb))
+                    sprintf('list(%s, italic("n")["obs"] == "%d")',
+                            p_expr, sum(tb))
 
                 parse(text = txt)[[1]]
             }, error = function(e) NULL)
@@ -967,6 +1051,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             lev_dep <- levels(droplevels(as.factor(data[[dep_var]])))
             lev_grp <- levels(droplevels(as.factor(data[[group_var]])))
+            all_lev <- union(lev_dep, lev_grp)
             if (length(lev_dep) == 2L && length(lev_grp) == 2L && !setequal(lev_dep, lev_grp)) {
                 return(list(
                     valid = FALSE,
@@ -977,9 +1062,9 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     )
                 ))
             }
-            if (setequal(lev_dep, lev_grp)) {
-                data[[dep_var]] <- factor(data[[dep_var]], levels = lev_dep)
-                data[[group_var]] <- factor(data[[group_var]], levels = lev_dep)
+            if (length(all_lev) == 2L) {
+                data[[dep_var]] <- factor(data[[dep_var]], levels = all_lev)
+                data[[group_var]] <- factor(data[[group_var]], levels = all_lev)
             } else {
                 data[[dep_var]] <- droplevels(as.factor(data[[dep_var]]))
                 data[[group_var]] <- droplevels(as.factor(data[[group_var]]))
@@ -1190,9 +1275,13 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 grp_col != "" && grp_col %in% names(mydata)) {
                 lev_dep <- levels(droplevels(as.factor(mydata[[dep_col]])))
                 lev_grp <- levels(droplevels(as.factor(mydata[[grp_col]])))
-                if (setequal(lev_dep, lev_grp)) {
-                    mydata[[dep_col]] <- factor(mydata[[dep_col]], levels = lev_dep)
-                    mydata[[grp_col]] <- factor(mydata[[grp_col]], levels = lev_dep)
+                all_lev <- union(lev_dep, lev_grp)
+                if (length(all_lev) == 2L) {
+                    mydata[[dep_col]] <- factor(mydata[[dep_col]], levels = all_lev)
+                    mydata[[grp_col]] <- factor(mydata[[grp_col]], levels = all_lev)
+                } else {
+                    mydata[[dep_col]] <- droplevels(as.factor(mydata[[dep_col]]))
+                    mydata[[grp_col]] <- droplevels(as.factor(mydata[[grp_col]]))
                 }
             } else {
                 mydata[[dep_col]] <- droplevels(as.factor(mydata[[dep_col]]))
@@ -1367,7 +1456,10 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             } else NA_real_
                             private$.addNotice("WARNING", .('Low expected cell counts in contingency table'),
                                 sprintf(
-                                    .('%d of %d expected cell counts are below 5 in the %d\u00d7%d contingency table, so the Pearson chi-square shown on the chart subtitle may be unreliable.%s'),
+                                    if (isTRUE(opts$resultssubtitle))
+                                        .('%d of %d expected cell counts are below 5 in the %d\u00d7%d contingency table, so the Pearson chi-square shown on the chart subtitle may be unreliable.%s')
+                                    else
+                                        .('%d of %d expected cell counts are below 5 in the %d\u00d7%d contingency table (statistical subtitles are disabled).%s'),
                                     n_low, n_tot, nrow(tb), ncol(tb),
                                     if (is.finite(fp)) paste0(" ", sprintf(.('Fisher\'s exact test on this table gives %s.'), private$.fmtP(fp, html = FALSE)))
                                     else paste0(" ", .('Consider collapsing sparse categories.'))
@@ -1433,29 +1525,31 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # .plot(), so a paired request on a table that is not 2x2 drew
             # nothing and said nothing. Raise its verdict here as well.
             if (isTRUE(self$options$paired)) {
-                v <- private$.validatePairedData(prepared_data, dep, group)
-                m <- private$.pairedDiscordant(prepared_data, dep, group, self$options$counts)
-                if (!v$valid) {
-                    private$.addNotice("WARNING", .('Paired analysis not shown'), v$message)
-                } else if (!private$.isMcNemar()) {
+                if (!private$.isMcNemar()) {
                     private$.addNotice("WARNING", .('Pairing not used by the Bayesian analysis'),
                         .('The Bayesian contingency analysis has no paired version: the chart shows a Bayes factor for independence of the two variables, not a test of change between the paired measurements. Choose a type of statistic other than Bayes for McNemar\'s test.'))
-                } else if (!is.null(m)) {
-                    # How much information the discordant pairs carry, not a validity
-                    # cut-off. With m pairs the asymptotic statistic is at most m, so
-                    # its smallest p is P(chi2(1) > m): m <= 3 cannot reach 0.05.
-                    if (m == 0)
-                        private$.addNotice("WARNING", .('No discordant pairs'),
-                            .('Every pair falls in the same category on both measurements, so McNemar\'s test has no information: p is 1 by convention and no test result is shown on the chart.'))
-                    else if (stats::pchisq(m, df = 1, lower.tail = FALSE) >= 0.05)
-                        private$.addNotice("WARNING", .('Too few discordant pairs to reach p < 0.05'),
-                            if (m == 1)
-                                .('Only 1 discordant pair: McNemar\'s test cannot reach p < 0.05, so its non-significant result says nothing about whether the proportions changed.')
-                            else
-                                sprintf(.('Only %d discordant pairs: with so few, McNemar\'s test cannot reach p < 0.05 whatever their split, so its non-significant result says nothing about whether the proportions changed.'), m))
-                    else if (m < 10)
-                        private$.addNotice("INFO", .('Few discordant pairs'),
-                            sprintf(.('Only %d discordant pairs, so McNemar\'s test has little power here; a non-significant result does not show that the proportions are the same.'), m))
+                } else {
+                    v <- private$.validatePairedData(prepared_data, dep, group)
+                    m <- private$.pairedDiscordant(prepared_data, dep, group, self$options$counts)
+                    if (!v$valid) {
+                        private$.addNotice("WARNING", .('Paired analysis not shown'), v$message)
+                    } else if (!is.null(m)) {
+                        # How much information the discordant pairs carry, not a validity
+                        # cut-off. With m pairs the asymptotic statistic is at most m, so
+                        # its smallest p is P(chi2(1) > m): m <= 3 cannot reach 0.05.
+                        if (m == 0)
+                            private$.addNotice("WARNING", .('No discordant pairs'),
+                                .('Every pair falls in the same category on both measurements, so McNemar\'s test has no information: p is 1 by convention and no test result is shown on the chart.'))
+                        else if (stats::pchisq(m, df = 1, lower.tail = FALSE) >= 0.05)
+                            private$.addNotice("WARNING", .('Too few discordant pairs to reach p < 0.05'),
+                                if (m == 1)
+                                    .('Only 1 discordant pair: McNemar\'s test cannot reach p < 0.05, so its non-significant result says nothing about whether the proportions changed.')
+                                else
+                                    sprintf(.('Only %d discordant pairs: with so few, McNemar\'s test cannot reach p < 0.05 whatever their split, so its non-significant result says nothing about whether the proportions changed.'), m))
+                        else if (m < 10)
+                            private$.addNotice("INFO", .('Few discordant pairs'),
+                                sprintf(.('Only %d discordant pairs, so McNemar\'s test has little power here; a non-significant result does not show that the proportions are the same.'), m))
+                    }
                 }
 
                 if (!is.null(grvar) && nzchar(grvar) && grvar %in% names(prepared_data) &&
@@ -1497,6 +1591,25 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     sprintf(.('\'%s\' is used as both the outcome and the grouping variable. The contingency table is then diagonal by construction, so the association test reports a near-zero p-value that reflects the setup rather than the data. Choose a different grouping variable.'),
                             dep))
 
+            if (!is.null(grvar) && nzchar(grvar) &&
+                grvar %in% c(dep, if (!is.null(group) && nzchar(group)) group)) {
+                private$.addNotice("STRONG_WARNING", .('Split variable duplicates another role'),
+                    sprintf(.('\'%s\' is selected as Split By as well as the outcome or grouping variable, so split panels cannot be drawn. Choose a distinct Split By variable.'),
+                            grvar))
+            } else if (!is.null(grvar) && nzchar(grvar) && grvar %in% names(prepared_data)) {
+                n_gr_na <- sum(is.na(prepared_data[[grvar]]))
+                if (n_gr_na > 0L) {
+                    private$.addNotice("INFO", .('Missing values in Split By excluded from split panels'),
+                        sprintf(.('%d row(s) had missing values in Split By (\'%s\') and were excluded from the split-panel chart.'),
+                                n_gr_na, grvar))
+                }
+                if (isTRUE(self$options$addGGPubrDonut)) {
+                    private$.addNotice("INFO", .('Donut chart not split'),
+                        sprintf(.('The supplementary donut chart displays the overall distribution and is not split by \'%s\'.'),
+                                grvar))
+                }
+            }
+
             # Rows excluded for missing values. Previously written into `todo`
             # by .prepareData() and immediately overwritten by .run()'s status
             # message, so the exclusion was never seen.
@@ -1512,8 +1625,8 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (isTRUE(self$options$messages)) {
                 opts <- private$.effectiveOptionsList()
                 private$.addNotice("INFO", .("Analysis settings"),
-                    sprintf(.("Effective test type: %s. Paired: %s. Confidence level: %.1f%%."),
-                            opts$typestatistics, opts$paired, 100 * opts$conflevel))
+                    sprintf(.("Effective statistical method: %s. Paired: %s. Confidence level: %.1f%%."),
+                            private$.testName(opts, prepared_data), opts$paired, 100 * opts$conflevel))
             }
             private$.renderNotices()
         },
@@ -1609,7 +1722,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     todo <- glue::glue(
                         "<br>{ready_msg} {dep_info}{group_info}{split_info}.<br>
                         <br>{data_msg}: {obs_count} {obs_msg}{cache_status}.<br>
-                        <br>{method_msg}: {private$.testName(eff_opts)}.<br>
+                        <br>{method_msg}: {private$.testName(eff_opts, prepared_data)}.<br>
                         {perf_warning}
                         {if(prep_time > 0.1) paste0('<br>', prep_time_msg, ': ', prep_time, ' ', seconds_msg, '.<br>') else ''}
                         <hr>",
@@ -1729,15 +1842,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     digits = options_data$digits,
                     digits.perc = options_data$digits,
                     proportion.test = options_data$proportiontest,
+                    ggtheme = private$.getPlotTheme(ggtheme),
                     palette = private$.selectPalette(mydata, dep),
                     ggplot.component = NULL,
                     results.subtitle = options_data$resultssubtitle
                     )
-
-
-
-            # Apply the theme: jamovi's ggtheme unless the ggstatsplot theme is requested
-            plot1 <- plot1 + private$.getPlotTheme(ggtheme)
 
             if (isTRUE(options_data$resultssubtitle) &&
                 (statsSeedMatters(options_data$typestatistics, "contingency") ||
@@ -1800,9 +1909,9 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Guard: expected proportions must match the number of outcome levels
             ratio_vec <- private$.applyRatioLengthGuard(options_data$ratio, mydata, dep)
 
-            # Invalid paired data: draw nothing. The reason is reported by
-            # .emitRunNotices() during .run(); a notice raised here is discarded.
-            if (options_data$paired) {
+            # Invalid paired data (frequentist McNemar): draw nothing. The reason is
+            # reported by .emitRunNotices() during .run(). Bayesian runs ignore `paired`.
+            if (private$.isMcNemar()) {
                 validation <- private$.validatePairedData(mydata, dep, group)
                 if (!validation$valid)
                     return()
@@ -1856,6 +1965,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     digits = options_data$digits,
                     digits.perc = options_data$digits,
                     proportion.test = options_data$proportiontest,
+                    ggtheme = private$.getPlotTheme(ggtheme),
                     palette = private$.selectPalette(mydata, dep),
                     ggplot.component = NULL,
                     results.subtitle = options_data$resultssubtitle && (is.null(exact_sub) || isTRUE(options_data$bfmessage))
@@ -1863,8 +1973,6 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             if (!is.null(exact_sub))
                 plot2 <- plot2 + ggplot2::labs(subtitle = exact_sub)
-
-            plot2 <- plot2 + private$.getPlotTheme(ggtheme)
 
 
             if (isTRUE(options_data$resultssubtitle) &&
@@ -1932,8 +2040,8 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
                 counts_sym <- if (!is.null(counts_var)) rlang::sym(counts_var) else NULL
 
-                # Invalid paired data: draw nothing. .emitRunNotices() reports why.
-                if (options_data$paired) {
+                # Invalid paired data (frequentist McNemar): draw nothing. .emitRunNotices() reports why.
+                if (private$.isMcNemar()) {
                     if (!has_group) return()
                     validation <- private$.validatePairedData(mydata, dep, group)
                     if (!validation$valid)
@@ -1956,7 +2064,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 for (lv in gr_levels) {
                     sub_df <- mydata[mydata[[grvar]] == lv, , drop = FALSE]
                     if (nrow(sub_df) == 0) next
-                    if (isTRUE(options_data$paired) && has_group) {
+                    if (private$.isMcNemar() && has_group) {
                         v_sub <- private$.validatePairedData(sub_df, dep, group)
                         if (!v_sub$valid) next
                         lev_d <- levels(droplevels(as.factor(sub_df[[dep]])))
@@ -2057,6 +2165,12 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(group) && group != "" && identical(dep, group)) {
                 return()
             }
+            if (private$.isMcNemar()) {
+                validation <- private$.validatePairedData(mydata, dep, group)
+                if (!validation$valid) {
+                    return()
+                }
+            }
             
             # ggpubr parses aesthetic strings as expressions. Copy selected columns
             # into a fresh fixed-name frame before any aggregation or ggpubr call.
@@ -2070,6 +2184,10 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             agg_table <- stats::xtabs(jmvcore::asFormula(aggregation), data = plot_data)
             plot_data <- as.data.frame(agg_table, responseName = ".count")
             plot_data <- plot_data[plot_data$.count > 0, , drop = FALSE]
+            plot_data$.category <- droplevels(plot_data$.category)
+
+            n_cats <- max(1L, nlevels(plot_data$.category))
+            donut_pal <- ggpubr::get_palette(options_data$ggpubrDonutPalette, n_cats)
 
             plot <- ggpubr::ggdonutchart(
                 plot_data,
@@ -2077,7 +2195,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 label = ".category",
                 fill = ".category",
                 color = "white",
-                palette = options_data$ggpubrDonutPalette,
+                palette = donut_pal,
                 lab.pos = "in",
                 lab.font = "white"
             ) + ggplot2::labs(fill = dep)

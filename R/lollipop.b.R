@@ -31,34 +31,34 @@
 #' 
 #' @examples
 #' \dontrun{
-#' data("clinical_lab_data", package = "ClinicoPath")
+#' data(histopathology)
 #'
-#' # Mean haemoglobin by treatment group
+#' # Mean age by tumor grade level
 #' result <- lollipop(
-#'   data = clinical_lab_data,
-#'   dep = "hemoglobin",
-#'   group = "treatment_group",
+#'   data = histopathology,
+#'   dep = "Age",
+#'   group = "Grade_Level",
 #'   highlight = NULL
 #' )
 #'
 #' # Horizontal chart, largest value at the top, values labelled
 #' result <- lollipop(
-#'   data = clinical_lab_data,
-#'   dep = "albumin",
-#'   group = "disease_severity",
+#'   data = histopathology,
+#'   dep = "OverallTime",
+#'   group = "Sex",
 #'   sortBy = "value_desc",
 #'   orientation = "horizontal",
 #'   showValues = TRUE,
 #'   highlight = NULL
 #' )
 #'
-#' # Highlight one hospital, with a reference line at the mean
+#' # Highlight one group, with a reference line at the mean
 #' result <- lollipop(
-#'   data = clinical_lab_data,
-#'   dep = "platelet_count",
-#'   group = "hospital",
+#'   data = histopathology,
+#'   dep = "MeasurementA",
+#'   group = "Group",
 #'   useHighlight = TRUE,
-#'   highlight = "Hospital A",
+#'   highlight = "Treatment",
 #'   showMean = TRUE
 #' )
 #' }
@@ -74,7 +74,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
         # Notice collection helpers. A single Preformatted (plain-text) output item
         # keeps multi-line, titled notices ordered by severity (jmvcore::Notice
-        # renders a single plain-text line with no separate title; review guide §13). ====
+        # renders a single plain-text line with no separate title; review guide section 13). ====
         .noticeList = list(),
 
         .addNotice = function(type, title, content) {
@@ -210,13 +210,21 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             }
         },
         
-        # library-audit 2026-09-16 jjstatsplot [LOW] DONE: let jmvcore::reject() present validation errors without catch-all tryCatch or failure-path setVisible(FALSE) (guide §5, §16)
+        # library-audit 2026-09-16 jjstatsplot [LOW] DONE: let jmvcore::reject() present validation errors without catch-all tryCatch or failure-path setVisible(FALSE) (guide sections 5, 16)
         .run = function() {
             private$.noticeList <- list()
 
             # Early exit when required variables are not yet selected
             if (is.null(self$options$dep) || is.null(self$options$group)) {
                 return()
+            }
+
+            if (!is.numeric(self$options$baseline) || length(self$options$baseline) != 1L || !is.finite(self$options$baseline)) {
+                jmvcore::reject(.("Baseline must be a single finite number."))
+            }
+            if (isTRUE(self$options$conditionalColor) &&
+                (!is.numeric(self$options$colorThreshold) || length(self$options$colorThreshold) != 1L || !is.finite(self$options$colorThreshold))) {
+                jmvcore::reject(.("Color threshold must be a single finite number."))
             }
 
             if (is.null(self$data) || nrow(self$data) == 0) {
@@ -449,6 +457,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
             source_n <- nrow(data)
             source_group_counts <- group_counts
+            source_mean <- mean(data[[dep_var]], na.rm = TRUE)
 
             # Within-group spread has to be measured on the RAW rows: once
             # .aggregateData() collapses each group to a single point the
@@ -473,6 +482,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             colnames(data) <- c("dependent", "group")
             attr(data, "source_n") <- source_n
             attr(data, "source_group_counts") <- source_group_counts
+            attr(data, "source_mean") <- source_mean
             attr(data, "source_max_within_sd") <- source_max_within_sd
             
             return(data)
@@ -484,17 +494,28 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
             # CRITICAL FIX: Must relevel factor, not just reorder rows
             # ggplot2 uses factor levels order, not data frame row order
-            if (sort_method == "value_asc") {
-                # Sort by ascending values
-                data <- data[order(data[[dep_var]]), ]
-                data[[group_var]] <- private$.relevelSorted(data[[group_var]])
-            } else if (sort_method == "value_desc") {
-                # Sort by descending values
-                data <- data[order(-data[[dep_var]]), ]
-                data[[group_var]] <- private$.relevelSorted(data[[group_var]])
+            if (sort_method == "value_asc" || sort_method == "value_desc") {
+                # When aggregation = "none" leaves duplicate rows per group,
+                # ordering rows alone orders categories arbitrarily by their
+                # single most extreme observation (making a high-spread group
+                # sort first in BOTH ascending and descending orders). Order
+                # categories consistently by their group mean, then order rows.
+                dec <- identical(sort_method, "value_desc")
+                if (anyDuplicated(data[[group_var]]) > 0L) {
+                    grp_chr <- as.character(data[[group_var]])
+                    grp_scores <- tapply(data[[dep_var]], grp_chr, mean, na.rm = TRUE)
+                    ord_lvls <- names(grp_scores)[order(as.numeric(grp_scores), decreasing = dec)]
+                    if (identical(self$options$orientation, "horizontal"))
+                        ord_lvls <- rev(ord_lvls)
+                    data <- data[order(if (dec) -data[[dep_var]] else data[[dep_var]]), , drop = FALSE]
+                    data[[group_var]] <- factor(as.character(data[[group_var]]), levels = ord_lvls)
+                } else {
+                    data <- data[order(if (dec) -data[[dep_var]] else data[[dep_var]]), , drop = FALSE]
+                    data[[group_var]] <- private$.relevelSorted(data[[group_var]])
+                }
             } else if (sort_method == "group_alpha") {
                 # Sort alphabetically by group
-                data <- data[order(as.character(data[[group_var]])), ]
+                data <- data[order(as.character(data[[group_var]])), , drop = FALSE]
                 data[[group_var]] <- private$.relevelSorted(data[[group_var]])
             } else if (identical(self$options$orientation, "horizontal")) {
                 # Reverse factor levels for horizontal layout so the first original level sits at the top
@@ -586,7 +607,8 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # which.max also broke ties silently by position; name every tied
             # group instead, so equal values are visible rather than arbitrated.
             .tied_groups <- function(values, groups, target) {
-                tol <- 1e-8 * max(1, abs(target))
+                scale_mag <- max(abs(values), abs(target), na.rm = TRUE)
+                tol <- if (is.finite(scale_mag) && scale_mag > 0) 1e-8 * scale_mag else 0
                 hits <- unique(as.character(groups[!is.na(values) & abs(values - target) <= tol]))
                 paste(hits, collapse = ", ")
             }
@@ -693,12 +715,19 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 n_far_out <- sum(dep_values < quartiles[1] - 3 * iqr |
                                  dep_values > quartiles[2] + 3 * iqr, na.rm = TRUE)
                 if (n_far_out > 0) {
-                    private$.addNotice(
-                        'WARNING',
-                        .("Extreme Values Present"),
+                    outlier_msg <- if (all(dep_values > 0, na.rm = TRUE)) {
                         .fmt(
                             .("{n} plotted value(s) lie more than three interquartile ranges beyond the quartiles and will stretch the axis so the remaining lollipops look nearly equal; check these entries and consider a log scale."),
                             n = n_far_out)
+                    } else {
+                        .fmt(
+                            .("{n} plotted value(s) lie more than three interquartile ranges beyond the quartiles and will stretch the axis so the remaining lollipops look nearly equal; check these entries and consider whether extreme values are dominating the scale."),
+                            n = n_far_out)
+                    }
+                    private$.addNotice(
+                        'WARNING',
+                        .("Extreme Values Present"),
+                        outlier_msg
                     )
                 }
             }
@@ -724,27 +753,43 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
             # The mean reference line averages whatever is PLOTTED. Under
             # aggregation those are the group summaries, so the line is an
-            # unweighted mean of means: with 30/3/3 observations at 10/50/52 it
-            # is drawn at 37.3 while the grand mean of the raw data is 16.8. The
-            # user reads "Mean =" off the chart and has no way to see which one
-            # it is, so say so whenever the two can diverge materially.
-            if (self$options$showMean && aggregating && unbalanced) {
+            # unweighted mean of summaries rather than the grand mean of raw
+            # observations. Disclose whenever the two diverge materially
+            # (unbalanced sizes, sum aggregation, or >5% of plotted range).
+            source_mean <- attr(data, "source_mean")
+            mean_diverges <- !is.null(source_mean) && is.finite(source_mean) &&
+                is.finite(summary_stats$dep_mean) && is.finite(summary_stats$dep_range) &&
+                summary_stats$dep_range > 0 &&
+                abs(summary_stats$dep_mean - source_mean) > 0.05 * summary_stats$dep_range
+            if (self$options$showMean && aggregating &&
+                (unbalanced || identical(self$options$aggregation, "sum") || mean_diverges)) {
+                mean_notice_msg <- if (identical(self$options$aggregation, "sum")) {
+                    .fmt(
+                        .("The mean reference line is the average of the {groups} plotted group sums (not the mean of the {raw} underlying observations); interpret it as the average group total."),
+                        groups = summary_stats$n_groups,
+                        raw = summary_stats$source_n)
+                } else {
+                    .fmt(
+                        .("The mean reference line is the unweighted mean of the {groups} plotted group summaries, not the mean of the {raw} underlying observations; because the groups differ in size or skewness these two means differ, and the line does not mark the overall average."),
+                        groups = summary_stats$n_groups,
+                        raw = summary_stats$source_n)
+                }
                 private$.addNotice(
                     'STRONG_WARNING',
                     .("Mean Line Averages the Group Summaries"),
-                    .fmt(
-                        .("The mean reference line is the unweighted mean of the {groups} plotted group summaries, not the mean of the {raw} underlying observations; because the groups differ greatly in size these two means differ, and the line does not mark the overall average."),
-                        groups = summary_stats$n_groups,
-                        raw = summary_stats$source_n)
+                    mean_notice_msg
                 )
             }
 
             # Aggregation draws one point per group and no error bar, so a group
             # whose observations are scattered looks exactly like a group whose
             # observations agree. Disclose it when the discarded spread rivals
-            # the differences the chart is being used to show.
+            # the differences the chart is being used to show. Skip for "sum"
+            # aggregation because raw within-group SD and group-sum span are on
+            # incomparable scales.
             max_within_sd <- attr(data, "source_max_within_sd")
-            if (aggregating && !is.null(max_within_sd) && is.finite(max_within_sd) &&
+            if (aggregating && !identical(self$options$aggregation, "sum") &&
+                !is.null(max_within_sd) && is.finite(max_within_sd) &&
                 is.finite(summary_stats$dep_range) && summary_stats$dep_range > 0 &&
                 max_within_sd > summary_stats$dep_range / 2) {
                 private$.addNotice(
@@ -911,12 +956,27 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             }
         },
         
-        # Get plot theme
-        .getPlotTheme = function() {
+        # Get plot theme (honors jamovi host ggtheme when theme == "default",
+        # stripping scale objects so custom colorScheme/conditionalColor are preserved)
+        .getPlotTheme = function(ggtheme = NULL) {
             theme_name <- self$options$theme
-            
+
+            if (identical(theme_name, "default")) {
+                if (!is.null(ggtheme)) {
+                    if (inherits(ggtheme, "theme")) {
+                        return(ggtheme)
+                    }
+                    if (is.list(ggtheme)) {
+                        theme_els <- Filter(function(el) inherits(el, "theme"), ggtheme)
+                        if (length(theme_els) > 0L) {
+                            return(theme_els)
+                        }
+                    }
+                }
+                return(ggplot2::theme_gray())
+            }
+
             base_theme <- switch(theme_name,
-                "default" = ggplot2::theme_gray(),
                 "minimal" = ggplot2::theme_minimal(),
                 "classic" = ggplot2::theme_classic(),
                 "publication" = ggplot2::theme_bw() + 
@@ -951,8 +1011,9 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             
             # Always create color_category column, determine coloring strategy
             if (conditional_color) {
-                # Conditional coloring based on threshold (with IEEE-754 tolerance)
-                thr_tol <- 1e-8 * max(1, abs(color_threshold))
+                # Conditional coloring based on threshold (data-scaled IEEE-754 tolerance)
+                scale_mag <- max(abs(plot_data$dependent), abs(color_threshold), na.rm = TRUE)
+                thr_tol <- if (is.finite(scale_mag) && scale_mag > 0) 1e-8 * scale_mag else 0
                 plot_data$color_category <- ifelse(plot_data$dependent > color_threshold + thr_tol, "above_threshold", "below_threshold")
                 use_color_mapping <- TRUE
             } else if (has_highlight) {
@@ -1146,7 +1207,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             )
             
             # Apply theme first so subsequent theme tweaks are not overwritten
-            p <- p + private$.getPlotTheme()
+            p <- p + private$.getPlotTheme(ggtheme)
 
             # Handle axis rotation for vertical orientation with many groups
             if (orientation == "vertical" && n_groups > 10) {

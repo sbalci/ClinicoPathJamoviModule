@@ -20,6 +20,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .n_missing_excluded = 0L,
             .n_outliers_removed = 0L,
             .n_outliers_winsorized = 0L,
+            .log_offset = 0,
             .analysis_data = NULL,
             .comparison_results = NULL,
             .effect_size_summary = list(n = 0L, n_ci = 0L),
@@ -144,12 +145,11 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     private$.validate_numeric_positive(self$options$mcid_value, .("MCID value"))
                 }
 
-                # Validate reference range logic when show_reference_range is enabled or both values are set and non-zero
-                if (!is.null(self$options$reference_range_min) && !is.null(self$options$reference_range_max)) {
+                # Validate reference range logic only when show_reference_range is enabled
+                if (isTRUE(self$options$show_reference_range) &&
+                    !is.null(self$options$reference_range_min) && !is.null(self$options$reference_range_max)) {
                     if (is.numeric(self$options$reference_range_min) && is.numeric(self$options$reference_range_max)) {
-                        if ((isTRUE(self$options$show_reference_range) ||
-                             (self$options$reference_range_min != 0 && self$options$reference_range_max != 0)) &&
-                            self$options$reference_range_min >= self$options$reference_range_max) {
+                        if (self$options$reference_range_min >= self$options$reference_range_max) {
                             jmvcore::reject(.("Reference range minimum must be less than maximum"), code = "")
                         }
                     }
@@ -307,7 +307,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 private$.n_missing_excluded <- 0L
                 private$.n_outliers_removed <- 0L
                 private$.n_outliers_winsorized <- 0L
-                self$results$analysisNotes$setContent("")
+                private$.log_offset <- 0
+                self$results$analysisNotes$setContent("<div></div>")
 
                 # Check if required variables have been selected
                 if (is.null(self$options$y_var) || is.null(self$options$x_var) ||
@@ -468,15 +469,15 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         )
                         self$results$change_analysis$setContent(warning_html)
                     } else {
-                        if ((self$options$outlier_method != "none" || isTRUE(self$options$log_transform)) &&
-                            all(c(y_var, x_var, id_var) %in% names(analysis_data))) {
+                        # Always derive change_data from the exact analyzed cohort so
+                        # complete-case exclusions, outlier handling, and log-scale
+                        # back-transformation stay consistent across plot and tables.
+                        if (all(c(y_var, x_var, id_var) %in% names(analysis_data))) {
                             change_data <- analysis_data[, c(y_var, x_var, id_var), drop = FALSE]
-                            # analysis_data holds log(y + 0.01) when the log transform is on.
-                            # Percent change and responder thresholds are defined on the
-                            # measurement scale, so undo the transform; rows trimmed or
-                            # winsorized by the outlier step stay as they are.
-                            if (isTRUE(self$options$log_transform))
-                                change_data[[y_var]] <- exp(change_data[[y_var]]) - 0.01
+                            if (isTRUE(self$options$log_transform)) {
+                                log_off <- if (!is.null(private$.log_offset)) private$.log_offset else 0
+                                change_data[[y_var]] <- exp(change_data[[y_var]]) - log_off
+                            }
                         } else {
                             change_data <- as.data.frame(dataset[c(y_var, x_var, id_var)], stringsAsFactors = FALSE)
                             change_data[[y_var]] <- private$.to_numeric_safe(dataset[[y_var]])
@@ -755,21 +756,28 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
 
-                # Apply log transformation if requested
+                # Apply log transformation if requested. Use exact log(y) whenever all
+                # values are strictly positive; add a 0.01 offset only when exact zeros exist.
+                log_offset <- 0
                 if (self$options$log_transform) {
                     if (any(analysis_data[[y_var]] < 0, na.rm = TRUE)) {
-                        jmvcore::reject(.("Log transformation cannot be applied: the Y-axis variable contains non-positive values. Remove the log transform or use a variable with strictly positive values."))
+                        jmvcore::reject(.("Log transformation cannot be applied: the Y-axis variable contains negative (non-positive) values. Remove the log transform or use a variable with non-negative values."))
                     }
-                    if (isTRUE(emit_notes) && any(analysis_data[[y_var]] == 0, na.rm = TRUE)) {
-                        zero_msg <- .("Zero values were detected in the Y-axis variable; a 0.01 offset was added before log transformation (log(y + 0.01)).")
-                        message(zero_msg)
-                        private$.addAnalysisNote(zero_msg)
+                    has_zeros <- any(analysis_data[[y_var]] == 0, na.rm = TRUE)
+                    if (has_zeros) {
+                        log_offset <- 0.01
+                        if (isTRUE(emit_notes)) {
+                            zero_msg <- .("Zero values were detected in the Y-axis variable; a 0.01 offset was added before log transformation (log(y + 0.01)).")
+                            message(zero_msg)
+                            private$.addAnalysisNote(zero_msg)
+                        }
                     }
                     if (isTRUE(emit_notes) && isTRUE(self$options$show_mcid)) {
-                        private$.addAnalysisNote(.("The MCID band is drawn on the log-transformed scale using the numeric MCID value; interpret additive bands on log scales with caution."))
+                        private$.addAnalysisNote(.("The MCID band maps +/- MCID around each group's geometric mean onto the log-transformed scale."))
                     }
-                    analysis_data[[y_var]] <- log(analysis_data[[y_var]] + 0.01)
+                    analysis_data[[y_var]] <- log(analysis_data[[y_var]] + log_offset)
                 }
+                private$.log_offset <- log_offset
 
                 # Handle outliers if requested
                 if (isTRUE(emit_notes)) {
@@ -933,18 +941,16 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     violin.args = list(
                         alpha = self$options$violin_alpha
                     ),
-                    boxplot.args = if (self$options$rain_side %in% c("l", "r")) {
-                        list(outlier.shape = NA)
+                    boxplot.args = list(outlier.shape = NA),
+                    boxplot.args.pos = if (self$options$rain_side %in% c("l", "r")) {
+                        list(
+                            width = self$options$boxplot_width,
+                            position = ggplot2::position_nudge(x = 0.1)
+                        )
                     } else {
-                        list(outlier.shape = NA, width = self$options$boxplot_width)
+                        list(width = self$options$boxplot_width)
                     }
                 )
-                if (self$options$rain_side %in% c("l", "r")) {
-                    rain_params$boxplot.args.pos <- list(
-                        width = self$options$boxplot_width,
-                        position = ggplot2::position_nudge(x = 0.1)
-                    )
-                }
 
                 # Add longitudinal connections if requested and valid
                 if (has_valid_longitudinal) {
@@ -1044,6 +1050,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                             withr::local_seed(self$options$jitter_seed)
                             dodge_width <- 0.8
                             jitter_width <- 0.15
+                            jitter_height <- if (isTRUE(self$options$likert_mode)) 0.1 else 0
                             pt_mapping <- if (!is.null(cov_var) && cov_var != "" &&
                                               cov_var %in% names(analysis_data) &&
                                               !any(is.na(analysis_data[[cov_var]]))) {
@@ -1071,7 +1078,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                                         mapping = pt_mapping,
                                         size = self$options$point_size,
                                         alpha = self$options$point_alpha,
-                                        position = ggplot2::position_jitter(width = jitter_width, height = 0)
+                                        position = ggplot2::position_jitter(width = jitter_width, height = jitter_height)
                                     )
                             } else if (self$options$rain_side == "r") {
                                 # Right-side raincloud: points on left, violin on right
@@ -1080,7 +1087,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                                         mapping = pt_mapping,
                                         size = self$options$point_size,
                                         alpha = self$options$point_alpha,
-                                        position = ggplot2::position_jitter(width = jitter_width, height = 0)
+                                        position = ggplot2::position_jitter(width = jitter_width, height = jitter_height)
                                     ) +
                                     ggplot2::geom_boxplot(
                                         width = self$options$boxplot_width,
@@ -1113,20 +1120,29 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                                         alpha = self$options$point_alpha,
                                         position = ggplot2::position_jitterdodge(
                                             dodge.width = dodge_width,
-                                            jitter.width = jitter_width
+                                            jitter.width = jitter_width,
+                                            jitter.height = jitter_height
                                         )
                                     )
                             }
 
-                            # Add a note that fallback was used
-                            p <- p + ggplot2::labs(
-                                caption = paste0(
-                                    ifelse(is.null(p$labels$caption) || p$labels$caption == "", "",
-                                        paste0(p$labels$caption, "\n")
-                                    ),
+                            if (has_valid_longitudinal && !is.null(rain_params$id.long.var)) {
+                                p <- p + ggplot2::geom_line(
+                                    ggplot2::aes(group = .data[[id_var]]),
+                                    alpha = 0.35,
+                                    colour = "grey40",
+                                    show.legend = FALSE
+                                )
+                            }
+
+                            # Add a note that fallback was used (avoid duplicating an earlier fallback caption)
+                            existing_cap <- if (is.null(p$labels$caption)) "" else as.character(p$labels$caption)
+                            if (!grepl("standard violin, boxplot and point layers", existing_cap, fixed = TRUE)) {
+                                p <- private$.appendPlotNote(
+                                    p,
                                     .("Note: Standard-geometry fallback used because the requested raincloud layer was incompatible with the data.")
                                 )
-                            )
+                            }
                         },
                         error = function(e2) {
                             # Enhanced error context for better debugging
@@ -1145,25 +1161,44 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     )
                 }
 
-                # Apply color palette with error handling (and trial_arms legend labels when fill_var is set)
+                # Apply color palette with error handling (and align legend labels with
+                # trial_arms / time_labels whether fill_var is set or defaults to x_var)
                 has_fill_var <- !is.null(fill_var) && fill_var != ""
                 has_trial_arms <- !is.null(self$options$trial_arms) && self$options$trial_arms != ""
+                has_time_labels <- !is.null(self$options$time_labels) && self$options$time_labels != ""
+                x_levels <- levels(analysis_data[[x_var]])
                 p <- tryCatch(
                     {
                         colors <- private$.get_color_palette(fill_mapping, analysis_data, theme = theme)
+                        legend_labels <- NULL
                         if (has_fill_var && has_trial_arms) {
                             fill_levels <- levels(droplevels(as.factor(analysis_data[[fill_var]])))
                             arm_labels <- trimws(strsplit(self$options$trial_arms, ",")[[1]])
                             if (length(arm_labels) == length(fill_levels)) {
                                 names(arm_labels) <- fill_levels
-                                p + ggplot2::scale_fill_manual(values = colors, labels = arm_labels)
+                                legend_labels <- arm_labels
                             } else {
-                                private$.appendPlotNote(
-                                    p + ggplot2::scale_fill_manual(values = colors),
+                                p <- private$.appendPlotNote(
+                                    p,
                                     .fmt(.("The number of trial-arm labels ({nLabels}) does not match the number of groups ({nGroups}), so default labels were used."),
                                          nLabels = length(arm_labels),
                                          nGroups = length(fill_levels)))
                             }
+                        } else if (!has_fill_var && has_time_labels) {
+                            t_labels <- trimws(strsplit(self$options$time_labels, ",")[[1]])
+                            if (length(t_labels) == length(x_levels)) {
+                                names(t_labels) <- x_levels
+                                legend_labels <- t_labels
+                            }
+                        } else if (!has_fill_var && has_trial_arms) {
+                            a_labels <- trimws(strsplit(self$options$trial_arms, ",")[[1]])
+                            if (length(a_labels) == length(x_levels)) {
+                                names(a_labels) <- x_levels
+                                legend_labels <- a_labels
+                            }
+                        }
+                        if (!is.null(legend_labels)) {
+                            p + ggplot2::scale_fill_manual(values = colors, labels = legend_labels)
                         } else {
                             p + ggplot2::scale_fill_manual(values = colors)
                         }
@@ -1201,6 +1236,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     )
                 }
 
+                log_offset <- if (!is.null(private$.log_offset)) private$.log_offset else 0
+
                 # Add clinical cutoff line when show_clinical_cutoff is enabled
                 show_cutoff <- tryCatch(
                     !is.null(self$options$show_clinical_cutoff) && isTRUE(self$options$show_clinical_cutoff),
@@ -1209,25 +1246,31 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 if (show_cutoff && !is.null(self$options$clinical_cutoff) &&
                     is.numeric(self$options$clinical_cutoff) && !is.na(self$options$clinical_cutoff)) {
-                    cutoff_y <- if (isTRUE(self$options$log_transform) && (self$options$clinical_cutoff + 0.01) > 0)
-                        log(self$options$clinical_cutoff + 0.01)
-                    else self$options$clinical_cutoff
-                    p <- p + ggplot2::geom_hline(
-                        yintercept = cutoff_y,
-                        linetype = "dashed",
-                        color = "red",
-                        linewidth = 1
-                    ) +
-                        ggplot2::annotate(
-                            "text",
-                            x = Inf,
-                            y = cutoff_y,
-                            label = "Clinical Threshold",
-                            hjust = 1.1,
-                            vjust = -0.5,
+                    cutoff_y <- if (isTRUE(self$options$log_transform)) {
+                        if ((self$options$clinical_cutoff + log_offset) > 0)
+                            log(self$options$clinical_cutoff + log_offset)
+                        else NA_real_
+                    } else {
+                        self$options$clinical_cutoff
+                    }
+                    if (is.finite(cutoff_y)) {
+                        p <- p + ggplot2::geom_hline(
+                            yintercept = cutoff_y,
+                            linetype = "dashed",
                             color = "red",
-                            size = 3
-                        )
+                            linewidth = 1
+                        ) +
+                            ggplot2::annotate(
+                                "text",
+                                x = Inf,
+                                y = cutoff_y,
+                                label = "Clinical Threshold",
+                                hjust = 1.1,
+                                vjust = -0.5,
+                                color = "red",
+                                size = 3
+                            )
+                    }
                 }
 
                 # Add reference range shading when show_reference_range is enabled
@@ -1240,46 +1283,66 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     is.numeric(self$options$reference_range_min) && is.numeric(self$options$reference_range_max) &&
                     !is.na(self$options$reference_range_min) && !is.na(self$options$reference_range_max) &&
                     self$options$reference_range_min < self$options$reference_range_max) {
-                    ref_min_y <- if (isTRUE(self$options$log_transform) && (self$options$reference_range_min + 0.01) > 0)
-                        log(self$options$reference_range_min + 0.01)
-                    else self$options$reference_range_min
-                    ref_max_y <- if (isTRUE(self$options$log_transform) && (self$options$reference_range_max + 0.01) > 0)
-                        log(self$options$reference_range_max + 0.01)
-                    else self$options$reference_range_max
-                    p <- p + ggplot2::annotate(
-                        "rect",
-                        xmin = -Inf, xmax = Inf,
-                        ymin = ref_min_y,
-                        ymax = ref_max_y,
-                        alpha = 0.2,
-                        fill = "green"
-                    ) +
-                        ggplot2::annotate(
-                            "text",
-                            x = -Inf,
-                            y = ref_max_y,
-                            label = "Normal Range",
-                            hjust = -0.1,
-                            vjust = -0.5,
-                            color = "darkgreen",
-                            size = 3
-                        )
+                    ref_min_y <- if (isTRUE(self$options$log_transform)) {
+                        if ((self$options$reference_range_min + log_offset) > 0)
+                            log(self$options$reference_range_min + log_offset)
+                        else -Inf
+                    } else {
+                        self$options$reference_range_min
+                    }
+                    ref_max_y <- if (isTRUE(self$options$log_transform)) {
+                        if ((self$options$reference_range_max + log_offset) > 0)
+                            log(self$options$reference_range_max + log_offset)
+                        else NA_real_
+                    } else {
+                        self$options$reference_range_max
+                    }
+                    if (is.finite(ref_max_y)) {
+                        p <- p + ggplot2::annotate(
+                            "rect",
+                            xmin = -Inf, xmax = Inf,
+                            ymin = ref_min_y,
+                            ymax = ref_max_y,
+                            alpha = 0.2,
+                            fill = "green"
+                        ) +
+                            ggplot2::annotate(
+                                "text",
+                                x = -Inf,
+                                y = ref_max_y,
+                                label = "Normal Range",
+                                hjust = -0.1,
+                                vjust = -0.5,
+                                color = "darkgreen",
+                                size = 3
+                            )
+                    }
                 }
 
-                # Add MCID band if requested
+                # Add MCID band (+/- MCID around each group's mean; mapped through log on log scale)
                 if (self$options$show_mcid && !is.null(self$options$mcid_value) && is.numeric(self$options$mcid_value) && self$options$mcid_value != 0) {
-                    # Calculate group means for MCID display
                     group_means <- stats::aggregate(analysis_data[[y_var]],
                         by = list(analysis_data[[x_var]]),
                         FUN = mean, na.rm = TRUE
                     )
+                    mcid_val <- abs(self$options$mcid_value)
 
                     for (i in seq_len(nrow(group_means))) {
+                        if (isTRUE(self$options$log_transform)) {
+                            mean_orig <- exp(group_means$x[i]) - log_offset
+                            lo_orig <- mean_orig - mcid_val
+                            hi_orig <- mean_orig + mcid_val
+                            mcid_ymin <- if ((lo_orig + log_offset) > 0) log(lo_orig + log_offset) else -Inf
+                            mcid_ymax <- log(hi_orig + log_offset)
+                        } else {
+                            mcid_ymin <- group_means$x[i] - mcid_val
+                            mcid_ymax <- group_means$x[i] + mcid_val
+                        }
                         p <- p + ggplot2::annotate(
                             "rect",
                             xmin = i - 0.4, xmax = i + 0.4,
-                            ymin = group_means$x[i] - self$options$mcid_value / 2,
-                            ymax = group_means$x[i] + self$options$mcid_value / 2,
+                            ymin = mcid_ymin,
+                            ymax = mcid_ymax,
                             alpha = 0.15,
                             fill = "blue"
                         )
@@ -1321,15 +1384,27 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                     for (i in seq_len(nrow(group_stats))) {
                         mean_val <- group_stats$x[i, "mean"]
-                        cv_1 <- if (isTRUE(self$options$log_transform)) log(1 + cv_1_pct) else abs(mean_val) * cv_1_pct
-                        cv_2 <- if (isTRUE(self$options$log_transform)) log(1 + cv_2_pct) else abs(mean_val) * cv_2_pct
+                        if (isTRUE(self$options$log_transform)) {
+                            # Exact relative CV band [mu*(1 - c), mu*(1 + c)] on log scale
+                            cv_1_lo <- if (cv_1_pct < 1) mean_val + log(1 - cv_1_pct) else -Inf
+                            cv_1_hi <- mean_val + log(1 + cv_1_pct)
+                            cv_2_lo <- if (cv_2_pct < 1) mean_val + log(1 - cv_2_pct) else -Inf
+                            cv_2_hi <- mean_val + log(1 + cv_2_pct)
+                        } else {
+                            cv_1 <- abs(mean_val) * cv_1_pct
+                            cv_2 <- abs(mean_val) * cv_2_pct
+                            cv_1_lo <- mean_val - cv_1
+                            cv_1_hi <- mean_val + cv_1
+                            cv_2_lo <- mean_val - cv_2
+                            cv_2_hi <- mean_val + cv_2
+                        }
 
                         # First CV band (typically analytical variability)
                         p <- p + ggplot2::annotate(
                             "rect",
                             xmin = i - 0.3, xmax = i + 0.3,
-                            ymin = mean_val - cv_1,
-                            ymax = mean_val + cv_1,
+                            ymin = cv_1_lo,
+                            ymax = cv_1_hi,
                             alpha = 0.1,
                             fill = "orange"
                         )
@@ -1338,8 +1413,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         p <- p + ggplot2::annotate(
                             "rect",
                             xmin = i - 0.3, xmax = i + 0.3,
-                            ymin = mean_val - cv_2,
-                            ymax = mean_val + cv_2,
+                            ymin = cv_2_lo,
+                            ymax = cv_2_hi,
                             alpha = 0.05,
                             fill = "red"
                         )
@@ -1348,7 +1423,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         p <- p + ggplot2::annotate(
                             "text",
                             x = i + 0.35,
-                            y = mean_val + cv_1,
+                            y = cv_1_hi,
                             label = paste0("CV ", self$options$cv_band_1, "%"),
                             size = 2.5,
                             color = "orange",
@@ -1358,7 +1433,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         p <- p + ggplot2::annotate(
                             "text",
                             x = i + 0.35,
-                            y = mean_val + cv_2,
+                            y = cv_2_hi,
                             label = paste0("CV ", self$options$cv_band_2, "%"),
                             size = 2.5,
                             color = "red",
@@ -1368,9 +1443,6 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 # Apply custom time point labels or trial arm labels (on X-axis only when fill_var is absent)
-                has_time_labels <- !is.null(self$options$time_labels) && self$options$time_labels != ""
-                x_levels <- levels(analysis_data[[x_var]])
-
                 if (has_time_labels) {
                     time_labels <- trimws(strsplit(self$options$time_labels, ",")[[1]])
                     if (length(time_labels) == length(x_levels)) {
@@ -1408,13 +1480,13 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 x_label <- if (self$options$x_label != "") self$options$x_label else x_var
                 y_label <- if (self$options$y_label != "") self$options$y_label else y_var
 
-                # Add log scale label if transformed
+                # Add log scale label if transformed (name the 0.01 offset only when used)
                 if (self$options$log_transform) {
-                    # log(y + 0.01), not log(y): a 0.01 offset is added in .run()
-                    # so exact zeros survive. Naming the offset matters when the
-                    # measurement itself is small - for a proportion or a
-                    # biomarker near 0.05 the shift is not negligible.
-                    y_label <- paste0("log(", y_label, " + 0.01)")
+                    y_label <- if (log_offset > 0) {
+                        paste0("log(", y_label, " + ", log_offset, ")")
+                    } else {
+                        paste0("log(", y_label, ")")
+                    }
                 }
 
                 plot_title <- self$options$plot_title
@@ -1501,14 +1573,22 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .generate_statistics = function(data, y_var, x_var, fill_var) {
                 group_var <- if (!is.null(fill_var) && fill_var != "") fill_var else x_var
 
+                # Copy into clean fixed-name columns before dplyr::summarise() so user
+                # variables named "n", "mean", "median", "sd", "min_val", or "max_val"
+                # never shadow summary expressions.
+                summary_input <- data.frame(
+                    .grp = data[[group_var]],
+                    .y = data[[y_var]],
+                    stringsAsFactors = FALSE
+                )
                 stats_summary <- dplyr::summarise(
-                    dplyr::group_by(data, .data[[group_var]]),
+                    dplyr::group_by(summary_input, .data$.grp),
                     n = dplyr::n(),
-                    mean = round(mean(.data[[y_var]], na.rm = TRUE), 3),
-                    median = round(stats::median(.data[[y_var]], na.rm = TRUE), 3),
-                    sd = round(stats::sd(.data[[y_var]], na.rm = TRUE), 3),
-                    min_val = round(min(.data[[y_var]], na.rm = TRUE), 3),
-                    max_val = round(max(.data[[y_var]], na.rm = TRUE), 3),
+                    mean = round(mean(.data$.y, na.rm = TRUE), 3),
+                    median = round(stats::median(.data$.y, na.rm = TRUE), 3),
+                    sd = round(stats::sd(.data$.y, na.rm = TRUE), 3),
+                    min_val = round(min(.data$.y, na.rm = TRUE), 3),
+                    max_val = round(max(.data$.y, na.rm = TRUE), 3),
                     .groups = "drop"
                 )
 
@@ -1530,7 +1610,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     self$results$summaryTable$getColumn(name)$setTitle(paste0(title, unit_suffix))
                 }
                 rows <- lapply(seq_len(nrow(stats_summary)), function(i) list(
-                    group = as.character(stats_summary[[group_var]][i]), n = stats_summary$n[i],
+                    group = as.character(stats_summary$.grp[i]), n = stats_summary$n[i],
                     mean = stats_summary$mean[i], median = stats_summary$median[i],
                     sd = stats_summary$sd[i], min = stats_summary$min_val[i], max = stats_summary$max_val[i]))
                 private$.writeNativeRows("summaryTable", rows)
@@ -2036,11 +2116,25 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 } else {
                     complete_data[[x_var]] <- droplevels(as.factor(complete_data[[x_var]]))
                 }
-                level_index <- stats::setNames(seq_along(levels(complete_data[[x_var]])), levels(complete_data[[x_var]]))
-                baseline_data <- complete_data[complete_data[[x_var]] == baseline_group, ]
-                followup_data <- complete_data[
-                    level_index[as.character(complete_data[[x_var]])] > level_index[[baseline_group]],
-                    , drop = FALSE]
+                x_lvls <- levels(complete_data[[x_var]])
+                level_index <- stats::setNames(seq_along(x_lvls), x_lvls)
+                baseline_data <- complete_data[complete_data[[x_var]] == baseline_group, , drop = FALSE]
+                # For 2-level time factors (e.g. alphabetical "Post"/"Pre" or "After"/"Before"),
+                # always treat the non-baseline level as follow-up regardless of factor order.
+                if (length(x_lvls) == 2L && baseline_group %in% x_lvls) {
+                    followup_data <- complete_data[complete_data[[x_var]] != baseline_group, , drop = FALSE]
+                } else {
+                    if (baseline_group %in% x_lvls && level_index[[baseline_group]] > 1L) {
+                        earlier <- x_lvls[seq_len(level_index[[baseline_group]] - 1L)]
+                        private$.addAnalysisNote(sprintf(
+                            .("Change score analysis follows factor order for '%s': level(s) preceding '%s' (%s) were not treated as follow-up. Reorder factor levels if chronological order differs."),
+                            x_var, baseline_group, paste(earlier, collapse = ", ")
+                        ))
+                    }
+                    followup_data <- complete_data[
+                        level_index[as.character(complete_data[[x_var]])] > level_index[[baseline_group]],
+                        , drop = FALSE]
+                }
 
                 if (nrow(baseline_data) == 0 || nrow(followup_data) == 0) {
                     return(list(
@@ -2048,7 +2142,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                             cleaning_report,
                             "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
                             "<h3 style='color: #856404; margin-top: 0;'> Change Score Analysis</h3>",
-                            "<p>", .("Insufficient baseline or follow-up observations to compute change scores."), "</p>",
+                            "<p>", .("Insufficient baseline or follow-up observations to compute change scores. Check that the baseline group name matches and that follow-up levels follow it in factor order."), "</p>",
                             "</div>"
                         ),
                         summary = NULL
@@ -2265,7 +2359,12 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 # Add specific methods based on options
                 if (options$log_transform) {
-                    html <- paste0(html, "Values were natural-log transformed prior to analysis using log(y + 0.01). ")
+                    log_off <- if (!is.null(private$.log_offset)) private$.log_offset else 0
+                    if (log_off > 0) {
+                        html <- paste0(html, "Values were natural-log transformed prior to analysis using log(y + ", log_off, "). ")
+                    } else {
+                        html <- paste0(html, "Values were natural-log transformed prior to analysis using log(y). ")
+                    }
                 }
 
                 if (options$outlier_method != "none") {

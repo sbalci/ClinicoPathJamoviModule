@@ -208,6 +208,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
                 
                 self$results$plot$setSize(plotwidth, plotheight)
+                if (!is.null(self$results$ggpubrPlot))
+                    self$results$ggpubrPlot$setSize(plotwidth, plotheight)
                 
                 # Apply clinical presets if selected
                 private$.applyClinicalPresets()
@@ -448,10 +450,10 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # checkbox.
             if (identical(opts$typestatistics, "bayes")) return(NULL)
             # Taking the subtitle over sets results.subtitle = FALSE, which also
-            # removes ggstatsplot's Bayes-factor caption. If the user asked for
-            # that caption, leave the whole subtitle to ggstatsplot rather than
-            # silently dropping it.
-            if (isTRUE(opts$bfmessage)) {
+            # removes ggstatsplot's Bayes-factor caption (rendered only for parametric
+            # tests). Leave the subtitle to ggstatsplot only when bfmessage is active
+            # for a parametric test.
+            if (isTRUE(opts$bfmessage) && identical(opts$typestatistics, "parametric")) {
                 private$.subtitleFallback <-
                     .("the Bayes factor message is switched on, which ggstatsplot renders alongside its own subtitle")
                 return(NULL)
@@ -666,7 +668,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         n_v <- length(diff_vals)
                         mean_val <- mean(diff_vals)
                         sd_val <- stats::sd(diff_vals)
-                        skewness <- if (is.finite(sd_val) && sd_val > 0)
+                        tol_sd <- 10 * .Machine$double.eps * max(1, abs(mean_val)) * sqrt(n_v)
+                        skewness <- if (is.finite(sd_val) && sd_val > tol_sd)
                             (n_v / ((n_v - 1) * (n_v - 2))) * sum(((diff_vals - mean_val) / sd_val)^3)
                         else
                             0
@@ -697,6 +700,24 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Result: Editing data values didn't invalidate cache, showing outdated results
             vars <- Filter(Negate(is.null), c(self$options$dep1, self$options$dep2,
                                              self$options$dep3, self$options$dep4))
+
+            # Check if required variables exist in dataset BEFORE indexing self$data[, vars]
+            missing_vars <- vars[!vars %in% names(self$data)]
+            if (length(missing_vars) > 0) {
+                if (isTRUE(emit_messages))
+                    jmvcore::reject(.fmt(.("Variables not found in the dataset: {vars}."),
+                                         vars = paste(missing_vars, collapse = ", ")))
+                private$.accumulateDataMessage(
+                    paste0(
+                        "<br>",
+                        .fmt(
+                            .("Variables not found in the dataset: {vars}."),
+                            vars = private$.safeHtmlOutput(paste(missing_vars, collapse = ", "))),
+                        "<br>")
+                )
+                private$.prepared_data <- NULL
+                return(NULL)
+            }
 
             # Extract actual data for selected variables using the RAW variable
             # names. data.frame column access requires the raw name; a
@@ -1221,13 +1242,22 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         "<br><strong>", .("No within-subject change:"), "</strong> ",
                         .("every subject has the same value at every measurement, so no paired test or effect size can be computed and the plot subtitle is left out."),
                         "<br>"))
-                if (!is.null(private$.subtitleFallback))
-                    private$.accumulateMessage(paste0(
-                        "<br><strong>", .("Note:"), "</strong> ",
-                        .fmt(
-                            .("the plot subtitle uses the package default ({reason}), so 'Effect size type' and 'Decimal places' do not affect the reported statistic."),
-                            reason = private$.safeHtmlOutput(private$.subtitleFallback)),
-                        "<br>"))
+                if (!is.null(private$.subtitleFallback)) {
+                    is_const_err <- grepl("essentially constant", private$.subtitleFallback, ignore.case = TRUE)
+                    if (is_const_err) {
+                        private$.accumulateMessage(paste0(
+                            "<br><strong>", .("Constant paired differences:"), "</strong> ",
+                            .("paired differences are essentially constant across subjects, so the test statistic cannot be computed and no plot subtitle is displayed."),
+                            "<br>"))
+                    } else {
+                        private$.accumulateMessage(paste0(
+                            "<br><strong>", .("Note:"), "</strong> ",
+                            .fmt(
+                                .("the plot subtitle uses the package default ({reason}), so 'Effect size type' does not affect the reported statistic."),
+                                reason = private$.safeHtmlOutput(private$.subtitleFallback)),
+                            "<br>"))
+                    }
+                }
                 
                 # Only display plots, summary, and clinical interpretation when prepared data is valid
                 has_data <- !is.null(prepared)
@@ -1255,6 +1285,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # rather than letting the user believe they selected partial
                 # eta-squared and silently receive Cohen's d.
                 if (isTRUE(self$options$resultssubtitle) &&
+                    identical(self$options$typestatistics, "parametric") &&
                     num_measurements <= 2 &&
                     self$options$effsizetype %in% c("eta", "omega")) {
                     private$.accumulateMessage(paste0(
@@ -1398,7 +1429,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # not also compute one.
                     results.subtitle = if (no_change || !is.null(sub_expr)) FALSE else opts$resultssubtitle,
                     # Updated parameter names for current API
-                    bf.message = opts$bfmessage,
+                    bf.message = if (no_change) FALSE else opts$bfmessage,
                     conf.level = opts$conflevel,
                     digits = opts$digits
                 )
@@ -1428,7 +1459,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     plot <- plot + ggstatsplot::theme_ggstatsplot()
                 }
 
-                if (isTRUE(opts$resultssubtitle) &&
+                if (!no_change && isTRUE(opts$resultssubtitle) &&
                     (statsSeedMatters(opts$typestatistics, "within", n_meas) || bf_active))
                     plot <- addSeedCaption(plot, self, self$options$seed)
 
@@ -1458,25 +1489,16 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!self$options$addGGPubrPlot)
                 return()
 
+            if (!private$.validateInputs())
+                return()
+
             tryCatch({
-                # Prepare data - convert wide to long format
-                deps <- c(self$options$dep1, self$options$dep2)
-                if (!is.null(self$options$dep3)) deps <- c(deps, self$options$dep3)
-                if (!is.null(self$options$dep4)) deps <- c(deps, self$options$dep4)
-
-                # CRITICAL FIX: Paired analysis requires listwise deletion and
-                # numeric unwrapping (including jamovi integer-backed factors).
-                mydata <- self$data[, deps, drop = FALSE]
-                for (v in deps) {
-                    mydata[[v]] <- private$.coerceNumericCol(mydata[[v]])
+                prepared <- private$.prepareData(emit_messages = FALSE)
+                if (is.null(prepared) || is.null(prepared$wide_data) || nrow(prepared$wide_data) < 3) {
+                    return()
                 }
-                finite_rows <- Reduce(`&`, lapply(deps, function(v) is.finite(mydata[[v]])))
-                mydata <- mydata[finite_rows, , drop = FALSE]
-
-                # Require at least 3 complete cases, matching .prepareData()
-                if (nrow(mydata) < 3) {
-                     return()
-                }
+                deps <- prepared$vars
+                mydata <- prepared$wide_data
 
                 # Create subject ID for paired analysis
                 subject_ids <- seq_len(nrow(mydata))
@@ -1574,14 +1596,13 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
 
                 # Add statistical comparisons
-                if (self$options$ggpubrAddStats && self$options$ggpubrPlotType != "line") {
+                if (isTRUE(self$options$ggpubrAddStats)) {
                     # ggpubr::stat_compare_means can only express the tests base R
-                    # exposes (t.test / wilcox.test), on TWO groups. It has no
-                    # robust or Bayesian test and no paired omnibus test. Use it
-                    # ONLY where it runs exactly the test the user selected;
-                    # otherwise annotate with the p-value from the same engine the
-                    # main figure uses, so the companion can never contradict it.
-                    ggpubr_method <- if (length(deps) == 2)
+                    # exposes (t.test / wilcox.test), on TWO groups (and not on the
+                    # aggregated mean+SE line plot). Use it ONLY where it runs the
+                    # exact test selected; otherwise annotate with the subtitle from
+                    # the same engine the main figure uses so companion never contradicts it.
+                    ggpubr_method <- if (length(deps) == 2 && !identical(self$options$ggpubrPlotType, "line"))
                         switch(self$options$typestatistics,
                                "parametric"    = "t.test",
                                "nonparametric" = "wilcox.test",
@@ -1649,7 +1670,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # unconditional and silently discarded the repeated-measures
                 # statistic written into the subtitle a few lines earlier.
                 plot <- plot + ggpubr::theme_pubr()
-                if (is.null(plot$labels$subtitle))
+                if (is.null(plot$labels$subtitle) && !isTRUE(self$options$ggpubrAddStats))
                     plot <- plot + ggplot2::labs(subtitle = .("Descriptive Plot (ggpubr)"))
 
                 print(plot)

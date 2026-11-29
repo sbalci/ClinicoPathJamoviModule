@@ -15,7 +15,7 @@ const events = {
         if (preset === "treatment")
             ui.typestatistics.setValue("parametric");
         if (preset === "biomarker") {
-            ui.typestatistics.setValue("robust");
+            ui.typestatistics.setValue("parametric");
             ui.label.setValue("both");
         }
     }

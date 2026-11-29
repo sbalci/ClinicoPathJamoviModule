@@ -307,18 +307,55 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 ))
             },
 
-            # Genuine directional JZS Bayes factor via BayesFactor::ttestBF(nullInterval = ...).
-            # Reads log(BF10) directly from @bayesFactor$bf[1] (no exp() overflow above 709.78),
-            # and summarizes posterior difference from the unconstrained JZS model so opposite-sign
-            # data never collapse to NA/Inf rejection draws or display truncated positive estimates.
-            .buildDirectionalBayesExpr = function(x_vec, test_value, bf_prior, conf_level, alternative, digits) {
-                null_int <- if (identical(alternative, "greater")) c(0, Inf) else c(-Inf, 0)
-                bf_dir <- tryCatch(
-                    BayesFactor::ttestBF(x = x_vec, mu = test_value, rscale = bf_prior, nullInterval = null_int),
+            # Exact directional JZS Bayes factor via log-space g-mixture quadrature:
+            # avoids catastrophic floating-point cancellation in BayesFactor::ttestBF(...,
+            # nullInterval = ...) when |t| is large in the opposite tail, and avoids exp()
+            # overflow for large positive log(BF10).
+            .exactDirectionalLogBF10 = function(x_vec, test_value, bf_prior, alternative) {
+                n <- length(x_vec)
+                nu <- n - 1
+                if (nu < 1L || !is.finite(bf_prior) || bf_prior <= 0) return(NA_real_)
+                s_val <- stats::sd(x_vec)
+                if (!is.finite(s_val) || s_val <= 0) return(NA_real_)
+                t_obs <- (mean(x_vec) - test_value) / (s_val / sqrt(n))
+                if (!is.finite(t_obs)) return(NA_real_)
+                sgn <- if (identical(alternative, "greater")) 1 else -1
+                r <- bf_prior
+                log_denom <- log1p((t_obs^2) / nu)
+                log_kern <- function(u) {
+                    g <- exp(u)
+                    ng <- n * g
+                    one_p_ng <- 1 + ng
+                    log_b2 <- -0.5 * log(one_p_ng) -
+                        0.5 * n * (log1p((t_obs^2) / (nu * one_p_ng)) - log_denom)
+                    arg <- sgn * t_obs * sqrt((n * ng) / (nu * one_p_ng + t_obs^2))
+                    log_tail <- stats::pt(arg, df = n, log.p = TRUE)
+                    log_prior_u <- log(r) - 0.5 * log(2 * pi) - 0.5 * u - (r^2) / (2 * g)
+                    log(2) + log_b2 + log_tail + log_prior_u
+                }
+                grid <- seq(-40, 40, length.out = 2001L)
+                lv <- log_kern(grid)
+                fin <- is.finite(lv)
+                if (!any(fin)) return(NA_real_)
+                m <- max(lv[fin])
+                f_scaled <- function(u) {
+                    v <- log_kern(u) - m
+                    ifelse(is.finite(v), exp(v), 0)
+                }
+                q <- tryCatch(
+                    stats::integrate(f_scaled, lower = -Inf, upper = Inf,
+                                     rel.tol = 1e-11, abs.tol = 0, subdivisions = 500L),
                     error = function(e) NULL
                 )
-                if (is.null(bf_dir)) return(NULL)
-                log_bf10 <- tryCatch(as.numeric(bf_dir@bayesFactor$bf[1]), error = function(e) NA_real_)
+                if (is.null(q) || !is.finite(q$value) || q$value <= 0) return(NA_real_)
+                m + log(q$value)
+            },
+
+            # Genuine directional JZS Bayes factor via exact log-space g-mixture quadrature,
+            # paired with the unconstrained JZS posterior difference so opposite-sign data
+            # never collapse to NA/Inf rejection draws or display truncated positive estimates.
+            .buildDirectionalBayesExpr = function(x_vec, test_value, bf_prior, conf_level, alternative, digits) {
+                log_bf10 <- private$.exactDirectionalLogBF10(x_vec, test_value, bf_prior, alternative)
                 if (!is.finite(log_bf10)) return(NULL)
                 log_e_bf01 <- -log_bf10
 
@@ -451,7 +488,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     alternative = alt,
                     tr = tr,
                     bf.prior = options_data$bfprior,
-                    bf.message = isTRUE(options_data$bfMessage) && effective_subtitle,
+                    bf.message = isTRUE(options_data$bfMessage) && effective_subtitle && identical(alt, "two.sided"),
                     digits = digits,
                     xlab = if (length(options_data$dep) > 1) x_var else aesthetics_data$xlab,
                     title = if (!is.null(panel_title)) panel_title else if (length(options_data$dep) > 1) NULL else aesthetics_data$title,
@@ -501,32 +538,33 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     } else if (identical(stat_type, "robust")) {
                         # Two-sided robust: replace impossible B=200 p~2.225e-308 with p < "0.005"
                         p$labels$subtitle <- private$.patchRobustZeroP(p$labels$subtitle)
-                    } else if (identical(alt, "two.sided") && stat_type %in% c("parametric", "nonparametric")) {
+                    } else if (stat_type %in% c("parametric", "nonparametric")) {
                         p$labels$subtitle <- private$.patchRobustZeroP(p$labels$subtitle, bound = "2.2e-16")
-                    } else if (!identical(alt, "two.sided") && stat_type %in% c("parametric", "nonparametric")) {
-                        # One-sided parametric/nonparametric: match effect-size CI to `alternative`
-                        es_df <- tryCatch({
-                            if (identical(stat_type, "parametric")) {
-                                effectsize::hedges_g(x_fin, mu = test_val, ci = conf_level,
-                                                     alternative = alt, verbose = FALSE)
-                            } else {
-                                effectsize::rank_biserial(x_fin, mu = test_val, ci = conf_level,
-                                                          alternative = alt, verbose = FALSE)
+                        if (!identical(alt, "two.sided")) {
+                            # One-sided parametric/nonparametric: match effect-size CI to `alternative`
+                            es_df <- tryCatch({
+                                if (identical(stat_type, "parametric")) {
+                                    effectsize::hedges_g(x_fin, mu = test_val, ci = conf_level,
+                                                         alternative = alt, verbose = FALSE)
+                                } else {
+                                    effectsize::rank_biserial(x_fin, mu = test_val, ci = conf_level,
+                                                              alternative = alt, verbose = FALSE)
+                                }
+                            }, error = function(e) NULL)
+                            if (!is.null(es_df) && nrow(es_df) >= 1 && !is.null(p$labels$subtitle)) {
+                                p$labels$subtitle <- private$.patchOneSidedCI(
+                                    p$labels$subtitle,
+                                    private$.formatStatNum(es_df$CI_low[1], digits),
+                                    private$.formatStatNum(es_df$CI_high[1], digits)
+                                )
                             }
-                        }, error = function(e) NULL)
-                        if (!is.null(es_df) && nrow(es_df) >= 1 && !is.null(p$labels$subtitle)) {
-                            p$labels$subtitle <- private$.patchOneSidedCI(
-                                p$labels$subtitle,
-                                private$.formatStatNum(es_df$CI_low[1], digits),
-                                private$.formatStatNum(es_df$CI_high[1], digits)
-                            )
-                        }
-                        # Also match parametric bf.message caption to directional hypothesis
-                        if (identical(stat_type, "parametric") && isTRUE(options_data$bfMessage)) {
-                            bf_cap <- private$.buildDirectionalBayesExpr(
-                                x_fin, test_val, options_data$bfprior, conf_level, alt, digits
-                            )
-                            if (!is.null(bf_cap)) p <- p + ggplot2::labs(caption = bf_cap)
+                            # Also match parametric bf.message caption to directional hypothesis
+                            if (identical(stat_type, "parametric") && isTRUE(options_data$bfMessage)) {
+                                bf_cap <- private$.buildDirectionalBayesExpr(
+                                    x_fin, test_val, options_data$bfprior, conf_level, alt, digits
+                                )
+                                if (!is.null(bf_cap)) p <- p + ggplot2::labs(caption = bf_cap)
+                            }
                         }
                     }
                     if (stat_ran) private$.statsComputed <- TRUE
@@ -1406,7 +1444,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 } else {
 
                     # Validate inputs BEFORE touching any result panel so jamovi preserves its
-                    # greyed-out prior result presentation on reject() (guide §5 Round 8).
+                    # greyed-out prior result presentation on reject() (guide Section 5 Round 8).
                     validation_result <- private$.validateInputs()
                     if (!validation_result$valid) {
                         # Only show error for actual data problems, not missing variables
@@ -1760,13 +1798,20 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 build_one <- function(depvar, set_title = FALSE) {
                     g_vec <- mydata[[grvar]]
                     g_chr <- as.character(g_vec)
-                    keep <- !is.na(g_chr)
+                    keep <- !is.na(g_chr) & is.finite(mydata[[depvar]])
                     raw_lvls <- if (is.factor(g_vec)) levels(g_vec) else unique(g_chr[keep])
                     lvls <- raw_lvls[!is.na(raw_lvls)]
                     plot_df <- data.frame(
                         .x = mydata[[depvar]][keep],
                         .g = droplevels(factor(g_chr[keep], levels = lvls))
                     )
+                    if (nrow(plot_df) == 0L || nlevels(plot_df$.g) == 0L) {
+                        jmvcore::reject(
+                            .fmt(.("No complete observations remain for '{var}' within any level of '{grp}'."),
+                                 var = depvar, grp = grvar),
+                            code = ''
+                        )
+                    }
                     args <- list(
                         data = plot_df,
                         x = ".x",

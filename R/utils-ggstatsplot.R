@@ -87,11 +87,12 @@ withBaseFormulaChar <- function(expr) {
 #' Does a ggstatsplot / statsExpressions result change with the random seed?
 #'
 #' Measured on statsExpressions 2.1.1 by computing each test under two seeds:
-#' parametric results never change; robust ones do (bootstrap intervals), except for
-#' correlations and contingency tables; Bayesian ones do for one-, two- and multi-sample
-#' tests, correlations and contingency tables (posterior / MCMC draws); nonparametric
-#' ones do for three or more groups in between-subjects (bootstrap interval of
-#' epsilon-squared) and within-subjects (bootstrap interval of Kendall's W).
+#' parametric results never change; robust ones do (bootstrap intervals for
+#' between/within/one-sample tests and Winsorized correlations); Bayesian ones
+#' do for one-, two- and multi-sample tests, correlations and contingency tables
+#' (posterior / MCMC draws); nonparametric ones do for three or more groups in
+#' between-subjects (bootstrap interval of epsilon-squared) and within-subjects
+#' (bootstrap interval of Kendall's W).
 #'
 #' @param type `typestatistics`: "parametric", "nonparametric", "robust" or "bayes".
 #' @param design "between", "within", "one_sample", "correlation" or "contingency".
@@ -104,35 +105,34 @@ statsSeedMatters <- function(type, design, k = 2L) {
         between     = type == "robust" || type == "bayes" || (type == "nonparametric" && k >= 3),
         within      = type == "robust" || type == "bayes" || (type == "nonparametric" && k >= 3),
         one_sample  = type %in% c("robust", "bayes"),
-        correlation = type == "bayes",
+        correlation = type %in% c("robust", "bayes"),
         contingency = type == "bayes",
         FALSE)
 }
 
 #' Does the Bayes-factor CAPTION under a plot depend on the random seed?
 #'
-#' ggstatsplot writes a `bf.message` caption only for a PARAMETRIC test, and that caption
-#' carries a posterior median and a credible interval, both sampled. Measured on
-#' ggstatsplot 0.13.x with two seeds: the caption differs for a one-sample test, a
-#' correlation, a contingency table, a paired comparison with any number of measurements,
-#' and an independent comparison of exactly two groups; an independent comparison of three
-#' or more groups draws no caption at all.
+#' ggstatsplot writes a `bf.message` caption only for a PARAMETRIC test (and
+#' frequentist contingency tables) when `results.subtitle = TRUE`, carrying
+#' sampled posterior intervals (including Bayesian R-squared HDI for 3+ groups
+#' in ggstatsplot >= 1.0).
 #'
 #' @param type `typestatistics`.
 #' @param design "between", "within", "one_sample", "correlation" or "contingency".
 #' @param k Number of groups or measurements compared.
 #' @param bfmessage Whether the Bayes-factor message is switched on.
+#' @param resultssubtitle Whether statistical results are enabled on the plot.
 #' @return TRUE when the caption is drawn AND its numbers depend on the seed.
 #' @noRd
 #' @keywords internal
-captionSeedMatters <- function(type, design, k = 2L, bfmessage = FALSE) {
-    if (!isTRUE(bfmessage)) return(FALSE)
+captionSeedMatters <- function(type, design, k = 2L, bfmessage = FALSE, resultssubtitle = TRUE) {
+    if (!isTRUE(bfmessage) || !isTRUE(resultssubtitle)) return(FALSE)
     if (identical(design, "contingency")) {
         return(!identical(type, "bayes"))
     }
     if (!identical(type, "parametric")) return(FALSE)
     switch(design,
-        between     = k == 2,
+        between     = TRUE,
         within      = TRUE,
         one_sample  = TRUE,
         correlation = TRUE,

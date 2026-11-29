@@ -37,7 +37,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # Notice collection helpers. A single Preformatted (plain-text) output item
         # keeps multi-line, titled notices ordered by severity (jmvcore::Notice
-        # renders a single plain-text line with no separate title; review guide §13). ====
+        # renders a single plain-text line with no separate title; review guide Section 13). ====
         .noticeList = list(),
         .suppressNotices = FALSE,
 
@@ -826,10 +826,15 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             if (identical(preset, "survival_time_distribution")) {
+                stats_clause <- if (isTRUE(private$.option("show_stats"))) {
+                    "statistical tests were explicitly enabled by the user despite right-censoring; interpret p-values with extreme caution."
+                } else {
+                    "statistical tests are disabled in this preset."
+                }
                 censor_msg <- paste0(
                     "Right-censoring is NOT modeled by ridge plots. Treating censored follow-up times as ",
-                    "observed events biases medians and group comparisons; statistical tests are disabled ",
-                    "in this preset. Use Kaplan-Meier, log-rank, or Cox regression (jsurvival) for censored survival data."
+                    "observed events biases medians and group comparisons; ", stats_clause, " ",
+                    "Use Kaplan-Meier, log-rank, or Cox regression (jsurvival) for censored survival data."
                 )
                 msg <- paste0(msg, " CAUTION: ", censor_msg)
                 private$.addNotice(
@@ -935,7 +940,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             
             # library-audit 2026-09-16 jjstatsplot [LOW] DONE: validate plot options and collect plot-level
             # notices during .run(), but store only a compact ready flag and preset overrides in image$state
-            # (never a serialised ggplot object); .plot() rebuilds from self$data under requiresData: true (guide §17)
+            # (never a serialised ggplot object); .plot() rebuilds from self$data under requiresData: true (guide Section 17)
             private$.checkpoint()
             invisible(private$.createPlot(plot_data))
             self$results$plot$setState(list(
@@ -1113,7 +1118,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             
             # Add advanced features
             if (private$.option("add_boxplot")) {
-                # Add boxplot elements using ggplot2 geoms; preserve fill stratification when active
+                # Add boxplot elements using ggplot2 geoms; preserve fill stratification when active.
+                # Center boxplots inside symmetric violin_ridges; nudge slightly above baseline on one-sided ridges.
                 if (strat_fill) {
                     p <- p + ggplot2::geom_boxplot(
                         aes(group = interaction(y, fill), fill = fill),
@@ -1125,9 +1131,14 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         show.legend = FALSE
                     )
                 } else {
+                    box_pos <- if (identical(plot_type, "violin_ridges")) {
+                        "identity"
+                    } else {
+                        ggplot2::position_nudge(y = 0.15)
+                    }
                     p <- p + ggplot2::geom_boxplot(
                         width = 0.1,
-                        position = ggplot2::position_nudge(y = 0.15),
+                        position = box_pos,
                         outlier.shape = NA,
                         alpha = 0.7,
                         color = "black"
@@ -1136,10 +1147,10 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             
             if (self$options$add_points) {
-                # Add jittered points using ggplot2
+                # Add reproducible jittered points using ggplot2
                 p <- p + ggplot2::geom_point(
                     alpha = self$options$point_alpha,
-                    position = ggplot2::position_jitter(height = 0.1, width = 0),
+                    position = ggplot2::position_jitter(height = 0.1, width = 0, seed = self$options$seed),
                     size = 0.5
                 )
             }
@@ -1161,18 +1172,25 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             
             overlay_grp <- c("y", if (strat_fill) "fill", if (has_facet) "facet")
+            is_violin <- identical(plot_type, "violin_ridges")
+            seg_lo_off <- if (is_violin) -min(0.4, self$options$scale * 0.4) else 0
+            seg_hi_off <- if (is_violin) min(0.4, self$options$scale * 0.4) else min(0.85, max(0.35, self$options$scale * 0.45))
 
             if (private$.option("add_mean")) {
                 mean_data <- data %>%
                     group_by(across(all_of(overlay_grp))) %>%
                     summarise(mean_x = mean(x, na.rm = TRUE), .groups = "drop")
+                mean_data$y_lo <- as.numeric(factor(mean_data$y, levels = levels(data$y))) + seg_lo_off
+                mean_data$y_hi <- as.numeric(factor(mean_data$y, levels = levels(data$y))) + seg_hi_off
                 
-                p <- p + geom_vline(
+                p <- p + ggplot2::geom_segment(
                     data = mean_data,
-                    aes(xintercept = mean_x),
+                    aes(x = mean_x, xend = mean_x, y = y_lo, yend = y_hi),
+                    inherit.aes = FALSE,
                     color = "red",
                     linetype = "dashed",
-                    alpha = 0.7
+                    linewidth = 0.7,
+                    alpha = 0.85
                 )
             }
             
@@ -1180,13 +1198,17 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 median_data <- data %>%
                     group_by(across(all_of(overlay_grp))) %>%
                     summarise(median_x = median(x, na.rm = TRUE), .groups = "drop")
+                median_data$y_lo <- as.numeric(factor(median_data$y, levels = levels(data$y))) + seg_lo_off
+                median_data$y_hi <- as.numeric(factor(median_data$y, levels = levels(data$y))) + seg_hi_off
                 
-                p <- p + geom_vline(
+                p <- p + ggplot2::geom_segment(
                     data = median_data,
-                    aes(xintercept = median_x),
+                    aes(x = median_x, xend = median_x, y = y_lo, yend = y_hi),
+                    inherit.aes = FALSE,
                     color = "blue",
                     linetype = "dashed",
-                    alpha = 0.7
+                    linewidth = 0.7,
+                    alpha = 0.85
                 )
             }
             
@@ -1267,13 +1289,38 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (self$options$add_density_values) {
                 peak_grp <- c("y", if (strat_fill) "fill", if (has_facet) "facet")
                 bw_active <- private$.calculateBandwidth(data, emit_notice = FALSE)
+                # Compute per-facet joint nrd0 bandwidth when ggridges default (NULL) is active
+                compute_joint_nrd0 <- function(sub_df) {
+                    sub_cols <- c("y", if (strat_fill) "fill")
+                    parts <- split(sub_df$x, interaction(sub_df[sub_cols], drop = TRUE))
+                    bws <- vapply(parts, function(v) {
+                        v <- v[is.finite(v)]
+                        if (length(v) >= 2L && stats::var(v) > 0) stats::bw.nrd0(v) else NA_real_
+                    }, numeric(1))
+                    bws <- bws[is.finite(bws) & bws > 0]
+                    if (length(bws) > 0L) mean(bws) else NULL
+                }
+                bw_by_facet <- if (is.null(bw_active) && has_facet) {
+                    lapply(split(data, data$facet), compute_joint_nrd0)
+                } else if (is.null(bw_active)) {
+                    compute_joint_nrd0(data)
+                } else {
+                    NULL
+                }
                 peak_data <- data %>%
                     group_by(across(all_of(peak_grp))) %>%
                     summarise(
                         peak_x = {
                             if (length(x) > 2 && stats::var(x, na.rm = TRUE) > 0) {
-                                dens <- if (!is.null(bw_active) && is.finite(bw_active) && bw_active > 0) {
-                                    stats::density(x, bw = bw_active, na.rm = TRUE)
+                                bw_use <- if (!is.null(bw_active) && is.finite(bw_active) && bw_active > 0) {
+                                    bw_active
+                                } else if (has_facet && is.list(bw_by_facet)) {
+                                    bw_by_facet[[as.character(facet[1])]]
+                                } else {
+                                    bw_by_facet
+                                }
+                                dens <- if (!is.null(bw_use) && is.finite(bw_use) && bw_use > 0) {
+                                    stats::density(x, bw = bw_use, na.rm = TRUE)
                                 } else {
                                     stats::density(x, na.rm = TRUE)
                                 }
@@ -1284,10 +1331,13 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         },
                         .groups = 'drop'
                     )
+                peak_data$peak_label <- vapply(peak_data$peak_x, function(v) {
+                    if (!is.finite(v)) "" else formatC(signif(v, 3), digits = 3, format = "g")
+                }, character(1))
                 
                 p <- p + geom_text(
                     data = peak_data,
-                    aes(x = peak_x, y = y, label = round(peak_x, 1)),
+                    aes(x = peak_x, y = y, label = peak_label),
                     vjust = 1.2,
                     hjust = 0.5,
                     size = 2.5,
@@ -1396,7 +1446,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     )
                 }
                 # Apply color palette for filled ridges
-                p <- private$.applyColorPalette(p)
+                p <- private$.applyColorPalette(p, data = data)
             } else {
                 # Outline only - no fill
                 p <- p + ridge_geom(
@@ -1484,7 +1534,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     )
                 }
                 # Apply color palette
-                p <- private$.applyColorPalette(p)
+                p <- private$.applyColorPalette(p, data = data)
             } else {
                 # Outline only
                 p <- p + ggridges::geom_density_ridges(
@@ -1545,7 +1595,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Apply color palette only when violins are filled
             if (fill_on) {
-                p <- private$.applyColorPalette(p)
+                p <- private$.applyColorPalette(p, data = data)
             }
 
             return(p)
@@ -1566,13 +1616,17 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             calc_one <- function(v) {
                 v <- v[is.finite(v)]
                 if (length(v) < 2L) return(list(bw = NA_real_, fallback = FALSE))
+                used_fb_one <- FALSE
                 bw <- if (method == "nrd") {
                     stats::bw.nrd(v)
                 } else {
-                    tryCatch(stats::bw.SJ(v), error = function(e) stats::bw.nrd(v))
+                    tryCatch(stats::bw.SJ(v), error = function(e) {
+                        used_fb_one <<- TRUE
+                        stats::bw.nrd(v)
+                    })
                 }
                 if (is.finite(bw) && bw > 0) {
-                    return(list(bw = bw, fallback = FALSE))
+                    return(list(bw = bw, fallback = used_fb_one))
                 }
                 bw_fb <- stats::bw.nrd0(v)
                 if (is.finite(bw_fb) && bw_fb > 0) {
@@ -1612,7 +1666,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(NULL)
         },
         
-        .applyColorPalette = function(p) {
+        .applyColorPalette = function(p, data = NULL) {
             palette <- private$.option("color_palette")
             
             # Determine legend title
@@ -1630,8 +1684,13 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # at all, while the About panel advertises support for about ten groups.
             # Interpolating keeps every palette usable at any number of levels.
             n_levels <- tryCatch({
-                fv <- if (!is.null(self$options$fill_var)) self$options$fill_var else self$options$y_var
-                length(unique(stats::na.omit(self$data[[fv]])))
+                if (is.data.frame(data)) {
+                    col_nm <- if (!is.null(self$options$fill_var) && "fill" %in% names(data)) "fill" else "y"
+                    length(unique(stats::na.omit(data[[col_nm]])))
+                } else {
+                    fv <- if (!is.null(self$options$fill_var)) self$options$fill_var else self$options$y_var
+                    length(unique(stats::na.omit(self$data[[fv]])))
+                }
             }, error = function(e) 0L)
             stretch <- function(cols) {
                 cols <- cols[nzchar(cols)]
@@ -1640,10 +1699,29 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     grDevices::colorRampPalette(cols)(n_levels)
                 else cols
             }
+            valid_colors <- function(cols) {
+                cols <- cols[nzchar(cols)]
+                ok <- vapply(cols, function(cl) {
+                    tryCatch({ grDevices::col2rgb(cl); TRUE }, error = function(e) FALSE)
+                }, logical(1))
+                cols[ok]
+            }
 
             if (palette == "custom") {
-                colors <- strsplit(self$options$custom_colors, ",")[[1]]
-                colors <- trimws(colors)
+                raw_colors <- trimws(strsplit(self$options$custom_colors, ",")[[1]])
+                colors <- valid_colors(raw_colors)
+                if (length(colors) == 0L) {
+                    private$.addNotice(
+                        'WARNING', .("Invalid custom colors ignored"),
+                        .("None of the custom colors were valid R color names or hex codes; using the clinical colorblind-safe palette instead.")
+                    )
+                    colors <- private$.CLINICAL_CB_SAFE_COLORS
+                } else if (length(colors) < length(raw_colors[nzchar(raw_colors)])) {
+                    private$.addNotice(
+                        'WARNING', .("Some custom colors ignored"),
+                        .("One or more invalid color specifications were omitted from Custom Colors.")
+                    )
+                }
                 p <- p + scale_fill_manual(values = stretch(colors), name = legend_title)
             } else if (palette == "clinical_colorblind") {
                 # Clinical colorblind-safe palette
@@ -1656,9 +1734,15 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     p <- p + scale_fill_manual(values = stretch(private$.VIRIDIS_FALLBACK), name = legend_title)
                 }
             } else if (palette %in% c("Set1", "Set2", "Dark2", "Paired")) {
-                # Use RColorBrewer palettes
+                # Use RColorBrewer palettes, interpolating smoothly when n_levels exceeds brewer maxcolors
                 if (requireNamespace("RColorBrewer", quietly = TRUE)) {
-                    p <- p + scale_fill_brewer(palette = palette, name = legend_title)
+                    max_n <- RColorBrewer::brewer.pal.info[palette, "maxcolors"]
+                    if (n_levels > max_n) {
+                        base_cols <- RColorBrewer::brewer.pal(max_n, palette)
+                        p <- p + scale_fill_manual(values = stretch(base_cols), name = legend_title)
+                    } else {
+                        p <- p + scale_fill_brewer(palette = palette, name = legend_title)
+                    }
                 } else {
                     # Fallback to clinical colors
                     p <- p + scale_fill_manual(values = stretch(private$.CLINICAL_CB_SAFE_COLORS), name = legend_title)
@@ -1932,20 +2016,44 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     )
                 }
 
-                test_result <- t.test(data1, data2)
-                statistic <- test_result$statistic
-                p_value <- test_result$p.value
-                ci_lower <- test_result$conf.int[1]
-                ci_upper <- test_result$conf.int[2]
-                test_method <- .("Welch t-test")
+                test_result <- tryCatch(t.test(data1, data2), error = function(e) e)
+                if (inherits(test_result, "error")) {
+                    statistic <- NA_real_
+                    p_value <- NA_real_
+                    ci_lower <- NA_real_
+                    ci_upper <- NA_real_
+                    test_method <- .("not testable (Welch t-test failed)")
+                    private$.testWarnings <- c(private$.testWarnings, .fmt(
+                        .("Comparison {first} vs {second}{stratum}: Welch's t-test could not be computed ({err})."),
+                        first = group1, second = group2, err = conditionMessage(test_result),
+                        stratum = if (nzchar(stratum_label)) paste0(" (", stratum_label, ")") else ""))
+                } else {
+                    statistic <- test_result$statistic
+                    p_value <- test_result$p.value
+                    ci_lower <- test_result$conf.int[1]
+                    ci_upper <- test_result$conf.int[2]
+                    test_method <- .("Welch t-test")
+                }
 
             } else if (test_type == "nonparametric") {
-                test_result <- wilcox.test(data1, data2, conf.int = TRUE)
-                statistic <- test_result$statistic
-                p_value <- test_result$p.value
-                ci_lower <- if(!is.null(test_result$conf.int)) test_result$conf.int[1] else NA
-                ci_upper <- if(!is.null(test_result$conf.int)) test_result$conf.int[2] else NA
-                test_method <- .("Wilcoxon")
+                test_result <- tryCatch(wilcox.test(data1, data2, conf.int = TRUE), error = function(e) e)
+                if (inherits(test_result, "error")) {
+                    statistic <- NA_real_
+                    p_value <- NA_real_
+                    ci_lower <- NA_real_
+                    ci_upper <- NA_real_
+                    test_method <- .("not testable (Wilcoxon failed)")
+                    private$.testWarnings <- c(private$.testWarnings, .fmt(
+                        .("Comparison {first} vs {second}{stratum}: Wilcoxon test could not be computed ({err})."),
+                        first = group1, second = group2, err = conditionMessage(test_result),
+                        stratum = if (nzchar(stratum_label)) paste0(" (", stratum_label, ")") else ""))
+                } else {
+                    statistic <- test_result$statistic
+                    p_value <- test_result$p.value
+                    ci_lower <- if (!is.null(test_result$conf.int) && is.finite(test_result$conf.int[1])) test_result$conf.int[1] else NA_real_
+                    ci_upper <- if (!is.null(test_result$conf.int) && is.finite(test_result$conf.int[2])) test_result$conf.int[2] else NA_real_
+                    test_method <- .("Wilcoxon")
+                }
 
             } else if (test_type == "robust") {
                 # CRITICAL FIX: Warn if WRS2 unavailable instead of silent fallback
@@ -1955,37 +2063,57 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         val = c(data1, data2),
                         grp = factor(rep(c("g1", "g2"), c(length(data1), length(data2))), levels = c("g1", "g2"))
                     )
-                    test_result <- WRS2::yuen(val ~ grp, data = df_robust)
-                    raw_stat <- as.numeric(test_result$test)
-                    raw_p    <- as.numeric(test_result$p.value)
-                    raw_diff <- as.numeric(test_result$diff)
-                    if (!is.finite(raw_stat) || !is.finite(raw_p)) {
+                    test_result <- tryCatch(WRS2::yuen(val ~ grp, data = df_robust), error = function(e) e)
+                    if (inherits(test_result, "error")) {
                         statistic <- NA_real_
                         p_value <- NA_real_
                         ci_lower <- NA_real_
                         ci_upper <- NA_real_
-                        test_method <- .("not testable (zero trimmed variance)")
+                        test_method <- .("not testable (Yuen failed)")
                         private$.testWarnings <- c(private$.testWarnings, .fmt(
-                            .("Comparison {first} vs {second}{stratum}: zero Winsorized variance after 20% trimming; Yuen's test is undefined."),
-                            first = group1, second = group2,
+                            .("Comparison {first} vs {second}{stratum}: Yuen's robust test could not be computed ({err})."),
+                            first = group1, second = group2, err = conditionMessage(test_result),
                             stratum = if (nzchar(stratum_label)) paste0(" (", stratum_label, ")") else ""))
                     } else {
-                        # WRS2::yuen()$test returns unsigned abs(t); restore contrast direction sign
-                        # matching Welch's t-test (group1 < group2 => negative statistic).
-                        statistic <- if (!is.na(raw_diff) && raw_diff < 0) -abs(raw_stat) else abs(raw_stat)
-                        p_value <- raw_p
-                        ci_lower <- test_result$conf.int[1]
-                        ci_upper <- test_result$conf.int[2]
-                        test_method <- .("Yuen (robust)")
+                        raw_stat <- as.numeric(test_result$test)
+                        raw_p    <- as.numeric(test_result$p.value)
+                        raw_diff <- as.numeric(test_result$diff)
+                        if (!is.finite(raw_stat) || !is.finite(raw_p)) {
+                            statistic <- NA_real_
+                            p_value <- NA_real_
+                            ci_lower <- NA_real_
+                            ci_upper <- NA_real_
+                            test_method <- .("not testable (zero trimmed variance)")
+                            private$.testWarnings <- c(private$.testWarnings, .fmt(
+                                .("Comparison {first} vs {second}{stratum}: zero Winsorized variance after 20% trimming; Yuen's test is undefined."),
+                                first = group1, second = group2,
+                                stratum = if (nzchar(stratum_label)) paste0(" (", stratum_label, ")") else ""))
+                        } else {
+                            # WRS2::yuen()$test returns unsigned abs(t); restore contrast direction sign
+                            # matching Welch's t-test (group1 < group2 => negative statistic).
+                            statistic <- if (!is.na(raw_diff) && raw_diff < 0) -abs(raw_stat) else abs(raw_stat)
+                            p_value <- raw_p
+                            ci_lower <- test_result$conf.int[1]
+                            ci_upper <- test_result$conf.int[2]
+                            test_method <- .("Yuen (robust)")
+                        }
                     }
                 } else {
                     # Fallback with warning
-                    test_result <- t.test(data1, data2)
-                    statistic <- test_result$statistic
-                    p_value <- test_result$p.value
-                    ci_lower <- test_result$conf.int[1]
-                    ci_upper <- test_result$conf.int[2]
-                    test_method <- .("Welch t-test (WRS2 unavailable)")
+                    test_result <- tryCatch(t.test(data1, data2), error = function(e) e)
+                    if (inherits(test_result, "error")) {
+                        statistic <- NA_real_
+                        p_value <- NA_real_
+                        ci_lower <- NA_real_
+                        ci_upper <- NA_real_
+                        test_method <- .("not testable (WRS2 unavailable)")
+                    } else {
+                        statistic <- test_result$statistic
+                        p_value <- test_result$p.value
+                        ci_lower <- test_result$conf.int[1]
+                        ci_upper <- test_result$conf.int[2]
+                        test_method <- .("Welch t-test (WRS2 unavailable)")
+                    }
 
                     private$.addNotice('WARNING', .("WRS2 Package Unavailable"), .fmt(
                         .("WRS2 is unavailable for the robust test. Falling back to Welch's t-test for comparison {first} vs {second}{stratum}."),
@@ -2232,11 +2360,19 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # Hodges-Lehmann shift (median of pairwise differences)
                     effect_size <- private$.calculateHodgesLehmann(data1, data2)
 
-                    # CI from Wilcoxon test
-                    wilcox_result <- wilcox.test(data1, data2, conf.int = TRUE)
+                    # CI from Wilcoxon test (sanitize non-finite -Inf/Inf bounds to NA)
+                    wilcox_result <- suppressWarnings(wilcox.test(data1, data2, conf.int = TRUE))
                     if (!is.null(wilcox_result$conf.int)) {
-                        ci_lower <- wilcox_result$conf.int[1]
-                        ci_upper <- wilcox_result$conf.int[2]
+                        raw_lo <- wilcox_result$conf.int[1]
+                        raw_hi <- wilcox_result$conf.int[2]
+                        if (is.finite(raw_lo) && is.finite(raw_hi)) {
+                            ci_lower <- raw_lo
+                            ci_upper <- raw_hi
+                        } else {
+                            ci_lower <- NA_real_
+                            ci_upper <- NA_real_
+                            warning_msg <- .("Hodges-Lehmann 95% confidence interval is unbounded or not finite at this sample size/tie pattern.")
+                        }
                     }
                 }
 
@@ -2352,7 +2488,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (eff_type %in% c("d", "g"))
                     .("Standardized mean difference uses unpooled SD (Welch-compatible; Delacre et al., 2021) with two-sided 95% non-central t CI.")
                 else if (eff_type %in% c("eta", "omega"))
-                    .("Variance-explained uses Welch unequal-variance one-way F (t_Welch^2, Welch df) with two-sided 95% non-central F CI (effectsize package).")
+                    .("Variance-explained uses Welch unequal-variance one-way F (t_Welch^2, Welch df) with two-sided 95% non-central F CI (effectsize package; note that two-sided 95% CIs on non-negative F effect sizes can touch 0 when 0.025 < p < 0.05).")
                 else if (identical(eff_type, "hodges_lehmann"))
                     .("Hodges-Lehmann shift is the median of all pairwise differences between the two groups, in the units of the measured variable (not standardized), with the Wilcoxon-based 95% CI.")
                 else NULL)
