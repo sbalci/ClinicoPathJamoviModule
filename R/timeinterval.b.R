@@ -848,76 +848,121 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Note: Input validation already performed in .run() before calling this method
             # Redundant validation call removed to avoid duplicate checks
 
-            # Trust boundary: both date columns are `permitted: [factor, numeric]`,
-            # so a raw spreadsheet export can arrive as day-count serials. Checked
-            # before format detection so the guard covers an explicitly chosen
-            # (mis)format too, not just auto-detect.
-            private$.checkDateSerial(data[[dx_date]], dx_date)
-            private$.checkDateSerial(data[[fu_date]], fu_date)
-
-            # Packed dates lose their zeros as numbers, and as text saved from numbers.
-            # The parser pads a number to an even width and no further, so YYMMDD 000105,
-            # stored as 105, would come back empty.
-            for (col in c(dx_date, fu_date)) {
-                digits <- if (is.numeric(data[[col]]))
-                    ifelse(is.na(data[[col]]), NA_character_,
-                           base::format(data[[col]], trim = TRUE, scientific = FALSE))
-                else as.character(data[[col]])
-                padded <- .restoreLeadingZeros(digits)
-                if (!identical(padded, digits)) data[[col]] <- padded
+            # Preserve jamovi's filtered integer rownames, but normalize non-integer
+            # character rownames (e.g., R API patient IDs) so Output$setRowNums()
+            # never coerces them to NA_integer_.
+            rn_int <- suppressWarnings(as.integer(rownames(data)))
+            if (length(rn_int) != nrow(data) || anyNA(rn_int) || any(rn_int <= 0L) || anyDuplicated(rn_int)) {
+                rownames(data) <- as.character(seq_len(nrow(data)))
             }
-
-            # Detect date format if needed
-            detected_format <- private$.detectDateFormat(
-                data[[dx_date]],
-                data[[fu_date]],
-                specified_format = time_format,
-                start_name = dx_date,
-                end_name = fu_date
-            )
 
             # Convert timezone setting to lubridate format
             tz <- if (timezone_setting == "utc") "UTC" else ""
 
-            # Parse dates with enhanced error handling
-            start_dates <- private$.parseDate(data[[dx_date]], detected_format, tz = tz)
-            end_dates <- private$.parseDate(data[[fu_date]], detected_format, tz = tz)
+            is_native_temporal <- function(v) inherits(v, c("Date", "POSIXct", "POSIXlt", "POSIXt"))
+            start_native <- is_native_temporal(data[[dx_date]])
+            end_native <- is_native_temporal(data[[fu_date]])
 
-            # Recorded before the checks below can reject, so a failure can name them.
-            raw_dates <- c(as.character(data[[dx_date]]), as.character(data[[fu_date]]))
-            if (detected_format %in% c("ym", "my")) {
-                private$.partialDateCount <- sum(!is.na(c(start_dates, end_dates)))
-                private$.partialDateExample <- raw_dates[!is.na(raw_dates)][1]
+            if (start_native && end_native) {
+                # Native R Date/POSIXt columns are already parsed; bypass string parsing
+                # so midnight POSIXct timestamps ("00:00:00") are not dropped to NA and
+                # manual non-YMD formats do not reject ISO Date strings.
+                has_posix <- inherits(data[[dx_date]], "POSIXt") || inherits(data[[fu_date]], "POSIXt")
+                if (has_posix) {
+                    to_posix <- function(v) {
+                        if (inherits(v, "POSIXt")) {
+                            p <- as.POSIXct(v)
+                            if (identical(tz, "UTC")) lubridate::with_tz(p, "UTC") else p
+                        } else {
+                            as.POSIXct(base::format(v, "%Y-%m-%d"), tz = if (nzchar(tz)) tz else Sys.timezone())
+                        }
+                    }
+                    start_dates <- to_posix(data[[dx_date]])
+                    end_dates <- to_posix(data[[fu_date]])
+                    detected_format <- "ymd_hms"
+                } else {
+                    start_dates <- as.Date(data[[dx_date]])
+                    end_dates <- as.Date(data[[fu_date]])
+                    detected_format <- "ymd"
+                }
+            } else {
+                # If only one side is native POSIXt, preserve explicit HH:MM:SS on midnight rows.
+                for (col in c(dx_date, fu_date)) {
+                    if (inherits(data[[col]], "POSIXt")) {
+                        data[[col]] <- base::format(data[[col]], "%Y-%m-%d %H:%M:%S")
+                    } else if (inherits(data[[col]], "Date")) {
+                        data[[col]] <- base::format(data[[col]], "%Y-%m-%d")
+                    }
+                }
+
+                # Trust boundary: both date columns are `permitted: [factor, numeric]`,
+                # so a raw spreadsheet export can arrive as day-count serials. Checked
+                # before format detection so the guard covers an explicitly chosen
+                # (mis)format too, not just auto-detect.
+                private$.checkDateSerial(data[[dx_date]], dx_date)
+                private$.checkDateSerial(data[[fu_date]], fu_date)
+
+                # Packed dates lose their zeros as numbers, and as text saved from numbers.
+                # The parser pads a number to an even width and no further, so YYMMDD 000105,
+                # stored as 105, would come back empty.
+                for (col in c(dx_date, fu_date)) {
+                    digits <- if (is.numeric(data[[col]]))
+                        ifelse(is.na(data[[col]]), NA_character_,
+                               base::format(data[[col]], trim = TRUE, scientific = FALSE))
+                    else as.character(data[[col]])
+                    padded <- .restoreLeadingZeros(digits)
+                    if (!identical(padded, digits)) data[[col]] <- padded
+                }
+
+                # Detect date format if needed
+                detected_format <- private$.detectDateFormat(
+                    data[[dx_date]],
+                    data[[fu_date]],
+                    specified_format = time_format,
+                    start_name = dx_date,
+                    end_name = fu_date
+                )
+
+                # Parse dates with enhanced error handling
+                start_dates <- private$.parseDate(data[[dx_date]], detected_format, tz = tz)
+                end_dates <- private$.parseDate(data[[fu_date]], detected_format, tz = tz)
+
+                # Recorded before the checks below can reject, so a failure can name them.
+                raw_dates <- c(as.character(data[[dx_date]]), as.character(data[[fu_date]]))
+                if (detected_format %in% c("ym", "my")) {
+                    private$.partialDateCount <- sum(!is.na(c(start_dates, end_dates)))
+                    private$.partialDateExample <- raw_dates[!is.na(raw_dates)][1]
+                }
+                misfits <- .dateMisfits(raw_dates, detected_format)
+                private$.misfitCount <- length(misfits)
+                private$.misfitExample <- raw_dates[misfits[1]]
+                if (.dateHasTime(detected_format) && !identical(tz, "UTC")) {
+                    gap <- which(is.na(c(as.character(start_dates), as.character(end_dates))) & !is.na(raw_dates))
+                    gap <- gap[!is.na(.parseDateText(raw_dates[gap], detected_format))]
+                    private$.dstGapCount <- length(gap)
+                    private$.dstGapExample <- raw_dates[gap[1]]
+                }
+
+                # Validate parse success for both columns
+                private$.validateParsedDates(start_dates, data[[dx_date]], dx_date, detected_format)
+                private$.validateParsedDates(end_dates, data[[fu_date]], fu_date, detected_format)
+
+                private$.twoDigitYearCount <-
+                    private$.countTwoDigitYears(data[[dx_date]], start_dates) +
+                    private$.countTwoDigitYears(data[[fu_date]], end_dates)
+
+                reparse <- function(x) private$.parseDate(x, detected_format, tz = tz)
+                trail_s <- private$.countTrailingText(data[[dx_date]], start_dates, reparse)
+                trail_e <- private$.countTrailingText(data[[fu_date]], end_dates, reparse)
+                private$.trailingTextCount <- trail_s$n + trail_e$n
+                private$.trailingTextExample <- c(trail_s$example, trail_e$example)[1]
+
+                # Rows entered in the opposite day/month order parse cleanly and stay
+                # positive, so nothing downstream can catch them. Check here, on the
+                # raw strings, while both readings are still recoverable.
+                private$.checkMixedDateOrder(data[[dx_date]], data[[fu_date]],
+                                             detected_format, start_dates, end_dates)
             }
-            misfits <- .dateMisfits(raw_dates, detected_format)
-            private$.misfitCount <- length(misfits)
-            private$.misfitExample <- raw_dates[misfits[1]]
-            if (.dateHasTime(detected_format) && !identical(tz, "UTC")) {
-                gap <- which(is.na(c(as.character(start_dates), as.character(end_dates))) & !is.na(raw_dates))
-                gap <- gap[!is.na(.parseDateText(raw_dates[gap], detected_format))]
-                private$.dstGapCount <- length(gap)
-                private$.dstGapExample <- raw_dates[gap[1]]
-            }
-
-            # Validate parse success for both columns
-            private$.validateParsedDates(start_dates, data[[dx_date]], dx_date, detected_format)
-            private$.validateParsedDates(end_dates, data[[fu_date]], fu_date, detected_format)
-
-            private$.twoDigitYearCount <-
-                private$.countTwoDigitYears(data[[dx_date]], start_dates) +
-                private$.countTwoDigitYears(data[[fu_date]], end_dates)
-
-            reparse <- function(x) private$.parseDate(x, detected_format, tz = tz)
-            trail_s <- private$.countTrailingText(data[[dx_date]], start_dates, reparse)
-            trail_e <- private$.countTrailingText(data[[fu_date]], end_dates, reparse)
-            private$.trailingTextCount <- trail_s$n + trail_e$n
-            private$.trailingTextExample <- c(trail_s$example, trail_e$example)[1]
-
-            # Rows entered in the opposite day/month order parse cleanly and stay
-            # positive, so nothing downstream can catch them. Check here, on the
-            # raw strings, while both readings are still recoverable.
-            private$.checkMixedDateOrder(data[[dx_date]], data[[fu_date]],
-                                         detected_format, start_dates, end_dates)
 
             # (An all-NA guard used to sit here. It was dead code: .validateParsedDates()
             # above already rejects when a column yields zero successful parses, and

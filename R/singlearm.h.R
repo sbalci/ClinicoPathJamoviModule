@@ -1455,7 +1455,7 @@ singlearmResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 name="calculatedtime",
                 title="Add Calculated Time to Data",
                 varTitle="Calculated Time Single Arm",
-                varDescription="`Calculated Time from given Dates in Single Arm Analysis - from ${ dxdate } to ${ fudate }`",
+                varDescription="`Calculated Time from given Dates in Single Arm Analysis - from ${ dxdate } to { fudate }`",
                 clearWith=list(
                     "tint",
                     "dxdate",
@@ -1467,7 +1467,7 @@ singlearmResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 name="outcomeredefined",
                 title="Add Redefined Outcome to Data",
                 varTitle="Redefined Outcome Single Arm",
-                varDescription="`Redefined Outcome - from ${ outcome } for analysis ${ analysistype } in Single Arm Analysis`",
+                varDescription="`Redefined Outcome - from ${ outcome } for analysis { analysistype } in Single Arm Analysis`",
                 measureType="nominal",
                 clearWith=list(
                     "outcome",

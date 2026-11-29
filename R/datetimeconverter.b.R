@@ -36,6 +36,8 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     ),
     private = list(
         .sourcifyOption = function(option) {
+            if (identical(option$name, "data"))
+                return("data = data")
             .declared <- setdiff(
                 names(datetimeconverterOptions$active),
                 c("data", "version")
@@ -735,8 +737,14 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # collapses into a single day in 1970, which is the commonest numeric
                 # misclick and produced no warning at all.
                 if (length(non_missing) > 0 &&
-                    (max(non_missing) < 1e8 || min(non_missing) > 4e9)) {
-                    .edge_u <- if (max(non_missing) < 1e8) max(non_missing) else min(non_missing)
+                    (all(abs(non_missing) < 1e8) ||
+                     min(non_missing) < -2.21e9 ||
+                     max(non_missing) > 4e9)) {
+                    .too_small <- all(abs(non_missing) < 1e8)
+                    .too_early <- !.too_small && min(non_missing) < -2.21e9
+                    .edge_u <- if (.too_small) max(non_missing)
+                               else if (.too_early) min(non_missing)
+                               else max(non_missing)
                     # Epoch MILLISECONDS (what JavaScript, many EHR APIs and device
                     # logs export) are 1000x too large and land in year ~56000; the
                     # advice used to point at Excel and never at milliseconds. Same
@@ -751,7 +759,7 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 .("This column was converted as Unix epoch seconds, but its {which} value ({value}) converts to {date}. \u2022 Epoch seconds for a realistic clinical date are roughly 1e8 to 4e9 (1973 to 2096). \u2022 These values look like Unix epoch MILLISECONDS (1000 times larger than seconds). Select Auto-detect, which recognises and converts epoch milliseconds.")
                             else
                                 .("This column was converted as Unix epoch seconds, but its {which} value ({value}) converts to {date}. \u2022 Epoch seconds for a realistic clinical date are roughly 1e8 to 4e9 (1973 to 2096). \u2022 If these are Excel serial numbers, choose an Excel Serial format instead; if they are measurements, select a real date column."),
-                            which = if (max(non_missing) < 1e8) .("largest") else .("smallest"),
+                            which = if (.too_early) .("smallest") else .("largest"),
                             value = base::format(.edge_u, trim = TRUE, scientific = FALSE),
                             date = base::format(as.POSIXct(.edge_u, origin = '1970-01-01', tz = 'UTC'), '%Y-%m-%d')))
                 }
@@ -1375,7 +1383,23 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         .formatComponentPreviewGuide = function(components, n_show) {
             values <- data.frame(row = seq_len(n_show), check.names = FALSE)
-            for (name in names(components)) values[[name]] <- components[[name]][seq_len(n_show)]
+            int_components <- c("year", "month", "day", "hour", "minute",
+                                "weeknum", "quarter", "dayofyear")
+            for (name in names(components)) {
+                col_vals <- components[[name]][seq_len(n_show)]
+                if (name %in% int_components) {
+                    col_vals <- as.integer(round(as.numeric(col_vals)))
+                } else if (identical(name, "second")) {
+                    num_sec <- as.numeric(col_vals)
+                    fin <- !is.na(num_sec)
+                    if (!any(fin) || all(abs(num_sec[fin] - round(num_sec[fin])) < 1e-9)) {
+                        col_vals <- as.integer(round(num_sec))
+                    } else {
+                        col_vals <- num_sec
+                    }
+                }
+                values[[name]] <- col_vals
+            }
             labels <- c(row = .("Row"), year = .("Year"), month = .("Month"),
                 monthname = .("Month Name"), day = .("Day"), hour = .("Hour"),
                 minute = .("Minute"), second = .("Second"), dayname = .("Day Name"),
@@ -1420,12 +1444,12 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                      pct = base::format(round(quality$success_rate, 1)))
             } else if (quality$success_rate >= 95) {
                 .("Excellent (\u226595% success)")
-            } else if (quality$success_rate >= 80) {
-                .("Good (80-94% success)")
-            } else if (quality$success_rate >= 50) {
-                .("Fair (50-79% success)")
+            } else if (quality$success_rate >= 85) {
+                .("Good (85 to <95% success)")
+            } else if (quality$success_rate >= 70) {
+                .("Fair (70 to <85% success)")
             } else {
-                .("Poor (<50% success)")
+                .("Poor (<70% success)")
             }
 
             misuse_html <- if (length(misuse_warnings) > 0) {
@@ -1592,7 +1616,7 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "</li><li>",
                 .("<strong>Timezone consistency:</strong> UTC vs system timezone affects time extraction. Use UTC for international studies, system timezone for local data."),
                 "</li><li>",
-                .("<strong>Two-digit years:</strong> a year written as two digits is read with the standard 1969-2068 pivot, so 55 becomes 1955 but 37 becomes 2037. For dates of birth, diagnosis or specimen collection - which cannot be in the future - set <em>Two-digit years</em> to <em>Always in the past</em>. Four-digit years are never affected."),
+                .("<strong>Two-digit years:</strong> a year written as two digits is read with the standard 1969-2068 pivot, so 75 becomes 1975 whereas 55 becomes 2055 and 37 becomes 2037. For dates of birth, diagnosis or specimen collection - which cannot be in the future - set <em>Two-digit years</em> to <em>Always in the past</em>. Four-digit years are never affected."),
                 "</li><li>",
                 .("<strong>Week number is not the ISO week:</strong> weeks are counted in 7-day blocks from 1 January, so 1-7 January is always week 1 and week 53 is a 1-2 day stub. This differs from ISO-8601 and from the MMWR/epidemiological week on about a quarter of all days, and the two disagree most around the new year: 2021-01-01 is week 1 here but ISO week 53 of 2020. Do not use it where a reporting standard requires ISO or epi weeks."),
                 "</li><li>",
@@ -2340,8 +2364,10 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             if (!is.null(components[["monthname"]]) && self$results$monthname_out$isNotFilled()) {
                 self$results$monthname_out$setRowNums(out_row_nums)
+                mn <- components[["monthname"]]
                 self$results$monthname_out$setValues(
-                    private$.safeCharacterConversion(components[["monthname"]])
+                    if (is.factor(mn)) factor(as.character(mn), levels = levels(mn))
+                    else private$.safeCharacterConversion(mn)
                 )
             }
 
@@ -2367,8 +2393,10 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             if (!is.null(components[["dayname"]]) && self$results$dayname_out$isNotFilled()) {
                 self$results$dayname_out$setRowNums(out_row_nums)
+                dn <- components[["dayname"]]
                 self$results$dayname_out$setValues(
-                    private$.safeCharacterConversion(components[["dayname"]])
+                    if (is.factor(dn)) factor(as.character(dn), levels = levels(dn))
+                    else private$.safeCharacterConversion(dn)
                 )
             }
 

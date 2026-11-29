@@ -5,7 +5,7 @@ stage: 0
 compilerMode: tame
 children:
   - type: VariableSupplier
-    persistentItems: false
+    persistentItems: true
     stretchFactor: 1
     children:
       - type: TargetLayoutBox
@@ -15,6 +15,7 @@ children:
             name: elapsedtime
             maxItemCount: 1
             isTarget: true
+            enable: (!tint)
       - type: TargetLayoutBox
         label: Outcome
         children:

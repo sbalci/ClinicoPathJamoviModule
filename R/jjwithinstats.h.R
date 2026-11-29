@@ -669,7 +669,9 @@ jjwithinstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "ggpubrShowLines",
                     "ggpubrAddPoints",
                     "k",
-                    "conflevel")))}))
+                    "conflevel",
+                    "plotwidth",
+                    "plotheight")))}))
 
 jjwithinstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "jjwithinstatsBase",

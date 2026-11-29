@@ -79,6 +79,7 @@ items:
       type: Table
       rows: 0
       columns: []
+      visible: (extract_year || extract_month || extract_monthname || extract_day || extract_hour || extract_minute || extract_second || extract_dayname || extract_weeknum || extract_quarter || extract_dayofyear || year_out || month_out || monthname_out || day_out || hour_out || minute_out || second_out || dayname_out || weeknum_out || quarter_out || dayofyear_out)
 
     # qualityAssessment and nlSummary carry no clearWith on purpose: jmvcore defaults to
     # "*", which is already the widest (and therefore safest) setting. Both are derived

@@ -41,7 +41,7 @@ treatment arm, patient cohort, or time period). Creates separate waffle
 charts for each level.}
 
 \item{rows}{Number of rows in the 100-square waffle chart grid (default: 10
-for a 10x10 grid).}
+for a 10x10 grid; 1 to 50).}
 
 \item{flip}{Whether to flip the orientation of the waffle chart}
 

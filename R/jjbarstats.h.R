@@ -325,6 +325,8 @@ jjbarstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "clinicalpreset",
                     "typestatistics",
                     "seed",
+                    "resultssubtitle",
+                    "proportiontest",
                     "addGGPubrBalloon")))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -335,17 +337,17 @@ jjbarstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="summary",
                 title="Analysis Summary",
-                visible="(showSummary)"))
+                visible="(showSummary || showexplanations)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="assumptions",
                 title="Statistical Assumptions & Warnings",
-                visible="(showAssumptions)"))
+                visible="(showAssumptions || showexplanations)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="interpretation",
                 title="Results Interpretation",
-                visible="(showInterpretation)"))
+                visible="(showInterpretation || showexplanations)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="report",

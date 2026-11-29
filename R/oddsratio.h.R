@@ -273,7 +273,8 @@ oddsratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "outcome",
                     "outcomeLevel",
                     "outcomeNegativeLevel",
-                    "usePenalized")))
+                    "usePenalized",
+                    "showNomogram")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="diagnosticContingency",
@@ -288,7 +289,8 @@ oddsratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "outcomeNegativeLevel",
                     "diagnosticPredictor",
                     "predictorLevel",
-                    "predictorNegativeLevel")))
+                    "predictorNegativeLevel",
+                    "showNomogram")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="diagnosticMetrics",
@@ -301,7 +303,8 @@ oddsratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "outcomeNegativeLevel",
                     "diagnosticPredictor",
                     "predictorLevel",
-                    "predictorNegativeLevel")))
+                    "predictorNegativeLevel",
+                    "showNomogram")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="nomogram",
@@ -312,7 +315,8 @@ oddsratioResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "outcome",
                     "outcomeLevel",
                     "outcomeNegativeLevel",
-                    "usePenalized")))
+                    "usePenalized",
+                    "showNomogram")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="nomogramAnalysisExplanation",

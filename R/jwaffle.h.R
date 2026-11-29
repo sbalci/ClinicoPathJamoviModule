@@ -54,7 +54,8 @@ jwaffleOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 "rows",
                 rows,
                 default=10,
-                min=1)
+                min=1,
+                max=50)
             private$..flip <- jmvcore::OptionBool$new(
                 "flip",
                 flip,
@@ -272,7 +273,7 @@ jwaffleBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   treatment arm, patient cohort, or time period). Creates separate waffle
 #'   charts for each level.
 #' @param rows Number of rows in the 100-square waffle chart grid (default: 10
-#'   for a 10x10 grid).
+#'   for a 10x10 grid; 1 to 50).
 #' @param flip Whether to flip the orientation of the waffle chart
 #' @param color_palette Color scheme for the waffle squares
 #' @param show_legend Whether to display the legend (enabled by default so

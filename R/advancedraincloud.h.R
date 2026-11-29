@@ -574,6 +574,17 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                 title="Summary Statistics",
                 rows=0,
                 visible="(show_statistics)",
+                clearWith=list(
+                    "y_var",
+                    "x_var",
+                    "fill_var",
+                    "id_var",
+                    "cov_var",
+                    "show_longitudinal",
+                    "show_change_scores",
+                    "log_transform",
+                    "outlier_method",
+                    "show_statistics"),
                 columns=list(
                     list(
                         `name`="group", 
@@ -614,6 +625,17 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                 title="Group Comparisons",
                 rows=0,
                 visible="(show_comparisons)",
+                clearWith=list(
+                    "y_var",
+                    "x_var",
+                    "fill_var",
+                    "id_var",
+                    "cov_var",
+                    "show_longitudinal",
+                    "show_change_scores",
+                    "log_transform",
+                    "outlier_method",
+                    "show_comparisons"),
                 columns=list(
                     list(
                         `name`="method", 
@@ -644,6 +666,18 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                 title="Effect Size Estimates",
                 rows=0,
                 visible="(show_effect_size)",
+                clearWith=list(
+                    "y_var",
+                    "x_var",
+                    "fill_var",
+                    "id_var",
+                    "cov_var",
+                    "show_longitudinal",
+                    "show_change_scores",
+                    "log_transform",
+                    "outlier_method",
+                    "show_effect_size",
+                    "effect_size_type"),
                 refs=list(
                     "Cohen1988"),
                 columns=list(
@@ -676,6 +710,18 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                 title="Change Score Summary",
                 rows=0,
                 visible="(show_change_scores)",
+                clearWith=list(
+                    "y_var",
+                    "x_var",
+                    "fill_var",
+                    "id_var",
+                    "cov_var",
+                    "show_longitudinal",
+                    "show_change_scores",
+                    "baseline_group",
+                    "responder_threshold",
+                    "log_transform",
+                    "outlier_method"),
                 columns=list(
                     list(
                         `name`="n", 
@@ -702,6 +748,18 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                 title="Response Categories",
                 rows=0,
                 visible="(show_change_scores)",
+                clearWith=list(
+                    "y_var",
+                    "x_var",
+                    "fill_var",
+                    "id_var",
+                    "cov_var",
+                    "show_longitudinal",
+                    "show_change_scores",
+                    "baseline_group",
+                    "responder_threshold",
+                    "log_transform",
+                    "outlier_method"),
                 columns=list(
                     list(
                         `name`="category", 
@@ -726,6 +784,15 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                 title="Missing Data by Variable",
                 rows=0,
                 visible="(show_missing_info)",
+                clearWith=list(
+                    "y_var",
+                    "x_var",
+                    "fill_var",
+                    "id_var",
+                    "cov_var",
+                    "show_longitudinal",
+                    "show_change_scores",
+                    "show_missing_info"),
                 columns=list(
                     list(
                         `name`="variable", 

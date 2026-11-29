@@ -333,7 +333,9 @@ jjpiestatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "paired",
                     "clinicalpreset",
                     "messages",
-                    "conflevel")))
+                    "conflevel",
+                    "resultssubtitle",
+                    "addGGPubrDonut")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="about",
@@ -432,30 +434,30 @@ jjpiestatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'
 #' @examples
 #' \donttest{
-#' # Load test data
-#' data(jjpiestats_test)
+#' # Load bundled dataset
+#' data(histopathology)
 #'
 #' # Basic pie chart
 #' jjpiestats(
-#'   data = jjpiestats_test,
-#'   dep = "treatment_response",
+#'   data = histopathology,
+#'   dep = "Grade_Level",
 #'   typestatistics = "parametric"
 #' )
 #'
 #' # Pie chart with grouping
 #' jjpiestats(
-#'   data = jjpiestats_test,
-#'   dep = "treatment_response",
-#'   group = "treatment_arm",
+#'   data = histopathology,
+#'   dep = "LVI",
+#'   group = "Group",
 #'   resultssubtitle = TRUE
 #' )
 #'
 #' # Grouped pie charts by split variable
 #' jjpiestats(
-#'   data = jjpiestats_test,
-#'   dep = "disease_severity",
-#'   group = "gender",
-#'   grvar = "hospital_site",
+#'   data = histopathology,
+#'   dep = "LVI",
+#'   group = "Group",
+#'   grvar = "Sex",
 #'   typestatistics = "nonparametric"
 #' )
 #'}

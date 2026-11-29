@@ -346,6 +346,18 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             
             # 2. Explanatory variable validation
+            if (!is.null(dependent_var) && length(explanatory_vars) > 0 && dependent_var %in% explanatory_vars) {
+                validation_results$errors <- c(validation_results$errors,
+                    .fmt(.("The outcome variable '{variable}' cannot also be selected as an explanatory variable."),
+                         variable = dependent_var))
+                validation_results$should_stop <- TRUE
+            }
+            if (!is.null(dependent_var) && !is.null(self$options$diagnosticPredictor) &&
+                identical(self$options$diagnosticPredictor, dependent_var)) {
+                validation_results$warnings <- c(validation_results$warnings,
+                    .fmt(.("The diagnostic predictor '{variable}' is the same as the outcome variable, so sensitivity and specificity trivially equal 100%. Select an independent diagnostic test variable."),
+                         variable = dependent_var))
+            }
             if (length(explanatory_vars) > 0) {
                 for (var_name in explanatory_vars) {
                     if (var_name %in% names(mydata)) {
@@ -662,6 +674,19 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 # Clean variable names
                 mydata <- janitor::clean_names(mydata)
+
+                # Guard against R reserved words (e.g., "Repeat" -> "repeat", "Function" -> "function",
+                # "In" -> "in"), which cause finalfit joins, rms::lrm, and unquoted indexing to fail.
+                r_reserved <- c("if", "else", "repeat", "while", "function", "for", "in", "next", "break",
+                                "TRUE", "FALSE", "NULL", "Inf", "NaN", "NA",
+                                "NA_integer_", "NA_real_", "NA_complex_", "NA_character_")
+                nm_clean <- names(mydata)
+                bad_res <- nm_clean %in% r_reserved
+                if (any(bad_res)) {
+                    nm_clean[bad_res] <- paste0(nm_clean[bad_res], "_var")
+                    nm_clean <- make.unique(nm_clean, sep = "_")
+                    names(mydata) <- nm_clean
+                }
 
                 # Now apply the labels to the cleaned names.
                 # Since the variable names have been cleaned, you must match the labels to the cleaned names.
@@ -1123,8 +1148,8 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         scale_notes <- private$.perSdNotes(
                             rownames(coef_table),
                             coef_table[, 1L],
-                            coef_table[, 1L] - 1.96 * coef_table[, 2L],
-                            coef_table[, 1L] + 1.96 * coef_table[, 2L],
+                            coef_table[, 1L] - stats::qnorm(0.975) * coef_table[, 2L],
+                            coef_table[, 1L] + stats::qnorm(0.975) * coef_table[, 2L],
                             setdiff(explanatory_variable_names, separated[["OR (multivariable)"]]),
                             mydata, all_labels)
                         metrics_out <- as.data.frame(
@@ -2232,8 +2257,9 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         if (!is.na(var_col[i])) flagged <- unique(c(flagged, var_col[i]))
                         next
                     }
-                    # "<OR> (<lo>-<hi>, p=<p>)"
-                    m <- regmatches(cell, regexec("^([^ ]+) \\(([^-]+)-([^,]+),", cell))[[1]]
+                    # "<OR> (<lo>-<hi>, p=<p>)" -- handle optional scientific notation
+                    num_re <- "[+-]?[0-9.]+(?:[eE][+-]?[0-9]+)?"
+                    m <- regmatches(cell, regexec(paste0("^(", num_re, ") \\((", num_re, ")-(", num_re, "),"), cell))[[1]]
                     if (length(m) != 4) next
                     shown <- suppressWarnings(as.numeric(m[2:4]))
                     if (all(is.finite(shown)) && all(shown < 1e12)) next
@@ -2413,8 +2439,9 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             names(dat) <- names(labels)
             dat <- labelled::set_variable_labels(dat, .labels = labels)
-            dep <- state$formulaDependent
-            expl <- state$formulaExplanatory
+            strip_bt <- function(x) gsub("^`|`$", "", as.character(x))
+            dep <- strip_bt(state$formulaDependent)
+            expl <- strip_bt(state$formulaExplanatory)
             levels_outcome <- c(self$options$outcomeNegativeLevel, self$options$outcomeLevel)
             raw <- as.character(dat[[dep]])
             dat <- dat[is.na(raw) | raw %in% levels_outcome, , drop = FALSE]
@@ -3150,7 +3177,11 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # formula string (never use it as a data[[ ]] key).
                 fml <- .asSurvivalFormula(
                     jmvcore::constructFormula(dependent, as.list(explanatory)))
-                fit <- logistf::logistf(fml, data = .data)
+                fit <- suppressWarnings(logistf::logistf(
+                    fml, data = .data,
+                    control = logistf::logistf.control(maxit = 100L),
+                    plcontrol = logistf::logistpl.control(maxit = 100L)
+                ))
 
                 est <- private$.firthEstimates(fit)
                 if (nrow(est) == 0) return(NULL)
@@ -3159,6 +3190,17 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 rows <- private$.firthRows(.data, explanatory, est)
                 if (nrow(rows$rows) == 0) return(NULL)
                 df <- rows$rows
+
+                # Drop rows with non-estimable or extreme OR/CI (>= 1e12 or <= 0) from the forest
+                # plot so extreme predictor scaling cannot squash all other terms onto a 1e25 axis.
+                is_ref <- is.na(df$or) & (df$or_text == "-")
+                extreme_row <- !is_ref & (!is.finite(df$or) | !is.finite(df$lower) | !is.finite(df$upper) |
+                                          df$or <= 0 | df$lower <= 0 | df$or >= 1e12 | df$upper >= 1e12)
+                omitted_vars <- unique(df$variable[extreme_row])
+                if (any(extreme_row)) {
+                    df <- df[!extreme_row, , drop = FALSE]
+                    if (nrow(df) == 0) return(NULL)
+                }
 
                 # Only the first row of each variable block carries its name, as
                 # in the finalfit table.
@@ -3236,10 +3278,17 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     grid::textGrob(.fmt(.("{outcome}: OR (95% CI, p-value)"), outcome = outcome_label),
                                    gp = grid::gpar(fontsize = 14)) else NULL
 
+                bottom_txt <- if (length(omitted_vars) > 0L) {
+                    .fmt(.("Firth penalized likelihood; profile-likelihood CIs. Extreme/non-plottable terms omitted: {vars}."),
+                         vars = paste(omitted_vars, collapse = ", "))
+                } else {
+                    .("Firth penalized likelihood; profile-likelihood confidence intervals.")
+                }
+
                 gridExtra::arrangeGrob(
                     t1, g1, ncol = 2, widths = c(3, 2), top = ttl,
                     bottom = grid::textGrob(
-                        .("Firth penalized likelihood; profile-likelihood confidence intervals."),
+                        bottom_txt,
                         gp = grid::gpar(fontsize = 9, col = "grey30")))
             }, error = function(e) NULL)
         }
@@ -3252,15 +3301,34 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             f <- .asSurvivalFormula(
                 jmvcore::constructFormula(dependent, as.list(explanatory)))
             
-            # Fit Firth model using logistf
-            # logistf doesn't directly support data frames in the same way for labels
-            # so we use the clean names from mydata
+            # Fit Firth model using logistf with raised iteration limit and convergence checks
+            firth_maxit <- 100L
+            pl_maxit <- 100L
             fit <- tryCatch({
-                logistf::logistf(f, data = .data)
+                suppressWarnings(logistf::logistf(
+                    f, data = .data,
+                    control = logistf::logistf.control(maxit = firth_maxit),
+                    plcontrol = logistf::logistpl.control(maxit = pl_maxit)
+                ))
             }, error = function(e) {
                 jmvcore::reject(.fmt(
                     .("Error fitting Firth model: {message}"), message = conditionMessage(e)))
             })
+
+            firth_nonconv <- (length(fit$iter) >= 1L && is.finite(fit$iter[1L]) && fit$iter[1L] >= firth_maxit) ||
+                             (!is.null(fit$conv) && any(is.finite(fit$conv) & fit$conv > 1e-4))
+            pl_nonconv <- !is.null(fit$pl.iter) && any(is.finite(fit$pl.iter) & fit$pl.iter >= pl_maxit)
+            if (firth_nonconv) {
+                private$.addNotice(
+                    jmvcore::NoticeType$STRONG_WARNING,
+                    .("Firth penalized logistic regression did not fully converge within the iteration limit. Reported odds ratios and p-values may be inaccurate; check predictor scaling (for example, rescale very small or very large continuous predictors) or extreme collinearity.")
+                )
+            } else if (pl_nonconv) {
+                private$.addNotice(
+                    jmvcore::NoticeType$STRONG_WARNING,
+                    .("One or more Firth profile penalized-likelihood confidence limits did not converge within the iteration limit. Rescale predictors with very small or very large numerical ranges before interpreting those intervals.")
+                )
+            }
             
             # Estimates for the multivariable model.
             est_multi <- private$.firthEstimates(fit)
@@ -3272,17 +3340,19 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 list(est_multi[0, , drop = FALSE]),
                 lapply(explanatory, function(v) {
                     tryCatch(
-                        private$.firthEstimates(logistf::logistf(
+                        private$.firthEstimates(suppressWarnings(logistf::logistf(
                             .asSurvivalFormula(
                                 jmvcore::constructFormula(dependent, list(v))),
-                            data = .data)),
+                            data = .data,
+                            control = logistf::logistf.control(maxit = firth_maxit),
+                            plcontrol = logistf::logistpl.control(maxit = pl_maxit)))),
                         error = function(e) { uni_failed <<- c(uni_failed, v); NULL })
                 })))
             # "-" is also what a reference level shows, so a failed fit is named.
             if (length(uni_failed) > 0)
                 private$.addNotice(jmvcore::NoticeType$WARNING, .fmt(
                     .("The univariable Firth model could not be fitted for: {variables}. Their univariable cells show '-'."),
-                    variables = paste(uni_failed, collapse = ", ")))
+                    variables = paste(private$.originalNames(uni_failed, all_labels), collapse = ", ")))
 
             # Same variable/level/count skeleton the Firth forest plot uses.
             multi <- private$.firthRows(.data, explanatory, est_multi, dependent = dependent)

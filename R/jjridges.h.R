@@ -622,14 +622,16 @@ jjridgesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="aboutPanel",
                 title="About Ridge Plots",
-                visible=FALSE,
-                clearWith=list()))
+                visible="(showAboutPanel)",
+                clearWith=list(
+                    "showAboutPanel")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="assumptionsPanel",
                 title="Statistical Assumptions & Caveats",
-                visible=FALSE,
+                visible="(showAssumptions)",
                 clearWith=list(
+                    "showAssumptions",
                     "show_stats",
                     "test_type",
                     "effsize_type",
@@ -788,6 +790,7 @@ jjridgesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 clearWith=list(
                     "x_var",
                     "y_var",
+                    "show_stats",
                     "test_type",
                     "p_adjust_method",
                     "effsize_type",

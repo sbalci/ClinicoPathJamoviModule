@@ -955,16 +955,24 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             mydata <- mydata %>%
                                 dplyr::group_by(.data[[".hier_id"]]) %>%
                                 dplyr::mutate(
+                                    .has_pri = any(!is.na(myoutcome) & myoutcome == highest_priority),
                                     .first_pri = suppressWarnings(min(
                                         .hier_t[!is.na(myoutcome) & myoutcome == highest_priority], na.rm = TRUE)),
                                     .pri_idx = if (is.finite(.first_pri[1L]))
                                         which(!is.na(myoutcome) & myoutcome == highest_priority &
                                               !is.na(.hier_t) & .hier_t == .first_pri)[1L]
+                                    else if (.has_pri[1L])
+                                        which(!is.na(myoutcome) & myoutcome == highest_priority)[1L]
                                     else NA_integer_,
                                     myoutcome = dplyr::case_when(
-                                        !is.finite(.first_pri)                  ~ myoutcome,
+                                        !.has_pri                               ~ myoutcome,
                                         dplyr::row_number() == .pri_idx         ~ highest_priority,
                                         is.na(myoutcome)                        ~ myoutcome,
+                                        # When all priority records for a patient lack a time, keep the
+                                        # first priority row and censor duplicate undated priority rows
+                                        # so duplicate events are not left uncollapsed.
+                                        !is.finite(.first_pri) & myoutcome == highest_priority ~ 0,
+                                        !is.finite(.first_pri)                  ~ myoutcome,
                                         # `TRUE ~ 0` here overwrote EVERY other row,
                                         # earlier ones included -- so a competing
                                         # event (code 2) recorded BEFORE the priority
@@ -983,7 +991,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                     )
                                 ) %>%
                                 dplyr::ungroup() %>%
-                                dplyr::select(-".first_pri", -".pri_idx", -".hier_t")
+                                dplyr::select(-".has_pri", -".first_pri", -".pri_idx", -".hier_t")
                         } else {
                             mydata <- mydata %>%
                                 dplyr::group_by(.data[[".hier_id"]]) %>%
@@ -1250,20 +1258,16 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         multistate_coding <- identical(self$options$analysistype, "multistate")
 
                         if (scale_mismatch || no_overlap) {
-                            diagnostics$admin_censoring <- if (no_overlap)
-                                .("Administrative cut-off NOT applied: no row has both a follow-up time and a cut-off value, so there was nothing to compare.")
-                            else if (fu_s$kind == "unreadable" || cut_s$kind == "unreadable")
+                            diagnostics$admin_censoring <- if (fu_s$kind == "unreadable" || cut_s$kind == "unreadable")
                                 sprintf(.("Administrative cut-off NOT applied: the %s column could not be read as a number or a date."),
                                        if (fu_s$kind == "unreadable") .("follow-up time") else .("cut-off"))
-                            # "Supply both as dates" was impossible advice: the
-                            # Follow-up Time field is `permitted: [numeric]`, so jamovi
-                            # will not let a date column be dropped into it at all. The
-                            # only route the GUI actually offers is to make the CUT-OFF
-                            # a duration on the follow-up's own scale, so say that.
-                            else sprintf(
-                                .("Administrative cut-off NOT applied: the follow-up time is a %s and the cut-off is a %s, so they are not on the same scale and cannot be compared. The Follow-up Time field accepts numeric columns only, so express the cut-off the same way - as a duration in the same units and from the same origin as the follow-up time (for a date cut-off, that is the number of %s between each patient's start date and the cut-off date)."),
-                                fu_s$kind, cut_s$kind,
-                                if (identical(fu_s$kind, "number")) .("time units") else .("days"))
+                            else if (!identical(fu_s$kind, cut_s$kind))
+                                sprintf(
+                                    .("Administrative cut-off NOT applied: the follow-up time is a %s and the cut-off is a %s, so they are not on the same scale and cannot be compared. The Follow-up Time field accepts numeric columns only, so express the cut-off the same way - as a duration in the same units and from the same origin as the follow-up time (for a date cut-off, that is the number of %s between each patient's start date and the cut-off date)."),
+                                    fu_s$kind, cut_s$kind,
+                                    if (identical(fu_s$kind, "number")) .("time units") else .("days"))
+                            else
+                                .("Administrative cut-off NOT applied: no row has both a follow-up time and a cut-off value, so there was nothing to compare.")
                             private$.addHtmlMessage(
                                 "warning",
                                 .("Administrative censoring not applied"),
@@ -1362,7 +1366,10 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                             mydata[["admin_time"]] <- fu
                             mydata[["admin_time"]][keep] <- pmin(fu[keep], cut[keep])
-                            mydata[["myoutcome"]][keep & fu > cut] <- 0
+                            # Preserve missing (NA) status: follow-up past the cut-off with missing
+                            # status does not establish being event-free (especially for composite or
+                            # cause-specific endpoints).
+                            mydata[["myoutcome"]][keep & fu > cut & !is.na(mydata[["myoutcome"]])] <- 0
                             private$.adminTime <- mydata[["admin_time"]]
 
                             diagnostics$admin_censoring <- paste0(sprintf(
@@ -1381,7 +1388,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                         .("For {analysis}, Follow-up Time must be the time to that endpoint's event. This analysis has no recurrence date, so with a last-contact time a recurrence before the cut-off is erased when last contact falls after it."),
                                         analysis = toupper(analysistype))) else "",
                                     if (n_na_reset > 0) paste0(" ", .fmt(
-                                        .("{n} row(s) with a missing status and follow-up past the cut-off were coded 0, as event-free at the cut-off."),
+                                        .("{n} row(s) with a missing status and follow-up past the cut-off were kept as missing rather than coded censored, because missing status does not establish being event-free at the cut-off."),
                                         n = n_na_reset)) else "",
                                     exempt_note))
                             applied$admin <- TRUE
@@ -1527,21 +1534,16 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (is.factor(x)) x <- as.character(x)
             if (is.character(x)) {
                 n <- suppressWarnings(as.numeric(x))
-                if (any(!is.na(n))) return(list(v = n, kind = "number"))
-                # tryCatch, not suppressWarnings: as.Date.character ERRORS
-                # ("character string is not in a standard unambiguous format")
-                # when no format matches -- it does not return NA. Without this a
-                # text column such as "N/A" or "31 Dec 2021" killed the whole
-                # analysis, taking the recoded outcome with it, and the
-                # "unreadable" branch below was dead code.
-                # Year-first text only. as.Date() matches "%Y/%m/%d" by prefix, so
-                # "25/03/2020" came back as 0025-03-20 and a day-first column was
-                # compared as if its day were the year. Other text is "unreadable",
-                # which the callers report.
                 year_first <- grepl("^\\s*[0-9]{4}[-/][0-9]{1,2}[-/][0-9]{1,2}", x)
                 d <- rep(as.Date(NA), length(x))
-                d[year_first] <- as.Date(gsub("/", "-", trimws(x[year_first]), fixed = TRUE), format = "%Y-%m-%d")
-                if (any(!is.na(d))) return(list(v = as.numeric(d), kind = "date"))
+                d[year_first] <- suppressWarnings(
+                    as.Date(gsub("/", "-", trimws(x[year_first]), fixed = TRUE), format = "%Y-%m-%d"))
+                n_num <- sum(!is.na(n))
+                n_date <- sum(!is.na(d))
+                # Compare parsed counts so a single stray numeric missing code (e.g., "999")
+                # inside an ISO date column cannot reclassify all dates as numbers.
+                if (n_date > 0L && n_date >= n_num) return(list(v = as.numeric(d), kind = "date"))
+                if (n_num > 0L) return(list(v = n, kind = "number"))
                 return(list(v = rep(NA_real_, length(x)), kind = "unreadable"))
             }
             list(v = suppressWarnings(as.numeric(jmvcore::toNumeric(x))), kind = "number")
@@ -1995,6 +1997,13 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         "- ", .fmt(.("Progression ({levels}): coded as 1"), levels = esc_event), "<br>",
                         "- ", .fmt(.("No progression ({levels}), including deaths: coded as 0"), levels = esc_censored), "<br><br>",
                         "<i>", .("This coding only treats disease progression as events; deaths without progression are censored. The outcome variable and its Event Level are not used."), "</i>")
+                } else if (analysistype == 'dfs') {
+                    summary_text <- paste0(
+                        "<br><b>", .("Disease-Free Survival (DFS) Analysis"), "</b><br>",
+                        .("Recoded outcome:"), "<br>",
+                        "- ", .fmt(.("Event ({levels}): coded as 1"), levels = esc_event), "<br>",
+                        "- ", .fmt(.("Censored ({levels}): coded as 0"), levels = esc_censored), "<br><br>",
+                        "<i>", .("This is standard coding for Cox regression and Kaplan-Meier analysis."), "</i>")
                 } else {
                     summary_text <- paste0(
                         "<br><b>", .("Binary Outcome Coding"), "</b><br>",
@@ -2220,7 +2229,8 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # deaths, so it is named for what it holds, not for the endpoint.
                 self$results$addOutcome$setTitle(sprintf(
                     .("Recoded Outcome (%s)"),
-                    if (!self$options$multievent && analysistype %in% c('os', 'rfs', 'pfs', 'dfs') &&
+                    if (!is.null(private$.causeFactor)) .("competing risks")
+                    else if (!self$options$multievent && analysistype %in% c('os', 'rfs', 'pfs', 'dfs') &&
                         length(rc$censored_labels) >= 2L) rc$event_label
                     else switch(analysistype,
                            os = .("overall survival"),

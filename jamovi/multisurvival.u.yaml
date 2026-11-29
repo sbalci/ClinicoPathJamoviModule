@@ -7,7 +7,7 @@ events:
   update: './multisurvival.events::update'
 children:
   - type: VariableSupplier
-    persistentItems: false
+    persistentItems: true
     stretchFactor: 1
     children:
       - type: TargetLayoutBox

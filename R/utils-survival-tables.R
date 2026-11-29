@@ -3,20 +3,29 @@
 # Titles and text cells go through .rocLabel(): the client parses both as HTML, so a level or
 # variable named "<LOD" would open a tag and render blank. "p<0.001" is untouched.
 .populateSurvivalTable <- function(table, data, formats = NULL) {
-  table$deleteRows()
+  .deleteTableRows(table)
   for (column in table$columns) column$setVisible(FALSE)
   for (key in names(table$notes)) table$setNote(key, NULL, init = FALSE)
   data <- as.data.frame(data, check.names = FALSE, stringsAsFactors = FALSE)
   ids <- paste0("column", seq_along(data))
   for (i in seq_along(data)) {
-    numeric <- is.numeric(data[[i]])
+    is_int <- is.integer(data[[i]])
+    is_num <- is.numeric(data[[i]]) && !is_int
     table$addColumn(name = ids[i], title = .rocLabel(names(data)[i], note = FALSE),
-      type = if (numeric) "number" else "text",
-      format = if (!is.null(formats)) formats[i] else if (numeric) "sf:6" else "")
+      type = if (is_int) "integer" else if (is_num) "number" else "text",
+      format = if (!is.null(formats)) formats[i] else if (is_num) "sf:6" else "")
   }
   for (i in seq_len(nrow(data))) {
-    values <- lapply(data, function(x)
-      if (is.factor(x) || is.character(x)) .rocLabel(x[i], note = FALSE) else x[i])
+    values <- lapply(data, function(x) {
+      val <- x[i]
+      if (is.factor(x) || is.character(x)) {
+        if (is.na(val)) NA_character_ else .rocLabel(val, note = FALSE)
+      } else if (is.numeric(x) && !is.integer(x) && is.na(val)) {
+        NULL
+      } else {
+        val
+      }
+    })
     table$addRow(rowKey = as.character(i), values = stats::setNames(values, ids))
   }
   invisible(table)
@@ -35,7 +44,7 @@
   terms <- .displayTerm(rownames(tab), display)   # the user's column names, not the cleaned ones
   for (i in seq_len(nrow(tab))) {
     table$addRow(rowKey = i, values = list(
-      term = terms[i],
+      term = .rocLabel(terms[i], note = FALSE),
       chisq = unname(tab[i, col_chisq]),
       df = as.integer(round(unname(tab[i, col_df]))),
       p = unname(tab[i, col_p])))

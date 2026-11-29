@@ -254,7 +254,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
             # A cut-off is an observed marker value: six significant digits keep a
             # small marker from printing as 0 and a large one from moving a patient.
-            .cutLabel = function(x) formatC(as.numeric(x), digits = 6, format = "fg"),
+            .cutLabel = function(x) trimws(formatC(as.numeric(x), digits = 6, format = "fg")),
 
             # One year expressed in the selected output time scale. Single source
             # of truth for the factory-value rescaling in .plotEndTime()/.plotBy().
@@ -1281,6 +1281,12 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     name3contexpl <- mycontexpl_labelled
                     }
 
+                if (identical(name1time, name3contexpl) ||
+                    identical(name1time, name2outcome) ||
+                    identical(name2outcome, name3contexpl)) {
+                    jmvcore::reject(.("Follow-up Time, Outcome, and Continuous Explanatory Variable must be distinct columns."))
+                }
+
                 cleanData <- cleanData %>%
                     dplyr::rename(
                         !!name1time := mytime,
@@ -2072,10 +2078,18 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 )
 
                 # Html content: markdown (**...**) would print literally.
+                # Replace finalfit's post-exclusion dataframe count/Missing=0 with actual cohort counts.
+                metrics_raw <- .tidyFinalfitMetrics(paste(as.character(unlist(tCox[[2]])), collapse = " "))
+                n_total_df <- nrow(self$data)
+                n_model_df <- nrow(mydata)
+                n_missing_df <- max(0L, n_total_df - n_model_df)
+                metrics_raw <- sub("Number in dataframe = [0-9]+",
+                                   paste0("Number in dataframe = ", n_total_df), metrics_raw)
+                metrics_raw <- sub("Missing = [0-9]+",
+                                   paste0("Missing = ", n_missing_df), metrics_raw)
                 tCoxtext2 <- glue::glue(.('{tooltip}<p><b>Model Metrics:</b> {metrics}</p>'),
                     tooltip = cox_tooltip,
-                    metrics = htmltools::htmlEscape(.tidyFinalfitMetrics(
-                        paste(as.character(unlist(tCox[[2]])), collapse = " "))))
+                    metrics = htmltools::htmlEscape(metrics_raw))
 
                 if (self$options$uselandmark) {
                     landmark <- jmvcore::toNumeric(self$options$landmark)
@@ -2126,7 +2140,9 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 )
 
                 for (i in seq_along(data_frame[, 1, drop = TRUE])) {
-                    coxTable$addRow(rowKey = i, values = c(data_frame[i, ]))
+                    row_vals <- as.list(data_frame[i, ])
+                    row_vals$Explanatory <- .rocLabel(row_vals$Explanatory, note = FALSE)
+                    coxTable$addRow(rowKey = i, values = row_vals)
                 }
 
 
@@ -2297,9 +2313,14 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
             .selectionAdjustedP = function(b, n, m, minprop) {
                 pointwise <- 2 * stats::pnorm(b, lower.tail = FALSE)
                 if (length(m) < 2L) return(pointwise)
-                if (b < 1) return(1)
-                density <- stats::dnorm(b)
-                continuous <- density * (b - 1 / b) * log((1 - minprop)^2 / minprop^2) + 4 * density / b
+                # Only Lausen (1992)'s continuous approximation requires b >= 1;
+                # Lausen (1994)'s discrete Worsley bound applies for all b >= 0.
+                continuous <- if (b < 1) {
+                    1
+                } else {
+                    density <- stats::dnorm(b)
+                    density * (b - 1 / b) * log((1 - minprop)^2 / minprop^2) + 4 * density / b
+                }
                 m1 <- m[-length(m)]
                 m2 <- m[-1L]
                 t <- sqrt(1 - m1 * (n - m2) / ((n - m1) * m2))
@@ -2438,8 +2459,6 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     ) %>%
                     dplyr::select(description) %>%
                     dplyr::pull(.) -> km_fit_median_definition
-
-                km_fit_median_definition <- htmltools::htmlEscape(km_fit_median_definition)
 
                 medianSummary <- c(km_fit_median_definition,
                                    .("The median survival time is when 50% of subjects have experienced the event."),
@@ -2621,8 +2640,6 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     dplyr::select(description) %>%
                     dplyr::pull(.) -> survTableSummary
 
-                survTableSummary <- htmltools::htmlEscape(survTableSummary)
-
                 self$results$survTableSummary$setContent(c(survTableSummary, private$.landmarkSentence(results)))
             }
 
@@ -2711,7 +2728,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                      c("", "default", "12,36,60"))
                     private$.getDefaultCutpoints()
                 else suppressWarnings(as.numeric(unlist(strsplit(
-                    self$options$time_intervals,
+                    trimws(self$options$time_intervals),
                     "[,[:space:]]+"
                 ))))
                 time_intervals <- sort(unique(raw_intervals[
@@ -2814,10 +2831,12 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 pt_ci_str <- paste0("[95% CI: ", round_rate(ci_lower), "-", round_rate(ci_upper), "]")
-                summary_html <- glue::glue(.('<h4>Person-Time Analysis Summary</h4>
+                landmark_html <- private$.landmarkSentence(results)
+                landmark_p <- if (!is.null(landmark_html)) paste0("<p>", htmltools::htmlEscape(landmark_html), "</p>") else ""
+                summary_html <- paste0(glue::glue(.('<h4>Person-Time Analysis Summary</h4>
                     <p>Total follow-up time: <b>{total_time_val} {units}</b></p>
                     <p>Number of events: <b>{events}</b></p>
-                    <p>Overall incidence rate: <b>{rate}</b> per {multiplier} {units} {ci_str}</p>
+                    <p>Overall incidence rate: <b>{rate}</b> per {multiplier} person-{units} {ci_str}</p>
                     <p>{scope}</p>
                     <p>This represents the rate at which events occurred in your study population. The incidence rate is calculated as the number of events divided by the total person-time at risk, accounting for varying follow-up durations across patients.</p>'),
                     total_time_val = round(total_time, 1),
@@ -2825,7 +2844,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     events = total_events, rate = round_rate(overall_rate),
                     multiplier = htmltools::htmlEscape(as.character(rate_multiplier)),
                     ci_str = pt_ci_str,
-                    scope = event_scope)
+                    scope = event_scope), landmark_p)
 
                 self$results$personTimeSummary$setContent(summary_html)
             }
@@ -2953,10 +2972,12 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 myformula <- .asSurvivalFormula(formula)
 
 
-                fit <- .quietly(survminer::surv_fit(
+                fit <- survival::survfit(
                     formula = myformula,
-                    data = res.cat
-                ))
+                    data = res.cat,
+                    conf.type = "log-log"
+                )
+                fit$call$formula <- myformula
 
                 # The "Plot Customization" panel advertises these controls for the
                 # survival curves, but this plot -- the primary Kaplan-Meier output --
@@ -3016,12 +3037,13 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 mycontexpl <- results$name3contexpl
 
 
-                myformula <-
+                myformula <- .asSurvivalFormula(
                     paste0('survival::Surv(',
                           private$.escapeVariableNames(mytime),
                           ',',
                           private$.escapeVariableNames(myoutcome),
-                          ')')
+                          ') ~ ',
+                          private$.escapeVariableNames(mycontexpl)))
 
                 title2 <- if (!is.null(self$options$contexpl) && nzchar(self$options$contexpl)) {
                     self$options$contexpl
@@ -3029,26 +3051,26 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     as.character(mycontexpl)
                 }
 
-                plot2 <- .quietly(res.cat %>%
-                    finalfit::surv_plot(
-                        .data = .,
-                        dependent = myformula,
-                        explanatory = private$.escapeVariableNames(mycontexpl),
-                        xlab = private$.timeAxisLabel(),
-                        # pval = TRUE,
-                        legend = "top",
-                        legend.title = title2,
-                        break.time.by = private$.plotBy(),
-                        xlim = c(0, private$.plotEndTime()),
-                        ylim = private$.plotYLim(),
-                        title = .pasteT(.("Cumulative Events {variable}"), variable = title2),
-                        fun = "event",
-                        risk.table = self$options$risktable,
-                        conf.int = self$options$ci95,
-                        censor = self$options$censored,
-                        surv.median.line = self$options$medianline
+                fit <- survival::survfit(myformula, data = res.cat, conf.type = "log-log")
+                fit$call$formula <- myformula
 
-                    ))
+                plot2 <- .quietly(survminer::ggsurvplot(
+                    fit,
+                    data = res.cat,
+                    xlab = private$.timeAxisLabel(),
+                    ylab = .("Cumulative Events"),
+                    legend = "top",
+                    legend.title = title2,
+                    break.time.by = private$.plotBy(),
+                    xlim = c(0, private$.plotEndTime()),
+                    ylim = private$.plotYLim(),
+                    title = .pasteT(.("Cumulative Events {variable}"), variable = title2),
+                    fun = "event",
+                    risk.table = self$options$risktable,
+                    conf.int = self$options$ci95,
+                    censor = self$options$censored,
+                    surv.median.line = self$options$medianline
+                ))
 
 
                 .quietly(print(plot2))
@@ -3088,12 +3110,13 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 mycontexpl <- results$name3contexpl
 
 
-                myformula <-
-                    paste('survival::Surv(',
+                myformula <- .asSurvivalFormula(
+                    paste0('survival::Surv(',
                           private$.escapeVariableNames(mytime),
                           ',',
                           private$.escapeVariableNames(myoutcome),
-                          ')')
+                          ') ~ ',
+                          private$.escapeVariableNames(mycontexpl)))
 
                 title2 <- if (!is.null(self$options$contexpl) && nzchar(self$options$contexpl)) {
                     self$options$contexpl
@@ -3101,27 +3124,27 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     as.character(mycontexpl)
                 }
 
-                plot3 <- .quietly(res.cat %>%
-                    finalfit::surv_plot(
-                        .data = .,
-                        dependent = myformula,
-                        explanatory = private$.escapeVariableNames(mycontexpl),
-                        xlab = private$.timeAxisLabel(),
-                        ylab = .("Cumulative Hazard"),
-                        # pval = TRUE,
-                        legend = "top",
-                        legend.title = title2,
-                        break.time.by = private$.plotBy(),
-                        xlim = c(0, private$.plotEndTime()),
-                        # For cumulative hazard, use NULL to allow auto-scaling beyond 1.0
-                        ylim = NULL,
-                        title = .pasteT(.("Cumulative Hazard {variable}"), variable = title2),
-                        fun = "cumhaz",
-                        risk.table = self$options$risktable,
-                        conf.int = self$options$ci95,
-                        censor = self$options$censored,
-                        surv.median.line = self$options$medianline
-                    ))
+                fit <- survival::survfit(myformula, data = res.cat, conf.type = "log-log")
+                fit$call$formula <- myformula
+
+                plot3 <- .quietly(survminer::ggsurvplot(
+                    fit,
+                    data = res.cat,
+                    xlab = private$.timeAxisLabel(),
+                    ylab = .("Cumulative Hazard"),
+                    legend = "top",
+                    legend.title = title2,
+                    break.time.by = private$.plotBy(),
+                    xlim = c(0, private$.plotEndTime()),
+                    # For cumulative hazard, use NULL to allow auto-scaling beyond 1.0
+                    ylim = NULL,
+                    title = .pasteT(.("Cumulative Hazard {variable}"), variable = title2),
+                    fun = "cumhaz",
+                    risk.table = self$options$risktable,
+                    conf.int = self$options$ci95,
+                    censor = self$options$censored,
+                    surv.median.line = self$options$medianline
+                ))
 
 
                 .quietly(print(plot3))
@@ -3292,7 +3315,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                     min_group_pct <- private$.minGroupPct(warn = TRUE)
                     min_n <- ceiling(length(cont_var) * min_group_pct / 100)
-                    n_requested <- length(cutoff_values)
+                    n_requested <- as.integer(num_cuts)
                     # Quantile cut-offs: recompute with fewer quantiles rather than
                     # deleting cut-points. Deleting merges neighbours unevenly - 4 cuts
                     # at a 25% minimum ended as one 80/20 split, though tertiles
@@ -3313,10 +3336,18 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         )))
                         if (length(cutoff_values) <= 1 || all(sizes >= min_n))
                             break
-                        # Remove the cut-point bounding the smallest group: the one
-                        # whose removal merges it into a neighbour.
+                        # Merge the smallest undersized group with its smaller adjacent
+                        # neighbour so genuine primary splits on the opposite side are kept.
                         smallest <- which.min(sizes)
-                        drop_at <- if (smallest == 1) 1L else smallest - 1L
+                        drop_at <- if (smallest == 1L) {
+                            1L
+                        } else if (smallest == length(sizes)) {
+                            smallest - 1L
+                        } else if (sizes[smallest - 1L] <= sizes[smallest + 1L]) {
+                            smallest - 1L
+                        } else {
+                            smallest
+                        }
                         cutoff_values <- cutoff_values[-drop_at]
                     }
 
@@ -3389,57 +3420,89 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
             }
 
             # Recursive optimal cutoffs ----
+            # True recursive binary subgroup partitioning: starts from the full cohort,
+            # evaluates surv_cutpoint() within each active subgroup that can be split
+            # into two children of size >= min_n, selects the split with the largest
+            # standardized log-rank statistic, and replaces that subgroup with its two
+            # children (<= cut, > cut).
             ,
             .recursiveCutoffs = function(mydata, mytime, myoutcome, mycontexpl, num_cuts) {
                 if (!requireNamespace("survminer", quietly = TRUE)) {
                     return(private$.quantileCutoffs(mydata[[mycontexpl]], num_cuts))
                 }
 
-                cutoffs <- numeric(num_cuts)
-                current_data <- mydata
-                current_data[[private$.cutMarker]] <- mydata[[mycontexpl]]
+                x <- mydata[[mycontexpl]]
+                ev <- mydata[[myoutcome]]
+                min_n <- max(5L, as.integer(ceiling(nrow(mydata) * private$.minGroupPct() / 100)))
+                intervals <- list(seq_len(nrow(mydata)))
+                cutoffs <- numeric(0)
                 fallback_method <- NULL
 
-                for (i in seq_len(num_cuts)) {
-                    private$.performCheckpoint(i, frequency = 1)
-                    fit_err <- tryCatch({
-                        res.cut <- .quietly(survminer::surv_cutpoint(
-                            current_data,
-                            time = mytime,
-                            event = myoutcome,
-                            variables = private$.cutMarker,
-                            minprop = private$.minGroupPct() / 100
-                        ))
+                for (step in seq_len(num_cuts)) {
+                    private$.performCheckpoint(step, frequency = 1)
+                    best_stat <- -Inf
+                    best_cut <- NA_real_
+                    best_k <- NA_integer_
 
-                        cutoffs[i] <- summary(res.cut)$cutpoint
+                    for (k in seq_along(intervals)) {
+                        idx <- intervals[[k]]
+                        if (length(idx) < 2L * min_n) next
+                        xk <- x[idx]
+                        if (length(unique(xk[!is.na(xk)])) < 2L) next
+                        if (sum(ev[idx] == 1, na.rm = TRUE) < 2L) next
 
-                        # Remove data around cutpoint for next iteration
-                        if (i < num_cuts) {
-                            cutoff_val <- cutoffs[i]
-                            margin <- 0.1 * sd(current_data[[mycontexpl]], na.rm = TRUE)
-                            current_data <- current_data[
-                                abs(current_data[[mycontexpl]] - cutoff_val) > margin,
-                            ]
+                        sub_df <- mydata[idx, , drop = FALSE]
+                        sub_df[[private$.cutMarker]] <- xk
+                        sub_minprop <- min(0.499, max(0.01, min_n / nrow(sub_df)))
+
+                        res <- tryCatch({
+                            rc <- .quietly(survminer::surv_cutpoint(
+                                sub_df,
+                                time = mytime,
+                                event = myoutcome,
+                                variables = private$.cutMarker,
+                                minprop = sub_minprop
+                            ))
+                            sm <- summary(rc)
+                            cand <- as.numeric(sm$cutpoint[1L])
+                            stat <- as.numeric(sm$statistic[1L])
+                            list(cut = cand, stat = stat)
+                        }, error = function(e) NULL)
+
+                        if (is.null(res) || !is.finite(res$cut) || !is.finite(res$stat)) next
+                        n_left <- sum(xk <= res$cut, na.rm = TRUE)
+                        n_right <- sum(xk > res$cut, na.rm = TRUE)
+                        if (n_left < min_n || n_right < min_n) next
+
+                        if (res$stat > best_stat) {
+                            best_stat <- res$stat
+                            best_cut <- res$cut
+                            best_k <- k
                         }
-                        NULL
-                    }, error = function(e) e)
-                    if (!is.null(fit_err)) {
-                        # Fallback to quantile method (applied here with `<-`
-                        # instead of `<<-` from inside the error handler).
-                        remaining_cuts <- num_cuts - i + 1
-                        fallback_cuts <- private$.quantileCutoffs(current_data[[mycontexpl]], remaining_cuts)
-                        cutoffs[i:num_cuts] <- fallback_cuts
-                        fallback_method <- if (i == 1L) "quantile (recursive fallback)" else "recursive + quantile"
-                        private$.addHtmlMessage(
-                            "warning",
-                            .("Recursive cut-off search incomplete"),
-                            .("A recursive optimal split could not be estimated. Quantile-based cut-points were used for the remaining groups.")
-                        )
+                    }
+
+                    if (is.na(best_k)) {
+                        if (length(cutoffs) == 0L) {
+                            cutoffs <- private$.quantileCutoffs(x, num_cuts)
+                            fallback_method <- "quantile (recursive fallback)"  # i18n-exempt: method key compared in code
+                            private$.addHtmlMessage(
+                                "warning",
+                                .("Recursive cut-off search incomplete"),
+                                .("A recursive optimal split could not be estimated. Quantile-based cut-points were used instead.")
+                            )
+                        }
                         break
                     }
+
+                    cutoffs <- c(cutoffs, best_cut)
+                    parent_idx <- intervals[[best_k]]
+                    left_idx <- parent_idx[x[parent_idx] <= best_cut]
+                    right_idx <- parent_idx[x[parent_idx] > best_cut]
+                    intervals[[best_k]] <- left_idx
+                    intervals[[length(intervals) + 1L]] <- right_idx
                 }
 
-                cutoffs <- sort(cutoffs)
+                cutoffs <- sort(unique(cutoffs))
                 attr(cutoffs, "method") <- fallback_method
                 return(cutoffs)
             }
@@ -3476,14 +3539,16 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     formula_str <- paste0("survival::Surv(", escaped_time, ", ", escaped_outcome, ") ~ ", escaped_contexpl)
                     formula <- .asSurvivalFormula(formula_str)
 
-                    # Fit survival tree with specified depth
+                    # Fit survival tree with minbucket enforcing the user's minimum group size
+                    min_bucket <- max(5L, as.integer(ceiling(nrow(mydata) * private$.minGroupPct() / 100)))
                     tree_fit <- rpart::rpart(
                         formula,
                         data = mydata,
                         method = "exp",
                         control = rpart::rpart.control(
                             maxdepth = num_cuts + 1,
-                            minsplit = max(10, nrow(mydata) * private$.minGroupPct() / 100),
+                            minbucket = min_bucket,
+                            minsplit = max(10L, 2L * min_bucket),
                             cp = 0.01
                         )
                     )
@@ -3542,15 +3607,25 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             cutoffs <- cutoffs[1:num_cuts]
                         }
                     } else if (length(cutoffs) < num_cuts) {
-                        # Supplement with quantile cutoffs
-                        additional_cuts <- private$.quantileCutoffs(mydata[[mycontexpl]], num_cuts - length(cutoffs))
-                        cutoffs <- sort(c(cutoffs, additional_cuts))
-                        cutoffs <- unique(cutoffs)[1:num_cuts]
-                        attr(cutoffs, "method") <- "tree + quantile"
-                        private$.addHtmlMessage(
-                            "warning",
-                            .("Tree cut-points supplemented"),
-                            .("The survival tree provided fewer cut-points than requested. Quantile cut-points supplement the tree splits; the displayed method is tree + quantile."))
+                        # Supplement with distinct admissible quantile cutoffs
+                        x_vals <- mydata[[mycontexpl]]
+                        cand_q <- private$.quantileCutoffs(x_vals, num_cuts)
+                        added <- numeric(0)
+                        for (q_val in cand_q) {
+                            if (length(cutoffs) + length(added) >= num_cuts) break
+                            trial <- sort(unique(c(cutoffs, added, q_val)))
+                            if (length(trial) <= length(cutoffs) + length(added)) next
+                            sz <- as.integer(table(cut(x_vals, breaks = c(-Inf, trial, Inf))))
+                            if (all(sz >= min_bucket)) added <- c(added, q_val)
+                        }
+                        if (length(added) > 0L) {
+                            cutoffs <- sort(unique(c(cutoffs, added)))
+                            attr(cutoffs, "method") <- "tree + quantile"
+                            private$.addHtmlMessage(
+                                "warning",
+                                .("Tree cut-points supplemented"),
+                                .("The survival tree provided fewer cut-points than requested. Quantile cut-points supplement the tree splits; the displayed method is tree + quantile."))
+                        }
                     }
 
                     return(cutoffs)
@@ -3609,6 +3684,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # the user-controlled seed. The previous loop sampled independently,
                 # repeated combinations, and could miss the optimum even when fewer
                 # than 1000 combinations existed.
+                min_n <- ceiling(length(cont_var) * min_prop)
                 total_combinations <- choose(length(valid_cuts), num_cuts)
                 exhaustive <- is.finite(total_combinations) && total_combinations <= 1000
                 if (exhaustive) {
@@ -3618,31 +3694,55 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         simplify = FALSE
                     )
                 } else {
+                    # Sample directly from rank-admissible combinations (stars-and-bars)
+                    # so moderate/high min_group_size does not waste 85-100% of draws.
                     target <- 1000L
                     candidate_sets <- vector("list", target)
                     seen <- new.env(hash = TRUE, parent = emptyenv())
                     n_found <- 0L
                     attempts <- 0L
-                    max_attempts <- 100000L
+                    max_attempts <- 25000L
+                    x_sorted <- sort(cont_var)
+                    n_obs <- length(x_sorted)
+                    slack <- n_obs - (num_cuts + 1L) * min_n
 
-                    while (n_found < target && attempts < max_attempts) {
-                        attempts <- attempts + 1L
-                        idx <- sort(sample.int(length(valid_cuts), num_cuts))
-                        key <- paste(idx, collapse = ",")
-                        if (!exists(key, envir = seen, inherits = FALSE)) {
-                            n_found <- n_found + 1L
-                            candidate_sets[[n_found]] <- valid_cuts[idx]
-                            assign(key, TRUE, envir = seen)
+                    if (slack >= 0L) {
+                        pool_size <- slack + num_cuts
+                        while (n_found < target && attempts < max_attempts) {
+                            attempts <- attempts + 1L
+                            r <- sort(sample.int(pool_size, num_cuts))
+                            pos <- r + seq_len(num_cuts) * (min_n - 1L)
+                            cand <- x_sorted[pos]
+                            if (length(unique(cand)) < num_cuts) next
+                            key <- paste(cand, collapse = ",")
+                            if (!exists(key, envir = seen, inherits = FALSE)) {
+                                n_found <- n_found + 1L
+                                candidate_sets[[n_found]] <- cand
+                                assign(key, TRUE, envir = seen)
+                            }
+                            private$.performCheckpoint(attempts, frequency = 250)
                         }
-                        private$.performCheckpoint(attempts, frequency = 250)
+                    }
+                    # Fallback to unique-value draws if ties exhausted the rank pool
+                    if (n_found == 0L) {
+                        while (n_found < target && attempts < max_attempts * 2L) {
+                            attempts <- attempts + 1L
+                            idx <- sort(sample.int(length(valid_cuts), num_cuts))
+                            key <- paste(idx, collapse = ",")
+                            if (!exists(key, envir = seen, inherits = FALSE)) {
+                                n_found <- n_found + 1L
+                                candidate_sets[[n_found]] <- valid_cuts[idx]
+                                assign(key, TRUE, envir = seen)
+                            }
+                            private$.performCheckpoint(attempts, frequency = 250)
+                        }
                     }
                     candidate_sets <- candidate_sets[seq_len(n_found)]
                 }
 
-                best_pval <- Inf
+                best_log_pval <- Inf
                 best_cuts <- NULL
                 n_compared <- 0L
-                min_n <- ceiling(length(cont_var) * min_prop)
 
                 # Hoist the iteration-invariant formula and base data frame out of the loop;
                 # only the grouping vector changes each iteration.
@@ -3668,20 +3768,24 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         }
                         n_compared <- n_compared + 1L
 
-                        # Calculate log-rank test p-value
+                        # Compare log p-values so strong markers (chisq > 1420) never
+                        # underflow to 0.0 and lock in an arbitrary early candidate.
                         test_data$test_groups <- test_groups
 
-                        pval <- tryCatch({
+                        log_pval <- tryCatch({
                             logrank_test <- survival::survdiff(formula, data = test_data)
-                            stats::pchisq(
+                            df_lr <- sum(logrank_test$exp > 0) - 1L
+                            if (df_lr < 1L) NA_real_
+                            else stats::pchisq(
                                 logrank_test$chisq,
-                                df = length(logrank_test$n) - 1,
-                                lower.tail = FALSE
+                                df = df_lr,
+                                lower.tail = FALSE,
+                                log.p = TRUE
                             )
                         }, error = function(e) NA_real_)
 
-                        if (is.finite(pval) && pval < best_pval) {
-                            best_pval <- pval
+                        if (is.finite(log_pval) && log_pval < best_log_pval) {
+                            best_log_pval <- log_pval
                             best_cuts <- test_cuts
                         }
                     }
@@ -3937,22 +4041,26 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 for (group_name in names(multicut_results$group_stats)) {
                     stats <- multicut_results$group_stats[[group_name]]
                     if (!is.null(stats) && !is.null(stats$surv_fit)) {
+                        max_group_time <- if (length(stats$surv_fit$time) > 0L) max(stats$surv_fit$time, na.rm = TRUE) else NA_real_
                         for (time_point in time_points) {
                             row_key <- paste(group_name, time_point, sep = "_")
                             blank <- list(risk_group = stats$group, time_point = time_point, n_risk = NA_real_,
                                           survival_prob = NA_real_, surv_lower = NA_real_, surv_upper = NA_real_)
                             row_res <- tryCatch({
-                                # Extract survival probability at specific time point
-                                surv_summary <- summary(stats$surv_fit, times = time_point)
+                                # Match single-cutoff survTable: extend = TRUE retains exact 0% survival
+                                # after a group has exhausted to 0, while masking censored extrapolation.
+                                surv_summary <- summary(stats$surv_fit, times = time_point, extend = TRUE)
+                                surv_val <- if (length(surv_summary$surv) > 0L) surv_summary$surv[1L] else NA_real_
+                                beyond_group <- !is.na(max_group_time) && time_point > max_group_time && !(surv_val %in% 0)
 
-                                if (length(surv_summary$surv) > 0) {
+                                if (!beyond_group && is.finite(surv_val)) {
                                     # Don't multiply by 100 - the YAML format: pc does this automatically
                                     list(
                                         row = list(
                                             risk_group = stats$group,
                                             time_point = time_point,
                                             n_risk = surv_summary$n.risk[1],
-                                            survival_prob = round(surv_summary$surv[1], 3),  # Keep as proportion
+                                            survival_prob = round(surv_val, 3),  # Keep as proportion
                                             surv_lower = round(surv_summary$lower[1], 3),
                                             surv_upper = round(surv_summary$upper[1], 3)
                                         ),
@@ -3968,7 +4076,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                 # Was skipped silently, so the time point just vanished from the table.
                                 list(
                                     row = blank,
-                                    note = sprintf(.("Could not be computed: %s"), htmltools::htmlEscape(conditionMessage(e)))
+                                    note = sprintf(.("Could not be computed: %s"), .rocLabel(conditionMessage(e), note = TRUE))
                                 )
                             })
                             row <- row_res$row
@@ -4097,6 +4205,9 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     # the curves carry none.
                     outcome_guided <- !startsWith(plotData$method, "quantile")
 
+                    y_lim_mc <- private$.plotYLim()
+                    pval_pos <- c(0.05 * private$.plotEndTime(), y_lim_mc[1] + 0.1 * diff(y_lim_mc))
+
                     # Create survival plot
                     surv_plot <- .quietly(survminer::ggsurvplot(
                         fit,
@@ -4113,10 +4224,10 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         censor = self$options$censored,
                         surv.median.line = self$options$medianline,
                         pval = !outcome_guided,
-                        pval.coord = c(0.1, 0.1),
+                        pval.coord = pval_pos,
                         break.time.by = private$.plotBy(),
                         xlim = c(0, private$.plotEndTime()),
-                        ylim = private$.plotYLim(),
+                        ylim = y_lim_mc,
                         palette = "jco",
                         ggtheme = ggplot2::theme_minimal()
                     ))
@@ -4347,7 +4458,6 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     if (!is.null(landmark_sentence))
                         summary_text <- paste0(summary_text, "\n", landmark_sentence)
 
-                    summary_text <- htmltools::htmlEscape(summary_text)
                     self$results$rmstSummary$setContent(summary_text)
                 }
             }
@@ -4449,7 +4559,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         event_times <- rep(NA_real_, length(schoenfeld_values))
 
                     schoenfeld_table <- self$results$schoenfeldResidualsTable
-                    schoenfeld_table$setNote("model", model_note)
+                    schoenfeld_table$setNote("model", .rocLabel(model_note))
                     private$.landmarkNote(schoenfeld_table, results)
                     n_sch_shown <- min(100, length(schoenfeld_values))
                     if (length(schoenfeld_values) > n_sch_shown)
@@ -4620,12 +4730,19 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 contexpl <- results$name3contexpl
 
+                cox_warns <- character(0)
                 fit <- tryCatch({
                     fml <- .asSurvivalFormula(paste0(
                         "survival::Surv(", private$.escapeVariableNames(mytime), ", ",
                         private$.escapeVariableNames(myoutcome), ") ~ ",
                         private$.escapeVariableNames(contexpl), " + strata(.strata)"))
-                    survival::coxph(fml, data = mydata)
+                    withCallingHandlers(
+                        survival::coxph(fml, data = mydata),
+                        warning = function(w) {
+                            cox_warns <<- c(cox_warns, conditionMessage(w))
+                            invokeRestart("muffleWarning")
+                        }
+                    )
                 }, error = function(e) e)
 
                 if (inherits(fit, "error")) {
@@ -4648,14 +4765,33 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     orig <- labelled$all_labels[[nm]]
                     if (is.null(orig)) nm else as.character(orig)
                 }, character(1))
+                has_nonfinite <- any(!is.finite(stats::coef(fit)))
                 for (i in seq_len(nrow(sm))) {
-                    tbl$addRow(rowKey = i, values = list(
-                        term     = unname(term_labels[i]),
+                    row_vals <- list(
+                        term     = .rocLabel(unname(term_labels[i]), note = FALSE),
                         hr       = unname(sm[i, "exp(coef)"]),
                         ci_lower = unname(ci[i, "lower .95"]),
                         ci_upper = unname(ci[i, "upper .95"]),
                         pvalue   = unname(sm[i, ncol(sm)])
-                    ))
+                    )
+                    tbl$addRow(rowKey = i, values = row_vals)
+                    .footnoteMissingCells(
+                        tbl, i, row_vals[c("hr", "ci_lower", "ci_upper", "pvalue")],
+                        .("Not estimable: predictor has no within-stratum variation or is collinear with the stratification variable.")
+                    )
+                }
+                if (has_nonfinite || length(cox_warns) > 0L) {
+                    warn_detail <- if (has_nonfinite) {
+                        .("The stratified Cox hazard ratio could not be estimated because the predictor is collinear with or constant within the stratification variable.")
+                    } else {
+                        paste(unique(cox_warns), collapse = "; ")
+                    }
+                    tbl$setNote("convergence", .rocLabel(warn_detail))
+                    private$.addHtmlMessage(
+                        "warning",
+                        .("Stratified Cox convergence warning"),
+                        warn_detail
+                    )
                 }
 
                 ci_width <- unname(ci[1, "upper .95"] - ci[1, "lower .95"])
@@ -4718,7 +4854,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         fit,
                         data = res.cat,
                         fun = "cloglog",
-                        xlab = paste0("log(", private$.timeAxisLabel(), ")"),
+                        xlab = .pasteT(.("{axis} (log scale)"), axis = private$.timeAxisLabel()),
                         ylab = "log(-log(Survival))",
                         title = .pasteT(.("Log-Log Plot for {contexpl}"), contexpl = self$options$contexpl),
                         legend.title = self$options$contexpl,
@@ -5121,7 +5257,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     '</p><div style="background-color: rgba(33, 184, 255, 0.11); padding: 10px; border-radius: 5px; margin: 10px 0; color: inherit;"><strong>',
                     .("How to Read the Plot:"),
                     '</strong><ul style="margin: 5px 0; padding-left: 20px;"><li>',
-                    .("<strong>Two curves:</strong> Higher marker values (above cut-off) vs lower marker values (below cut-off)"),
+                    .("<strong>Two curves:</strong> Higher marker values (above cut-off) vs lower marker values (at or below cut-off)"),
                     "</li><li>",
                     .("<strong>Separation:</strong> Wider gap between curves = stronger prognostic effect"),
                     "</li><li>",
@@ -5329,7 +5465,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # while the table went on claiming to show the requested points. The
                 # sibling parser in .personTimeAnalysis already uses [,\s]+.
                 time_points <- tryCatch({
-                    suppressWarnings(as.numeric(unlist(strsplit(cutp_string, "[,[:space:]]+"))))
+                    suppressWarnings(as.numeric(unlist(strsplit(trimws(cutp_string), "[,[:space:]]+"))))
                 }, error = function(e) NA_real_)
 
                 # This parser runs for several tables; show each warning once.

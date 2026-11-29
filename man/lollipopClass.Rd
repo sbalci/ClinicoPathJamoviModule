@@ -42,34 +42,34 @@ Common clinical applications:
 }
 \examples{
 \dontrun{
-data("clinical_lab_data", package = "ClinicoPath")
+data(histopathology)
 
-# Mean haemoglobin by treatment group
+# Mean age by tumor grade level
 result <- lollipop(
-  data = clinical_lab_data,
-  dep = "hemoglobin",
-  group = "treatment_group",
+  data = histopathology,
+  dep = "Age",
+  group = "Grade_Level",
   highlight = NULL
 )
 
 # Horizontal chart, largest value at the top, values labelled
 result <- lollipop(
-  data = clinical_lab_data,
-  dep = "albumin",
-  group = "disease_severity",
+  data = histopathology,
+  dep = "OverallTime",
+  group = "Sex",
   sortBy = "value_desc",
   orientation = "horizontal",
   showValues = TRUE,
   highlight = NULL
 )
 
-# Highlight one hospital, with a reference line at the mean
+# Highlight one group, with a reference line at the mean
 result <- lollipop(
-  data = clinical_lab_data,
-  dep = "platelet_count",
-  group = "hospital",
+  data = histopathology,
+  dep = "MeasurementA",
+  group = "Group",
   useHighlight = TRUE,
-  highlight = "Hospital A",
+  highlight = "Treatment",
   showMean = TRUE
 )
 }

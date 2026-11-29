@@ -76,12 +76,10 @@ is selected, because point size is then mapped to that variable's values.}
 \item{y_label}{Custom label for Y-axis. If empty, uses variable name.}
 
 \item{hull_expand}{Padding added around each hull, as a fraction of the
-panel width (0 = no padding, 1 = one full panel width). ggforce also rounds
-the hull corners with a fixed 2.5 mm radius; when the padding is smaller
-than that radius (below about 0.01 at the default plot size, more on a
-smaller plot) the rounding trims the hull, so points on its edge can fall
-outside it and a thin group can lose most of its outline. The default of
-0.05 is well clear of this at ordinary plot sizes.}
+panel width (0 = no padding, 1 = one full panel width; values between 0.02
+and 0.15 are typical). Corners are rounded with radius equal to the
+expansion margin so sharp concave vertices do not protrude past the hull
+boundary.}
 
 \item{show_statistics}{If TRUE, displays summary statistics for each group
 in the output.}
@@ -137,39 +135,30 @@ ggforce package.
 \examples{
 \donttest{
 # Basic hull plot: two continuous axes plus a grouping variable.
-# data(hullplot_clusters)
-# hullplot(
-#     data = hullplot_clusters,
-#     x_var = "x",
-#     y_var = "y",
-#     group_var = "cluster"
-# )
+data(hullplot_clinical_data)
+hullplot(
+    data = hullplot_clinical_data,
+    x_var = "biomarker_x",
+    y_var = "biomarker_y",
+    group_var = "disease_subtype"
+)
 
-# Colour points by a second categorical variable and size them by a
-# continuous one. Both are optional.
-# hullplot(
-#     data = hullplot_clusters,
-#     x_var = "x",
-#     y_var = "y",
-#     group_var = "cluster",
-#     color_var = "response",
-#     size_var = "biomarker"
-# )
-
-# Clinical example with the optional explanatory panels turned on.
+# Color points by a second categorical variable and size them by a
+# continuous one, with optional explanatory panels enabled.
 # hull_concavity ranges from 1 (most concave) upwards toward a convex hull.
-# data(hullplot_clinical)
-# hullplot(
-#     data = hullplot_clinical,
-#     x_var = "tumor_volume",
-#     y_var = "ki67_index",
-#     group_var = "treatment_arm",
-#     hull_concavity = 2,
-#     color_palette = "clinical",
-#     plot_theme = "clinical",
-#     show_statistics = TRUE,
-#     outlier_detection = TRUE,
-#     show_summary = TRUE
-# )
+hullplot(
+    data = hullplot_clinical_data,
+    x_var = "biomarker_x",
+    y_var = "biomarker_y",
+    group_var = "disease_subtype",
+    color_var = "treatment_response",
+    size_var = "severity_score",
+    hull_concavity = 2,
+    color_palette = "clinical",
+    plot_theme = "clinical",
+    show_statistics = TRUE,
+    outlier_detection = TRUE,
+    show_summary = TRUE
+)
 }
 }

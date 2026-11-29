@@ -917,11 +917,12 @@ testthat::test_that('restored interaction forests reserve the complete caption l
 # library-audit 2026-11-20 jsurvival [HIGH] DONE: computed values are rows of a Table -- no HTML
 # cell that splices a value, no printed model object, in any analysis or the event-indicator helper
 test_that("jsurvival computed values are Table rows, not HTML grids or printed text", {
+  helper <- file.path(jsurvival_audit_root, "R", "utils-eventindicator.R")
+  skip_if_not(file.exists(helper), "package source tree not available")
   code_of <- function(path) {
     lines <- readLines(path, warn = FALSE)
     paste(lines[!grepl("^\\s*#", lines)], collapse = "\n")
   }
-  helper <- file.path(jsurvival_audit_root, "R", "utils-eventindicator.R")
   sources <- c(
     vapply(file.path(jsurvival_audit_root, "R", paste0(jsurvival_present, ".b.R")), code_of, ""),
     code_of(helper))

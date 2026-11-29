@@ -127,6 +127,7 @@ items:
           - outcomeLevel
           - outcomeNegativeLevel
           - usePenalized
+          - showNomogram
 
     - name: diagnosticContingency
       title: Diagnostic Contingency Table
@@ -142,6 +143,7 @@ items:
           - diagnosticPredictor
           - predictorLevel
           - predictorNegativeLevel
+          - showNomogram
 
     - name: diagnosticMetrics
       title: Diagnostic Test Performance
@@ -155,6 +157,7 @@ items:
           - diagnosticPredictor
           - predictorLevel
           - predictorNegativeLevel
+          - showNomogram
 
     - name: nomogram
       title: "Prediction Nomogram Details"
@@ -166,6 +169,7 @@ items:
           - outcomeLevel
           - outcomeNegativeLevel
           - usePenalized
+          - showNomogram
 
     # Nomogram Explanations (right after nomogram analysis)
     - name: nomogramAnalysisExplanation

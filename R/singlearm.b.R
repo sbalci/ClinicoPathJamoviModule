@@ -4659,7 +4659,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             )
           }
 
-          summary_parts <- c(summary_parts, median_text)
+          summary_parts <- c(summary_parts, paste0(median_text, ","))
 
           event_text <- if (private$.isCompetingRisk()) sprintf(
             .("with %d target event(s), %d competing event(s), and %d censored observation(s) among %d subjects (%.1f%% crude target-event proportion)."),

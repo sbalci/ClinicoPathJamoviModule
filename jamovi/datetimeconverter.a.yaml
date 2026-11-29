@@ -122,8 +122,8 @@ options:
       description:
           R: >
             How to read a two-digit year. The standard pivot maps 00-68 to 2000-2068 and
-            69-99 to 1969-1999, so a date of birth written 14/04/55 becomes 1955 but
-            04/12/37 becomes 2037 rather than 1937. Choose 'Always in the past' for
+            69-99 to 1969-1999, so a date of birth written 14/04/75 becomes 1975 whereas
+            14/04/55 becomes 2055 and 04/12/37 becomes 2037 rather than 1955 or 1937. Choose 'Always in the past' for
             columns that cannot contain future dates - dates of birth, diagnosis dates,
             specimen dates - and any date that would land after today is moved back one
             century. Columns with four-digit years are unaffected by this setting.

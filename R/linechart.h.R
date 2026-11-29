@@ -315,7 +315,9 @@ linechartResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "reflineLabel",
                     "xlabel",
                     "ylabel",
-                    "title")))}))
+                    "title",
+                    "width",
+                    "height")))}))
 
 linechartBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "linechartBase",

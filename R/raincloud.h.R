@@ -434,10 +434,13 @@ raincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 clearWith=list(
                     "dep_var",
                     "group_var",
+                    "facet_var",
+                    "color_var",
                     "show_violin",
                     "show_boxplot",
                     "show_dots",
-                    "log_transform")))}))
+                    "log_transform",
+                    "orientation")))}))
 
 raincloudBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "raincloudBase",

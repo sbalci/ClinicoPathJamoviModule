@@ -382,7 +382,8 @@ datetimeconverterResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                 name="componentRows",
                 title="Extracted Component Values",
                 rows=0,
-                columns=list()))
+                columns=list(),
+                visible="(extract_year || extract_month || extract_monthname || extract_day || extract_hour || extract_minute || extract_second || extract_dayname || extract_weeknum || extract_quarter || extract_dayofyear || year_out || month_out || monthname_out || day_out || hour_out || minute_out || second_out || dayname_out || weeknum_out || quarter_out || dayofyear_out)"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="componentPreview",
@@ -619,11 +620,11 @@ datetimeconverterBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
 #'   that system.
 #' @param two_digit_year How to read a two-digit year. The standard pivot maps
 #'   00-68 to 2000-2068 and 69-99 to 1969-1999, so a date of birth written
-#'   14/04/55 becomes 1955 but 04/12/37 becomes 2037 rather than 1937. Choose
-#'   'Always in the past' for columns that cannot contain future dates - dates
-#'   of birth, diagnosis dates, specimen dates - and any date that would land
-#'   after today is moved back one century. Columns with four-digit years are
-#'   unaffected by this setting.
+#'   14/04/75 becomes 1975 whereas 14/04/55 becomes 2055 and 04/12/37 becomes
+#'   2037 rather than 1955 or 1937. Choose 'Always in the past' for columns that
+#'   cannot contain future dates - dates of birth, diagnosis dates, specimen
+#'   dates - and any date that would land after today is moved back one century.
+#'   Columns with four-digit years are unaffected by this setting.
 #' @param timezone Timezone for datetime parsing. Provide an Olson identifier
 #'   such as "Europe/Istanbul", "America/New_York", "UTC", or "system" to use
 #'   the local machine timezone. Excel serial and Unix epoch conversions always

@@ -335,6 +335,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     .("Time and outcome cannot also be predictors: {vars}. Use predictors available at the intended prediction time."),
                     vars = paste(overlap, collapse = ", ")))
             }
+            explanatory_vars <- unique(explanatory_vars)
             candidate_variables <- explanatory_vars
 
             # Extract core variables
@@ -500,11 +501,9 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             event_level_used <- NULL
             censor_level_used <- NULL
 
-            is_lgl_tf <- is.logical(outcome_raw) &&
-                !is.null(self$options$outcomeLevel) &&
-                toupper(as.character(self$options$outcomeLevel)) %in% c("TRUE", "FALSE")
-            if (is.factor(outcome_raw) || is.character(outcome_raw) || is_lgl_tf) {
-                outcome_chr <- if (is_lgl_tf) toupper(as.character(outcome_raw)) else as.character(outcome_raw)
+            is_lgl <- is.logical(outcome_raw)
+            if (is.factor(outcome_raw) || is.character(outcome_raw) || is_lgl) {
+                outcome_chr <- if (is_lgl) toupper(as.character(outcome_raw)) else as.character(outcome_raw)
                 observed_levels <- sort(unique(outcome_chr[!is.na(outcome_chr)]))
                 if (length(observed_levels) != 2) {
                     jmvcore::reject(.fmt(if (length(observed_levels) == 1)
@@ -514,13 +513,22 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 }
 
                 # Resolve event level
-                # Never inferred: sort order does not say which level is the event
+                # Never inferred for factors/character: sort order does not say which level is the event.
+                # For logical TRUE/FALSE with no outcomeLevel, TRUE is the standard event coding.
                 outcome_level_opt <- self$options$outcomeLevel
                 if (is.null(outcome_level_opt) || !nzchar(as.character(outcome_level_opt))) {
-                    jmvcore::reject(.fmt(.("Choose the Event Level: the outcome value that means the event happened. Values found: {levels}. The analysis does not pick one from the level order, because the order does not say which value is the event."),
-                        levels = paste(observed_levels, collapse = ", ")))
+                    if (is_lgl) {
+                        event_level_used <- "TRUE"
+                    } else {
+                        jmvcore::reject(.fmt(.("Choose the Event Level: the outcome value that means the event happened. Values found: {levels}. The analysis does not pick one from the level order, because the order does not say which value is the event."),
+                            levels = paste(observed_levels, collapse = ", ")))
+                    }
+                } else if (is_lgl) {
+                    opt_up <- toupper(as.character(outcome_level_opt))
+                    event_level_used <- if (opt_up == "1") "TRUE" else if (opt_up == "0") "FALSE" else opt_up
+                } else {
+                    event_level_used <- as.character(outcome_level_opt)
                 }
-                event_level_used <- if (is_lgl_tf) toupper(as.character(outcome_level_opt)) else as.character(outcome_level_opt)
                 if (!(event_level_used %in% observed_levels)) {
                     jmvcore::reject(.fmt(.("Selected event level ('{level}') is not present in observed outcome data."),
                         level = event_level_used))
@@ -536,7 +544,12 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     }
                     censor_level_used <- remaining[1]
                 } else {
-                    censor_level_used <- if (is_lgl_tf) toupper(as.character(censor_level_opt)) else as.character(censor_level_opt)
+                    if (is_lgl) {
+                        opt_up <- toupper(as.character(censor_level_opt))
+                        censor_level_used <- if (opt_up == "1") "TRUE" else if (opt_up == "0") "FALSE" else opt_up
+                    } else {
+                        censor_level_used <- as.character(censor_level_opt)
+                    }
                     if (!(censor_level_used %in% observed_levels)) {
                         jmvcore::reject(.fmt(.("Selected censored level ('{level}') is not present in observed outcome data."),
                             level = censor_level_used))
@@ -890,6 +903,12 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                         apply(as.matrix(x_fit %*% cv_fit$glmnet.fit$beta), 2, max))
                     stop_at <- which(eta_max > 30)[1]
                     if (is.na(stop_at)) break
+                    # glmnet::cv.glmnet requires at least 2 lambda values; if eta > 30 already
+                    # occurs at the first or second penalty value, stop truncating and warn.
+                    if (stop_at <= 2L) {
+                        warning(.("Extreme linear predictor values (eta > 30) occurred at the start of the lambda path; cross-validation could not be truncated further. Check predictor scaling or separation."), call. = FALSE)
+                        break
+                    }
                     # lambda[1] is the exact edge of the empty model; refitted as given, rounding
                     # can admit a column with a zero-sized coefficient, so step just above it.
                     kept <- cv_fit$lambda[seq_len(stop_at - 1L)]
@@ -1037,7 +1056,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 length(unique(results$data$encoding$variable[results$selected_vars])),
                 results$data$censor_level_used)
             for (i in seq_along(values)) .fillRow(self$results$modelSummary, rowKey = i,
-                values = list(statistic = labels[i], value = as.character(values[[i]])))
+                values = list(statistic = labels[i], value = .rocLabel(as.character(values[[i]]), note = FALSE)))
             # the cross-validation folds, and so lambda and the selection, come from this seed
             self$results$modelSummary$setNote("seed",
                 .fmt(.("Random seed: {seed}"), seed = results$seed_used), init = FALSE)
@@ -1052,6 +1071,11 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             if (self$options$showEncoding) {
                 for (i in seq_len(nrow(results$data$encoding))) {
                     row <- as.list(results$data$encoding[i, , drop = FALSE])
+                    for (fld in c("variable", "column", "level", "reference")) {
+                        if (!is.null(row[[fld]]) && !is.na(row[[fld]])) {
+                            row[[fld]] <- .rocLabel(as.character(row[[fld]]), note = FALSE)
+                        }
+                    }
                     row$coding <- switch(row$coding,
                         numeric = .("Numeric: one-unit increase"),
                         ordered_treatment = .("Ordered factor: treatment indicators"),
@@ -1091,7 +1115,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 }
                 for (i in seq_along(details)) {
                     self$results$reproducibility$addRow(rowKey = i,
-                        values = list(item = names(details)[i], value = details[[i]]))
+                        values = list(item = names(details)[i], value = .rocLabel(as.character(details[[i]]), note = FALSE)))
                 }
                 self$results$reproducibility$setNote("scope",
                     .("Folds depend on complete-case row order and event coding. Reproducing a fit requires the same data, coding, row order, options, and compatible software versions. Lambda tuning is not full-process model validation."), init = FALSE)
@@ -1177,13 +1201,14 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 "    eta_max <- pmax(apply(cv_fit$fit.preval, 2, max, na.rm = TRUE),",
                 "      apply(as.matrix(X_fit %*% cv_fit$glmnet.fit$beta), 2, max))",
                 "    stop_at <- which(eta_max > 30)[1]",
-                "    if (is.na(stop_at)) break",
+                "    if (is.na(stop_at) || stop_at <= 2L) break",
                 "    kept <- cv_fit$lambda[seq_len(stop_at - 1L)]",
                 "    cv_fit <- run_cv(lambda = c(1.001 * kept[1], kept[-1]))",
                 "  }",
                 paste0("  lambda_selected <- cv_fit[[", literal(results$lambda_rule_used), "]]"),
                 "  beta <- as.matrix(stats::coef(cv_fit, s = lambda_selected))",
-                "  if (cv_fit$glmnet.fit$df[match(lambda_selected, cv_fit$glmnet.fit$lambda)] == 0)",
+                "  df_sel <- cv_fit$glmnet.fit$df[match(lambda_selected, cv_fit$glmnet.fit$lambda)]",
+                "  if (length(df_sel) == 1L && !is.na(df_sel) && df_sel == 0L)",
                 "    beta[,] <- 0",
                 "  score <- as.numeric(X %*% beta[, 1])",
                 "  risk_scores <- rep(NA_real_, nrow(data))",
@@ -1252,7 +1277,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 importance <- results$var_importance[var_name]
 
                 table$addRow(rowKey = i, values = list(
-                    variable = row_labels[i],
+                    variable = .rocLabel(row_labels[i], note = FALSE),
                     coefficient = coef_val,
                     hazardRatio = hr_val,
                     importance = importance
@@ -1384,9 +1409,12 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     col = "orange"))
             }
 
-            # Build data frame from plain state
+            # Build data frame from plain state using unique positional keys so
+            # colliding display labels (e.g., factor indicator matching a numeric name)
+            # cannot trigger a duplicated-factor-level error.
+            key_seq <- as.character(seq_along(state$var_names))
             coef_data <- data.frame(
-                variable   = factor(state$var_names, levels = state$var_names),
+                variable   = factor(key_seq, levels = key_seq),
                 coefficient = state$coef_values,
                 importance  = state$var_importance
             )
@@ -1394,6 +1422,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             p <- ggplot2::ggplot(coef_data, ggplot2::aes(x = variable, y = coefficient)) +
                 ggtheme +
                 ggplot2::geom_col(ggplot2::aes(fill = coefficient > 0), alpha = 0.7) +
+                ggplot2::scale_x_discrete(labels = stats::setNames(state$var_names, key_seq)) +
                 # Both vectors must be NAME-matched. `values` already was, but `labels`
                 # was a bare positional vector, so when every selected coefficient shared a
                 # sign only one level existed and the first label landed on it: an
@@ -1466,6 +1495,13 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 # Fit survival curves using column names in formula
                 fit <- survival::survfit(survival::Surv(time, status) ~ risk_groups, data = plot_data)
                 
+                ties_to_low <- any(state$risk_scores > stats::median(state$risk_scores, na.rm = TRUE), na.rm = TRUE)
+                split_subtitle <- if (ties_to_low) {
+                    .("Split at the development-sample median of the risk score (ties to Low Risk); not validated in new patients")
+                } else {
+                    .("Split at the development-sample median of the risk score (ties to High Risk); not validated in new patients")
+                }
+
                 # Create enhanced survival plot
                 if (private$.hasPackage("survminer")) {
                     p <- .quietly(survminer::ggsurvplot(
@@ -1481,7 +1517,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                         conf.int = TRUE,
                         ggtheme = ggtheme,
                         title = .("Exploratory Development-Sample Risk Groups"),
-                        subtitle = .("Split at the development-sample median of the risk score (ties to Low Risk); not validated in new patients"),
+                        subtitle = split_subtitle,
                         xlab = .("Time"),
                         ylab = .("Survival Probability"),
                         legend.title = .("Risk Group"),
@@ -1713,6 +1749,10 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 as.matrix(coef(results$cv_fit$glmnet.fit)),
                 error = function(e) NULL
             )
+            if (!is.null(all_coefs) && !is.null(results$cv_fit$glmnet.fit$df) &&
+                length(results$cv_fit$glmnet.fit$df) == ncol(all_coefs)) {
+                all_coefs[, results$cv_fit$glmnet.fit$df == 0L] <- 0
+            }
             n_lambdas <- if (!is.null(all_coefs)) ncol(all_coefs) else 0
 
             # Compute ranks from the same scale-adjusted magnitudes displayed elsewhere.
@@ -1736,7 +1776,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 }
 
                 table$addRow(rowKey = i, values = list(
-                    variable = row_labels[i],
+                    variable = .rocLabel(row_labels[i], note = FALSE),
                     importance_score = importance,
                     selection_frequency = freq,
                     stability_rank = importance_ranks[i]
@@ -2144,7 +2184,8 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 # Refit Cox model with only selected variables for AIC/loglik
                 if (length(results$selected_vars) == 0)
                     self$results$modelComparison$setNote("empty_selection",
-                        .("The penalty selected no predictor column, so there is no selected-variable model to refit; its row is left blank."))
+                        .("The penalty selected no predictor column, so there is no selected-variable model to refit; its row is left blank."),
+                        init = FALSE)
                 if (length(results$selected_vars) > 0) {
                     selected_refit <- private$.coxRefit(results$data, results$selected_vars)
                     # concordance.coxph already applies the Cox score orientation.
@@ -2200,7 +2241,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     detail = paste(fail_env$failures, collapse = "; ")
                 )
                 note_key <- "failed"
-                table$setNote(note_key, note_msg, init = FALSE)
+                table$setNote(note_key, .rocLabel(note_msg, note = TRUE), init = FALSE)
                 warning(note_msg, call. = FALSE)
             }
         },

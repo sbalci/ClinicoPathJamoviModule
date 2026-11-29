@@ -84,7 +84,9 @@
 # TRUE where the text can be a value of `fmt`, FALSE where `parsed` could only have come from
 # splitting digits in the wrong place or inventing a day.
 .dateShapeFits <- function(x, fmt, parsed) {
-    x <- trimws(as.character(x))
+    # In R >= 4.3, as.character(POSIXt) drops "00:00:00" on midnight rows; format explicitly
+    # so midnight timestamps keep their 3 clock fields under ymd_hms / dmy_hms / mdy_hms.
+    x <- if (inherits(x, "POSIXt")) base::format(x, "%Y-%m-%d %H:%M:%S") else trimws(as.character(x))
     partial <- grepl(.datePartialPattern, x)
     fits <- if (fmt %in% c("ym", "my")) partial | grepl(.datePackedMonthPattern, x) else !partial
     if (fmt %in% c("ydm", "myd", "dym"))
@@ -99,17 +101,19 @@
 # Read x under fmt. A date-only format returns a Date, a time format a POSIXct in tz.
 .parseDateText <- function(x, fmt, tz = "UTC") {
     parser <- .dateParser(fmt)
+    x_in <- if (inherits(x, "POSIXt")) base::format(x, "%Y-%m-%d %H:%M:%S") else x
     parsed <- suppressWarnings(
-        if (.dateHasTime(fmt)) parser(x, quiet = TRUE, tz = tz) else parser(x, quiet = TRUE))
-    parsed[!.dateShapeFits(x, fmt, parsed)] <- NA
+        if (.dateHasTime(fmt)) parser(x_in, quiet = TRUE, tz = tz) else parser(x_in, quiet = TRUE))
+    parsed[!.dateShapeFits(x_in, fmt, parsed)] <- NA
     parsed
 }
 
 # Positions the shape refuses, whether the lenient parser read them or a day is simply absent,
 # so the caller can say why they came back empty instead of counting them as missing.
 .dateMisfits <- function(x, fmt) {
-    parsed <- suppressWarnings(.dateParser(fmt)(x, quiet = TRUE))
-    which(!.dateShapeFits(x, fmt, parsed) & (!is.na(parsed) | .isPartialDate(x)))
+    x_in <- if (inherits(x, "POSIXt")) base::format(x, "%Y-%m-%d %H:%M:%S") else x
+    parsed <- suppressWarnings(.dateParser(fmt)(x_in, quiet = TRUE))
+    which(!.dateShapeFits(x_in, fmt, parsed) & (!is.na(parsed) | .isPartialDate(x_in)))
 }
 
 # Values whose own text does not carry the year the parser gave them, which is what a two-digit

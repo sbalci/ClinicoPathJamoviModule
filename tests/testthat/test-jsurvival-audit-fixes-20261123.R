@@ -682,7 +682,9 @@ test_that("an Add-to-data box of the date converter is never greyed out while it
   # The backend adds a component when either its preview box or its Add-to-data box is
   # ticked. A disabled control keeps its value, so `enable: (extract_year)` left a ticked,
   # greyed-out box that went on adding a column.
-  ui <- yaml::read_yaml(testthat::test_path("..", "..", "jamovi", "datetimeconverter.u.yaml"))
+  ui_path <- testthat::test_path("..", "..", "jamovi", "datetimeconverter.u.yaml")
+  skip_if_not(file.exists(ui_path), "package source tree not available")
+  ui <- yaml::read_yaml(ui_path)
   outputs <- list()
   walk <- function(node) {
     if (!is.list(node)) return(invisible())
@@ -696,6 +698,7 @@ test_that("an Add-to-data box of the date converter is never greyed out while it
 })
 
 test_that("the competing-risks analysis type has one name in every analysis that offers it", {
+  skip_if_not(file.exists(testthat::test_path("..", "..", "jamovi", "survival.a.yaml")), "package source tree not available")
   titles <- unlist(lapply(c("survival", "singlearm", "multisurvival", "survivalcont", "outcomeorganizer"), function(nm) {
     opts <- yaml::read_yaml(testthat::test_path("..", "..", "jamovi", paste0(nm, ".a.yaml")))$options
     type <- Filter(function(o) identical(o$name, "analysistype"), opts)[[1]]
