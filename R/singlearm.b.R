@@ -80,6 +80,7 @@ NULL
 #' probabilities, person-time incidence rates and piecewise hazard rates.
 #'
 #' @importFrom R6 R6Class
+#' @keywords internal
 #' @return An \code{R6} class generator object for the \code{singlearmClass} backend; used internally by the jamovi analysis wrapper and not called directly.
 singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
     "singlearmClass",
@@ -3241,7 +3242,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           .medianFollowUpExplanation(mfu, time_unit) else ""
                 # Create summary text with interpretation
         summary_html <- paste0(
-            .pasteT(.("In this study, {nMydata} subjects were followed for a total of {totalTime} {timeUnit}{lmSuffix}, with an average follow-up duration of {meanFollowUp} {timeUnit} per person. During this observation period, {totalEvents} events occurred, resulting in an incidence rate of {overallRate} events per {rateMultiplier} person-{timeUnit}."), nMydata = nrow(mydata), totalTime = round(total_time, 1), timeUnit = time_unit, lmSuffix = lm_suffix, meanFollowUp = mean_follow_up, totalEvents = total_events, overallRate = signif(overall_rate, 3), rateMultiplier = rate_multiplier),
+            .pasteT(.("In this study, {nMydata} subjects were followed for a total of {totalTime} {timeUnit}{lmSuffix}, with a mean observed time (to event or censoring) of {meanFollowUp} {timeUnit} per person. During this observation period, {totalEvents} events occurred, resulting in an incidence rate of {overallRate} events per {rateMultiplier} person-{timeUnit}."), nMydata = nrow(mydata), totalTime = round(total_time, 1), timeUnit = time_unit, lmSuffix = lm_suffix, meanFollowUp = mean_follow_up, totalEvents = total_events, overallRate = signif(overall_rate, 3), rateMultiplier = rate_multiplier),
             " <p>",
             .pasteT(.("<b>Understanding the Rate Multiplier:</b> The rate multiplier of {rateMultiplier} is used to express incidence rates in clinically meaningful terms. Instead of reporting small decimal numbers (e.g., 0.05 events per {timeUnit}), we scale the rate to show events per {rateMultiplier} person-{timeUnit}. For example, {rateMultiplier} patients followed for one {timeUnit} each contribute {rateMultiplier} person-{timeUnit}; the observed aggregate rate corresponds to {overallRate} events per that amount of person-time. This standardized expression makes it easier to understand and compare rates across different studies."), rateMultiplier = rate_multiplier, timeUnit = time_unit, overallRate = signif(overall_rate, 3)),
             "</p> ",
@@ -3252,7 +3253,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 "</h4><p>"),
             .pasteT(.("Total follow-up time: <b>{totalTime} {timeUnit}</b>"), totalTime = round(total_time, 1), timeUnit = time_unit),
             "</p> <p>",
-            .pasteT(.("Mean follow-up time: <b>{meanFollowUp} {timeUnit}</b>"), meanFollowUp = mean_follow_up, timeUnit = time_unit),
+            .pasteT(.("Mean observed time (to event or censoring): <b>{meanFollowUp} {timeUnit}</b>"), meanFollowUp = mean_follow_up, timeUnit = time_unit),
             "</p> <p>",
             median_follow_up_label,
             ": <b>",

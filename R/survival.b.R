@@ -264,6 +264,7 @@ NULL
 #' incidence rates, age adjustment and parametric survival models.
 #'
 #' @importFrom R6 R6Class
+#' @keywords internal
 #' @return An \code{R6} class generator object for the \code{survivalClass} backend; used internally by the jamovi analysis wrapper and not called directly.
 survivalClass <- if (requireNamespace('jmvcore'))
     R6::R6Class(
@@ -1073,6 +1074,22 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         )
 
                 # naOmit ----
+
+                # Missing outcomes are reported where they are recoded; say how many
+                # rows a missing time or explanatory value removes here as well.
+                na_time <- is.na(cleanData[[name1time]])
+                na_expl <- if (!is.null(self$options$explanatory) && name3explanatory %in% names(cleanData))
+                    is.na(cleanData[[name3explanatory]]) else rep(FALSE, nrow(cleanData))
+                na_out <- is.na(cleanData[[name2outcome]])
+                n_dropped_other <- sum((na_time | na_expl) & !na_out)
+                if (n_dropped_other > 0)
+                    private$.addHtmlMessage(
+                        "warning",
+                        .("Rows with missing time or explanatory values excluded"),
+                        .fmt(.("{count} row(s) were excluded before analysis: {ntime} with missing time and {nexpl} with a missing explanatory value."),
+                             count = n_dropped_other,
+                             ntime = sum(na_time & !na_out),
+                             nexpl = sum(na_expl & !na_out)))
 
                 cleanData <- jmvcore::naOmit(cleanData)
 
@@ -2071,7 +2088,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
 
                 # Pre-calculated time carries no unit, so the setting only names it.
                 medianTable$setNote("time_unit", if (!isTRUE(self$options$tint)) sprintf(
-                    .('Pre-calculated elapsed time is used exactly as supplied; no unit conversion is performed. The analysis assumes "%s" is the unit "%s" is already recorded in, and scales cutpoints, thresholds and axis labels accordingly. If that is not the unit of your data, change "Time Type in Output".'),
+                    .('Pre-calculated elapsed time is used exactly as supplied; no unit conversion is performed. The analysis assumes "%s" is the unit "%s" is already recorded in, and labels results and default plot axes accordingly; time points you enter are read in that unit as typed. If that is not the unit of your data, change "Time Type in Output".'),
                     self$options$timetypeoutput, .rocLabel(self$options$elapsedtime, note = TRUE)))
                 # summary.survfit() restricts every group's mean at the longest follow-up of any
                 # group, so a group followed for less time is carried forward at its last estimate.
@@ -2129,6 +2146,11 @@ survivalClass <- if (requireNamespace('jmvcore'))
                                     factorLabel = factor_label, median = sprintf("%.1f", median_num[i]), lb = "[",
                                     lower = sprintf("%.1f", lower_num[i]), upper = sprintf("%.1f", upper_num[i]),
                                     unit = self$options$timetypeoutput)
+                        } else if (is.finite(lower_num[i])) {
+                            .pasteT(.("When {factorLabel}, median survival is {median} {lb}{lower} - not reached, 95% CI] {unit}."),
+                                    factorLabel = factor_label, median = sprintf("%.1f", median_num[i]), lb = "[",
+                                    lower = sprintf("%.1f", lower_num[i]),
+                                    unit = self$options$timetypeoutput)
                         } else {
                             .pasteT(.("When {factorLabel}, median survival is {median} {lb}95% CI not estimable] {unit}."),
                                     factorLabel = factor_label, median = sprintf("%.1f", median_num[i]), lb = "[",
@@ -2147,9 +2169,12 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         .("Confidence intervals for competing-risk median times are not available in this table; see the Cumulative Incidence Table for point-wise 95% confidence intervals and Gray's test for group comparison.")
                     )
                 } else {
+                    # Under censoring the median is where the KM curve reaches 50%, not where
+                    # half the subjects had the event (same wording as Single Arm Survival).
                     medianSummary <- c(km_fit_median_definition,
-                                       .("The median survival time is when 50% of subjects have experienced the event."),
-                                       .("This means that 50% of subjects in this group survived longer than this time period."),
+                                       if (any(is.finite(median_num))) c(
+                                           .("The Kaplan-Meier median is the first time at which estimated event-free probability is 50% or lower; if the curve is exactly 50% over an interval, the midpoint of that interval is reported."),
+                                           .("Because the curve changes in steps, it need not equal exactly 50%; this is a cohort-level estimate, not a prediction that exactly half of individual patients survive beyond that time.")),
                                        .("Note: Confidence intervals are calculated on the complementary log-log scale (conf.type = 'log-log') using Greenwood's variance estimate, which keeps them inside 0 to 1.")
                                        )
                 }
@@ -2385,6 +2410,29 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     }
                 }
 
+                # A level with zero events makes the partial likelihood monotone: the
+                # coefficient diverges and its Wald CI (0 to Inf) and p (near 1) carry no
+                # information, yet they were printed and written up as "compatible with
+                # no difference" while the log-rank test was significant. Every contrast
+                # is degenerate when the reference level is the one with no events.
+                ev_by_level <- tapply(mydata[[myoutcome]] == 1, factor(mydata[[myfactor]]), sum, na.rm = TRUE)
+                cox_levels <- levels(factor(mydata[[myfactor]]))
+                nonest_levels <- if (isTRUE(ev_by_level[[cox_levels[1]]] == 0)) cox_levels[-1]
+                                 else names(ev_by_level)[ev_by_level == 0]
+                if (length(nonest_levels) > 0) {
+                    var_col <- as.character(tCox[[1]][, 1])
+                    var_col[var_col == ""] <- NA_character_
+                    for (k in seq_along(var_col))
+                        if (is.na(var_col[k]) && k > 1) var_col[k] <- var_col[k - 1]
+                    blank_rows <- which(var_col == myfactor &
+                                        as.character(tCox[[1]][, 2]) %in% nonest_levels)
+                    tCox[[1]][blank_rows, 4] <- ""
+                    tCox[[1]][blank_rows, 5] <- ""
+                }
+                self$results$coxTable$setNote("not_estimable", if (length(nonest_levels) > 0) .fmt(
+                    .("Hazard ratio not estimable for {levels}: a group with zero events makes the Cox estimate diverge, so its confidence interval and p-value carry no information. Compare the groups with the log-rank test or the pairwise comparisons."),
+                    levels = paste(.rocLabel(nonest_levels, note = TRUE), collapse = ", ")))
+
                 if (!is.null(cox_narrative_model)) {
                     model_summary <- summary(cox_narrative_model)
                     cis <- model_summary$conf.int
@@ -2407,6 +2455,8 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         n = cox_narrative_model$n,
                         stringsAsFactors = FALSE
                     )
+                    nonest_terms <- treatment_contrast & terms %in% nonest_levels
+                    private$.coxNarrativeData <- private$.coxNarrativeData[!nonest_terms, , drop = FALSE]
                 }
 
                 # Restore original variable names in Cox regression table
@@ -2510,7 +2560,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     dplyr::mutate(
                         coxdescription = .pasteT(.("For {Explanatory}, the {Levels} group had an estimated hazard ratio of {HRUnivariable} relative to the reference group ({firstlevel}). A hazard ratio is a ratio of instantaneous event rates among those still at risk, not a ratio of cumulative risks, and it assumes the ratio stays constant over follow-up. If the confidence interval includes 1, the data are compatible with no difference in hazard."), Explanatory = Explanatory, Levels = Levels, HRUnivariable = HR_univariable, firstlevel = firstlevel)
                     ) %>%
-                    dplyr::filter(HR_univariable != '-') %>%
+                    dplyr::filter(HR_univariable != '-', HR_univariable != '') %>%
                     dplyr::pull(coxdescription) -> coxSummary
 
 
@@ -3080,6 +3130,17 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         self$options$timetypeoutput)), collapse = " ")
 
                     km_fit_df <- km_fit_df[!beyond_support, , drop = FALSE]
+                }
+
+                # Values are used as typed (as in Single Arm Survival); the built-in
+                # default is written in months, so say what it means in another unit.
+                if (identical(gsub("[[:space:]]", "", as.character(self$options$cutp)), "12,36,60") &&
+                    !identical(self$options$timetypeoutput, "months")) {
+                    year_units <- switch(self$options$timetypeoutput, days = 365, weeks = 52, years = 1, 12)
+                    survTableNotes <- paste(c(survTableNotes, .fmt(
+                        .("Time points 12, 36, 60 are read in {unit}, the selected time unit. This is also the built-in default, which is written in months; for 1, 3 and 5 years enter {points}."),
+                        unit = self$options$timetypeoutput,
+                        points = paste(round(c(1, 3, 5) * year_units), collapse = ", "))), collapse = " ")
                 }
 
                 if (!is.null(survTableNotes)) {
@@ -3739,8 +3800,9 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         .("Calibration slope < 0.8 suggests the model predictions are too extreme (overfitting)."),
                         ifelse(mean_slope < 0.9,
                                .("Calibration slope slightly below 1 indicates mild overfitting."),
-                               .("Calibration slope near 1 indicates good calibration.")
-                        )
+                               ifelse(mean_slope > 1.1,
+                                      .("Calibration slope above 1 suggests the predictions are too moderate (underfitting)."),
+                                      .("Calibration slope near 1 indicates little overfitting.")))
                     ))
 
                     table$setNote("interpretation", paste0(
@@ -5032,7 +5094,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     "</h5><ul><li>",
                     .("<strong>Median survival:</strong> Where curve crosses 50% line"),
                     "</li><li>",
-                    .("<strong>1-year survival:</strong> Height of curve at 12 months"),
+                    .("<strong>1-year survival:</strong> Height of curve one year after the start of follow-up (12 months, 52 weeks or 365 days)"),
                     "</li><li>",
                     .("<strong>Statistical significance:</strong> Read it from the log-rank test or the Cox p-value; overlapping confidence bands do not by themselves mean p &gt;= 0.05"),
                     "</li><li>",
@@ -6309,7 +6371,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                                 .("HR Curve Plot"),
                                 "</h4>"),
                             "<p>",
-                            .pasteT(.("The hazard ratio curve shows how the relative risk changes across values of {rcsVarHtml}, with the reference point at the median value ({varMedian}). A flat HR curve indicates no predictor effect; a linear log-HR effect generally produces a curved HR profile."), rcsVarHtml = rcs_var_html, varMedian = round(var_median, 1)),
+                            .pasteT(.("The hazard ratio curve shows how the relative risk changes across values of {rcsVarHtml}, with the reference point at the median value ({varMedian}). A flat HR curve indicates no predictor effect. The vertical axis is on a log scale, so a straight line indicates a log-linear effect and curvature indicates a departure from linearity."), rcsVarHtml = rcs_var_html, varMedian = round(var_median, 1)),
                             "</p><div style='background-color: rgba(255, 169, 33, 0.14); padding: 12px; border-left: 4px solid #FF9800; margin-top: 15px; color: inherit;'>",
                             .("<strong>Clinical note:</strong> Non-linear effects are common for continuous variables like age (J-shaped mortality), tumor size (threshold effects), and biomarker levels. If non-linearity is significant, reporting only a single HR per unit increase is misleading. Instead, report the HR curve or use meaningful cut-points."),
                             "</div></div>")

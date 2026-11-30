@@ -77,6 +77,7 @@
 #' @importFrom R6 R6Class
 #' @importFrom pROC roc
 #'
+#' @keywords internal
 #' @return An \code{R6} class generator object for the \code{oddsratioClass} backend; used internally by the jamovi analysis wrapper and not called directly.
 
 oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(

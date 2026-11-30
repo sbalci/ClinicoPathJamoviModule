@@ -222539,3 +222539,63 @@ msgstr "{statistics}: seçilen hiçbir satırın hem tahmini hem de güven aral�
 
 msgid "{tag1}For 3+ raters. Common (pooled) marginal probabilities across raters; handles incomplete ratings.{tag2}"
 msgstr "{tag1}3+ değerlendirici için. Değerlendiriciler genelinde ortak (havuzlanmış) marjinal olasılıklar; eksik derecelendirmeleri işler.{tag2}"
+
+msgid "{count} row(s) were excluded before analysis: {ntime} with missing time and {nexpl} with a missing explanatory value."
+msgstr "Analizden önce {count} satır hariç tutuldu: {ntime} satırda süre eksikti, {nexpl} satırda açıklayıcı değişken değeri eksikti."
+
+msgid "{levels} (only without recurrence/progression)"
+msgstr "{levels} (yalnızca nüks/progresyon yoksa)"
+
+msgid "%d of the %d requested cut-off(s) coincided with another cut-off because of tied marker values and were merged; %d distinct cut-off(s) remain."
+msgstr "%d / %d istenen kesme noktası, belirteçteki eşit (bağlı) değerler nedeniyle başka bir kesme noktasıyla çakıştı ve birleştirildi; %d farklı kesme noktası kaldı."
+
+msgid "<strong>1-year survival:</strong> Height of curve one year after the start of follow-up (12 months, 52 weeks or 365 days)"
+msgstr "<strong>1 yıllık sağkalım:</strong> Eğrinin izlem başlangıcından bir yıl sonraki yüksekliği (12 ay, 52 hafta veya 365 gün)"
+
+msgid "Because more than 10% of resamples were excluded, the remaining ones are not a random sample and the corrected C-index may be biased; collapse sparse factor levels and rerun."
+msgstr "Yeniden örneklemlerin %10'undan fazlası dışlandığı için kalanlar rastgele bir örneklem değildir ve düzeltilmiş C-indeksi yanlı olabilir; seyrek faktör düzeylerini birleştirip analizi yeniden çalıştırın."
+
+msgid "Calibration slope above 1 suggests the predictions are too moderate (underfitting)."
+msgstr "Kalibrasyon eğiminin 1'in üzerinde olması, tahminlerin fazla ılımlı olduğunu (yetersiz uyum) düşündürür."
+
+msgid "Calibration slope near 1 indicates little overfitting."
+msgstr "Kalibrasyon eğiminin 1'e yakın olması aşırı uyumun az olduğunu gösterir."
+
+msgid "Coincident cut-offs merged"
+msgstr "Çakışan kesme noktaları birleştirildi"
+
+msgid "Hazard ratio not estimable for {levels}: a group with zero events makes the Cox estimate diverge, so its confidence interval and p-value carry no information. Compare the groups with the log-rank test or the pairwise comparisons."
+msgstr "{levels} için hazard oranı tahmin edilemedi: hiç olay görülmeyen bir grup Cox tahmininin ıraksamasına yol açar, bu nedenle güven aralığı ve p değeri bilgi taşımaz. Grupları log-rank testi veya ikili karşılaştırmalarla karşılaştırın."
+
+msgid "In this study, {nMydata} subjects were followed for a total of {totalTime} {timeUnit}{lmSuffix}, with a mean observed time (to event or censoring) of {meanFollowUp} {timeUnit} per person. During this observation period, {totalEvents} events occurred, resulting in an incidence rate of {overallRate} events per {rateMultiplier} person-{timeUnit}."
+msgstr "Bu çalışmada {nMydata} kişi toplam {totalTime} {timeUnit}{lmSuffix} izlendi; kişi başına ortalama gözlenen süre (olaya veya sansüre kadar) {meanFollowUp} {timeUnit} idi. Bu gözlem döneminde {totalEvents} olay gerçekleşti ve insidans hızı {rateMultiplier} kişi-{timeUnit} başına {overallRate} olay oldu."
+
+msgid "Mean observed time (to event or censoring): <b>{meanFollowUp} {timeUnit}</b>"
+msgstr "Ortalama gözlenen süre (olaya veya sansüre kadar): <b>{meanFollowUp} {timeUnit}</b>"
+
+msgid "Pre-calculated elapsed time is used exactly as supplied; no unit conversion is performed. The analysis assumes \"%s\" is the unit \"%s\" is already recorded in, and labels results and default plot axes accordingly; time points you enter are read in that unit as typed. If that is not the unit of your data, change \"Time Type in Output\"."
+msgstr "Önceden hesaplanan geçen süre tam olarak sağlandığı gibi kullanılır; birim dönüşümü yapılmaz. Analiz, \"%s\" biriminin \"%s\" değişkeninin zaten kaydedildiği birim olduğunu varsayar ve sonuçları ve varsayılan grafik eksenlerini buna göre etiketler; girdiğiniz zaman noktaları yazıldığı gibi bu birimde okunur. Verilerinizin birimi bu değilse \"Çıktıdaki Zaman Türü\"nü değiştirin."
+
+msgid "Proportional hazards assumption violated (Schoenfeld residual test, %s). Cox model estimates may be unreliable. Hazard ratios may change over time. Consider: (1) time-varying coefficients, (2) the log-log plot for a visual check, or (3) a parametric survival model. Stratifying on another variable does not address non-proportionality of the marker itself."
+msgstr "Orantılı tehlikeler varsayımı ihlal edildi (Schoenfeld artık testi, %s). Cox modeli tahminleri güvenilir olmayabilir. Hazard oranları zamanla değişebilir. Şunları değerlendirin: (1) zamana bağlı katsayılar, (2) görsel denetim için log-log grafiği veya (3) parametrik bir sağkalım modeli. Başka bir değişkene göre tabakalandırma, belirtecin kendisindeki orantısızlığı gidermez."
+
+msgid "Rows with missing time or explanatory values excluded"
+msgstr "Süre veya açıklayıcı değişken değeri eksik satırlar hariç tutuldu"
+
+msgid "The hazard ratio curve shows how the relative risk changes across values of {rcsVarHtml}, with the reference point at the median value ({varMedian}). A flat HR curve indicates no predictor effect. The vertical axis is on a log scale, so a straight line indicates a log-linear effect and curvature indicates a departure from linearity."
+msgstr "Tehlike oranı eğrisi, göreli riskin {rcsVarHtml} değerleri boyunca nasıl değiştiğini gösterir; referans noktası medyan değerdir ({varMedian}). Düz bir HR eğrisi öngördürücü etkisinin olmadığına işaret eder. Dikey eksen logaritmik ölçektedir; bu nedenle düz bir çizgi log-doğrusal bir etkiyi, eğrilik ise doğrusallıktan sapmayı gösterir."
+
+msgid "The nomogram estimates the probability of the event by <b>{timepoints}</b> of follow-up, one risk scale per timepoint. Apparent (in-sample) discrimination, Harrell's C-index, is <b>{cindex}</b>, where 0.5 is no better than chance and 1.0 is perfect separation; it is optimistic for new patients (see the optimism-corrected C-index when requested)."
+msgstr "Nomogram, her zaman noktası için ayrı bir risk ölçeğiyle, <b>{timepoints}</b> izlem süresine kadar olay olasılığını tahmin eder. Görünür (örneklem içi) ayırt etme gücü, Harrell C-indeksi, <b>{cindex}</b>; 0.5 şanstan farksız, 1.0 kusursuz ayrım anlamına gelir. Bu değer yeni hastalar için iyimserdir (istendiğinde iyimserlik düzeltmeli C-indeksine bakın)."
+
+msgid "This run used the <strong>calendar-aware</strong> basis, so months and years follow actual month lengths (28-31 days). For start dates on the 29th-31st a row can differ by up to one day from the month lengths the survival analyses of this module use. Switch to the standardized basis (1 month = 30.4375 days, 1 year = 365.25 days) if you need a constant unit of risk exposure for person-time denominators."
+msgstr "Bu çalıştırmada <strong>takvime duyarlı</strong> temel kullanıldı; dolayısıyla aylar ve yıllar gerçek ay uzunluklarını (28-31 gün) izler. Ayın 29-31'inde başlayan tarihlerde bir satır, bu modülün sağkalım analizlerinin kullandığı ay uzunluklarından en fazla bir gün farklı olabilir. Kişi-zaman paydaları için sabit bir risk maruziyeti birimine ihtiyacınız varsa standart temele (1 ay = 30.4375 gün, 1 yıl = 365.25 gün) geçin."
+
+msgid "Time points 12, 36, 60 are read in {unit}, the selected time unit. This is also the built-in default, which is written in months; for 1, 3 and 5 years enter {points}."
+msgstr "12, 36, 60 zaman noktaları seçilen zaman birimi olan {unit} cinsinden okunur. Bu aynı zamanda ay cinsinden yazılmış yerleşik varsayılandır; 1, 3 ve 5 yıl için {points} girin."
+
+msgid "Variables in an interaction are not counted in this summary: their hazard ratios and p-values apply only at the values stated under the table."
+msgstr "Bir etkileşimde yer alan değişkenler bu özette sayılmaz: hazard oranları ve p değerleri yalnızca tablonun altında belirtilen değerlerde geçerlidir."
+
+msgid "When {factorLabel}, median survival is {median} {lb}{lower} - not reached, 95% CI] {unit}."
+msgstr "{factorLabel} olduğunda medyan sağkalım {median} {lb}{lower} - ulaşılmadı, %95 GA] {unit}."

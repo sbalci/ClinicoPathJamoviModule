@@ -139,6 +139,7 @@
 #' and a survey of stakeholder views: KMunicate. BMJ Open, 9(9), e030215.
 #'
 #' @importFrom R6 R6Class
+#' @keywords internal
 #' @return An \code{R6} class generator object for the \code{survivalcontClass} backend; used internally by the jamovi analysis wrapper and not called directly.
 
 survivalcontClass <- if (requireNamespace("jmvcore")) {
@@ -1335,6 +1336,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     list(
                         "landmark_offset" = if (self$options$uselandmark)
                             jmvcore::toNumeric(self$options$landmark) else 0,
+                        "landmark_excluded" = if (self$options$uselandmark) n_landmark_excluded else 0L,
                         # Raw dxdate->fudate interval for EVERY row, taken before
                         # the landmark shift/filter and naOmit; this is what the
                         # calculatedtime Output exports.
@@ -2026,7 +2028,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         private$.addHtmlMessage(
                             type = "strongWarning",
                             title = .("Proportional Hazards Assumption Violated"),
-                            message = sprintf(.("Proportional hazards assumption violated (Schoenfeld residual test p=%.3f). Cox model estimates may be unreliable. Hazard ratios may change over time. Consider: (1) time-varying coefficients, (2) the log-log plot for a visual check, or (3) a parametric survival model. Stratifying on another variable does not address non-proportionality of the marker itself."), global_p)
+                            message = sprintf(.("Proportional hazards assumption violated (Schoenfeld residual test, %s). Cox model estimates may be unreliable. Hazard ratios may change over time. Consider: (1) time-varying coefficients, (2) the log-log plot for a visual check, or (3) a parametric survival model. Stratifying on another variable does not address non-proportionality of the marker itself."), .pValueText(global_p))
                         )
                     }
 
@@ -2082,11 +2084,15 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 metrics_raw <- .tidyFinalfitMetrics(paste(as.character(unlist(tCox[[2]])), collapse = " "))
                 n_total_df <- nrow(self$data)
                 n_model_df <- nrow(mydata)
-                n_missing_df <- max(0L, n_total_df - n_model_df)
+                # Landmark exclusions are not missing data: count them separately.
+                n_landmark_df <- if (is.null(results$landmark_excluded)) 0L else results$landmark_excluded
+                n_missing_df <- max(0L, n_total_df - n_model_df - n_landmark_df)
                 metrics_raw <- sub("Number in dataframe = [0-9]+",
                                    paste0("Number in dataframe = ", n_total_df), metrics_raw)
                 metrics_raw <- sub("Missing = [0-9]+",
-                                   paste0("Missing = ", n_missing_df), metrics_raw)
+                                   paste0("Missing = ", n_missing_df,
+                                          if (n_landmark_df > 0) paste0(", Excluded by landmark = ", n_landmark_df) else ""),
+                                   metrics_raw)
                 tCoxtext2 <- glue::glue(.('{tooltip}<p><b>Model Metrics:</b> {metrics}</p>'),
                     tooltip = cox_tooltip,
                     metrics = htmltools::htmlEscape(metrics_raw))
@@ -2460,9 +2466,14 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     dplyr::select(description) %>%
                     dplyr::pull(.) -> km_fit_median_definition
 
+                # Under censoring the median is where the KM curve reaches 50%, not where
+                # half the subjects had the event; and a group without a median gets no
+                # sentence about what its median means (same wording as Single Arm Survival).
+                median_estimable <- any(is.finite(suppressWarnings(as.numeric(results1table$median))))
                 medianSummary <- c(km_fit_median_definition,
-                                   .("The median survival time is when 50% of subjects have experienced the event."),
-                                   .("This means that 50% of subjects in this group survived longer than this time period."),
+                                   if (median_estimable) c(
+                                       .("The Kaplan-Meier median is the first time at which estimated event-free probability is 50% or lower; if the curve is exactly 50% over an interval, the midpoint of that interval is reported."),
+                                       .("Because the curve changes in steps, it need not equal exactly 50%; this is a cohort-level estimate, not a prediction that exactly half of individual patients survive beyond that time.")),
                                    private$.landmarkSentence(results)
                 )
 
@@ -2528,6 +2539,11 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # carried two contradictory 5-year statements; the RMST path already
                 # hard-rejects horizons beyond observed follow-up.
                 max_observed <- max(mydata[[mytime]], na.rm = TRUE)
+                # When every group's curve has fallen to 0, survival beyond the last
+                # time is a defined 0%, as in Single Arm Survival; nothing is extrapolated.
+                strata_n <- if (is.null(km_fit$strata)) length(km_fit$surv) else km_fit$strata
+                if (length(km_fit$surv) > 0 && all(km_fit$surv[cumsum(strata_n)] == 0))
+                    max_observed <- Inf
                 dropped <- utimes[utimes > max_observed]
                 utimes <- utimes[utimes <= max_observed]
                 if (length(dropped) > 0)
@@ -3316,6 +3332,16 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     min_group_pct <- private$.minGroupPct(warn = TRUE)
                     min_n <- ceiling(length(cont_var) * min_group_pct / 100)
                     n_requested <- as.integer(num_cuts)
+                    # Cut-points that coincide (tied values, e.g. many zeros) are lost
+                    # before the size rule runs; report them as ties, not as small groups.
+                    n_distinct_cuts <- length(cutoff_values)
+                    if (n_distinct_cuts < n_requested)
+                        private$.addHtmlMessage(
+                            "warning",
+                            .("Coincident cut-offs merged"),
+                            sprintf(
+                                .("%d of the %d requested cut-off(s) coincided with another cut-off because of tied marker values and were merged; %d distinct cut-off(s) remain."),
+                                n_requested - n_distinct_cuts, n_requested, n_distinct_cuts))
                     # Quantile cut-offs: recompute with fewer quantiles rather than
                     # deleting cut-points. Deleting merges neighbours unevenly - 4 cuts
                     # at a 25% minimum ended as one 80/20 split, though tertiles
@@ -3365,13 +3391,13 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                 min(final_sizes), 100 * min(final_sizes) / length(cont_var),
                                 min_group_pct))
 
-                    if (length(cutoff_values) < n_requested)
+                    if (length(cutoff_values) < n_distinct_cuts)
                         private$.addHtmlMessage(
                             "warning",
                             .("Cut-offs reduced to respect minimum group size"),
                             sprintf(
                                 .("%d of the %d requested cut-off(s) produced a group smaller than the %g%% minimum (%d patients) and were removed. %d cut-off(s) defining %d group(s) are reported. Lower the minimum group size, request fewer cut-offs, or use the continuous Cox model."),
-                                n_requested - length(cutoff_values), n_requested,
+                                n_distinct_cuts - length(cutoff_values), n_distinct_cuts,
                                 min_group_pct, min_n,
                                 length(cutoff_values), length(cutoff_values) + 1))
 

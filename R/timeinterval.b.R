@@ -70,6 +70,7 @@
 #' }
 #'
 #' @importFrom R6 R6Class
+#' @keywords internal
 #'
 
 timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
@@ -2344,7 +2345,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # the basis this run actually used, and the extreme-value bullet has
                 # to quote the user's multiplier rather than a hardcoded 2x.
                 basis_caveat <- if (identical(self$options$time_basis, "calendar"))
-                    .("This run used the <strong>calendar-aware</strong> basis, so months and years follow actual month lengths (28-31 days), as in the survival analyses of this module. Switch to the standardized basis (1 month = 30.4375 days, 1 year = 365.25 days) if you need a constant unit of risk exposure for person-time denominators.")
+                    .("This run used the <strong>calendar-aware</strong> basis, so months and years follow actual month lengths (28-31 days). For start dates on the 29th-31st a row can differ by up to one day from the month lengths the survival analyses of this module use. Switch to the standardized basis (1 month = 30.4375 days, 1 year = 365.25 days) if you need a constant unit of risk exposure for person-time denominators.")
                 else
                     .("To ensure statistical consistency for survival analysis, this run used <strong>standardized durations</strong> (1 month = 30.4375 days, 1 year = 365.25 days) rather than calendar units. This prevents bias from varying month lengths (28-31 days).")
                 caveats_html <- paste0(

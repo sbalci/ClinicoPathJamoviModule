@@ -984,6 +984,8 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "boot_runs",
                     "break_ties",
                     "tol_metric",
+                    "costratioFP",
+                    "seed",
                     "usePriorPrev",
                     "priorPrev"),
                 template=jmvcore::Table$new(
@@ -1045,6 +1047,12 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "negativeClass",
                     "subGroup",
                     "method",
+                    "metric",
+                    "tol_metric",
+                    "break_ties",
+                    "costratioFP",
+                    "boot_runs",
+                    "seed",
                     "allObserved",
                     "specifyCutScore",
                     "direction"),
@@ -1088,7 +1096,17 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "subGroup",
                     "direction",
                     "usePriorPrev",
-                    "priorPrev"),
+                    "priorPrev",
+                    "maxThresholds",
+                    "method",
+                    "metric",
+                    "specifyCutScore",
+                    "costratioFP",
+                    "break_ties",
+                    "tol_metric",
+                    "boot_runs",
+                    "seed",
+                    "showThresholdTable"),
                 columns=list(
                     list(
                         `name`="variable", 
@@ -1382,7 +1400,8 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "positiveClass",
                     "negativeClass",
                     "subGroup",
-                    "direction")))
+                    "direction",
+                    "interactiveROC")))
             self$add(jmvcore::Array$new(
                 options=options,
                 name="fixedSensSpecROC",
@@ -1758,6 +1777,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "negativeClass",
                     "priorAUC",
                     "priorPrecision",
+                    "bootstrapReps",
                     "direction",
                     "seed"),
                 columns=list(
@@ -1810,6 +1830,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "treatmentThresholdStep",
                     "harmBenefitRatio",
                     "interventionCost",
+                    "usePriorPrev",
                     "direction"),
                 columns=list(
                     list(
@@ -1939,6 +1960,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "treatmentThresholdStep",
                     "harmBenefitRatio",
                     "interventionCost",
+                    "usePriorPrev",
                     "direction"),
                 columns=list(
                     list(
@@ -2182,7 +2204,8 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         "positiveClass",
                         "negativeClass",
                         "priorAUC",
-                        "priorPrecision"))))
+                        "priorPrecision",
+                        "bootstrapReps"))))
             self$add(jmvcore::Array$new(
                 options=options,
                 name="decisionCurvePlot",

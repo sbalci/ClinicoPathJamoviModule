@@ -1,3 +1,30 @@
+# jsurvival 1.1.7 pre-library-submission statistical review (2026-11-30)
+
+Scope: logical, mathematical, statistical and clinical errors in the 9 shipped analyses; four parallel
+reviewers ran each analysis against independent oracles (scripts kept in the session scratchpad only).
+No CRITICAL defect; 1 HIGH, 3 MEDIUM, ~14 LOW. All fixed in the umbrella, synced with `_updateModules.R`.
+
+## Acceptance criteria
+- [x] Every fix has a regression test that fails on 1.1.6 (`test-jsurvival-audit-fixes-20261130.R`: 12/13 blocks fail on 1.1.6, 13/13 pass now; block 3 is the no-regression guard).
+- [x] Sibling suite under `Rscript --vanilla`: 340 tests, 1775 expectations, 0 fail/skip/error, ClinicoPath not loaded.
+- [x] Turkish: 20 new msgstrs in sibling AND umbrella tr.po, `msgfmt -c` clean, 0 untranslated; inst/i18n rebuilt.
+- [ ] R CMD check --no-manual --no-vignettes: Status OK.
+- [ ] release_gate (sibling) 0 blocking; submodule_smoke PASS; check_test_namespaces 0 foreign; saved GUI examples PASS.
+- [ ] Installed in jamovi; GUI spot check of the zero-event Cox row.
+
+## Fixed (finding -> where)
+- HIGH survival: zero-event group divergent Cox HR shown + "compatible with no difference" -> blank cells, `not_estimable` note, dropped from narratives (`R/survival.b.R`, `.cox()`).
+- MEDIUM survival: time-unit note claimed cutpoints rescaled -> note corrected + default-in-months disclosure (singlearm's decision: values used as typed).
+- MEDIUM survivalcont (and survival): wrong median definition boilerplate -> singlearm's KM definition, only when a median exists.
+- MEDIUM multisurvival: interaction models counted conditional/interaction terms as "significant factors", two panels disagreed -> both count only non-interaction variables, disclose.
+- LOW: survival median lower-only CI text; silent missing-explanatory drops; calibration slope >1 text; RCS log-axis text; survivalcont landmark-as-missing, exhausted-tail 0%, tied-cutoff message, p=0.000; singlearm mean observed time label; multisurvival apparent C in nomogram text, strata contradiction, >10% bootstrap exclusion caveat; outcomeorganizer composite censored label; timeinterval caveat.
+
+## Decisions
+- Default cutpoints are NOT rescaled by unit (kept singlearm's documented decision; disclose instead).
+- Version 1.1.7 (v1.1.6 tag already on 01dd6ca).
+- Umbrella `jmvtools::prepare()` run 2026-11-30: 9 jsurvival headers -> 1.1.7; it also regenerated 21 other stale headers (jjstatsplot versions; agreement/enhancedROC/psychopdaROC clearWith + requiresData from commit 9420d9fd4). Commit those separately.
+- pkgdown refused 8 unindexed `*Class` topics; added `@keywords internal` (as multisurvivalClass had). Site built; .jmo rebuilt (SHA in RELEASE_CHECKLIST).
+
 # jsurvival 1.1.5 module audit — fix plan (2026-11-23; executed the same day, uncommitted)
 
 Source: `../jsurvival/docs/audit/MODULE_AUDIT_REPORT_20261123-0943.md` (9 analyses; 3 HIGH, 22 MEDIUM,

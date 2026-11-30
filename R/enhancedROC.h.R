@@ -989,7 +989,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="imbalanceMetrics",
                             title="Class Imbalance Metrics",
-                            visible="(detectImbalance && !validationPanel)",
+                            visible="(detectImbalance && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             clearWith=list(
                                 "showTableNotes",
                                 "outcome",
@@ -1032,7 +1032,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="precisionRecallTable",
                             title="Precision-Recall Metrics",
-                            visible="(detectImbalance && !validationPanel)",
+                            visible="(detectImbalance && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             refs=list(
                                 "Davis2006",
                                 "Keilwagen2014"),
@@ -1077,7 +1077,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="analysisSummary",
                             title="Analysis Summary",
-                            visible="(showAnalysisSummary || internalValidation)",
+                            visible="(validationPanel == FALSE && (showAnalysisSummary || internalValidation) && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             clearWith=list(
                                 "showAnalysisSummary",
                                 "outcome",
@@ -1094,7 +1094,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="clinicalReport",
                             title="Clinical Report Sentences",
-                            visible="(showClinicalReport)",
+                            visible="(showClinicalReport && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             clearWith=list(
                                 "showClinicalReport",
                                 "outcome",
@@ -1121,7 +1121,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="aucSummary",
                             title="Area Under the Curve (AUC) Summary",
-                            visible="(aucTable && !validationPanel)",
+                            visible="(aucTable && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             refs=list(
                                 "MannWhitney1947",
                                 "HanleyMcNeil1982",
@@ -1179,7 +1179,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="rocComparisons",
                             title="ROC Curve Comparisons",
-                            visible="(pairwiseComparisons && analysisType:comparative && !validationPanel)",
+                            visible="(pairwiseComparisons && analysisType:comparative && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             refs=list(
                                 "DeLong1988",
                                 "VenkatramanBegg1996"),
@@ -1225,7 +1225,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="detailedComparison",
                             title="Detailed Model Comparison",
-                            visible="(showMetricsDiff && analysisType:comparative && !validationPanel)",
+                            visible="(showMetricsDiff && analysisType:comparative && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             refs=list(
                                 "DeLong1988",
                                 "VenkatramanBegg1996"),
@@ -1281,7 +1281,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="statisticalSummary",
                             title="Statistical Comparison Summary",
-                            visible="(statisticalComparison && analysisType:comparative && !validationPanel)",
+                            visible="(statisticalComparison && analysisType:comparative && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             refs=list(
                                 "DeLong1988",
                                 "VenkatramanBegg1996"),
@@ -1321,7 +1321,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="optimalCutoffSummary",
                             title="Optimal Cutoff Analysis",
-                            visible="(optimalCutoffs && !validationPanel)",
+                            visible="(optimalCutoffs && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             refs=list(
                                 "youden1950",
                                 "Fluss2005",
@@ -1374,7 +1374,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="cutoffAnalysis",
                             title="Detailed Cutoff Analysis",
-                            visible="(cutoffTable && !validationPanel)",
+                            visible="(cutoffTable && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             clearWith=list(
                                 "showTableNotes",
                                 "outcome",
@@ -1439,7 +1439,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="diagnosticPerformance",
                             title="Diagnostic Performance Metrics",
-                            visible="(diagnosticMetrics && !validationPanel)",
+                            visible="(diagnosticMetrics && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             refs=list(
                                 "ClopperPearson1934"),
                             clearWith=list(
@@ -1494,7 +1494,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="clinicalApplicationMetrics",
                             title="Clinical Application Metrics",
-                            visible="(clinicalMetrics && !validationPanel)",
+                            visible="(clinicalMetrics && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             refs=list(
                                 "jaeschke1994"),
                             clearWith=list(
@@ -1549,7 +1549,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="partialAucAnalysis",
                             title="Partial AUC Analysis",
-                            visible="(partialAuc && !validationPanel)",
+                            visible="(partialAuc && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             clearWith=list(
                                 "showTableNotes",
                                 "outcome",
@@ -1615,7 +1615,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="crocAnalysisTable",
                             title="CROC (Concentrated ROC) Analysis",
-                            visible="(crocAnalysis && !validationPanel)",
+                            visible="(crocAnalysis && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             clearWith=list(
                                 "showTableNotes",
                                 "outcome",
@@ -1660,7 +1660,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="convexHullTable",
                             title="ROC Convex Hull Analysis",
-                            visible="(convexHull && !validationPanel)",
+                            visible="(convexHull && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             refs=list(
                                 "ProvostFawcett2001"),
                             clearWith=list(
@@ -1701,7 +1701,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="comprehensiveAnalysisSummary",
                             title="Comprehensive ROC Analysis Summary",
-                            visible="(comprehensive_output && !validationPanel)",
+                            visible="(comprehensive_output && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             clearWith=list(
                                 "showTableNotes",
                                 "outcome",
@@ -1731,7 +1731,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="clinicalInterpretationGuide",
                             title="Clinical Application Guidance",
-                            visible="(clinical_interpretation && !validationPanel)",
+                            visible="(clinical_interpretation && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             clearWith=list(
                                 "outcome",
                                 "predictors",
@@ -1741,7 +1741,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="methodsExplanation",
                             title="Statistical Methods and References",
-                            visible="(comprehensive_output && !validationPanel)",
+                            visible="(comprehensive_output && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             clearWith=list(
                                 "outcome",
                                 "predictors",
@@ -1754,7 +1754,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="rocCurvePlot",
                             title="ROC Curve Analysis",
-                            visible="(rocCurve && !validationPanel)",
+                            visible="(rocCurve && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             renderFun=".plotROCCurve",
                             clearWith=list(
                                 "outcome",
@@ -1781,7 +1781,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="prcPlot",
                             title="Precision-Recall Curve",
-                            visible="(detectImbalance && !validationPanel)",
+                            visible="(detectImbalance && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             renderFun=".plotPRC",
                             clearWith=list(
                                 "direction",
@@ -1798,7 +1798,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="comparativeROCPlot",
                             title="Comparative ROC Analysis",
-                            visible="(rocCurve && analysisType:comparative && !validationPanel)",
+                            visible="(rocCurve && analysisType:comparative && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             renderFun=".plotComparativeROC",
                             clearWith=list(
                                 "outcome",
@@ -1822,7 +1822,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="cutoffAnalysisPlot",
                             title="Cutoff Analysis Plot",
-                            visible="(cutoffTable && !validationPanel)",
+                            visible="(cutoffTable && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             renderFun=".plotCutoffAnalysis",
                             clearWith=list(
                                 "direction",
@@ -1838,7 +1838,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="youdenIndexPlot",
                             title="Youden's Index Optimization Plot",
-                            visible="(youdenOptimization && !validationPanel)",
+                            visible="(youdenOptimization && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             renderFun=".plotYoudenIndex",
                             clearWith=list(
                                 "direction",
@@ -1858,7 +1858,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="clinicalDecisionPlot",
                             title="Clinical Decision Analysis Plot",
-                            visible="(clinicalMetrics && !validationPanel)",
+                            visible="(clinicalMetrics && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             renderFun=".plotClinicalDecision",
                             clearWith=list(
                                 "direction",
@@ -1880,7 +1880,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="crocCurvePlot",
                             title="CROC (Concentrated ROC) Curve",
-                            visible="(crocAnalysis && !validationPanel)",
+                            visible="(crocAnalysis && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             renderFun=".plotCROC",
                             clearWith=list(
                                 "direction",
@@ -1897,7 +1897,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="convexHullPlot",
                             title="ROC Convex Hull Plot",
-                            visible="(convexHull && !validationPanel)",
+                            visible="(convexHull && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             renderFun=".plotConvexHull",
                             clearWith=list(
                                 "direction",
@@ -1913,7 +1913,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="calibrationSummary",
                             title="Calibration Performance Summary",
-                            visible="(calibrationAnalysis && !validationPanel)",
+                            visible="(calibrationAnalysis && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             refs=list(
                                 "VanCalster2019Calibration"),
                             clearWith=list(
@@ -1921,6 +1921,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                                 "outcome",
                                 "predictors",
                                 "positiveClass",
+                                "hosmerLemeshow",
                                 "hlGroups",
                                 "splineCalibration",
                                 "splineKnots",
@@ -1999,7 +2000,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="hosmerLemeshowTable",
                             title="Hosmer-Lemeshow Goodness-of-Fit Test",
-                            visible="(calibrationAnalysis && hosmerLemeshow && !validationPanel)",
+                            visible="(calibrationAnalysis && hosmerLemeshow && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             refs=list(
                                 "HosmerLemeshow2013",
                                 "VanCalster2019Calibration"),
@@ -2041,7 +2042,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="calibrationPlotImage",
                             title="Calibration Plot",
-                            visible="(calibrationAnalysis && calibrationPlot && !validationPanel)",
+                            visible="(calibrationAnalysis && calibrationPlot && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             renderFun=".plotCalibration",
                             clearWith=list(
                                 "direction",
@@ -2162,7 +2163,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="clinicalImpactTable",
                             title="Clinical Impact Metrics",
-                            visible="(clinicalImpact && !validationPanel)",
+                            visible="(clinicalImpact && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             clearWith=list(
                                 "showTableNotes",
                                 "impactCutoffs",
@@ -2218,7 +2219,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="decisionImpactSummary",
                             title="Decision Impact at Key Thresholds",
-                            visible="(clinicalImpact && decisionImpactTable && !validationPanel)",
+                            visible="(clinicalImpact && decisionImpactTable && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             clearWith=list(
                                 "showTableNotes",
                                 "impactCutoffs",
@@ -2267,7 +2268,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="clinicalUtilityPlot",
                             title="Clinical Utility Curve",
-                            visible="(clinicalImpact && clinicalUtilityCurve && !validationPanel)",
+                            visible="(clinicalImpact && clinicalUtilityCurve && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             renderFun=".plotClinicalUtility",
                             refs=list(
                                 "PrenticePyke1979"),
@@ -2293,7 +2294,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="decisionImpactPlot",
                             title="Clinical Impact Curve",
-                            visible="(decisionImpactCurves && !validationPanel)",
+                            visible="(decisionImpactCurves && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))",
                             renderFun=".plotDecisionImpact",
                             refs=list(
                                 "PrenticePyke1979"),
@@ -2319,7 +2320,7 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="screeningWorkload",
                             title="Observed and Projected Workload",
-                            visible="(clinicalImpact)",
+                            visible="(clinicalImpact && (validationPanel || multiClassROC == FALSE || length(positiveClass) > 0))",
                             clearWith=list(
                                 "showTableNotes",
                                 "outcome",

@@ -363,6 +363,10 @@
 
     cens <- if (length(res$censored_labels) > 0)
         paste(sprintf('"%s"', censored_labels), collapse = ", ") else .("(none)")
+    # A composite RFS/PFS/DFS status codes these levels 0 only when the recurrence
+    # variable also says no recurrence/progression; an "Alive" patient who progressed is 1.
+    if (isTRUE(res$composite_endpoint) && length(res$censored_labels) > 0)
+        cens <- .fmt(.("{levels} (only without recurrence/progression)"), levels = cens)
 
     warn <- ""
     # Every Kaplan-Meier or cumulative-incidence analysis relies on an
@@ -492,7 +496,10 @@
         event = list(category = .("Event level"),
                      levels = quoted(res$event_label, ""), n = res$n_event),
         censored = list(category = .("Censored"),
-                        levels = quoted(res$censored_labels, .("(none)")), n = res$n_censored),
+                        levels = if (isTRUE(res$composite_endpoint) && length(res$censored_labels))
+                            .fmt(.("{levels} (only without recurrence/progression)"),
+                                 levels = quoted(res$censored_labels, ""))
+                        else quoted(res$censored_labels, .("(none)")), n = res$n_censored),
         competing = if (competing) list(
             category = .("Competing event"),
             levels = quoted(res$competing_labels, .("(not labelled)")), n = res$n_competing),

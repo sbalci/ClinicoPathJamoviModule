@@ -247,7 +247,7 @@
         # Count VARIABLES, not coefficient rows. A term counts once if any of
         # its contrasts is significant; without the map fall back to rows but
         # never report more of them than there are variables.
-        if (!is.null(term_map) && length(term_map) > 0) {
+        if (!is.null(term_map)) {
           sig_count <- sum(vapply(term_map, function(idx) {
             idx <- idx[idx >= 1 & idx <= length(p_values)]
             any(idx %in% sig_indices)      # the rounded rule above, not the raw p
@@ -301,26 +301,30 @@
       .fmt(.("This multivariable {model} analysis examined {n} potential risk factors in patients with {events} events observed during follow-up."),
            model = model_name, n = n_vars, events = n_events)
 
-    # Key findings
-    if (sig_count > 0) {
+    # Key findings: the count covers only the terms in term_map (variables in an
+    # interaction are left out by the caller), so the denominator must too.
+    n_counted <- if (!is.null(term_map)) length(term_map) else n_vars
+    one_factor <- identical(as.integer(n_counted), 1L)
+    if (n_counted == 0) {
+      # Every variable is in an interaction; nothing to count.
+    } else if (sig_count > 0) {
       summary_parts$findings <- if (one_factor)
         .fmt(.("Key Finding: {sig} out of 1 factor showed a statistically significant association with the outcome (p < 0.05)."), sig = sig_count)
       else
-        .fmt(.("Key Finding: {sig} out of {n} factors showed statistically significant associations with the outcome (p < 0.05)."), sig = sig_count, n = n_vars)
-
+        .fmt(.("Key Finding: {sig} out of {n} factors showed statistically significant associations with the outcome (p < 0.05)."), sig = sig_count, n = n_counted)
       # No "strongest predictor" sentence: a per-unit hazard ratio (age per year) and a
       # categorical one cannot be ranked on one scale, so the ranking followed the units.
-      if (length(not_ranked) > 0)
-        summary_parts$not_ranked <- .("For variables in an interaction, the hazard ratios and p-values apply only at the values stated under the table.")
     } else {
       summary_parts$findings <- paste0(
         if (one_factor)
           .("No statistically significant association was identified for the 1 factor examined (p-value \u2265 0.05).")
         else
-          .fmt(.("No statistically significant associations were identified among the {n} factors examined (all p-values \u2265 0.05)."), n = n_vars),
+          .fmt(.("No statistically significant associations were identified among the {n} factors examined (all p-values \u2265 0.05)."), n = n_counted),
         " ", .("This does not establish that no association exists; the analysis may lack power to detect one.")
       )
     }
+    if (length(not_ranked) > 0)
+      summary_parts$not_ranked <- .("Variables in an interaction are not counted in this summary: their hazard ratios and p-values apply only at the values stated under the table.")
 
     # Clinical interpretation
     if (sig_count > 0 && !is.null(strongest_hr)) {
@@ -3951,9 +3955,12 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           detail = .fmt(.("Mean over {b} of {total} resamples"), b = res$n_boot, total = res$B)
         ))
         if (res$n_excluded > 0)
-          tbl$setNote("excluded", .fmt(
+          tbl$setNote("excluded", paste0(.fmt(
             .("{k} of {total} bootstrap resamples were excluded because the Cox refit failed or gave a non-estimable coefficient or concordance (for example, a factor level absent from the resample). Resamples whose refit only warned (such as monotone likelihood) are included."),
-            k = res$n_excluded, total = res$B))
+            k = res$n_excluded, total = res$B),
+            # Above ~10% the kept resamples are no longer a random sample (typically
+            # only those containing a rare level's patients), so the correction is biased.
+            if (res$n_excluded > 0.1 * res$B) paste0(" ", .("Because more than 10% of resamples were excluded, the remaining ones are not a random sample and the corrected C-index may be biased; collapse sparse factor levels and rerun.")) else ""))
         tbl$setRow(rowKey = "corrected", values = list(
           value = res$corrected,
           detail = .("Bias-corrected estimate")
@@ -6639,8 +6646,9 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         sig_count       <- .sig$n_sig_vars
         sig_rows        <- .sig$n_sig_rows
 
-        # Count total variables analyzed, as actually carried into the table.
-        n_vars <- if (.sig$n_total_vars > 0) .sig$n_total_vars
+        # Count total variables analyzed, as actually carried into the table,
+        # less those in an interaction (disclosed separately).
+        n_vars <- if (.sig$n_total_vars > 0 || .sig$n_not_ranked > 0) .sig$n_total_vars
                   else length(c(self$options$explanatory, self$options$contexpl))
 
         # Count events from the data
@@ -6654,10 +6662,12 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # Overview
         summary_parts$overview <- .fmt(
           .("This multivariable Cox regression analysis examined {nvars} potential risk factors in patients with {events} events observed during follow-up."),
-          nvars = n_vars, events = n_events)
+          nvars = length(c(self$options$explanatory, self$options$contexpl)), events = n_events)
 
         # Key findings
-        if (sig_count > 0) {
+        if (n_vars == 0) {
+          # Every variable is in an interaction; nothing to count.
+        } else if (sig_count > 0) {
           summary_parts$findings <- paste0(
             "<br><br><b>", .("Key Finding:"), "</b> ",
             if (!is.null(sig_rows) && sig_rows > sig_count)
@@ -6669,10 +6679,6 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           )
 
           # No "strongest predictor" sentence here either; see the clinical summary helper.
-          if (.sig$n_not_ranked > 0)
-            summary_parts$not_ranked <- paste0(
-              "<br><br>", .("For variables in an interaction, the hazard ratios and p-values apply only at the values stated under the table."))
-
           summary_parts$interpretation <- paste0(
             "<br><br><b>", .("Clinical interpretation:"), "</b> ",
             .("Clinical importance cannot be assigned from the hazard-ratio magnitude or p-value alone. Interpret the estimate with its confidence interval, outcome definition, predictor scale, study design, and external evidence. This is an association observed in these data.")
@@ -6684,6 +6690,9 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             .("This does not establish that no association exists; the analysis may lack power to detect one.")
           )
         }
+        if (.sig$n_not_ranked > 0)
+          summary_parts$not_ranked <- paste0(
+            "<br><br>", .("Variables in an interaction are not counted in this summary: their hazard ratios and p-values apply only at the values stated under the table."))
 
         # Combine all parts into HTML
         full_summary <- paste0(
@@ -6753,8 +6762,11 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
             tested_vars <- unique(var_col[!is.na(var_col) & !is.na(hr_txt) &
                                           nzchar(trimws(hr_txt)) & trimws(hr_txt) != "-"])
-            out$n_total_vars <- if (length(tested_vars) > 0) length(tested_vars)
-                                else length(unique(var_col[!is.na(var_col)]))
+            # Interaction rows (ratios of HRs) and main effects conditional on an
+            # interaction partner are not counted as "factors"; they are disclosed.
+            out$n_not_ranked <- length(intersect(tested_vars, not_ranked))
+            tested_vars <- setdiff(tested_vars, not_ranked)
+            out$n_total_vars <- length(tested_vars)
             sig_vars <- character(0)
             best <- 0
 
@@ -6768,14 +6780,10 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                 p_val  <- suppressWarnings(as.numeric(sub("p[=<]", "", p_m[1])))
                 if (is.na(hr_val) || is.na(p_val) || p_val >= 0.05) next
 
+                # A variable in an interaction has no single hazard ratio to count or rank.
+                if (var_col[i] %in% not_ranked) next
                 out$n_sig_rows <- out$n_sig_rows + 1
                 if (!is.na(var_col[i])) sig_vars <- c(sig_vars, var_col[i])
-
-                # A variable in an interaction has no single hazard ratio to rank.
-                if (var_col[i] %in% not_ranked) {
-                    out$n_not_ranked <- out$n_not_ranked + 1
-                    next
-                }
 
                 if (hr_val > 0 && abs(log(hr_val)) > best) {
                     best <- abs(log(hr_val))
@@ -6861,7 +6869,9 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                 else
                     paste0("<li>", .("(none specified)"), "</li>")
 
-                strat_html <- if (length(strat_labels) > 0)
+                # No point-to-risk scale is drawn for a stratified model (avail_html
+                # says why), so "applies within a stratum" would contradict it.
+                strat_html <- if (length(strat_labels) > 0 && length(strat_nom) == 0)
                     paste0("<p><b>", .("Stratification variables (not shown on the nomogram):"),
                            "</b> ", htmltools::htmlEscape(paste(strat_labels, collapse = ", ")),
                            ". ", .("These define separate baseline hazards and have no point scale, so the nomogram applies within a stratum."), "</p>")
@@ -6905,7 +6915,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                       if (is_cr)
                         .("The nomogram estimates cumulative incidence by <b>{timepoints}</b> of follow-up, one risk scale per timepoint. Harrell's C-index is not reported for the expanded Fine-Gray fit; validation requires a cause- and horizon-specific measure.")
                       else
-                        .("The nomogram estimates the probability of the event by <b>{timepoints}</b> of follow-up, one risk scale per timepoint. Model discrimination (Harrell's C-index) is <b>{cindex}</b>, where 0.5 is no better than chance and 1.0 is perfect separation."),
+                        .("The nomogram estimates the probability of the event by <b>{timepoints}</b> of follow-up, one risk scale per timepoint. Apparent (in-sample) discrimination, Harrell's C-index, is <b>{cindex}</b>, where 0.5 is no better than chance and 1.0 is perfect separation; it is optimistic for new patients (see the optimism-corrected C-index when requested)."),
                                 timepoints = horizon_txt, cindex = cidx_html), "</p>",
                     "<p><b>", .("How to read the nomogram:"), "</b></p><ol>",
                     "<li>", .("For each predictor, draw a vertical line up to the <i>Points</i> axis to read its score."), "</li>",
@@ -6983,6 +6993,14 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             if (!is.null(.tmap) && n_vars == 0L) {
               main_terms <- names(.tmap)[!grepl(":", names(.tmap), fixed = TRUE)]
               n_vars <- length(main_terms)
+            }
+            # An interaction coefficient is a ratio of HRs and a main effect in an
+            # interaction is conditional on its partner's value (often 0, outside the
+            # data), so neither is a "significant risk factor": count only the rest.
+            if (!is.null(.tmap)) {
+              .conditional <- grepl(":", names(.tmap), fixed = TRUE) |
+                vapply(.tmap, function(idx) any(idx %in% not_ranked), logical(1))
+              .tmap <- .tmap[!.conditional]
             }
 
             clinical_summary <- .generateClinicalSummary(

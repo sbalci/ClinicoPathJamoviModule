@@ -1868,6 +1868,7 @@ agreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                             width=500,
                             height=400,
                             renderFun=".blandAltman",
+                            requiresData=FALSE,
                             visible="(blandAltmanPlot)",
                             clearWith=list(
                                 "vars",
@@ -1934,6 +1935,7 @@ agreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 width=600,
                 height=500,
                 renderFun=".agreementHeatmap",
+                requiresData=FALSE,
                 visible="(agreementHeatmap)",
                 clearWith=list(
                     "vars",
@@ -3929,6 +3931,7 @@ agreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="Computed Variables Added to Dataset",
                 visible="(consensusVar || (loaVariable && loaOutput))",
                 clearWith=list(
+                    "vars",
                     "consensusVar",
                     "loaVariable",
                     "loaOutput",
@@ -3975,6 +3978,7 @@ agreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 width=600,
                 height=450,
                 renderFun=".raterProfilePlot",
+                requiresData=FALSE,
                 visible="(raterProfiles)",
                 clearWith=list(
                     "vars",
@@ -4045,6 +4049,7 @@ agreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 width=600,
                 height=450,
                 renderFun=".subgroupForestPlot",
+                requiresData=FALSE,
                 visible="(agreementBySubgroup && subgroupForestPlot)",
                 clearWith=list(
                     "vars",
@@ -4119,6 +4124,7 @@ agreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                             width=700,
                             height=500,
                             renderFun=".raterDendrogram",
+                            requiresData=FALSE,
                             visible="(raterClustering && clusterMethod:hierarchical && showDendrogram)",
                             clearWith=list(
                                 "vars",
@@ -4133,6 +4139,7 @@ agreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                             width=600,
                             height=550,
                             renderFun=".raterClusterHeatmap",
+                            requiresData=FALSE,
                             visible="(raterClustering && showClusterHeatmap)",
                             clearWith=list(
                                 "vars",
@@ -4181,6 +4188,7 @@ agreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                             width=700,
                             height=500,
                             renderFun=".caseDendrogram",
+                            requiresData=FALSE,
                             visible="(caseClustering && caseClusterMethod:hierarchical && showCaseDendrogram)",
                             clearWith=list(
                                 "vars",
@@ -4195,6 +4203,7 @@ agreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                             width=700,
                             height=600,
                             renderFun=".caseClusterHeatmap",
+                            requiresData=FALSE,
                             visible="(caseClustering && showCaseClusterHeatmap)",
                             clearWith=list(
                                 "vars",
