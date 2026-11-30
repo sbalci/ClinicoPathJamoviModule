@@ -639,6 +639,11 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (length(values) < 2L || any(!is.finite(values))) {
                 return(list(ok = FALSE, reason = .("fewer than two finite group summaries are available")))
             }
+            # k = 2 leaves df = 1: Hedges' exact correction J(1) is 0, so g printed as
+            # "0.00 [0.00, 0.00]"; the module itself states three summaries are needed.
+            if (length(values) < 3L) {
+                return(list(ok = FALSE, reason = .("only two group summaries are available; the one-sample test needs at least three")))
+            }
 
             tv <- self$options$testvalue
             conf <- private$.confVal()
@@ -732,6 +737,8 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 r_clamp <- max(min(r_rb, 1 - 1 / (2 * M + 2)), -1 + 1 / (2 * M + 2))
                 z_crit <- stats::qnorm(1 - (1 - conf) / 2)
                 ci <- tanh(atanh(r_clamp) + c(-1, 1) * z_crit * se_z)
+                # The clamp keeps atanh() finite; the interval must still contain r itself.
+                ci <- c(min(ci[1], r_rb), max(ci[2], r_rb))
 
                 expr <- bquote(list(
                     italic("V")["Wilcoxon"] == .(fmt(V_stat)),

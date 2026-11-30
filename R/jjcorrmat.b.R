@@ -1298,7 +1298,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         withr::local_seed(b_seed)
     }
 
-    # Exact Spearman p-value helper: exact = TRUE for untied n <= 1290, exact
+    # Spearman p-value helper: AS 89 (exact n < 10, Edgeworth n < 1290) for untied data, exact
     # log-space permutation for tied |rho| == 1, asymptotic otherwise.
     spearman_pval <- function(xi, yi, rk) {
         n_ij <- length(xi)
@@ -1666,7 +1666,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 base::format(options_data$siglevel))
         }
         extra_txt <- switch(options_data$typestatistics,
-            "nonparametric" = .("Spearman confidence intervals use the Fieller, Hartley & Pearson (1957) approximation; zero-order p-values use the exact distribution when untied (n <= 1290) and exact permutation at tied |rho| = 1."),
+            "nonparametric" = .("Spearman confidence intervals use the Fieller, Hartley & Pearson (1957) approximation; zero-order p-values use AS 89 when untied (exact for n < 10, an Edgeworth-series approximation for 10 <= n < 1290) and exact permutation at tied |rho| = 1."),
             "robust"        = .("Winsorized Pearson (20% per tail) uses Wilcox's (2012) effective degrees of freedom (df = h - 2, reduced by control variables when partial) and seeded percentile bootstrap confidence intervals (599 resamples)."),
             "")
         if (nzchar(extra_txt)) paste(padj_txt, extra_txt) else padj_txt
@@ -1696,7 +1696,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         ),
         "nonparametric" = paste0(
             "<li><b>", .("Spearman:"), "</b> ",
-            .("Does not assume normality; it is based on ranks and detects monotonic relationships. Confidence intervals use the Fieller, Hartley &amp; Pearson (1957) approximation (best for |rho| \u2264 0.8); zero-order p-values use exact probabilities when untied (n \u2264 1290) and exact permutations at tied |rho| = 1."),
+            .("Does not assume normality; it is based on ranks and detects monotonic relationships. Confidence intervals use the Fieller, Hartley &amp; Pearson (1957) approximation (best for |rho| \u2264 0.8); zero-order p-values use AS 89 when untied (exact for n < 10, an Edgeworth-series approximation for 10 \u2264 n < 1290) and exact permutations at tied |rho| = 1."),
             "</li>"
         ),
         "robust" = paste0(

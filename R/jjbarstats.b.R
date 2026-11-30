@@ -457,14 +457,20 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         "%d proportion%s given for '%s', which has %d categories.",
                         length(vals), if (length(vals) == 1) "" else "s", dep_var, n_lvl)))
 
+                # The proportions are matched to the categories by LEVEL ORDER, which
+                # the user cannot see from the chart (a text variable is alphabetical:
+                # High/Low/Mid). Name the pairing so a mis-ordered entry is visible.
+                lv <- levels(droplevels(as.factor(data[[dep_var]])))
+                mapping <- function(v) sprintf("Matched to the categories of '%s' in level order: %s.",
+                    dep_var, paste(sprintf("%s = %s", lv, round(v, 3)), collapse = ", "))
                 if (abs(sum(vals) - 1) > 0.001) {
                     norm <- vals / sum(vals)
                     return(list(ratio = norm,
                                 notice = list("INFO", "Expected proportions rescaled",
-                                    sprintf("'%s' sums to %.3f, so it was rescaled to sum to 1: %s.",
-                                            raw, sum(vals), paste(round(norm, 3), collapse = ", ")))))
+                                    sprintf("'%s' sums to %.3f, so it was rescaled to sum to 1. %s",
+                                            raw, sum(vals), mapping(norm)))))
                 }
-                list(ratio = vals, notice = NULL)
+                list(ratio = vals, notice = list("INFO", "Expected proportions", mapping(vals)))
             },
 
             # "p = < 0.001" reads badly - the operator belongs to the number.
@@ -1072,12 +1078,6 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         jmvcore::reject(paired_valid$message)
                     } else {
                         private$.addNotice("STRONG_WARNING", "Paired Data Assumption", paired_valid$message)
-                        if (isTRUE(paired_valid$mismatched_categories)) {
-                            private$.addNotice("WARNING", "Mismatched Paired Categories", sprintf(
-                                "Variables '%s' and '%s' have different categories (levels do not match). Ensure row and column levels represent the same binary classification across the two paired conditions.",
-                                dep_var, self$options$group
-                            ))
-                        }
                         # How much information the discordant pairs carry, not a validity
                         # cut-off: Fagerland et al. (2013) recommend the asymptotic test
                         # ggbarstats shows and advise against the exact binomial in any
@@ -1193,6 +1193,21 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     ))
                 }
 
+                # The diagonal is "same answer twice" only when rows and columns carry the
+                # same two labels in the same order. With different labels (e.g. No/Yes
+                # against Positive/Negative) the pairing is positional, so concordant
+                # pairs can be counted as discordant and McNemar's p is silently wrong.
+                # jjpiestats already refuses this; do the same here.
+                if (!setequal(rownames(cross_table), colnames(cross_table))) {
+                    return(list(
+                        valid = FALSE,
+                        message = sprintf(
+                            "McNemar's test needs both paired variables coded with the same two categories, so that the table diagonal holds the pairs with the same result on both occasions. Found '%s' (%s) and '%s' (%s). Recode one variable so both use the same labels.",
+                            dep_var, paste(rownames(cross_table), collapse = "/"),
+                            self$options$group, paste(colnames(cross_table), collapse = "/"))
+                    ))
+                }
+
                 # McNemar's statistic uses only the discordant pairs (off-diagonal cells).
                 discordant <- cross_table[1, 2] + cross_table[2, 1]
                 if (discordant == 0) {
@@ -1216,15 +1231,12 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     ))
                 }
 
-                mismatched <- !setequal(rownames(cross_table), colnames(cross_table))
-
                 # WARNING: We cannot validate actual pairing structure without a subject ID
                 # This is a limitation - user must ensure data is properly paired
                 return(list(
                     valid = TRUE,
                     discordant = discordant,
                     b = cross_table[1, 2], c = cross_table[2, 1],
-                    mismatched_categories = mismatched,
                     message = "Data structure compatible with McNemar test. Ensure observations are actually paired (e.g., before/after, matched cases/controls). If data is independent, disable paired option."
                 ))
             },

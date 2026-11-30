@@ -26,7 +26,7 @@
         if (!is.finite(span) || span <= 0)
             span <- 1
         pval <- unname(wt$p.value)
-        p_txt <- if (pval < 2.2e-16) "< 2.2e-16" else sub("^<\\s*", "< ", base::format.pval(pval, digits = 2, eps = 1e-4))
+        p_txt <- sub("^<\\s*", "< ", base::format.pval(pval, digits = 2, eps = 1e-3))
         lbl_txt <- if (grepl("^<", p_txt)) {
             paste0("Welch ANOVA, p ", p_txt)
         } else {
@@ -625,7 +625,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 isTRUE(self$options$resultssubtitle)) {
                 out <- c(out, paste0(
                     "<br>",
-                    .("Note: the nonparametric p-value is computed from the normal approximation with a continuity correction, not the exact test. For small samples without ties, stats::wilcox.test() in R defaults to the exact test and may report a slightly different p-value."),
+                    .("Note: the nonparametric p-value is computed from the normal approximation with a continuity correction, not the exact test. For small samples without ties, stats::wilcox.test() in R defaults to the exact test, and with small groups or complete separation the two p-values can differ several-fold."),
                     "<br>"
                 ))
             }
@@ -1049,7 +1049,13 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # Build the plot subtitle with statsExpressions (memoized via .computeStatsResult).
         .subtitleExpr = function(data, group_var, dep_var, opts) {
             if (!isTRUE(opts$resultssubtitle)) return(NULL)
-            if (identical(opts$typestatistics, "bayes")) return(NULL)
+            if (identical(opts$typestatistics, "bayes")) {
+                # ggstatsplot's own K >= 3 Bayesian subtitle fails inside
+                # performance::r2_bayes (statsExpressions 2.1.1) and the plot then
+                # carried no Bayes factor at all; use the anovaBF fallback here.
+                n_lev <- private$.nGroupLevels(data, group_var)
+                if (is.na(n_lev) || n_lev < 3L) return(NULL)
+            }
 
             st <- private$.computeStatsResult(data, group_var, dep_var, opts)
             if (!isTRUE(st$ok)) return(NULL)
@@ -1120,7 +1126,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     args_list$pairwise.display <- "none"
                 }
                 if (identical(opts$typestatistics, "bayes")) {
-                    if (is_const || isTRUE(private$.bayesProbeFails(sub_data, group_var, dep_var))) {
+                    if (!is.null(sub_expr) || is_const ||
+                        isTRUE(private$.bayesProbeFails(sub_data, group_var, dep_var))) {
                         args_list$results.subtitle <- FALSE
                         args_list$bf.message <- FALSE
                     }
@@ -1261,6 +1268,24 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ))
             }
 
+            grouped_plot
+        },
+
+        # grouped_ggbetweenstats builds each panel's K >= 3 Bayesian subtitle itself and
+        # fails (see .subtitleExpr); fill the empty panels from the anovaBF fallback.
+        .fillGroupedBayesSubtitles = function(grouped_plot, group_var, dep_var, opts) {
+            if (!inherits(grouped_plot, "patchwork") || !isTRUE(opts$resultssubtitle) ||
+                !identical(opts$typestatistics, "bayes"))
+                return(grouped_plot)
+            for (i in seq_along(grouped_plot)) {
+                panel_i <- grouped_plot[[i]]
+                if (!inherits(panel_i, "gg") || !is.null(panel_i$labels$subtitle) ||
+                    !all(c(group_var, dep_var) %in% names(panel_i$data)))
+                    next
+                sub_expr <- private$.subtitleExpr(panel_i$data, group_var, dep_var, opts)
+                if (!is.null(sub_expr))
+                    grouped_plot[[i]] <- panel_i + ggplot2::labs(subtitle = sub_expr)
+            }
             grouped_plot
         },
 
@@ -2078,7 +2103,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 } else if (n_lev == 2L) {
                     "ETI"
                 } else {
-                    "HDI"
+                    "ETI"
                 }
                 if (n_lev == 2L) {
                     return(.fmt(
@@ -2149,7 +2174,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             ci_lo_str <- if (is.finite(ci_lo)) private$.fmtStatVal(ci_lo, opts$k) else as.character(ci_lo)
             ci_hi_str <- if (is.finite(ci_hi)) private$.fmtStatVal(ci_hi, opts$k) else as.character(ci_hi)
-            p_str <- private$.fmtStatVal(pval, opts$k)
+            # >= 3 decimals: p = 0.0548 printed as "0.05" beside "no significant difference" reads as a contradiction
+            p_str <- private$.fmtStatVal(pval, if (pval >= 0.01) max(opts$k, 3L) else opts$k)
             p_verdict <- pval
             if (!is.null(p_adj) && is.finite(p_adj)) {
                 p_verdict <- p_adj
@@ -2239,7 +2265,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
             } else if (is_bayes) {
                 .fmt(
-                    .("Posterior Bayesian R\u00b2 estimates are reported with {ci}% highest density credible intervals (HDI) and natural-log Bayes factors (log_e BF_01)."),
+                    .("Posterior Bayesian R\u00b2 estimates are reported with {ci}% equal-tailed credible intervals (ETI) and natural-log Bayes factors (log_e BF_01)."),
                     ci = round(100 * self$options$conflevel)
                 )
             } else if (adjust_endpoints) {
@@ -2295,7 +2321,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 paste0(
                     "<p>", .fmt(.("Insert Bayesian summary from {src}: log_e(BF_01), posterior Bayesian R\u00b2, and credible interval."), src = stats_source), "</p>",
                     "<p>", .fmt(
-                        .("Template: \"{method} comparing (dependent variable) across {nGroups} groups yielded log_e(BF_01) = (value), posterior Bayesian R\u00b2 = (value) ({ci}% HDI: lower to upper).\""),
+                        .("Template: \"{method} comparing (dependent variable) across {nGroups} groups yielded log_e(BF_01) = (value), posterior Bayesian R\u00b2 = (value) ({ci}% ETI: lower to upper).\""),
                         method = htmltools::htmlEscape(test_method),
                         nGroups = n_groups,
                         ci = round(100 * self$options$conflevel)
@@ -2633,6 +2659,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 withr::local_seed(seed_val)
                 plot2 <- private$.tryPlot(withBaseFormulaChar(do.call(ggstatsplot::grouped_ggbetweenstats, grouped_args)))
                 plot2 <- private$.fixGroupedParametricPairwise(plot2, group, dep[1], opts)
+                plot2 <- private$.fillGroupedBayesSubtitles(plot2, group, dep[1], opts)
                 .k <- n_lev
             }
 
@@ -2707,7 +2734,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         )
 
                         gp <- private$.tryPlot(withBaseFormulaChar(do.call(ggstatsplot::grouped_ggbetweenstats, grouped_multi_args)))
-                        private$.fixGroupedParametricPairwise(gp, group, y_name, opts)
+                        gp <- private$.fixGroupedParametricPairwise(gp, group, y_name, opts)
+                        private$.fillGroupedBayesSubtitles(gp, group, y_name, opts)
                     }
                 )
 

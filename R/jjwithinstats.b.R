@@ -444,6 +444,21 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .computeSubtitleExpr = function(long_data, opts, num_measurements) {
             if (!isTRUE(opts$resultssubtitle)) return(NULL)
             if (is.na(num_measurements) || num_measurements < 2) return(NULL)
+            # Constant paired differences: t, Yuen's t and AKP are infinite or undefined,
+            # and effectsize 1.0.3 returns rank-biserial r = +1 (wrong sign) when every
+            # difference is the same negative value. Stand the subtitle down for all types.
+            if (num_measurements == 2) {
+                lv <- levels(droplevels(long_data$measurement))
+                first <- long_data[long_data$measurement == lv[1], , drop = FALSE]
+                second <- long_data[long_data$measurement == lv[2], , drop = FALSE]
+                d <- first$value - second$value[match(first$rowid, second$rowid)]
+                d <- d[is.finite(d)]
+                if (length(d) >= 2L &&
+                    diff(range(d)) <= 10 * .Machine$double.eps * max(1, abs(mean(d)))) {
+                    private$.subtitleFallback <- "paired differences are essentially constant"
+                    return(NULL)
+                }
+            }
             # Leave the Bayesian path to ggstatsplot: taking the subtitle over
             # sets results.subtitle = FALSE, which also suppresses the
             # bf.message caption, silently disabling the 'Bayes factor message'
@@ -497,6 +512,11 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return(NULL)
             }
             if (is.null(res$expression) || length(res$expression) == 0) return(NULL)
+            # e.g. robust 3+ measurements with zero winsorized variance: t/F = -Inf.
+            if (any(!is.finite(unlist(res[intersect(c("statistic", "estimate"), names(res))])))) {
+                private$.subtitleFallback <- "paired differences are essentially constant"
+                return(NULL)
+            }
             res$expression[[1]]
         },
 
@@ -1392,6 +1412,11 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             no_change <- private$.noWithinChange(long_data)
             sub_expr <- if (no_change) NULL else private$.subtitleExpr(long_data, opts, n_meas)
+            # Constant paired differences: no test is computable, so ggstatsplot must not
+            # print its own (-Inf / p = 2.23e-308) subtitle either.
+            if (!no_change && is.null(sub_expr) && !is.null(private$.subtitleFallback) &&
+                grepl("essentially constant", private$.subtitleFallback, fixed = TRUE))
+                no_change <- TRUE
 
             tryCatch({
                 plot <- ggstatsplot::ggwithinstats(
@@ -1651,7 +1676,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         if (!is.null(rm_res) && "p.value" %in% names(rm_res) &&
                             is.finite(rm_res$p.value[1])) {
                             p_val <- rm_res$p.value[1]
-                            p_str <- if (p_val < 1e-4) "p < 0.0001" else paste0("p = ", formatC(p_val, digits = 3, format = "fg"))
+                            p_str <- if (p_val < 1e-3) "p < 0.001" else paste0("p = ", formatC(p_val, digits = 3, format = "fg"))
                             plot <- plot + ggplot2::labs(subtitle = sprintf(
                                 .("%s: %s (n = %d subjects)"),
                                 private$.testLabel(self$options$typestatistics, length(deps)),

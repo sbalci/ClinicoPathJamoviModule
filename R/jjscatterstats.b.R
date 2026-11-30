@@ -638,7 +638,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 method_text <- switch(
                     test_type,
                     "parametric" = .("The Pearson correlation coefficient (r) measures the strength and direction of the <strong>linear</strong> relationship between the two variables, with a Student-t test (df = n - 2) and Fisher-z confidence interval."),
-                    "nonparametric" = .("Spearman's rho measures the strength and direction of the <strong>monotonic (rank-based)</strong> relationship between the two variables without assuming linearity or normality, using an exact permutation p-value when untied (n <= 1290) and a Bonett-Wright confidence interval."),
+                    "nonparametric" = .("Spearman's rho measures the strength and direction of the <strong>monotonic (rank-based)</strong> relationship between the two variables without assuming linearity or normality, using the AS 89 p-value when untied (exact for n < 10, an Edgeworth-series approximation for 10 <= n < 1290) and a Bonett-Wright confidence interval."),
                     "robust" = .("The robust (20% two-sided Winsorized Pearson) correlation coefficient measures the association between the two variables while <strong>down-weighting the influence of outliers</strong>, using Wilcox's adjusted degrees of freedom (df = n - 2g - 2) and a seeded percentile-bootstrap confidence interval."),
                     "bayes" = .("The Bayesian analysis uses a shifted Beta(1.41, 1.41) prior (rscale = 0.707) and reports log<sub>e</sub>(BF<sub>01</sub>) quantifying the <strong>strength of evidence</strong> alongside the posterior median correlation and highest-density credible interval at the selected confidence level."),
                     .("The correlation coefficient measures the strength and direction of the relationship between the two variables.")
@@ -958,7 +958,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Resolves upstream correlation 0.8.8 defects:
         #   (1) Bayesian HDI now honours conf_level directly via BayesFactor::posterior()
         #       + exact shortest-interval HDI (upstream dropped ci= and mislabelled 95% HDI).
-        #   (2) Spearman uses exact AS89 permutation p-value when untied (n <= 1290) and
+        #   (2) Spearman uses the AS 89 p-value when untied (exact n < 10, Edgeworth n < 1290) and
         #       Bonett-Wright (2000) SE sqrt((1 + rho^2/2)/(n - 3)), avoiding p = 2.23e-308
         #       on n = 3/4 perfect ranks and aligning with ggpubrPlot.
         #   (3) Robust 20% Winsorized Pearson uses Wilcox (2012, Sec. 9.3.4) adjusted

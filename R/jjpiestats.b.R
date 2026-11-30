@@ -1413,8 +1413,25 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 length(vals), n_lev
                             )
                         )
+                    } else {
+                        # Proportions are matched to categories by LEVEL ORDER (a text
+                        # variable is alphabetical), which the chart does not show.
+                        lv <- levels(droplevels(as.factor(prepared_data[[dep]])))
+                        private$.addNotice("INFO", .('Expected proportions'),
+                            sprintf(.('Matched to the categories of \'%s\' in level order: %s.'),
+                                    dep, paste(sprintf("%s = %s", lv, vals), collapse = ", ")))
                     }
                 }
+            }
+
+            # "Nonparametric" and "Robust" in the Type of Statistic list imply a
+            # different test, but for counts the plotting package runs exactly the
+            # same frequentist test as "Parametric". Say which test ran, always.
+            if (opts$typestatistics %in% c("nonparametric", "robust")) {
+                type_title <- if (identical(opts$typestatistics, "robust")) .('Robust') else .('Nonparametric')
+                private$.addNotice("INFO", .('Same test as Parametric'),
+                    sprintf(.('For counts, the \'%s\' choice does not change the test: the chart reports %s, exactly as with \'Parametric\'.'),
+                            type_title, private$.testName(opts, prepared_data)))
             }
 
             # A pie chart encodes proportion as angle, which readers compare poorly

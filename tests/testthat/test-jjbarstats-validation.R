@@ -391,19 +391,26 @@ test_that("VAL-jjbarstats-06 (C19, C27, C30): Seed caption, Bayesian proportiont
   expect_false(grepl("p-values above the bars", res_bp$summary, fixed = TRUE))
 
   # Paired frequentist test with bfmessage=TRUE does not compute a BF caption, so no seed caption
-  res_paired_bf <- run_jbs_test(d_a1, dep = "dep", group = "grp", paired = TRUE,
+  # Paired data must carry the same labels on both variables; Pos/Neg vs
+  # Drug/Ctrl is refused since 1.1.7 (it used to be paired by position).
+  d_pp <- data.frame(
+    pre  = factor(rep(c("Pos", "Pos", "Neg", "Neg"), c(20, 12, 4, 24)), levels = c("Pos", "Neg")),
+    post = factor(rep(c("Pos", "Neg", "Pos", "Neg"), c(20, 12, 4, 24)), levels = c("Pos", "Neg"))
+  )
+  res_paired_bf <- run_jbs_test(d_pp, dep = "post", group = "pre", paired = TRUE,
                                 resultssubtitle = TRUE, bfmessage = TRUE)
   cap_paired_bf <- paste(deparse(res_paired_bf$plot_obj$labels$caption), collapse = " ")
   expect_false(grepl("Random seed", cap_paired_bf, fixed = TRUE))
 
-  # Sparse 2x2 table with resultssubtitle=TRUE swaps in Fisher exact subtitle (suppressing BF caption)
+  # Sparse 2x2 table with resultssubtitle=TRUE swaps in the Fisher exact subtitle; the
+  # Bayes-factor caption (posterior estimate, seed-dependent) is kept, so the seed is shown.
   d_sp2 <- data.frame(
     dep = factor(c(rep("Pos", 2), rep("Neg", 10), rep("Pos", 8), rep("Neg", 6)), levels = c("Pos", "Neg")),
     grp = factor(c(rep("Drug", 12), rep("Ctrl", 14)), levels = c("Drug", "Ctrl"))
   )
   res_sp_bf <- run_jbs_test(d_sp2, dep = "dep", group = "grp", resultssubtitle = TRUE, bfmessage = TRUE)
   cap_sp_bf <- paste(deparse(res_sp_bf$plot_obj$labels$caption), collapse = " ")
-  expect_false(grepl("Random seed", cap_sp_bf, fixed = TRUE))
+  expect_true(grepl("Random seed", cap_sp_bf, fixed = TRUE))
 })
 
 test_that("VAL-jjbarstats-07: Split-by (grvar) subgroup sparse cells and paired subgroup limitations are flagged in notices and assumptions", {

@@ -208,10 +208,11 @@ test_that("outliers are screened within groups, not against the pooled spread", 
   expect_match(n, "Extreme Outliers Detected")
 })
 
-test_that("an empty dataset posts an ERROR notice, not only an HTML box", {
+test_that("an empty dataset stops in jamovi's error state, not only an HTML box", {
+  # 1.1.6 moved fatal input problems to jmvcore::reject(), which puts the
+  # analysis in jamovi's error state with the message below.
   d <- data.frame(y = numeric(0), g = factor(character(0), levels = c("A", "B")))
-  n <- sp_notices(statsplot2(data = d, dep = "y", group = "g"))
-  expect_match(n, "ERROR: No data available")
+  expect_error(statsplot2(data = d, dep = "y", group = "g"), "The dataset has no rows")
 })
 
 test_that("the summary does not echo a statistical approach for categorical comparisons", {

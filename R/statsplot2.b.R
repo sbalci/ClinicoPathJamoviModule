@@ -1292,6 +1292,21 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 for (.vname in selected)
                     mydata[[.vname]] <- private$.normalizeFactorNA(mydata[[.vname]])
 
+                # A Subject ID that repeats under the (default) Independent design means the
+                # rows are repeated measurements, yet every independent test treats them as
+                # separate subjects (pseudo-replication: wrong N, too-small p). Stop instead.
+                if (identical(analysis_info$direction, "independent") && has_subject_id &&
+                    raw_subject_id %in% names(self$data)) {
+                    .id_rows <- self$data[, unique(c(analysis_info$dep_var, analysis_info$group_var,
+                                                     raw_subject_id)), drop = FALSE]
+                    .ids <- .id_rows[[raw_subject_id]][stats::complete.cases(.id_rows)]
+                    if (anyDuplicated(as.character(.ids)) > 0L)
+                        jmvcore::reject(paste0(
+                            "Subject ID '", raw_subject_id, "' repeats across rows, so the observations are not ",
+                            "independent. Set Study Design to 'Repeated Measures', or clear Subject ID if each row ",
+                            "really is a different subject."))
+                }
+
                 # Exclude non-finite numeric values (Inf / -Inf / NaN) in dep or group
                 for (.vname in intersect(c(analysis_info$dep_var, analysis_info$group_var), names(mydata))) {
                     if (is.numeric(mydata[[.vname]])) {

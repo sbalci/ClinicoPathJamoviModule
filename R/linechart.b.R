@@ -539,6 +539,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 correlation_stats$intercept_naive <- stats::coef(lm_result)[1]
                 correlation_stats$r_squared_naive <- summary(lm_result)$r.squared
                 correlation_stats$regression_p_naive <- summary(lm_result)$coefficients[2, 4]
+                # A Date X enters lm() in days and a POSIXct X in seconds; the slope is per that unit.
+                correlation_stats$x_unit <- if (inherits(x_raw, "POSIXt")) "second" else if (inherits(x_raw, "Date")) "day" else NULL
                 slope_scale <- stats::sd(y_data) / stats::sd(x_data)
                 correlation_stats$slope_is_zero <-
                     is.finite(slope_scale) &&
@@ -717,6 +719,12 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         .("Negative trend: Each unit increase in X corresponds to an average {slope} unit decrease in Y."),
                         slope = private$.fmtNum(abs(correlation_stats$slope)))
                 }
+                unit_note <- switch(correlation_stats$x_unit %||% "",
+                    day    = .("X is a date, so one unit of X is one day."),
+                    second = .("X is a date-time, so one unit of X is one second."),
+                    NULL)
+                if (!is.null(unit_note))
+                    slope_interpretation <- paste(slope_interpretation, unit_note)
 
                 fill_row("slope", list(
                     measure = .("Regression Slope"),

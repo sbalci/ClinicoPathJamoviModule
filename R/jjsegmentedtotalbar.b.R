@@ -1048,12 +1048,14 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 return(p)
             } else if (palette == "viridis") {
                 p <- p + ggplot2::scale_fill_viridis_d()
-            } else if (palette == "set1") {
-                p <- p + ggplot2::scale_fill_brewer(type = "qual", palette = "Set1")
-            } else if (palette == "dark2") {
-                p <- p + ggplot2::scale_fill_brewer(type = "qual", palette = "Dark2")
-            } else if (palette == "paired") {
-                p <- p + ggplot2::scale_fill_brewer(type = "qual", palette = "Paired")
+            } else if (palette %in% c("set1", "dark2", "paired")) {
+                # scale_fill_brewer() runs out at 9/8/12 colours and draws every further
+                # segment in the same NA grey; interpolate beyond the palette instead.
+                brewer_name <- c(set1 = "Set1", dark2 = "Dark2", paired = "Paired")[[palette]]
+                brewer_max <- c(set1 = 9L, dark2 = 8L, paired = 12L)[[palette]]
+                base_cols <- scales::brewer_pal(type = "qual", palette = brewer_name)(brewer_max)
+                p <- p + ggplot2::scale_fill_manual(values = if (n_colors <= brewer_max)
+                    base_cols[seq_len(n_colors)] else grDevices::colorRampPalette(base_cols)(n_colors))
             } else {
                 custom_colors <- private$.getColorPalette(palette, n_colors)
                 if (!is.null(custom_colors)) {

@@ -305,7 +305,10 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # reported hub/bridge labels never depend on spreadsheet row order.
         .getTopNodes = function(vec, network_data, tol = 1e-9) {
             max_val <- max(vec)
-            top_idx <- which(abs(vec - max_val) <= tol)
+            # Relative tolerance: an absolute 1e-9 called every node "tied" when the
+            # weights themselves are that small (e.g. Kd in molar, ~1e-9), so the
+            # report named all nodes as hubs.
+            top_idx <- which(abs(vec - max_val) <= tol * max(abs(vec)))
             top_labels <- sort(private$.toDisplayLabel(names(vec)[top_idx], network_data))
             display <- if (length(top_labels) == 1L) {
                 top_labels
@@ -1382,7 +1385,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 stats_text <- paste(stats_text,
                     .("<h4>Centrality Measures:</h4>"),
                     "<ul>",
-                    paste(.("<li><strong>Highest Degree:</strong>"), htmltools::htmlEscape(highest_degree_node), " (", round(max_degree, 2), " ", degree_label, ")</li>"),
+                    paste(.("<li><strong>Highest Degree:</strong>"), htmltools::htmlEscape(highest_degree_node), " (", signif(max_degree, 4), " ", degree_label, ")</li>"),
                     if (is_distance_mode && !is.null(top_unw)) {
                         unw_lbl <- if (is_dir) .("total connections, in + out") else .("connections")
                         paste(.("<li><strong>Most Connected (Unweighted):</strong>"), htmltools::htmlEscape(top_unw$display), " (", round(top_unw$max_val, 0), " ", unw_lbl, ")</li>")

@@ -5,6 +5,25 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-11-30 — jjstatsplot 1.1.7 re-audit: results that never reached jamovi
+
+- **Failure mode:** three references in `jamovi/00refs.yaml` had unquoted numeric `pages:`
+  (`1541`, `4684`, `2445`). jmvtools compiles them to numbers in `R/00jmv.R`, and jmvcore's
+  `Analysis$asProtoBuf()` assigns `pages` (like author/title/publisher/url) to a protobuf string
+  field without `paste()`. Every `jjdotchart` and `jjcorrmat` run failed to serialize with
+  "cannot convert to string", so in jamovi neither analysis could display results. The previous
+  day's 19-analysis audit, testthat (1524 expectations) and the release gate all passed: none of
+  them serializes the analysis response.
+- **Detection signal:** the engine harness (installed module in jamovi's own R, `.save()`
+  returning 0 bytes). See `development-scripts/audit_jjstatsplot_engine_2026-11-30/`.
+- **Prevention rule:** quote every `pages:` value in `00refs.yaml`; before a release, run the
+  engine harness (serialize + save/reload + redraw) for every shipped analysis, not only testthat.
+  Guarded for jjstatsplot by `D-REFS` in `test-jjstatsplot-release-1-1-7-D.R`.
+- **Also:** an audit that re-verifies yesterday's fixes found 1 S1 and 7 S2 defects it had missed
+  (position-paired McNemar on mismatched labels, alphabetical change-score follow-up, ignored
+  repeating Subject ID), so a "comprehensive audit" note in NEWS is not evidence of correctness.
+  Three umbrella statsplot2 tests still expected notices after the 1.1.6 move to `reject()`.
+
 ## 2026-11-29 — jjstatsplot module audit repairs
 
 - **Numerical counterexamples:** tied-perfect Spearman tests need the actual tied-margin

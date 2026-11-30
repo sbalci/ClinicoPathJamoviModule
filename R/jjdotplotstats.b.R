@@ -1023,7 +1023,9 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .fmt(
                         .("Across N = {total} complete observations ({groupsummary}), {test} gave {statname} = {statval}, p = {pval} ({verdict}), with {effname} = {effval} ({level} per cent confidence interval {cilow} to {cihigh})."),
                         total = n_tot, groupsummary = grp_summary_txt, test = test_line,
-                        statname = stat_sym, statval = stat_s, pval = p_s, verdict = verdict_txt,
+                        statname = stat_sym, statval = stat_s, verdict = verdict_txt,
+                        # >= 3 decimals so the printed p cannot contradict the 0.05 verdict (0.0548 -> "0.05")
+                        pval = if (is.finite(p_num) && p_num >= 0.01) private$.fmtStatVal(p_num, max(opts$digits, 3L)) else p_s,
                         effname = eff_line, effval = eff_s, level = base::format(100 * opts$conflevel),
                         cilow = lo_s, cihigh = hi_s
                     )

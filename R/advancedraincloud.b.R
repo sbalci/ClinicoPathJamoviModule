@@ -1647,6 +1647,17 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     ))
                 }
 
+                # Every value identical: wilcox.test() returns p = 1 for a test that
+                # cannot be run. Report it as not testable instead of a p-value.
+                if (length(unique(data[[y_var]][data[[group_var]] %in% groups])) < 2L) {
+                    private$.writeNativeRows("comparisonTable", list(list(
+                        method = .("Not testable: all values are identical"), statistic = NA_real_,
+                        df = NA_real_, p_value = NA_real_, result = "Not estimable")), keys = "test")
+                    return(list(html = paste0(private$.poolingNote(x_var, group_var),
+                        "<p>", .("All analyzed values are identical, so no group comparison can be made."), "</p>"),
+                        stats = NULL))
+                }
+
                 # Perform appropriate statistical test
                 df_value <- NA
                 if (n_groups == 2) {
@@ -2029,6 +2040,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .generate_change_analysis = function(data, y_var, x_var, id_var, baseline_group, threshold) {
                 private$.resetNativeTable("changeSummaryTable")
                 private$.resetNativeTable("responseTable")
+                self$results$changeSummaryTable$setNote("followup", NULL)
                 if (is.null(id_var) || id_var == "" || is.null(baseline_group) || baseline_group == "") {
                     return(list(
                         html = paste0(
@@ -2134,6 +2146,17 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     followup_data <- complete_data[
                         level_index[as.character(complete_data[[x_var]])] > level_index[[baseline_group]],
                         , drop = FALSE]
+                    # Default (alphabetical) levels put "Week12" before "Week4", so the
+                    # "last" follow-up would silently be Week4. Flag non-chronological
+                    # numbering among the follow-up levels.
+                    later_lvls <- x_lvls[level_index > level_index[[baseline_group]]]
+                    later_num <- suppressWarnings(as.numeric(
+                        sub("^[^0-9]*([0-9]+(\\.[0-9]+)?).*$", "\\1", later_lvls)))
+                    if (length(later_lvls) >= 2L && !anyNA(later_num) && is.unsorted(later_num)) {
+                        private$.addAnalysisNote(sprintf(
+                            .("The follow-up levels of '%s' are not in numeric order (%s), so the last level in factor order ('%s') was used as follow-up. Reorder the levels chronologically if that is not the final time point."),
+                            x_var, paste(later_lvls, collapse = ", "), later_lvls[length(later_lvls)]))
+                    }
                 }
 
                 if (nrow(baseline_data) == 0 || nrow(followup_data) == 0) {
@@ -2240,6 +2263,13 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 private$.writeNativeRows("changeSummaryTable", list(list(n = n_total,
                     mean = mean_change, median = median_change, sd = sd_change)), keys = "change")
+                # Name the follow-up level(s) the change was actually computed against.
+                fu_used <- table(factor(responders$followup_group, levels = x_lvls))
+                fu_used <- fu_used[fu_used > 0]
+                fu_text <- paste0(names(fu_used), " (n = ", as.integer(fu_used), ")", collapse = ", ")
+                self$results$changeSummaryTable$setNote("followup", sprintf(
+                    .("Change = follow-up minus baseline ('%s'). Follow-up level(s) used: %s."),
+                    htmltools::htmlEscape(baseline_group), htmltools::htmlEscape(fu_text)))
                 private$.writeNativeRows("responseTable", list(
                     list(category = paste0(.('Responders'), " (", threshold_label, "% change)"),
                         n = n_responders, denominator = n_evaluable,
@@ -2255,6 +2285,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     cleaning_report,
                     "<p><strong>", .("Baseline group:"), "</strong> ", htmltools::htmlEscape(baseline_group),
                     "; <strong>", .("Response threshold:"), "</strong> ", threshold_label, "%.</p>",
+                    "<p><strong>", .("Follow-up level(s) used:"), "</strong> ", htmltools::htmlEscape(fu_text), "</p>",
                     "<p style='font-size: 12px; color: #856404; margin-top: 15px;'>",
                     "<em>", .("Analysis uses each subject\u2019s last available level after baseline, according to the group factor order. Change = follow-up minus baseline; percent change = 100 \u00d7 change / absolute baseline. Zero baselines are excluded from the response percentage denominator. These thresholds describe change and do not establish clinical benefit."), "</em>",
                     "</p>"

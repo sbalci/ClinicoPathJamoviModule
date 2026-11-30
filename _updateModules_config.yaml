@@ -78,6 +78,10 @@ modes:
   copy_test_files: false
   verified_test_files:
     advancedraincloud: ["test-jjstatsplot-module-audit-A-20261129.R", "test-jjstatsplot-restart-audit.R"]
+    jjbetweenstats: ["test-jjstatsplot-release-1-1-7-A.R"]
+    jjbarstats: ["test-jjstatsplot-release-1-1-7-B.R"]
+    statsplot2: ["test-jjstatsplot-release-1-1-7-C.R"]
+    linechart: ["test-jjstatsplot-release-1-1-7-D.R"]
     jjdotchart: ["test-jjdotchart.R"]
     jjscatterstats: ["test-jjstatsplot-module-audit-B-20261129.R"]
     jjsegmentedtotalbar: ["test-jjstatsplot-module-audit-C-20261129.R", "test-jjsegmentedtotalbar-validation.R", "test-jjsegmentedtotalbar-release-review.R"]

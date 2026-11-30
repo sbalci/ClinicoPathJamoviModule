@@ -529,9 +529,9 @@ test_that("IR-statsplot2-01: Split-by (grvar) when all panels have < 2 complete 
     g = factor(c("A", "B", "A")),
     s = factor(c("S1", "S2", "S3"))
   )
-  r_thin <- sp2_run(d_all_thin, dep = "y", group = "g", grvar = "s")
-  expect_match(r_thin$notices, "No viable split panels", fixed = TRUE)
-  expect_null(r_thin$sd)
+  # Rejected (jamovi error state) since 1.1.6, never pooled across panels.
+  expect_error(sp2_run(d_all_thin, dep = "y", group = "g", grvar = "s"),
+               "fewer than 2 complete observations")
 })
 
 test_that("IR-statsplot2-02: Zero within-group variance in one group is detected and does not produce NaN summary prose", {
@@ -606,7 +606,8 @@ test_that("IR-statsplot2-06: Blocking error clears stale summary and explanation
   )
   a$results$summary$setContent("<p>STALE SUMMARY</p>")
   a$results$ExplanationMessage$setContent("<p>STALE EXPLANATION</p>")
-  a$run()
+  # A constant outcome is rejected since 1.1.6; the stale content must still be gone.
+  expect_error(a$run(), "takes a single value")
   expect_false(grepl("STALE SUMMARY", sp2_strip_html(a$results$summary$content), fixed = TRUE))
   expect_false(grepl("STALE EXPLANATION", sp2_strip_html(a$results$ExplanationMessage$content), fixed = TRUE))
 })

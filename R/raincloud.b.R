@@ -1056,6 +1056,15 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     "</div>"))
             }
 
+            # Every value identical: wilcox.test() still returns p = 1 and the panel
+            # printed "not significant" plus a copy-ready sentence. Nothing is testable.
+            if (length(unique(data[[dep_var]])) < 2L) {
+                return(paste0(
+                    "<div style='background-color: rgba(255, 202, 33, 0.23);padding:12px;border-radius:8px; color: inherit;'>",
+                    .("All values of the dependent variable are identical, so there is no variability to compare between groups and no test was run."),
+                    "</div>"))
+            }
+
             # Variance homogeneity via median-centered Levene / Brown-Forsythe test.
             # Unlike Bartlett's test (which is extremely sensitive to non-normality
             # and fails when any group has zero variance), Brown-Forsythe remains

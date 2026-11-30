@@ -1079,7 +1079,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                             "The descriptor '", separation_quality, "' is based on a descriptive heuristic (discriminability index = ",
                             sprintf("%.2f", discrim_index),
                             "; cutoffs: \u2264 1.5 overlapping, > 1.5 to 3.0 moderately separated, > 3.0 well-separated), ",
-                            "defined as the smallest centroid distance between any two groups, after dividing each axis by its mean within-group SD. ",
+                            "defined as the smallest centroid distance between any two groups, after dividing each axis by its pooled (degrees-of-freedom-weighted) within-group SD; groups with fewer than 2 observations are excluded.",
                             "It therefore describes the worst-separated pair, not the average pair, and ignores X-Y correlation. ",
                             "<strong>This is NOT a formal statistical test.</strong> ",
                             "Thresholds are arbitrary descriptive categories, not validated clinical cutoffs. ",
@@ -1131,7 +1131,9 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
 
             # Add specific findings for each group
             for (i in seq_len(nrow(group_stats))) {
-                group_name <- group_stats[[group_var]][i]
+                # group_stats holds the group in `.grp` (fixed name, see above);
+                # group_stats[[group_var]] is NULL and blanked every label.
+                group_name <- as.character(group_stats$.grp[i])
                 n_points <- group_stats$n[i]
                 summary_html <- paste0(summary_html,
                     "<li><strong>", htmltools::htmlEscape(group_name), ":</strong> ", n_points, " observations (",

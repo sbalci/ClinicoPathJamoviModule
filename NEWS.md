@@ -1,3 +1,16 @@
+## Unreleased — jjstatsplot 1.1.7: pre-library-submission re-audit (2026-11-30)
+
+- **Independent re-audit of all 19 jjstatsplot analyses** against independent oracles; one S1 and seven
+  S2 defects fixed, each with a regression test (`tests/testthat/test-jjstatsplot-release-1-1-7-{A,B,C,D}.R`).
+  Paired McNemar in `jjbarstats` no longer pairs differently labelled variables by position; expected
+  proportions in `jjbarstats`/`jjpiestats` disclose their category pairing; `statsplot2` refuses a
+  repeating Subject ID under the Independent design; `advancedraincloud` names (and checks the order of)
+  the follow-up level used for change scores; `jjbetweenstats` Bayesian 3+-group subtitle restored;
+  `jjwithinstats` and `jjdotchart` stand down on degenerate inputs instead of printing -Inf or g = 0;
+  `jjarcdiagram` hub ties use a scale-relative tolerance. Wording corrections for Spearman p-value
+  exactness (AS 89), ETI credible intervals and the Wilcoxon normal approximation. Full list:
+  jjstatsplot `NEWS.md`; audit reports: `development-ideas/jjstatsplot-{A,B,C,D}-independent-review-2026-11-30.md`.
+
 ## Unreleased — jsurvival module audit repairs (2026-11-08)
 
 - **Module audit repairs (2026-11-08):** Configured fatal inputs now raise framework errors in
