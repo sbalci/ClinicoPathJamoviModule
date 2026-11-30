@@ -98,14 +98,8 @@
     stop("patient_id_missing",
       call. = FALSE)
   selected_ids <- unique(ids[included])
-  if (identical(method, "rows")) {
-    if (anyDuplicated(ids[included]))
-      stop("patient_repeated",
-        call. = FALSE)
-    return(list(data = selected, rows = nrow(selected), patients = length(selected_ids)))
-  }
-  groups <- split(which(included), match(ids[included], selected_ids))
-  # Check all observed outcomes for included patients, including otherwise excluded levels.
+  # Check all observed outcomes for included patients, including otherwise excluded levels,
+  # consistently across independent-row and patient-summary modes.
   all_groups <- split(seq_len(nrow(data)), match(ids, selected_ids))
   for (idx in all_groups) {
     values <- unique(as.character(data[[outcome]][idx]))
@@ -114,6 +108,13 @@
       stop("patient_outcome",
         call. = FALSE)
   }
+  if (identical(method, "rows")) {
+    if (anyDuplicated(ids[included]))
+      stop("patient_repeated",
+        call. = FALSE)
+    return(list(data = selected, rows = nrow(selected), patients = length(selected_ids)))
+  }
+  groups <- split(which(included), match(ids[included], selected_ids))
   if (!is.null(subgroup) && nzchar(subgroup)) {
     if (any(vapply(groups, function(idx) length(unique(data[[subgroup]][idx])) > 1L,
       logical(1))))

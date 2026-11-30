@@ -944,7 +944,7 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 # already short of the 0.40 floor.
                 # library-audit 2026-10-23 meddecide [LOW] DONE: the severity is a word in the title, not the border colour alone.
                 "<b>", .("Note"), ": ", .("This is a planning expectation, not a guarantee."), "</b> ",
-                .("The sample size delivers the stated limits only if the study observes the anticipated kappa. Roughly half of such studies observe less and finish with a lower limit short of the target, so plan on a conservative anticipated kappa or enrol above the figure shown."), " ",
+                .("The sample size delivers the stated limits only if the study observes the anticipated kappa. Roughly half of such studies observe less and finish with a lower limit short of the target, so plan on a conservative anticipated kappa or enroll above the figure shown."), " ",
                 # Agreement software rarely computes the goodness-of-fit interval: ClinicoPath's own
                 # agreement analysis gives Cohen's kappa a Wald or Fisher-z interval and pooled Fleiss'
                 # kappa none (R/agreement.b.R, 2026-10-16). At the default design a simulated Wald

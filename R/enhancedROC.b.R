@@ -509,6 +509,18 @@ enhancedROCClass <- R6::R6Class(
                         private$.blankUndefined(table, as.character(i), values, reasons)
                     }
                 }
+                # F-09: surface tolerant prevalenceScenarios warnings (matching .populateClinicalImpact)
+                if (!is.null(report$prevalence_warning)) {
+                    if (isTRUE(report$prevalence_warning$invalid)) {
+                        private$.addNotice(type = "WARNING", title = .("Additional Prevalences Not Read"),
+                            content = sprintf(.("Additional target prevalences ('%s') contained entries that are not proportions between 0 and 1 (separated by commas, for example 0.05, 0.2). Unreadable entries were ignored."),
+                                report$prevalence_warning$raw))
+                    }
+                    if (isTRUE(report$prevalence_warning$capped)) {
+                        private$.addNotice(type = "WARNING", title = .("Additional Prevalences Truncated"),
+                            content = .("At most 100 additional target prevalences are allowed; only the first 100 valid entries were used."))
+                    }
+                }
                 # F-09: the frozen panel evaluates the same fixed cutoffs (direction is explicit here).
                 scores <- as.list(report$scores)
                 private$.warnDegenerateCutoffs(scores, .dvNumbers(self$options$impactCutoffs),
@@ -2616,7 +2628,23 @@ enhancedROCClass <- R6::R6Class(
                 ok <- all(pred_vals >= 0 & pred_vals <= 1, na.rm = TRUE)
                 return(list(probs = if (ok) pred_vals, assumed_probability = TRUE))
             }
-            model <- stats::glm(y_binary ~ pred_vals, family = stats::binomial())
+            # Center and scale before fitting so large additive offsets (e.g. 1e14 + x)
+            # cannot make glm() treat pred_vals as collinear with its intercept.
+            xc <- pred_vals - mean(pred_vals, na.rm = TRUE)
+            spread <- max(abs(xc), na.rm = TRUE)
+            if (!is.finite(spread) || spread == 0) {
+                p_bar <- mean(y_binary, na.rm = TRUE)
+                lp_bar <- stats::qlogis(pmin(pmax(p_bar, 1e-6), 1 - 1e-6))
+                n_obs <- sum(!is.na(y_binary) & !is.na(pred_vals))
+                return(list(
+                    probs = rep(p_bar, n_obs),
+                    lp = rep(lp_bar, n_obs),
+                    assumed_probability = FALSE,
+                    constant = TRUE
+                ))
+            }
+            x_sc <- xc / spread
+            model <- stats::glm(y_binary ~ x_sc, family = stats::binomial())
             slope <- unname(stats::coef(model)[2])
             if (!is.finite(slope)) {
                 p_bar <- mean(y_binary, na.rm = TRUE)
@@ -2636,12 +2664,16 @@ enhancedROCClass <- R6::R6Class(
         # Sign of the fitted slope of glm(y ~ x), exactly: the profile log-likelihood is concave,
         # so it is the sign of the score at zero, n0 * sum(x of cases) - n1 * sum(x of controls)
         # (F-25). glm() returned -3.7e-17 for an exactly zero slope; a zero slope is 0 here.
-        # ponytail: the 1e-12 relative tolerance absorbs summation rounding for non-integer data.
+        # Center x so a large additive offset cannot inflate max(abs(x)) and swallow the signal.
         .slopeSign = function(y, x) {
             n1 <- sum(y == 1)
             n0 <- sum(y == 0)
-            s <- n0 * sum(x[y == 1]) - n1 * sum(x[y == 0])
-            if (abs(s) <= 1e-12 * n0 * n1 * max(abs(x))) 0 else sign(s)
+            if (n1 == 0 || n0 == 0) return(0)
+            xc <- x - mean(x)
+            spread <- max(abs(xc))
+            if (!is.finite(spread) || spread == 0) return(0)
+            s <- n0 * sum(xc[y == 1]) - n1 * sum(xc[y == 0])
+            if (abs(s) <= 1e-12 * n0 * n1 * spread) 0 else sign(s)
         },
 
         # Score scale: the predictors whose fitted logistic risk runs against the direction the
@@ -2999,7 +3031,8 @@ enhancedROCClass <- R6::R6Class(
                                     }
 
                                     row <- list(
-                                        metric = .fmt(.("{metric} ({a} vs {b})"), metric = private$.metricLabel(metric), a = pred1, b = pred2),
+                                        metric = .fmt(.("{metric} ({a} vs {b})"), metric = private$.metricLabel(metric),
+                                                      a = .rocLabel(pred1, note = FALSE), b = .rocLabel(pred2, note = FALSE)),
                                         model1_value = val1,
                                         model2_value = val2,
                                         difference = diff,
@@ -3569,7 +3602,7 @@ enhancedROCClass <- R6::R6Class(
                     }
                 }
                 measures[[length(measures) + 1]] <- list(
-                    .("Best Predictor"), paste(best_predictor, "(AUC =", round(best_auc, 3), ")"),
+                    .("Best Predictor"), paste(.rocLabel(best_predictor, note = FALSE), "(AUC =", round(best_auc, 3), ")"),
                     .("Predictor with highest AUC value")
                 )
             }
@@ -4258,6 +4291,30 @@ enhancedROCClass <- R6::R6Class(
                     ),
                     "</p>"
                 )
+
+                best_res <- private$.rocResults[[best_predictor]]
+                ci_vals <- suppressWarnings(as.numeric(best_res$roc$ci))
+                detail_parts <- character(0)
+                if (is.null(best_res$ci_issue) && length(ci_vals) == 3L && all(is.finite(ci_vals))) {
+                    detail_parts <- c(detail_parts, sprintf(
+                        .("%1$s%% CI: %2$.3f to %3$.3f"),
+                        format(self$options$confidenceLevel), ci_vals[1], ci_vals[3]
+                    ))
+                }
+                oc <- best_res$optimal_cutoff
+                if (!isTRUE(best_res$constant) && !is.null(oc) &&
+                    is.finite(oc$cutoff) && is.finite(oc$sensitivity) && is.finite(oc$specificity)) {
+                    detail_parts <- c(detail_parts, sprintf(
+                        .("selected cutoff %1$.3f (sensitivity %2$.1f%%, specificity %3$.1f%%)"),
+                        oc$cutoff, 100 * oc$sensitivity, 100 * oc$specificity
+                    ))
+                }
+                if (length(detail_parts) > 0L) {
+                    summary_text <- paste0(
+                        summary_text,
+                        "<p>", paste(detail_parts, collapse = "; "), ".</p>"
+                    )
+                }
 
                 # Describe what was estimated; no fitness-for-care verdict is issued here.
                 summary_text <- paste0(
@@ -5510,6 +5567,8 @@ enhancedROCClass <- R6::R6Class(
                         cal_in_large <- NA
                         interpretation <- ""
                         slope_note <- NULL
+                        citl_note <- NULL
+                        citl_clamped <- FALSE
                         if (isTRUE(self$options$calibrationMetrics)) {
                             # Calibration slope and intercept are only meaningful when the
                             # probabilities came from SOMEWHERE ELSE. When we derived them
@@ -5523,47 +5582,49 @@ enhancedROCClass <- R6::R6Class(
                                 # Was an untranslated English literal in a user-visible cell.
                                 interpretation <- .("Not estimable - a model was fitted to these data, so the slope and intercept are 1 and 0 by construction")
                             } else {
-                                logit_probs <- qlogis(probs)
-                                # Handle infinite logits if probs are 0 or 1
-                                n_clamped <- sum(probs == 0 | probs == 1, na.rm = TRUE)
-                                logit_probs[probs == 0] <- -10
-                                logit_probs[probs == 1] <- 10
-                                # +-10 is an arbitrary numerical convenience, and it is a very
-                                # high-leverage point: it moves the reported slope and intercept.
-                                # Exact 0.00 / 1.00 values are common when risks are rounded to
-                                # two decimals, so say when it happened instead of letting the
-                                # Interpretation cell grade an artefact of the clamp.
+                                # Clamp on the probability scale before qlogis(), matching
+                                # .splineCalibrationCurve(), so rank order is preserved.
+                                n_clamped <- sum(probs < 1e-6 | probs > 1 - 1e-6, na.rm = TRUE)
+                                clamped_probs <- pmin(pmax(probs, 1e-6), 1 - 1e-6)
+                                logit_probs <- qlogis(clamped_probs)
                                 if (n_clamped > 0) {
+                                    citl_clamped <- TRUE
                                     private$.addNotice(
                                         type = "WARNING",
                                         title = sprintf(.("Extreme Predicted Risks Clamped: %s"), predictor),
-                                        content = .fmt(.("{n} of the predicted risks for {pred} are exactly 0 or exactly 1, whose log-odds are infinite. They were set to log-odds of -10 and +10 so the calibration regression could run. Those are arbitrary values sitting far from the rest of the data, so they pull the calibration slope and intercept - and the Interpretation cell beside them - towards themselves. Check whether these values are genuine certainties or rounded-off probabilities."), n = n_clamped, pred = predictor)
+                                        content = .fmt(.("{n} of the predicted risks for {pred} are below 1e-6 or above 1 - 1e-6 (including exact 0 or 1, whose log-odds are infinite). They were clamped to 1e-6 and 1 - 1e-6 on the probability scale before taking log-odds so the calibration regression could run while preserving rank order. Those extreme log-odds are high-leverage points that pull the calibration slope, intercept and calibration-in-the-large towards themselves. Check whether these values are genuine certainties or rounded-off probabilities."), n = n_clamped, pred = predictor)
                                     )
                                 }
 
-                                cal_model <- suppressWarnings(glm(y_binary ~ logit_probs, family = binomial))
-                                intercept <- coef(cal_model)[1]
-                                slope <- coef(cal_model)[2]
+                                cal_model <- suppressWarnings(tryCatch(
+                                    glm(y_binary ~ logit_probs, family = binomial),
+                                    error = function(e) NULL
+                                ))
+                                intercept <- if (!is.null(cal_model)) unname(coef(cal_model)[1]) else NA_real_
+                                slope <- if (!is.null(cal_model)) unname(coef(cal_model)[2]) else NA_real_
 
                                 # Calibration-in-the-large (intercept when slope is fixed to 1)
-                                cal_large_model <- glm(y_binary ~ offset(logit_probs), family = binomial)
-                                cal_in_large <- coef(cal_large_model)[1]
+                                cal_large_model <- suppressWarnings(tryCatch(
+                                    glm(y_binary ~ offset(logit_probs), family = binomial),
+                                    error = function(e) NULL
+                                ))
+                                cal_in_large <- if (!is.null(cal_large_model) && isTRUE(cal_large_model$converged)) {
+                                    unname(coef(cal_large_model)[1])
+                                } else {
+                                    NA_real_
+                                }
 
                                 # A slope only "suggests" over- or under-fitting (Van Calster et al.
                                 # 2019); 0.9-1.1 is a heuristic band with no source (VAL-25f). With one
                                 # regressor the slope MLE is infinite exactly when the outcomes do not
                                 # overlap on the logits that were fitted - complete or quasi-complete
-                                # separation (Albert & Anderson 1984). glm can still report convergence
-                                # at a finite slope there (0/1 risks clamped to +-10, two risk levels),
-                                # and glm.fit's 10*eps fitted-value check is a numerical warning, not a
-                                # separation test, so test the data. logit_probs, not probs: the clamp
-                                # is not order-preserving (0 -> -10, but 1e-6 -> -13.8).
+                                # separation (Albert & Anderson 1984).
                                 lp0 <- logit_probs[y_binary == 0]
                                 lp1 <- logit_probs[y_binary == 1]
                                 separated <- max(lp0, na.rm = TRUE) <= min(lp1, na.rm = TRUE) ||
                                              max(lp1, na.rm = TRUE) <= min(lp0, na.rm = TRUE)
                                 s <- round(slope, 3)
-                                interpretation <- if (!isTRUE(cal_model$converged) || !is.finite(slope) || separated) {
+                                interpretation <- if (is.null(cal_model) || !isTRUE(cal_model$converged) || !is.finite(slope) || separated) {
                                     # the slope and intercept cells are blanked after addRow()
                                     slope_note <- .("Not estimable: the recalibration fit did not converge or the predicted risks separate the outcomes, so no finite slope exists.")
                                     .("No reading: the recalibration fit did not converge or the predicted risks separate the outcomes")
@@ -5576,6 +5637,9 @@ enhancedROCClass <- R6::R6Class(
                                     .("Above 1: predictions too moderate (Van Calster et al. 2019), suggesting under-fitting (Austin & Steyerberg 2019)")
                                 } else {
                                     .("Below 1: predictions too extreme, suggesting over-fitting (Van Calster et al. 2019)")
+                                }
+                                if (separated || is.null(cal_large_model) || !isTRUE(cal_large_model$converged) || !is.finite(cal_in_large)) {
+                                    citl_note <- .("Not estimable: the recalibration fit did not converge or the predicted risks separate the outcomes.")
                                 }
                             }
                         }
@@ -5645,6 +5709,15 @@ enhancedROCClass <- R6::R6Class(
                         if (!is.null(slope_note)) {
                             private$.blankCells(calTable, key, c("calibration_slope", "calibration_intercept"), slope_note)
                         }
+                        if (!is.null(citl_note)) {
+                            private$.blankCells(calTable, key, "calibration_in_large", citl_note)
+                        } else if (isTRUE(citl_clamped) && isTRUE(self$options$calibrationMetrics) && isTRUE(risk$assumed_probability)) {
+                            calTable$addFootnote(
+                                col = "calibration_in_large",
+                                rowKey = key,
+                                note = .("Computed after clamping predicted risks below 1e-6 or above 1 - 1e-6 on the probability scale; the estimate depends on that clamping boundary.")
+                            )
+                        }
                         if (isTRUE(self$options$eoRatio) && !is.finite(eo)) {
                             private$.blankCells(calTable, key, "eo_ratio",
                                                 if (!isTRUE(risk$assumed_probability)) .("Not an estimate: E/O is exactly 1 for risks from a model fitted to these data."))
@@ -5653,10 +5726,18 @@ enhancedROCClass <- R6::R6Class(
                             private$.blankCells(calTable, key, c("ici", "e50", "e90", "emax"), .("Not estimable; see the notice above the results."))
                         }
 
-                        # Risk-quantile groups shared by the Hosmer-Lemeshow test and the plot, so
+                        # Risk groups shared by the Hosmer-Lemeshow test and the plot, so
                         # the plotted points and the chi-square describe one grouping (hlGroups).
-                        breaks <- unique(stats::quantile(probs, probs = seq(0, 1, length.out = n_groups + 1), na.rm = TRUE))
-                        groups <- if (length(breaks) >= 2) cut(probs, breaks = breaks, include.lowest = TRUE, labels = FALSE)
+                        # For discrete markers with at most hlGroups distinct predicted risks,
+                        # treat each distinct probability as its own stratum instead of using
+                        # quantile cut() breaks that fuse the lowest two levels together.
+                        unique_probs <- sort(unique(probs[is.finite(probs)]))
+                        if (length(unique_probs) >= 2L && length(unique_probs) <= n_groups) {
+                            groups <- as.integer(factor(probs, levels = unique_probs))
+                        } else {
+                            breaks <- unique(stats::quantile(probs, probs = seq(0, 1, length.out = n_groups + 1), na.rm = TRUE))
+                            groups <- if (length(breaks) >= 2L) cut(probs, breaks = breaks, include.lowest = TRUE, labels = FALSE) else NULL
+                        }
 
                         # Plot-ready frames: the renderer draws from image state alone.
                         if (isTRUE(self$options$calibrationPlot)) {
@@ -5686,7 +5767,9 @@ enhancedROCClass <- R6::R6Class(
 
                         # Hosmer-Lemeshow Test
                         if (self$options$hosmerLemeshow) {
-                            if (length(breaks) < 3) {
+                            actual_groups <- if (!is.null(groups)) length(unique(groups[!is.na(groups)])) else 0L
+                            min_hl_groups <- if (isTRUE(risk$assumed_probability)) 2L else 3L
+                            if (actual_groups < min_hl_groups) {
                                 # Too few distinct predicted risks to group; say which cause applies.
                                 private$.addNotice(
                                     type = "WARNING",
@@ -5694,11 +5777,10 @@ enhancedROCClass <- R6::R6Class(
                                     content = if (isTRUE(risk$constant)) {
                                         sprintf(.("The logistic slope of %s is not estimable because the marker is constant in the analyzed rows, so every patient receives the same predicted risk (the sample prevalence) and there are no risk groups to compare."), predictor)
                                     } else {
-                                        sprintf(.("The predicted risks of %1$s take only %2$s distinct values, too few for Hosmer-Lemeshow grouping, which needs at least 3 distinct quantile break points. This happens when the marker has very few distinct values or is heavily tied."), predictor, length(unique(probs)))
+                                        sprintf(.("The predicted risks of %1$s take only %2$s distinct values, too few for Hosmer-Lemeshow grouping, which needs at least %3$s risk groups. This happens when the marker has very few distinct values or is heavily tied."), predictor, length(unique_probs), min_hl_groups)
                                     }
                                 )
                             } else {
-                                actual_groups <- length(unique(groups))
                                 obs <- tapply(y_binary, groups, sum)
                                 exp <- tapply(probs, groups, sum)
                                 n_cnt <- tapply(y_binary, groups, length)
@@ -6159,7 +6241,7 @@ enhancedROCClass <- R6::R6Class(
                             ht_quote <- mean(ovr_pair_aucs, na.rm = TRUE)
                             ovr_pair_range <- private$.pairRange(ovr_pair_aucs)
                             avgTable$addRow(rowKey = private$.escapeVar(predictor), values = list(
-                                averaging_method = paste0(predictor, ": ", .("OVR Macro Average")),
+                                averaging_method = paste0(.rocLabel(predictor, note = FALSE), ": ", .("OVR Macro Average")),
                                 macro_auc = ovr_macro_auc,
                                 # This column used to be filled with the PAIRWISE AUC, which is
                                 # an unweighted statistic over class pairs - printing it under a
@@ -6229,7 +6311,7 @@ enhancedROCClass <- R6::R6Class(
                             ht_auc <- mean(pair_aucs, na.rm = TRUE)
                             pair_range <- private$.pairRange(pair_aucs)
                             avgTable$addRow(rowKey = private$.escapeVar(predictor), values = list(
-                                averaging_method = paste0(predictor, ": ", .("One-vs-One Pairwise")),
+                                averaging_method = paste0(.rocLabel(predictor, note = FALSE), ": ", .("One-vs-One Pairwise")),
                                 macro_auc = ht_auc,
                                 weighted_auc = NA,
                                 # The bucket word describes the unweighted mean, which collapses

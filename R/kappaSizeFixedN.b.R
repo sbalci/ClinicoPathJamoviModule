@@ -319,7 +319,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 warn <- paste0(warn, block("red",
                     .("This sample size cannot demonstrate agreement."),
                     .fmt(
-                        .("The expected lower bound is {bound}, at or below zero, so even if the study observes the anticipated kappa it will not be able to rule out agreement no better than chance. Enrol more subjects, add raters, or relax the significance level."),
+                        .("The expected lower bound is {bound}, at or below zero, so even if the study observes the anticipated kappa it will not be able to rule out agreement no better than chance. Enroll more subjects, add raters, or relax the significance level."),
                         bound = private$.fmtBound(kappaL_val))))
             } else if (has_bound && kappaL_val < 0.40 && !too_few) {
                 # A positive bound is not automatically a usable one. Below 0.40 the study
@@ -342,7 +342,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                     .fmt(.("With an anticipated kappa of {kappa0} and these proportions, even 1,000,000 subjects, up to six raters and a significance level of 0.20 (the largest this analysis allows) leave the expected lower bound below 0.40, so changing the sample size, the raters or the significance level cannot support a claim of moderate or better reliability here."),
                          kappa0 = kappa0)
                 else
-                    .("Enrol more subjects, add raters, or relax the significance level.")
+                    .("Enroll more subjects, add raters, or relax the significance level.")
                 # With sparse cells the chi-square the bound inverts is not dependable, so neither the
                 # exclusion of agreement below the bound nor "exceeds chance" is claimed (F1).
                 body <- if (isTRUE(sparse_cells))
@@ -359,7 +359,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 warn <- paste0(warn, block("red",
                     .("Too few expected subjects in the rarest category."),
                     do.call(.fmt, c(list(
-                        .("The rarest category is expected in {share} of ratings, so each rater is expected to place only about {k} of the {n} subjects in it, fewer than one. The goodness-of-fit approximation behind the expected lower bound of {bound} does not hold with so few, and with a category this rare the model allows little or no agreement below zero, so the bound stays near or above zero however few the subjects are: it cannot support a dependable conclusion. Enrol more subjects, or enrich the case series so that the rare category is more common.")),
+                        .("The rarest category is expected in {share} of ratings, so each rater is expected to place only about {k} of the {n} subjects in it, fewer than one. The goodness-of-fit approximation behind the expected lower bound of {bound} does not hold with so few, and with a category this rare the model allows little or no agreement below zero, so the bound stays near or above zero however few the subjects are: it cannot support a dependable conclusion. Enroll more subjects, or enrich the case series so that the rare category is more common.")),
                         rare_args, list(bound = private$.fmtBound(kappaL_val))))))
             }
 
@@ -711,9 +711,10 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 # the analysis and a jamovi engine (security audit 2026-10-17). A normal walk takes
                 # well under a second, so five seconds is ample; the time-out arrives as an error and
                 # lands in the branch below. Same guard as R/kappaSizeCI.b.R.
+                engine_props <- if (outcome == 2) min(props_used) else props_used
                 engine <- tryCatch({
                     setTimeLimit(elapsed = 5, transient = TRUE)
-                    kappa_fn(kappa0 = kappa0, n = as.integer(n), props = props4, alpha = alpha,
+                    kappa_fn(kappa0 = kappa0, n = as.integer(n), props = engine_props, alpha = alpha,
                              raters = raters)
                 }, error = function(e) e)
                 setTimeLimit(elapsed = Inf, transient = TRUE)
@@ -724,23 +725,34 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                         error = conditionMessage(engine)))
                 } else {
                     eng_val <- suppressWarnings(as.numeric(engine$kappaL))
-                    if (length(eng_val) == 1 && is.finite(eng_val)) engine$kappaL <- round(eng_val, 10)
+                    eng_val_r <- if (length(eng_val) == 1 && is.finite(eng_val)) round(eng_val, 10) else NA_real_
+                    if (is.finite(eng_val_r)) engine$kappaL <- eng_val_r
+                    # For binary outcomes min(props_used) is passed to avoid polynomial cancellation
+                    # when p > 0.5; restore the entered/normalized prevalence on the engine object
+                    # before summary() so the Summary pane prints the entered Event Proportion and
+                    # preserves kappaSize's own marginal check (C20), matching Study Explanation.
+                    if (outcome == 2) engine$props <- round(props_used[1], 10)
                     # The engine prints its marginal cell-count warning once per rare category (five
                     # times for five levels); keep the first, the Notes panel carries the real check.
                     lines <- utils::capture.output(summary(engine))
                     lines <- lines[!(duplicated(lines) & grepl("expected cell count", lines, fixed = TRUE))]
                     engine_sparse <- any(grepl("expected cell count", lines, fixed = TRUE))
-                    engine_ok <- length(eng_val) == 1 && is.finite(eng_val) &&
-                        private$.inModel(outcome, raters, props_used, round(eng_val, 10))
+                    engine_ok <- is.finite(eng_val_r) &&
+                        private$.inModel(outcome, raters, props_used, eng_val_r)
                     note <- if (!engine_ok)
                         .fmt(.("kappaSize's own search, above, stepped past the lowest agreement the model allows for these proportions, so its figure is not a valid limit. The expected lower bound, solved directly, is {bound}."),
                              bound = private$.fmtBound(bound))
                     else if (show_rml)
                         .fmt(.("kappaSize's own search, above, reports {engine}, holding the category proportions at their anticipated values as the published tables do. The expected lower bound is {bound}: the lower limit when the proportions are re-estimated at each value of kappa, as the analysis of the study should do."),
                              engine = private$.fmtEngine(eng_val), bound = private$.fmtBound(bound))
-                    else if (!identical(private$.fmtBound(round(eng_val, 10)), private$.fmtBound(bound)))
-                        .fmt(.("kappaSize's own search, above, reports {engine}; the expected lower bound is {bound}. kappaSize moves down in steps of 0.001 and stops only once the chi-square exceeds its critical value by 0.001, so it can report a value slightly lower than the bound."),
-                             engine = private$.fmtEngine(eng_val), bound = private$.fmtBound(bound))
+                    else if (!identical(private$.fmtBound(eng_val_r), private$.fmtBound(bound))) {
+                        if (eng_val_r < bound && (bound - eng_val_r) <= 0.002)
+                            .fmt(.("kappaSize's own search, above, reports {engine}; the expected lower bound is {bound}. kappaSize moves down in steps of 0.001 and stops only once the chi-square exceeds its critical value by 0.001, so it can report a value slightly lower than the bound."),
+                                 engine = private$.fmtEngine(eng_val), bound = private$.fmtBound(bound))
+                        else
+                            .fmt(.("kappaSize's own search, above, reports {engine}; the expected lower bound, solved directly, is {bound}. The two differ because kappaSize uses a 0.001 grid search with expanded polynomial cell formulas rather than solving the equation directly; use the directly solved expected lower bound ({bound})."),
+                                 engine = private$.fmtEngine(eng_val), bound = private$.fmtBound(bound))
+                    }
                     else NULL
                     summary_txt <- paste(c(lines, if (!is.null(note)) c("", private$.wrap(note))),
                                          collapse = "\n")

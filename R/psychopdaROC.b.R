@@ -335,25 +335,35 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       #   * dangerously optimistic at small effects - 62 where 1149 are needed.
       # Inverting the power function cannot disagree with the power column, is
       # monotone in the effect size, and has no pole.
+      # Hanley-McNeil (1982) variance approximation for a single AUC with n1 positive and n0 negative cases.
+      .hanleyMcNeilVar = function(auc, n1, n0) {
+        if (!is.finite(auc) || auc <= 0 || auc >= 1 ||
+            !is.finite(n1) || n1 <= 0 || !is.finite(n0) || n0 <= 0) return(NA_real_)
+        q1 <- auc / (2 - auc)
+        q2 <- 2 * auc^2 / (1 + auc)
+        v <- (auc * (1 - auc) + (n1 - 1) * (q1 - auc^2) +
+              (n0 - 1) * (q2 - auc^2)) / (n1 * n0)
+        max(v, 0)
+      },
+
       # Power of a two-sided z-test of AUC = 0.5 at total n with positive fraction
-      # pos_frac, Hanley-McNeil variance. Shared by .requiredNforPower and the power
-      # curve plot, so the figure can no longer disagree with the table.
+      # pos_frac, using null (AUC = 0.5) and alternative (AUC = auc) Hanley-McNeil
+      # standard errors (Obuchowski & McClish 1997). Shared by .requiredNforPower,
+      # .calculatePowerAnalysis and the power curve plot.
       .hanleyMcNeilPower = function(auc, n, pos_frac, alpha) {
         if (!is.finite(auc) || auc <= 0 || auc >= 1 || !is.finite(n) || n <= 0 ||
             !is.finite(pos_frac) || pos_frac <= 0 || pos_frac >= 1 ||
             !is.finite(alpha) || alpha <= 0 || alpha >= 1) return(NA_real_)
         z_alpha <- stats::qnorm(1 - alpha / 2)
-        n_a <- n * pos_frac
-        n_n <- n * (1 - pos_frac)
-        if (n_a < 2 || n_n < 2) return(0)
-        q1 <- auc / (2 - auc)
-        q2 <- 2 * auc^2 / (1 + auc)
-        v <- (auc * (1 - auc) + (n_a - 1) * (q1 - auc^2) +
-              (n_n - 1) * (q2 - auc^2)) / (n_a * n_n)
-        se <- sqrt(max(v, 0))
-        if (!is.finite(se) || se <= 0) return(NA_real_)
-        z <- abs(auc - 0.5) / se
-        stats::pnorm(z - z_alpha) + stats::pnorm(-z - z_alpha)
+        n1 <- n * pos_frac
+        n0 <- n * (1 - pos_frac)
+        if (n1 < 2 || n0 < 2) return(0)
+        se0 <- sqrt(private$.hanleyMcNeilVar(0.5, n1, n0))
+        se1 <- sqrt(private$.hanleyMcNeilVar(auc, n1, n0))
+        if (!is.finite(se0) || se0 <= 0 || !is.finite(se1) || se1 <= 0) return(NA_real_)
+        delta <- abs(auc - 0.5)
+        stats::pnorm((delta - z_alpha * se0) / se1) +
+          stats::pnorm((-delta - z_alpha * se0) / se1)
       },
 
       .requiredNforPower = function(auc, alpha, target_power, pos_frac,
@@ -586,7 +596,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           return(.("Analysis could not be completed"))
         }
 
-        interpretation <- sprintf(.("The test '%1$s' has an AUC of %2$.3f"), var, auc)
+        interpretation <- sprintf(.("The test '%1$s' has an AUC of %2$.3f"), .rocLabel(var, note = FALSE), auc)
 
         # Same six bands as .interpretAUC (the Performance cell of this row), so the cell and the
         # sentence never name different bands (AUC 0.178 read "Below chance" beside "poor").
@@ -644,7 +654,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             interpretation_text <- private$.getDetailedInterpretation(auc, var)
 
             table$addRow(rowKey = var, values = list(
-              variable = var,
+              variable = .rocLabel(var, note = FALSE),
               performance_level = performance_level,
               clinical_recommendation = clinical_recommendation,
               interpretation_text = interpretation_text
@@ -795,7 +805,12 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       .noteDirectionReversal = function(table, marker, values, actual, positive) {
         ok <- is.finite(values) & !is.na(actual)
         if (sum(ok) < 3 || length(unique(values[ok])) < 2) return(invisible(FALSE))
-        slope <- tryCatch(suppressWarnings(stats::coef(stats::glm(actual[ok] ~ values[ok],
+        xv <- values[ok]
+        xc <- xv - mean(xv)
+        x_spread <- max(abs(xc))
+        if (!is.finite(x_spread) || x_spread == 0) return(invisible(FALSE))
+        x_scaled <- xc / x_spread
+        slope <- tryCatch(suppressWarnings(stats::coef(stats::glm(actual[ok] ~ x_scaled,
           family = stats::binomial()))[[2]]), error = function(e) NA_real_)
         declared_up <- identical(self$options$direction, ">=")
         if (!is.finite(slope) || slope == 0 || (slope > 0) == declared_up) return(invisible(FALSE))
@@ -840,9 +855,11 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         # Find closest point based on analysis type
         if (analysis_type == "sensitivity") {
           target_values <- sensitivities
+          other_values <- specificities
           target_name <- "sensitivity"
         } else {
           target_values <- specificities
+          other_values <- sensitivities
           target_name <- "specificity"
         }
 
@@ -853,8 +870,10 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         best_idx <- NA_integer_
 
         if (interpolation_method == "nearest") {
-          # Find nearest point
-          best_idx <- which.min(abs(target_values - target_value))
+          # Find nearest point; break ties on a flat plateau by maximizing the complementary rate.
+          diffs <- abs(target_values - target_value)
+          ties <- which(abs(diffs - min(diffs)) <= 1e-12)
+          best_idx <- ties[which.max(other_values[ties])]
           cutpoint <- confusionMatrix$x.sorted[best_idx]
           achieved_sens <- sensitivities[best_idx]
           achieved_spec <- specificities[best_idx]
@@ -874,11 +893,12 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           valid_indices <- which(target_values >= target_value)
 
           if (length(valid_indices) > 0) {
-            other_values <- if (analysis_type == "sensitivity") specificities else sensitivities
             best_idx <- valid_indices[which.max(other_values[valid_indices])]
           } else {
-            # If no point meets target, use the closest
-            best_idx <- which.min(abs(target_values - target_value))
+            # If no point meets target, use the closest (tie-breaking on complementary rate)
+            diffs <- abs(target_values - target_value)
+            ties <- which(abs(diffs - min(diffs)) <= 1e-12)
+            best_idx <- ties[which.max(other_values[ties])]
           }
 
           cutpoint <- confusionMatrix$x.sorted[best_idx]
@@ -888,29 +908,34 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         } else {
           # Linear interpolation (default)
           if (target_value <= min(target_values)) {
-            # Target below minimum, use minimum point
-            best_idx <- which.min(target_values)
+            # Target below minimum, use minimum point maximizing the complementary rate
+            ties <- which(abs(target_values - min(target_values)) <= 1e-12)
+            best_idx <- ties[which.max(other_values[ties])]
             cutpoint <- confusionMatrix$x.sorted[best_idx]
             achieved_sens <- sensitivities[best_idx]
             achieved_spec <- specificities[best_idx]
           } else if (target_value >= max(target_values)) {
-            # Target above maximum, use maximum point
-            best_idx <- which.max(target_values)
+            # Target above maximum, use maximum point maximizing the complementary rate
+            ties <- which(abs(target_values - max(target_values)) <= 1e-12)
+            best_idx <- ties[which.max(other_values[ties])]
             cutpoint <- confusionMatrix$x.sorted[best_idx]
             achieved_sens <- sensitivities[best_idx]
             achieved_spec <- specificities[best_idx]
           } else {
-            # Interpolate between two closest points
+            # Interpolate between two closest steps; on each plateau pick the boundary
+            # maximizing the complementary rate (so exact hits match stepwise).
             below_indices <- which(target_values <= target_value)
             above_indices <- which(target_values >= target_value)
 
             if (length(below_indices) > 0 && length(above_indices) > 0) {
-              below_idx <- below_indices[which.max(target_values[below_indices])]
-              above_idx <- above_indices[which.min(target_values[above_indices])]
+              below_val <- max(target_values[below_indices])
+              above_val <- min(target_values[above_indices])
+              below_ties <- below_indices[abs(target_values[below_indices] - below_val) <= 1e-12]
+              above_ties <- above_indices[abs(target_values[above_indices] - above_val) <= 1e-12]
+              below_idx <- below_ties[which.max(other_values[below_ties])]
+              above_idx <- above_ties[which.max(other_values[above_ties])]
 
               # Linear interpolation
-              below_val <- target_values[below_idx]
-              above_val <- target_values[above_idx]
               denom <- above_val - below_val
               weight <- if (abs(denom) > 1e-12) (target_value - below_val) / denom else 0.5
 
@@ -925,8 +950,10 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               achieved_sens <- sensitivities[best_idx]
               achieved_spec <- specificities[best_idx]
             } else {
-              # Fallback to nearest
-              best_idx <- which.min(abs(target_values - target_value))
+              # Fallback to nearest (tie-breaking on complementary rate)
+              diffs <- abs(target_values - target_value)
+              ties <- which(abs(diffs - min(diffs)) <= 1e-12)
+              best_idx <- ties[which.max(other_values[ties])]
               cutpoint <- confusionMatrix$x.sorted[best_idx]
               achieved_sens <- sensitivities[best_idx]
               achieved_spec <- specificities[best_idx]
@@ -993,14 +1020,22 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           fn <- confusionMatrix$fn[closest_idx]
         }
 
-        ppv <- if (!is.na(tp + fp) && (tp + fp) > 0) tp / (tp + fp) else NA
-        npv <- if (!is.na(tn + fn) && (tn + fn) > 0) tn / (tn + fn) else NA
+        ppv <- if (!is.na(tp + fp) && (tp + fp) > 0) tp / (tp + fp) else NA_real_
+        npv <- if (!is.na(tn + fn) && (tn + fn) > 0) tn / (tn + fn) else NA_real_
         if (self$options$usePriorPrev) {
           prevalence <- self$options$priorPrev
-          ppv <- achieved_sens * prevalence /
-            (achieved_sens * prevalence + (1 - achieved_spec) * (1 - prevalence))
-          npv <- achieved_spec * (1 - prevalence) /
-            (achieved_spec * (1 - prevalence) + (1 - achieved_sens) * prevalence)
+          ppv_denom <- achieved_sens * prevalence + (1 - achieved_spec) * (1 - prevalence)
+          npv_denom <- achieved_spec * (1 - prevalence) + (1 - achieved_sens) * prevalence
+          ppv <- if (is.finite(ppv_denom) && ppv_denom > 0) {
+            (achieved_sens * prevalence) / ppv_denom
+          } else {
+            NA_real_
+          }
+          npv <- if (is.finite(npv_denom) && npv_denom > 0) {
+            (achieved_spec * (1 - prevalence)) / npv_denom
+          } else {
+            NA_real_
+          }
         }
         accuracy <- if (!is.na(tp + fp + tn + fn) && (tp + fp + tn + fn) > 0) (tp + tn) / (tp + fp + tn + fn) else NA
         youden <- achieved_sens + achieved_spec - 1
@@ -1042,7 +1077,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
         # Add row to table
         table$addRow(rowKey = var, values = list(
-          variable = var,
+          variable = .rocLabel(var, note = FALSE),
           analysis_type = analysis_type_str,
           target_value = target_value,
           cutpoint = cutpoint,
@@ -1434,14 +1469,14 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         }
 
         confusionMatrix <- results$roc_curve[[1]]
-        list(results = results, confusionMatrix = confusionMatrix)
+        list(results = results, confusionMatrix = confusionMatrix, fallback = !result_success)
       },
 
       # Generate tables with metrics for each threshold
       # This was the missing method that was causing errors
       .generateTables = function(var, results, confusionMatrix, resultsToDisplay,
                                  dependentVar, classVar, positiveClass, direction, metric,
-                                 classLabels) {
+                                 classLabels, fallback = FALSE) {
         # Initialize lists to store metrics
         sensList <- numeric()
         specList <- numeric()
@@ -1485,10 +1520,10 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
           # PPV/NPV: use Bayes' theorem when prior prevalence is specified
           if (self$options$usePriorPrev && !is.null(prevalence) && prevalence > 0 && prevalence < 1) {
-            ppv <- (sensitivity * prevalence) /
-              (sensitivity * prevalence + (1 - specificity) * (1 - prevalence))
-            npv <- (specificity * (1 - prevalence)) /
-              (specificity * (1 - prevalence) + (1 - sensitivity) * prevalence)
+            ppv_denom <- sensitivity * prevalence + (1 - specificity) * (1 - prevalence)
+            npv_denom <- specificity * (1 - prevalence) + (1 - sensitivity) * prevalence
+            ppv <- if (is.finite(ppv_denom) && ppv_denom > 0) (sensitivity * prevalence) / ppv_denom else NA_real_
+            npv <- if (is.finite(npv_denom) && npv_denom > 0) (specificity * (1 - prevalence)) / npv_denom else NA_real_
           } else {
             ppv <- if (!is.na(tp + fp) && (tp + fp) > 0) tp / (tp + fp) else NA_real_
             npv <- if (!is.na(tn + fn) && (tn + fn) > 0) tn / (tn + fn) else NA_real_
@@ -1502,15 +1537,23 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           npvList <- c(npvList, npv)
           youdenList <- c(youdenList, youden)
 
-          # Calculate the optimization metric value
-          metric_value <- 0
-          if (!is.null(metric)) {
+          # Calculate the optimization metric value only for metric-optimization methods
+          uses_opt_metric <- !isTRUE(fallback) && self$options$method %in% c(
+            "maximize_metric",
+            "minimize_metric",
+            "maximize_loess_metric",
+            "minimize_loess_metric",
+            "maximize_boot_metric",
+            "minimize_boot_metric"
+          )
+          metric_value <- NA_real_
+          if (uses_opt_metric && !is.null(metric)) {
             metric_value <- tryCatch(
               {
-                metric(tp, fp, tn, fn)
+                as.numeric(metric(tp, fp, tn, fn))[1]
               },
               error = function(e) {
-                NA
+                NA_real_
               }
             )
           }
@@ -1558,7 +1601,22 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         # Populate results table
         resultsTable <- self$results$resultsTable$get(key = var)
         private$.noteMetricTolerance(resultsTable)
-        private$.noteCutpointOptimism(resultsTable)
+        private$.noteCutpointOptimism(resultsTable, fallback = fallback)
+        uses_opt_metric <- !isTRUE(fallback) && self$options$method %in% c(
+          "maximize_metric",
+          "minimize_metric",
+          "maximize_loess_metric",
+          "minimize_loess_metric",
+          "maximize_boot_metric",
+          "minimize_boot_metric"
+        )
+        resultsTable$setNote(
+          "metric_score_scope",
+          if (!uses_opt_metric)
+            .("Metric Score applies only to metric-optimization cutpoint methods (Maximize/Minimize metric, including LOESS and bootstrapped variants) and is left blank for this method.")
+          else NULL,
+          init = FALSE
+        )
         # the bootstrap-metric methods choose the cutpoint over random resamples
         resultsTable$setNote("seed", if (self$options$method %in% c("maximize_boot_metric", "minimize_boot_metric"))
           .fmt(.("Random seed: {seed}"), seed = self$options$seed), init = FALSE)
@@ -1658,10 +1716,15 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         if (self$options$sensSpecTable) {
           sensSpecTable <- self$results$sensSpecTable$get(key = var)
 
+          # Clear stale rows from previous runs (extra tied cutpoints or .init() scaffold
+          # rows when the current cutpoint is non-finite).
+          .deleteTableRows(sensSpecTable)
+          sensSpecTable$getColumn("pos")$setTitle(.rocLabel(classLabels[["positive"]], note = FALSE))
+          sensSpecTable$getColumn("neg")$setTitle(.rocLabel(classLabels[["negative"]], note = FALSE))
+
           # One matrix per reported cut-point, read with the Results rows' rule. 'All tied
           # cutpoints' makes optimal_cutpoint a list column (a Results row per tie), and the
-          # arithmetic on its [1] aborted the whole analysis. Rows 1_pos/1_neg come from
-          # .init(); a tie adds its own pair.
+          # arithmetic on its [1] aborted the whole analysis.
           cuts <- unlist(results$optimal_cutpoint)
           # Set here, not in .init(): .clearTables() empties every note at the start of .run().
           sensSpecTable$setNote("cells", .("Rows are the decision at the cutpoint and columns the criterion: the Positive row holds true and false positives, the Negative row false and true negatives."))
@@ -1678,8 +1741,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               values <- c(list(cutpoint = cuts[k],
                 decision = .rocLabel(classLabels[[if (side == "pos") "positive" else "negative"]], note = FALSE)),
                 cells[[side]])
-              if (key %in% sensSpecTable$rowKeys) sensSpecTable$setRow(rowKey = key, values = values)
-              else sensSpecTable$addRow(rowKey = key, values = values)
+              sensSpecTable$addRow(rowKey = key, values = values)
             }
           }
         }
@@ -1747,12 +1809,14 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           predicted_class <- ifelse(predicted_prob <= threshold, 1, 0)
         }
 
-        # Calculate Brier score - requires calibrated probabilities in [0,1]
-        # If raw values are not in [0,1], Brier score is not meaningful
-        if (all(predicted_prob >= 0 & predicted_prob <= 1, na.rm = TRUE)) {
+        # Calculate Brier score - requires calibrated positive-class probabilities in [0,1].
+        # When Classification Direction is "<=", lower values indicate the positive class,
+        # so values in [0,1] are not positive-class probabilities and Brier score is withheld.
+        if (identical(self$options$direction, ">=") &&
+            all(predicted_prob >= 0 & predicted_prob <= 1, na.rm = TRUE)) {
           brier_score <- mean((predicted_prob - response)^2)
         } else {
-          brier_score <- NA # Brier score not applicable for uncalibrated test values
+          brier_score <- NA_real_
         }
 
         # Calculate confusion matrix metrics
@@ -2256,7 +2320,15 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       # gives resubstitution estimates, which are optimistic. Say so beside them rather than only
       # in the instructions panel. With method = "oc_manual" nothing is searched, so that branch
       # gets the opposite (and correct) note.
-      .noteCutpointOptimism = function(table) {
+      .noteCutpointOptimism = function(table, fallback = FALSE) {
+        if (isTRUE(fallback)) {
+          note <- .("cutpointr could not run for this marker, so the cutpoint was chosen by a built-in Youden-index search on these same data instead of the selected cutpoint method. The sensitivity, specificity and other metrics reported at that cutpoint are therefore optimistically biased and will typically be lower in a new sample; the bias grows as the sample gets smaller and as more candidate cutpoints are searched. Use bootstrap or split-sample validation before quoting these figures.")
+          if (isTRUE(self$options$allObserved)) {
+            note <- paste(note, .("This table lists every observed test value as a candidate cutpoint, not only the selected one; the bias above applies to whichever row you report as the cutpoint."))
+          }
+          tryCatch(table$setNote("cutpoint_optimism", note), error = function(e) NULL)
+          return(invisible(NULL))
+        }
         method <- tryCatch(self$options$method, error = function(e) NULL)
         if (identical(method, "oc_manual")) {
           tryCatch(
@@ -2641,7 +2713,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             patient_id_role = .("Patient ID must be different from the markers, outcome and subgroup variables."),
             patient_id_missing = .("Patient ID is missing for an included observation. Supply an ID for every included row."),
             patient_repeated = .("Repeated Patient IDs require a prespecified patient mean or median. Independent-row inference cannot treat repeated patients as separate observations."),
-            patient_outcome = .("A patient has conflicting outcome levels. Patient summaries require one outcome per patient."),
+            patient_outcome = .("A patient has conflicting outcome levels. Each patient must have one consistent outcome."),
             patient_subgroup = .("A patient has conflicting or partly missing subgroup values. Use one subgroup per patient."),
             conditionMessage(patient_data))
           private$.setNotice("patientData", message, jmvcore::NoticeType$ERROR)
@@ -2775,6 +2847,10 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           "minimize_boot_metric"
         )) {
           tol_metric <- self$options$tol_metric
+        } else if (self$options$method %in% c("oc_cost_ratio", "oc_equal_sens_spec", "oc_closest_01") ||
+                   identical(method, cutpointr::maximize_metric)) {
+          # Placeholder maximize_metric requires a numeric tol_metric; NULL crashes cutpointr.
+          tol_metric <- 1e-6
         } else {
           tol_metric <- NULL
         }
@@ -2961,8 +3037,12 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           # 6. HANDLE CUSTOM CUTPOINT METHODS
           # -----------------------------------------------------------------------
 
-          # Apply custom methods if specified
-          if (self$options$method %in% c("oc_cost_ratio", "oc_equal_sens_spec", "oc_closest_01")) {
+          # Apply custom methods if specified and cutpointr succeeded (works for both
+          # ungrouped markers and subgrouped "marker ::: group" strata). If cutpointr
+          # genuinely failed and fell back to built-in Youden, keep the fallback so the
+          # table footnote and warning match what was actually computed.
+          if (!isTRUE(cp_res$fallback) &&
+              self$options$method %in% c("oc_cost_ratio", "oc_equal_sens_spec", "oc_closest_01")) {
             # Get the confusion matrix data
             confusionMatrix <- results$roc_curve[[1]]
 
@@ -3013,7 +3093,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             positiveClass = positiveClass,
             direction = direction,
             metric = metric,
-            classLabels = classLabels
+            classLabels = classLabels,
+            fallback = isTRUE(cp_res$fallback)
           )
           sensList <- metrics_res$sensList
           specList <- metrics_res$specList
@@ -3381,7 +3462,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             for (i in seq_len(nrow(diff_data))) {
               comparison <- rownames(diff_data)[i]
               row_values <- list(
-                comparison = delongResults$comparison_labels[i],
+                comparison = .rocLabel(delongResults$comparison_labels[i], note = FALSE),
                 auc_diff = diff_data[i, "AUC Difference"],
                 ci_lower = diff_data[i, "CI(lower)"],
                 ci_upper = diff_data[i, "CI(upper)"],
@@ -3501,7 +3582,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
           # Add or update row in AUC summary table
           row_values <- list(
-            variable = as.character(var),
+            variable = .rocLabel(var, note = FALSE),
             auc = auc_value,
             ci_lower = if (is.finite(auc_lci)) auc_lci else NA,
             ci_upper = if (is.finite(auc_uci)) auc_uci else NA,
@@ -3638,7 +3719,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               # two markers the table was ~40 undifferentiated rows and a cut-off could be
               # transcribed against the wrong antibody.
               thresholdTable$addRow(rowKey = paste0(var, "_", i), values = list(
-                variable = var,
+                variable = .rocLabel(var, note = FALSE),
                 threshold = rocData$threshold[i],
                 sensitivity = rocData$sensitivity[i],
                 specificity = rocData$specificity[i],
@@ -3687,7 +3768,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             # Add to table
             if (!is.null(pAUC_results)) {
               self$results$partialAUCTable$addRow(rowKey = var, values = list(
-                variable = var,
+                variable = .rocLabel(var, note = FALSE),
                 pAUC = pAUC_results$pAUC,
                 pAUC_normalized = pAUC_results$pAUC_normalized,
                 ci_lower = pAUC_results$ci_lower,
@@ -3778,7 +3859,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 tryCatch(
                   {
                     self$results$bootstrapCITable$addRow(rowKey = paste0(var, "_", param), values = list(
-                      variable = var,
+                      variable = .rocLabel(var, note = FALSE),
                       parameter = param,
                       estimate = est,
                       ci_lower = lower,
@@ -3872,6 +3953,13 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             .("AUC-PR uses interpolation linear in true- and false-positive counts (Davis & Goadrich 2006; Keilwagen et al. 2014), matching Clinical ROC Analysis. Tied scores enter together. The precision-recall step plot instead shows average precision. A constant marker has both areas equal to the sample prevalence."), init = FALSE)
           self$results$rocComparisonTable$setNote("classifier_rule",
             .("F1 and accuracy use a single Youden reference cutoff; ties choose the greatest sensitivity. This is separate from the main table's cutoff method. Brier score assumes that input values between 0 and 1 are positive-class probabilities; a normalized assay is not necessarily a probability. All performance estimates are apparent, in-sample values."), init = FALSE)
+          self$results$rocComparisonTable$setNote(
+            "brier_direction",
+            if (identical(self$options$direction, "<="))
+              .("Brier score is withheld when Classification Direction is \"<=\": Brier score requires positive-class probabilities where higher values indicate higher risk of the positive class.")
+            else NULL,
+            init = FALSE
+          )
           # Set up comparison table
           # Table visibility is controlled by YAML: visible: (compareClassifiers)
 
@@ -3891,7 +3979,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             # Add to table
             if (!is.null(metrics)) {
               self$results$rocComparisonTable$addRow(rowKey = var, values = list(
-                variable = var,
+                variable = .rocLabel(var, note = FALSE),
                 auc = metrics$auc,
                 auprc = metrics$auprc,
                 brier = metrics$brier,
@@ -3965,11 +4053,11 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 cc <- complete.cases(var_values, ref_values, actual_binary)
                 if (sum(cc) < 10) {
                   self$results$idiTable$addRow(rowKey = var, values = list(
-                    variable = var, refVar = refVar,
-                    idi = NaN, ci_lower = NaN, ci_upper = NaN, p = NaN
+                    variable = .rocLabel(var, note = FALSE), refVar = .rocLabel(refVar, note = FALSE),
+                    idi = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_, p = NA_real_
                   ))
                   self$results$idiTable$setNote(
-                    key = paste0("insufficient_", make.names(var)),
+                    key = paste0("insufficient_", var),
                     note = .fmt(
                       .("IDI for {variable} was not computed because fewer than 10 complete cases were available."),
                       variable = .rocLabel(var)
@@ -3997,7 +4085,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
                 if (length(idi_warnings) > 0L) {
                   self$results$idiTable$setNote(
-                    key = paste0("fit_", make.names(var)),
+                    key = paste0("fit_", var),
                     note = .fmt(
                       .("IDI caution for {variable}: {details}"),
                       variable = .rocLabel(var),
@@ -4011,8 +4099,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
                 # Add to IDI table
                 self$results$idiTable$addRow(rowKey = var, values = list(
-                  variable = var,
-                  refVar = refVar,
+                  variable = .rocLabel(var, note = FALSE),
+                  refVar = .rocLabel(refVar, note = FALSE),
                   idi = idi_result$idi,
                   ci_lower = idi_result$ci_lower,
                   ci_upper = idi_result$ci_upper,
@@ -4073,12 +4161,12 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 cc <- complete.cases(var_values, ref_values, actual_binary)
                 if (sum(cc) < 10) {
                   self$results$nriTable$addRow(rowKey = var, values = list(
-                    variable = var, refVar = refVar,
-                    nri = NaN, event_nri = NaN, non_event_nri = NaN,
-                    ci_lower = NaN, ci_upper = NaN, p = NaN
+                    variable = .rocLabel(var, note = FALSE), refVar = .rocLabel(refVar, note = FALSE),
+                    nri = NA_real_, event_nri = NA_real_, non_event_nri = NA_real_,
+                    ci_lower = NA_real_, ci_upper = NA_real_, p = NA_real_
                   ))
                   self$results$nriTable$setNote(
-                    key = paste0("insufficient_", make.names(var)),
+                    key = paste0("insufficient_", var),
                     note = .fmt(
                       .("NRI for {variable} was not computed because fewer than 10 complete cases were available."),
                       variable = .rocLabel(var)
@@ -4107,7 +4195,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
                 if (length(nri_warnings) > 0L) {
                   self$results$nriTable$setNote(
-                    key = paste0("fit_", make.names(var)),
+                    key = paste0("fit_", var),
                     note = .fmt(
                       .("NRI caution for {variable}: {details}"),
                       variable = .rocLabel(var),
@@ -4121,8 +4209,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
                 # Add to NRI table
                 self$results$nriTable$addRow(rowKey = var, values = list(
-                  variable = var,
-                  refVar = refVar,
+                  variable = .rocLabel(var, note = FALSE),
+                  refVar = .rocLabel(refVar, note = FALSE),
                   nri = nri_result$nri,
                   event_nri = nri_result$event_nri,
                   non_event_nri = nri_result$non_event_nri,
@@ -4255,6 +4343,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   se = self$options$displaySE, level = 0.95)
               fitted <- ggplot2::ggplot_build(fit)$data[[1]]
               if (nrow(fitted) > 0) {
+                if ("ymin" %in% names(fitted)) fitted$ymin <- pmax(0, pmin(1, fitted$ymin))
+                if ("ymax" %in% names(fitted)) fitted$ymax <- pmax(0, pmin(1, fitted$ymax))
                 fitted$var <- sort(unique(as.character(curve$var)))[fitted$group]
                 fitted[intersect(c("x", "y", "ymin", "ymax", "var"), names(fitted))]
               } else NULL
@@ -4341,8 +4431,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         plot <- plot +
           ggplot2::xlab(.("1 - Specificity (False Positive Rate)")) +
           ggplot2::ylab(.("Sensitivity (True Positive Rate)")) +
-          ggplot2::xlim(0, 1) +
-          ggplot2::ylim(0, 1)
+          ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1))
 
         # ggtheme is jamovi's global theme and REPLACES every earlier theme(), so
         # theme_minimal() on the clean-plot path discarded it entirely - under a dark
@@ -4468,6 +4557,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           combined <- length(marker_levels) > 1L
           if (isTRUE(self$options$displaySE) &&
               all(c("ymin", "ymax") %in% names(loess_data))) {
+            loess_data$ymin <- pmax(0, pmin(1, loess_data$ymin))
+            loess_data$ymax <- pmax(0, pmin(1, loess_data$ymax))
             plot <- plot + ggplot2::geom_ribbon(data = loess_data,
               ggplot2::aes(x = x, ymin = ymin, ymax = ymax, fill = var, group = var),
               inherit.aes = FALSE, alpha = 0.4, show.legend = combined)
@@ -5169,8 +5260,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         plot <- ggplot2::ggplot(plotData, ggplot2::aes(x = 1 - specificity, y = sensitivity)) +
           ggplot2::geom_line(color = "steelblue", linewidth = 1) +
           ggplot2::geom_abline(intercept = 0, slope = 1, linetype = "dashed", color = "gray50") +
-          ggplot2::xlim(0, 1) +
-          ggplot2::ylim(0, 1) +
+          ggplot2::coord_cartesian(xlim = c(0, 1), ylim = c(0, 1)) +
           ggplot2::labs(
             x = .("1 - Specificity (False Positive Rate)"),
             y = .("Sensitivity (True Positive Rate)"),
@@ -5191,25 +5281,36 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           ggtheme
 
         # Add the fixed point
+        fx <- 1 - fixed_row$achieved_specificity
+        fy <- fixed_row$achieved_sensitivity
         plot <- plot + ggplot2::geom_point(
-          x = 1 - fixed_row$achieved_specificity,
-          y = fixed_row$achieved_sensitivity,
+          x = fx,
+          y = fy,
           color = "red",
           size = 4,
           shape = 16
         )
 
-        # Add annotation for the fixed point
+        # Add annotation for the fixed point, adapting offset and justification near edges
+        # so labels never clip off the [0, 1] x [0, 1] canvas.
+        near_right <- isTRUE(fx > 0.7)
+        near_top <- isTRUE(fy > 0.85)
+        lbl_x <- if (near_right) max(0.02, fx - 0.06) else min(0.98, fx + 0.06)
+        lbl_y <- if (near_top) max(0.05, fy - 0.08) else min(0.95, fy + 0.05)
+        lbl_hjust <- if (near_right) 1 else 0
+        lbl_vjust <- if (near_top) 1 else 0
+
         plot <- plot + ggplot2::annotate(
           "text",
-          x = 1 - fixed_row$achieved_specificity + 0.1,
-          y = fixed_row$achieved_sensitivity + 0.05,
+          x = lbl_x,
+          y = lbl_y,
           label = paste0(
             "Fixed Point\n",
-            "Sens: ", round(fixed_row$achieved_sensitivity, 3), "\n",
+            "Sens: ", round(fy, 3), "\n",
             "Spec: ", round(fixed_row$achieved_specificity, 3)
           ),
-          hjust = 0,
+          hjust = lbl_hjust,
+          vjust = lbl_vjust,
           size = 3,
           color = "red"
         )
@@ -5271,10 +5372,12 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           if (is.null(table)) next
           # With a subgroup, .run() adds one matrix per "var ::: level"; this per-variable
           # item from `items: (dependentVars)` would stay an empty table, so it is not shown.
+          # When the subgroup is later removed, restore visibility on the per-variable table.
           if (!is.null(self$options$subGroup)) {
             table$setVisible(FALSE)
             next
           }
+          table$setVisible(TRUE)
           .deleteTableRows(table)
           table$getColumn("pos")$setTitle(lab(.("Positive (%s)"), pos, .("Positive")))
           table$getColumn("neg")$setTitle(lab(.("Negative (%s)"), neg, .("Negative")))
@@ -5619,7 +5722,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 self$results$effectSizeTable$addRow(rowKey = .psychopdaPairKey(i, j), values = list(
-                  comparison = .psychopdaPairLabel(var1, var2),
+                  comparison = .rocLabel(.psychopdaPairLabel(var1, var2), note = FALSE),
                   d_first = d1,
                   d_second = d2,
                   cohens_d = cohens_d,
@@ -5693,20 +5796,14 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               if (requireNamespace("pROC", quietly = TRUE)) {
                 roc_obj <- pROC::roc(y_complete, x_complete, levels = c(0, 1), direction = ifelse(self$options$direction == ">=", "<", ">"), quiet = TRUE)
                 observed_auc <- as.numeric(pROC::auc(roc_obj))
+                pos_frac <- n_pos / n_total
 
-                # Standard error of AUC (Hanley-McNeil)
-                se_auc <- sqrt((observed_auc * (1 - observed_auc) +
-                  (sum(y_complete) - 1) * (observed_auc / (2 - observed_auc) - observed_auc^2) +
-                  (sum(1 - y_complete) - 1) * (2 * observed_auc^2 / (1 + observed_auc) - observed_auc^2)) /
-                  (sum(y_complete) * sum(1 - y_complete)))
-
-                z_alpha <- qnorm(1 - significance_level / 2)
-
-                # Switch logic based on analysis type
+                # Switch logic based on analysis type (all branches share .hanleyMcNeilPower,
+                # which uses both the null SE at AUC = 0.5 and the alternative SE at target AUC).
                 if (analysis_type == "post_hoc") {
                   # Post-hoc power: Calculate power for observed effect
-                  z_stat <- if (se_auc > 0) (observed_auc - 0.5) / se_auc else NA
-                  observed_power <- if (!is.na(z_stat)) pnorm(abs(z_stat) - z_alpha) + pnorm(-abs(z_stat) - z_alpha) else NA
+                  observed_power <- private$.hanleyMcNeilPower(
+                    auc = observed_auc, n = n_total, pos_frac = pos_frac, alpha = significance_level)
 
                   # Preserve the observed direction and variance; null/degenerate targets
                   # have no finite sample-size recommendation under this approximation.
@@ -5727,14 +5824,9 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   # Prospective power: Calculate power for expected effect with current N
                   expected_auc <- 0.5 + expected_auc_diff
 
-                  expected_se <- sqrt((expected_auc * (1 - expected_auc) +
-                    (n_pos - 1) * (expected_auc / (2 - expected_auc) - expected_auc^2) +
-                    (n_neg - 1) * (2 * expected_auc^2 / (1 + expected_auc) - expected_auc^2)) /
-                    (n_pos * n_neg))
-
                   # A target AUC of 1 has no nondegenerate variance under this approximation.
-                  z_stat_expected <- if (is.finite(expected_se) && expected_se > 0) (expected_auc - 0.5) / expected_se else NA
-                  observed_power <- if (!is.na(z_stat_expected)) pnorm(abs(z_stat_expected) - z_alpha) + pnorm(-abs(z_stat_expected) - z_alpha) else NA
+                  observed_power <- private$.hanleyMcNeilPower(
+                    auc = expected_auc, n = n_total, pos_frac = pos_frac, alpha = significance_level)
 
                   required_n <- private$.requiredNforPower(
                     auc = expected_auc, alpha = significance_level,
@@ -5758,12 +5850,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                     target_power = target_power, pos_frac = n_pos / n_total)
 
                   # Calculate what power we would have with current N
-                  current_se <- sqrt((expected_auc * (1 - expected_auc) +
-                    (n_pos - 1) * (expected_auc / (2 - expected_auc) - expected_auc^2) +
-                    (n_neg - 1) * (2 * expected_auc^2 / (1 + expected_auc) - expected_auc^2)) /
-                    (n_pos * n_neg))
-                  z_stat_current <- if (is.finite(current_se) && current_se > 0) (expected_auc - 0.5) / current_se else NA
-                  observed_power <- if (!is.na(z_stat_current)) pnorm(abs(z_stat_current) - z_alpha) + pnorm(-abs(z_stat_current) - z_alpha) else NA
+                  observed_power <- private$.hanleyMcNeilPower(
+                    auc = expected_auc, n = n_total, pos_frac = pos_frac, alpha = significance_level)
 
                   # power_adequacy is recomputed NA-safely below; the assignment that used to
                   # be here compared n_total against a possibly-NA required_n and threw.
@@ -5786,7 +5874,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 self$results$powerAnalysisTable$addRow(rowKey = var, values = list(
-                  variable = var,
+                  variable = .rocLabel(var, note = FALSE),
                   observed_power = observed_power,
                   required_n = required_n,
                   target_effect_size = if (analysis_type == "post_hoc") abs(observed_auc - 0.5) else expected_auc_diff,
@@ -5978,7 +6066,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 prior_influence <- sprintf(.('Prior weight %.1f%%'), 100 * prior_weight)
 
                 self$results$bayesianROCTable$addRow(rowKey = var, values = list(
-                  variable = var,
+                  variable = .rocLabel(var, note = FALSE),
                   posterior_auc_mean = posterior_mean,
                   credible_lower = credible_lower,
                   credible_upper = credible_upper,
@@ -6061,6 +6149,11 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           note = .("Net benefit (Vickers & Elkin 2006) across the treatment threshold range. Compare each row against Treat All and Treat None: a strategy is only worth using when it beats both. The risk model is fitted to these same data, so these are apparent, uncorrected estimates."),
           init = FALSE
         )
+        prior_prev_dca_note <- if (isTRUE(self$options$usePriorPrev)) {
+          .("Decision curve net benefit and the Treat All benchmark use the observed sample prevalence of complete cases, not the Prior prevalence setting (which applies only to predictive values and cost-ratio optimization).")
+        }
+        self$results$clinicalUtilityTable$setNote("prior_prev_unused", prior_prev_dca_note, init = FALSE)
+        self$results$decisionCurveTable$setNote("prior_prev_unused", prior_prev_dca_note, init = FALSE)
 
         # Use midpoint of threshold range as default for single analysis
         threshold_prob <- median(threshold_range)
@@ -6129,13 +6222,13 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 declared_up <- identical(self$options$direction, ">=")
                 if (is.finite(fitted_slope) && fitted_slope != 0 &&
                     ((fitted_slope > 0) != declared_up)) {
-                  self$results$clinicalUtilityTable$setNote(
-                    key = paste0("dir_", var),
-                    note = sprintf(
-                      .("%s: net benefit is computed on the direction the data support, which is the opposite of the Classification Direction you selected. Under the direction you selected this marker performs worse than shown here."),
-                      .rocLabel(var)),
-                    init = FALSE
-                  )
+                  dir_note <- sprintf(
+                    .("%s: net benefit is computed on the direction the data support, which is the opposite of the Classification Direction you selected. Under the direction you selected this marker performs worse than shown here."),
+                    .rocLabel(var))
+                  for (tbl in list(self$results$clinicalUtilityTable,
+                                   self$results$decisionCurveTable)) {
+                    tbl$setNote(key = paste0("dir_", var), note = dir_note, init = FALSE)
+                  }
                 }
 
                 treated <- nb_risk >= threshold_prob
@@ -6165,7 +6258,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 self$results$clinicalUtilityTable$addRow(rowKey = var, values = list(
-                  variable = var,
+                  variable = .rocLabel(var, note = FALSE),
                   threshold_probability = threshold_prob,
                   net_benefit = net_benefit,
                   treat_all_benefit = treat_all_benefit,
@@ -6195,8 +6288,12 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 # Fitting warnings have already been surfaced as notices and table notes.
                 dca_tbl_risk <- nb_risk
                 n_dca_tbl <- length(y_complete)
+                prev_dca <- mean(y_complete)
+                curve_nb <- rep(NA_real_, length(detail_thresholds))
+                curve_all <- rep(NA_real_, length(detail_thresholds))
 
-                for (t in detail_thresholds) {
+                for (t_idx in seq_along(detail_thresholds)) {
+                  t <- detail_thresholds[t_idx]
                   if (!is.null(dca_tbl_risk) && length(dca_tbl_risk) == n_dca_tbl) {
                     treat_t <- dca_tbl_risk >= t
                     tp_rate_t <- sum(treat_t & y_complete == 1) / n_dca_tbl
@@ -6212,8 +6309,9 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                     # Use the complete-case prevalence, matching the rows the model curve is
                     # computed on. `prevalence` is the all-rows value, so with any missingness
                     # in the marker the benchmark and the curve sat on different denominators.
-                    prev_dca <- mean(y_complete)
                     treat_all_nb_t <- prev_dca - (1 - prev_dca) * (t / (1 - t))
+                    curve_nb[t_idx] <- net_benefit_t
+                    curve_all[t_idx] <- treat_all_nb_t
                     odds_t <- t / (1 - t)
                     interventions_avoided <- if (odds_t > 0)
                       round((net_benefit_t - treat_all_nb_t) / odds_t * 100) else NA_integer_
@@ -6237,7 +6335,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                     self$results$decisionCurveTable$addRow(
                       rowKey = paste0(var, "_", t),
                       values = list(
-                        variable = var,
+                        variable = .rocLabel(var, note = FALSE),
                         threshold = t,
                         net_benefit = net_benefit_t,
                         interventions_avoided = interventions_avoided,
@@ -6248,38 +6346,28 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   }
                 }
 
-                # Set state for decision curve plot
+                # Set state for decision curve plot: store only the precomputed net-benefit
+                # grid (no patient-level risk/outcome vectors in serialized image state).
                 if (self$options$clinicalUtilityAnalysis) {
                   # addItem has no duplicate check - guard, or blank copies accumulate.
                   if (!var %in% self$results$decisionCurvePlot$itemKeys)
                     self$results$decisionCurvePlot$addItem(key = var)
                   image <- self$results$decisionCurvePlot$get(key = var)
                   if (!is.null(image)) {
-                    # Decision curve analysis thresholds a PREDICTED RISK at the
-                    # threshold probability t. Passing the ROC curve instead forced
-                    # the renderer to guess an operating point, and the guess it
-                    # made (specificity = 1 - t) ran BACKWARDS: a higher treatment
-                    # threshold must treat FEWER patients, so specificity has to
-                    # RISE with t, but 1 - t falls. Measured cor(t, spec) = -1.000
-                    # exactly, against +0.96 for the correct rule; the plotted net
-                    # benefit was wrong by up to 0.181 and changed SIGN at t = 0.50.
-                    # Calibrate the marker to a probability once, here, and let the
-                    # renderer threshold it directly.
-                    # Reuse the table's fit (dca_tbl_risk): a separate fit here caught
-                    # warnings as NULL, so a perfectly separating marker got a table but
-                    # an empty plot; and `prevalence` was the all-rows value while the
-                    # curve is computed on complete cases, so Treat All sat on a
-                    # different denominator whenever the marker had missing values.
+                    dca_curve <- data.frame(
+                      threshold = detail_thresholds,
+                      net_benefit = curve_nb,
+                      treat_all = curve_all,
+                      stringsAsFactors = FALSE
+                    )
                     image$setState(list(
+                      schema = 2L,
                       ready = TRUE,
                       threshold_range = threshold_range,
                       harm_benefit_ratio = harm_benefit_ratio,
-                      prevalence = mean(y_complete),
+                      prevalence = prev_dca,
                       intervention_cost = intervention_cost,
-                      risk = dca_tbl_risk,
-                      outcome = as.integer(y_complete),
-                      sensitivities = roc_obj$sensitivities,
-                      specificities = roc_obj$specificities
+                      curve = dca_curve
                     ))
                   }
                 }
@@ -6575,13 +6663,6 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           return(FALSE)
         }
 
-        # Read ROC data from state (set by .calculateClinicalUtility)
-        roc_sens <- state$sensitivities
-        roc_spec <- state$specificities
-        if (is.null(roc_sens) || is.null(roc_spec)) {
-          return(FALSE)
-        }
-
         # Threshold grid comes from the user's Treatment Threshold Range. The plot
         # used to hardcode seq(0.01, 0.99, 0.01) and ignore the option entirely,
         # so the curve never matched the range the clinical-utility TABLE used.
@@ -6591,39 +6672,53 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
         dc_data <- data.frame()
 
-        # Threshold the CALIBRATED RISK at t and count the resulting classifications.
-        # This is the Vickers & Elkin definition; the previous ROC-walking rule was
-        # monotonically backwards (see the note where the state is built).
-        risk <- state$risk
-        outcome <- state$outcome
-        use_risk <- !is.null(risk) && !is.null(outcome) &&
-          length(risk) == length(outcome) && length(risk) > 0 && all(is.finite(risk))
-        if (!use_risk) return(FALSE)
-        n_total_dca <- length(outcome)
+        # Schema 2 stores the precomputed net-benefit grid directly (no patient-level
+        # risk/outcome vectors in serialized image state). Legacy saved states retain
+        # fallback rendering from risk/outcome.
+        curve <- state$curve
+        if (!is.null(curve) && is.data.frame(curve) && nrow(curve) > 0 &&
+            all(c("threshold", "net_benefit", "treat_all") %in% names(curve))) {
+          threshold_probs <- curve$threshold
+          dc_data <- rbind(
+            data.frame(threshold = curve$threshold, net_benefit = curve$net_benefit,
+                       strategy = "Model", type = "Model", stringsAsFactors = FALSE),
+            data.frame(threshold = curve$threshold, net_benefit = curve$treat_all,
+                       strategy = "Treat All", type = "Reference", stringsAsFactors = FALSE),
+            data.frame(threshold = curve$threshold, net_benefit = 0,
+                       strategy = "Treat None", type = "Reference", stringsAsFactors = FALSE)
+          )
+        } else {
+          risk <- state$risk
+          outcome <- state$outcome
+          use_risk <- !is.null(risk) && !is.null(outcome) &&
+            length(risk) == length(outcome) && length(risk) > 0 && all(is.finite(risk))
+          if (!use_risk) return(FALSE)
+          n_total_dca <- length(outcome)
 
-        for (t in threshold_probs) {
-          treat <- risk >= t
-          tp_rate <- sum(treat & outcome == 1) / n_total_dca
-          fp_rate <- sum(treat & outcome == 0) / n_total_dca
+          for (t in threshold_probs) {
+            treat <- risk >= t
+            tp_rate <- sum(treat & outcome == 1) / n_total_dca
+            fp_rate <- sum(treat & outcome == 0) / n_total_dca
 
-          # Net benefit = TP/N - FP/N * (pt / (1 - pt))
-          nb <- tp_rate - fp_rate * (t / (1 - t))
+            # Net benefit = TP/N - FP/N * (pt / (1 - pt))
+            nb <- tp_rate - fp_rate * (t / (1 - t))
 
-          # Treat All: NB = prevalence - (1-prevalence) * pt/(1-pt)
-          treat_all_nb <- prevalence - (1 - prevalence) * (t / (1 - t))
+            # Treat All: NB = prevalence - (1-prevalence) * pt/(1-pt)
+            treat_all_nb <- prevalence - (1 - prevalence) * (t / (1 - t))
 
-          dc_data <- rbind(dc_data, data.frame(
-            threshold = t, net_benefit = nb,
-            strategy = "Model", type = "Model"
-          ))
-          dc_data <- rbind(dc_data, data.frame(
-            threshold = t, net_benefit = treat_all_nb,
-            strategy = "Treat All", type = "Reference"
-          ))
-          dc_data <- rbind(dc_data, data.frame(
-            threshold = t, net_benefit = 0,
-            strategy = "Treat None", type = "Reference"
-          ))
+            dc_data <- rbind(dc_data, data.frame(
+              threshold = t, net_benefit = nb,
+              strategy = "Model", type = "Model"
+            ))
+            dc_data <- rbind(dc_data, data.frame(
+              threshold = t, net_benefit = treat_all_nb,
+              strategy = "Treat All", type = "Reference"
+            ))
+            dc_data <- rbind(dc_data, data.frame(
+              threshold = t, net_benefit = 0,
+              strategy = "Treat None", type = "Reference"
+            ))
+          }
         }
 
         # --- Intervention-cost view -------------------------------------------

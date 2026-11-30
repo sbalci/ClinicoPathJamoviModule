@@ -200,16 +200,21 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 )
             },
 
-            .runComparator = function(mydata, testVariable, goldVariable) {
-                negative <- function(variable, recoded) paste(unique(as.character(
-                    mydata[[variable]][mydata[[recoded]] == "Negative"])), collapse = ", ")
+            .runComparator = function(mydata, testVariable, goldVariable,
+                                      goldNegative = NULL, testNegative = NULL) {
                 text <- private$.diagText()
+                negative <- function(variable, recoded, resolved) {
+                    observed <- unique(as.character(mydata[[variable]][mydata[[recoded]] == "Negative"]))
+                    if (length(observed) > 0) return(paste(observed, collapse = ", "))
+                    if (!private$.levelUnset(resolved)) return(as.character(resolved))
+                    text$not_specified
+                }
                 .diagReferenceDefinition(self$results, self$options,
                     .fmt(.("{gold}: positive = {gpos}; negative = {gneg} | {test}: positive = {tpos}; negative = {tneg}"),
                         gold = goldVariable, gpos = self$options$goldPositive,
-                        gneg = negative(goldVariable, "goldVariable2"),
+                        gneg = negative(goldVariable, "goldVariable2", goldNegative),
                         test = testVariable, tpos = self$options$testPositive,
-                        tneg = negative(testVariable, "testVariable2")),
+                        tneg = negative(testVariable, "testVariable2", testNegative)),
                     .("Selected binary pairs only; missing and unselected levels excluded"),
                     text = text)
                 call <- rep(NA, nrow(self$data))
@@ -865,14 +870,30 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 # NA_character_ rather than NULL as the unset sentinel: case_when()
                 # evaluates every branch, and `x == NULL` yields logical(0), which fails
                 # the size check even on an unreachable branch.
+                is_comparator <- .diagReferenceMode(self$options$referenceType)$comparator
+                if (is_comparator && nrow(mydata) == 0) {
+                    private$.addNotice(
+                        type = "ERROR",
+                        title = .("No analyzed cases remain"),
+                        content = .("After missing values and unselected levels are removed, no case has both a determinate reference result and a determinate test result. Check the data, any exclusions reported in the warnings, and the level selection.")
+                    )
+                    return(NULL)
+                }
                 gold_candidates <- setdiff(gold_actual_levels, self$options$goldPositive)
                 test_candidates <- setdiff(test_actual_levels, self$options$testPositive)
+                declared_test_candidates <- if (is.factor(self$data[[testVar]])) {
+                    setdiff(levels(self$data[[testVar]]), self$options$testPositive)
+                } else {
+                    character(0)
+                }
 
                 gold_negative_level <- if (has_gold_negative) self$options$goldNegative
                                        else if (length(gold_candidates) == 1) gold_candidates[[1]]
                                        else NA_character_
                 test_negative_level <- if (has_test_negative) self$options$testNegative
                                        else if (length(test_candidates) == 1) test_candidates[[1]]
+                                       else if (is_comparator && length(test_candidates) == 0 && length(declared_test_candidates) == 1)
+                                           declared_test_candidates[[1]]
                                        else NA_character_
 
                 # Zero candidates and several candidates are different failures. With zero
@@ -883,10 +904,10 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     if (length(gold_candidates) == 0)
                         private$.addNotice(
                             type = "ERROR",
-                            title = if (.diagReferenceMode(self$options$referenceType)$comparator)
+                            title = if (is_comparator)
                                 .("The reference has only one level among the analyzed cases")
                             else .("The gold standard has only one level among the analyzed cases"),
-                            content = .fmt(if (.diagReferenceMode(self$options$referenceType)$comparator)
+                            content = .fmt(if (is_comparator)
                                 .('Every analysed case has reference level "{pos}". No reference-negative denominator is available; check exclusions and level selection.')
                             else .('Every analysed case has the gold-standard level "{pos}", so there are no disease-absent cases to estimate specificity from. Check the data, any exclusions reported in the warnings, and the level selection.'),
                                            pos = self$options$goldPositive)
@@ -896,10 +917,10 @@ decisionClass <- if (requireNamespace("jmvcore"))
                         # selection still in progress, like an unset positive level: INFO, not an error.
                         private$.addNotice(
                             type = "INFO",
-                            title = if (.diagReferenceMode(self$options$referenceType)$comparator)
+                            title = if (is_comparator)
                                 .("Choose the reference-negative level")
                             else .("Choose which gold-standard level means disease absent"),
-                            content = .fmt(if (.diagReferenceMode(self$options$referenceType)$comparator)
+                            content = .fmt(if (is_comparator)
                                 .('The reference has multiple levels besides "{pos}" ({lvls}). Select one Reference negative level. Unselected levels are excluded from the binary comparison.')
                             else .('The gold standard has more than one level besides "{pos}" ({lvls}), so the disease-absent level cannot be inferred. Select it under Reference negative level. Levels you do not name are excluded from the analysis rather than counted as disease-absent.'),
                                            pos = self$options$goldPositive,
@@ -908,14 +929,19 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     return(NULL)
                 }
                 if (is.na(test_negative_level)) {
-                    if (length(test_candidates) == 0)
-                        private$.addNotice(
-                            type = "ERROR",
-                            title = .("The test has only one level among the analyzed cases"),
-                            content = .fmt(.('Every analysed case has the test level "{pos}", so there are no negative test results to compare. Check the data, any exclusions reported in the warnings, and the level selection.'),
-                                           pos = self$options$testPositive)
-                        )
-                    else
+                    if (length(test_candidates) == 0) {
+                        # Comparator mode allows a valid zero-margin candidate test (all positive)
+                        # when no other observed test levels exist to misclassify.
+                        if (!is_comparator) {
+                            private$.addNotice(
+                                type = "ERROR",
+                                title = .("The test has only one level among the analyzed cases"),
+                                content = .fmt(.('Every analysed case has the test level "{pos}", so there are no negative test results to compare. Check the data, any exclusions reported in the warnings, and the level selection.'),
+                                               pos = self$options$testPositive)
+                            )
+                            return(NULL)
+                        }
+                    } else {
                         private$.addNotice(
                             type = "INFO",
                             title = .("Choose which test level means a negative result"),
@@ -923,12 +949,14 @@ decisionClass <- if (requireNamespace("jmvcore"))
                                            pos = self$options$testPositive,
                                            lvls = paste(test_candidates, collapse = ", "))
                         )
-                    return(NULL)
+                        return(NULL)
+                    }
                 }
 
                 # Check for levels that will be excluded (not positive, not negative)
                 gold_used_levels <- c(self$options$goldPositive, gold_negative_level)
-                test_used_levels <- c(self$options$testPositive, test_negative_level)
+                test_used_levels <- c(self$options$testPositive,
+                                      if (!is.na(test_negative_level)) test_negative_level)
 
                 gold_excluded <- setdiff(gold_actual_levels, gold_used_levels)
                 test_excluded <- setdiff(test_actual_levels, test_used_levels)
@@ -942,10 +970,10 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     private$.addNotice(
                         type = "WARNING",
                         refs = c("STARD2015"),
-                        title = if (.diagReferenceMode(self$options$referenceType)$comparator)
+                        title = if (is_comparator)
                                     .fmt(.('Reference levels excluded from analysis: {lvls}'), lvls = excluded_str)
                                 else .fmt(.('Gold standard levels excluded from analysis: {lvls}'), lvls = excluded_str),
-                        content = if (.diagReferenceMode(self$options$referenceType)$comparator)
+                        content = if (is_comparator)
                                       .fmt(.('Only "{pos}" (reference-positive) and "{neg}" (reference-negative) take part. Cases at any other level are removed, not counted as reference-negative. Removing them can bias the estimates. Report how many were removed (STARD 2015).'), pos = self$options$goldPositive, neg = gold_negative_level)
                                   else .fmt(.('Only "{pos}" (disease-present) and "{neg}" (disease-absent) take part. Cases at any other level are removed, not counted as disease-absent. Removing them can bias the estimates. Report how many were removed (STARD 2015).'), pos = self$options$goldPositive, neg = gold_negative_level)
                     )
@@ -971,13 +999,13 @@ decisionClass <- if (requireNamespace("jmvcore"))
                         testVariable2 = dplyr::case_when(
                             is.na(.data[[testVar]]) ~ NA_character_,
                             .data[[testVar]] == self$options$testPositive ~ "Positive",
-                            .data[[testVar]] == test_negative_level ~ "Negative",
+                            !is.na(test_negative_level) & .data[[testVar]] == test_negative_level ~ "Negative",
                             TRUE ~ NA_character_  # Explicit negative specified, others become NA (filtered)
                         ),
                         goldVariable2 = dplyr::case_when(
                             is.na(.data[[goldVar]]) ~ NA_character_,
                             .data[[goldVar]] == self$options$goldPositive ~ "Positive",
-                            .data[[goldVar]] == gold_negative_level ~ "Negative",
+                            !is.na(gold_negative_level) & .data[[goldVar]] == gold_negative_level ~ "Negative",
                             TRUE ~ NA_character_  # Explicit negative specified, others become NA (filtered)
                         )
                     ) %>%
@@ -1007,40 +1035,58 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 mydata$goldVariable2 <- droplevels(mydata$goldVariable2)
                 private$.n_level_excluded <- max(0, private$.n_complete_cases - nrow(mydata))
                 
-                # Validate contingency table structure after data preparation
-                test_table <- table(mydata$testVariable2, mydata$goldVariable2)
-                
-                # Check for empty cells that would cause problems
-                if (any(dim(test_table) != c(2, 2))) {
-                    private$.addNotice(
-                        type = "ERROR",
-                        title = .("No analyzed cases at one of the positive or negative levels"),
-                        content = .("After missing values and unselected levels are removed, the test or the gold standard has no cases at its positive or its negative level, so a 2x2 table cannot be formed. Check the data, any exclusions reported in the warnings, and the level selection.")
-                    )
-                    return(NULL)
+                if (is_comparator) {
+                    # Comparator mode computes exact binomial agreement metrics (PPA, NPA, OPA)
+                    # directly via .diagComparatorMetrics(), so a valid zero-margin candidate
+                    # test (e.g. 100% negative or 100% positive) is permitted as long as at
+                    # least one determinate reference/test pair remains.
+                    if (nrow(mydata) == 0) {
+                        private$.addNotice(
+                            type = "ERROR",
+                            title = .("No analyzed cases remain"),
+                            content = .("After missing values and unselected levels are removed, no case has both a determinate reference result and a determinate test result. Check the data, any exclusions reported in the warnings, and the level selection.")
+                        )
+                        return(NULL)
+                    }
+                } else {
+                    # Validate contingency table structure after data preparation
+                    test_table <- table(mydata$testVariable2, mydata$goldVariable2)
+
+                    # Check for empty cells that would cause problems
+                    if (any(dim(test_table) != c(2, 2))) {
+                        private$.addNotice(
+                            type = "ERROR",
+                            title = .("No analyzed cases at one of the positive or negative levels"),
+                            content = .("After missing values and unselected levels are removed, the test or the gold standard has no cases at its positive or its negative level, so a 2x2 table cannot be formed. Check the data, any exclusions reported in the warnings, and the level selection.")
+                        )
+                        return(NULL)
+                    }
+
+                    # The "at least 4 cases" rule in .validateCategoricalInputs() counts raw
+                    # rows, before missing values and unselected levels are removed, so a
+                    # 6-row sheet with 3 Equivocal rows reached the tables with n = 3.
+                    if (nrow(mydata) < 4) {
+                        private$.addNotice(
+                            type = "ERROR",
+                            title = .fmt(.("Insufficient data after exclusions: {n} cases analyzed"),
+                                         n = sprintf("%d", nrow(mydata))),
+                            content = .("At least 4 cases are required for diagnostic test analysis once missing values and unselected levels have been removed.")
+                        )
+                        return(NULL)
+                    }
                 }
 
-                # The "at least 4 cases" rule in .validateCategoricalInputs() counts raw
-                # rows, before missing values and unselected levels are removed, so a
-                # 6-row sheet with 3 Equivocal rows reached the tables with n = 3.
-                if (nrow(mydata) < 4) {
-                    private$.addNotice(
-                        type = "ERROR",
-                        title = .fmt(.("Insufficient data after exclusions: {n} cases analyzed"),
-                                     n = sprintf("%d", nrow(mydata))),
-                        content = .("At least 4 cases are required for diagnostic test analysis once missing values and unselected levels have been removed.")
-                    )
-                    return(NULL)
-                }
-
-                # A zero CELL. A zero margin (no case with some test result or reference
-                # result) already returned above, so every proportion is defined; the notice
-                # used to describe blank predictive values, which that check now prevents.
-                if (any(test_table == 0)) {
+                # Check for any zero cell on the full 2x2 grid (including zero margins in
+                # comparator mode, where droplevels() leaves a 1x2 table).
+                full_table <- table(
+                    factor(mydata$testVariable2, levels = c("Positive", "Negative")),
+                    factor(mydata$goldVariable2, levels = c("Positive", "Negative"))
+                )
+                if (any(full_table == 0)) {
                     private$.addNotice(
                         type = "STRONG_WARNING",
                         title = .("Zero counts detected in contingency table"),
-                        content = if (.diagReferenceMode(self$options$referenceType)$comparator)
+                        content = if (is_comparator)
                             .("A zero count makes an agreement proportion 0% or 100%. Inspect the exact 95% confidence intervals; no continuity correction is applied to agreement proportions.")
                         else .("A zero count makes a proportion exactly 0% or 100%. Read the 95% confidence intervals (95% confidence intervals option), not the point estimate. For the likelihood ratios and the diagnostic odds ratio, see the notes under the tables.")
                     )
@@ -1080,7 +1126,9 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 # through AUC = (1 + Youden) / 2. These bands used to be Youden cut-offs
                 # 0.8 / 0.6 / 0.4 named Excellent / Good / Fair / Poor with no source.
                 youden_index <- if (is.na(sens) || is.na(spec)) NA_real_ else sens + spec - 1
-                test_utility <- switch(private$.discriminationBand(sens, spec),
+                band <- private$.discriminationBand(sens, spec)
+                yci <- private$.youdenRunCI
+                test_utility <- switch(band,
                     na = .("Insufficient data to evaluate discriminatory power"),
                     # Half-open ranges: "0.80 to 0.89" left 0.795 outside every label.
                     outstanding = .("Outstanding discrimination (equivalent AUC 0.90 or above; Youden's index 0.80 or above)"),
@@ -1090,6 +1138,15 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     none = .("No discrimination (Youden's index 0, equivalent AUC 0.50)"),
                     worse = .("Worse than chance (Youden's index below 0): check the level chosen as test-positive"),
                     indistinct = .("No evidence of discrimination in this sample (the 95% confidence interval for Youden's index includes 0)"))
+                if (band %in% c("acceptable", "excellent", "outstanding") &&
+                    !is.null(yci) && is.finite(yci[["lower"]]) && yci[["lower"]] <= 0) {
+                    test_utility <- paste(
+                        test_utility,
+                        .fmt(.("Point estimate only: the 95% confidence interval for Youden's index ({lower} to {upper}) includes 0, so discrimination above chance is not established in this sample."),
+                             lower = sprintf("%.3f", yci[["lower"]]),
+                             upper = sprintf("%.3f", yci[["upper"]]))
+                    )
+                }
 
                 return(list(
                     lr_pos_interp = lr_pos_interp,
@@ -1127,7 +1184,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 .fmt(
                     .("Case exclusion summary: {details}. {analyzed} of {total} cases analyzed."),
                     details = paste(parts, collapse = "; "),
-                    analysed = nrow(processed_data),
+                    analyzed = nrow(processed_data),
                     total = n_orig)
             },
             
@@ -1146,7 +1203,8 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 # Interpretation panel and the notices (.discriminationBand). It used to be
                 # "moderate" whenever sens OR spec reached 0.70, so a test that labels
                 # nearly everyone positive - worse than chance - read as "moderate".
-                test_quality <- switch(private$.discriminationBand(sens, spec),
+                band <- private$.discriminationBand(sens, spec)
+                test_quality <- switch(band,
                     outstanding = .("outstanding"),
                     excellent = .("excellent"),
                     acceptable = .("acceptable"),
@@ -1208,6 +1266,19 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     lrneg = lr_neg_safe, lrnegnote = benchmarks$lr_neg_interpretation,
                     ppv = ppv_text, postneg = post_neg_disease_text, npv = npv_text
                 )
+
+                yci <- private$.youdenRunCI
+                if (band %in% c("acceptable", "excellent", "outstanding") &&
+                    !is.null(yci) && is.finite(yci[["lower"]]) && yci[["lower"]] <= 0) {
+                    caveat <- paste0(
+                        "<p><strong>", .("Precision Caveat:"), "</strong> ",
+                        .fmt(.("The 95% confidence interval for Youden's index ({lower} to {upper}) includes 0, so the discrimination label above reflects the point estimate only and does not establish performance above chance in this sample."),
+                             lower = sprintf("%.3f", yci[["lower"]]),
+                             upper = sprintf("%.3f", yci[["upper"]])),
+                        "</p></div>"
+                    )
+                    summary <- sub("</div>$", caveat, summary)
+                }
 
                 return(summary)
             },
@@ -1534,6 +1605,14 @@ decisionClass <- if (requireNamespace("jmvcore"))
                         title = .fmt(.("No evidence that this test discriminates in this sample (Youden's index {j}, 95% CI {lower} to {upper})"),
                                      j = sprintf("%.3f", youden), lower = ci_lower, upper = ci_upper),
                         content = .("The 95% confidence interval for Youden's index includes 0, so this sample cannot tell the test apart from chance, whichever side of 0 the estimate falls. Report it as showing no evidence of discrimination, not as poor or as worse than chance. If you expected the test to work, check the levels chosen under Test positive level and Disease present level, and whether the sample gives the precision you need.")
+                    )
+                } else if (indistinct && band %in% c("acceptable", "excellent", "outstanding")) {
+                    private$.addNotice(
+                        type = "STRONG_WARNING",
+                        refs = c("youden1950", "AgrestiCaffo2000"),
+                        title = .fmt(.("Discrimination is not established in this sample (Youden's index {j}, 95% CI {lower} to {upper})"),
+                                     j = sprintf("%.3f", youden), lower = ci_lower, upper = ci_upper),
+                        content = .("Although the point estimate of Youden's index is positive, its 95% confidence interval includes 0, so this sample cannot rule out chance-level performance. Do not interpret the point-estimate discrimination band as established; report the confidence interval alongside the estimate.")
                     )
                 } else if (band == "none") {
                     private$.addNotice(
@@ -1905,7 +1984,9 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 private$.fillReferenceDefinition(prepared_data$goldNegative, prepared_data$testNegative)
 
                 if (.diagReferenceMode(self$options$referenceType)$comparator) {
-                    private$.runComparator(mydata, testVariable, goldVariable)
+                    private$.runComparator(mydata, testVariable, goldVariable,
+                                           goldNegative = prepared_data$goldNegative,
+                                           testNegative = prepared_data$testNegative)
                     return()
                 }
                 
@@ -2632,13 +2713,19 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     epirresult_number_stats <- character(0)
 
                     tryCatch({
-                        epirresult <- epiR::epi.tests(dat = conf_table)
+                        # Cast integer table counts to double so epiR::epi.tests() does not
+                        # overflow 32-bit integers on TP * TN when counts exceed 46,340.
+                        conf_table_num <- conf_table
+                        storage.mode(conf_table_num) <- "double"
+                        epirresult <- epiR::epi.tests(dat = conf_table_num)
                         # LR+/LR-/DOR in the main tables are computed from Haldane-Anscombe
                         # corrected counts when their denominator cell is zero. epi.tests on the raw table
                         # returns Inf with a NaN lower bound, so the CI pane disagreed with
                         # the estimate it sat next to. Sens/spec/PPV/NPV stay on raw counts.
                         epir_detail_cc <- if (continuity_used) {
-                            tryCatch(as.data.frame(epiR::epi.tests(dat = conf_table_cc)$detail,
+                            conf_table_cc_num <- conf_table_cc
+                            storage.mode(conf_table_cc_num) <- "double"
+                            tryCatch(as.data.frame(epiR::epi.tests(dat = conf_table_cc_num)$detail,
                                                    stringsAsFactors = FALSE),
                                      error = function(e) NULL)
                         } else NULL

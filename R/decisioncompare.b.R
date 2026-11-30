@@ -353,7 +353,12 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
             # alone rounds an exact binary tie such as 56.25 to even. Every number pasted into
             # copy-ready text goes through these, so a panel cannot print 81.2 where another prints
             # 81.3 for the same value (IR-decisioncompare-04). Decisions use the unrounded value.
-            .halfUp = function(x, digits) sign(x) * floor(abs(x) * 10^digits + 0.5) / 10^digits,
+            # Add a tiny relative tolerance (matching .diagHalfUp1) so exact binary-unrepresentable
+            # .x5 fractions (e.g. 23/80 = 28.75%, 51/80 = 63.75%) do not round downward under IEEE 754.
+            .halfUp = function(x, digits) {
+                scaled <- abs(x) * 10^digits
+                sign(x) * floor(scaled + 0.5 + 1e-11 * pmax(1, scaled)) / 10^digits
+            },
             .halfUp1 = function(x) private$.halfUp(x, 1L),
             # Translated text for the shared .diag* helpers (they cannot call .() themselves).
             .diagText = function() {
@@ -442,11 +447,11 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
             .formatP = function(p) {
                 if (length(p) != 1L || is.na(p)) return("= NA")
                 if (p < 0.001) return("&lt; 0.001")
-                # Round half up, as the jamovi table does (JavaScript toFixed); sprintf alone rounds
-                # an exact binary tie such as the mid-p 0.0625 to even, printing 0.062 beside 0.063.
-                shown <- sprintf("%.3f", floor(p * 1000 + 0.5) / 1000)
+                # Round half up with IEEE 754 tolerance, as the jamovi table does (JavaScript toFixed);
+                # sprintf alone rounds an exact binary tie such as the mid-p 0.0625 to even, printing 0.062 beside 0.063.
+                shown <- sprintf("%.3f", private$.halfUp(p, 3L))
                 # A significant p must not print as 0.050: try four decimals, then say "< 0.05".
-                if (p < 0.05 && as.numeric(shown) >= 0.05) shown <- sprintf("%.4f", floor(p * 10000 + 0.5) / 10000)
+                if (p < 0.05 && as.numeric(shown) >= 0.05) shown <- sprintf("%.4f", private$.halfUp(p, 4L))
                 if (p < 0.05 && as.numeric(shown) >= 0.05) return("&lt; 0.05")
                 paste0("= ", shown)
             },
@@ -1818,6 +1823,17 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     "interpretation_scope",
                     jmvcore::.("Qualitative performance labels are illustrative summaries of the observed sample only. They are not clinical guides, validated decision rules, or recommendations for patient care.")
                 )
+                comparisonTable$setNote(
+                    "sample_accuracy",
+                    if (isTRUE(self$options$pp) && !is.na(self$options$pprob)) {
+                        .fmt(
+                            jmvcore::.("PPV and NPV use the supplied population prevalence ({prior}). Overall accuracy is computed at the prevalence observed in each test's analyzed sample, not at the supplied population prevalence, and changes with case mix."),
+                            prior = paste0(private$.pctAdaptive(self$options$pprob), "%")
+                        )
+                    } else {
+                        NULL
+                    }
+                )
 
                 for (test_index in seq_along(test_results)) {
                     test_name <- names(test_results)[test_index]
@@ -2245,7 +2261,11 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
 
                     tryCatch(
                         {
-                            epirresult <- epiR::epi.tests(dat = conf_table, method = "exact", conf.level = 0.95)
+                            # Cast integer table counts to double so epiR::epi.tests() does not
+                            # hit 32-bit integer overflow on TP * TN when counts exceed 46,340.
+                            conf_table_num <- conf_table
+                            storage.mode(conf_table_num) <- "double"
+                            epirresult <- epiR::epi.tests(dat = conf_table_num, method = "exact", conf.level = 0.95)
                             epirresult2 <- as.data.frame(summary(epirresult))
 
                             # Rows to display (proportions on the 0-1 scale)
@@ -4036,9 +4056,11 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                                 html <- paste0(html, "<p><b>", jmvcore::.("Pairwise comparisons:"), "</b> ",
                                                findings, "</p>")
                         }
-                    } else if (length(mcnemar_table$rowKeys) == 0) {
-                        # Nothing in the table at all: no Cochran row AND no pairwise row,
-                        # so the sentence below would point at comparisons that do not exist.
+                    } else if (!any(vapply(private$.pair_results %||% list(),
+                                           function(pr) length(pr$p) == 1L && is.finite(pr$p), logical(1)))) {
+                        # Scaffolded rows stay in mcnemarTable even when every pairwise test
+                        # failed (e.g. 3 tests on disjoint case sets), so check whether any
+                        # pairwise McNemar test actually produced a finite p-value.
                         html <- paste0(html, "<p>", jmvcore::.("No statistical comparison between the tests could be computed for these data: neither the global Cochran's Q test nor any pairwise McNemar test produced a result. The reason is given in the Important Information panel, and these data say nothing about whether the tests differ."), "</p>")
                     } else {
                         # Without this the whole 3-test branch was skipped and the box was
@@ -4221,9 +4243,10 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                         }
 
                         html <- paste0(html, trimws(report))
-                    } else if (length(mcnemar_table$rowKeys) == 0) {
-                        # No row at all: do not tell the author to report pairwise
-                        # comparisons that were never computed.
+                    } else if (!any(vapply(private$.pair_results %||% list(),
+                                           function(pr) length(pr$p) == 1L && is.finite(pr$p), logical(1)))) {
+                        # No pairwise McNemar test produced a finite p-value: do not tell the
+                        # author to report pairwise comparisons that were never computed.
                         html <- paste0(html, jmvcore::.("No statistical comparison between the tests could be computed for these data: neither the global Cochran's Q test nor any pairwise McNemar test produced a result; the reason is given in the Important Information panel. Report the per-test performance only."))
                     } else {
                         # Same empty-box failure as in .generateSummary().

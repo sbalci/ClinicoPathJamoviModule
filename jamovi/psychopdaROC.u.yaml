@@ -386,7 +386,7 @@ children:
                 name: bootstrapReps
                 format: number
                 label: Bootstrap replications
-                enable: (bootstrapCI)
+                enable: (bootstrapCI || bayesianAnalysis)
 
   # ==============================================
   # 9. MODEL COMPARISON

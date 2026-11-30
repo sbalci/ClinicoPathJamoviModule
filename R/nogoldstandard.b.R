@@ -718,7 +718,9 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                         nboot = self$options$nboot,
                         warm_start = switch(self$options$method,
                             latent_class = results$model$probs,
-                            bayesian = results$par)
+                            bayesian = results$par),
+                        ref_q1 = results$sensitivities,
+                        ref_q0 = 1 - results$specificities
                     )
                 }
 
@@ -1640,9 +1642,37 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 specificities <- 1 - par[1 + num_tests + seq_len(num_tests)]
 
                 # Priors can pick a point on a likelihood ridge. Assess data identification
-                # with an unpenalized companion fit, not the curvature of the penalty.
-                unpenalized <- nogoldstandard_refine(pattern_data, par, checkpoint = checkpoint)
+                # and conditional dependence with an unpenalized companion fit, using extra
+                # starting points on the full sample so a prior-displaced MAP solution
+                # cannot trap the unpenalized optimizer in a local basin.
+                unpen_starts <- if (is.null(start_par)) c(list(par), starts[1:3]) else list(par)
+                unpen_fits <- lapply(unpen_starts, function(s) {
+                    nogoldstandard_refine(pattern_data, s, penalized = FALSE,
+                                          checkpoint = checkpoint)
+                })
+                unpen_ok <- which(vapply(unpen_fits, function(x) isTRUE(x$converged), logical(1)))
+                unpen_cand <- if (length(unpen_ok)) unpen_ok else seq_along(unpen_fits)
+                unpenalized <- unpen_fits[[unpen_cand[which.max(vapply(
+                    unpen_fits[unpen_cand], function(x) x$objective, numeric(1)
+                ))]]]
                 identification <- nogoldstandard_identification(pattern_data, unpenalized$par)
+                # A constant test (0/n or n/n positives) carries no information about latent
+                # classes; with K >= 4 the Jacobian over all 2^K patterns can remain full rank
+                # while the Beta(2, 1) prior invents a non-zero prior-driven estimate and narrow
+                # bootstrap CI. Mark latent parameters not estimable while preserving observed
+                # agreement statistics.
+                constant_tests <- names(binary_data)[vapply(
+                    binary_data, function(x) length(unique(x)) < 2, logical(1)
+                )]
+                if (is.null(start_par) && length(constant_tests) > 0) {
+                    identification$identified <- FALSE
+                    private$.addNotice(
+                        "STRONG_WARNING",
+                        .("Constant test in latent model"),
+                        .fmt(.("Only one result was observed for: {tests}. A constant test carries no information about latent classes; fixed priors would otherwise produce prior-driven sensitivity or specificity estimates and narrow intervals for a test that never varied. Latent estimates and intervals are left blank; check the selected positive level or remove the constant test."),
+                             tests = paste0("'", constant_tests, "'", collapse = ", "))
+                    )
+                }
                 class_orientation <- nogoldstandard_orientation(sensitivities, 1 - specificities)
                 orientation <- !class_orientation$tied && class_orientation$contrast > 0
                 if (!orientation && !class_orientation$tied) {
@@ -1743,7 +1773,8 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
             # Resampling once per replicate and reading all the statistics off that single
             # fit is both far cheaper and statistically better: the intervals now come from
             # one coherent set of resamples rather than several unrelated ones.
-            .bootstrapAll = function(data, method, nboot, warm_start = NULL) {
+            .bootstrapAll = function(data, method, nboot, warm_start = NULL,
+                                     ref_q1 = NULL, ref_q0 = NULL) {
                 n <- nrow(data)
                 n_tests <- ncol(data)
 
@@ -1778,6 +1809,11 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 sens <- matrix(NA_real_, nrow = nboot, ncol = n_tests)
                 spec <- matrix(NA_real_, nrow = nboot, ncol = n_tests)
                 error_count <- 0L
+                flip_count <- 0L
+                can_align <- method %in% c("latent_class", "bayesian") &&
+                    is.numeric(ref_q1) && is.numeric(ref_q0) &&
+                    length(ref_q1) == n_tests && length(ref_q0) == n_tests &&
+                    all(is.finite(ref_q1)) && all(is.finite(ref_q0))
 
                 for (b in seq_len(nboot)) {
                     if (b %% 25 == 1) private$.checkpoint(flush = FALSE)
@@ -1838,8 +1874,27 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                         error_count <- error_count + 1L
                         next
                     }
-                    prevalence[b] <- boot_result$prevalence
                     k <- min(n_tests, length(boot_result$sensitivities))
+                    # Align each latent-model replicate's class profile (q1_b, q0_b) to
+                    # the full-sample profile (ref_q1, ref_q0) by minimum squared L2
+                    # distance so near-ambiguous average-positive ordering does not pool
+                    # pi with 1 - pi into bimodal percentile intervals.
+                    if (can_align && k == n_tests &&
+                        length(boot_result$specificities) >= n_tests) {
+                        q1_b <- boot_result$sensitivities[seq_len(n_tests)]
+                        q0_b <- 1 - boot_result$specificities[seq_len(n_tests)]
+                        if (all(is.finite(q1_b)) && all(is.finite(q0_b))) {
+                            d_same <- sum((q1_b - ref_q1)^2 + (q0_b - ref_q0)^2)
+                            d_swap <- sum((q0_b - ref_q1)^2 + (q1_b - ref_q0)^2)
+                            if (is.finite(d_same) && is.finite(d_swap) && d_swap < d_same) {
+                                flip_count <- flip_count + 1L
+                                boot_result$prevalence <- 1 - boot_result$prevalence
+                                boot_result$sensitivities[seq_len(n_tests)] <- q0_b
+                                boot_result$specificities[seq_len(n_tests)] <- 1 - q1_b
+                            }
+                        }
+                    }
+                    prevalence[b] <- boot_result$prevalence
                     if (k > 0) {
                         sens[b, seq_len(k)] <- boot_result$sensitivities[seq_len(k)]
                         spec[b, seq_len(k)] <- boot_result$specificities[seq_len(k)]
@@ -1858,6 +1913,26 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     )
                 }
 
+                n_completed <- nboot - error_count
+                if (flip_count > 0L && n_completed > 0L) {
+                    flip_pct <- sprintf("%.0f", 100 * flip_count / n_completed)
+                    if (identical(method, "bayesian")) {
+                        private$.addNotice(
+                            "STRONG_WARNING",
+                            .("Bootstrap class-label switching detected"),
+                            .fmt(.("{flipped} of {completed} converged bootstrap resamples ({pct}%) converged to the opposite class labeling relative to the full-sample profile and were aligned before computing intervals. Because the fixed Beta(2, 1) priors are asymmetric across class labels, label switching indicates competing modes and fragile class identification; interpret these estimates and intervals cautiously and check whether any test's positive level is reversed."),
+                                 flipped = flip_count, completed = n_completed, pct = flip_pct)
+                        )
+                    } else {
+                        private$.addNotice(
+                            "WARNING",
+                            .("Bootstrap class labels aligned to full-sample profile"),
+                            .fmt(.("{flipped} of {completed} converged bootstrap resamples ({pct}%) switched class labels under the average-positive ordering rule and were aligned to the full-sample class profile by minimum profile distance before computing percentile intervals. Near-ambiguous class ordering indicates that the average-positive convention is fragile on these tests; check whether any test's positive level is reversed."),
+                                 flipped = flip_count, completed = n_completed, pct = flip_pct)
+                        )
+                    }
+                }
+
                 deg_sens <- identical(method, "all_positive") ||
                     (identical(method, "composite") && n_tests == 2L)
                 deg_spec <- identical(method, "any_positive")
@@ -1866,9 +1941,20 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     if (!deg_sens) colSums(is.finite(sens)) else integer(0),
                     if (!deg_spec) colSums(is.finite(spec)) else integer(0)
                 )
+                for (j in seq_len(n_tests)) {
+                    has_pos_j <- any(data[[j]] == 1, na.rm = TRUE)
+                    has_neg_j <- any(data[[j]] == 0, na.rm = TRUE)
+                    pv_j <- private$.calculatePPVNPV(sens[, j], spec[, j], prevalence)
+                    if (!deg_spec && has_pos_j) {
+                        finite_counts <- c(finite_counts, sum(is.finite(pv_j$ppv)))
+                    }
+                    if (!deg_sens && has_neg_j) {
+                        finite_counts <- c(finite_counts, sum(is.finite(pv_j$npv)))
+                    }
+                }
                 if (any(finite_counts < 20L)) {
                     private$.addNotice("STRONG_WARNING", .("Insufficient bootstrap estimates"),
-                        .fmt(.("Each interval requires at least 20 finite parameter estimates. Across the class or rule proportion and test response probabilities, successful counts range from {minimum} to {maximum} of {requested}. Intervals with fewer than 20 are left blank; increase the sample information or resolve fitting failures before reporting uncertainty."),
+                        .fmt(.("Each interval requires at least 20 finite parameter estimates. Across the class or rule proportion, test response probabilities and predictive values, successful counts range from {minimum} to {maximum} of {requested}. Intervals with fewer than 20 are left blank; increase the sample information or resolve fitting failures before reporting uncertainty."),
                              minimum = min(finite_counts), maximum = max(finite_counts),
                              requested = nboot))
                 }
@@ -1880,11 +1966,14 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 private$.diag(sprintf("Bootstrap       : %d resamples, seed %s, %d failed (%.1f%%)",
                                       nboot, base::format(seed_val), error_count,
                                       100 * error_count / nboot))
+                if (flip_count > 0L)
+                    private$.diag(sprintf("                  %d converged resample(s) aligned to full-sample class profile",
+                                          flip_count))
                 if (!is.null(warm_start))
                     private$.diag("                  replicates start from the full-sample solution plus two additional starts")
 
                 list(prevalence = prevalence, sensitivities = sens, specificities = spec,
-                     n_failed = error_count, nboot = nboot)
+                     n_failed = error_count, n_flipped = flip_count, nboot = nboot)
             },
 
             # Percentile interval from a cached bootstrap distribution.
@@ -1997,12 +2086,13 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                             plot_theme +
                             ggplot2::theme(
                                 axis.text = ggplot2::element_text(size = 11, face = "bold"),
-                                axis.text.x = ggplot2::element_text(angle = 45, hjust = 1),
+                                axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1),
                                 legend.position = "right",
                                 legend.title = ggplot2::element_text(size = 12, face = "bold"),
                                 legend.text = ggplot2::element_text(size = 10),
                                 panel.grid = ggplot2::element_blank(),
                                 plot.title = ggplot2::element_text(size = 14, face = "bold", hjust = 0.5),
+                                plot.margin = ggplot2::margin(t = 8, r = 10, b = 18, l = 10),
                                 panel.border = ggplot2::element_rect(color = "grey70", fill = NA, linewidth = 1)
                             ) +
                             ggplot2::coord_fixed() # Keep cells square

@@ -63,7 +63,7 @@ items:
           - name: imbalanceMetrics
             title: Class Imbalance Metrics
             type: Table
-            visible: (detectImbalance && !validationPanel)
+            visible: (detectImbalance && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             clearWith:
                 - showTableNotes
                 - outcome
@@ -101,7 +101,7 @@ items:
             title: Precision-Recall Metrics
             type: Table
             description: Metrics for imbalanced data analysis
-            visible: (detectImbalance && !validationPanel)
+            visible: (detectImbalance && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             refs:
                 - Davis2006
                 - Keilwagen2014
@@ -142,7 +142,7 @@ items:
             title: Analysis Summary
             type: Html
             # Internal validation writes its results into this panel, so it shows it on its own
-            visible: (showAnalysisSummary || internalValidation)
+            visible: (validationPanel == FALSE && (showAnalysisSummary || internalValidation) && (multiClassROC == FALSE || length(positiveClass) > 0))
             clearWith:
                 - showAnalysisSummary
                 - outcome
@@ -161,7 +161,7 @@ items:
           - name: clinicalReport
             title: Clinical Report Sentences
             type: Html
-            visible: (showClinicalReport)
+            visible: (showClinicalReport && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             clearWith:
                 - showClinicalReport
                 - outcome
@@ -191,7 +191,7 @@ items:
             title: Area Under the Curve (AUC) Summary
             type: Table
             description: AUC values with confidence intervals for each predictor
-            visible: (aucTable && !validationPanel)
+            visible: (aucTable && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             refs:
                 - MannWhitney1947
                 - HanleyMcNeil1982
@@ -245,7 +245,7 @@ items:
             title: ROC Curve Comparisons
             type: Table
             description: Pairwise comparisons between ROC curves
-            visible: (pairwiseComparisons && analysisType:comparative && !validationPanel)
+            visible: (pairwiseComparisons && analysisType:comparative && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             refs:
                 - DeLong1988
                 - VenkatramanBegg1996
@@ -288,7 +288,7 @@ items:
             title: Detailed Model Comparison
             type: Table
             description: Comprehensive comparison of diagnostic metrics between models
-            visible: (showMetricsDiff && analysisType:comparative && !validationPanel)
+            visible: (showMetricsDiff && analysisType:comparative && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             refs:
                 - DeLong1988
                 - VenkatramanBegg1996
@@ -343,7 +343,7 @@ items:
             title: Statistical Comparison Summary
             type: Table
             description: Summary of statistical tests for model comparison
-            visible: (statisticalComparison && analysisType:comparative && !validationPanel)
+            visible: (statisticalComparison && analysisType:comparative && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             refs:
                 - DeLong1988
                 - VenkatramanBegg1996
@@ -381,7 +381,7 @@ items:
             title: Optimal Cutoff Analysis
             type: Table
             description: Youden Index optimization results for each predictor
-            visible: (optimalCutoffs && !validationPanel)
+            visible: (optimalCutoffs && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             refs:
                 - youden1950
                 - Fluss2005
@@ -430,7 +430,7 @@ items:
             title: Detailed Cutoff Analysis
             type: Table
             description: Comprehensive analysis across multiple cutoff values
-            visible: (cutoffTable && !validationPanel)
+            visible: (cutoffTable && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             clearWith:
                 - showTableNotes
                 - outcome
@@ -487,7 +487,7 @@ items:
             title: Diagnostic Performance Metrics
             type: Table
             description: Comprehensive diagnostic performance measures at optimal cutoff
-            visible: (diagnosticMetrics && !validationPanel)
+            visible: (diagnosticMetrics && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             refs:
                 - ClopperPearson1934
             clearWith:
@@ -537,7 +537,7 @@ items:
             title: Clinical Application Metrics
             type: Table
             description: Clinical metrics including predictive values and likelihood ratios
-            visible: (clinicalMetrics && !validationPanel)
+            visible: (clinicalMetrics && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             refs:
                 - jaeschke1994
             clearWith:
@@ -587,7 +587,7 @@ items:
             title: Partial AUC Analysis
             type: Table
             description: Partial AUC analysis for specific sensitivity/specificity ranges
-            visible: (partialAuc && !validationPanel)
+            visible: (partialAuc && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             clearWith:
                 - showTableNotes
                 - outcome
@@ -647,7 +647,7 @@ items:
             title: CROC (Concentrated ROC) Analysis
             type: Table
             description: Concentrated ROC analysis with early retrieval focus
-            visible: (crocAnalysis && !validationPanel)
+            visible: (crocAnalysis && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             clearWith:
                 - showTableNotes
                 - outcome
@@ -688,7 +688,7 @@ items:
             title: ROC Convex Hull Analysis
             type: Table
             description: ROC convex hull - operating points reachable by randomly mixing two cut-offs (in-sample)
-            visible: (convexHull && !validationPanel)
+            visible: (convexHull && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             refs:
                 - ProvostFawcett2001
             clearWith:
@@ -726,7 +726,7 @@ items:
             title: Comprehensive ROC Analysis Summary
             type: Table
             description: Enhanced statistical summary for comprehensive output
-            visible: (comprehensive_output && !validationPanel)
+            visible: (comprehensive_output && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             clearWith:
                 - showTableNotes
                 - outcome
@@ -754,7 +754,7 @@ items:
           - name: clinicalInterpretationGuide
             title: Clinical Application Guidance
             type: Html
-            visible: (clinical_interpretation && !validationPanel)
+            visible: (clinical_interpretation && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             clearWith:
                 - outcome
                 - predictors
@@ -765,7 +765,7 @@ items:
           - name: methodsExplanation
             title: Statistical Methods and References
             type: Html
-            visible: (comprehensive_output && !validationPanel)
+            visible: (comprehensive_output && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             clearWith:
                 - outcome
                 - predictors
@@ -780,7 +780,7 @@ items:
             title: ROC Curve Analysis
             type: Image
             description: ROC curves with optimal cutoff points
-            visible: (rocCurve && !validationPanel)
+            visible: (rocCurve && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             renderFun: .plotROCCurve
             clearWith:
                 - outcome
@@ -809,7 +809,7 @@ items:
             title: Precision-Recall Curve
             type: Image
             description: Precision-Recall curve for imbalanced data
-            visible: (detectImbalance && !validationPanel)
+            visible: (detectImbalance && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             renderFun: .plotPRC
             clearWith:
                 - direction
@@ -828,7 +828,7 @@ items:
             title: Comparative ROC Analysis
             type: Image
             description: Multiple ROC curves for comparison
-            visible: (rocCurve && analysisType:comparative && !validationPanel)
+            visible: (rocCurve && analysisType:comparative && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             renderFun: .plotComparativeROC
             clearWith:
                 - outcome
@@ -854,7 +854,7 @@ items:
             title: Cutoff Analysis Plot
             type: Image
             description: Sensitivity and specificity across cutoff values
-            visible: (cutoffTable && !validationPanel)
+            visible: (cutoffTable && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             renderFun: .plotCutoffAnalysis
             clearWith:
                 - direction
@@ -872,7 +872,7 @@ items:
             title: "Youden's Index Optimization Plot"
             type: Image
             description: Youden Index values across cutoff range
-            visible: (youdenOptimization && !validationPanel)
+            visible: (youdenOptimization && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             renderFun: .plotYoudenIndex
             clearWith:
                 - direction
@@ -894,7 +894,7 @@ items:
             title: Clinical Decision Analysis Plot
             type: Image
             description: Clinical decision curves and threshold analysis
-            visible: (clinicalMetrics && !validationPanel)
+            visible: (clinicalMetrics && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             renderFun: .plotClinicalDecision
             clearWith:
                 - direction
@@ -918,7 +918,7 @@ items:
             title: CROC (Concentrated ROC) Curve
             type: Image
             description: Concentrated ROC curve with exponential magnifier transformation
-            visible: (crocAnalysis && !validationPanel)
+            visible: (crocAnalysis && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             renderFun: .plotCROC
             clearWith:
                 - direction
@@ -937,7 +937,7 @@ items:
             title: ROC Convex Hull Plot
             type: Image
             description: ROC curve with convex hull overlay
-            visible: (convexHull && !validationPanel)
+            visible: (convexHull && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             renderFun: .plotConvexHull
             clearWith:
                 - direction
@@ -955,7 +955,7 @@ items:
             title: Calibration Performance Summary
             type: Table
             description: Overall calibration metrics including Brier score
-            visible: (calibrationAnalysis && !validationPanel)
+            visible: (calibrationAnalysis && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             refs:
                 - VanCalster2019Calibration
             clearWith:
@@ -963,6 +963,7 @@ items:
                 - outcome
                 - predictors
                 - positiveClass
+                - hosmerLemeshow
                 - hlGroups
                 - splineCalibration
                 - splineKnots
@@ -1032,7 +1033,7 @@ items:
             title: Hosmer-Lemeshow Goodness-of-Fit Test
             type: Table
             description: Hosmer-Lemeshow test for calibration
-            visible: (calibrationAnalysis && hosmerLemeshow && !validationPanel)
+            visible: (calibrationAnalysis && hosmerLemeshow && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             refs:
                 - HosmerLemeshow2013
                 - VanCalster2019Calibration
@@ -1069,7 +1070,7 @@ items:
             title: Calibration Plot
             type: Image
             description: Calibration plot showing observed vs predicted probabilities
-            visible: (calibrationAnalysis && calibrationPlot && !validationPanel)
+            visible: (calibrationAnalysis && calibrationPlot && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             renderFun: .plotCalibration
             clearWith:
                 - direction
@@ -1185,7 +1186,7 @@ items:
             title: Clinical Impact Metrics
             type: Table
             description: Number needed to test and clinical utility metrics
-            visible: (clinicalImpact && !validationPanel)
+            visible: (clinicalImpact && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             clearWith:
                 - showTableNotes
                 - impactCutoffs
@@ -1234,7 +1235,7 @@ items:
             title: Decision Impact at Key Thresholds
             type: Table
             description: Clinical consequences at various decision thresholds
-            visible: (clinicalImpact && decisionImpactTable && !validationPanel)
+            visible: (clinicalImpact && decisionImpactTable && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             clearWith:
                 - showTableNotes
                 - impactCutoffs
@@ -1277,7 +1278,7 @@ items:
             title: Clinical Utility Curve
             type: Image
             description: 'Decision curve: net benefit against threshold probability'
-            visible: (clinicalImpact && clinicalUtilityCurve && !validationPanel)
+            visible: (clinicalImpact && clinicalUtilityCurve && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             renderFun: .plotClinicalUtility
             refs:
                 - PrenticePyke1979
@@ -1304,7 +1305,7 @@ items:
             title: Clinical Impact Curve
             type: Image
             description: Number of patients called high risk, and number of true events among them, per 1000 tested across threshold probabilities
-            visible: (decisionImpactCurves && !validationPanel)
+            visible: (decisionImpactCurves && validationPanel == FALSE && (multiClassROC == FALSE || length(positiveClass) > 0))
             renderFun: .plotDecisionImpact
             refs:
                 - PrenticePyke1979
@@ -1330,7 +1331,7 @@ items:
           - name: screeningWorkload
             title: Observed and Projected Workload
             type: Table
-            visible: (clinicalImpact)
+            visible: (clinicalImpact && (validationPanel || multiClassROC == FALSE || length(positiveClass) > 0))
             clearWith: &id001
             - showTableNotes
             - outcome

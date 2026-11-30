@@ -540,7 +540,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 if (!any(keep)) return(NULL)
                 sm <- sum(drop(crossprod(ev$vectors[, keep, drop = FALSE], d))^2 / ev$values[keep])
                 if (!is.finite(sm)) return(NULL)
-                bh <- if (sm < n) sm / (1 - sm / n) else NA_real_
+                bh <- if (sm < n * (1 - 1e-10)) sm / (1 - sm / n) else NA_real_
                 df <- as.integer(sum(keep))
                 list(sm = sm, sm_p = stats::pchisq(sm, df, lower.tail = FALSE),
                      bhapkar = bh,
@@ -739,19 +739,19 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     .("Categorical or ordinal ratings for kappa; continuous measurements are analyzed with ICC, Lin's CCC, TDI and the Bland-Altman limits instead"),
                     "</li>\n                        <li>",
                     .("Matching category levels across raters"),
-                    "</li>\n                    </ul>\n\n                    <table style='width: 100%; border-collapse: collapse; margin: 15px 0;'>\n                    <tr>\n                        <td style='border: 1px solid #ccc; padding: 10px; vertical-align: top;'>",
+                    "</li>\n                    </ul>\n\n                    <div style='margin: 15px 0;'>\n                        <div style='border: 1px solid #ccc; padding: 10px; margin-bottom: 8px;'>",
                     paste0("\n                        ", jmvcore::format(.("{tag1}Cohen's kappa{tag2}"), tag1 = "<strong>", tag2 = "</strong>")),
                     "<br>",
                     paste0("\n                        ", jmvcore::format(.("{tag1}For 2 raters. Supports weighted analysis for ordinal data.{tag2}"), tag1 = "<span style='font-size: 13px; color: inherit;'>", tag2 = "</span>"), "\n                        "),
-                    "</td>\n                    </tr>\n                    <tr>\n                        <td style='border: 1px solid #ccc; padding: 10px; vertical-align: top;'>",
+                    "</div>\n                        <div style='border: 1px solid #ccc; padding: 10px; margin-bottom: 8px;'>",
                     paste0("\n                        ", jmvcore::format(.("{tag1}Fleiss' kappa{tag2}"), tag1 = "<strong>", tag2 = "</strong>")),
                     "<br>",
-                    paste0("\n                        ", jmvcore::format(.("{tag1}For 3+ raters. Fixed marginal probabilities.{tag2}"), tag1 = "<span style='font-size: 13px; color: inherit;'>", tag2 = "</span>"), "\n                        "),
-                    "</td>\n                    </tr>\n                    <tr>\n                        <td style='border: 1px solid #ccc; padding: 10px; vertical-align: top;'>",
+                    paste0("\n                        ", jmvcore::format(.("{tag1}For 3+ raters. Common (pooled) marginal probabilities across raters; handles incomplete ratings.{tag2}"), tag1 = "<span style='font-size: 13px; color: inherit;'>", tag2 = "</span>"), "\n                        "),
+                    "</div>\n                        <div style='border: 1px solid #ccc; padding: 10px;'>",
                     paste0("\n                        ", jmvcore::format(.("{tag1}Krippendorff's alpha{tag2}"), tag1 = "<strong>", tag2 = "</strong>")),
                     "<br>",
                     paste0("\n                        ", jmvcore::format(.("{tag1}Alternative measure. Handles missing data and various data types.{tag2}"), tag1 = "<span style='font-size: 13px; color: inherit;'>", tag2 = "</span>"), "\n                        "),
-                    "</td>\n                    </tr>\n                    </table>\n\n                    <div style='background-color: rgba(155, 155, 155, 0.06); border: 1px solid #ccc; padding: 10px; margin-top: 15px; color: inherit;'>\n                        <p style='margin: 0; font-size: 13px;'>",
+                    "</div>\n                    </div>\n\n                    <div style='background-color: rgba(155, 155, 155, 0.06); border: 1px solid #ccc; padding: 10px; margin-top: 15px; color: inherit;'>\n                        <p style='margin: 0; font-size: 13px;'>",
                     jmvcore::format(.("{tag1}Tip:{tag2} For ordinal data (e.g., tumor grades), use weighted kappa to account for degree of disagreement."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</p>\n                    </div>\n                </div>\n            </div>\n            "
                 ))
@@ -1462,7 +1462,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # Calculate Light's kappa
                 tryCatch(
                     {
-                        light_result <- irr::kappam.light(ratings_clean)
+                        light_result <- irr::kappam.light(private$.normalizeCategoricalFrame(ratings_clean))
 
                         # Populate table
                         self$results$lightKappaTableGroup$lightKappaTable$setRow(rowNo = 1, values = list(
@@ -1728,7 +1728,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 n_levels <- self$options$finnLevels
                 finn_levels_source <- "option"
                 finn_shared_levels <- NULL
-                if (all(vapply(ratings, is.factor, logical(1)))) {
+                all_factor <- all(vapply(ratings, is.factor, logical(1)))
+                all_numeric <- all(vapply(ratings, function(x) is.numeric(x) && !is.factor(x), logical(1)))
+                if (all_factor) {
                     # The file-wide scale rule (.orderedLevelsInfo), not a union built
                     # in column order: {G1,G3,G4} beside {G1,G2,G3} was refused with
                     # vars = c(A, B) and scored on an invented G1-G4 scale with
@@ -1752,6 +1754,42 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         }
                         n_levels <- length(finn_shared_levels)
                         finn_levels_source <- "data"
+                    }
+                } else if (!all_numeric) {
+                    # Mixed factor+numeric, mixed factor+character, or character columns:
+                    # map every column onto one shared ordered scale by string value so
+                    # factor("0","1") + numeric 0/1 match (instead of 1/2 vs 0/1 giving
+                    # Finn = -1) and character subsets {"A","C"} vs {"A","B","C"} align.
+                    has_factor <- any(vapply(ratings, is.factor, logical(1)))
+                    if (!has_factor) {
+                        all_vals <- unique(unlist(lapply(ratings, function(x) as.character(x[!is.na(x)]))))
+                        num_vals <- suppressWarnings(as.numeric(all_vals))
+                        finn_shared_levels <- if (length(all_vals) > 0 && !anyNA(num_vals) && all(is.finite(num_vals))) {
+                            all_vals[order(num_vals)]
+                        } else {
+                            sort(all_vals)
+                        }
+                    } else {
+                        lv_info_finn <- private$.orderedLevelsInfo(ratings)
+                        if (isTRUE(lv_info_finn$ambiguous)) {
+                            lv_all <- lv_info_finn$levels
+                            lv_num <- suppressWarnings(as.numeric(lv_all))
+                            factors_numeric_asc <- all(vapply(ratings, function(x) {
+                                if (!is.factor(x)) return(TRUE)
+                                xn <- suppressWarnings(as.numeric(levels(x)))
+                                !anyNA(xn) && all(is.finite(xn)) && !is.unsorted(xn)
+                            }, logical(1)))
+                            if (length(lv_all) > 0 && !anyNA(lv_num) && all(is.finite(lv_num)) && factors_numeric_asc) {
+                                finn_shared_levels <- lv_all[order(lv_num)]
+                            } else {
+                                private$.subAnalysisFailed(self$results$lightKappaTableGroup$finnTable,
+                                    .("Finn's coefficient divides by the variance of a uniform rating on one s-point scale, so every rater has to sit on one common category order, and the selected rater variables do not determine one. Either they contradict each other, or they never place some pair of categories relative to each other: if one variable declares Absent and Diffuse and another declares Absent and Focal, nothing in either declaration says whether Focal comes before or after Diffuse. Declare the same full set of categories, in the same sequence, on every rater variable and run again.")
+                                )
+                                return()
+                            }
+                        } else {
+                            finn_shared_levels <- lv_info_finn$levels
+                        }
                     }
                 }
 
@@ -4895,7 +4933,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                         if (include_ci && self$options$specificCIMethod == "bootstrap") {
                             self$results$specificAgreementGroup$specificAgreementTable$setNote("ci_bootstrap",
-                                .("Percentile intervals resample whole cases or patient clusters, complete across all selected raters. Inference concerns fixed readers and specimen-weighted agreement. Any undefined draw or a constant distribution suppresses the interval; counts and reasons are shown. These intervals are exploratory; simulations found undercoverage even with 60 clusters. Rare categories and few clusters limit inference. Other agreement outputs do not automatically use this cluster correction."))
+                                .("Percentile intervals resample whole cases or patient clusters that are pairwise complete for each rater pair. Inference concerns fixed readers and specimen-weighted agreement. Any undefined draw or a constant distribution suppresses the interval; counts and reasons are shown. These intervals are exploratory; simulations found undercoverage even with 60 clusters. Rare categories and few clusters limit inference. Other agreement outputs do not automatically use this cluster correction."))
                         }
 
                         # Add summary note if PSA/NSA both calculated
@@ -6594,11 +6632,14 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 diag(cor_matrix) <- 1
                                 dist_matrix <- 1 - cor_matrix
                                 dist_obj <- as.dist(dist_matrix)
-                            } else if (distance_metric == "euclidean") {
-                                dist_obj <- dist(t(ratings), method = "euclidean")
-                                dist_matrix <- as.matrix(dist_obj)
-                            } else { # manhattan
-                                dist_obj <- dist(t(ratings), method = "manhattan")
+                            } else if (distance_metric %in% c("euclidean", "manhattan")) {
+                                dist_obj <- stats::dist(t(ratings), method = distance_metric)
+                                if (any(!is.finite(dist_obj))) {
+                                    private$.subAnalysisFailed(self$results$raterClusterGroup$raterClusterTable,
+                                        .("One or more pairs of raters share no common non-missing observations, so Euclidean/Manhattan distance is undefined. Restrict to complete cases or choose the Concordance (CCC) or Correlation distance metric instead.")
+                                    )
+                                    return()
+                                }
                                 dist_matrix <- as.matrix(dist_obj)
                             }
                         }
@@ -7085,11 +7126,14 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 diag(cor_matrix) <- 1
                                 dist_matrix <- 1 - cor_matrix
                                 dist_obj <- as.dist(dist_matrix)
-                            } else if (distance_metric == "euclidean") {
-                                dist_obj <- dist(ratings, method = "euclidean")
-                                dist_matrix <- as.matrix(dist_obj)
-                            } else { # manhattan
-                                dist_obj <- dist(ratings, method = "manhattan")
+                            } else if (distance_metric %in% c("euclidean", "manhattan")) {
+                                dist_obj <- stats::dist(ratings, method = distance_metric)
+                                if (any(!is.finite(dist_obj))) {
+                                    private$.subAnalysisFailed(self$results$raterClusterGroup$caseClusterTable,
+                                        .("One or more pairs of cases share no common non-missing raters, so Euclidean/Manhattan distance is undefined. Restrict to complete cases or choose the Correlation distance metric instead.")
+                                    )
+                                    return()
+                                }
                                 dist_matrix <- as.matrix(dist_obj)
                             }
                         }
@@ -8278,10 +8322,16 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # biases the coefficient upward. The method cell said "All Raters
                         # x Time Points" and nothing said the independence assumption is
                         # violated.
+                        n_distinct_raters <- as.integer(length(rater_data))
                         self$results$maxwellREGroup$interIntraRaterInterTable$setNote(
                             "pooling",
-                            sprintf(.("This row pools every rater \u00D7 time-point column as though it were a separate rater: N Raters counts %1$d reads made by %2$d raters, not %1$d raters. Repeated reads by the same rater are correlated, which violates the independence assumption behind Fleiss' kappa and ICC(2,1) and generally makes inter-rater agreement look better than it is. Treat this as a descriptive summary over all reads; for a defensible inter-rater coefficient, restrict the analysis to one time point per rater."),
-                                as.integer(n_raters), as.integer(length(rater_data)))
+                            if (n_distinct_raters == 1L) {
+                                sprintf(.("This row pools every rater \u00D7 time-point column as though it were a separate rater: N Raters counts %1$d reads made by 1 rater, not %1$d raters. Because all columns come from the same rater, this reflects intra-rater consistency rather than inter-rater agreement; select at least two distinct raters at a single time point for an inter-rater coefficient."),
+                                    as.integer(n_raters))
+                            } else {
+                                sprintf(.("This row pools every rater \u00D7 time-point column as though it were a separate rater: N Raters counts %1$d reads made by %2$d raters, not %1$d raters. Repeated reads by the same rater are correlated, which violates the independence assumption behind Fleiss' kappa and ICC(2,1) and generally makes inter-rater agreement look better than it is. Treat this as a descriptive summary over all reads; for a defensible inter-rater coefficient, restrict the analysis to one time point per rater."),
+                                    as.integer(n_raters), n_distinct_raters)
+                            }
                         )
 
                         if (n_cases < 5) {
@@ -9554,7 +9604,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 ref_lv <- private$.orderedLevelsInfo(
                     c(as.list(ratings), list(reference_ratings)))
                 ref_nominal <- !identical(self$options$wght, "unweighted") &&
-                    private$.weightsOnNominal(c(as.list(ratings), as.list(reference_ratings)))
+                    private$.weightsOnNominal(c(as.list(ratings), list(reference_ratings)))
                 self$results$pairwiseKappaTable$setNote("weight_override",
                     if (ref_nominal) private$.weightOverrideNote() else NULL)
                 ref_scale_ambiguous <- !ref_nominal &&
@@ -9967,6 +10017,19 @@ agreementClass <- if (requireNamespace("jmvcore")) {
             # the weights for that one pair and leave an all-pairs table with two
             # different statistics in one column. Default NULL keeps every existing
             # caller deriving it from `sub`, exactly as before.
+            # Coerce each column of a categorical rating frame with as.character() so
+            # as.matrix.data.frame() never runs format() on mixed factor + numeric columns
+            # (which left-pads numeric "1" to " 1" next to "10" and turns identical ratings
+            # into disagreements). Preserves NA and real whitespace in labels.
+            .normalizeCategoricalFrame = function(df) {
+                out <- as.data.frame(
+                    lapply(df, as.character),
+                    stringsAsFactors = FALSE,
+                    check.names = FALSE
+                )
+                rownames(out) <- rownames(df)
+                out
+            },
             .kappa2Ordered = function(sub, irr_weight, lv_info = NULL) {
                 scale_ambiguous <- FALSE
                 if (!identical(irr_weight, "unweighted")) {
@@ -9984,10 +10047,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 out[!is.na(m)] <- sprintf("%04d", m[!is.na(m)])
                                 out
                             }),
-                            stringsAsFactors = FALSE
+                            stringsAsFactors = FALSE,
+                            check.names = FALSE
                         )
                     }
                 }
+                sub <- private$.normalizeCategoricalFrame(sub)
                 # sort.levels = TRUE is what makes the zero-padded codes work. Without it
                 # irr builds its levels from the rater with more categories and appends the
                 # other rater's new ones, so G1/G2/G4 against G1/G2/G3 became the scale
@@ -10999,7 +11064,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 # One element by design: this is the single-variable iota (see header).
                 # No option can supply a second variable.
-                ratings_list <- list(as.matrix(ratings))
+                ratings_list <- list(if (identical(scale_data, "nominal")) {
+                    as.matrix(private$.normalizeCategoricalFrame(ratings))
+                } else {
+                    as.matrix(ratings)
+                })
 
                 # Calculate Iota
                 tryCatch(
@@ -11058,15 +11127,13 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             interpretation = interp
                         ))
 
-                        # The pointer to Conger's exact kappa has to follow the rater
-                        # count: the Exact kappa option REJECTS the whole analysis
-                        # below 3 raters ("Exact kappa requires at least 3 raters"),
-                        # so sending a 2-rater user there breaks their run, and the
-                        # equal number is already on screen as Cohen's kappa.
+                        # The pointer to Conger's exact kappa follows the rater count:
+                        # with two raters Conger's exact kappa equals Cohen's kappa, which
+                        # the main agreement table already reports.
                         self$results$maxwellREGroup$iotaTable$setNote(
                             "scope",
                             if (n_raters < 3)
-                                .("Every selected column is read as another rater of ONE variable, so this is the single-variable iota over your rater columns. For nominal (categorical) ratings with two raters it is numerically identical to Cohen's kappa, which the main agreement table already reports; the Exact kappa (3+ raters) option needs three or more raters and will stop the analysis here. The multivariate form of iota - several variables scored by the same raters - is not computed by this analysis.")
+                                .("Every selected column is read as another rater of ONE variable, so this is the single-variable iota over your rater columns. For nominal (categorical) ratings with two raters it is numerically identical to Cohen's kappa, which the main agreement table already reports; the Exact kappa (3+ raters) option applies to three or more raters and reports Cohen's kappa here. The multivariate form of iota - several variables scored by the same raters - is not computed by this analysis.")
                             else
                                 .("Every selected column is read as another rater of ONE variable, so this is the single-variable iota over your rater columns. For nominal (categorical) ratings it is numerically identical to Conger's exact kappa, which the Exact kappa (3+ raters) option also reports. The multivariate form of iota - several variables scored by the same raters - is not computed by this analysis.")
                         )
@@ -11263,12 +11330,18 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             lv2
                         }
                         q_from_scale <- length(scale_levels) >= 2
-                        n_cat <- if (q_from_scale) length(scale_levels) else length(categories)
+                        n_cat_scale <- if (q_from_scale) length(scale_levels) else length(categories)
                         n_cat_observed <- length(categories)
+                        n_cat <- max(n_cat_scale, n_cat_observed)
+                        q_expanded_by_observed <- q_from_scale && n_cat_observed > n_cat_scale
                         if (scale_mismatch) {
                             self$results$gwetGroup$pabakTable$setNote(
                                 "scale_mismatch",
-                                .("The two rater variables declare different category sets. q is taken from the larger of the two, not from both combined - combining them would count the same clinical category twice and inflate PABAK. Give both variables the same levels if they are meant to share a scale.")
+                                if (q_expanded_by_observed)
+                                    sprintf(.("The two rater variables declare different category sets, and %1$d distinct categories were observed across them, so PABAK uses q = %2$d. Give both variables the same levels if they are meant to share a scale."),
+                                        as.integer(n_cat_observed), as.integer(n_cat))
+                                else
+                                    .("The two rater variables declare different category sets. q is taken from the larger of the two, not from both combined - combining them would count the same clinical category twice and inflate PABAK. Give both variables the same levels if they are meant to share a scale.")
                             )
                         }
 
@@ -11296,7 +11369,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # differs whenever some scale category never occurs.
                         self$results$gwetGroup$pabakTable$setNote(
                             "q_source",
-                            if (q_from_scale && n_cat > n_cat_observed) {
+                            if (q_expanded_by_observed) {
+                                sprintf(.("PABAK uses q = %1$d, the number of distinct categories observed across the two raters (which exceeds the %2$d categories declared on a single variable)."),
+                                    as.integer(n_cat), as.integer(n_cat_scale))
+                            } else if (q_from_scale && n_cat > n_cat_observed) {
                                 sprintf(.("PABAK uses q = %1$d, the number of categories defined on the rating scale, of which only %2$d occur in these data. Computing it from the %3$d observed categories instead would give %4$.3f; the scale-based value is the correct one, because PABAK corrects for chance over the categories a rater could have chosen."),
                                     as.integer(n_cat), as.integer(n_cat_observed), as.integer(n_cat_observed),
                                     if (n_cat_observed > 1) (n_cat_observed * po - 1) / (n_cat_observed - 1) else NA_real_)
@@ -11307,23 +11383,30 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             }
                         )
 
-                        # Prevalence and bias indices need an actual 2x2 table, so they
-                        # are gated on the OBSERVED categories (which index `confusion`),
-                        # not on q.
-                        if (n_cat_observed == 2) {
+                        # Prevalence and bias indices are defined for a 2-category (2x2)
+                        # scale; gate on the exact q (`n_cat`) used for PABAK as well as
+                        # both categories occurring in `confusion`.
+                        if (n_cat == 2 && n_cat_observed == 2) {
                             a <- confusion[1, 1] # both say category 1
                             d <- confusion[2, 2] # both say category 2
                             b <- confusion[1, 2] # rater1=cat1, rater2=cat2
                             cc <- confusion[2, 1] # rater1=cat2, rater2=cat1
                             prevalence_index <- abs(a - d) / n
                             bias_index <- abs(b - cc) / n
-                        } else {
+                        } else if (n_cat > 2) {
                             # Generalized for multi-category (Byrt 1993 extension)
                             prevalence_index <- NA_real_
                             bias_index <- NA_real_
                             self$results$gwetGroup$pabakTable$setNote(
                                 "multicategory",
                                 .("Prevalence and bias indices are defined for 2x2 tables. For multi-category data, only PABAK is reported.")
+                            )
+                        } else {
+                            prevalence_index <- NA_real_
+                            bias_index <- NA_real_
+                            self$results$gwetGroup$pabakTable$setNote(
+                                "single_category",
+                                .("Only one category was observed in these data, so prevalence and bias indices are not reported.")
                             )
                         }
 
@@ -11381,6 +11464,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     )
                     return()
                 }
+                if (sum(rowSums(!is.na(ratings_clean)) >= 2) < 1) {
+                    private$.subAnalysisFailed(self$results$gwetGroup$gwetTable,
+                        .("Insufficient shared cases for Gwet's AC calculation: at least one case must be rated by two or more raters.")
+                    )
+                    return()
+                }
 
 
                 # ONE shared category order for the weighted coefficient.
@@ -11395,14 +11484,19 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # order-invariant - rather than lay a weight matrix over an invented
                 # scale. Same downgrade .kappa2Ordered() makes for weighted kappa.
                 gwet_lv <- private$.orderedLevelsInfo(ratings_clean)
-                gwet_scale_ambiguous <- !identical(weights, "unweighted") &&
+                gwet_nominal <- !identical(weights, "unweighted") &&
+                    private$.weightsOnNominal(ratings_clean)
+                self$results$gwetGroup$gwetTable$setNote(
+                    "weight_override",
+                    if (gwet_nominal) private$.weightOverrideNote() else NULL)
+                gwet_scale_ambiguous <- !gwet_nominal && !identical(weights, "unweighted") &&
                     isTRUE(gwet_lv$ambiguous)
                 self$results$gwetGroup$gwetTable$setNote(
                     "scale_ambiguous",
                     if (gwet_scale_ambiguous)
                         .("Weighted Gwet's AC2 was requested, but the rater variables declare different category sets that do not place every category relative to every other one - so there is no single scale for the weights to sit on, and unweighted Gwet's AC1 is reported here instead. Weights assume a distance between categories, and a distance needs one agreed order; merging the declarations would invent one, and the answer would then depend on the order the rater variables were selected. Declare the same full set of categories, in the same order, on every rater variable and run again to obtain the weighted coefficient.")
                     else NULL)
-                if (gwet_scale_ambiguous)
+                if (gwet_nominal || gwet_scale_ambiguous)
                     weights <- "unweighted"
 
                 # Every rating recoded to its POSITION on the declared scale, and those
@@ -11459,32 +11553,44 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         }
 
                         # Extract results (irrCAC >= 1.0 field names)
-                        coef <- result$est$coeff.val
-                        se <- result$est$coeff.se
-                        # Two-sided p for H0: AC = 0, recomputed from the coefficient and
-                        # SE on n - 1 df, as irrCAC computes its own. irrCAC's p.value is
-                        # not read: it is two-sided in irrCAC 1.0 (CRAN 2019) and ONE-sided,
-                        # 1 - pt(AC / SE, n - 1), in 1.4 (CRAN 2026), and DESCRIPTION does
-                        # not pin a version. Every other p in this analysis is two-sided.
-                        t_ac <- coef / se
-                        p_value <- if (length(t_ac) == 1L && is.finite(t_ac)) {
-                            2 * stats::pt(-abs(t_ac), df = nrow(ratings_matrix) - 1)
-                        } else {
-                            NA_real_
-                        }
+                        coef <- suppressWarnings(as.numeric(result$est$coeff.val))
+                        se <- suppressWarnings(as.numeric(result$est$coeff.se))
+                        df_val <- nrow(ratings_matrix) - 1L
+                        single_scale_cat <- length(gwet_levels) < 2L
 
-                        # Parse conf.int string like "(-0.751,1)"
-                        ci_str <- gsub("[\\(\\)]", "", result$est$conf.int)
-                        ci_parts <- as.numeric(strsplit(ci_str, ",")[[1]])
-                        ci_lower <- ci_parts[1]
-                        ci_upper <- ci_parts[2]
-
-                        # Unanimous ratings give SE 0, so irrCAC's interval collapses to [1, 1] and
-                        # t is infinite. That is no evidence of precision: leave them blank and say so.
+                        # Compute t-interval and two-sided p from unrounded coef and se on
+                        # df = n_used - 1 (ratings_matrix already drops 0-rating rows, so
+                        # nrow(ratings_matrix) matches irrCAC's n). Avoid parsing irrCAC's
+                        # 3-dp conf.int string and avoid irrCAC 1.4's one-sided p.value.
+                        # Unanimous or single-category ratings give SE 0 or NaN: leave SE,
+                        # CI, and p blank and disclose with the se0 note.
                         se0_note <- NULL
-                        if (is.finite(se) && se == 0) {
-                            se <- NA_real_; ci_lower <- NA_real_; ci_upper <- NA_real_; p_value <- NA_real_
-                            se0_note <- .("Every case received the same ratings, so the standard error is 0 and no confidence interval or p-value can be estimated from this sample.")
+                        if (length(coef) != 1L || !is.finite(coef)) {
+                            coef <- NA_real_
+                            se <- NA_real_
+                            ci_lower <- NA_real_
+                            ci_upper <- NA_real_
+                            p_value <- NA_real_
+                        } else if (single_scale_cat || length(se) != 1L || !is.finite(se) || se <= 0 || df_val < 1L) {
+                            se <- NA_real_
+                            ci_lower <- NA_real_
+                            ci_upper <- NA_real_
+                            p_value <- NA_real_
+                            se0_note <- if (single_scale_cat) {
+                                .("Every rating uses the same single category (and no other scale category is declared), so the standard error is 0 or undefined and no confidence interval or p-value can be estimated from this sample.")
+                            } else {
+                                .("Every case received the same ratings, so the standard error is 0 and no confidence interval or p-value can be estimated from this sample.")
+                            }
+                        } else {
+                            t_ac <- coef / se
+                            p_value <- if (length(t_ac) == 1L && is.finite(t_ac)) {
+                                2 * stats::pt(-abs(t_ac), df = df_val)
+                            } else {
+                                NA_real_
+                            }
+                            t_crit <- stats::qt(1 - (1 - self$options$confLevel) / 2, df = df_val)
+                            ci_lower <- max(-1, coef - t_crit * se)
+                            ci_upper <- min(1, coef + t_crit * se)
                         }
                         self$results$gwetGroup$gwetTable$setNote("se0", se0_note)
 
@@ -11501,7 +11607,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         ))
 
                         # Add interpretation note
-                        if (coef < 0) {
+                        if (!is.finite(coef)) {
+                            interp <- .("Not estimable")
+                        } else if (single_scale_cat) {
+                            interp <- .("Not interpretable (only one category present)")
+                        } else if (coef < 0) {
                             # The verdict a clinician actually reads was a bare English literal spliced
                             # into an otherwise translated sentence, so a Turkish user got a Turkish
                             # sentence with an English conclusion in it. The msgid is the literal itself.
@@ -11721,14 +11831,21 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     tryCatch(
                         {
                             lm_result <- lm(diff ~ avg)
-                            prop_bias_p <- suppressWarnings(summary(lm_result))$coefficients[2, 4] # p-value for slope
-                            # B = 2A puts every difference on a line through the means; the
-                            # residuals are rounding error, and the "p-value" (3e-283) is too.
-                            # Same relative tolerance as the constant-difference check above
-                            # (all.equal's 1.5e-8): scatter that small counts as exact, far
-                            # below the resolution of any measurement this table is fed.
-                            exact_fit <- sqrt(sum(stats::residuals(lm_result)^2) / (n_pairs - 2)) <=
-                                sqrt(.Machine$double.eps) * sd_diff
+                            coef_mat <- suppressWarnings(summary(lm_result))$coefficients
+                            if (is.matrix(coef_mat) && nrow(coef_mat) >= 2L) {
+                                prop_bias_p <- coef_mat[2, 4] # p-value for slope
+                                # B = 2A puts every difference on a line through the means; the
+                                # residuals are rounding error, and the "p-value" (3e-283) is too.
+                                # Same relative tolerance as the constant-difference check above
+                                # (all.equal's 1.5e-8): scatter that small counts as exact, far
+                                # below the resolution of any measurement this table is fed.
+                                exact_fit <- n_pairs > 2 &&
+                                    sqrt(sum(stats::residuals(lm_result)^2) / (n_pairs - 2)) <=
+                                        sqrt(.Machine$double.eps) * sd_diff
+                            } else {
+                                prop_bias_p <- NA_real_
+                                prop_bias_untestable <- .("The exploratory difference-mean slope was not tested because the paired averages are constant (no variation across cases), so no slope can be fitted and its p-value cell is empty.")
+                            }
                         },
                         error = function(e) {
                             prop_bias_err <<- conditionMessage(e)
@@ -11737,7 +11854,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     # An exact fit (the differences lie on a line through the means) has no
                     # residual variance, so summary.lm() returns NaN or a noise p-value
                     # of 0; neither is a test result.
-                    if (is.null(prop_bias_err) && (exact_fit || !is.finite(prop_bias_p))) {
+                    if (is.null(prop_bias_err) && is.null(prop_bias_untestable) && (exact_fit || !is.finite(prop_bias_p))) {
                         prop_bias_p <- NA
                         prop_bias_untestable <- .("The exploratory difference-mean slope has no finite p-value because the differences lie exactly on a line through the pair means, leaving no residual variation to test against, so its p-value cell is empty. Inspect the Bland-Altman plot.")
                     }
@@ -13660,9 +13777,17 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # R-side clearWith and Table has no reset), so a disclosure written on a
                         # success path survives into a later failed run. Clear every key this
                         # function writes, then let each branch write only its own.
-                        for (nk in c("error", "insufficient", "raters_used", "norm", "raters"))
+                        for (nk in c("error", "insufficient", "raters_used", "norm", "raters", "type_error"))
                             self$results$advancedGroup$confusionMatrixTable$setNote(nk, NULL)
                         self$results$advancedGroup$perClassMetricsTable$setNote("accuracy", NULL)
+
+                        if (private$.ratingsAreContinuous(ratings)) {
+                            self$results$advancedGroup$confusionMatrixTable$setNote(
+                                "type_error",
+                                .("Confusion matrix requires categorical data. At least one selected variable is a continuous measurement, so there are no discrete classes to cross-tabulate. Use ICC, Lin's CCC, or Bland-Altman limits of agreement instead. If these numbers are category codes rather than measurements, set the variables to Nominal or Ordinal - or wrap them in factor() when calling from R - and the confusion matrix will be computed.")
+                            )
+                            return()
+                        }
 
                         # Behaviour disclosure, not an error - it used to share the
                         # "error" key with the handler below, so a genuine error in the
@@ -13701,12 +13826,15 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         for (i in seq_along(all_levels)) {
                             for (j in seq_along(all_levels)) {
                                 count_val <- as.integer(cm[i, j])
-                                prop_val <- if (norm_type == "row" && sum(cm[i, ]) > 0) {
-                                    cm[i, j] / sum(cm[i, ])
-                                } else if (norm_type == "column" && sum(cm[, j]) > 0) {
-                                    cm[i, j] / sum(cm[, j])
+                                prop_val <- if (norm_type == "row") {
+                                    row_sum <- sum(cm[i, ])
+                                    if (row_sum > 0) cm[i, j] / row_sum else NA_real_
+                                } else if (norm_type == "column") {
+                                    col_sum <- sum(cm[, j])
+                                    if (col_sum > 0) cm[i, j] / col_sum else NA_real_
                                 } else {
-                                    cm[i, j] / sum(cm)
+                                    tot_sum <- sum(cm)
+                                    if (tot_sum > 0) cm[i, j] / tot_sum else NA_real_
                                 }
                                 table$addRow(rowKey = paste0(i, "_", j), values = list(
                                     reference_class = all_levels[i],
@@ -13912,16 +14040,31 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                         boot_exact <- isTRUE(self$options$exct)
                         conf <- self$options$confLevel
+                        fleiss_weights_unsupported <- is_categorical_fixed && n_raters >= 3 &&
+                            !identical(self$options$wght, "unweighted")
+                        self$results$advancedGroup$bootstrapCITable$setNote(
+                            "weights_unsupported",
+                            if (fleiss_weights_unsupported)
+                                .("No bootstrap interval is reported for Fleiss' kappa: weighted Fleiss' kappa is not defined for three or more raters, matching the main agreement table. Choose Unweighted for Fleiss' kappa, or use ordinal Krippendorff's alpha or weighted Gwet's AC2.")
+                            else NULL)
 
                         # Helper: compute agreement metrics
                         compute_metrics <- function(boot_ratings) {
                             result <- list()
                             # Complete cases, as the headline's irr::agree(): a case with
                             # one rating used to count as agreement, which inflated this row
-                            # on incomplete data.
+                            # on incomplete data. Normalize categorical frames before matrix
+                            # coercion so mixed factor + numeric columns are not space-padded.
                             cc <- boot_ratings[stats::complete.cases(boot_ratings), , drop = FALSE]
-                            n_agree <- sum(apply(cc, 1, function(x) length(unique(x)) == 1))
-                            result$pct_agreement <- if (nrow(cc) > 0) n_agree / nrow(cc) else NA_real_
+                            cc_mat <- if (is_categorical_fixed) {
+                                as.matrix(private$.normalizeCategoricalFrame(cc))
+                            } else {
+                                as.matrix(cc)
+                            }
+                            n_agree <- if (nrow(cc_mat) > 0) {
+                                sum(rowSums(cc_mat == cc_mat[, 1]) == ncol(cc_mat))
+                            } else 0L
+                            result$pct_agreement <- if (nrow(cc_mat) > 0) n_agree / nrow(cc_mat) else NA_real_
                             is_categorical <- is_categorical_fixed
                             if (is_categorical) {
                                 result$kappa <- NA
@@ -13940,7 +14083,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                         },
                                         error = function(e) NULL
                                     )
-                                } else {
+                                } else if (!fleiss_weights_unsupported) {
                                     # The headline statistic, on every observed rating
                                     # and honouring exct: irr::kappam.fleiss dropped each
                                     # case with any missing rating and ignored exct, so
@@ -14275,6 +14418,13 @@ agreementClass <- if (requireNamespace("jmvcore")) {
             .calculateConcordanceF1 = function(ratings) {
                 tryCatch(
                     {
+                        if (private$.ratingsAreContinuous(ratings)) {
+                            self$results$advancedGroup$concordanceF1Table$setNote(
+                                "type_error",
+                                .("Multi-annotator concordance requires categorical data. At least one selected variable is a continuous measurement, so there are no discrete classes to match. Use ICC, Lin's CCC, or Bland-Altman limits of agreement instead. If these numbers are category codes rather than measurements, set the variables to Nominal or Ordinal - or wrap them in factor() when calling from R - and concordance F1 will be computed.")
+                            )
+                            return()
+                        }
                         n_raters <- ncol(ratings)
 
                         if (n_raters < 3) {
@@ -14626,10 +14776,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         } else {
                             "unweighted"
                         }
-                        # Name the weighting that actually ran: the value differs by
-                        # weighting and this column is the reader's only way to tell
-                        # which one produced it.
-                        stat_name <- private$.kappaLabel(if (both_cohen) 2L else 3L, irr_weight)
+                        # Name the weighting and exact setting that actually ran: the value
+                        # differs by weighting/exact and this column is the reader's only
+                        # way to tell which one produced it.
+                        paired_exact <- isTRUE(self$options$exct)
+                        stat_name <- private$.kappaLabel(if (both_cohen) 2L else 3L, irr_weight, exact = paired_exact)
 
                         compute_pct_agree <- function(mat) {
                             n_raters <- ncol(mat)
@@ -14660,7 +14811,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     if (ncol(mat) == 2) {
                                         private$.kappa2Ordered(mat, irr_weight)$value
                                     } else {
-                                        irr::kappam.fleiss(mat)$value
+                                        irr::kappam.fleiss(private$.normalizeCategoricalFrame(mat), exact = paired_exact)$value
                                     }
                                 },
                                 error = function(e) NA_real_
@@ -15059,14 +15210,21 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             # it to find that the rule below does not already catch.
                             #
                             # KEEP IN SYNC: the first sentence below is copied BYTE-FOR-BYTE from
-                            # the "At the required sample size the agreement-pattern cells ..."
+                            # the "At the required sample size the goodness-of-fit cells ..."
                             # msgid in R/kappaSizePower.b.R, so the two share one catalog entry.
                             # Nothing enforces it - edit both files or neither.
-                            e_cells <- kappaSizeGofCells(n_cat, n_raters, props, k0) * n_required
+                            gof_cells <- kappaSizeGofCells(n_cat, n_raters, props, k0)
+                            # Binary, 3+ raters: pool every split call into one disagreement
+                            # cell (Altaye, Donner & Klar 2001 p.586), matching kappaSizeCI,
+                            # kappaSizePower, and kappaSizeFixedN.
+                            if (n_cat == 2L && n_raters >= 3L) {
+                                gof_cells <- c(gof_cells[1], sum(gof_cells[2:n_raters]), gof_cells[n_raters + 1L])
+                            }
+                            e_cells <- gof_cells * n_required
                             if (any(e_cells < 1) || mean(e_cells < 5) > 0.2) {
                                 table$setNote("sparse", paste0(
                                     .fmt(
-                                        .("At the required sample size the agreement-pattern cells (for example, exactly k of the raters calling the finding present, or all raters agreeing on one category) are too sparse: the smallest expected count is {min} and {below} of {total} cells are below 5. The calculation rests on a large-sample chi-square approximation, so the sample size shown is less dependable here."),
+                                        .("At the required sample size the goodness-of-fit cells (all raters agreeing on one category, or the single pooled cell for any disagreement) are too sparse: the smallest expected count is {min} and {below} of {total} cells are below 5. The calculation rests on a large-sample chi-square approximation, so the sample size shown is less dependable here."),
                                         min = base::format(signif(min(e_cells), 2), scientific = FALSE, trim = TRUE),
                                         below = sum(e_cells < 5), total = length(e_cells)),
                                     " ",
@@ -15688,6 +15846,37 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         }
                     }
 
+                    # Keep latentModelTable's rows aligned with the fitted model: if
+                    # clusterVariable was supplied (.init() scaffolded cluster_var and
+                    # "across institutions") but dropped here, rebuild without cluster_var
+                    # and label rho "Latent ICC(2,1)" instead of "across institutions".
+                    if (!use_cluster && "cluster_var" %in% lat_tbl$rowKeys) {
+                        .deleteTableRows(lat_tbl)
+                        non_cluster_rows <- c(
+                            case_var  = .("Case variance"),
+                            rater_var = .("Pathologist variance"),
+                            residual  = .("Residual (fixed at 1 by the probit link)"),
+                            rho       = .("Latent ICC(2,1)"),
+                            kappa_m   = .("Model-based kappa (Nelson & Edwards)")
+                        )
+                        for (rk in names(non_cluster_rows)) {
+                            lat_tbl$addRow(rowKey = rk, values = list(quantity = non_cluster_rows[[rk]]))
+                        }
+                    } else if (use_cluster && !("cluster_var" %in% lat_tbl$rowKeys)) {
+                        .deleteTableRows(lat_tbl)
+                        cluster_rows <- c(
+                            case_var    = .("Case variance"),
+                            rater_var   = .("Pathologist variance"),
+                            cluster_var = .("Institution variance"),
+                            residual    = .("Residual (fixed at 1 by the probit link)"),
+                            rho         = .("Latent ICC(2,1), across institutions"),
+                            kappa_m     = .("Model-based kappa (Nelson & Edwards)")
+                        )
+                        for (rk in names(cluster_rows)) {
+                            lat_tbl$addRow(rowKey = rk, values = list(quantity = cluster_rows[[rk]]))
+                        }
+                    }
+
                     private$.checkpoint()
                     fit <- agreement_fit_latent(long_fit, cluster = use_cluster)
                     rci <- agreement_rho_ci(fit, conf)
@@ -15857,7 +16046,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
             #    so it adds nothing to the coincidence matrix.
             .krippAlpha = function(m, method) {
                 if (length(unique(m[!is.na(m)])) < 2) return(NA_real_)
-                irr::kripp.alpha(cbind(t(m), NA), method = method)$value
+                val <- irr::kripp.alpha(cbind(t(m), NA), method = method)$value
+                if (length(val) != 1L || !is.finite(val)) NA_real_ else val
             },
             # The ONE weighted-kappa scale for tables that compare slices of the data
             # (subgroups, institutions, All-Pairs): the merged declared order, cut to the
@@ -16018,6 +16208,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 # Validate input ----
                 if (is.null(self$options$vars) || length(self$options$vars) < 2) {
+                    self$results$computedVariablesInfo$setContent("")
                     self$results$welcome$setVisible(TRUE)
                     self$results$welcome$setContent(
                         paste0(
@@ -16260,7 +16451,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # Count unanimous complete CASES directly. irr::agree() can simplify
                         # row-wise character tables into a matrix and return 200% for valid
                         # zero-agreement data. Equality retains tolerance = 0 semantics.
-                        complete_ratings <- as.matrix(ratings[stats::complete.cases(ratings), , drop = FALSE])
+                        # Normalize columns to character first so mixed factor + numeric
+                        # columns are not left-padded by as.matrix.data.frame().
+                        complete_ratings <- as.matrix(private$.normalizeCategoricalFrame(
+                            ratings[stats::complete.cases(ratings), , drop = FALSE]
+                        ))
                         result1 <- list(subjects = nrow(complete_ratings), raters = ncol(ratings),
                             value = if (nrow(complete_ratings) > 0)
                                 100 * mean(rowSums(complete_ratings == complete_ratings[, 1]) ==
@@ -16864,10 +17059,21 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             # Calculate Krippendorff's alpha (NA for a single category;
                             # see private$.krippAlpha())
                             alpha_val <- private$.krippAlpha(ratings_matrix, self$options$krippMethod)
-                            single_category <- length(unique(ratings_matrix[!is.na(ratings_matrix)])) < 2
+                            obs_vals <- ratings_matrix[!is.na(ratings_matrix)]
+                            single_category <- length(unique(obs_vals)) < 2
+                            ratio_invalid <- identical(self$options$krippMethod, "ratio") &&
+                                !single_category &&
+                                (length(alpha_val) != 1L || !is.finite(alpha_val)) &&
+                                any(obs_vals <= 0)
+                            if (length(alpha_val) == 1L && !is.finite(alpha_val)) {
+                                alpha_val <- NA_real_
+                            }
                             krippTable <- self$results$krippTableGroup$krippTable
                             krippTable$setNote("single_category", if (single_category)
                                 .("Krippendorff's alpha is not defined here: every rating is the same category, so there is no variation for the raters to agree or disagree about. It is not perfect agreement - no second category was ever available to be chosen."))
+                            krippTable$setNote("ratio_domain", if (ratio_invalid)
+                                .("Krippendorff's ratio alpha is not defined for these data because the ratio metric divides by the sum of paired values, which can be zero when ratings contain negative values or zero-sum pairs. Use the Interval data type instead for scales that include zero or negative values.")
+                            else NULL)
 
                             # Initialize values list for table
                             values_list <- list(
@@ -16878,7 +17084,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             )
 
                             # Calculate bootstrap CI if requested
-                            if (self$options$bootstrap && !single_category) {
+                            if (self$options$bootstrap && !single_category && !ratio_invalid) {
                                 # consistent with other bootstraps in this module
                                 seed_val <- self$options$seed
                                 if (is.null(seed_val)) seed_val <- 42
@@ -16926,6 +17132,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             # Interpretation (Krippendorff 2004 thresholds)
                             if (single_category) {
                                 values_list$interpretation <- .("Not defined: a single category was used")
+                            } else if (ratio_invalid) {
+                                values_list$interpretation <- .("Not defined: ratio scale requires positive values")
                             } else if (is.na(alpha_val) || !is.finite(alpha_val)) {
                                 # The verdict a clinician actually reads was a bare English literal spliced
                                 # into an otherwise translated sentence, so a Turkish user got a Turkish
@@ -16943,7 +17151,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                             # Populate results table
                             krippTable <- self$results$krippTableGroup$krippTable
-                            krippTable$setNote("seed", if (self$options$bootstrap && !single_category) .fmt(.("Random seed: {seed}"), seed = seed_val))
+                            krippTable$setNote("seed", if (self$options$bootstrap && !single_category && !ratio_invalid) .fmt(.("Random seed: {seed}"), seed = seed_val))
                             krippTable$setRow(rowNo = 1, values = values_list)
                         },
                         error = function(e) {
@@ -17180,7 +17388,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     # Notes persist across runs of one analysis object, and both the
                     # type_error branch and .calculateGwetAC write here, so clear at
                     # the one point both pass through - as the Finn block does.
-                    for (nk in c("error", "interpretation", "scale_ambiguous", "type_error"))
+                    for (nk in c("error", "interpretation", "scale_ambiguous", "type_error", "weight_override", "se0"))
                         self$results$gwetGroup$gwetTable$setNote(nk, NULL)
                     if (is_continuous) {
                         if (self$options$gwet) {
@@ -17372,6 +17580,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 # Level of Agreement Variable (if requested) ----
                 if (self$options$loaVariable) {
+                    self$results$loaTable$setNote("continuous", if (is_continuous) cont_msg else NULL)
                     self$results$loaDetailTable$setNote("continuous", if (is_continuous) cont_msg else NULL)
                     if (!is_continuous) private$.calculateLevelOfAgreement(ratings)
                 }
@@ -17454,7 +17663,14 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     private$.populateConfusionMatrixExplanation()
                 }
                 if (self$options$confusionMatrix) {
-                    private$.calculateConfusionMatrix(ratings)
+                    if (is_continuous) {
+                        self$results$advancedGroup$confusionMatrixTable$setNote(
+                            "type_error",
+                            .("Confusion matrix requires categorical data. At least one selected variable is a continuous measurement, so there are no discrete classes to cross-tabulate. Use ICC, Lin's CCC, or Bland-Altman limits of agreement instead. If these numbers are category codes rather than measurements, set the variables to Nominal or Ordinal - or wrap them in factor() when calling from R - and the confusion matrix will be computed.")
+                        )
+                    } else {
+                        private$.calculateConfusionMatrix(ratings)
+                    }
                 }
 
                 private$.checkpoint()
@@ -17474,7 +17690,14 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     private$.populateConcordanceF1Explanation()
                 }
                 if (self$options$multiAnnotatorConcordance) {
-                    private$.calculateConcordanceF1(ratings)
+                    if (is_continuous) {
+                        self$results$advancedGroup$concordanceF1Table$setNote(
+                            "type_error",
+                            .("Multi-annotator concordance requires categorical data. At least one selected variable is a continuous measurement, so there are no discrete classes to match. Use ICC, Lin's CCC, or Bland-Altman limits of agreement instead. If these numbers are category codes rather than measurements, set the variables to Nominal or Ordinal - or wrap them in factor() when calling from R - and concordance F1 will be computed.")
+                        )
+                    } else {
+                        private$.calculateConcordanceF1(ratings)
+                    }
                 }
 
                 private$.checkpoint()

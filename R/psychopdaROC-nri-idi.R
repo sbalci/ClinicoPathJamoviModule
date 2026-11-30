@@ -33,12 +33,12 @@ bootstrapNRI <- function(new_values, ref_values, actual,
         stop("Actual values must be binary (0 or 1)")
     }
 
-    # Validate thresholds if provided
+    # Validate and deduplicate thresholds if provided
     if (!is.null(thresholds)) {
-        thresholds <- sort(thresholds)
-        if (any(thresholds <= 0) || any(thresholds >= 1)) {
+        if (any(!is.finite(thresholds)) || any(thresholds <= 0) || any(thresholds >= 1)) {
             stop("Thresholds must be between 0 and 1")
         }
+        thresholds <- sort(unique(thresholds))
     }
 
     # Original NRI calculation
@@ -111,6 +111,8 @@ bootstrapNRI <- function(new_values, ref_values, actual,
             event_nri = original_nri$event_nri,
             non_event_nri = original_nri$non_event_nri,
             ci_lower = NA_real_, ci_upper = NA_real_, p_value = NA_real_,
+            event_nri_ci = c(NA_real_, NA_real_),
+            non_event_nri_ci = c(NA_real_, NA_real_),
             n_valid_boots = 0L,
             fit_warning = isTRUE(original_nri$fit_warning),
             fit_warning_boots = warning_boots
@@ -134,6 +136,8 @@ bootstrapNRI <- function(new_values, ref_values, actual,
     alpha <- 1 - conf_level
     ci_lower <- quantile(boot_nri, alpha/2, na.rm = TRUE)
     ci_upper <- quantile(boot_nri, 1 - alpha/2, na.rm = TRUE)
+    event_nri_ci <- as.numeric(quantile(boot_event_nri, c(alpha / 2, 1 - alpha / 2), na.rm = TRUE))
+    non_event_nri_ci <- as.numeric(quantile(boot_non_event_nri, c(alpha / 2, 1 - alpha / 2), na.rm = TRUE))
 
     # These are refitted, in-sample bootstrap estimates, not draws under a null
     # hypothesis. Retain the API field as unavailable rather than label a tail
@@ -146,6 +150,8 @@ bootstrapNRI <- function(new_values, ref_values, actual,
         non_event_nri = original_nri$non_event_nri,
         ci_lower = as.numeric(ci_lower),
         ci_upper = as.numeric(ci_upper),
+        event_nri_ci = event_nri_ci,
+        non_event_nri_ci = non_event_nri_ci,
         p_value = p_value,
         n_valid_boots = valid_boots,
         fit_warning = isTRUE(original_nri$fit_warning),
@@ -261,19 +267,23 @@ computeNRI <- function(new_values, ref_values, actual,
 
     } else {
         # Categorical NRI
-        # Create risk categories with proper handling of boundaries
+        # Sort and deduplicate interior risk boundaries; right = TRUE assigns
+        # risk categories as [0, t_1], (t_1, t_2], ..., (t_k, 1].
+        thresholds <- sort(unique(thresholds))
         breaks <- c(0, thresholds, 1)
         labels <- 1:(length(breaks) - 1)
 
         ref_cats <- cut(ref_probs,
                         breaks = breaks,
                         labels = labels,
-                        include.lowest = TRUE)
+                        include.lowest = TRUE,
+                        right = TRUE)
 
         new_cats <- cut(new_probs,
                         breaks = breaks,
                         labels = labels,
-                        include.lowest = TRUE)
+                        include.lowest = TRUE,
+                        right = TRUE)
 
         # Calculate movement between categories
         move_up_event <- sum(as.numeric(new_cats[events]) > as.numeric(ref_cats[events]), na.rm = TRUE)

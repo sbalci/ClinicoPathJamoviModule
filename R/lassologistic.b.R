@@ -20,14 +20,14 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 super$.sourcifyOption(option)
             },
 
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             # Notice collection (HTML-based)
             # Notices are collected here and rendered into one Html item because
             # jmvcore::Notice content renders as escaped single-line text and these
             # panels need richer text. (jmvcore::Notice itself serializes fine; the
             # old "attempt to apply non-function" came from Group$insert() past the
             # end of the results list - see CLAUDE.md, corrected 2026-09-22.)
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             .noticeList = list(),
             .addNotice = function(type, title, content) {
                 private$.noticeList[[length(private$.noticeList) + 1]] <- list(
@@ -205,6 +205,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 private$.noticeList <- list()
                 private$.cutFellback <- character(0)
                 private$.cutAdjusted <- character(0)
+                private$.cutManualUsed <- character(0)
                 # A saved result can be restored before an incomplete selection is run.
                 # Clear dependent content before every early-return path.
                 for (nm in c("notices", "summaryText", "lassoExplanation",
@@ -262,7 +263,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
 
                 withr::local_seed(self$options$random_seed)
 
-                # ── 1. Clean data ──────────────────────────────────────────────
+                # -- 1. Clean data ----------------------------------------------
                 data <- tryCatch(private$.cleanData(), error = function(e) {
                     # A .checkpoint() restart is CONTROL FLOW, not a failure: it
                     # arrives here as an error carrying code = "restart" and must
@@ -284,7 +285,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
 
                 self$results$todo$setContent("")
 
-                # ── 2. Suitability assessment ──────────────────────────────────
+                # -- 2. Suitability assessment ----------------------------------
                 # Always run. Every sample-adequacy warning this analysis produces
                 # (events-per-variable, sample size, class balance, collinearity)
                 # used to live behind the checkbox, so a user who unticked it to
@@ -296,7 +297,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
 
                 private$.checkpoint()
 
-                # ── 3. Fit LASSO model ─────────────────────────────────────────
+                # -- 3. Fit LASSO model -----------------------------------------
                 fit_result <- tryCatch(private$.fitLasso(data), error = function(e) {
                     # Same two rules as the .cleanData() handler above: a checkpoint
                     # restart leaves first, and a jmvcore::reject() refusal must reach
@@ -307,7 +308,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     stop(e)
                 })
 
-                # ── Notice: no variables selected ──────────────────────────────
+                # -- Notice: no variables selected ------------------------------
                 if (length(fit_result$selected) == 0) {
                     # The advice used to say "try lambda.min instead of lambda.1se"
                     # unconditionally - useless, and slightly insulting, to a user
@@ -381,27 +382,27 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
 
                 private$.checkpoint()
 
-                # ── 4. Populate results ────────────────────────────────────────
+                # -- 4. Populate results ----------------------------------------
                 private$.populateModelSummary(data, fit_result)
                 private$.populateCoefficients(fit_result, data)
                 private$.populatePerformance(data, fit_result)
 
-                # ── 5. Scoring system ──────────────────────────────────────────
+                # -- 5. Scoring system ------------------------------------------
                 if (self$options$scoringSystem) {
                     private$.populateScoringSystem(data, fit_result)
                 }
 
                 private$.checkpoint()
 
-                # ── 6. Bootstrap validation ────────────────────────────────────
+                # -- 6. Bootstrap validation ------------------------------------
                 if (self$options$bootstrapValidation) {
                     private$.bootstrapValidation(data, fit_result)
                 }
 
-                # ── 7. Save plot data (plain numerics to avoid protobuf errors) ──
+                # -- 7. Save plot data (plain numerics to avoid protobuf errors) --
                 private$.savePlotData(data, fit_result)
 
-                # ── 8. Predictions output ──────────────────────────────────────
+                # -- 8. Predictions output --------------------------------------
                 if (!is.null(self$results$predictions)) {
                     pred_full <- rep(NA_real_, nrow(self$data))
                     pred_full[data$complete_idx] <- fit_result$probabilities
@@ -412,23 +413,23 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     self$results$predictions$setValues(pred_full)
                 }
 
-                # ── 9. Variable importance ─────────────────────────────────────
+                # -- 9. Variable importance -------------------------------------
                 if (self$options$showVariableImportance) {
                     private$.populateVariableImportance(data, fit_result)
                 }
 
-                # ── 10. Model comparison ───────────────────────────────────────
+                # -- 10. Model comparison ---------------------------------------
                 if (self$options$showModelComparison) {
                     private$.populateModelComparison(data, fit_result)
                 }
 
-                # ── 11. Explanatory outputs ────────────────────────────────────
+                # -- 11. Explanatory outputs ------------------------------------
                 if (self$options$showSummary) private$.populateSummary(data, fit_result)
                 if (self$options$showExplanations) private$.populateExplanations()
                 if (self$options$showMethodologyNotes) private$.populateMethodologyNotes()
                 if (self$options$includeClinicalGuidance) private$.populateClinicalGuidance()
 
-                # ── 12. Completion notice ──────────────────────────────────────
+                # -- 12. Completion notice --------------------------------------
                 n_sel <- length(fit_result$selected)
                 private$.addNotice(
                     "INFO", .("Analysis Complete"),
@@ -438,7 +439,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     )
                 )
 
-                # ── 13. Render all collected notices as HTML ───────────────────
+                # -- 13. Render all collected notices as HTML -------------------
                 private$.renderNotices()
             },
 
@@ -458,9 +459,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     "<p>", how, "</p><p>", .("Levels found:"), " ", found, "</p></div>"))
             },
 
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             # Data cleaning (adapted from lassocox)
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             .cleanData = function() {
                 data <- self$data
                 outcome_var <- self$options$outcome
@@ -711,9 +712,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 )
             },
 
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             # Suitability assessment
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             .suitabilityAssessment = function(data) {
                 epv <- min(data$n_events, data$n_nonevents) / data$p
                 checks <- list()
@@ -862,9 +863,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 }
             },
 
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             # Fit LASSO logistic regression
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             # Stratified fold ids: events and non-events are each dealt round the folds, so
             # every fold holds events. Shared by the main fit and the bootstrap replicates so
             # the model-selection process being validated is the one actually validated.
@@ -901,7 +902,12 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # fold; "dangerous ground" under 8 of a class in a training set): 44 raw English lines
                 # in jamovi's Analysis Notes with the bootstrap on at n = 27. Muffled here and recorded;
                 # the main fit turns each into one notice.
-                known <- c(ungrouped = "grouped=FALSE enforced", small_class = "dangerous ground")
+                known <- c(
+                    ungrouped = "grouped=FALSE enforced",
+                    small_class = "dangerous ground",
+                    nonconv = "from glmnet C++ code",
+                    nonconv_lambda = "Convergence for"
+                )
                 warned <- character(0)
                 ans <- withCallingHandlers(
                     .quietly(do.call(glmnet::cv.glmnet, args)),
@@ -966,6 +972,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     private$.addNotice("WARNING", .("Few cases of one class per fold"),
                         sprintf(.("At least one cross-validation training set held fewer than 8 cases of one outcome class (%1$d events and %2$d non-events across %3$d folds). glmnet warns that fits this sparse are unstable: the chosen lambda depends on how these few cases fall into folds, which the random seed decides."),
                             data$n_events, data$n_nonevents, nfolds))
+                if (any(c("nonconv", "nonconv_lambda") %in% warned))
+                    private$.addNotice("WARNING", .("Penalized fit reached iteration limit"),
+                        .("Coordinate descent did not fully converge at one or more lambda values along the cross-validation path (typically due to collinearity, near-separation, or very small penalties). Inspect the coefficients and cross-validation curve carefully, or enable predictor standardization."))
                 if (isTRUE(attr(cv_fit, "null_path")))
                     private$.addNotice("INFO", .("Intercept-only optimum"),
                         .("All predictor gradients are zero at the intercept-only fit. A fixed positive lambda grid (1 to 0.000001) was used because the automatic path degenerates at zero. The fitted model assigns the overall event rate to every observation and has no discrimination."))
@@ -1069,9 +1078,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 )
             },
 
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             # Populate results tables
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             .populateModelSummary = function(data, fit) {
                 table <- self$results$modelSummary
                 # Map internal option codes to display labels (matches .a.yaml titles
@@ -1179,6 +1188,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         coefficient = NA, oddsRatio = NA, importance = NA
                     ))
                     add_intercept()
+                    table$setNote("ci_note", NULL)
+                    table$setNote("scale_note", NULL)
                     return()
                 }
 
@@ -1442,6 +1453,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         "STRONG_WARNING", .("Model Does Not Discriminate"),
                         sprintf(.("Every case received the same predicted probability, so the classification metrics below are artefacts of a default 0.500 threshold that assigns everyone to one group: %s. Only the AUC of 0.500 is interpretable."), artefact)
                     )
+                } else {
+                    table$setNote("degenerate_note", NULL)
                 }
 
                 if (perfect) {
@@ -1455,6 +1468,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                             .("Apparent AUC = %1$.3f with N = %2$d: the model separates the two classes completely on the data it was fitted to. This is an in-sample artefact far more often than a real effect, the reported confidence interval collapses to a point rather than showing precision, and the coefficients are unstable. Enable bootstrap validation and validate externally before drawing any conclusion."),
                             auc_val, data$n)
                     )
+                } else {
+                    table$setNote("perfect_note", NULL)
                 }
 
                 if (!is.na(auc_val) && !perfect && auc_shown > 0.95 && data$n < 100) {
@@ -1469,6 +1484,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                             auc_val, data$n
                         )
                     )
+                } else {
+                    table$setNote("overfit_warning", NULL)
                 }
 
                 # Discrimination below the clinically usable threshold is a
@@ -1502,15 +1519,17 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         "precision_undefined",
                         .("Precision (PPV) is left blank because this model predicts no positive cases at the chosen threshold. F1 is computed as 2TP/(2TP+FP+FN), which is zero when events are present but none are predicted.")
                     )
+                } else {
+                    table$setNote("precision_undefined", NULL)
                 }
             },
 
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             # Scoring system generation - three methods
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
 
-            # ── Core: compute integer points by each method ────────────────
-            # ── Log-odds contribution of MEETING each scoring criterion ─────
+            # -- Core: compute integer points by each method ----------------
+            # -- Log-odds contribution of MEETING each scoring criterion -----
             #
             # A points system represents each factor's contribution to the linear
             # predictor for the contrast the score actually applies. The points were
@@ -1565,8 +1584,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # Anything below this fraction of the largest contribution carries
                 # no information about the score and cannot be the reference.
                 NEGLIGIBLE <- 1e-8
-                scale_ref <- max(abs_coefs)
-                usable <- abs_coefs > scale_ref * NEGLIGIBLE
+                ABS_FLOOR <- 1e-10
+                scale_ref <- if (length(abs_coefs) > 0) max(abs_coefs, 0, na.rm = TRUE) else 0
+                usable <- is.finite(abs_coefs) & abs_coefs > max(scale_ref * NEGLIGIBLE, ABS_FLOOR)
                 # A points system beyond this is unusable at the bedside anyway, and
                 # the cap keeps every method inside integer range by construction.
                 MAX_ABS_POINTS <- 1000L
@@ -1576,8 +1596,14 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 }
 
                 # Points that round to 0 are raised to +/-1 so every selected predictor
-                # counts. Recorded (attr "promoted") so the table can disclose it.
+                # with a meaningful (usable) contribution counts; machine-negligible
+                # Ridge noise (!usable) stays 0L and is never promoted.
                 promoted <- rep(FALSE, length(coefs))
+                if (!any(usable)) {
+                    out <- rep(0L, length(coefs))
+                    attr(out, "promoted") <- promoted
+                    return(out)
+                }
                 if (method == "beta10") {
                     # Beta10 (the "Beta10/integer" method of Mehta et al. 2016): multiply
                     # each coefficient by a FIXED factor of 10 and round. This preserves absolute
@@ -1587,8 +1613,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     # algebraically identical to Max-scaled and broke "Compare All
                     # Methods".) max_points is intentionally NOT used here.
                     pts <- clamp(coefs * 10)
-                    # Ensure every selected (non-zero) predictor contributes >= 1 point
-                    promoted <- pts == 0 & coefs != 0
+                    pts[!usable] <- 0L
+                    # Ensure every usable predictor contributes >= 1 point
+                    promoted <- pts == 0 & usable
                     pts[promoted] <- signs[promoted]
                 } else if (method == "smallest") {
                     # One point per smallest MEANINGFUL contribution (see NEGLIGIBLE
@@ -1596,10 +1623,11 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     # (Sullivan et al. 2004). Labelled "Schneeweiss" until 2026-10-12,
                     # which it is not: Schneeweiss et al. 2003 add one point per 0.3
                     # increase in ln(OR).
-                    min_abs <- if (any(usable)) min(abs_coefs[usable]) else scale_ref
+                    min_abs <- min(abs_coefs[usable])
                     if (!is.finite(min_abs) || min_abs <= 0) min_abs <- 1
                     pts <- clamp(coefs / min_abs)
-                    promoted <- pts == 0 & coefs != 0
+                    pts[!usable] <- 0L
+                    promoted <- pts == 0 & usable
                     pts[promoted] <- signs[promoted]
                 } else {
                     # Max-scaled: Points = beta_i / max|beta| * max_points, so the strongest
@@ -1607,12 +1635,15 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     # This used to be labelled "Sullivan/D'Agostino 2004", which it is not:
                     # Sullivan's Framingham method fixes a reference risk factor's per-category
                     # distance B as one point and awards points per CATEGORY of every factor.
-                    W <- max(abs_coefs)
+                    W <- max(abs_coefs[usable])
                     if (!is.finite(W) || W == 0) {
-                        return(rep(0L, length(coefs)))
+                        out <- rep(0L, length(coefs))
+                        attr(out, "promoted") <- promoted
+                        return(out)
                     }
                     pts <- clamp((coefs / W) * max_points)
-                    promoted <- pts == 0 & coefs != 0
+                    pts[!usable] <- 0L
+                    promoted <- pts == 0 & usable
                     pts[promoted] <- signs[promoted]
                 }
 
@@ -1621,7 +1652,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 out
             },
 
-            # ── Safe read of an option the compiled .h.R may not carry yet ──
+            # -- Safe read of an option the compiled .h.R may not carry yet --
             # jmvcore ERRORS (it does not return NULL) when asked for an option the
             # compiled .h.R does not carry, so any newly-added option breaks the
             # whole analysis until jmvtools::prepare() has been re-run. Read new
@@ -1632,7 +1663,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 if (is.null(v)) default else v
             },
 
-            # ── Format a metric into a `type: text` cell ────────────────────
+            # -- Format a metric into a `type: text` cell --------------------
             # sprintf("%.3f", NA_real_) returns the literal string "NA", which in a
             # text column reads as a computation failure rather than the blank cell
             # jamovi renders for a genuinely undefined quantity. Precision is
@@ -1650,7 +1681,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 sds
             },
 
-            # ── Probabilities from a glmnet fit, under ONE selection rule ───
+            # -- Probabilities from a glmnet fit, under ONE selection rule ---
             #
             # Both .fitLasso and .bootstrapValidation go through this, so the
             # apparent estimate and the optimism correcting it always describe the
@@ -1714,8 +1745,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
             # and it runs BEFORE the methodology notes, so those see the truth too.
             .cutFellback = character(0),
             .cutAdjusted = character(0),
+            .cutManualUsed = character(0),
 
-            # ── Human name of the resolved cut rule ─────────────────────────
+            # -- Human name of the resolved cut rule -------------------------
             #
             # Single source for every sentence that describes how continuous
             # predictors are dichotomised. Three outputs used to hardcode "the
@@ -1731,16 +1763,30 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     # supplied" was a flat contradiction of the manual_fallback
                     # note sitting on the very same table - and the fix that
                     # centralised this label broadcast it to three panels.
-                    if (!isTRUE(self$options$scoringSystem) &&
-                        length(private$.parseCutPoints(private$.opt("scoreCutPoints", ""))) == 0)
-                        return(.("the cut points you supply (or the sample median when none is supplied)"))
-                    if (length(private$.cutFellback) > 0 && length(private$.cutAdjusted) > 0)
-                        return(.("the cut points you supplied, and the sample median where none was supplied or a supplied cut left all cases on one side"))
-                    if (length(private$.cutFellback) > 0)
-                        return(.("the cut points you supplied, and the sample median for the predictors you did not give one for"))
-                    if (length(private$.cutAdjusted) > 0)
-                        return(.("the cut points you supplied, and the sample median where a supplied cut left all cases on one side"))
-                    return(.("the cut points you supplied"))
+                    if (!isTRUE(self$options$scoringSystem)) {
+                        if (length(private$.parseCutPoints(private$.opt("scoreCutPoints", ""))) == 0)
+                            return(.("the cut points you supply (or the sample median when none is supplied)"))
+                        return(.("the cut points you supply (where applicable; otherwise the sample median)"))
+                    }
+                    has_manual <- length(private$.cutManualUsed) > 0
+                    has_fb <- length(private$.cutFellback) > 0
+                    has_adj <- length(private$.cutAdjusted) > 0
+                    if (has_manual) {
+                        if (has_fb && has_adj)
+                            return(.("the cut points you supplied, and the sample median where none was supplied or a supplied cut left all cases on one side"))
+                        if (has_fb)
+                            return(.("the cut points you supplied, and the sample median for the predictors you did not give one for"))
+                        if (has_adj)
+                            return(.("the cut points you supplied, and the sample median where a supplied cut left all cases on one side"))
+                        return(.("the cut points you supplied"))
+                    }
+                    if (has_fb && has_adj)
+                        return(.("the sample median (no usable manual cut point was applied; none was supplied or the supplied cut left all cases on one side)"))
+                    if (has_fb)
+                        return(.("the sample median (no manual cut point was supplied for any selected continuous predictor)"))
+                    if (has_adj)
+                        return(.("the sample median (the supplied manual cut point left all cases on one side)"))
+                    return(.("the cut points you supply when a predictor has three or more values (all selected predictors here have only two observed values)"))
                 }
                 switch(method,
                     mean     = .("the sample mean"),
@@ -1749,7 +1795,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     .("the sample median"))
             },
 
-            # ── Cut point for each predictor, on the STANDARDISED scale ─────
+            # -- Cut point for each predictor, on the STANDARDISED scale -----
             #
             # Single source of truth for the dichotomisation. .scoreCriteria (what
             # is printed), .scoreContributions (what the points are derived from)
@@ -1778,6 +1824,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 fellback <- character(0)
                 adjusted <- character(0)
                 rounded <- character(0)
+                binary_ignored <- character(0)
+                manual_used <- character(0)
 
                 out <- lapply(variables, function(var_col) {
                     if (!(var_col %in% colnames(data$X)))
@@ -1791,6 +1839,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         data$X_sd[[var_col]] else 1
                     if (!is.finite(sdv) || sdv == 0) sdv <- 1
 
+                    source_name <- data$column_source[[var_col]]
                     if (length(unique(v)) == 2) {
                         # Two distinct values is NOT proof of a present/absent factor.
                         # model.matrix names a factor's dummy <variable><level>, so a
@@ -1801,6 +1850,12 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         # threshold to apply to a new patient, which is exactly what
                         # .scoreCriteria exists to prevent. Carry the scoring value on
                         # the ORIGINAL scale so the criterion can state it.
+                        if (identical(method, "manual") && !is.null(source_name) &&
+                            source_name %in% names(manual)) {
+                            binary_ignored <<- c(binary_ignored, sprintf(
+                                "%s=%s", source_name,
+                                base::format(manual[[source_name]], trim = TRUE)))
+                        }
                         dummy <- isTRUE(data$column_factor[[var_col]])
                         present_raw <- max(v) * sdv + ctr
                         return(list(binary = TRUE, dummy = dummy, cut = NA_real_,
@@ -1808,8 +1863,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     }
 
                     cut_z <- NA_real_
-                    source_name <- data$column_source[[var_col]]
-                    if (identical(method, "manual") && source_name %in% names(manual)) {
+                    if (identical(method, "manual") && !is.null(source_name) &&
+                        source_name %in% names(manual)) {
                         # entered on the original scale -> convert to the z-scale
                         cut_z <- (manual[[source_name]] - ctr) / sdv
                     } else {
@@ -1830,7 +1885,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     # below the highest value when ties make the median the maximum
                     # (>= 3 distinct values here, so that always splits) - and record it.
                     splits <- function(cz) any(v > cz) && any(v <= cz)
-                    typed <- identical(method, "manual") && source_name %in% names(manual)
+                    typed <- identical(method, "manual") && !is.null(source_name) &&
+                        source_name %in% names(manual)
                     if (!splits(cut_z)) {
                         # name the cut that failed, so a unit slip (200 for 20%) is visible
                         adjusted <<- c(adjusted, sprintf("%s at %s", var_col,
@@ -1842,6 +1898,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         }
                         typed <- FALSE
                     }
+                    if (typed) manual_used <<- c(manual_used, var_col)
                     # A cut the user typed stays as typed; a data-derived one is replaced by
                     # the shortest decimal that awards exactly the same cases (X is on the raw
                     # scale: ctr = 0, sdv = 1), so "> 61.7" is printed instead of
@@ -1858,11 +1915,15 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 attr(out, "fellback") <- fellback
                 attr(out, "adjusted") <- adjusted
                 attr(out, "rounded") <- rounded
-                # Typed entries that cut nothing: malformed, or naming no explanatory variable
-                # (a name containing ',' or ';' is split by the parser and lands here).
+                attr(out, "manual_used") <- manual_used
+                # Typed entries that cut nothing: malformed, naming no explanatory variable,
+                # or targeting a two-valued predictor (scored directly on its observed values).
                 if (identical(method, "manual"))
-                    attr(out, "manual_ignored") <- c(attr(manual, "malformed"),
-                        setdiff(names(manual), self$options$explanatory))
+                    attr(out, "manual_ignored") <- unique(c(
+                        attr(manual, "malformed"),
+                        setdiff(names(manual), self$options$explanatory),
+                        binary_ignored
+                    ))
                 out
             },
 
@@ -1905,7 +1966,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 out
             },
 
-            # ── Human-readable scoring criterion, on the ORIGINAL scale ─────
+            # -- Human-readable scoring criterion, on the ORIGINAL scale -----
             #
             # .computeTotalScores awards a predictor's points when a continuous
             # value exceeds its IN-SAMPLE MEDIAN, but that median never reached the
@@ -1966,7 +2027,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 total
             },
 
-            # ── Evaluate a scoring system's performance ─────────────────────
+            # -- Evaluate a scoring system's performance ---------------------
             .evaluateScore = function(y, total_scores) {
                 # Find optimal cutoff by Youden index
                 score_vals <- sort(unique(total_scores))
@@ -2019,7 +2080,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 )
             },
 
-            # ── Main scoring system population ──────────────────────────────
+            # -- Main scoring system population ------------------------------
             .populateScoringSystem = function(data, fit) {
                 table <- self$results$scoringTable
                 table$setNote("source_names", private$.sourceNameNote(data))
@@ -2036,6 +2097,17 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                             .("Try the Minimum CV Error lambda instead of the 1SE rule, or add more informative predictors.")
                         else
                             .("You are already using the least conservative lambda, so add more informative predictors or collect more cases."))
+                    for (k in c("ordinal_note", "reference_note", "method", "promoted",
+                                "manual_fallback", "manual_ignored", "cut_adjusted",
+                                "cut_rounded", "criterion_note", "wide_scale")) {
+                        table$setNote(k, NULL)
+                    }
+                    for (k in c("dichotomization", "apparent", "score_degenerate")) {
+                        perf_table$setNote(k, NULL)
+                    }
+                    for (k in c("smallcell_note", "score_degenerate")) {
+                        self$results$lookupTable$setNote(k, NULL)
+                    }
                     table$setNote("no_vars", empty_msg)
                     perf_table$setNote("no_vars", empty_msg)
                     self$results$lookupTable$setNote("no_vars", empty_msg)
@@ -2046,6 +2118,11 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     )
                     return()
                 }
+
+                table$setNote("no_vars", NULL)
+                perf_table$setNote("no_vars", NULL)
+                self$results$lookupTable$setNote("no_vars", NULL)
+                self$results$methodComparison$setNote("no_vars", NULL)
 
                 method <- self$options$scoringMethod
                 if (is.null(method)) method <- "maxscaled"
@@ -2072,6 +2149,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 private$.cutFellback <- if (is.null(fb)) character(0) else as.character(fb)
                 adj_attr <- attr(cuts, "adjusted")
                 private$.cutAdjusted <- if (is.null(adj_attr)) character(0) else as.character(adj_attr)
+                mu_attr <- attr(cuts, "manual_used")
+                private$.cutManualUsed <- if (is.null(mu_attr)) character(0) else as.character(mu_attr)
 
                 # Points are derived from the log-odds contribution of MEETING each
                 # criterion, so they are on the same contrast the score applies and
@@ -2093,12 +2172,18 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 )
 
                 # Build score data
+                tol_dir <- max(max(abs(coefs), 0, na.rm = TRUE) * 1e-8, 1e-10)
+                dir_labels <- ifelse(
+                    !is.finite(coefs) | abs(coefs) <= tol_dir | pts_primary == 0L,
+                    .("None (0)"),
+                    ifelse(coefs > 0, .("Positive (+)"), .("Negative (-)"))
+                )
                 score_data <- data.frame(
                     variable = vars,
                     coefficient = coefs,
                     oddsRatio = exp(coefs),
                     criterion = private$.scoreCriteria(data, vars, cuts),
-                    direction = ifelse(coefs > 0, .("Positive (+)"), .("Negative (-)")),
+                    direction = dir_labels,
                     points_beta10 = pts_beta10,
                     points_smallest = pts_smallest,
                     points_maxscaled = pts_maxscaled,
@@ -2152,12 +2237,14 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     table$setNote("manual_fallback", sprintf(
                         .("No manual cut point was supplied for: %s. These fell back to the sample median. Enter them as 'variable=value' pairs (for example 'ki67=20, age=65') to use established clinical thresholds."),
                         .rocLabel(paste(fellback, collapse = ", "))))
+                } else {
+                    table$setNote("manual_fallback", NULL)
                 }
                 # Without this a typed cut that was not used vanished, and the fallback note
                 # above then said none was supplied for that predictor.
                 ignored <- attr(cuts, "manual_ignored")
                 table$setNote("manual_ignored", if (length(ignored)) sprintf(
-                    .("These manual cut point entries were not used: %s. Each must be 'variable=value' using an explanatory variable's name as written; a name containing a comma, semicolon or '=' cannot be given a manual cut."),
+                    .("These manual cut point entries were not used: %s. Each must be 'variable=value' naming a continuous explanatory variable with three or more distinct values (a name containing a comma, semicolon or '=' cannot be given a manual cut; two-valued predictors are scored directly on their observed values)."),
                     .rocLabel(paste(ignored, collapse = "; "))) else NULL)
                 adj <- attr(cuts, "adjusted")
                 table$setNote("cut_adjusted", if (length(adj)) sprintf(
@@ -2187,6 +2274,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         sprintf(
                             .("The generated scoring system gives a single factor %d points, more than the 20 the Max-scaled method allows. Switch to the Max-scaled method before using this score at the bedside."),
                             as.integer(max_pt)))
+                } else {
+                    table$setNote("wide_scale", NULL)
                 }
 
                 # Evaluate primary scoring system
@@ -2236,7 +2325,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     .("These figures are APPARENT (in-sample) and optimistic twice over: the points were derived from a model fitted to this dataset, and the score cutoff was chosen to maximize the Youden index on the same rows. They are not an estimate of how the score would perform on new patients. Enable bootstrap validation for an optimism-corrected estimate of the model, and validate any score externally before clinical use.")
                 )
 
-                # ── Degenerate score guard ─────────────────────────────────
+                # -- Degenerate score guard ---------------------------------
                 # .evaluateScore searches Youden over `total_scores >= cutoff` only.
                 # At the LOWEST score every case is called positive, giving Youden
                 # exactly 0; for a reversed or uninformative score every other cutoff
@@ -2300,9 +2389,12 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                             .("%s The Scoring System Performance figures and the High/Low risk labels in the lookup table are not measurements of a working score."),
                             reason)
                     )
+                } else {
+                    perf_table$setNote("score_degenerate", NULL)
+                    self$results$lookupTable$setNote("score_degenerate", NULL)
                 }
 
-                # ── Method comparison (when compare mode selected) ──────────
+                # -- Method comparison (when compare mode selected) ----------
                 if (method == "compare") {
                     comp_table <- self$results$methodComparison
 
@@ -2342,13 +2434,13 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     ))
                 }
 
-                # ── Score-to-probability lookup table ───────────────────────
+                # -- Score-to-probability lookup table -----------------------
                 if (isTRUE(self$options$scoreLookupTable)) {
                     private$.populateLookupTable(data, total_scores, perf$cutoff)
                 }
             },
 
-            # ── Score-to-probability lookup table ───────────────────────────
+            # -- Score-to-probability lookup table ---------------------------
             .populateLookupTable = function(data, total_scores, cutoff) {
                 lookup_table <- self$results$lookupTable
                 score_vals <- sort(unique(total_scores))
@@ -2375,9 +2467,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 )
             },
 
-            # ── Calibration slope: coefficient of the linear predictor when the
+            # -- Calibration slope: coefficient of the linear predictor when the
             #    observed outcome is regressed on logit(predicted prob). 1.0 = ideal;
-            #    < 1 signals over-extreme (overfitted) predictions. ────────────────
+            #    < 1 signals over-extreme (overfitted) predictions. ----------------
             .calibrationSlope = function(y, p) {
                 lp <- qlogis(pmin(pmax(p, 1e-6), 1 - 1e-6))
                 if (length(unique(lp)) < 2) {
@@ -2397,9 +2489,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 )
             },
 
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             # Bootstrap internal validation (Harrell method)
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             .bootstrapValidation = function(data, fit) {
                 table <- self$results$validationTable
                 # The B cv.glmnet refits are by far the slowest step, and every option change
@@ -2461,9 +2553,13 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     table$setNote("boot_n", sprintf(
                         .("%1$d of %2$d bootstrap replicates completed; %3$d failed (typically a resample with too few events to fit) and were excluded. The optimism correction is based on the %4$d successful replicates."),
                         n_ok, B, B - n_ok, n_ok))
+                } else {
+                    table$setNote("boot_n", NULL)
                 }
                 if (n_ok < 20) {
                     table$setNote("boot_few", .("Fewer than 20 bootstrap replicates succeeded. The optimism correction is unreliable at this number - increase the sample size or reduce the number of candidate predictors."))
+                } else {
+                    table$setNote("boot_few", NULL)
                 }
 
                 # Keyed by the rows .init() laid down (see .fixedRowTables()).
@@ -2489,6 +2585,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                             mean_optimism_auc, corrected_auc
                         )
                     )
+                } else {
+                    table$setNote("optimism_warning", NULL)
                 }
 
                 # Always, not only below AUC 0.7: in the 2026-10-21 simulation (n = 150, 8
@@ -2512,6 +2610,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                             .("The corrected AUC (%1$.3f) is below 0.500. This is a real result, not an error: the bootstrap replicates fit models that pick up chance associations, so the optimism (%2$.3f) exceeds what the model actually achieves. Read it as evidence that these predictors carry no usable signal at this sample size - the model performs no better than, and by this estimate slightly worse than, guessing."),
                             corrected_auc, mean_optimism_auc)
                     )
+                } else {
+                    table$setNote("below_chance", NULL)
                 }
 
                 # Both directions. The note used to explain only a slope below 1, and its
@@ -2646,9 +2746,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 abs(path) * sds > 1e-10
             },
 
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             # Variable importance
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             .populateVariableImportance = function(data, fit) {
                 table <- self$results$variableImportance
 
@@ -2683,6 +2783,8 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     table$setNote("truncated", sprintf(
                         .("Showing the %1$d highest-ranked of %2$d model terms; the remaining terms have smaller maximum coefficients along the path."),
                         n_show, nrow(imp_df)))
+                } else {
+                    table$setNote("truncated", NULL)
                 }
 
                 table$setNote(
@@ -2691,11 +2793,13 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 )
             },
 
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             # Model comparison
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             .populateModelComparison = function(data, fit) {
                 table <- self$results$modelComparison
+                table$setNote("refit_failed_sel", NULL)
+                table$setNote("refit_failed_all", NULL)
 
                 # Track complete/quasi-complete separation in the unpenalized
                 # refits (rows 2-3) so we can flag their unreliable AUC/AIC.
@@ -2801,12 +2905,14 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         "WARNING", .("Separation in Unpenalized Refit"),
                         .("An unpenalized logistic refit in the Model Comparison table showed complete/quasi-complete separation (non-convergence or fitted probabilities at 0/1). Its AUC/AIC are unreliable; prefer the penalized row.")
                     )
+                } else {
+                    table$setNote("separation_note", NULL)
                 }
             },
 
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             # Save plain plot data (avoids protobuf serialization of glmnet objects)
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             .savePlotData = function(data, fit) {
                 # CV plot: save plain numeric vectors
                 if (self$options$cv_plot) {
@@ -2868,9 +2974,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                      auc = as.numeric(pROC::auc(roc)), ci = ci)
             },
 
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             # Plot render functions (read from state, no re-fitting)
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             .cvPlot = function(image, ggtheme, theme, ...) {
                 state <- image$state
                 if (is.null(state)) {
@@ -2940,10 +3046,15 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # English literals, so a Turkish session got "Yon: Positive/Negative".
                 lbl_pos <- .("Positive")
                 lbl_neg <- .("Negative")
+                lbl_zero <- .("None (0)")
+                vals <- state$coef_values
+                tol_zero <- max(max(abs(vals), 0, na.rm = TRUE) * 1e-8, 1e-10)
+                is_zero <- !is.finite(vals) | abs(vals) <= tol_zero
+                dir_vec <- ifelse(is_zero, lbl_zero, ifelse(vals > 0, lbl_pos, lbl_neg))
                 df <- data.frame(
                     variable    = factor(state$var_names, levels = state$var_names),
-                    coefficient = state$coef_values,
-                    direction   = ifelse(state$coef_values > 0, lbl_pos, lbl_neg),
+                    coefficient = vals,
+                    direction   = dir_vec,
                     stringsAsFactors = FALSE
                 )
 
@@ -2958,6 +3069,16 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     sub_lab <- .("Original measurement scale, as in the Selected Variables table")
                 }
 
+                pal_name <- if (is.list(theme) && is.character(theme$palette) &&
+                                length(theme$palette) == 1 && nzchar(theme$palette)) {
+                    theme$palette
+                } else {
+                    "jmv"
+                }
+                pal2 <- jmvcore::colorPalette(2, pal_name)
+                fill_vals <- stats::setNames(c(pal2[1], pal2[2], "#999999"),
+                                             c(lbl_pos, lbl_neg, lbl_zero))
+
                 p <- ggplot2::ggplot(df, ggplot2::aes(x = variable, y = coefficient, fill = direction)) +
                     ggplot2::geom_col() +
                     ggplot2::coord_flip() +
@@ -2967,17 +3088,22 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         subtitle = sub_lab,
                         x = "", y = y_lab, fill = .("Direction")
                     ) +
-                    ggtheme +
-                    # AFTER ggtheme, not before. A jamovi ggtheme is a complete theme
-                    # PLUS its own discrete fill/colour scales, so anything added
-                    # ahead of it is silently replaced (and ggplot2 prints "Scale for
-                    # fill is already present" on every render). The bars are sorted
-                    # by |coefficient| with no sign on the axis, so colour is the ONLY
-                    # cue for direction - losing this scale left the legend saying
-                    # Positive/Negative beside arbitrary palette colours.
-                    ggplot2::scale_fill_manual(
-                        values = stats::setNames(jmvcore::colorPalette(2, theme$palette),
-                                                 c(lbl_pos, lbl_neg)))
+                    ggtheme
+                # AFTER ggtheme, not before. A jamovi ggtheme is a complete theme
+                # PLUS its own discrete fill/colour scales, so anything added
+                # ahead of it is silently replaced (and ggplot2 prints "Scale for
+                # fill is already present" on every render). The bars are sorted
+                # by |coefficient| with no sign on the axis, so colour is the ONLY
+                # cue for direction - losing this scale left the legend saying
+                # Positive/Negative beside arbitrary palette colours.
+                p <- suppressMessages(
+                    p +
+                        ggplot2::scale_fill_manual(values = fill_vals) +
+                        ggplot2::theme(
+                            plot.title.position = "plot",
+                            plot.subtitle = ggplot2::element_text(size = 10.5, hjust = 0.5)
+                        )
+                )
                 print(p)
                 TRUE
             },
@@ -3033,9 +3159,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 TRUE
             },
 
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             # Explanatory text outputs
-            # ══════════════════════════════════════════════════════════════════
+            # ==================================================================
             .populateSummary = function(data, fit) {
                 n_sel <- length(fit$selected)
                 # This switch had no fallback: an unmapped penalty returned NULL and

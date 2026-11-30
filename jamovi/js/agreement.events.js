@@ -78,6 +78,8 @@ const refresh = (ui, context) => {
 module.exports = {
     createCategoryHint: function(ui) {
         const hint = hintElement(ui);
+        if (!hint)
+            return Promise.resolve();
         hint.style.whiteSpace = 'normal';
         hint.style.overflowWrap = 'anywhere';
         hint.style.maxWidth = '30em';

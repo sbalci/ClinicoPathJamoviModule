@@ -684,7 +684,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             # seq() stops at the last whole step, so a step that does not divide the range quietly
-            # shortened it: 10% to 29% by 10% analysed 10% to 20%, and the range of benefit, the
+            # shortened it: 10% to 29% by 10% analyzed 10% to 20%, and the range of benefit, the
             # average net benefit and both comparisons answered that shorter range (Codex review
             # 2026-10-14). The grid is kept - Stata's dca steps the same way - and the cut named.
             if (range_hi - max(thresholds) > 1e-9) {
@@ -692,9 +692,9 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     type = "WARNING",
                     title = .("Threshold Range Shortened"),
                     content = paste(
-                        .fmt(.('With a step of {step}%, the threshold grid starting at {lo}% stops at {last}%, so thresholds above it, up to the requested maximum of {hi}%, are not analysed.'),
+                        .fmt(.('With a step of {step}%, the threshold grid starting at {lo}% stops at {last}%, so thresholds above it, up to the requested maximum of {hi}%, are not analyzed.'),
                              step = pct(step), lo = pct(range_lo), last = pct(max(thresholds)), hi = pct(range_hi)),
-                        .('Choose a step size that divides the threshold range to analyse all of it.')
+                        .('Choose a step size that divides the threshold range to analyze all of it.')
                     )
                 )
             }
@@ -702,7 +702,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             return(thresholds)
         },
         
-        # "Thresholds for table" is independent of the analysed threshold range, so a row can be
+        # "Thresholds for table" is independent of the analyzed threshold range, so a row can be
         # requested at a probability the curves were never computed over. Each such row IS
         # computed correctly, at the exact threshold asked for -- but it sits in a table whose
         # neighbours all come from the plotted range, with nothing on screen to say so, and the
@@ -722,16 +722,16 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             hi_pct <- sprintf("%.1f", hi * 100)
             content <- if (length(outside) == 1) {
                 paste(
-                    .fmt(.('The table reports a row at {value}, which falls outside the analysed threshold range of {lo}% to {hi}%.'),
+                    .fmt(.('The table reports a row at {value}, which falls outside the analyzed threshold range of {lo}% to {hi}%.'),
                          value = values, lo = lo_pct, hi = hi_pct),
-                    .('It is computed correctly at that exact value, but it is not shown on the decision curve, and the surrounding rows come from the analysed range.'),
+                    .('It is computed correctly at that exact value, but it is not shown on the decision curve, and the surrounding rows come from the analyzed range.'),
                     .('Widen the threshold range, or remove it from "Thresholds for table".')
                 )
             } else {
                 paste(
-                    .fmt(.('The table reports rows at {values}, which fall outside the analysed threshold range of {lo}% to {hi}%.'),
+                    .fmt(.('The table reports rows at {values}, which fall outside the analyzed threshold range of {lo}% to {hi}%.'),
                          values = values, lo = lo_pct, hi = hi_pct),
-                    .('They are computed correctly at those exact values, but they are not shown on the decision curve, and the surrounding rows come from the analysed range.'),
+                    .('They are computed correctly at those exact values, but they are not shown on the decision curve, and the surrounding rows come from the analyzed range.'),
                     .('Widen the threshold range, or remove them from "Thresholds for table".')
                 )
             }
@@ -755,9 +755,9 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (!is.finite(n_events) || n_events >= 25) return(invisible(NULL))
 
             first <- if (n_events == 1)
-                .('Only 1 event of the outcome is present in the analysed cases.')
+                .('Only 1 event of the outcome is present in the analyzed cases.')
             else
-                .fmt(.('Only {n} events of the outcome are present in the analysed cases.'), n = n_events)
+                .fmt(.('Only {n} events of the outcome are present in the analyzed cases.'), n = n_events)
             second <- if (n_events < 10)
                 .('Net benefit at every threshold is driven by these events, so the curves and any confidence intervals are imprecise and may be unstable.')
             else
@@ -781,7 +781,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 type = if (n_nonevents < 10) "STRONG_WARNING" else "WARNING",
                 title = .("Few Patients Without the Outcome"),
                 content = paste(
-                    .fmt(.('Only {n} of the analysed cases do not have the outcome.'), n = n_nonevents),
+                    .fmt(.('Only {n} of the analyzed cases do not have the outcome.'), n = n_nonevents),
                     .('The false-positive penalty in net benefit and the treat-all reference rest on these patients, so the curves and any confidence intervals are imprecise.'),
                     .('Interpret differences between models with caution and do not choose a threshold from this curve alone.'))
             )
@@ -1516,6 +1516,18 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
             }
 
+            # Normalize factors with explicit NA levels (e.g. from addNA()) so missing
+            # entries are excluded by complete.cases() instead of treated as a third level.
+            norm_na_factor <- function(x) {
+                if (is.factor(x) && anyNA(levels(x)))
+                    factor(x, levels = levels(x), exclude = NA)
+                else x
+            }
+            data[[outcome_var]] <- norm_na_factor(data[[outcome_var]])
+            if (!is.null(rule_var)) {
+                data[[rule_var]] <- norm_na_factor(data[[rule_var]])
+            }
+
             # Get complete cases
             complete_vars <- c(outcome_var, model_vars)
             if (!is.null(rule_var)) {
@@ -1595,7 +1607,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
             }
 
-            # A chosen level absent from the analysed rows (an unset one stopped above).
+            # A chosen level absent from the analyzed rows (an unset one stopped above).
             if (!(outcome_positive %in% unique_outcomes)) {
                 private$.fatal(
                     .("Positive Outcome Level Required"),
@@ -1648,7 +1660,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     title = .("Outcome Split Matches a Case-Control Ratio"),
                     content = paste(
                         # with:without order, so 60 events and 20 non-events read 3:1, not 1:3
-                        .fmt(.('The analysed cases contain {events} patients with the outcome and {nonevents} without it, an exact {ratio} ratio of patients with the outcome to patients without it, as a case-control design that samples a fixed number of controls per case (or of cases per control) would produce.'),
+                        .fmt(.('The analyzed cases contain {events} patients with the outcome and {nonevents} without it, an exact {ratio} ratio of patients with the outcome to patients without it, as a case-control design that samples a fixed number of controls per case (or of cases per control) would produce.'),
                              events = n_diseased, nonevents = n_total - n_diseased,
                              ratio = if (n_diseased <= n_total - n_diseased) paste0("1:", design_ratio) else paste0(design_ratio, ":1")),
                         .fmt(.('If cases and controls were sampled separately, the {pct}% prevalence is a design choice rather than the outcome rate of the target population, and the net benefit, the treat-all line and every projection here do not apply to that population.'),
@@ -1664,7 +1676,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 rule_data <- analysis_data[[rule_var]]
                 rule_levels <- unique(rule_data)
                 # The values a rule can take: its two declared levels when it has them, so a rule
-                # that recommends the same action for every analysed patient - after filtering,
+                # that recommends the same action for every analyzed patient - after filtering,
                 # say - is still a strategy (treat-all or treat-none) rather than a refused run.
                 rule_domain <- if (is.factor(rule_data) && nlevels(rule_data) == 2)
                     levels(rule_data) else as.character(rule_levels)
@@ -1694,9 +1706,9 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         type = "WARNING",
                         title = .("Clinical Rule Is Constant"),
                         content = if (as.character(rule_levels) == as.character(rule_positive))
-                            .('In the analysed rows the clinical rule recommends intervention for every patient, so its curve is the treat-all line.')
+                            .('In the analyzed rows the clinical rule recommends intervention for every patient, so its curve is the treat-all line.')
                         else
-                            .('In the analysed rows the clinical rule recommends intervention for no patient, so its curve is the treat-none line at zero.')
+                            .('In the analyzed rows the clinical rule recommends intervention for no patient, so its curve is the treat-none line at zero.')
                     )
                 }
 
@@ -1955,7 +1967,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         type = "WARNING",
                         title = .fmt(.('Few Positive Classifications: {model}'), model = nm),
                         content = paste(
-                            .fmt(.('From the {lo}% threshold upwards, fewer than 10 patients are classified positive by {model} ({k} of the {total} thresholds analysed).'),
+                            .fmt(.('From the {lo}% threshold upwards, fewer than 10 patients are classified positive by {model} ({k} of the {total} thresholds analyzed).'),
                                  lo = sprintf("%.1f", min(z$thresholds[sparse]) * 100), model = nm,
                                  k = length(sparse), total = length(z$thresholds)),
                             .('Bootstrap intervals there under-cover and can collapse to a single value; a narrow interval at those thresholds does not mean precision.')
@@ -1989,6 +2001,13 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                    .fmt(.('{var} ({level} = positive)'),
                         var = private$.safeHtmlOutput(outcome_var), level = private$.safeHtmlOutput(outcome_positive))),
                 li(.("Models Analyzed"), paste(private$.safeHtmlOutput(model_names), collapse = ", ")),
+                if (!is.null(rule_label))
+                    li(.("Clinical Decision Rule"),
+                       .fmt(.('{label} ({var} = {level})'),
+                            label = private$.safeHtmlOutput(rule_label),
+                            var = private$.safeHtmlOutput(rule_var),
+                            level = private$.safeHtmlOutput(rule_positive)))
+                else "",
                 li(.("Sample Size"),
                    .fmt(.('{kept} complete cases; {excluded} of {total} rows excluded for missing required values'),
                         kept = sum(complete_cases), excluded = n_excluded, total = length(complete_cases))),
@@ -2027,7 +2046,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
             }
 
-            # Warn once per run about "Thresholds for table" rows outside the analysed
+            # Warn once per run about "Thresholds for table" rows outside the analyzed
             # range. This used to be called only from .populateResultsTable(), so with the
             # results table switched off the four other tables that consume the same list
             # (cost-benefit, decision consequences, resource utilization, clinical impact)
@@ -2145,13 +2164,19 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             n_diseased_final <- sum(outcomes == outcome_positive)
             threshold_min <- min(thresholds) * 100
             threshold_max <- max(thresholds) * 100
+            completion_lead <- if (!is.null(rule_label)) {
+                .fmt(.('Decision curve analysis completed: {models} model(s) and clinical decision rule "{rule}" evaluated using {n} complete cases.'),
+                     models = n_models, rule = rule_label, n = n_cases)
+            } else {
+                .fmt(.('Decision curve analysis completed: {models} model(s) evaluated using {n} complete cases.'),
+                     models = n_models, n = n_cases)
+            }
 
             private$.addNotice(
                 type = "INFO",
                 title = .("Analysis Complete"),
                 content = paste(
-                    .fmt(.('Decision curve analysis completed: {models} model(s) evaluated using {n} complete cases.'),
-                         models = n_models, n = n_cases),
+                    completion_lead,
                     .fmt(.('Outcome prevalence: {pct}% ({events}/{n}).'),
                          pct = sprintf("%.1f", prevalence * 100), events = n_diseased_final, n = n_cases),
                     .fmt(.('Threshold range: {lo}% to {hi}%.'),
@@ -2554,6 +2579,8 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .fmt(.('{models} never exceeds both reference strategies anywhere in the threshold range examined, so no range is shown.'),
                          models = .rocLabel(paste(none_beneficial, collapse = ", ")))
                 )
+            } else {
+                range_table$setNote("none", NULL)
             }
 
             if (length(has_gap) > 0) {
@@ -2572,7 +2599,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (length(at_edge) > 0) {
                 range_table$setNote(
                     "window_edge",
-                    .fmt(.('{models} reaches the boundary of the analysed threshold window, so the full range of benefit may extend beyond the thresholds examined.'),
+                    .fmt(.('{models} reaches the boundary of the analyzed threshold window, so the full range of benefit may extend beyond the thresholds examined.'),
                          models = .rocLabel(paste(at_edge, collapse = ", ")))
                 )
             } else {
@@ -2815,6 +2842,8 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("Interpret the unadjusted p only for a single comparison specified before the data were seen.")
                     )
                 )
+            } else {
+                comparison_table$setNote("holm", NULL)
             }
         },
 
@@ -2978,6 +3007,19 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             return(footnotes)
         },
         
+        # Adaptive threshold percentage formatter: preserves fractional ticks
+        # (e.g. 0.5%, 1.5%) on narrow low-threshold windows instead of rounding
+        # them to duplicate "0%", "1%" labels.
+        .formatThresholdPercent = function(x) {
+            if (!length(x)) return(character(0))
+            ifelse(
+                is.na(x),
+                NA_character_,
+                paste0(base::format(round(x * 100, 2), scientific = FALSE,
+                                    trim = TRUE, drop0trailing = TRUE), "%")
+            )
+        },
+
         # Optimize plot data for many models to improve performance and readability
         .optimizePlotDataForManyModels = function(plot_data, n_models) {
             # Strategies for handling many models:
@@ -2993,8 +3035,9 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 
                 optimized_data <- data.frame()
                 for (model in unique(plot_data$model)) {
-                    model_data <- plot_data[plot_data$model == model, ]
-                    model_data <- model_data[seq(1, nrow(model_data), by = sample_rate), ]
+                    model_data <- plot_data[plot_data$model == model, , drop = FALSE]
+                    idx <- unique(c(seq(1, nrow(model_data), by = sample_rate), nrow(model_data)))
+                    model_data <- model_data[idx, , drop = FALSE]
                     optimized_data <- rbind(optimized_data, model_data)
                 }
                 
@@ -3032,6 +3075,27 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 .fmt(.('Curve drawn from {to} of {from} computed points for rendering speed; tables and statistics use all of them.'),
                      to = private$.plotThinning$to, from = private$.plotThinning$from)
 
+            # Fix explicit factor ordering across curves and CI ribbons so colour and
+            # fill scales assign the exact same palette slot to every strategy even when
+            # reference lines are omitted from geom_ribbon or strategy names sort after
+            # "Treat All" / "Treat None".
+            model_chr <- as.character(plot_data$model)
+            non_ref_strategies <- unique(model_chr[!model_chr %in% c("Treat All", "Treat None")])
+            ref_strategies <- intersect(c("Treat All", "Treat None"), unique(model_chr))
+            all_levels <- c(non_ref_strategies, ref_strategies)
+            plot_data$model <- factor(model_chr, levels = all_levels)
+
+            pal_name <- if (is.list(theme) && is.character(theme$palette) &&
+                            length(theme$palette) == 1 && nzchar(theme$palette)) {
+                theme$palette
+            } else {
+                "jmv"
+            }
+            strategy_colors <- stats::setNames(
+                jmvcore::colorPalette(length(all_levels), pal = pal_name, type = "color"),
+                all_levels
+            )
+
             # Are the reference strategies redrawn dashed further down? If so they must be
             # left OUT of the base layer: it used to draw every row solid and the dashed
             # layer was then painted on top of identical solid lines in the same colour, so
@@ -3053,7 +3117,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     color = .("Strategy"),
                     caption = caption
                 ) +
-                ggplot2::scale_x_continuous(labels = function(x) paste0(round(x * 100), "%")) +
+                ggplot2::scale_x_continuous(labels = private$.formatThresholdPercent) +
                 ggtheme
 
             # Limits of whatever interval is actually drawn; the y-zoom below must contain them.
@@ -3065,12 +3129,12 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 band <- private$.ciBand()
                 lo_col <- if (band == "simultaneous") "sim_lower" else "ci_lower"
                 hi_col <- if (band == "simultaneous") "sim_upper" else "ci_upper"
-                model_data <- plot_data[!plot_data$model %in% c("Treat All", "Treat None"), ]
+                model_data <- plot_data[!plot_data$model %in% c("Treat All", "Treat None"), , drop = FALSE]
                 # Drop rows with no interval (a failed bootstrap), otherwise geom_ribbon()
                 # warns "Removed n rows containing missing values" into Analysis Notes.
                 if (!lo_col %in% names(model_data)) model_data[[lo_col]] <- NA_real_
                 if (!hi_col %in% names(model_data)) model_data[[hi_col]] <- NA_real_
-                model_data <- model_data[!is.na(model_data[[lo_col]]) & !is.na(model_data[[hi_col]]), ]
+                model_data <- model_data[!is.na(model_data[[lo_col]]) & !is.na(model_data[[hi_col]]), , drop = FALSE]
                 if (nrow(model_data) > 0) {
                     # The band description moves to the caption and the fill legend is
                     # dropped. geom_ribbon's fill = model built a SECOND legend listing the
@@ -3098,6 +3162,19 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         collapse = "\n"))
                     band_limits <- c(model_data[[lo_col]], model_data[[hi_col]])
                 }
+            }
+
+            # Apply matched colour/fill scales AFTER ggtheme so jamovi's discrete
+            # palette scales cannot desynchronize ribbon fills from line colours.
+            # Only attach scale_fill_manual when a ribbon layer was added so
+            # ggplot2 does not warn about an unused fill scale.
+            p <- suppressMessages(
+                p + ggplot2::scale_colour_manual(values = strategy_colors, breaks = all_levels, drop = FALSE)
+            )
+            if (length(band_limits) > 0) {
+                p <- suppressMessages(
+                    p + ggplot2::scale_fill_manual(values = strategy_colors, breaks = all_levels, drop = FALSE)
+                )
             }
 
             # Highlight clinical range if requested. A reversed range is not drawn; .run() says so.
@@ -3148,28 +3225,6 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 p <- p + ggplot2::geom_hline(yintercept = 0, linetype = "dotted", alpha = 0.5)
             }
 
-            # Label the reference strategies at the right-most plotted threshold. This
-            # option previously reached an empty stub and therefore did nothing.
-            if (self$options$showReferenceLinesLabels) {
-                reference_data <- plot_data[
-                    plot_data$model %in% c("Treat All", "Treat None"),
-                    , drop = FALSE
-                ]
-                if (nrow(reference_data) > 0) {
-                    label_rows <- do.call(rbind, lapply(
-                        split(reference_data, reference_data$model),
-                        function(x) x[which.max(x$threshold), , drop = FALSE]
-                    ))
-                    p <- p + ggplot2::geom_text(
-                        data = label_rows,
-                        ggplot2::aes(label = model),
-                        hjust = 1.05,
-                        vjust = -0.5,
-                        show.legend = FALSE
-                    )
-                }
-            }
-
             # Zoom the y-axis to the decision curves. Treat-all is
             # prevalence - (1 - prevalence) * t/(1 - t), which dives towards minus infinity as
             # t approaches 1: with thresholdRange = "auto" the grid runs to 0.99, where that
@@ -3182,8 +3237,10 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # ribbon off at the panel edge: on n = 80 the upper limit at low thresholds read as
             # the top of the plot, 0.170 where it was 0.221, and the intervals are shown nowhere
             # else (IR-decisioncurve-05). Treat-all is still left out on purpose (see above).
-            model_nb <- c(plot_data$net_benefit[!plot_data$model %in% c("Treat All", "Treat None")],
-                          band_limits)
+            y_floor <- NA_real_
+            y_ceiling <- NA_real_
+            has_y_zoom <- FALSE
+            model_nb <- c(plot_data$net_benefit[!is_reference], band_limits)
             model_nb <- model_nb[is.finite(model_nb)]
             if (length(model_nb) > 0) {
                 # Pad OUTWARDS. `max * 1.1` moves the ceiling DOWN when the maximum is
@@ -3195,8 +3252,60 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 pad       <- max(0.02, 0.1 * span)
                 y_floor   <- min(-0.05, min(model_nb) - pad)
                 y_ceiling <- max(0.05, max(model_nb) + pad)
-                if (is.finite(y_floor) && is.finite(y_ceiling) && y_ceiling > y_floor)
+                if (is.finite(y_floor) && is.finite(y_ceiling) && y_ceiling > y_floor) {
+                    has_y_zoom <- TRUE
                     p <- p + ggplot2::coord_cartesian(ylim = c(y_floor, y_ceiling))
+                }
+            }
+
+            # Label reference strategies inside the visible y viewport so "Treat All"
+            # is not clipped below y_floor at high thresholds.
+            if (self$options$showReferenceLinesLabels) {
+                reference_data <- plot_data[is_reference, , drop = FALSE]
+                if (nrow(reference_data) > 0) {
+                    finite_th <- plot_data$threshold[is.finite(plot_data$threshold)]
+                    x_mid <- if (length(finite_th) > 0) mean(range(finite_th)) else NA_real_
+                    ref_list <- list()
+                    for (strat in intersect(c("Treat All", "Treat None"), as.character(reference_data$model))) {
+                        x <- reference_data[
+                            as.character(reference_data$model) == strat &
+                                is.finite(reference_data$threshold) &
+                                is.finite(reference_data$net_benefit),
+                            , drop = FALSE
+                        ]
+                        if (nrow(x) == 0) next
+                        if (has_y_zoom) {
+                            y_margin <- 0.05 * (y_ceiling - y_floor)
+                            lo_in <- y_floor + y_margin
+                            hi_in <- y_ceiling - y_margin
+                            in_safe <- x[x$net_benefit >= lo_in & x$net_benefit <= hi_in, , drop = FALSE]
+                            if (nrow(in_safe) > 0) {
+                                row <- in_safe[which.max(in_safe$threshold), , drop = FALSE]
+                            } else {
+                                in_view <- x[x$net_benefit >= y_floor & x$net_benefit <= y_ceiling, , drop = FALSE]
+                                if (nrow(in_view) > 0) {
+                                    row <- in_view[which.max(in_view$threshold), , drop = FALSE]
+                                } else {
+                                    clamped <- pmin(pmax(x$net_benefit, lo_in), hi_in)
+                                    row <- x[which.min(abs(x$net_benefit - clamped)), , drop = FALSE]
+                                }
+                            }
+                        } else {
+                            row <- x[which.max(x$threshold), , drop = FALSE]
+                        }
+                        row$label_hjust <- if (is.finite(x_mid) && row$threshold < x_mid) -0.05 else 1.05
+                        ref_list[[length(ref_list) + 1]] <- row
+                    }
+                    if (length(ref_list) > 0) {
+                        label_rows <- do.call(rbind, ref_list)
+                        p <- p + ggplot2::geom_text(
+                            data = label_rows,
+                            ggplot2::aes(label = model, hjust = label_hjust),
+                            vjust = -0.5,
+                            show.legend = FALSE
+                        )
+                    }
+                }
             }
 
             print(p)
@@ -3313,7 +3422,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     color = .("Model"),
                     caption = caption
                 ) +
-                ggplot2::scale_x_continuous(labels = function(x) paste0(round(x * 100), "%")) +
+                ggplot2::scale_x_continuous(labels = private$.formatThresholdPercent) +
                 ggtheme
             if (zoom)
                 p <- p + ggplot2::coord_cartesian(ylim = c(y_floor, max(c(y_vals, 0))))
@@ -3409,6 +3518,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                      # edge at the default plot size (2026-10-21).
                      caption = paste(strwrap(unlist(strsplit(plot_caption, "\n", fixed = TRUE)), width = 90),
                                      collapse = "\n")) +
+                ggplot2::scale_x_continuous(labels = private$.formatThresholdPercent) +
                 # theme_minimal() removed: it sat before `+ ggtheme`, which replaces every
                 # earlier theme, so it was dead code that only hid the global theme.
                 ggtheme +
@@ -3442,6 +3552,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                      color = .("Model"),
                      caption = paste(strwrap(.("A value of 1 corresponds to the maximum net benefit of perfect classification; values are not counts per 100 patients."),
                                              width = 90), collapse = "\n")) +
+                ggplot2::scale_x_continuous(labels = private$.formatThresholdPercent) +
                 # theme_minimal() removed: dead code before `+ ggtheme` (see above).
                 ggtheme
 

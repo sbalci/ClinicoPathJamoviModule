@@ -325,6 +325,7 @@ items:
           width: 500
           height: 400
           renderFun: .blandAltman
+          requiresData: false
           visible: (blandAltmanPlot)
           clearWith:
               - vars
@@ -404,6 +405,7 @@ items:
       width: 600
       height: 500
       renderFun: .agreementHeatmap
+      requiresData: false
       visible: (agreementHeatmap)
       clearWith:
           - vars
@@ -2042,6 +2044,7 @@ items:
       type: Html
       visible: (consensusVar || (loaVariable && loaOutput))
       clearWith:
+          - vars
           - consensusVar
           - loaVariable
           - loaOutput
@@ -2091,6 +2094,7 @@ items:
       width: 600
       height: 450
       renderFun: .raterProfilePlot
+      requiresData: false
       visible: (raterProfiles)
       clearWith:
           - vars
@@ -2155,6 +2159,7 @@ items:
       width: 600
       height: 450
       renderFun: .subgroupForestPlot
+      requiresData: false
       visible: (agreementBySubgroup && subgroupForestPlot)
       clearWith:
           - vars
@@ -2213,6 +2218,7 @@ items:
           width: 700
           height: 500
           renderFun: .raterDendrogram
+          requiresData: false
           visible: (raterClustering && clusterMethod:hierarchical && showDendrogram)
           clearWith:
               - vars
@@ -2227,6 +2233,7 @@ items:
           width: 600
           height: 550
           renderFun: .raterClusterHeatmap
+          requiresData: false
           visible: (raterClustering && showClusterHeatmap)
           clearWith:
               - vars
@@ -2272,6 +2279,7 @@ items:
           width: 700
           height: 500
           renderFun: .caseDendrogram
+          requiresData: false
           visible: (caseClustering && caseClusterMethod:hierarchical && showCaseDendrogram)
           clearWith:
               - vars
@@ -2286,6 +2294,7 @@ items:
           width: 700
           height: 600
           renderFun: .caseClusterHeatmap
+          requiresData: false
           visible: (caseClustering && showCaseClusterHeatmap)
           clearWith:
               - vars

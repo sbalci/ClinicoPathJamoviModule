@@ -88,6 +88,7 @@ children:
             name: alpha
             label: Alpha
             format: number
+            enable: (bootstrap || method:composite || method:all_positive || method:any_positive)
           - type: CheckBox
             name: verbose
             label: Analysis diagnostics

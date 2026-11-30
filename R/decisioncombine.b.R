@@ -1696,8 +1696,11 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                 centre <- (p + (z^2 / (2 * n))) / denominator
                 half_width <- z * sqrt((p * (1 - p) / n) + (z^2 / (4 * n^2))) / denominator
 
-                # Return bounds, constrained to [0, 1]
-                c(max(0, centre - half_width), min(1, centre + half_width))
+                # Return bounds, constrained to [0, 1]; clamp exact boundary counts
+                # so 0/n and n/n never leak floating-point noise (e.g. +/-1.388e-17).
+                lower <- if (x == 0) 0 else max(0, centre - half_width)
+                upper <- if (x == n) 1 else min(1, centre + half_width)
+                c(lower, upper)
             },
             # Youden's J = TP/(TP + FN) - FP/(FP + TN) is a difference of two independent
             # binomial proportions (diseased and non-diseased patients), so its interval is
@@ -2395,13 +2398,16 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                                 lower = min(interval), upper = max(interval), p = NA_real_))
                 }
                 interval <- pairedProportionDifference(rule, test)
+                # McNemar mid-p (Fagerland, Lydersen & Laake 2013, eqs. 5-6; matches decisioncompare).
                 discordant <- gained + lost
                 p <- if (discordant == 0) {
                     1
+                } else if (gained == lost) {
+                    1 - 0.5 * stats::dbinom(gained, discordant, 0.5)
                 } else {
                     smaller <- min(gained, lost)
-                    min(1, 2 * (stats::pbinom(smaller, discordant, 0.5) -
-                                    0.5 * stats::dbinom(smaller, discordant, 0.5)))
+                    max(0, min(1, 2 * stats::pbinom(smaller, discordant, 0.5)) -
+                            stats::dbinom(smaller, discordant, 0.5))
                 }
                 list(gained = gained, lost = lost, change = change,
                      lower = interval$lower, upper = interval$upper, p = p)
@@ -3236,10 +3242,29 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                     if (forest_supported && filtered_rows > 0 && !stat_blank) {
                         built <- private$.buildForestPanels(forest_state)
                         stat_code <- self$options$filterStatistic
+                        filtered_ratios <- if (nrow(ratio_data) > 0) {
+                            r_sub <- private$.applyPatternFilter(ratio_data, self$options$filterPattern)
+                            if (!identical(stat_code, "all")) {
+                                r_sub <- r_sub[r_sub$statistic == private$.metricLabel(stat_code), , drop = FALSE]
+                            }
+                            r_sub
+                        } else {
+                            data.frame()
+                        }
                         if (is.null(built)) {
-                            private$.addNotice(
-                                "WARNING",
-                                .("Forest Plot Has Nothing to Draw"),
+                            all_zero_only <- stat_code %in% c("lrPos", "lrNeg", "dor") &&
+                                nrow(filtered_ratios) > 0 &&
+                                all(is.finite(filtered_ratios$estimate) &
+                                    is.finite(filtered_ratios$lower) &
+                                    is.finite(filtered_ratios$upper) &
+                                    (filtered_ratios$estimate == 0 | filtered_ratios$lower == 0))
+                            blank_msg <- if (all_zero_only) {
+                                .fmt(
+                                    .('"{statistic}" is exactly 0 (with a valid 0-to-upper confidence interval in the table) for every row selected by the pattern filter "{filter}", and exact 0 cannot be placed on a logarithmic axis, so the forest plot is blank. The tables show these cells, with the reason in their notes.'),
+                                    statistic = private$.metricLabel(stat_code),
+                                    filter = private$.patternFilterLabel(self$options$filterPattern)
+                                )
+                            } else {
                                 .fmt(
                                     .('"{statistic}" has no estimate with a confidence interval for any row selected by the pattern filter "{filter}" (for example a pattern that no patient shows, or a sample with only one gold-standard outcome), so the forest plot is blank. The tables show these cells, with the reason in their notes.'),
                                     statistic = if (identical(stat_code, "all")) {
@@ -3249,6 +3274,11 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                                     },
                                     filter = private$.patternFilterLabel(self$options$filterPattern)
                                 )
+                            }
+                            private$.addNotice(
+                                "WARNING",
+                                .("Forest Plot Has Nothing to Draw"),
+                                blank_msg
                             )
                         } else {
                             wanted <- if (identical(stat_code, "all")) {
@@ -3261,18 +3291,43 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                                 levels(p$data$statistic)))
                             omitted <- setdiff(wanted, drawn)
                             if (length(omitted) > 0) {
+                                omitted_zero <- character()
+                                omitted_unest <- character()
+                                for (st in omitted) {
+                                    st_rows <- if (!is.null(built$dropped) && nrow(built$dropped) > 0) {
+                                        built$dropped[built$dropped$statistic == st, , drop = FALSE]
+                                    } else {
+                                        data.frame()
+                                    }
+                                    if (nrow(st_rows) > 0 && all(st_rows$reason == "zero_est")) {
+                                        omitted_zero <- c(omitted_zero, st)
+                                    } else {
+                                        omitted_unest <- c(omitted_unest, st)
+                                    }
+                                }
+                                omit_parts <- character()
+                                if (length(omitted_unest) > 0) {
+                                    omit_parts <- c(omit_parts, .fmt(
+                                        .("{statistics}: no selected row has both an estimate and a confidence interval (for example a pattern that no patient shows, where PPV, LR+ and the diagnostic odds ratio are undefined and LR- is exactly 1 with no interval, or a sample with only one gold-standard outcome), so the forest plot omits them."),
+                                        statistics = paste(unname(omitted_unest), collapse = ", ")
+                                    ))
+                                }
+                                if (length(omitted_zero) > 0) {
+                                    omit_parts <- c(omit_parts, .fmt(
+                                        .("{statistics}: every selected row has a ratio estimate of exactly 0 (with a valid 0-to-upper confidence interval in the table), which cannot be placed on a logarithmic axis, so the forest plot omits them."),
+                                        statistics = paste(unname(omitted_zero), collapse = ", ")
+                                    ))
+                                }
                                 private$.addNotice(
                                     "INFO",
                                     .("Statistics Omitted from the Forest Plot"),
-                                    .fmt(
-                                        .("{statistics}: no selected row has both an estimate and a confidence interval (for example a pattern that no patient shows, where PPV, LR+ and the diagnostic odds ratio are undefined and LR- is exactly 1 with no interval, or a sample with only one gold-standard outcome), so the forest plot omits them. The tables show these cells, with the reason in their notes."),
-                                        statistics = paste(unname(omitted), collapse = ", ")
-                                    )
+                                    paste(c(omit_parts, .("The tables show these cells, with the reason in their notes.")), collapse = " ")
                                 )
                             }
                             # Rules drawn for some statistics but empty for others kept their
                             # labelled row with nothing on it, which on a log axis reads as a
-                            # value off the scale. Name them, per statistic.
+                            # value off the scale. Name them, per statistic, separating exact-zero
+                            # ratios (valid [0, upper] CI in the table) from unestimable rows.
                             partial <- built$dropped
                             if (!is.null(partial) && nrow(partial) > 0) {
                                 partial <- partial[partial$statistic %in% drawn, , drop = FALSE]
@@ -3280,17 +3335,31 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                             if (!is.null(partial) && nrow(partial) > 0) {
                                 # "PPV: +/-, -/+; LR+: ..." - rule labels such as "Parallel (>=1 pos)"
                                 # already contain parentheses, so none are added around them.
-                                details <- vapply(unique(as.character(partial$statistic)), function(st)
-                                    paste0(st, ": ", paste(unique(as.character(
-                                        partial$pattern[partial$statistic == st])), collapse = ", ")),
-                                    character(1))
+                                fmt_details <- function(df) {
+                                    vapply(unique(as.character(df$statistic)), function(st)
+                                        paste0(st, ": ", paste(unique(as.character(
+                                            df$pattern[df$statistic == st])), collapse = ", ")),
+                                        character(1))
+                                }
+                                zero_part <- partial[partial$reason == "zero_est", , drop = FALSE]
+                                unest_part <- partial[partial$reason != "zero_est", , drop = FALSE]
+                                parts <- character()
+                                if (nrow(unest_part) > 0) {
+                                    parts <- c(parts, .fmt(
+                                        .("These rules have no estimate with a confidence interval for the statistic named, so their row is left empty in that facet: {details}. This happens for a pattern that no patient shows (PPV, LR+ and the diagnostic odds ratio are undefined there, and LR- is exactly 1 with no interval) and for a rule on which every patient, or no patient, tests positive."),
+                                        details = paste(unname(fmt_details(unest_part)), collapse = "; ")
+                                    ))
+                                }
+                                if (nrow(zero_part) > 0) {
+                                    parts <- c(parts, .fmt(
+                                        .("These rules have a ratio estimate of exactly 0 (with a valid 0-to-upper confidence interval in the table), which cannot be placed on a logarithmic axis, so their row is left empty in that facet: {details}."),
+                                        details = paste(unname(fmt_details(zero_part)), collapse = "; ")
+                                    ))
+                                }
                                 private$.addNotice(
                                     "INFO",
                                     .("Rules Left Empty in the Forest Plot"),
-                                    .fmt(
-                                        .("These rules have no estimate with a confidence interval for the statistic named, so their row is left empty in that facet: {details}. This happens for a pattern that no patient shows (PPV, LR+ and the diagnostic odds ratio are undefined there, and LR- is exactly 1 with no interval) and for a rule on which every patient, or no patient, tests positive. The tables show these cells, with the reason in their notes."),
-                                        details = paste(unname(details), collapse = "; ")
-                                    )
+                                    paste(c(parts, .("The tables show these cells, with the reason in their notes.")), collapse = " ")
                                 )
                             }
                         }
@@ -3474,9 +3543,25 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                     low_col <- high_col
                     high_col <- swapped
                 }
-                # The value the fill scale sees: log10 for ratios (non-positive or blank
-                # values become non-finite and take the grey na.value tile).
-                plot_data$Fill <- if (ratio_metric) log10(plot_data$Value) else plot_data$Value
+                # The value the fill scale sees: log10 for positive ratios; exact-zero
+                # ratios map to the low pole of the diverging scale (distinct from NA
+                # missing grey50 tiles) while keeping their "0.00" text label.
+                if (ratio_metric) {
+                    is_pos_ratio <- is.finite(plot_data$Value) & plot_data$Value > 0
+                    is_zero_ratio <- is.finite(plot_data$Value) & plot_data$Value == 0
+                    plot_data$Fill <- NA_real_
+                    plot_data$Fill[is_pos_ratio] <- log10(plot_data$Value[is_pos_ratio])
+                    if (any(is_zero_ratio)) {
+                        zero_floor <- if (any(is_pos_ratio)) {
+                            min(-1, min(plot_data$Fill[is_pos_ratio]) - 0.5)
+                        } else {
+                            -1
+                        }
+                        plot_data$Fill[is_zero_ratio] <- zero_floor
+                    }
+                } else {
+                    plot_data$Fill <- plot_data$Value
+                }
                 estimable <- is.finite(plot_data$Fill)
                 # Limits: the data's own range, as before, when the tiles differ. When every tile
                 # has the same value (a one-test analysis has one tile), ggplot's zero-width range
@@ -3727,17 +3812,33 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                 }
                 props <- drawable(props_all, ratio = FALSE)
                 ratios <- drawable(ratios_all, ratio = TRUE)
-                # Cells selected but not drawable, for the notice that names them.
-                left_out <- function(all, kept) {
+                # Cells selected but not drawable, split into exact-zero ratios (valid CI
+                # in the table, omitted only because 0 cannot be placed on a log axis) vs
+                # truly unestimable/missing rows, for the notice that names them.
+                left_out <- function(all, kept, ratio) {
                     if (is.null(all) || nrow(all) == 0) {
                         return(NULL)
                     }
                     key <- paste(all$pattern, all$statistic, sep = "\r")
                     kept_key <- if (is.null(kept)) character() else
                         paste(as.character(kept$pattern), as.character(kept$statistic), sep = "\r")
-                    all[!key %in% kept_key, c("pattern", "statistic"), drop = FALSE]
+                    miss <- all[!key %in% kept_key, , drop = FALSE]
+                    if (nrow(miss) == 0) {
+                        return(NULL)
+                    }
+                    is_zero <- ratio & is.finite(miss$estimate) & is.finite(miss$lower) &
+                        is.finite(miss$upper) & (miss$estimate == 0 | miss$lower == 0)
+                    data.frame(
+                        pattern = as.character(miss$pattern),
+                        statistic = as.character(miss$statistic),
+                        reason = ifelse(is_zero, "zero_est", "unestimable"),
+                        stringsAsFactors = FALSE
+                    )
                 }
-                dropped <- rbind(left_out(props_all, props), left_out(ratios_all, ratios))
+                dropped <- rbind(
+                    left_out(props_all, props, ratio = FALSE),
+                    left_out(ratios_all, ratios, ratio = TRUE)
+                )
                 panels <- list()
                 heights <- numeric()
                 if (!is.null(props)) {

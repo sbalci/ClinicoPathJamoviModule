@@ -104,6 +104,8 @@ items:
         - boot_runs
         - break_ties
         - tol_metric
+        - costratioFP
+        - seed
         - usePriorPrev
         - priorPrev
       template:
@@ -158,6 +160,12 @@ items:
         - negativeClass
         - subGroup
         - method
+        - metric
+        - tol_metric
+        - break_ties
+        - costratioFP
+        - boot_runs
+        - seed
         - allObserved
         - specifyCutScore
         - direction
@@ -201,6 +209,16 @@ items:
         - direction
         - usePriorPrev
         - priorPrev
+        - maxThresholds
+        - method
+        - metric
+        - specifyCutScore
+        - costratioFP
+        - break_ties
+        - tol_metric
+        - boot_runs
+        - seed
+        - showThresholdTable
       columns:
         # Every marker's thresholds go into this one flat table; without this column the
         # rows carried no marker identity at all (only the invisible rowKey).
@@ -481,6 +499,7 @@ items:
         - negativeClass
         - subGroup
         - direction
+        - interactiveROC
       # The plotROC package ref was removed: grep 'plotROC::' over the backend returns 0 -
       # every figure here is built with ggplot2, so citing Sachs' package in an exported
       # reference list is a citation error. (The ref key also collided with the option name
@@ -849,6 +868,7 @@ items:
         - negativeClass
         - priorAUC
         - priorPrecision
+        - bootstrapReps
         - direction
         - seed
       columns:
@@ -901,6 +921,7 @@ items:
         - treatmentThresholdStep
         - harmBenefitRatio
         - interventionCost
+        - usePriorPrev
         - direction
       columns:
         - name: variable
@@ -1015,6 +1036,7 @@ items:
         - treatmentThresholdStep
         - harmBenefitRatio
         - interventionCost
+        - usePriorPrev
         - direction
       columns:
         - name: variable
@@ -1243,6 +1265,7 @@ items:
           - negativeClass
           - priorAUC
           - priorPrecision
+          - bootstrapReps
 
     - name: decisionCurvePlot
       title: Decision Curve Analysis

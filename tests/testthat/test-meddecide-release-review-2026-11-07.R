@@ -207,5 +207,5 @@ test_that("decisioncurve: benefitRangeTable flags when the benefit range touches
     thresholdMin = 0.20, thresholdMax = 0.80, thresholdStep = 0.05
   )
   expect_true("window_edge" %in% names(r$benefitRangeTable$notes))
-  expect_match(r$benefitRangeTable$notes$window_edge$note, "reaches the boundary of the analysed threshold window", fixed = TRUE)
+  expect_match(r$benefitRangeTable$notes$window_edge$note, "reaches the boundary of the analyzed threshold window", fixed = TRUE)
 })

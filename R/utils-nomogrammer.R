@@ -145,7 +145,7 @@ nomogrammer <- function(Prevalence,
         return(o / (1 + o))
     }
 
-    p2percent <- function(p) {
+    p2percent <- function(p, finite_logodds = FALSE) {
         # Convert a probability to a percentage string.
         #
         # This used to be scales::percent(signif(p, 3)), which for a single value picks
@@ -163,8 +163,13 @@ nomogrammer <- function(Prevalence,
         #   screeningcalculator(sens=.95, spec=.92, prev=.001): prevalence "0%"  -> "0.100%"
         #                                                        Post(-)    "0%"  -> "0.005%"
         # Those two analyses are therefore affected, for the better; they are not "unchanged".
-        if (length(p) != 1L || !is.finite(p) || p == 0)
+        if (length(p) != 1L || !is.finite(p))
             return(scales::percent(signif(p, digits = 3), accuracy = 1))
+        if (p == 0) {
+            if (isTRUE(finite_logodds)) return("<0.001%")
+            return(scales::percent(signif(p, digits = 3), accuracy = 1))
+        }
+        if (p == 1 && isTRUE(finite_logodds)) return(">99.999%")
         # Upper tail, the mirror of the lower one below: at integer accuracy every
         # probability from 99.5% up printed as "100%" - certainty - while the widened
         # panel now draws the line visibly short of 100% (PPV 99.69% read "Post(+) = 100%").
@@ -201,9 +206,9 @@ nomogrammer <- function(Prevalence,
         stop("Prevalence must be between 0 and 1 (exclusive). Did you provide a percentage instead of a probability?")
     }
 
-    # Check what inputs were provided
-    sensspec_provided <- !missing(Sens) && !missing(Spec)
-    plrnlr_provided <- !missing(Plr) && !missing(Nlr)
+    # Check what inputs were provided (explicit NULL counts as omitted)
+    sensspec_provided <- !is.null(Sens) && !is.null(Spec)
+    plrnlr_provided <- !is.null(Plr) && !is.null(Nlr)
 
     # Validate sensitivity and specificity if provided
     if (sensspec_provided) {
@@ -263,11 +268,12 @@ nomogrammer <- function(Prevalence,
         PLR <- sensitivity / (1 - specificity)
         NLR <- (1 - sensitivity) / specificity
         
-        # Validate calculated likelihood ratios
-        if (PLR < 1) {
+        # Validate calculated likelihood ratios (tiny tolerance prevents IEEE 754
+        # false positives on exact chance-diagonal pairs such as Sens = 1/3, Spec = 2/3)
+        if (PLR < 1 - 1e-12) {
             warning("Calculated PLR < 1, indicating poor test performance.")
         }
-        if (NLR > 1) {
+        if (NLR > 1 + 1e-12) {
             warning("Calculated NLR > 1, indicating poor test performance.")
         }
         
@@ -281,9 +287,10 @@ nomogrammer <- function(Prevalence,
         # Calculate sensitivity and specificity from likelihood ratios
         # Using algebraic relationships:
         # PLR = Sens/(1-Spec) and NLR = (1-Sens)/Spec
-        # Solving: Spec = (PLR-1)/(PLR-NLR) and Sens = PLR*(1-Spec)
+        # Solving: Spec = (PLR-1)/(PLR-NLR) and Sens = PLR*(1-NLR)/(PLR-NLR)
+        # (avoids catastrophic cancellation in 1 - Spec when PLR is very large)
         specificity <- (PLR - 1) / (PLR - NLR)
-        sensitivity <- PLR * (1 - specificity)
+        sensitivity <- PLR * (1 - NLR) / (PLR - NLR)
 
         # Validate back-calculated sens/spec
         if (sensitivity < 0 || sensitivity > 1 || specificity < 0 || specificity > 1) {
@@ -291,11 +298,13 @@ nomogrammer <- function(Prevalence,
         }
     }
 
-    # Calculate posterior probabilities
-    post_odds_pos <- prior_odds * PLR
-    post_odds_neg <- prior_odds * NLR
-    post_prob_pos <- post_odds_pos / (1 + post_odds_pos)
-    post_prob_neg <- post_odds_neg / (1 + post_odds_neg)
+    # Calculate posterior log-odds (base 10) directly so extreme prior/LR
+    # combinations never round-trip through probability 1.0 or 0.0 and fail logodds().
+    prior_lo <- logodds(prior_prob)
+    post_lo_pos <- prior_lo + log10(PLR)
+    post_lo_neg <- prior_lo + log10(NLR)
+    post_prob_pos <- stats::plogis(post_lo_pos * log(10))
+    post_prob_neg <- stats::plogis(post_lo_neg * log(10))
 
     ######################################
     ########## Plotting Setup   ##########
@@ -363,13 +372,16 @@ nomogrammer <- function(Prevalence,
     adj_diff <- adj_max - adj_min
     scale_factor <- abs(adj_min) - adj_diff / 2
 
-    # Convert probabilities to log-odds for plotting
-    # Left (prior) points use the expression the left-axis breaks use, -(logodds(p) +
+    # Use direct base-10 log-odds for plotting (avoids saturated probability round-trip).
+    # Left (prior) points use the expression the left-axis breaks use, -(prior_lo +
     # scale_factor); logodds(1 - p) - scale_factor is the same number up to rounding, and
     # that rounding put a prior at the panel edge a few ulp outside its own tick.
-    df$lo_y <- ifelse(df$x == left,
-                      -(logodds(df$y) + scale_factor),
-                      logodds(df$y))
+    df$lo_y <- c(
+        -(prior_lo + scale_factor),
+        post_lo_pos,
+        -(prior_lo + scale_factor),
+        post_lo_neg
+    )
 
     # Calculate axis scaling
     rescale <- range(ticks_logodds) + abs(adj_min) - adj_diff / 2
@@ -387,7 +399,7 @@ nomogrammer <- function(Prevalence,
     # `scale_factor` and the tick set above are untouched, so a nomogram whose endpoints
     # already fitted keeps the same frame, lines and ticks.
     y_cap <- 5
-    ends <- c(df$lo_y[is.finite(df$lo_y)], logodds(prior_prob))
+    ends <- c(df$lo_y[is.finite(df$lo_y)], prior_lo)
     ylim <- range(c(rescale, pmax(pmin(ends, y_cap), -y_cap)))
     # A widened side gets a hair of slack so a tick sitting exactly on the new edge
     # (the prior's own tick, say) is not dropped by rounding.
@@ -408,8 +420,8 @@ nomogrammer <- function(Prevalence,
     detailed_annotation <- if (Detail) paste(
         paste0(DetailLabels[["prevalence"]], " = ", p2percent(prior_prob)),
         paste(DetailLabels[["plr"]], "=", signif(PLR, 3), ",", DetailLabels[["nlr"]], "=", signif(NLR, 3)),
-        paste(DetailLabels[["post_pos"]], "=", p2percent(post_prob_pos),
-              ",", DetailLabels[["post_neg"]], "=", p2percent(post_prob_neg)),
+        paste(DetailLabels[["post_pos"]], "=", p2percent(post_prob_pos, is.finite(post_lo_pos)),
+              ",", DetailLabels[["post_neg"]], "=", p2percent(post_prob_neg, is.finite(post_lo_neg))),
         sep = "\n"
     ) else NULL
 
@@ -462,8 +474,8 @@ nomogrammer <- function(Prevalence,
         uninformative <- data.frame(
             x = c(left, right),
             lo_y = c(
-                -(logodds(prior_prob) + scale_factor),
-                logodds(prior_prob)
+                -(prior_lo + scale_factor),
+                prior_lo
             )
         )
 
@@ -486,8 +498,8 @@ nomogrammer <- function(Prevalence,
         cat("Specificity =", p2percent(specificity), "\n")
         cat("Positive LR =", signif(PLR, 3), "\n")
         cat("Negative LR =", signif(NLR, 3), "\n")
-        cat("Post-test probability (positive test) =", p2percent(post_prob_pos), "\n")
-        cat("Post-test probability (negative test) =", p2percent(post_prob_neg), "\n")
+        cat("Post-test probability (positive test) =", p2percent(post_prob_pos, is.finite(post_lo_pos)), "\n")
+        cat("Post-test probability (negative test) =", p2percent(post_prob_neg, is.finite(post_lo_neg)), "\n")
         cat("===============================\n")
     }
 

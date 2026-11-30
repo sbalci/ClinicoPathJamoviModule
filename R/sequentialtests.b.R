@@ -1713,8 +1713,20 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                 if (is.null(plotData))
                     return(FALSE)
 
-                # Create prevalence range from 0.01 to 0.99
-                prev_range <- seq(0.01, 0.99, by = 0.01)
+                # Create prevalence range covering [0.001, 0.999] plus user's exact prevalence
+                prevalence <- plotData$Prevalence
+                prev_extra <- if (is.numeric(prevalence) && length(prevalence) == 1 &&
+                                  is.finite(prevalence) && prevalence > 0 && prevalence < 1) {
+                    prevalence
+                } else {
+                    numeric(0)
+                }
+                prev_range <- sort(unique(c(
+                    seq(0.001, 0.009, by = 0.001),
+                    seq(0.01, 0.99, by = 0.01),
+                    seq(0.991, 0.999, by = 0.001),
+                    prev_extra
+                )))
 
                 # PPV and NPV across the prevalence range. No denominator can be zero: prevalence
                 # stays inside (0, 1) and combined sensitivity/specificity within 1e-4 of the ends.

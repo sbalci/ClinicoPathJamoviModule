@@ -151021,7 +151021,7 @@ msgid "Prediction rater (multi-annotator concordance)"
 msgstr "Tahmin değerlendiricisi (çoklu açıklayıcı uyumu)"
 
 #: agreement/ui[0][5].label
-msgid "Prediction Rater (Multi-Annotator Concordance)"
+msgid "Prediction Rater (Concordance)"
 msgstr "Tahmin değerlendiricisi (çoklu açıklayıcı uyumu)"
 
 #: metaanalysis/results/diagnosticAccuracyResults.columns.title
@@ -222296,3 +222296,246 @@ msgstr "{var} için çubuk grafik oluşturulamadı. Bağlam: {context}. Özgün 
 
 #~ msgid "Treatment Threshold Range"
 #~ msgstr "Tedavi Eşik Aralığı"
+
+msgid "\"{statistic}\" is exactly 0 (with a valid 0-to-upper confidence interval in the table) for every row selected by the pattern filter \"{filter}\", and exact 0 cannot be placed on a logarithmic axis, so the forest plot is blank. The tables show these cells, with the reason in their notes."
+msgstr "\"{statistic}\" değeri, \"{filter}\" örüntü filtresince seçilen her satır için tam olarak 0'dır (tabloda geçerli 0'dan üst sınıra güven aralığı vardır) ve tam 0 değeri logaritmik eksene yerleştirilemediğinden orman grafiği boştur. Tablolar bu hücreleri ve gerekçelerini notlarda gösterir."
+
+msgid "%1$s%% CI: %2$.3f to %3$.3f"
+msgstr "%%%1$s GA: %2$.3f ila %3$.3f"
+
+msgid "A Haldane-Anscombe continuity correction (+0.5) was applied only to ratios whose denominator cell is zero while their numerator is not."
+msgstr "Haldane-Anscombe süreklilik düzeltmesi (+0.5) yalnızca payda hücresi sıfır, pay hücresi sıfırdan farklı olan oranlara uygulandı."
+
+msgid "A patient has conflicting outcome levels. Each patient must have one consistent outcome."
+msgstr "Bir hastada çelişkili sonuç düzeyleri var. Her hastanın tek ve tutarlı bir sonucu olmalıdır."
+
+msgid "A zero cell was detected. Estimates pinned at 0% or 100% may reflect limited validation data."
+msgstr "Sıfır hücre tespit edildi. %0 veya %100 değerine sabitlenen tahminler sınırlı doğrulama verisini yansıtabilir."
+
+msgid "Additional Prevalences Truncated"
+msgstr "Ek Prevalanslar Kırpıldı"
+
+msgid "Additional target prevalences ('%s') contained entries that are not proportions between 0 and 1 (separated by commas, for example 0.05, 0.2). Unreadable entries were ignored."
+msgstr "Ek hedef prevalanslar ('%s') 0 ile 1 arasında oran olmayan girdiler içeriyordu (virgülle ayrılmış olmalıdır, örneğin 0.05, 0.2). Okunamayan girdiler yoksayıldı."
+
+msgid "After missing values and unselected levels are removed, no case has both a determinate reference result and a determinate test result. Check the data, any exclusions reported in the warnings, and the level selection."
+msgstr "Eksik değerler ve seçilmeyen düzeyler çıkarıldıktan sonra hem belirli bir referans sonucuna hem de belirli bir test sonucuna sahip hiçbir olgu kalmadı. Verileri, uyarılarda bildirilen dışlamaları ve düzey seçimini kontrol edin."
+
+msgid "Although the point estimate of Youden's index is positive, its 95% confidence interval includes 0, so this sample cannot rule out chance-level performance. Do not interpret the point-estimate discrimination band as established; report the confidence interval alongside the estimate."
+msgstr "Youden indeksinin nokta tahmini pozitif olmakla birlikte %95 güven aralığı 0'ı içermektedir; bu nedenle bu örneklem şans düzeyindeki performansı dışlayamaz. Nokta tahmini ayırt edicilik bandını kanıtlanmış gibi yorumlamayın; güven aralığını tahminle birlikte raporlayın."
+
+msgid "At most 100 additional target prevalences are allowed; only the first 100 valid entries were used."
+msgstr "En fazla 100 ek hedef prevalans kabul edilir; yalnızca ilk 100 geçerli girdi kullanıldı."
+
+msgid "Bootstrap class labels aligned to full-sample profile"
+msgstr "Önyükleme sınıf etiketleri tam örneklem profiline hizalandı"
+
+msgid "Bootstrap class-label switching detected"
+msgstr "Önyükleme sınıf etiketi yer değiştirmesi tespit edildi"
+
+msgid "Both likelihood ratios equal 1 (sensitivity + specificity = 1), so both test pathways coincide with the dashed null line and leave the pre-test probability unchanged."
+msgstr "Her iki olabilirlik oranı da 1'e eşittir (duyarlılık + özgüllük = 1); bu nedenle her iki test yolu kesikli boş çizgiyle çakışır ve test öncesi olasılığı değiştirmez."
+
+msgid "Brier score is withheld when Classification Direction is \"<=\": Brier score requires positive-class probabilities where higher values indicate higher risk of the positive class."
+msgstr "Sınıflandırma Yönü \"<=\" olduğunda Brier skoru gösterilmez: Brier skoru, yüksek değerlerin pozitif sınıf için daha yüksek riski gösterdiği pozitif sınıf olasılıklarını gerektirir."
+
+msgid "Case Agreement Categorization (Categorical)"
+msgstr "Olgu Uyumu Kategorizasyonu (Kategorik)"
+
+msgid "Computed after clamping predicted risks below 1e-6 or above 1 - 1e-6 on the probability scale; the estimate depends on that clamping boundary."
+msgstr "Olasılık ölçeğinde 1e-6 altındaki veya 1 - 1e-6 üstündeki öngörülen riskler kırpıldıktan sonra hesaplandı; tahmin bu kırpma sınırına bağlıdır."
+
+msgid "Confusion matrix requires categorical data. At least one selected variable is a continuous measurement, so there are no discrete classes to cross-tabulate. Use ICC, Lin's CCC, or Bland-Altman limits of agreement instead. If these numbers are category codes rather than measurements, set the variables to Nominal or Ordinal - or wrap them in factor() when calling from R - and the confusion matrix will be computed."
+msgstr "Karışıklık matrisi kategorik veri gerektirir. Seçilen değişkenlerden en az biri sürekli bir ölçümdür; bu nedenle çapraz tablolanacak ayrık sınıflar yoktur. Bunun yerine ICC, Lin'in CCC'si veya Bland-Altman uyum sınırlarını kullanın. Bu sayılar ölçüm değil kategori kodlarıysa, değişkenleri Nominal veya Sıralı olarak ayarlayın — ya da R'den çağırırken factor() içine alın — böylece karışıklık matrisi hesaplanır."
+
+msgid "Constant test in latent model"
+msgstr "Gizli modelde sabit test"
+
+msgid "Coordinate descent did not fully converge at one or more lambda values along the cross-validation path (typically due to collinearity, near-separation, or very small penalties). Inspect the coefficients and cross-validation curve carefully, or enable predictor standardization."
+msgstr "Koordinat inişi çapraz doğrulama yolu boyunca bir veya daha fazla lambda değerinde tam yakınsamadı (genellikle çoklu doğrusal bağlantı, tam ayrışmaya yakınlık veya çok küçük cezalardan kaynaklanır). Katsayıları ve çapraz doğrulama eğrisini dikkatle inceleyin veya öngörücü standartlaştırmasını etkinleştirin."
+
+msgid "Create Consensus Variable (Categorical)"
+msgstr "Uzlaşı Değişkeni Oluştur (Kategorik)"
+
+msgid "Decision curve analysis completed: {models} model(s) and clinical decision rule \"{rule}\" evaluated using {n} complete cases."
+msgstr "Karar eğrisi analizi tamamlandı: {models} model ve \"{rule}\" klinik karar kuralı {n} tam olgu kullanılarak değerlendirildi."
+
+msgid "Decision curve net benefit and the Treat All benchmark use the observed sample prevalence of complete cases, not the Prior prevalence setting (which applies only to predictive values and cost-ratio optimization)."
+msgstr "Karar eğrisi net faydası ve Herkesi Tedavi Et ölçütü, tam olguların gözlenen örneklem prevalansını kullanır; Öncül prevalans ayarını kullanmaz (bu ayar yalnızca öngörü değerleri ve maliyet oranı optimizasyonu için geçerlidir)."
+
+msgid "Diagnostic accuracy and its 95% interval are computed at the prevalence observed in this sample ({observed}), not at the supplied population prevalence ({prior}), and change with case mix."
+msgstr "Tanısal doğruluk ve %95 aralığı, sağlanan popülasyon prevalansında ({prior}) değil, bu örneklemde gözlenen prevalansta ({observed}) hesaplanır ve olgu dağılımına göre değişir."
+
+msgid "Discrimination is not established in this sample (Youden's index {j}, 95% CI {lower} to {upper})"
+msgstr "Bu örneklemde ayırt edicilik kanıtlanmamıştır (Youden indeksi {j}, %95 GA {lower} ila {upper})"
+
+msgid "Each interval requires at least 20 finite parameter estimates. Across the class or rule proportion, test response probabilities and predictive values, successful counts range from {minimum} to {maximum} of {requested}. Intervals with fewer than 20 are left blank; increase the sample information or resolve fitting failures before reporting uncertainty."
+msgstr "Her aralık en az 20 sonlu parametre tahmini gerektirir. Sınıf veya kural oranı, test yanıt olasılıkları ve öngörü değerleri genelinde başarılı sayımlar istenen {requested} tekrardan {minimum} ile {maximum} arasında değişmektedir. 20'den az olan aralıklar boş bırakılmıştır; belirsizliği raporlamadan önce örneklem bilgisini artırın veya uyum hatalarını giderin."
+
+msgid "Enroll more subjects, add raters, or relax the significance level."
+msgstr "Daha fazla denek alın, değerlendirici ekleyin veya anlamlılık düzeyini gevşetin."
+
+msgid "Every rating uses the same single category (and no other scale category is declared), so the standard error is 0 or undefined and no confidence interval or p-value can be estimated from this sample."
+msgstr "Her derecelendirme aynı tek kategoriyi kullanıyor (ve başka ölçek kategorisi bildirilmemiş); bu nedenle standart hata 0 veya tanımsızdır ve bu örneklemden güven aralığı ya da p-değeri tahmin edilemez."
+
+msgid "Every selected column is read as another rater of ONE variable, so this is the single-variable iota over your rater columns. For nominal (categorical) ratings with two raters it is numerically identical to Cohen's kappa, which the main agreement table already reports; the Exact kappa (3+ raters) option applies to three or more raters and reports Cohen's kappa here. The multivariate form of iota - several variables scored by the same raters - is not computed by this analysis."
+msgstr "Seçilen her sütun TEK bir değişkenin başka bir değerlendiricisi olarak okunur; bu nedenle bu, değerlendirici sütunlarınız üzerinden tek değişkenli iota değeridir. İki değerlendiricili nominal (kategorik) derecelendirmelerde ana uyum tablosunun zaten raporladığı Cohen kappasıyla sayısal olarak aynıdır; Tam kappa (3+ değerlendirici) seçeneği üç veya daha fazla değerlendirici için geçerlidir ve burada Cohen kappasını raporlar. İotanın çok değişkenli biçimi — aynı değerlendiricilerce puanlanan birden fazla değişken — bu analiz tarafından hesaplanmaz."
+
+msgid "Insufficient shared cases for Gwet's AC calculation: at least one case must be rated by two or more raters."
+msgstr "Gwet'in AC hesaplaması için yetersiz ortak olgu: en az bir olgu iki veya daha fazla değerlendirici tarafından puanlanmalıdır."
+
+msgid "Krippendorff's ratio alpha is not defined for these data because the ratio metric divides by the sum of paired values, which can be zero when ratings contain negative values or zero-sum pairs. Use the Interval data type instead for scales that include zero or negative values."
+msgstr "Krippendorff oran alfası bu veriler için tanımlı değildir; çünkü oran metriği eşleştirilmiş değerlerin toplamına böler ve derecelendirmeler negatif değerler veya toplamı sıfır olan çiftler içerdiğinde bu payda sıfır olabilir. Sıfır veya negatif değerler içeren ölçekler için bunun yerine Aralık veri türünü kullanın."
+
+msgid "Medical decision analysis for clinicians and pathologists. Diagnostic test accuracy: sensitivity, specificity, predictive values at a chosen prevalence and likelihood ratios with exact intervals and an explicit zero-cell rule, Fagan nomograms, comparison and combination of tests, co-testing and sequential testing, and analysis without a gold standard (latent class models). ROC analysis: optimal cut-points, partial AUC, DeLong comparisons, NRI and IDI, calibration and frozen-model validation. Decision curve analysis and LASSO logistic prediction models. Interrater reliability: Cohen's, Fleiss' and weighted kappa, Krippendorff's alpha, Gwet's AC1/AC2, ICC, specific agreement and related measures. Sample-size and power calculators for kappa studies are in the Power menu. Results support research and teaching; they do not replace clinical judgment. Report problems at <https://github.com/sbalci/ClinicoPathJamoviModule/issues/>."
+msgstr "Klinisyenler ve patologlar için tıbbi karar analizi. Tanısal test doğruluğu: seçilen prevalansta duyarlılık, özgüllük, öngörü değerleri, tam aralıklar ve açık sıfır hücre kuralıyla olabilirlik oranları, Fagan nomogramları, testlerin karşılaştırılması ve birleştirilmesi, eşzamanlı ve ardışık testler ile altın standart olmadan analiz (gizli sınıf modelleri). ROC analizi: optimal kesim noktaları, kısmi AUC, DeLong karşılaştırmaları, NRI ve IDI, kalibrasyon ve sabit model doğrulaması. Karar eğrisi analizi ve LASSO lojistik öngörü modelleri. Değerlendiriciler arası güvenilirlik: Cohen, Fleiss ve ağırlıklı kappa, Krippendorff alfası, Gwet AC1/AC2, ICC, özgül uyum ve ilgili ölçütler. Kappa çalışmaları için örneklem büyüklüğü ve güç hesaplayıcıları Güç menüsündedir. Sonuçlar araştırma ve eğitimi destekler; klinik yargının yerini almaz. Sorunları <https://github.com/sbalci/ClinicoPathJamoviModule/issues/> adresinden bildirin."
+
+msgid "Metric Score applies only to metric-optimization cutpoint methods (Maximize/Minimize metric, including LOESS and bootstrapped variants) and is left blank for this method."
+msgstr "Metrik Skoru yalnızca metrik optimizasyonu kesim noktası yöntemleri (LOESS ve önyükleme türevleri dahil Metriği Maksimize/Minimize Et) için geçerlidir ve bu yöntem için boş bırakılır."
+
+msgid "Multi-annotator concordance requires categorical data. At least one selected variable is a continuous measurement, so there are no discrete classes to match. Use ICC, Lin's CCC, or Bland-Altman limits of agreement instead. If these numbers are category codes rather than measurements, set the variables to Nominal or Ordinal - or wrap them in factor() when calling from R - and concordance F1 will be computed."
+msgstr "Çoklu değerlendirici uyumu kategorik veri gerektirir. Seçilen değişkenlerden en az biri sürekli bir ölçümdür; bu nedenle eşleştirilecek ayrık sınıflar yoktur. Bunun yerine ICC, Lin'in CCC'si veya Bland-Altman uyum sınırlarını kullanın. Bu sayılar ölçüm değil kategori kodlarıysa, değişkenleri Nominal veya Sıralı olarak ayarlayın — ya da R'den çağırırken factor() içine alın — böylece uyum F1 hesaplanır."
+
+msgid "No analyzed cases remain"
+msgstr "Analiz edilen olgu kalmadı"
+
+msgid "No bootstrap interval is reported for Fleiss' kappa: weighted Fleiss' kappa is not defined for three or more raters, matching the main agreement table. Choose Unweighted for Fleiss' kappa, or use ordinal Krippendorff's alpha or weighted Gwet's AC2."
+msgstr "Fleiss kappası için önyükleme aralığı raporlanmadı: ana uyum tablosuyla uyumlu olarak üç veya daha fazla değerlendirici için ağırlıklı Fleiss kappası tanımlı değildir. Fleiss kappası için Ağırlıksız seçeneğini seçin veya sıralı Krippendorff alfası ya da ağırlıklı Gwet AC2 kullanın."
+
+msgid "None (0)"
+msgstr "Yok (0)"
+
+msgid "Not defined: ratio scale requires positive values"
+msgstr "Tanımsız: oran ölçeği pozitif değerler gerektirir"
+
+msgid "Not estimable: the recalibration fit did not converge or the predicted risks separate the outcomes."
+msgstr "Tahmin edilemedi: yeniden kalibrasyon uyumu yakınsamadı veya öngörülen riskler sonuçları tam olarak ayırıyor."
+
+msgid "Not interpretable (only one category present)"
+msgstr "Yorumlanamaz (yalnızca tek kategori mevcut)"
+
+msgid "One or more pairs of cases share no common non-missing raters, so Euclidean/Manhattan distance is undefined. Restrict to complete cases or choose the Correlation distance metric instead."
+msgstr "Bir veya daha fazla olgu çifti ortak eksik olmayan değerlendirici paylaşmıyor; bu nedenle Öklid/Manhattan uzaklığı tanımsızdır. Tam olgularla sınırlayın veya bunun yerine Korelasyon uzaklık metriğini seçin."
+
+msgid "One or more pairs of raters share no common non-missing observations, so Euclidean/Manhattan distance is undefined. Restrict to complete cases or choose the Concordance (CCC) or Correlation distance metric instead."
+msgstr "Bir veya daha fazla değerlendirici çifti ortak eksik olmayan gözlem paylaşmıyor; bu nedenle Öklid/Manhattan uzaklığı tanımsızdır. Tam olgularla sınırlayın veya bunun yerine Uyum (CCC) ya da Korelasyon uzaklık metriğini seçin."
+
+msgid "Only one category was observed in these data, so prevalence and bias indices are not reported."
+msgstr "Bu verilerde yalnızca tek kategori gözlendiğinden prevalans ve yanlılık indeksleri raporlanmadı."
+
+msgid "Only one result was observed for: {tests}. A constant test carries no information about latent classes; fixed priors would otherwise produce prior-driven sensitivity or specificity estimates and narrow intervals for a test that never varied. Latent estimates and intervals are left blank; check the selected positive level or remove the constant test."
+msgstr "Şu testler için yalnızca tek bir sonuç gözlendi: {tests}. Sabit bir test gizli sınıflar hakkında hiçbir bilgi taşımaz; sabit öncüller aksi halde hiç değişmeyen bir test için öncül kaynaklı duyarlılık veya özgüllük tahminleri ve dar aralıklar üretirdi. Gizli tahminler ve aralıklar boş bırakıldı; seçilen pozitif düzeyi kontrol edin veya sabit testi çıkarın."
+
+msgid "PABAK uses q = %1$d, the number of distinct categories observed across the two raters (which exceeds the %2$d categories declared on a single variable)."
+msgstr "PABAK, iki değerlendirici genelinde gözlenen farklı kategori sayısı olan q = %1$d değerini kullanır (bu sayı tek bir değişkende bildirilen %2$d kategoriden fazladır)."
+
+msgid "PPV and NPV use the supplied population prevalence ({prior}). Overall accuracy is computed at the prevalence observed in each test's analyzed sample, not at the supplied population prevalence, and changes with case mix."
+msgstr "PPV ve NPV sağlanan popülasyon prevalansını ({prior}) kullanır. Genel doğruluk ise sağlanan popülasyon prevalansında değil, her testin analiz edilen örnekleminde gözlenen prevalansta hesaplanır ve olgu dağılımına göre değişir."
+
+msgid "Penalized fit reached iteration limit"
+msgstr "Cezalı uyum yineleme sınırına ulaştı"
+
+msgid "Percentile intervals resample whole cases or patient clusters that are pairwise complete for each rater pair. Inference concerns fixed readers and specimen-weighted agreement. Any undefined draw or a constant distribution suppresses the interval; counts and reasons are shown. These intervals are exploratory; simulations found undercoverage even with 60 clusters. Rare categories and few clusters limit inference. Other agreement outputs do not automatically use this cluster correction."
+msgstr "Yüzdelik aralıklar, her değerlendirici çifti için çiftler halinde eksiksiz olan tüm olguları veya hasta kümelerini yeniden örnekler. Çıkarım sabit okuyuculara ve örnek ağırlıklı uyuma ilişkindir. Tanımsız herhangi bir çekim veya sabit dağılım aralığı gizler; sayımlar ve nedenler gösterilir. Bu aralıklar keşifseldir; simülasyonlar 60 kümede bile yetersiz kapsama bulmuştur. Nadir kategoriler ve az sayıda küme çıkarımı sınırlar. Diğer uyum çıktıları bu küme düzeltmesini otomatik olarak kullanmaz."
+
+msgid "Point estimate only: the 95% confidence interval for Youden's index ({lower} to {upper}) includes 0, so discrimination above chance is not established in this sample."
+msgstr "Yalnızca nokta tahmini: Youden indeksi için %95 güven aralığı ({lower} ila {upper}) 0'ı içermektedir; bu nedenle bu örneklemde şansın üzerinde ayırt edicilik kanıtlanmamıştır."
+
+msgid "Precision Caveat:"
+msgstr "Kesinlik Uyarısı:"
+
+msgid "Ratios with a zero numerator cell are reported as exactly 0 without point-estimate correction (their confidence interval upper limit uses the +0.5 table)."
+msgstr "Pay hücresi sıfır olan oranlar nokta tahmini düzeltmesi yapılmadan tam olarak 0 bildirilir (güven aralığı üst sınırı +0.5 tablosunu kullanır)."
+
+msgid "Ratios with both cells zero (0/0), or whose +0.5 correction would reverse direction, are left blank as not estimable."
+msgstr "Her iki hücresi de sıfır olan (0/0) veya +0.5 düzeltmesinin yönü tersine çevireceği oranlar tahmin edilemez olarak boş bırakılır."
+
+msgid "The 95% confidence interval for Youden's index ({lower} to {upper}) includes 0, so the discrimination label above reflects the point estimate only and does not establish performance above chance in this sample."
+msgstr "Youden indeksi için %95 güven aralığı ({lower} ila {upper}) 0'ı içermektedir; bu nedenle yukarıdaki ayırt edicilik etiketi yalnızca nokta tahminini yansıtır ve bu örneklemde şansın üzerinde performans kanıtlamaz."
+
+msgid "The expected lower bound is {bound}, at or below zero, so even if the study observes the anticipated kappa it will not be able to rule out agreement no better than chance. Enroll more subjects, add raters, or relax the significance level."
+msgstr "Beklenen alt sınır {bound} olup sıfır veya altındadır; bu nedenle çalışma öngörülen kappayı gözlese bile şanstan farksız uyumu dışlayamayacaktır. Daha fazla denek alın, değerlendirici ekleyin veya anlamlılık düzeyini gevşetin."
+
+msgid "The exploratory difference-mean slope was not tested because the paired averages are constant (no variation across cases), so no slope can be fitted and its p-value cell is empty."
+msgstr "Eşleştirilmiş ortalamalar sabit olduğundan (olgular arasında değişim olmadığından) keşifsel fark-ortalama eğimi test edilmedi; bu nedenle eğim uydurulamadı ve p-değeri hücresi boş bırakıldı."
+
+msgid "The negative likelihood ratio is {lr}, so a negative result raises the probability of a reference-positive outcome rather than lowering it. A nomogram assumes that a negative result lowers it. Check the test coding."
+msgstr "Negatif olabilirlik oranı {lr} olduğundan negatif sonuç referans-pozitif sonuç olasılığını azaltmak yerine artırır. Nomogram, negatif sonucun olasılığı azalttığını varsayar. Test kodlamasını kontrol edin."
+
+msgid "The predicted risks of %1$s take only %2$s distinct values, too few for Hosmer-Lemeshow grouping, which needs at least %3$s risk groups. This happens when the marker has very few distinct values or is heavily tied."
+msgstr "%1$s öngörülen riskleri yalnızca %2$s farklı değer alıyor; bu sayı en az %3$s risk grubu gerektiren Hosmer-Lemeshow gruplaması için yetersizdir. Bu durum belirtecin çok az farklı değere sahip olduğu veya yoğun bağlar içerdiği durumlarda görülür."
+
+msgid "The rarest category is expected in {share} of ratings, so each rater is expected to place only about {k} of the {n} subjects in it, fewer than one. The goodness-of-fit approximation behind the expected lower bound of {bound} does not hold with so few, and with a category this rare the model allows little or no agreement below zero, so the bound stays near or above zero however few the subjects are: it cannot support a dependable conclusion. Enroll more subjects, or enrich the case series so that the rare category is more common."
+msgstr "En nadir kategorinin derecelendirmelerin {share} kadarında görülmesi bekleniyor; bu nedenle her değerlendiricinin {n} denekten yalnızca yaklaşık {k} tanesini, yani birden azını bu kategoriye yerleştirmesi beklenir. {bound} beklenen alt sınırının arkasındaki uyum iyiliği yaklaşımı bu kadar az gözlemle geçerli değildir ve bu denli nadir bir kategoride model sıfırın altında çok az uyuma izin verir ya da hiç izin vermez; dolayısıyla denek sayısı ne kadar az olursa olsun sınır sıfır civarında veya üzerinde kalır ve güvenilir bir sonucu destekleyemez. Daha fazla denek alın veya nadir kategorinin daha sık görülmesi için olgu serisini zenginleştirin."
+
+msgid "The sample size delivers the stated limits only if the study observes the anticipated kappa. Roughly half of such studies observe less and finish with a lower limit short of the target, so plan on a conservative anticipated kappa or enroll above the figure shown."
+msgstr "Örneklem büyüklüğü belirtilen sınırları yalnızca çalışma öngörülen kappayı gözlerse sağlar. Bu tür çalışmaların yaklaşık yarısı daha düşük bir değer gözler ve hedefin altında kalan bir alt sınırla sonuçlanır; bu nedenle daha ihtiyatlı bir öngörülen kappa planlayın veya gösterilen sayının üzerinde denek alın."
+
+msgid "The tables show these cells, with the reason in their notes."
+msgstr "Tablolar bu hücreleri ve gerekçelerini notlarda gösterir."
+
+msgid "The two rater variables declare different category sets, and %1$d distinct categories were observed across them, so PABAK uses q = %2$d. Give both variables the same levels if they are meant to share a scale."
+msgstr "İki değerlendirici değişkeni farklı kategori kümeleri bildiriyor ve bunlarda %1$d farklı kategori gözlendi; bu nedenle PABAK q = %2$d kullanıyor. Aynı ölçeği paylaşmaları amaçlanıyorsa her iki değişkene de aynı düzeyleri verin."
+
+msgid "These manual cut point entries were not used: %s. Each must be 'variable=value' naming a continuous explanatory variable with three or more distinct values (a name containing a comma, semicolon or '=' cannot be given a manual cut; two-valued predictors are scored directly on their observed values)."
+msgstr "Bu manuel kesim noktası girdileri kullanılmadı: %s. Her biri üç veya daha fazla farklı değere sahip sürekli bir açıklayıcı değişkeni adlandıran 'değişken=değer' biçiminde olmalıdır (virgül, noktalı virgül veya '=' içeren bir ada manuel kesim verilemez; iki değerli öngörücüler doğrudan gözlenen değerleri üzerinden puanlanır)."
+
+msgid "These rules have a ratio estimate of exactly 0 (with a valid 0-to-upper confidence interval in the table), which cannot be placed on a logarithmic axis, so their row is left empty in that facet: {details}."
+msgstr "Bu kuralların oran tahmini tam olarak 0'dır (tabloda geçerli 0'dan üst sınıra güven aralığı vardır) ve logaritmik eksene yerleştirilemediğinden ilgili panelde satırları boş bırakıldı: {details}."
+
+msgid "These rules have no estimate with a confidence interval for the statistic named, so their row is left empty in that facet: {details}. This happens for a pattern that no patient shows (PPV, LR+ and the diagnostic odds ratio are undefined there, and LR- is exactly 1 with no interval) and for a rule on which every patient, or no patient, tests positive."
+msgstr "Bu kuralların adlandırılan istatistik için güven aralıklı bir tahmini olmadığından ilgili panelde satırları boş bırakıldı: {details}. Bu durum hiçbir hastada görülmeyen bir örüntüde (PPV, LR+ ve tanısal olasılık oranı tanımsızdır; LR- aralığı olmaksızın tam 1'dir) ve her hastanın ya da hiçbir hastanın pozitif çıkmadığı bir kuralda oluşur."
+
+msgid "This row pools every rater × time-point column as though it were a separate rater: N Raters counts %1$d reads made by 1 rater, not %1$d raters. Because all columns come from the same rater, this reflects intra-rater consistency rather than inter-rater agreement; select at least two distinct raters at a single time point for an inter-rater coefficient."
+msgstr "Bu satır her değerlendirici × zaman noktası sütununu ayrı bir değerlendiriciymiş gibi birleştirir: Değerlendirici Sayısı %1$d değerlendiriciyi değil, 1 değerlendirici tarafından yapılan %1$d okumayı sayar. Tüm sütunlar aynı değerlendiriciden geldiğinden bu sonuç değerlendiriciler arası uyumu değil değerlendirici içi tutarlılığı yansıtır; değerlendiriciler arası bir katsayı için tek bir zaman noktasında en az iki farklı değerlendirici seçin."
+
+msgid "Uninformative test on Fagan nomogram"
+msgstr "Fagan nomogramında bilgilendirici olmayan test"
+
+msgid "cutpointr could not run for this marker, so the cutpoint was chosen by a built-in Youden-index search on these same data instead of the selected cutpoint method. The sensitivity, specificity and other metrics reported at that cutpoint are therefore optimistically biased and will typically be lower in a new sample; the bias grows as the sample gets smaller and as more candidate cutpoints are searched. Use bootstrap or split-sample validation before quoting these figures."
+msgstr "cutpointr bu belirteç için çalıştırılamadığından kesim noktası, seçilen kesim yöntemi yerine aynı veriler üzerinde yerleşik bir Youden indeksi aramasıyla seçildi. Bu kesim noktasında bildirilen duyarlılık, özgüllük ve diğer ölçütler bu nedenle iyimser yanlıdır ve yeni bir örneklemde genellikle daha düşük olacaktır; örneklem küçüldükçe ve daha fazla aday kesim noktası tarandıkça yanlılık artar. Bu değerleri alıntılamadan önce önyükleme veya bölünmüş örneklem doğrulaması kullanın."
+
+msgid "kappaSize's own search, above, reports {engine}; the expected lower bound, solved directly, is {bound}. The two differ because kappaSize uses a 0.001 grid search with expanded polynomial cell formulas rather than solving the equation directly; use the directly solved expected lower bound ({bound})."
+msgstr "kappaSize'ın yukarıdaki kendi araması {engine} bildiriyor; doğrudan çözülen beklenen alt sınır {bound}. İki değer farklıdır çünkü kappaSize denklemi doğrudan çözmek yerine genişletilmiş polinom hücre formülleriyle 0.001 adımlı bir ızgara araması kullanır; doğrudan çözülen beklenen alt sınırı ({bound}) kullanın."
+
+msgid "selected cutoff %1$.3f (sensitivity %2$.1f%%, specificity %3$.1f%%)"
+msgstr "seçilen kesim noktası %1$.3f (duyarlılık %%%2$.1f, özgüllük %%%3$.1f)"
+
+msgid "the cut points you supply (where applicable; otherwise the sample median)"
+msgstr "sağladığınız kesim noktaları (uygulanabildiği yerde; aksi halde örneklem medyanı)"
+
+msgid "the cut points you supply when a predictor has three or more values (all selected predictors here have only two observed values)"
+msgstr "bir öngörücünün üç veya daha fazla değeri olduğunda sağladığınız kesim noktaları (burada seçilen tüm öngörücülerin yalnızca iki gözlenen değeri vardır)"
+
+msgid "the sample median (no manual cut point was supplied for any selected continuous predictor)"
+msgstr "örneklem medyanı (seçilen hiçbir sürekli öngörücü için manuel kesim noktası sağlanmadı)"
+
+msgid "the sample median (no usable manual cut point was applied; none was supplied or the supplied cut left all cases on one side)"
+msgstr "örneklem medyanı (kullanılabilir bir manuel kesim noktası uygulanmadı; hiç sağlanmadı veya sağlanan kesim tüm olguları tek tarafta bıraktı)"
+
+msgid "the sample median (the supplied manual cut point left all cases on one side)"
+msgstr "örneklem medyanı (sağlanan manuel kesim noktası tüm olguları tek tarafta bıraktı)"
+
+msgid "{flipped} of {completed} converged bootstrap resamples ({pct}%) converged to the opposite class labeling relative to the full-sample profile and were aligned before computing intervals. Because the fixed Beta(2, 1) priors are asymmetric across class labels, label switching indicates competing modes and fragile class identification; interpret these estimates and intervals cautiously and check whether any test's positive level is reversed."
+msgstr "Yakınsayan {completed} önyükleme yeniden örnekleminin {flipped} tanesi (%{pct}) tam örneklem profiline göre ters sınıf etiketlemesine yakınsadı ve aralıklar hesaplanmadan önce hizalandı. Sabit Beta(2, 1) öncülleri sınıf etiketleri arasında asimetrik olduğundan, etiket yer değiştirmesi rekabet eden modlara ve kırılgan sınıf tanımlanmasına işaret eder; bu tahminleri ve aralıkları ihtiyatla yorumlayın ve herhangi bir testin pozitif düzeyinin ters çevrilip çevrilmediğini kontrol edin."
+
+msgid "{flipped} of {completed} converged bootstrap resamples ({pct}%) switched class labels under the average-positive ordering rule and were aligned to the full-sample class profile by minimum profile distance before computing percentile intervals. Near-ambiguous class ordering indicates that the average-positive convention is fragile on these tests; check whether any test's positive level is reversed."
+msgstr "Yakınsayan {completed} önyükleme yeniden örnekleminin {flipped} tanesi (%{pct}) ortalama-pozitif sıralama kuralı altında sınıf etiketi değiştirdi ve yüzdelik aralıklar hesaplanmadan önce minimum profil uzaklığıyla tam örneklem sınıf profiline hizalandı. Neredeyse belirsiz sınıf sıralaması ortalama-pozitif uzlaşımının bu testlerde kırılgan olduğunu gösterir; herhangi bir testin pozitif düzeyinin ters çevrilip çevrilmediğini kontrol edin."
+
+msgid "{label} ({var} = {level})"
+msgstr "{label} ({var} = {level})"
+
+msgid "{models} reaches the boundary of the analyzed threshold window, so the full range of benefit may extend beyond the thresholds examined."
+msgstr "{models}, analiz edilen eşik penceresinin sınırına ulaşıyor; bu nedenle tam fayda aralığı incelenen eşiklerin ötesine uzanabilir."
+
+msgid "{n} of the predicted risks for {pred} are below 1e-6 or above 1 - 1e-6 (including exact 0 or 1, whose log-odds are infinite). They were clamped to 1e-6 and 1 - 1e-6 on the probability scale before taking log-odds so the calibration regression could run while preserving rank order. Those extreme log-odds are high-leverage points that pull the calibration slope, intercept and calibration-in-the-large towards themselves. Check whether these values are genuine certainties or rounded-off probabilities."
+msgstr "{pred} için öngörülen risklerden {n} tanesi 1e-6 altında veya 1 - 1e-6 üstündedir (log-olasılığı sonsuz olan tam 0 veya 1 dahil). Kalibrasyon regresyonunun sıra düzenini koruyarak çalışabilmesi için log-olasılık alınmadan önce olasılık ölçeğinde 1e-6 ve 1 - 1e-6 değerlerine kırpıldılar. Bu uç log-olasılıklar kalibrasyon eğimini, kesim noktasını ve genel kalibrasyonu kendilerine doğru çeken yüksek kaldıraçlı noktalardır. Bu değerlerin gerçek kesinlikler mi yoksa yuvarlanmış olasılıklar mı olduğunu kontrol edin."
+
+msgid "{statistics}: every selected row has a ratio estimate of exactly 0 (with a valid 0-to-upper confidence interval in the table), which cannot be placed on a logarithmic axis, so the forest plot omits them."
+msgstr "{statistics}: seçilen her satırın oran tahmini tam olarak 0'dır (tabloda geçerli 0'dan üst sınıra güven aralığı vardır) ve logaritmik eksene yerleştirilemediğinden orman grafiği bunları dışarıda bırakır."
+
+msgid "{statistics}: no selected row has both an estimate and a confidence interval (for example a pattern that no patient shows, where PPV, LR+ and the diagnostic odds ratio are undefined and LR- is exactly 1 with no interval, or a sample with only one gold-standard outcome), so the forest plot omits them."
+msgstr "{statistics}: seçilen hiçbir satırın hem tahmini hem de güven aralığı yoktur (örneğin hiçbir hastada görülmeyen bir örüntüde PPV, LR+ ve tanısal olasılık oranı tanımsız, LR- aralığı olmaksızın tam 1'dir; ya da yalnızca tek altın standart sonucu olan bir örneklemde), bu nedenle orman grafiği bunları dışarıda bırakır."
+
+msgid "{tag1}For 3+ raters. Common (pooled) marginal probabilities across raters; handles incomplete ratings.{tag2}"
+msgstr "{tag1}3+ değerlendirici için. Değerlendiriciler genelinde ortak (havuzlanmış) marjinal olasılıklar; eksik derecelendirmeleri işler.{tag2}"

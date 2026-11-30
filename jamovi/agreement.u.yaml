@@ -53,7 +53,7 @@ children:
             isTarget: true
             enable: (pairwiseKappa)
       - type: TargetLayoutBox
-        label: Prediction Rater (Multi-Annotator Concordance)
+        label: Prediction Rater (Concordance)
         children:
           - type: VariablesListBox
             name: predictionRater
@@ -439,7 +439,7 @@ children:
                 name: kripp
               - type: ComboBox
                 name: krippMethod
-                enable: (kripp)
+                enable: (kripp || bootstrapCI)
               - type: CheckBox
                 name: bootstrap
                 enable: (kripp)
@@ -653,7 +653,7 @@ children:
     collapsed: true
     children:
       - type: Label
-        label: Create Consensus Variable (Any Data Type)
+        label: Create Consensus Variable (Categorical)
         children:
           - type: LayoutBox
             margin: large
@@ -669,7 +669,7 @@ children:
               - type: Output
                 name: consensusVar
       - type: Label
-        label: Case Agreement Categorization (Any Data Type)
+        label: Case Agreement Categorization (Categorical)
         children:
           - type: LayoutBox
             margin: large
@@ -737,7 +737,7 @@ children:
               - type: TextBox
                 name: ssNCategories
                 format: number
-                enable: (agreementSampleSize)
+                enable: (agreementSampleSize && !ssMetric:icc)
               - type: TextBox
                 name: ssAlpha
                 format: number

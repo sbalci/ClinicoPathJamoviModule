@@ -375,8 +375,9 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     self$results[[name]]$setContent("<div></div>")
 
                 # Create confusion matrix ----
-
-                table2 <- matrix(c(TP, FP, FN, TN),
+                # Store counts as double so epiR::epi.tests() does not hit 32-bit
+                # integer overflow on TP * TN when counts exceed 46,340.
+                table2 <- matrix(as.numeric(c(TP, FP, FN, TN)),
                     nrow = 2, ncol = 2, byrow = TRUE,
                     dimnames = list(c("Positive", "Negative"), c("Positive", "Negative"))
                 )
@@ -1055,6 +1056,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                             else NULL)
                     }
 
+                    epirTable_ratio$setNote("sample_accuracy", NULL)
                     if (!is.null(epirresult2)) {
                         # The join is by epiR's own `statistic` strings, against the key set
                         # .init() scaffolded. A future epiR that renames them (it has before)
@@ -1075,6 +1077,11 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                                 )
                             epirTable_ratio$setNote("method", .("Exact Clopper-Pearson 95% intervals, computed by epiR from the observed counts."))
                             epirTable_ratio$setNote("independence", independence_note)
+                            epirTable_ratio$setNote("sample_accuracy", if (isTRUE(pp)) .fmt(
+                                .("Diagnostic accuracy and its 95% interval are computed at the prevalence observed in this sample ({observed}), not at the supplied population prevalence ({prior}), and change with case mix."),
+                                observed = private$.pct(PrevalenceD),
+                                prior = private$.pct(PriorProb)
+                            ) else NULL)
                         }
                     }
                 }
@@ -1420,6 +1427,9 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 else if (!(lr_pos_cross > 0 || lr_pos_one)) .fmt(
                     .("The positive likelihood ratio is {lr}, so a positive result lowers the probability of a reference-positive outcome rather than raising it. A nomogram assumes that a positive result raises it. Check the test coding."),
                     lr = sprintf("%.3f", LRP))
+                else if (!(lr_neg_cross < 0 || lr_neg_one)) .fmt(
+                    .("The negative likelihood ratio is {lr}, so a negative result raises the probability of a reference-positive outcome rather than lowering it. A nomogram assumes that a negative result lowers it. Check the test coding."),
+                    lr = sprintf("%.3f", LRN))
                 # nomogrammer rejects sensitivity or specificity of exactly 0 or 1, and recomputes the
                 # ratios from them. Without a zero cell the observed pair is strictly inside (0, 1).
                 # With one, at least one LR is corrected: draw the pair whose ratios are exactly the
@@ -1441,6 +1451,9 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 if (isTRUE(self$options$fagan) && !fagan_ok) {
                     private$.addNotice("WARNING", .("Fagan nomogram not drawn"),
                         paste(fagan_reason, .("The nomogram is omitted.")))
+                } else if (isTRUE(self$options$fagan) && fagan_ok && lr_pos_one && lr_neg_one) {
+                    private$.addNotice("INFO", .("Uninformative test on Fagan nomogram"),
+                        .("Both likelihood ratios equal 1 (sensitivity + specificity = 1), so both test pathways coincide with the dashed null line and leave the pre-test probability unchanged."))
                 }
 
                 plotData1 <- list(
@@ -1684,15 +1697,32 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     )
                 }
 
-                # Check for zero cells. All four are zero cells, all four trigger the
-                # Haldane-Anscombe correction in .run(); testing only FP and FN gave a
-                # TP == 0 or TN == 0 table the green "no sparse-cell warning" box directly
-                # under a notice saying a continuity correction had been applied.
+                # Check for zero cells. Tailor the explanation to .diagRatioRules() so
+                # Haldane-Anscombe point-estimate correction is claimed only when a
+                # ratio actually received it ("corrected"), and "zero" / "undefined"
+                # ratios are described accurately.
                 if (TP == 0 || TN == 0 || FP == 0 || FN == 0) {
-                    warnings <- c(
-                        warnings,
-                        .("A zero cell was detected. Estimates pinned at 0% or 100% may reflect limited validation data, and a Haldane-Anscombe correction was applied to the likelihood ratios and diagnostic odds ratio.")
-                    )
+                    rule_vals <- unlist(.diagRatioRules(TP, FP, FN, TN))
+                    zero_parts <- .("A zero cell was detected. Estimates pinned at 0% or 100% may reflect limited validation data.")
+                    if (any(rule_vals == "corrected")) {
+                        zero_parts <- c(
+                            zero_parts,
+                            .("A Haldane-Anscombe continuity correction (+0.5) was applied only to ratios whose denominator cell is zero while their numerator is not.")
+                        )
+                    }
+                    if (any(rule_vals == "zero")) {
+                        zero_parts <- c(
+                            zero_parts,
+                            .("Ratios with a zero numerator cell are reported as exactly 0 without point-estimate correction (their confidence interval upper limit uses the +0.5 table).")
+                        )
+                    }
+                    if (any(rule_vals == "undefined")) {
+                        zero_parts <- c(
+                            zero_parts,
+                            .("Ratios with both cells zero (0/0), or whose +0.5 correction would reverse direction, are left blank as not estimable.")
+                        )
+                    }
+                    warnings <- c(warnings, paste(zero_parts, collapse = " "))
                 }
 
                 # Check for very small error counts
