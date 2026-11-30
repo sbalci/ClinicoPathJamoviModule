@@ -358,7 +358,7 @@ diagnosticmetaClass <- R6::R6Class(
                            "publicationbias", "predictiveValues")) {
                 table <- self$results[[name]]
                 for (column in table$columns) {
-                    if (column$name %in% c("parameter", "measure", "test")) next
+                    if (column$name %in% c("parameter", "measure", "test", "prevalence")) next
                     for (row in seq_len(table$rowCount))
                         table$setCell(col = column$name, rowNo = row, value = NULL)
                 }
@@ -1672,9 +1672,9 @@ diagnosticmetaClass <- R6::R6Class(
                             private$.addNotice("STRONG_WARNING", .("Proportional-hazards SROC model did not converge"), paste(
                                 .("The proportional-hazards SROC model did not converge, so its theta, tau-squared and area under the curve are not reported: they would be the last iterate of an unfinished optimization, and on data like this the unconverged value and the converged one have differed by an order of magnitude."),
                                 switch(biv_state,
-                                    pooled = .("Use the bivariate model and its SROC curve instead, or reduce the heterogeneity by restricting the study set."),
-                                    off = .("Tick 'Bivariate random-effects model' for the bivariate SROC curve instead, or reduce the heterogeneity by restricting the study set."),
-                                    unusable = .("The bivariate model gives no usable curve here either; reduce the heterogeneity by restricting the study set."))))
+                                    pooled = .("Use the bivariate model and its SROC curve instead, or, if the studies are very heterogeneous, consider restricting the study set."),
+                                    off = .("Tick 'Bivariate random-effects model' for the bivariate SROC curve instead, or, if the studies are very heterogeneous, consider restricting the study set."),
+                                    unusable = .("The bivariate model gives no usable curve here either; if the studies are very heterogeneous, consider restricting the study set."))))
                     }
                     if (is.null(fit$model)) {
                         stop(.("Proportional-hazards SROC model fitting returned NULL"))
@@ -3710,6 +3710,17 @@ diagnosticmetaClass <- R6::R6Class(
                     .("Pooled sensitivity and specificity estimates are unavailable; predictive values cannot be computed.")
                 )
             }
+            # A margin with zero cells in most studies is set by the continuity
+            # correction, and so is the predictive value computed from it.
+            zm <- private$.zero_margin
+            table$setNote("zero_margin", if (has_estimates && (isTRUE(zm$fn) || isTRUE(zm$fp))) {
+                if (isTRUE(zm$fn) && isTRUE(zm$fp))
+                    .("Most studies report no false negatives and no false positives, so both NPV and PPV here are set largely by the continuity correction rather than by the data; do not report them as measured values.")
+                else if (isTRUE(zm$fn))
+                    .("Most studies report no false negatives, so pooled sensitivity and the NPV values here are set largely by the continuity correction rather than by the data; do not report them as measured values.")
+                else
+                    .("Most studies report no false positives, so pooled specificity and the PPV values here are set largely by the continuity correction rather than by the data; do not report them as measured values.")
+            })
             # The table uses the pooled point only. When studies disagree
             # widely, a laboratory's own predictive values can be far from it.
             table$setNote("heterogeneity", if (has_estimates && isTRUE(private$.heterogeneity_substantial))
@@ -4111,7 +4122,10 @@ diagnosticmetaClass <- R6::R6Class(
             # Add sensitivity-specific guidance
             if (sens >= 90) {
                 parts <- c(parts,
-                    if (sens_uncertain) {
+                    if (nlr_key == "correction") {
+                        sprintf(.("The pooled sensitivity (%s%%) is set largely by the continuity correction, because most studies report no false negatives, so it is not translated into a count of missed patients."),
+                                sens_txt)
+                    } else if (sens_uncertain) {
                         sprintf(.("On the pooled estimate (%s%%) this test would detect most patients with disease, but the interval%s admits materially worse performance."),
                                 sens_txt, ci_txt(sens_ci))
                     } else {
@@ -4162,7 +4176,10 @@ diagnosticmetaClass <- R6::R6Class(
 
             if (spec >= 90) {
                 parts <- c(parts,
-                    if (spec_uncertain) {
+                    if (plr_key == "correction") {
+                        sprintf(.("The pooled specificity (%s%%) is set largely by the continuity correction, because most studies report no false positives, so it is not translated into a count of false alarms."),
+                                spec_txt)
+                    } else if (spec_uncertain) {
                         sprintf(.("On the pooled estimate (%s%%) false positives would be uncommon, but the interval%s admits materially worse specificity."),
                                 spec_txt, ci_txt(spec_ci))
                     } else if (spec > 99 && round(10 * (100 - spec)) < 1) {

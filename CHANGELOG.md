@@ -5,6 +5,38 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-11-30 — OncoPath 1.1.7 re-audit: results that depended on how data were spelled
+
+- **Failure mode:** the day after a "READY" 1.1.6 report, five independent oracle reviews found no
+  wrong headline estimate but four S2 defects the previous audit, testthat (640) and the release
+  gate all passed: a `.fmt()` placeholder with an underscore (`{p_str}`) printed literally in the
+  pathagreement trend table; a group mode taken with `sort(table())[1]`, so renaming a category
+  changed the discordant-case list (33 vs 18); ordinal Krippendorff's alpha on unordered text
+  factors used alphabetical order (0.035 vs a true 0.552); and an unmeasured NE visit set the
+  waterfall censoring time (median DoR 12 vs 9). Also `paste0()` over zero matches returns `" ()"`,
+  not `character(0)`, which put a phantom value in a swimmerplot notice.
+- **Detection signal:** invariance tests, not value tests — relabel a category, add a label that
+  carries no data, rename a placeholder — each compared with an independent oracle.
+- **Prevention rule:** for any statistic built from category labels, add one test that relabels
+  (or reorders) the categories and asserts the same result; never take `[1]` of a sorted table
+  without deciding what a tie means; gate every "ordinal" computation on an actual order
+  (`is.ordered`, or increasing numeric codes), never on factor level order; guard `paste0()` over
+  a logical mask with `if (!any(hit))`. The engine harness (serialize/save/reload/redraw) passed
+  on both 1.1.6 and 1.1.7: it catches transport bugs, not these.
+- **Then the GUI found what every R-side check missed.** In the real jamovi client, pathagreement
+  rater clustering failed with `Table$setRow(): rowKey 'A' not found`, and the trend table failed
+  with `rowKey 'Cases 1-16' not found`. jamovi runs `.init()` with the columns but zero data rows,
+  so rows keyed on cases or gated on `n >= 5` were never created. `pathagreement(data = d)` in R
+  passes the full data to `.init()`, so testthat (665), `R CMD check`, the release gate and the
+  engine harness (whose `build()` also passes full data to `$new()`) all passed. The GUI also showed
+  an always-visible empty Group (a Group's own `visible:` is inert when a child has none) and an NA
+  cell rendered as `NaN`.
+- **Prevention rule:** a row set may be built in `.init()` only from options and column structure,
+  never from `nrow()` or observed values; otherwise rebuild it at the start of `.run()`. Test with
+  `Class$new(options, data = d[0, ])$init()` followed by `private$.data <- d; $run()`. Before a
+  release, run every analysis once in the jamovi client. Without computer-use tools, start
+  `jamovi.server` headless and drive it with Playwright (memory: jamovi GUI via local server).
+
 ## 2026-11-30 — jjstatsplot 1.1.7 re-audit: results that never reached jamovi
 
 - **Failure mode:** three references in `jamovi/00refs.yaml` had unquoted numeric `pages:`

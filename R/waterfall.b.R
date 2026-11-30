@@ -202,7 +202,9 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               best <- if (any(post_v)) min(v[post_v]) else NA_real_
               ttb <- if (any(post_v)) t[post_v][which.min(v[post_v])] else NA_real_
               t_meas <- t[!is.na(v) & t >= 0]
-              t_nonneg <- t[t >= 0]
+              # An NE/unknown visit without a measurement is not an adequate
+              # assessment, so it cannot extend censoring or follow-up.
+              t_nonneg <- t[t >= 0 & (!is.na(v) | (!is.na(c_vec) & c_vec %in% c("CR", "PR", "SD", "PD")))]
               last <- if (per_visit_cats && length(t_nonneg) > 0L) {
                 max(t_nonneg)
               } else if (length(t_meas) > 0L) {
@@ -2374,7 +2376,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             self$results$summaryTable$addFootnote(
               rowNo = 1,
               col = "category",
-              .("CR: best change of -100% (the measured burden disappeared). Threshold-based; not a RECIST v1.1 complete response.")
+              .("CR: best change of -100% (the measured burden disappeared). Threshold-based; not a RECIST v1.1 complete response. A RECIST complete response with nodal target lesions keeps their short axes (<10 mm) in the sum, so it appears here as PR.")
             )
 
             self$results$summaryTable$addFootnote(
@@ -2576,7 +2578,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                   sprintf(.("Censoring-aware; %d progression events; %s"),
                           s$n_duration_events, ci_text))))
               rdt$setNote("dor",
-                .("DoR is measured from first response to progression over the nadir (reappearance after a complete response counts as progression); responders still in response are censored at their last measured assessment. The Kaplan-Meier median accounts for this censoring and is the preferred summary."))
+                .("DoR is measured from first response to progression over the nadir (reappearance after a complete response counts as progression); responders still in response are censored at their last measured assessment. There is no death input, so deaths without progression are censored rather than counted as events, and DoR can be longer than under the standard progression-or-death definition. The Kaplan-Meier median accounts for this censoring and is the preferred summary."))
             }
             if (s$n_responders_without_time > 0) {
               rdt$setNote("override",

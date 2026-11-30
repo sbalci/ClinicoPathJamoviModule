@@ -380,12 +380,20 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         private$.generateWeightedKappaGuide()
                     }
                     self$results$todo$setVisible(TRUE)
-                    jmvcore::reject(.("Agreement analysis requires at least 2 raters."))
+                    # A half-configured analysis (one rater so far) is not an error:
+                    # the welcome panel above says a second rater is needed.
+                    return()
                 }
 
                 if (nrow(self$data) < 2) {
                     jmvcore::reject(.("Agreement analysis requires at least 2 cases (observations)."))
                 }
+
+                # jamovi runs .init() with the columns but no data rows, so every
+                # row set that depends on cases or observed categories (style
+                # groups, trend bins, consensus, case difficulty, categories) is
+                # empty there. Rebuild the rows now that the data are present.
+                private$.initializeRows()
 
                 # Enhanced data validation
                 private$.validateData()
@@ -1569,12 +1577,16 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             .("Style {group}"),
                             group = style_groups[i]
                         ),
-                        within_group_agreement = within_group_agreement,
+                        # NA_real_ renders "NaN" in jamovi; "" is a blank cell
+                        within_group_agreement = if (is.na(within_group_agreement)) "" else within_group_agreement,
                         experience = experience,
                         training = training,
                         institution = institution,
                         specialty = specialty
                     ))
+                    if (length(same_group_raters) == 0)
+                        style_table$addFootnote(rowKey = rater_names[i], col = "within_group_agreement",
+                            .("Not defined: this rater is the only member of the style group."))
                 }
 
                 # Generate style summary
@@ -1726,12 +1738,16 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             style_group = .fmt(.("Style {group}"), group = group),
                             n_members = n_members,
                             members = member_names,
-                            avg_within_agreement = avg_agreement,
+                            avg_within_agreement = if (is.na(avg_agreement)) "" else avg_agreement,
                             predominant_experience = group_experience,
                             predominant_training = group_training,
                             predominant_institution = group_institution
                         )
                     )
+                    if (is.na(avg_agreement))
+                        style_summary_table$addFootnote(rowKey = .fmt(.("Style {group}"), group = group),
+                            col = "avg_within_agreement",
+                            .("Not defined: a single-member group has no pair of raters to compare."))
                 }
             },
 
@@ -1747,6 +1763,11 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 # Calculate disagreement between style groups for each case
                 case_discord_scores <- numeric(n_cases)
 
+                top_labels <- function(x) {
+                    tb <- table(x)
+                    if (!length(tb) || max(tb) == 0) return(character(0))
+                    names(tb)[tb == max(tb)]
+                }
                 for (case_idx in 1:n_cases) {
                     case_diagnoses <- private$.rowLabels(data_matrix, case_idx)
 
@@ -1761,19 +1782,23 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     between_group_disagreement <- 0
                     n_group_pairs <- 0
 
+                    # A group's modal call is the SET of tied top labels: taking the
+                    # first of a 1-1 split made the list depend on alphabetical order.
+                    # Two groups disagree only when their modal sets do not overlap.
                     for (i in 1:(length(unique_groups) - 1)) {
                         for (j in (i + 1):length(unique_groups)) {
-                            group_i_mode <- names(sort(table(group_diagnoses[[unique_groups[i]]]), decreasing = TRUE))[1]
-                            group_j_mode <- names(sort(table(group_diagnoses[[unique_groups[j]]]), decreasing = TRUE))[1]
-
-                            if (group_i_mode != group_j_mode) {
+                            mi <- top_labels(group_diagnoses[[unique_groups[i]]])
+                            mj <- top_labels(group_diagnoses[[unique_groups[j]]])
+                            if (!length(mi) || !length(mj)) next
+                            if (!length(intersect(mi, mj))) {
                                 between_group_disagreement <- between_group_disagreement + 1
                             }
                             n_group_pairs <- n_group_pairs + 1
                         }
                     }
 
-                    case_discord_scores[case_idx] <- between_group_disagreement / n_group_pairs
+                    case_discord_scores[case_idx] <- if (n_group_pairs > 0)
+                        between_group_disagreement / n_group_pairs else 0
                 }
 
                 # Identify top discordant cases
@@ -1790,7 +1815,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     for (group in unique_groups) {
                         group_members <- which(style_groups == group)
                         group_diag <- case_diagnoses[group_members]
-                        group_mode <- names(sort(table(group_diag), decreasing = TRUE))[1]
+                        group_top <- top_labels(group_diag)
+                        group_mode <- if (length(group_top) > 1)
+                            .fmt(.("tied ({labels})"), labels = paste(group_top, collapse = " / "))
+                        else if (length(group_top) == 1) group_top else "-"
                         group_diagnoses_str <- c(
                             group_diagnoses_str,
                             .fmt(
@@ -2027,12 +2055,17 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 if (downgraded) {
                     method <- "ordinal"
                 }
-                if (method == "ordinal" && !private$.commonCategoryOrder(dm)) {
-                    stop(.("Ordinal Krippendorff's alpha requires factors with the same category levels in the same order."))
-                }
-                if (method == "ordinal" && !private$.commonOrdinalScale(dm)) {
+                # Ordinal distances need a real order: an ordered factor scale shared
+                # by all raters, or numeric category codes in increasing order. The
+                # level order of unordered text factors is usually alphabetical
+                # (Atypical < Benign < Malignant), which gave 0.035 for a true 0.552.
+                numeric_order <- numeric_labels &&
+                    !is.unsorted(suppressWarnings(as.numeric(labels)), strictly = TRUE)
+                if (method == "ordinal" && !private$.commonOrdinalScale(dm) && !numeric_order) {
+                    method <- "nominal"
+                    downgraded <- FALSE
                     private$.accumulateMessage(
-                        .("Ordinal Krippendorff's alpha was computed using factor level order on unordered factors; mark the variables as ordinal if this order is clinically meaningful, or choose nominal.")
+                        .("Ordinal Krippendorff's alpha needs an order: the rating variables are unordered text categories, so nominal alpha is reported. Set the variables' measure type to Ordinal in jamovi, with the levels in clinical order, to obtain ordinal alpha.")
                     )
                 }
                 to_number <- if (method %in% c("interval", "ratio")) {
@@ -4243,13 +4276,13 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 # Gwet's interpretation guidelines (similar to kappa but more robust)
                 interpretation <- if (coefficient_value < 0) {
                     .("Poor agreement (worse than chance)")
-                } else if (coefficient_value < 0.20) {
+                } else if (coefficient_value <= 0.20) {
                     .("Slight agreement")
-                } else if (coefficient_value < 0.40) {
+                } else if (coefficient_value <= 0.40) {
                     .("Fair agreement")
-                } else if (coefficient_value < 0.60) {
+                } else if (coefficient_value <= 0.60) {
                     .("Moderate agreement")
-                } else if (coefficient_value < 0.80) {
+                } else if (coefficient_value <= 0.80) {
                     .("Substantial agreement")
                 } else {
                     .("Almost perfect agreement")
@@ -4363,13 +4396,13 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                 base_interpretation <- if (pabak_value < 0) {
                     .("Poor agreement")
-                } else if (pabak_value < 0.20) {
+                } else if (pabak_value <= 0.20) {
                     .("Slight agreement")
-                } else if (pabak_value < 0.40) {
+                } else if (pabak_value <= 0.40) {
                     .("Fair agreement")
-                } else if (pabak_value < 0.60) {
+                } else if (pabak_value <= 0.60) {
                     .("Moderate agreement")
-                } else if (pabak_value < 0.80) {
+                } else if (pabak_value <= 0.80) {
                     .("Substantial agreement")
                 } else {
                     .("Almost perfect agreement")
@@ -4868,8 +4901,8 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 list(
                     direction = direction,
                     significance = .fmt(
-                        .("Spearman rho = {rho}, {p_str}, across the ordered case sequence"),
-                        rho = sprintf("%.2f", rho), p_str = p_str
+                        .("Spearman rho = {rho}, {pstr}, across the ordered case sequence"),
+                        rho = sprintf("%.2f", rho), pstr = p_str
                     )
                 )
             },
@@ -4993,6 +5026,13 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 tryCatch(
                     {
                         stability_results <- private$.performBootstrapStability()
+                        # The resampling runs on complete cases; the primary alpha also
+                        # uses partially rated cases, so the two can differ.
+                        kd <- private$.kripp_data_matrix
+                        stability_table$setNote("population",
+                            if (identical(self$options$multiraterMethod, "krippendorff") && !is.null(kd) &&
+                                any(!stats::complete.cases(kd)))
+                                .("Stability resampling uses complete cases only, while the primary Krippendorff's alpha also uses partially rated cases, so the two alpha values can differ."))
 
                         for (statistic_name in names(stability_results)) {
                             stat_info <- stability_results[[statistic_name]]
@@ -5976,8 +6016,17 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             disagreement_scores <- c(disagreement_scores, disagreement)
 
                             # Most common diagnoses
-                            g1_mode <- names(which.max(table(group1_diagnoses)))
-                            g2_mode <- names(which.max(table(group2_diagnoses)))
+                            # which.max() kept the alphabetically first of tied labels
+                            mode_txt <- function(x) {
+                                tb <- table(x)
+                                if (!length(tb)) return("-")
+                                top <- names(tb)[tb == max(tb)]
+                                if (length(top) > 1)
+                                    .fmt(.("tied ({labels})"), labels = paste(top, collapse = " / "))
+                                else top
+                            }
+                            g1_mode <- mode_txt(group1_diagnoses)
+                            g2_mode <- mode_txt(group2_diagnoses)
                             group_patterns <- c(
                                 group_patterns,
                                 .fmt(

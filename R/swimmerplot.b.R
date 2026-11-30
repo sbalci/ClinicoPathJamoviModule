@@ -785,11 +785,16 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 # patient's best response, ORR and DCR then come from the earlier
                 # lines only (three PR/CR lines dropped moved ORR from 66.7% to
                 # 16.7% under nothing but "rows excluded").
-                lost_vals <- function(col) {
-                    if (!col %in% names(patient_data)) return(character(0))
-                    v <- as.character(patient_data[[col]])
+                lost_vals <- function(col, v = NULL) {
+                    if (is.null(v)) {
+                        if (!col %in% names(patient_data)) return(character(0))
+                        v <- patient_data[[col]]
+                    }
+                    v <- as.character(v)
                     hit <- !valid_rows & !is.na(patient_data$patient_id) &
                            !is.na(v) & nzchar(trimws(v))
+                    # paste0() over zero matches returns " ()", not character(0)
+                    if (!any(hit)) return(character(0))
                     paste0(patient_data$patient_id[hit], " (", v[hit], ")")
                 }
                 show_lost <- function(x) paste0(paste(utils::head(x, 8), collapse = ", "),
@@ -804,6 +809,15 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     reasons <- c(reasons, sprintf(
                         .("%d excluded rows had a censoring/event value that is not used: %s. Follow-up, the reverse Kaplan-Meier estimate and the status arrows for these patients come from their remaining rows only."),
                         length(lost_cens), show_lost(lost_cens)))
+                ev_col <- self$options$eventVar
+                lost_ev <- if (isTRUE(self$options$showEventMarkers) && !is.null(ev_col) &&
+                               ev_col %in% names(self$data) &&
+                               length(self$data[[ev_col]]) == length(valid_rows))
+                    lost_vals("event", self$data[[ev_col]]) else character(0)
+                if (length(lost_ev) > 0)
+                    reasons <- c(reasons, sprintf(
+                        .("%d excluded rows had an event marker that is not drawn or counted: %s."),
+                        length(lost_ev), show_lost(lost_ev)))
 
                 private$.addNotice(
                     "WARNING",
@@ -2930,6 +2944,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     ),
                     options = list(
                         timeUnit = self$options$timeUnit,
+                        responseVar = self$options$responseVar,
                         laneWidth = self$options$laneWidth,
                         markerSize = self$options$markerSize,
                         theme = self$options$plotTheme,

@@ -188,6 +188,9 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             a <- mean(d)
             b <- sum(Lc * d) / sxx
             e <- d - a - b * Lc
+            # An exact linear relation (e.g. a region stored as a formula of the
+            # reference) leaves no residual: HC3 would print zero-width CIs.
+            if (sum(e^2) <= 1e-12 * max(sum((d - a)^2), .Machine$double.eps)) return(NULL)
             h <- 1 / n + Lc^2 / sxx
             if (max(h) >= 1 - 1e-8) return(NULL)
             e3 <- e / (1 - h)
@@ -1241,6 +1244,14 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     metric = .("ICC(3,1) - consistency (bias-blind)"),
                     value = cons$value, ci_lower = cons$lower, ci_upper = cons$upper,
                     interpretation = .("Ignores systematic offset; compare with absolute agreement above"))))
+                # The ICC pools every measurement column, so with several regions
+                # it mostly reflects agreement among regions, not region vs reference.
+                repro_table$setNote("icc_k", if (has_reference)
+                    sprintf(.("The ICCs treat the reference and the %d regions as k = %d interchangeable measurements per case, so with several regions they mostly describe agreement among the regions; the per-region comparison with the reference is in the bias and Bland-Altman results."),
+                            as.integer(icc$k) - 1L, as.integer(icc$k))
+                else
+                    sprintf(.("The ICCs treat the %d regions as k = %d interchangeable measurements per case."),
+                            as.integer(icc$k), as.integer(icc$k)))
                 repro_table$setNote("icc_bands", .("Reliability bands follow Koo & Li (2016): below 0.50 poor, 0.50 to 0.75 moderate, 0.75 to 0.90 good, above 0.90 excellent. Judge the band from the 95% CI as well as from the point estimate."))
                 if (isTRUE(icc$result$ms$mse == 0))
                     repro_table$setNote("icc_no_residual", .("There is no residual variation (the measurements of every case differ by exactly the same amounts), so the ICC confidence intervals cannot be estimated."))
@@ -2415,6 +2426,9 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                             else
                                 .("Mean Spearman correlation with the reference = %s across %d regions, which is below your %s threshold."),
                             f3(metrics$overall_corr), length(ref_corr), correlation_threshold),
+                    if (metrics$overall_corr >= correlation_threshold && length(metrics$overall_ci) == 2 &&
+                        !is.na(metrics$overall_ci[1]) && metrics$overall_ci[1] < correlation_threshold)
+                        sprintf(.("Its 95%% CI extends down to %s, below the threshold."), f3(metrics$overall_ci[1])),
                     if (length(shown) > 0)
                         sprintf(.("Shown to be below the threshold on their own (upper 95%% limit below it): %s."),
                                 paste(vapply(shown, with_ci, ""), collapse = ", ")),
@@ -2705,6 +2719,10 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                             else
                                 .("The mean Spearman correlation between regional and reference measurements was %s (range %s to %s across regions), below the %s threshold set for this analysis."),
                             f3(metrics$overall_corr), f3(min(ref_corr)), f3(max(ref_corr)), correlation_threshold),
+                    if (metrics$overall_corr >= correlation_threshold && length(metrics$overall_ci) == 2 &&
+                        !is.na(metrics$overall_ci[1]) && metrics$overall_ci[1] < correlation_threshold)
+                        sprintf(.("The lower 95%% confidence limit of the mean correlation (%s) is below that threshold."),
+                                f3(metrics$overall_ci[1])),
                     if (length(shown) > 0)
                         sprintf(.("The correlation of region(s) %s was shown to be below the threshold (upper 95%% confidence limit below it)."),
                                 paste(sprintf("'%s'", shown), collapse = ", "))),

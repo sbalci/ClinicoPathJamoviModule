@@ -644,6 +644,9 @@ items:
         - name: frequencyTable
           title: 'Frequency Distribution'
           type: Table
+          # A Group's own visible: is inert in jmvcore (it is visible when any
+          # child is), so the child carries the condition.
+          visible: (readerWorkflow:off && (sft))
           clearWith:
             - vars
             - caseID
