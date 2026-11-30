@@ -388,6 +388,7 @@ items:
         - positiveClass
         - negativeClass
         - direction
+        - subGroup
         - delongTest
       columns:
         - name: comparison
@@ -429,6 +430,7 @@ items:
         - positiveClass
         - negativeClass
         - direction
+        - subGroup
         - delongTest
       refs:
         - DeLong1988
@@ -833,7 +835,7 @@ items:
           title: Variable
           type: text
         - name: observed_power
-          title: Observed Power
+          title: Power at Current N
           type: number
           format: pc
         - name: required_n

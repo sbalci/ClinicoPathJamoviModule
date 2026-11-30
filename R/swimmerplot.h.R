@@ -967,7 +967,7 @@ swimmerplotBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "swimmerplot",
-                version = c(1,1,6),
+                version = c(1,1,7),
                 options = options,
                 results = swimmerplotResults$new(options=options),
                 data = data,
@@ -982,10 +982,12 @@ swimmerplotBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 
 #' Swimmer Plot
 #'
-#' Creates comprehensive swimmer plots using the ggswim package to visualize 
-#' patient timelines, clinical events, milestones, and treatment responses. 
-#' Features enhanced data validation and complete ggswim integration for 
-#' professional clinical visualization.
+#' Draws one lane per patient from start and end times (numbers or dates), 
+#' colored by best response, with optional censoring status, up to five 
+#' milestones, event markers and a grouping variable (ggswim). Reports ORR and 
+#' DCR with exact confidence intervals, median follow-up (reverse Kaplan-Meier 
+#' when a censoring status is given) and person-time by best response. 
+#' Response categories are read as supplied, not derived.
 #' 
 #' @param data The data as a data frame containing patient timeline
 #'   information.

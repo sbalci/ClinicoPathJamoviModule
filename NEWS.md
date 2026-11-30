@@ -1,3 +1,18 @@
+## Unreleased — meddecide 1.1.8: pre-library-submission re-review (2026-11-30)
+
+- **Independent re-review of all 15 meddecide analyses** against independent oracles plus an
+  engine-order harness (`.init()` on zero rows, then `.run()`; 196 option sets) and the jamovi app.
+  One S1 fixed: Stuart-Maxwell and Bhapkar p-values in `agreement` used df = k (absolute eigenvalue
+  tolerance); five S2 fixed: `agreement` Iota with missing ratings and the PABAK "paradox" label,
+  `psychopdaROC` LOESS cutpoints that never ran (`fANCOVA` now in meddecide Imports via
+  `extra_imports`) and Bootstrap iterations that did not reach the cutpoint, `nogoldstandard`
+  "NaN" cells. 32 reporting items across all groups, including "NaN" number cells (agreement now
+  blanks any left at the end of `.run()`), and `decisioncompare` now allows a supplied prevalence
+  with CIs. `psychopdaROC` runs DeLong within each subgroup level instead of refusing DeLong with a
+  subgroup variable. Tests: `tests/testthat/test-meddecide-release-1-1-8-*.R` (6 files, registered in
+  `verified_test_files`); 57 Turkish entries appended to `jamovi/i18n/tr.po`. Full list: meddecide
+  `NEWS.md`; record: meddecide `docs/audit/RELEASE_READINESS_1.1.8_20261130.md`.
+
 ## Unreleased — jjstatsplot 1.1.7: pre-library-submission re-audit (2026-11-30)
 
 - **Independent re-audit of all 19 jjstatsplot analyses** against independent oracles; one S1 and seven

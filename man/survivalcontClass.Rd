@@ -151,6 +151,7 @@ time-to-event outcome. BMC Medical Research Methodology, 13(1), 152.
 Morris, T. P., et al. (2019). Proposals on Kaplan-Meier plots in medical research
 and a survey of stakeholder views: KMunicate. BMJ Open, 9(9), e030215.
 }
+\keyword{internal}
 \section{Super classes}{
 \code{\link[jmvcore:Analysis]{jmvcore::Analysis}} -> \code{survivalcontBase} -> \code{survivalcontClass}
 }

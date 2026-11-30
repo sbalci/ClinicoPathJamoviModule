@@ -1730,6 +1730,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                             options=options,
                             name="frequencyTable",
                             title="Frequency Distribution",
+                            visible="(readerWorkflow:off && (sft))",
                             clearWith=list(
                                 "vars",
                                 "caseID",
@@ -3953,7 +3954,7 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "pathagreement",
-                version = c(1,1,6),
+                version = c(1,1,7),
                 options = options,
                 results = pathagreementResults$new(options=options),
                 data = data,
@@ -3968,13 +3969,14 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 
 #' Pathology Interrater Reliability
 #'
-#' Interrater reliability analysis including Cohen's kappa (2 raters), Fleiss' 
-#' kappa (3+ raters), Krippendorff's alpha, and consensus analysis. Provides 
-#' agreement statistics, visualization, and clinical interpretation for 
-#' categorical rating data. Optional independent-reader workflows report 
-#' disease-positive accuracy and binary, ordinal or numeric cutoff 
-#' disagreement with explicit case populations and exploratory cluster 
-#' intervals. The default retains standard categorical agreement.
+#' Agreement among two or more pathologists on categorical or ordinal ratings: 
+#' Cohen's kappa (unweighted, linear or quadratic weights), Fleiss' and 
+#' Conger's kappa, Krippendorff's alpha, Gwet's AC1/AC2, PABAK, ICC, consensus 
+#' scoring and Usubutun diagnostic style clustering. Optional 
+#' independent-reader workflows report accuracy against a reference and 
+#' binary, ordinal or numeric cutoff disagreement, including near-cutoff 
+#' discordance, nondiagnostic calls, paired-modality comparisons and 
+#' patient-cluster bootstrap intervals.
 #' 
 #'
 #' @examples

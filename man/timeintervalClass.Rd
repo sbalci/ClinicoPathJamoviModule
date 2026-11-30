@@ -53,6 +53,7 @@ timeinterval(
 }
 
 }
+\keyword{internal}
 \section{Super classes}{
 \code{\link[jmvcore:Analysis]{jmvcore::Analysis}} -> \code{timeintervalBase} -> \code{timeintervalClass}
 }

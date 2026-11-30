@@ -9,6 +9,7 @@ An \code{R6} class generator object for the \code{outcomeorganizerClass} backend
 \description{
 Enhanced Outcome Organizer for Survival Analysis
 }
+\keyword{internal}
 \section{Super classes}{
 \code{\link[jmvcore:Analysis]{jmvcore::Analysis}} -> \code{outcomeorganizerBase} -> \code{outcomeorganizerClass}
 }

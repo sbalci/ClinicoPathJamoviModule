@@ -5,6 +5,36 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-11-30 — meddecide 1.1.8 re-review: checks that validated the number but not what surrounds it
+
+- **Failure mode:** a module released as "1.1.7 passes all checks" the same morning still had:
+  - a wrong p-value. Stuart-Maxwell/Bhapkar df = k, because `eigen()` noise (~1e-13) beat an
+    *absolute* `k * max * eps` (~4e-14) rank tolerance. The in-code comment had validated the
+    statistic on 1,499 tables, never the df.
+  - two options that did nothing in jamovi:
+    - the LOESS cutpoints needed `fANCOVA`, which cutpointr only Suggests;
+    - "Bootstrap iterations" fed cutpointr's `boot_runs` (validation) instead of `boot_cut`.
+  - "NaN" in cells the notes call blank, in 7 of 15 analyses.
+- **Detection signal:**
+  - independent oracles that check the whole displayed row (df and p, not only the statistic);
+  - an engine-order harness that sweeps every visible cell for `is.double(v) && is.na(v)`;
+  - running the option in the jamovi app, where only Imports are installed.
+  - Two follow-ups were found only by a cold review of the fix diff. Advice text written for a
+    removed mutual exclusion survived the removal. A helper that newly returned `NA_real_` fed
+    callers that write cells.
+- **Prevention rules:**
+  - Rank tolerances are relative (`sqrt(.Machine$double.eps) * max(ev)`); test df, never only the
+    statistic.
+  - A method that reaches a package through another package's Suggests needs that package in the
+    module's `extra_imports`, plus an `@importFrom` in `zzz_imports.R` for R CMD check.
+  - When an option's `cutpointr`/engine argument has two similar names (`boot_runs`/`boot_cut`),
+    test that changing the option changes the output.
+  - Run the NA-cell sweep before every release. A display pass at the end of `.run()` is the
+    root-cause fix for files that use `NA_real_` as "not available".
+  - When removing an option exclusion, grep for every sentence that told users how to get around it.
+
+---
+
 ## 2026-11-30 — OncoPath 1.1.7 re-audit: results that depended on how data were spelled
 
 - **Failure mode:** the day after a "READY" 1.1.6 report, five independent oracle reviews found no

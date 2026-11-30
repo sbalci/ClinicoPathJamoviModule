@@ -155,7 +155,9 @@ methods optimize different aspects of classifier performance.}
 \item{metric}{Metric to optimize when determining the cutpoint.  Only
 applies to maximize/minimize methods. The legacy p_chisquared option
 identifier denotes the Pearson chi-squared statistic (without continuity
-correction), not its p-value.}
+correction), not its p-value. It is signed: negative when the cut-point's
+association runs against the Classification Direction, so a reversed
+cut-point is never selected as optimal.}
 
 \item{direction}{Direction of classification relative to the cutpoint. Use
 '>=' when higher test values indicate the positive class.}
@@ -180,8 +182,10 @@ the same metric value.}
 \item{allObserved}{Display performance metrics for all observed test values
 as potential cutpoints, not just the optimal cutpoint.}
 
-\item{boot_runs}{Number of bootstrap iterations for methods using
-bootstrapping. Set to 0 to disable bootstrapping.}
+\item{boot_runs}{Number of bootstrap resamples over which the bootstrapped
+cutpoint methods (Maximize/Minimize metric, bootstrapped) average the
+optimal cutpoint. 0 uses the cutpointr default of 50. Other cutpoint
+methods do not use this option.}
 
 \item{seed}{Random seed for reproducibility of bootstrap and permutation
 tests.}

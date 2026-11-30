@@ -537,15 +537,13 @@ test_that("VAL-agreement-12 the headline CI note names the SE that was actually 
                   r2 = factor(rep(c("Neg","Pos"), c(1, 19)), levels = lv))
   r <- .val_q(agreement(data = d, vars = c("r1","r2")))
   tb <- r$irrtable$asDF
-  # the interval is built from the NULL SE, not vcd's ASE (which is 0 here)
-  null_se <- local({ k <- irr::kappa2(d); k$value / k$statistic })
-  expect_equal((as.numeric(tb$kappa[1]) - as.numeric(tb$ci_lower[1])) / qnorm(0.975),
-               null_se, tolerance = 1e-8)
+  # vcd's ASE is 0 here. Since 1.1.8 (re-review 2026-11-30, A-6) no interval is built
+  # from the NULL SE, which describes kappa only at 0: the interval is blank.
+  expect_true(is.na(tb$ci_lower[1]) && is.na(tb$ci_upper[1]))
   notes <- vapply(r$irrtable$notes, function(n) n$note, character(1))
-  # Assert the note EXISTS and names the fallback before asserting what it does
-  # not say: with no notes at all, expect_false() below passes vacuously and the
-  # guard is dead.
-  expect_true(any(grepl("irr::kappa2 fallback", notes, fixed = TRUE)))
+  # Assert the note EXISTS before asserting what it does not say: with no notes at
+  # all, expect_false() below passes vacuously and the guard is dead.
+  expect_true(any(grepl("No confidence interval", notes, fixed = TRUE)))
   expect_false(any(grepl("non-null asymptotic standard error", notes)))
 })
 

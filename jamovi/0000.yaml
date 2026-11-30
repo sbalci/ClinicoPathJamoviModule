@@ -202,10 +202,12 @@ analyses:
     menuSubgroup: Patient Follow-Up Plots
     menuTitle: Swimmer Plot
     description: >
-      Creates comprehensive swimmer plots using the ggswim package to visualize
-      patient timelines, clinical events, milestones, and treatment responses.
-      Features enhanced data validation and complete ggswim integration for
-      professional clinical visualization.
+      Draws one lane per patient from start and end times (numbers or dates),
+      colored by best response, with optional censoring status, up to five
+      milestones, event markers and a grouping variable (ggswim). Reports ORR
+      and DCR with exact confidence intervals, median follow-up (reverse
+      Kaplan-Meier when a censoring status is given) and person-time by best
+      response. Response categories are read as supplied, not derived.
     ribbon: analyses
     category: analyses
   - title: Clinical Heatmap
@@ -2666,11 +2668,13 @@ analyses:
     menuGroup: OncoPath
     menuTitle: Diagnostic Test Meta-Analysis for Pathology
     description: >
-      Comprehensive meta-analysis of diagnostic test accuracy studies designed
-      for pathology research. Performs bivariate random-effects modeling,
-      proportional-hazards SROC analysis, meta-regression, and publication bias
-      assessment for AI algorithm validation and biomarker diagnostic accuracy
-      synthesis.
+      Pools one 2x2 table (TP, FP, FN, TN) per independent diagnostic accuracy
+      study: bivariate random-effects model (Reitsma) for pooled sensitivity,
+      specificity, likelihood ratios and DOR with prediction intervals;
+      proportional-hazards SROC model (Holling); heterogeneity; meta-regression
+      on one study-level covariate; Deeks' funnel-plot asymmetry test;
+      predictive values at assumed prevalences; and forest, SROC and funnel
+      plots.
     menuSubgroup: Meta-Analysis
   - title: Classification Performance Metrics for Digital Pathology
     name: mlpathology
@@ -4877,13 +4881,14 @@ analyses:
     menuSubgroup: Agreement
     menuTitle: Pathology Interrater Reliability
     description: >
-      Interrater reliability analysis including Cohen's kappa (2 raters),
-      Fleiss' kappa (3+ raters), Krippendorff's alpha, and consensus analysis.
-      Provides agreement statistics, visualization, and clinical interpretation
-      for categorical rating data. Optional independent-reader workflows report
-      disease-positive accuracy and binary, ordinal or numeric cutoff
-      disagreement with explicit case populations and exploratory cluster
-      intervals. The default retains standard categorical agreement.
+      Agreement among two or more pathologists on categorical or ordinal
+      ratings: Cohen's kappa (unweighted, linear or quadratic weights), Fleiss'
+      and Conger's kappa, Krippendorff's alpha, Gwet's AC1/AC2, PABAK, ICC,
+      consensus scoring and Usubutun diagnostic style clustering. Optional
+      independent-reader workflows report accuracy against a reference and
+      binary, ordinal or numeric cutoff disagreement, including near-cutoff
+      discordance, nondiagnostic calls, paired-modality comparisons and
+      patient-cluster bootstrap intervals.
     menuSubtitle: Agreement on Categorical and Ordinal Data
   - title: Auto-Plot (esquisse)
     name: esquisseauto

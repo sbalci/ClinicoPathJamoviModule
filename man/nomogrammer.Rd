@@ -21,7 +21,8 @@ nomogrammer(
   DetailLabels = c(prevalence = "Prevalence", plr = "PLR", nlr = "NLR", post_pos =
     "Post(+)", post_neg = "Post(-)"),
   Colors = c(pos = "red", neg = "blue"),
-  LegendLabels = NULL
+  LegendLabels = NULL,
+  PercentAccuracy = 1
 )
 }
 \arguments{
@@ -71,6 +72,9 @@ Callers pass \code{.faganColors(choice, theme)} so the lines can follow jamovi's
 
 \item{LegendLabels}{Named character vector (\code{pos}, \code{neg}) naming the two lines. When
 given, a legend is drawn at the bottom; colour is then not the only key to the lines.}
+
+\item{PercentAccuracy}{Rounding of the probabilities from 1\\% to 99.45\\% in the \code{Detail}
+text, as for \code{scales::percent()}: 1 (default) prints whole percents, 0.1 one decimal.}
 }
 \value{
 A ggplot2 object containing the Fagan nomogram. The plot shows:

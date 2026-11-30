@@ -953,7 +953,8 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                         `name`="niMargin", 
                         `title`="OPA Criterion", 
                         `type`="number", 
-                        `format`="pc"),
+                        `format`="pc", 
+                        `visible`="(useOpaCriterion)"),
                     list(
                         `name`="niResult", 
                         `title`="Criterion Met?", 

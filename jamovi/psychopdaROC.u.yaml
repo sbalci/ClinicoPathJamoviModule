@@ -155,7 +155,8 @@ children:
                 enable: >-
                   (method:maximize_metric || method:minimize_metric ||
                   method:maximize_loess_metric || method:minimize_loess_metric ||
-                  method:maximize_boot_metric || method:minimize_boot_metric)
+                  method:maximize_boot_metric || method:minimize_boot_metric ||
+                  method:oc_cost_ratio || method:oc_equal_sens_spec || method:oc_closest_01)
               - type: TextBox
                 name: boot_runs
                 format: number

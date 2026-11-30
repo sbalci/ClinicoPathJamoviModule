@@ -4,7 +4,7 @@ title: Advanced ROC Analysis
 menuGroup: meddecide
 menuSubgroup: ROC
 menuSubtitle: Advanced ROC analysis with statistical comparisons and effect sizes
-version: '1.1.6'
+version: '1.1.8'
 jas: '1.2'
 
 description:
@@ -272,7 +272,9 @@ options:
             Metric to optimize when determining the cutpoint. 
             Only applies to maximize/minimize methods. The legacy p_chisquared option
             identifier denotes the Pearson chi-squared statistic (without continuity
-            correction), not its p-value.
+            correction), not its p-value. It is signed: negative when the cut-point's
+            association runs against the Classification Direction, so a reversed cut-point
+            is never selected as optimal.
 
     - name: direction
       title: Classification direction
@@ -350,8 +352,9 @@ options:
       max: 10000
       description:
           R: >
-            Number of bootstrap iterations for methods using bootstrapping.
-            Set to 0 to disable bootstrapping.
+            Number of bootstrap resamples over which the bootstrapped cutpoint methods
+            (Maximize/Minimize metric, bootstrapped) average the optimal cutpoint. 0 uses
+            the cutpointr default of 50. Other cutpoint methods do not use this option.
 
     - name: seed
       title: Random seed
@@ -430,7 +433,8 @@ options:
           R: >
             Test whether the diagnostic performance differs significantly between multiple tests.
             Uses DeLong's method to compare Area Under the Curve (AUC) values.
-            Requires at least two test variables.
+            Requires at least two test variables. With a subgroup variable, the
+            tests are compared within each subgroup level.
 
     # ==========================================
     # VISUALIZATION OPTIONS

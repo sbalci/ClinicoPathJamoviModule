@@ -851,6 +851,12 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 )
                 advancedMetricsTable$setRow(rowNo = 1, values = advanced_values)
                 private$.footnoteNA(advancedMetricsTable, advanced_values, na_note, rowNo = 1)
+                # Always on (the F1 footnote below is off by default): with a supplied prior the
+                # row mixes two prevalences, F1 0.057 beside MCC 0.548 for 90/30/20/80 at 1%.
+                advancedMetricsTable$setNote("prior", if (isTRUE(pp))
+                    .fmt(.("F1 score uses the positive predictive value at the population prevalence you supplied ({prior}). Youden's index, balanced accuracy, MCC and the diagnostic odds ratio use the entered table as it stands, at its own prevalence."),
+                         prior = private$.pct(self$options$pprob))
+                    else NULL)
 
                 # Add footnotes for advanced metrics
                 if (self$options$fnote) {

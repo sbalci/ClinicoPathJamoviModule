@@ -94,6 +94,13 @@ enhancedROCClass <- R6::R6Class(
         # with_seed() restores the run's stream afterwards.
         .seed = 0,
         .withSeed = function(expr) withr::with_seed(private$.seed, expr),
+        # The seed as typed, for display (C-3): format() and sprintf("%s") print a round double
+        # such as 100000 as "1e+05". Read from the option, so renderers on a reopened file agree.
+        .seedText = function() {
+            s <- self$options$seed
+            if (is.null(s) || !is.finite(s)) s <- 0
+            base::format(s, scientific = FALSE, trim = TRUE)   # jmvcore::format() masks format() here
+        },
 
         # Initialize notice collection list
         .noticeList = list(),
@@ -531,7 +538,7 @@ enhancedROCClass <- R6::R6Class(
                 if (!nzchar(unit)) unit <- "row"
                 self$results$results$frozenMetrics$setNote("scope", sprintf(.("Percentile intervals resample whole patients when an ID is supplied, jointly across models and within fixed sites. These approximate intervals can under-cover, especially with rare outcomes or unequal cluster sizes. Counts and metrics weight every analyzed row equally (unit of observation: %s). Undefined or degenerate intervals are unavailable. Calibration logits require probabilities strictly between 0 and 1 and a converged nonseparated fit. Positive-only cohorts cannot estimate specificity or discrimination. No model is refitted and no cutoff is optimized."), .rocLabel(unit)))
                 self$results$results$frozenMetrics$setNote("seed", if (isTRUE(self$options$validationBootstrap))
-                    .fmt(.("Random seed: {seed}"), seed = self$options$seed))
+                    .fmt(.("Random seed: {seed}"), seed = private$.seedText()))
                 return()
             }
 
@@ -1318,7 +1325,7 @@ enhancedROCClass <- R6::R6Class(
             } else {
                 .("%1$s%% confidence intervals for the AUC are bootstrap intervals (%2$s) from %3$s usable resamples of %4$s attempted, drawn from all rows (boot package; Davison & Hinkley, 1997), random seed %5$s.")
             }, 100 * attr(ci, "conf.level"), type, attr(ci, "boot.used"),
-               attr(ci, "boot.n"), self$options$seed)
+               attr(ci, "boot.n"), private$.seedText())
         },
 
         .aucCiText = function() {
@@ -1382,15 +1389,22 @@ enhancedROCClass <- R6::R6Class(
         # averages 0.5 by construction, with nothing on screen saying why.
         # "ci_method" too (cross-analysis review XA-05, 2026-10-21): an interval is not read
         # correctly without its method, and the default page never named DeLong.
+        # Review 2026-11-30 (C-1, C-2): also the multi-class and partial-AUC interval method ("ci",
+        # "pauc_ci"), the in-sample calibration caveat ("scale"), the Hosmer-Lemeshow caution and
+        # the sample-prevalence caveat of the PPV and NPV ("prevalence").
         .keptTableNotes = c("seed", "rule", "cutpoint_optimism", "venkatraman", "multiplicity",
                             "ovr_average", "ovr_direction", "ovo_direction", "pair_order", "ci_method",
-                            "mcclish_below_diagonal"),
+                            "mcclish_below_diagonal", "ci", "pauc_ci", "scale", "hl_caution", "prevalence"),
+        # Footnotes kept on filled cells: the multi-class bootstrap limits name their actual
+        # interval type and usable resample count there (the "ci" note points to them).
+        .keptFootnoteColumns = list(multiClassAUC = c("auc_lower", "auc_upper")),
         .applyTableNotesOption = function() {
             if (isTRUE(self$options$showTableNotes)) return(invisible(NULL))
             strip <- function(item) {
                 if (inherits(item, "Table")) {
                     for (key in setdiff(names(item$notes), private$.keptTableNotes)) item$setNote(key, NULL)
                     for (column in item$columns) {
+                        if (column$name %in% private$.keptFootnoteColumns[[item$name]]) next
                         for (row in seq_len(item$rowCount)) {
                             cell <- column$getCell(row)
                             # a blanked statistic keeps the one sentence that says why it is blank
@@ -2297,7 +2311,7 @@ enhancedROCClass <- R6::R6Class(
             aucTable <- self$results$results$aucSummary
             .deleteTableRows(aucTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
             private$.noteDirection(aucTable, private$.rocObjects)
-            aucTable$setNote("seed", if (isTRUE(self$options$useBootstrap)) .fmt(.("Random seed: {seed}"), seed = self$options$seed))
+            aucTable$setNote("seed", if (isTRUE(self$options$useBootstrap)) .fmt(.("Random seed: {seed}"), seed = private$.seedText()))
             # What the AUC means depends on the direction each marker was read in (VAL-06): one
             # sentence when all markers share it, one per marker otherwise.
             dirs <- vapply(private$.rocResults, function(r) r$roc$direction, character(1))
@@ -2890,7 +2904,7 @@ enhancedROCClass <- R6::R6Class(
             compTable <- self$results$results$rocComparisons
             .deleteTableRows(compTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
             # bootstrap and Venkatraman (permutation) tests resample; DeLong does not
-            compTable$setNote("seed", if (self$options$comparisonMethod != "delong") .fmt(.("Random seed: {seed}"), seed = self$options$seed))
+            compTable$setNote("seed", if (self$options$comparisonMethod != "delong") .fmt(.("Random seed: {seed}"), seed = private$.seedText()))
             compTable$setNote(
                 "no_equivalence",
                 .("\"Not significantly different\" means no difference was detected in this sample; it does not establish that the two predictors perform equally, because the test may lack power to detect a difference of the size that would matter here.")
@@ -2978,7 +2992,7 @@ enhancedROCClass <- R6::R6Class(
             venkatraman <- identical(self$options$comparisonMethod, "venkatraman")
             detailTable$setNote("venkatraman", private$.venkatramanNote())
             # the AUC row's p comes from the same resampling test as ROC Curve Comparisons
-            detailTable$setNote("seed", if (self$options$comparisonMethod != "delong") .fmt(.("Random seed: {seed}"), seed = self$options$seed))
+            detailTable$setNote("seed", if (self$options$comparisonMethod != "delong") .fmt(.("Random seed: {seed}"), seed = private$.seedText()))
 
             for (i in 1:(length(predictors) - 1)) {
                 for (j in (i + 1):length(predictors)) {
@@ -3082,7 +3096,7 @@ enhancedROCClass <- R6::R6Class(
 
             statSummaryTable <- self$results$results$statisticalSummary
             .deleteTableRows(statSummaryTable)   # jamovi re-runs .run() on the same object; addRow() would stack duplicates
-            statSummaryTable$setNote("seed", if (self$options$comparisonMethod != "delong") .fmt(.("Random seed: {seed}"), seed = self$options$seed))
+            statSummaryTable$setNote("seed", if (self$options$comparisonMethod != "delong") .fmt(.("Random seed: {seed}"), seed = private$.seedText()))
             statSummaryTable$setNote(
                 "no_equivalence",
                 .("\"No significant difference (p >= 0.05)\" means no difference was detected in this sample; it does not establish that the two predictors perform equally, because the test may lack the power to detect a difference of the size that would matter here. The p-value is the probability of a result at least this extreme if there were no difference, not the probability that there is none. The Observed AUC difference column reports only how far apart the two observed AUCs are and which is higher, so a wide observed gap and a large p-value can appear on the same row when the sample is small.")
@@ -3182,7 +3196,7 @@ enhancedROCClass <- R6::R6Class(
             if (is.null(range_values)) return()   # .prepareData() raised the WARNING
             use_pa_boot <- isTRUE(self$options$bootstrapPartialAUC)
             # The interval is seed-dependent, so the seed that produced it has to be on the table.
-            paTable$setNote("seed", if (use_pa_boot) .fmt(.("Random seed: {seed}"), seed = self$options$seed))
+            paTable$setNote("seed", if (use_pa_boot) .fmt(.("Random seed: {seed}"), seed = private$.seedText()))
             paTable$setNote(
                 "pauc_ci",
                 # "requested", not asserted: .bootstrapAucCi() silently downgrades BCa to
@@ -3352,7 +3366,7 @@ enhancedROCClass <- R6::R6Class(
                         performance_gap <- hull_result$hull_auc - empirical_auc
 
                         # Interpretation
-                        interpretation <- private$.interpretConvexHull(performance_gap)
+                        interpretation <- private$.interpretConvexHull(performance_gap, empirical_auc)
 
                         row <- list(
                             predictor = .rocLabel(predictor, note = FALSE),
@@ -3432,9 +3446,13 @@ enhancedROCClass <- R6::R6Class(
         # point on a hull edge is reached only by randomly mixing the two cut-offs at its ends
         # (Provost & Fawcett 2001), and the hull is drawn through these data's own points (VAL-25g).
         # Banded at the displayed 3 dp.
-        .interpretConvexHull = function(performance_gap) {
+        # C-4: the hull always contains the chance diagonal, so for a curve below it (AUC < 0.5,
+        # a marker read against its direction) the gap measures that, not a gain from mixing.
+        .interpretConvexHull = function(performance_gap, empirical_auc = NA_real_) {
             gap <- round(performance_gap, 3)
-            if (gap < 0.005) {
+            if (isTRUE(round(empirical_auc, 3) < 0.5)) {
+                .fmt(.("The hull is {gap} above the empirical AUC, but the empirical curve runs largely below the chance diagonal (AUC below 0.5) and the hull always contains that diagonal: the gap reflects a marker read against its direction, not a gain from mixing cutoffs. Check Positive class, then Direction"), gap = sprintf("%.3f", gap))
+            } else if (gap < 0.005) {
                 .("Empirical curve is (almost) convex; the hull adds nothing")
             } else {
                 .fmt(.("The hull is {gap} above the empirical AUC; points between empirical operating points are reachable only by randomly mixing two cutoffs (Provost & Fawcett 2001); in-sample and optimistic"), gap = sprintf("%.3f", gap))
@@ -4542,7 +4560,7 @@ enhancedROCClass <- R6::R6Class(
 
             # the sentences above quote the AUC interval, which is a bootstrap one here
             if (isTRUE(self$options$useBootstrap))
-                report_html <- paste0(report_html, "<p><em>", jmvcore::htmlEscape(.fmt(.("Random seed: {seed}"), seed = self$options$seed)), "</em></p>")
+                report_html <- paste0(report_html, "<p><em>", jmvcore::htmlEscape(.fmt(.("Random seed: {seed}"), seed = private$.seedText())), "</em></p>")
             report_html <- paste0(report_html, "</div>")
 
             html$setContent(report_html)
@@ -4553,7 +4571,10 @@ enhancedROCClass <- R6::R6Class(
         .validateClinicalAssumptions = function(data) {
             # F-45: the POSITIVE share, not the smaller group's.
             pos_share <- if (is.null(private$.positiveClass)) NA_real_ else mean(data[[private$.outcome]] == private$.positiveClass)
-            if (self$options$clinicalContext == "screening" && isTRUE(pos_share > 0.30)) {
+            # Only when the PPV and NPV use the sample prevalence (C-4): with a target prevalence
+            # entered, the advice has already been followed.
+            if (self$options$clinicalContext == "screening" && isTRUE(pos_share > 0.30) &&
+                isTRUE(self$options$useObservedPrevalence)) {
                 private$.addNotice(type = "WARNING", title = .("Screening Context Note"),
                     content = sprintf(.("High disease prevalence (%s%% positive) is unusual for screening populations. Consider whether this sample reflects the population to be screened: PPV and NPV depend on prevalence."),
                         round(100 * pos_share, 1)))
@@ -4830,7 +4851,7 @@ enhancedROCClass <- R6::R6Class(
                             ) +
                                 # each band in its curve's colour (the colour scale maps sorted names)
                                 ggplot2::scale_fill_manual(values = stats::setNames(cb_colors, sort(unique(plot_data$Predictor))))
-                            captions <- c(.fmt(.("Pointwise {level}% bootstrap intervals for sensitivity at specificity 0.1-0.9. Random seed: {seed}"), level = self$options$confidenceLevel, seed = self$options$seed), captions)
+                            captions <- c(.fmt(.("Pointwise {level}% bootstrap intervals for sensitivity at specificity 0.1-0.9. Random seed: {seed}"), level = self$options$confidenceLevel, seed = private$.seedText()), captions)
                         }
                         if (length(captions)) p <- p + ggplot2::labs(caption = paste(captions, collapse = "\n"))
                     }
@@ -6106,7 +6127,7 @@ enhancedROCClass <- R6::R6Class(
             ovr <- identical(self$options$multiClassStrategy, "ovr")
             boot <- isTRUE(self$options$useBootstrap) && ovr
             level <- self$options$confidenceLevel
-            aucTable$setNote("seed", if (boot) .fmt(.("Random seed: {seed}"), seed = self$options$seed))
+            aucTable$setNote("seed", if (boot) .fmt(.("Random seed: {seed}"), seed = private$.seedText()))
             aucTable$setNote("ci", if (boot) {
                 sprintf(.("AUC limits use %1$s%% bootstrap intervals when estimable (requested type: %2$s; %3$s attempted resamples). Each interval's footnote identifies the actual type and usable resample count."), level,
                         switch(self$options$bootstrapMethod, percentile = .("percentile"), basic = .("basic"), "BCa"), self$options$bootstrapSamples)
@@ -6759,7 +6780,7 @@ enhancedROCClass <- R6::R6Class(
             # printed the seed but not B - so the run was not reproducible from what is shown.
             validation_B <- min(self$options$bootstrapSamples %||% 100, 200)
             summary_text <- paste0("<h3>", jmvcore::htmlEscape(.("Internal Validation")), " (", private$.safeHtmlOutput(val_method), ")</h3>",
-                                   "<p>", jmvcore::htmlEscape(.fmt(.("Random seed: {seed}"), seed = self$options$seed)), "</p>")
+                                   "<p>", jmvcore::htmlEscape(.fmt(.("Random seed: {seed}"), seed = private$.seedText())), "</p>")
             if (val_method == "bootstrap" || val_method == "both") {
                 summary_text <- paste0(summary_text, "<p>",
                     jmvcore::htmlEscape(.fmt(
@@ -6781,7 +6802,8 @@ enhancedROCClass <- R6::R6Class(
             lp_auc <- function(y, score) as.numeric(pROC::roc(y, score, direction = "<", quiet = TRUE)$auc)
             # fixed decimals: jmvcore's format() prints 0.0001 as "1e-04"
             f3 <- function(x) sprintf("%.3f", x)
-            f4 <- function(x) sprintf("%.4f", x)
+            # C-4: a value that rounds to zero prints "0.0000", not "-0.0000"
+            f4 <- function(x) sprintf("%.4f", ifelse(abs(x) < 5e-5, 0, x))
             failed <- function(predictor, e) paste0("<p>", jmvcore::htmlEscape(.fmt(
                 .("Validation failed for {pred}: {msg}"), pred = predictor, msg = conditionMessage(e))), "</p>")
 

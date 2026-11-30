@@ -27,6 +27,7 @@ rc_run <- function(..., data = rc_data()) {
 # The jamovi client evaluates .u.yaml `enable:` with no operator precedence: operands fold
 # strictly left to right. Operands: name, name:level, !operand, (group).
 rc_enable <- function(expr, values) {
+  if (is.null(expr)) return(TRUE)  # no enable: binding, the control is always enabled
   s <- gsub("\\s+", "", expr)
   stopifnot(startsWith(s, "("), endsWith(s, ")"))
   pos <- 1L
@@ -88,10 +89,12 @@ test_that("consensus and method modes ignore a prevalence setting left from dise
     metrics <- a$results$comparatorMetrics$asDF
     expect_equal(metrics$lower[1], stats::binom.test(34, 40)$conf.int[1])
   }
-  # The disease path still rejects the pair and still reports the prevalence source
+  # The disease path accepts the pair since 1.1.8 (as decision does) and still reports the
+  # prevalence source; the CI tables stay at the sample prevalence and say so.
   for (mode in c("legacy", "disease")) {
     a <- rc_run(referenceType = mode, pp = TRUE, pprob = 0.2, ci = TRUE)
-    expect_true(grepl("Conflicting Options", a$results$notices$content, fixed = TRUE))
+    expect_false(grepl("Conflicting Options", a$results$notices$content, fixed = TRUE))
+    expect_false(is.null(a$results$epirTable1$notes$pv_prevalence))
     a <- rc_run(referenceType = mode, pp = TRUE, pprob = 0.2)
     expect_true(grepl("Prevalence Source", a$results$notices$content, fixed = TRUE))
   }
@@ -109,9 +112,8 @@ test_that("a ticked CI or prevalence checkbox can always be unticked where it is
       # ci is used in every mode, pp only on the disease path
       if (ci_value) expect_true(rc_enable(ci, values), info = label)
       if (pp_value && disease_path) expect_true(rc_enable(pp, values), info = label)
-      # mutual exclusion is kept where both apply
-      if (disease_path && pp_value && !ci_value) expect_false(rc_enable(ci, values), info = label)
-      if (disease_path && ci_value && !pp_value) expect_false(rc_enable(pp, values), info = label)
+      # no mutual exclusion since 1.1.8: both can be ticked on the disease path
+      if (disease_path) expect_true(rc_enable(pp, values), info = label)
       # comparator modes offer intervals whatever pp holds
       if (!disease_path) expect_true(rc_enable(ci, values), info = label)
     }
@@ -287,7 +289,7 @@ test_that("every mapping problem is reported in one notice, reference included",
   expect_match(notices, "b: The negative level", fixed = TRUE)
   a <- rc_run(goldPositive = NULL, test2Negative = NULL)
   expect_match(a$results$notices$content, "Levels Not Yet Selected", fixed = TRUE)
-  expect_match(a$results$notices$content, "Reference positive level, Test 2 negative level", fixed = TRUE)
+  expect_match(a$results$notices$content, "Reference positive, Test 2 negative level", fixed = TRUE)
 })
 
 test_that("the recorded rule keeps level labels with braces exactly", {

@@ -47,7 +47,7 @@
 # ==============================================
 
 
-new_version: "1.1.7"
+new_version: "1.1.8"
 new_date: "2026-11-30"
 quick: false
 TEST: false
@@ -90,20 +90,20 @@ modes:
     datetimeconverter: ["test-jsurvival-audit-fixes-20261108.R"]
     singlearm: ["helper-jsurvival-audit-failures.R", "test-singlearm-domain-validation.R", "test-singlearm-time-landmark-fixes.R", "test-competing-risk-handoff.R"]
     multisurvival: ["test-multisurvival-stratify.R", "test-multisurvival-adjusted-cox-consistency.R"]
-    decision: ["test-decision-release-inputs.R", "test-decision-release-metrics.R", "test-decision-audit-fixes.R", "test-decision-reference-pages.R", "test-decision-release-fixes.R", "test-meddecide-release-review-2026-11-07.R"]
+    decision: ["test-meddecide-release-1-1-8-diagnostic.R", "test-decision-release-inputs.R", "test-decision-release-metrics.R", "test-decision-audit-fixes.R", "test-decision-reference-pages.R", "test-decision-release-fixes.R", "test-meddecide-release-review-2026-11-07.R"]
     decisioncalculator: ["test-decisioncalculator-release-inputs.R", "test-decisioncalculator-correction-explanation.R", "test-decisioncalculator-release-fixes.R"]
     decisioncombine: ["test-decisioncombine-release-inputs.R", "test-decisioncombine-correction-explanation.R", "test-decisioncombine-release-fixes.R"]
-    enhancedROC: ["test-enhancedROC-release-inputs.R", "test-enhancedROC-release-parity.R", "test-enhancedROC-release-fixes.R", "test-enhancedROC-release-fixes-2026-10-21.R"]
-    agreement: ["helper-agreement.R", "test-agreement-release-fallback.R", "test-agreement-audit-fixes.R", "test-agreement-zero-unanimity.R", "test-agreement-release-fixes.R"]
-    decisioncurve: ["test-decisioncurve-audit-fixes.R", "test-decisioncurve-release-fixes.R"]
+    enhancedROC: ["test-meddecide-release-1-1-8-enhancedroc.R", "test-enhancedROC-release-inputs.R", "test-enhancedROC-release-parity.R", "test-enhancedROC-release-fixes.R", "test-enhancedROC-release-fixes-2026-10-21.R"]
+    agreement: ["test-meddecide-release-1-1-8-agreement.R", "helper-agreement.R", "test-agreement-release-fallback.R", "test-agreement-audit-fixes.R", "test-agreement-zero-unanimity.R", "test-agreement-release-fixes.R"]
+    decisioncurve: ["test-meddecide-release-1-1-8-models.R", "test-decisioncurve-audit-fixes.R", "test-decisioncurve-release-fixes.R"]
     lassologistic: ["test-lassologistic-audit-fixes.R", "test-lassologistic-release-fixes.R"]
-    cotest: ["test-cotest-release-fixes.R"]
+    cotest: ["test-meddecide-release-1-1-8-calculators.R", "test-cotest-release-fixes.R"]
     decisioncompare: ["test-decisioncompare-release-fixes.R"]
     kappaSizeCI: ["test-kappaSizeCI-release-fixes.R"]
     kappaSizeFixedN: ["test-kappaSizeFixedN-release-fixes.R"]
     kappaSizePower: ["test-kappaSizePower-release-fixes.R"]
     nogoldstandard: ["test-nogoldstandard-release-fixes.R"]
-    psychopdaROC: ["test-psychopdaROC-release-fixes.R"]
+    psychopdaROC: ["test-meddecide-release-1-1-8-roc.R", "test-psychopdaROC-release-fixes.R"]
     sequentialtests: ["test-sequentialtests-release-fixes.R"]
 
 # Routing -- four categories, by menuGroup suffix:
@@ -179,6 +179,12 @@ modules:
       #   kable(format = "html") in decisioncompare's original-data panel, now Tables.
       #   Umbrella-only users (oddsratio, tableone, multisurvival, jvisr) ship elsewhere.
       - "knitr"
+    # psychopdaROC's LOESS cutpoint methods (maximize/minimize_loess_metric) call fANCOVA
+    # through cutpointr, which only Suggests it. The use is requireNamespace()-guarded, which
+    # the NAMESPACE->DESCRIPTION sync cannot see, and jamovi installs Imports, never Suggests:
+    # without this entry the two methods always fell back to plain Youden (re-review 2026-11-30).
+    extra_imports:
+      - "fANCOVA"
     i18n_files:
       - "catalog.pot"
       - "en.po"

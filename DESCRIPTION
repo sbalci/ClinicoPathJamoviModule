@@ -41,7 +41,7 @@ Imports: aftgee, anytime, arsenal, assertions, BART, base64enc, BayesFactor, bay
     datefixR, dbscan, dcurves, dendextend, DescTools, DiagrammeR,
     DiagrammeRsvg, dials, digest, DoE.base, doParallel, dplyr, DT, dunn.test,
     e1071, easyalluvial, effectsize, emmeans, Epi, epiR, epitools, esquisse,
-    eurostat, exact2x2, explore, ez, factoextra, FactoMineR, fastICA,
+    eurostat, exact2x2, explore, ez, factoextra, FactoMineR, fANCOVA, fastICA,
     fastshap, FFTrees, finalfit, flexsurv, flexsurvcure, fmsb, forcats,
     foreach, forestmodel, frailtypack, frailtySurv, FSA, gbm, geepack,
     ggalluvial, GGally, ggbeeswarm, ggcharts, ggcorrplot, ggdendro, ggdist,

@@ -126,3 +126,4 @@ promotion/
 tests/testthat/testthat-problems.rds
 .claude/settings.local.json
 
+.playwright-mcp/

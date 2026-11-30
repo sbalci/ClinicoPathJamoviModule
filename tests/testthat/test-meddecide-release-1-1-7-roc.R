@@ -164,7 +164,11 @@ test_that("F-03: Brier score in compareClassifiers is withheld under direction '
   r_le <- r117_ps_run(data = d, dependentVars = "p", classVar = "y",
     positiveClass = "Positive", negativeClass = "Negative",
     direction = "<=", compareClassifiers = TRUE)
-  expect_true(is.na(r_le$rocComparisonTable$asDF$brier[1]))
+  # 1.1.8: when no marker qualifies the Brier column is hidden (asDF then drops it); the
+  # cell itself is blank, never a number.
+  expect_false(r_le$rocComparisonTable$getColumn("brier")$visible)
+  brier_le <- r_le$rocComparisonTable$getCell(rowNo = 1, "brier")$value
+  expect_true(identical(brier_le, "") || is.na(brier_le))
   expect_true("brier_direction" %in% names(r_le$rocComparisonTable$notes))
 })
 
@@ -239,7 +243,8 @@ test_that("F-07: usePriorPrev guards 0/0 Bayes PPV/NPV as NA (not NaN) and notes
   tt <- r$thresholdTable$asDF
   expect_false(any(is.nan(tt$ppv)))
   expect_false(any(is.nan(tt$npv)))
-  expect_true(is.na(tt$ppv[is.infinite(tt$threshold)]))
+  # 1.1.8: the +/-Inf "nobody positive" end (where PPV is 0/0) is no longer listed as a cut-off.
+  expect_false(any(is.infinite(tt$threshold)))
   expect_true("prior_prev_unused" %in% names(r$clinicalUtilityTable$notes))
   expect_true("prior_prev_unused" %in% names(r$decisionCurveTable$notes))
   expect_match(r117_notes(r$decisionCurveTable), "observed sample prevalence", fixed = TRUE)

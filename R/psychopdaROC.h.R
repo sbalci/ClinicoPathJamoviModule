@@ -1743,7 +1743,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         `type`="text"),
                     list(
                         `name`="observed_power", 
-                        `title`="Observed Power", 
+                        `title`="Power at Current N", 
                         `type`="number", 
                         `format`="pc"),
                     list(
@@ -2345,7 +2345,9 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param metric Metric to optimize when determining the cutpoint.  Only
 #'   applies to maximize/minimize methods. The legacy p_chisquared option
 #'   identifier denotes the Pearson chi-squared statistic (without continuity
-#'   correction), not its p-value.
+#'   correction), not its p-value. It is signed: negative when the cut-point's
+#'   association runs against the Classification Direction, so a reversed
+#'   cut-point is never selected as optimal.
 #' @param direction Direction of classification relative to the cutpoint. Use
 #'   '>=' when higher test values indicate the positive class.
 #' @param specifyCutScore Specific cutpoint value to use when method is set to
@@ -2364,8 +2366,10 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   the same metric value.
 #' @param allObserved Display performance metrics for all observed test values
 #'   as potential cutpoints, not just the optimal cutpoint.
-#' @param boot_runs Number of bootstrap iterations for methods using
-#'   bootstrapping. Set to 0 to disable bootstrapping.
+#' @param boot_runs Number of bootstrap resamples over which the bootstrapped
+#'   cutpoint methods (Maximize/Minimize metric, bootstrapped) average the
+#'   optimal cutpoint. 0 uses the cutpointr default of 50. Other cutpoint
+#'   methods do not use this option.
 #' @param seed Random seed for reproducibility of bootstrap and permutation
 #'   tests.
 #' @param usePriorPrev Use a specified prior prevalence instead of the sample

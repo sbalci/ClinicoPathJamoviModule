@@ -2524,13 +2524,15 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 mean_optimism_slope <- boot$mean_optimism_slope
                 table$setNote("seed", .fmt(.("Random seed: {seed}"), seed = self$options$random_seed))
 
-                table$setNote("slope_na", if (isTRUE(boot$separated))
+                slope_na <- if (isTRUE(boot$separated))
                     .("The calibration slope is not estimable: the predicted probabilities separate the two outcome classes completely on these data, so the slope is infinite rather than a number. Treat the apparent performance as an artefact of separation.")
                     else if (is.na(apparent_slope))
                     .("The calibration slope is not estimable: every case received the same predicted probability, so there is no linear predictor to calibrate.")
                     else if (is.na(mean_optimism_slope))
                     .("No bootstrap replicate produced a calibration slope (each replicate model gave every case the same probability), so the apparent slope could not be corrected.")
-                    else NULL)
+                    else NULL
+                table$setNote("slope_na", if (!is.null(slope_na))
+                    paste(slope_na, .("The calibration-slope cells without a value are left blank.")))
                 # A replicate whose model separates its own resample has no finite slope and
                 # drops out of the slope optimism only, so say how many the correction rests on.
                 table$setNote("slope_subset", if (!is.na(mean_optimism_slope) && boot$n_slope < n_ok)
@@ -2570,11 +2572,18 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 )
 
                 for (key in names(rows)) {
-                    table$setRow(rowKey = key, values = list(
+                    values <- list(
                         apparent = rows[[key]][[1]],
                         optimism = rows[[key]][[2]],
                         corrected = rows[[key]][[3]]
-                    ))
+                    )
+                    table$setRow(rowKey = key, values = values)
+                    # A double NA is printed "NaN" by jamovi; "" is the blank cell, and the
+                    # slope_na / boot notes above say why it is blank.
+                    for (col in names(values))
+                        if (is.double(values[[col]]) && length(values[[col]]) == 1L &&
+                            is.na(values[[col]]))
+                            table$setCell(col = col, value = "", rowKey = key)
                 }
 
                 if (!is.na(mean_optimism_auc) && mean_optimism_auc > 0.05) {

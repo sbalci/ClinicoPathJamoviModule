@@ -54,8 +54,9 @@ decisioncurve(
 \arguments{
 \item{data}{The data as a data frame.}
 
-\item{outcome}{Binary outcome variable (0/1 or FALSE/TRUE). This represents
-the condition or event you want to predict.}
+\item{outcome}{Binary factor outcome: the condition or event the models
+predict. Choose the level that is the event under Positive Outcome
+(outcomePositive); it is never taken from the order of the levels.}
 
 \item{outcomePositive}{Which level of the outcome variable represents the
 positive case (presence of condition/event). It is never taken from the

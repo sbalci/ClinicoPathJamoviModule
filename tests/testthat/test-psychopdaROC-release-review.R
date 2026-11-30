@@ -592,14 +592,17 @@ test_that("decision-curve plot state uses the complete-case prevalence and the t
     expect_true(pr$p$.plotDecisionCurve(pr$a$results$decisionCurvePlot$get(key = "sep"), ggplot2::theme_minimal(), NULL))
 })
 
-test_that("subgroup analysis: DeLong is an explicit error, IDI/NRI say they use the full sample", {
+test_that("subgroup analysis: DeLong runs within each level, IDI/NRI say they use the full sample", {
     skip_if_not_installed("pROC")
     d <- ps_data()
     set.seed(5)
     d$m2 <- d$biomarker + rnorm(nrow(d), 0, 20)
     pr <- ps_private_data(d, dependentVars = c("biomarker", "m2"), classVar = "disease_status",
                           positiveClass = "Disease", negativeClass = "Healthy", refVar = NULL, subGroup = "sex", delongTest = TRUE)
-    expect_error(pr$p$.run(), "DeLong")     # .validateInputs(): actionable, not a silent skip
+    # 1.1.8: DeLong runs within each level of the subgroup (it used to refuse the analysis).
+    expect_no_error(pr$p$.run())
+    expect_equal(nrow(pr$a$results$delongComparisonTable$asDF), length(unique(stats::na.omit(d$sex))))
+    expect_match(tnote(pr$a$results$delongComparisonTable, "subgroup_delong"), "within each level", fixed = TRUE)
     pr <- ps_private_data(d, dependentVars = c("biomarker", "m2"), classVar = "disease_status",
                           positiveClass = "Disease", negativeClass = "Healthy", refVar = NULL, subGroup = "sex",
                           calculateIDI = TRUE, calculateNRI = TRUE)

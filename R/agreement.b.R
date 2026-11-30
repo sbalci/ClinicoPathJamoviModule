@@ -536,7 +536,24 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # tables, max difference 4e-14; release review 2026-09-25). d lies in the
                 # column space of V, so Keefe's Bhapkar identity below still holds.
                 ev <- eigen(V, symmetric = TRUE)
-                keep <- ev$values > max(dim(V)) * max(abs(ev$values)) * .Machine$double.eps
+                # Relative tolerance (MASS::ginv convention). The old max(dim) * eps cut-off
+                # sat BELOW the rounding noise of V's null eigenvalue (~1e-13), counted it,
+                # and reported df = k instead of k - 1 in 147 of 200 random 4-category tables
+                # (re-review 2026-11-30): the statistic was right, the p-value too large.
+                keep <- ev$values > sqrt(.Machine$double.eps) * max(ev$values)
+                # Cross-check: rank(V) = k - (number of groups of categories linked by a
+                # discordant case). Trust the graph when the two disagree.
+                adj <- matrix(as.vector(tab + t(tab)) > 0, k, k)
+                diag(adj) <- TRUE
+                reach <- adj
+                repeat {
+                    nxt <- (reach %*% adj) > 0
+                    if (all(nxt == reach)) break
+                    reach <- nxt
+                }
+                rank_graph <- k - nrow(unique(reach))
+                if (sum(keep) != rank_graph)
+                    keep <- seq_along(ev$values) <= rank_graph
                 if (!any(keep)) return(NULL)
                 sm <- sum(drop(crossprod(ev$vectors[, keep, drop = FALSE], d))^2 / ev$values[keep])
                 if (!is.finite(sm)) return(NULL)
@@ -577,6 +594,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # that same sentence names. Measured on the 2x2 table
                 # matrix(c(29, 12, 20, 339), 2, byrow = TRUE).
                 kappa_raw <- result2[["value"]]
+                # Round off floating-point noise only (see .kappaBandLabel).
+                if (is.numeric(kappa_raw) && length(kappa_raw) == 1L) kappa_raw <- round(kappa_raw, 10)
                 p_val <- result2[["p.value"]]
                 method <- result2[["method"]]
 
@@ -680,6 +699,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         .("Kappa could not be computed for these data, so no consistency statement can be made. Check the notes on the results table for the reason.")
                     } else if (kappa_raw >= 0.60) {
                         paste0(.("Agreement is substantial or higher on the Landis &amp; Koch scale - that phrase labels the size of the number, it is not a verdict on any particular use. Kappa is chance-corrected, so it is not the share of cases the raters matched on: that share is the Agreement % shown above, and with three or more raters that column counts only the cases they ALL matched on, which can sit below kappa."), " ", ci_pointer)
+                    } else if (kappa_raw < 0) {
+                        paste0(.("A kappa below 0 means the raters agreed LESS often than chance alone would produce: their disagreements are systematic rather than random. Check whether one rater's categories are coded in reverse or shifted, and look at the off-diagonal cells of the contingency table to see which categories are swapped."), " ", ci_pointer)
                     } else if (kappa_raw >= 0.40) {
                         paste0(.("A kappa between 0.40 and 0.60 means the raters agreed moderately more often than chance alone would produce. It is not the proportion of cases they matched on - that is the Agreement % above, which with three or more raters counts only the cases they ALL matched on. A rare rating category can also hold kappa down while raw matching stays high; any low-prevalence note under the table flags that."), " ", ci_pointer)
                     } else {
@@ -1493,6 +1514,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                         # Add interpretation note
                         kappa_val <- light_result$value
+                        if (is.numeric(kappa_val)) kappa_val <- round(kappa_val, 10)  # see .kappaBandLabel
                         if (is.na(kappa_val)) {
                             # The verdict a clinician actually reads was a bare English literal spliced
                             # into an otherwise translated sentence, so a Turkish user got a Turkish
@@ -2424,7 +2446,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # A* is 0 at chance and 1 at perfect agreement (it is the one-way
                         # intraclass correlation A = ((m - 1) r + 1) / m solves for), so the
                         # ICC cut-points apply to it.
-                        a_star <- (n_raters * a_value - 1) / (n_raters - 1)
+                        a_star <- round((n_raters * a_value - 1) / (n_raters - 1), 10)  # see .kappaBandLabel
                         interp <- if (is.na(a_value)) {
                             .("Not estimable")
                         } else if (a_star < 0.50) {
@@ -4168,15 +4190,24 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 } else {
                                     margin <- tdi_estimate - acceptable_limit
                                     pct_over <- if (acceptable_limit > 0) (margin / acceptable_limit) * 100 else NA
+                                    # Print the TDI with as many digits as it takes to differ
+                                    # from the limit: "TDI=10 exceeds the limit (10) by 0.0416
+                                    # (0%)" read as a contradiction (re-review 2026-11-30).
+                                    dg <- 3L
+                                    while (dg < 10L && signif(tdi_estimate, dg) == signif(acceptable_limit, dg)) dg <- dg + 1L
+                                    tdi_txt <- format(signif(tdi_estimate, dg), scientific = FALSE, trim = TRUE)
+                                    lim_txt <- format(signif(acceptable_limit, 6), scientific = FALSE, trim = TRUE)
+                                    margin_txt <- format(signif(margin, 3), scientific = FALSE, trim = TRUE)
                                     if (!is.na(pct_over)) {
                                         interp <- sprintf(
-                                            .("Observed criterion not met - empirical TDI=%1$.3g exceeds the prespecified limit (%2$.3g) by %3$.3g (%4$.0f%%)."),
-                                            tdi_estimate, acceptable_limit, margin, pct_over
+                                            .("Observed criterion not met - empirical TDI=%1$s exceeds the prespecified limit (%2$s) by %3$s (%4$s%%)."),
+                                            tdi_txt, lim_txt, margin_txt,
+                                            format(signif(pct_over, 2), scientific = FALSE, trim = TRUE)
                                         )
                                     } else {
                                         interp <- sprintf(
-                                            .("Observed criterion not met - empirical TDI=%1$.3g exceeds the prespecified limit (%2$.3g) by %3$.3g."),
-                                            tdi_estimate, acceptable_limit, margin
+                                            .("Observed criterion not met - empirical TDI=%1$s exceeds the prespecified limit (%2$s) by %3$s."),
+                                            tdi_txt, lim_txt, margin_txt
                                         )
                                     }
                                 }
@@ -6166,18 +6197,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                             got_ci <- TRUE
                                             used_gwet_ci <- TRUE
                                         }
-                                        if (!got_ci && n_raters == 2) {
-                                            z_stat <- kappa_result$statistic
-                                            if (!is.null(z_stat) && is.finite(z_stat) &&
-                                                abs(z_stat) > 1e-6 && is.finite(agreement_stat)) {
-                                                se <- abs(agreement_stat / z_stat)
-                                                if (se < 2) {
-                                                    ci_lower <- max(-1, agreement_stat - zc_sub * se)
-                                                    ci_upper <- min(1, agreement_stat + zc_sub * se)
-                                                    used_null_se <- TRUE
-                                                }
-                                            }
-                                        }
+                                        # No non-null ASE: leave the interval blank rather
+                                        # than build one from the null SE (see .pairKappaWithCI).
+                                        if (!got_ci && n_raters == 2 && is.finite(agreement_stat))
+                                            used_null_se <- TRUE
                                         # A subgroup whose every rating is one category has
                                         # chance agreement 1, so kappa is 0/0: it printed NaN
                                         # (Cohen) or Inf (Fleiss) with "Error calculating
@@ -6322,7 +6345,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         if (used_null_se) {
                             table$setNote(
                                 "ci_null_se",
-                                .("At least one interval in this table was built from the null-hypothesis standard error (kappa divided by its H0 test statistic) because the non-null asymptotic standard error from vcd::Kappa was unavailable for that subgroup. Null-SE intervals use a variance under zero agreement; their coverage at nonzero kappa is uncertain.")
+                                .("At least one subgroup has no confidence interval: vcd::Kappa returned no finite non-null standard error for its table (for example perfect agreement, or a category one rater never used), and the null-hypothesis standard error describes the spread of kappa only at kappa = 0, so no interval is built from it.")
                             )
                         }
                         table$setNote("ci_method_fleiss",
@@ -7892,7 +7915,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</h4>\n                    <ul style='margin: 0; padding-left: 20px;'>\n                        <li>",
                     jmvcore::format(.("ICC intervals and p-values come from irr::icc: the F-distribution interval of McGraw {tag1} Wong (1996) for ICC(2,1), and an F test of ICC = 0"), tag1 = "&amp;"),
                     "</li>\n                        <li>",
-                    .("Cohen's kappa intervals use the non-null asymptotic standard error from vcd::Kappa, on the scale set by the kappa CI method option; where that standard error is unavailable the null-hypothesis standard error is used and a note says so. The pooled Fleiss' kappa row carries no interval"),
+                    .("Cohen's kappa intervals use the non-null asymptotic standard error from vcd::Kappa, on the scale set by the kappa CI method option; where that standard error is unavailable no interval is shown and a note says so. The pooled Fleiss' kappa row carries no interval"),
                     "</li>\n                        <li>",
                     .("Weighted kappa is used only when the Weighted kappa option is set AND both of a rater's time points are ordered (an ordinal factor or numeric codes) with three or more categories; otherwise the row reports unweighted kappa and a note names the raters affected"),
                     "</li>\n                        <li>",
@@ -8221,10 +8244,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     # printed.
                                     ci_lower <- NA_real_
                                     ci_upper <- NA_real_
+                                    if (identical(kc$method, "irr-fallback") && is.finite(kappa_value)) {
+                                        intra_used_null_se <- TRUE
+                                    }
                                     if (!is.na(kc$se) && kc$se > 0 && is.finite(kappa_value)) {
-                                        if (identical(kc$method, "irr-fallback")) {
-                                            intra_used_null_se <- TRUE
-                                        }
 
                                         # Take the helper's interval. Rebuilding a Wald one
                                         # here ignored kappaCIMethod, so this table disagreed
@@ -8248,6 +8271,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                         p = p_value,
                                         interpretation = interp
                                     ))
+                                    # No non-null SE: blank the interval ("" - a double NA shows "NaN").
+                                    if (identical(kc$method, "irr-fallback") && is.finite(kappa_value))
+                                        .footnoteMissingCells(intraTable, rater,
+                                            list(ci_lower = ci_lower, ci_upper = ci_upper),
+                                            .("No interval: no finite non-null standard error for this rater's table."))
                                 } else {
                                     intraTable$addRow(rowKey = rater, list(
                                         rater = rater,
@@ -8291,7 +8319,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         if (intra_used_null_se) {
                             intraTable$setNote(
                                 "ci_null_se",
-                                .("At least one interval in this table was built from the null-hypothesis standard error (kappa divided by its H0 test statistic) because the non-null asymptotic standard error from vcd::Kappa was unavailable for that rater, most often because a rating category is unused at one time point and the agreement table is near-degenerate. Null-SE intervals use a variance under zero agreement; their coverage at nonzero kappa is uncertain.")
+                                .("At least one rater has no confidence interval: vcd::Kappa returned no finite non-null standard error for that rater's table (for example perfect agreement, or a category unused at one time point), and the null-hypothesis standard error describes the spread of kappa only at kappa = 0, so no interval is built from it.")
                             )
                         }
 
@@ -8478,7 +8506,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 # say so - the same choice the main irrtable already
                                 # makes.
                                 if (n_raters == 2) {
-                                    if (!is.null(kc_inter) && !is.na(kc_inter$ci_lower)) {
+                                    if (!is.null(kc_inter) && (!is.na(kc_inter$ci_lower) ||
+                                                               identical(kc_inter$method, "irr-fallback"))) {
                                         # Same event, same words as the headline table:
                                         # a reader comparing the two must not be told
                                         # one used vcd's ASE and the other the fallback
@@ -8486,13 +8515,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                         self$results$maxwellREGroup$interIntraRaterInterTable$setNote(
                                             "ci_method",
                                             if (identical(kc_inter$method, "irr-fallback")) {
-                                                if (!requireNamespace("vcd", quietly = TRUE)) {
-                                                    sprintf(.("%.0f%% confidence interval via the irr::kappa2 fallback (approximate, built from the null-hypothesis standard error). Install the 'vcd' package to enable the more accurate ASE-based interval. This variance is estimated under zero agreement; interval coverage at nonzero kappa is uncertain."),
-                                                        100 * self$options$confLevel)
-                                                } else {
-                                                    sprintf(.("%.0f%% confidence interval via the irr::kappa2 fallback (approximate, built from the null-hypothesis standard error): vcd::Kappa could not return a finite SE for this (near-degenerate) table. This variance is estimated under zero agreement; interval coverage at nonzero kappa is uncertain."),
-                                                        100 * self$options$confLevel)
-                                                }
+                                                private$.noNonNullSeNote()
                                             } else if (identical(self$options$kappaCIMethod, "fisherz")) {
                                                 sprintf(.("%.0f%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), applied on the Fisher z (arc-tangent) scale and transformed back, so the limits are asymmetric about kappa and do not match psych::cohen.kappa. The p-value is a Wald test of H0: kappa = 0 that divides kappa by the same standard error."),
                                                     100 * self$options$confLevel)
@@ -8524,6 +8547,14 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     p = p_value,
                                     interpretation = interp
                                 ))
+                                # No interval (fallback pair, or Fleiss over 3+ columns): blank the
+                                # cells - a double NA shows "NaN" - and point at the note.
+                                if (is.finite(kappa_value)) {
+                                    inter_tbl <- self$results$maxwellREGroup$interIntraRaterInterTable
+                                    .footnoteMissingCells(inter_tbl, inter_tbl$rowKeys[[1]],
+                                        list(ci_lower = ci_lower, ci_upper = ci_upper),
+                                        .("No interval: see the note below the table."))
+                                }
                             }
                         }
                     },
@@ -9802,7 +9833,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</h4>\n                    <p style='margin: 0; color: inherit;'>",
                     paste0("\n                        ", jmvcore::format(.("With k raters you compute C(k,2) p-values. For k=4 that is 6 tests; for\n                        k=6 it is 15. Enable a multiple-testing correction (Bonferroni, BH, or\n                        Holm) under {tag1}Mixed-Effects Comparison \u2192 Multiple Testing\n                        Correction{tag2} to control familywise error or FDR."), tag1 = "<em>", tag2 = "</em>"), "\n                    "),
                     "</p>\n                </div>\n                <p style='font-size: 0.9em; color: inherit;'>",
-                    paste0("\n                    ", jmvcore::format(.("Weights for ordinal categories follow the {tag1}Weighted Kappa{tag2} option\n                    (unweighted / linear / squared). Confidence intervals use the non-null\n                    asymptotic standard error from {tag3}vcd::Kappa{tag4}, on the scale set by the\n                    kappa CI method option: symmetric Wald limits clamped to -1 and 1, or Fisher z\n                    limits transformed back. Where vcd cannot return a finite standard error the\n                    row falls back to the null-hypothesis standard error of {tag5}irr::kappa2{tag6}\n                    and a footnote says so. {tag7}z{tag8} and {tag9}p{tag10} are kappa / SE against the\n                    no-agreement null."), tag1 = "<em>", tag2 = "</em>", tag3 = "<code>", tag4 = "</code>", tag5 = "<code>", tag6 = "</code>", tag7 = "<em>", tag8 = "</em>", tag9 = "<em>", tag10 = "</em>"), "\n                "),
+                    paste0("\n                    ", jmvcore::format(.("Weights for ordinal categories follow the {tag1}Weighted Kappa{tag2} option\n                    (unweighted / linear / squared). Confidence intervals use the non-null\n                    asymptotic standard error from {tag3}vcd::Kappa{tag4}, on the scale set by the\n                    kappa CI method option: symmetric Wald limits clamped to -1 and 1, or Fisher z\n                    limits transformed back. Where vcd cannot return a finite standard error the\n                    row shows no interval (the null-hypothesis standard error of {tag5}irr::kappa2{tag6}\n                    describes kappa only at 0) and a footnote says so. {tag7}z{tag8} and {tag9}p{tag10} are kappa / SE against the\n                    no-agreement null."), tag1 = "<em>", tag2 = "</em>", tag3 = "<code>", tag4 = "</code>", tag5 = "<code>", tag6 = "</code>", tag7 = "<em>", tag8 = "</em>", tag9 = "<em>", tag10 = "</em>"), "\n                "),
                     "</p>\n            </div>"
                 )
                 self$results$allPairsKappaExplanation$setContent(html_content)
@@ -10235,14 +10266,14 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 } else {
                     NA_real_
                 }
-                zc <- stats::qnorm(1 - (1 - self$options$confLevel) / 2)
-                # Same builder as the vcd branch, so a fallback interval is never a
-                # differently-scaled statistic sitting in the same two columns. The SE
-                # is still the wrong (null) SE and the caller still says so.
-                ci <- build_ci(kres$value, se, zc)
+                # No interval and no SE from here. The null SE (kappa / z) describes the
+                # spread of kappa only at kappa = 0: at perfect agreement it printed
+                # "1.00 (0.56 to 1.00)", an interval of nothing, while the 3+ rater path
+                # left the same situation blank (re-review 2026-11-30). z and p remain the
+                # valid H0: kappa = 0 test; each caller says why its interval is empty.
                 list(
-                    kappa = kres$value, se = se,
-                    ci_lower = ci[1], ci_upper = ci[2],
+                    kappa = kres$value, se = NA_real_,
+                    ci_lower = NA_real_, ci_upper = NA_real_,
                     z = kres$statistic, p = kres$p.value,
                     peragree = peragree, method = "irr-fallback",
                     scale_ambiguous = scale_ambiguous,
@@ -10340,11 +10371,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         p = kc$p,
                         p_adj = NA_real_,
                         error = if (identical(kc$method, "irr-fallback")) {
-                            if (!requireNamespace("vcd", quietly = TRUE)) {
-                                .("CI via irr::kappa2 fallback (approximate, null-SE). Install the 'vcd' package to enable the more accurate ASE-based confidence interval.")
-                            } else {
-                                .("CI via irr::kappa2 fallback; vcd::Kappa could not return a finite SE for this (near-degenerate) table.")
-                            }
+                            .("No CI: vcd::Kappa returned no finite non-null standard error for this (near-degenerate) table; the null-hypothesis standard error is not used for an interval. z and p in this row test H0: kappa = 0 with that null standard error.")
                         } else {
                             NULL
                         }
@@ -10372,6 +10399,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     tbl$addRow(rowKey = names(rows)[k], values = values)
                     if (!is.null(r$error)) {
                         tbl$addFootnote(rowKey = names(rows)[k], col = "kappa", r$error)
+                        # The fallback row has no SE or interval: "" not a double NA ("NaN").
+                        .footnoteMissingCells(tbl, names(rows)[k],
+                                              values[c("se", "ci_lower", "ci_upper")], r$error)
                     }
                 }
 
@@ -10380,6 +10410,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # English. Wrap the literal, interpolate outside.
                 note_bits <- c(
                     sprintf(.("%d rater pairs evaluated."), length(rows)),
+                    # Two tests of one pair could otherwise sit unexplained in one output
+                    # (re-review 2026-11-30): name the SE this z uses.
+                    .("z and p here are a Wald test of H0: kappa = 0 that divides kappa by the same non-null standard error as the interval, so they can differ slightly from the main table and the Pairwise Kappa table, whose test uses the standard error under H0."),
                     # Labels, not option values: this printed "Weights: squared." and
                     # "adjusted using bh." The statistic name is the one in the headline.
                     if (!identical(irr_weight, "unweighted")) {
@@ -10691,9 +10724,18 @@ agreementClass <- if (requireNamespace("jmvcore")) {
             # The negative test comes FIRST and must stay first: "worse than chance"
             # is a chance-corrected concept, and a kappa of -0.15 falling through to
             # the 0.20 test would be graded "Slight".
+            # One sentence for a 2-rater kappa whose non-null ASE is unavailable
+            # (.pairKappaWithCI method "irr-fallback"): the interval cell is blank.
+            .noNonNullSeNote = function() {
+                .("No confidence interval is shown: vcd::Kappa returned no finite non-null standard error for this near-degenerate table (for example perfect agreement, or a category one rater never used), and the null-hypothesis standard error describes the spread of kappa only at kappa = 0. The z and p-value still test H0: kappa = 0.")
+            },
             .kappaBandLabel = function(value) {
                 if (length(value) != 1L || !is.finite(value))
                     return(.("Not estimable"))
+                # Band at 10 decimals: (22/30 - 1/3) / (2/3) is exactly 0.6 but computes
+                # as 0.59999999999999987, which read "Moderate" against the half-open rule
+                # stated in the notes (re-review 2026-11-30). Far below printed precision.
+                value <- round(value, 10)
                 if (value < 0)    return(.("Worse than chance"))
                 if (value < 0.20) return(.("Slight"))
                 if (value < 0.40) return(.("Fair"))
@@ -10709,6 +10751,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
             .iccBandLabel = function(value) {
                 if (length(value) != 1L || !is.finite(value))
                     return(.("Not estimable"))
+                value <- round(value, 10)  # see .kappaBandLabel
                 if (value < 0.50) return(.("Poor"))
                 if (value < 0.75) return(.("Moderate"))
                 if (value < 0.90) return(.("Good"))
@@ -10968,6 +11011,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                         # Add interpretation note
                         icc_val <- icc_result$value
+                        if (is.numeric(icc_val)) icc_val <- round(icc_val, 10)  # see .kappaBandLabel
                         # is.finite first: constant ratings give NaN, and the band chain
                         # below then died with "missing value where TRUE/FALSE needed".
                         if (!is.finite(icc_val)) {
@@ -11021,11 +11065,31 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 # Notes persist between runs, so clear every key this method can set;
                 # each branch below re-sets only the notes it means to show.
-                for (note_key in c("error", "scope", "info", "scale", "missing", "standardize"))
+                for (note_key in c("error", "scope", "info", "scale", "missing", "standardize", "listwise"))
                     self$results$maxwellREGroup$iotaTable$setNote(note_key, NULL)
 
                 n_raters <- ncol(ratings)   # rater columns of ONE variable, not variables
+
+                # Complete cases only. irr::iota runs na.omit() on the LIST of matrices, which
+                # drops no rows, so a missing rating went into the formula and printed a number
+                # that was neither Conger's kappa on the observed ratings (0.444) nor on the
+                # complete cases (0.420) but 0.379 (re-review 2026-11-30). Iota is defined for a
+                # complete design, as Light's kappa and Kendall's W treat it here.
+                complete <- stats::complete.cases(ratings)
+                if (!all(complete)) {
+                    self$results$maxwellREGroup$iotaTable$setNote(
+                        "listwise",
+                        sprintf(.("%1$d of %2$d cases were dropped because at least one rater was missing: iota uses complete cases only, and the Cases count above refers to the %3$d retained cases."),
+                                as.integer(sum(!complete)), as.integer(length(complete)), as.integer(sum(complete))))
+                    ratings <- ratings[complete, , drop = FALSE]
+                }
                 n_cases <- nrow(ratings)
+                if (n_cases < 2) {
+                    private$.subAnalysisFailed(self$results$maxwellREGroup$iotaTable,
+                        .("Iota needs at least two cases rated by every rater. Use Krippendorff's alpha, which is defined for incomplete designs.")
+                    )
+                    return()
+                }
 
                 # iota needs at least two raters of the variable
                 if (n_raters < 2) {
@@ -11416,10 +11480,17 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             # into an otherwise translated sentence, so a Turkish user got a Turkish
                             # sentence with an English conclusion in it. The msgid is the literal itself.
                             interp <- .("Kappa undefined (perfect marginal agreement)")
+                        } else if (!is.na(bias_index) && bias_index > 0.3) {
+                            # Bias is checked BEFORE prevalence: a rater who never calls
+                            # positive also makes the prevalence index large, and was told
+                            # "kappa paradox" - that kappa understated agreement - when the
+                            # second rater carried no information (re-review 2026-11-30).
+                            interp <- if (!is.na(prevalence_index) && prevalence_index > 0.5 && kappa < 0.4)
+                                .("Substantial rater bias and high prevalence imbalance: the raters' category totals differ, so low kappa is not only a prevalence effect")
+                            else
+                                .("Substantial rater bias detected; PABAK may be more appropriate")
                         } else if (!is.na(prevalence_index) && prevalence_index > 0.5 && kappa < 0.4) {
                             interp <- .("Kappa paradox: low kappa likely due to high prevalence imbalance")
-                        } else if (!is.na(bias_index) && bias_index > 0.3) {
-                            interp <- .("Substantial rater bias detected; PABAK may be more appropriate")
                         } else if (abs(pabak - ifelse(is.na(kappa), 0, kappa)) > 0.2) {
                             interp <- .("Notable difference between kappa and PABAK; check prevalence/bias effects")
                         } else {
@@ -11607,6 +11678,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         ))
 
                         # Add interpretation note
+                        if (is.numeric(coef)) coef <- round(coef, 10)  # see .kappaBandLabel
                         if (!is.finite(coef)) {
                             interp <- .("Not estimable")
                         } else if (single_scale_cat) {
@@ -12820,12 +12892,16 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             ci_upper = r$ci[2],
                             rank = if (isTRUE(self$options$clusterRankings) && is.finite(ranks[j])) as.integer(ranks[j]) else NA
                         ))
+                        # No non-null SE: blank the interval ("" - a double NA shows "NaN").
+                        if (identical(r$method, "irr-fallback"))
+                            .footnoteMissingCells(cl_tbl, j, list(ci_lower = r$ci[1], ci_upper = r$ci[2]),
+                                .("No interval: no finite non-null standard error for this institution's table."))
                     }
                     cl_tbl$setNote("ci",
                         if (n_raters >= 3 && !weights_blocked)
                             .("For three or more raters each institution's kappa uses every observed rating, as in the headline table, with the same standard error and t interval (Gwet 2014).")
                         else if (any(methods == "irr-fallback"))
-                            .("At least one interval was built from the null-hypothesis standard error, because vcd::Kappa returned no finite asymptotic standard error for that institution (most often a category unused there). These intervals use a variance under zero agreement; their coverage at nonzero kappa is uncertain.")
+                            .("At least one institution has no confidence interval: vcd::Kappa returned no finite non-null standard error for its table (most often a category unused there), and the null-hypothesis standard error describes the spread of kappa only at kappa = 0, so no interval is built from it.")
                         else NULL)
                     n_undef <- sum(methods == "undefined")
                     cl_tbl$setNote("undefined",
@@ -13307,7 +13383,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             # differ in average rating level. It used to conclude "agreement
                             # differs by institution", a hypothesis this statistic does not test.
                             conclusion <- if (!is.na(p_val) && p_val < 0.05) {
-                                sprintf(.("The institutions differ in their average rating tendency (p %s): at some institutions the raters as a group rate higher or lower. This is a difference in rating level, not in how well the raters agree - read the cluster-specific estimates for that."), p_txt)
+                                sprintf(.("The institutions' mean scores differ (p %s), which reflects case mix or site-level scoring; this design cannot separate the two. This is a difference in rating level, not in how well the raters agree - read the cluster-specific estimates for that."), p_txt)
                             } else if (!is.na(p_val)) {
                                 sprintf(.("No evidence that the institutions differ in their average rating tendency (p %1$s, %2$d institutions). With few institutions this test has little power, and it says nothing about whether agreement differs - read the cluster-specific estimates for that."), p_txt, n_clusters)
                             } else {
@@ -16103,7 +16179,37 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 if (self$options$showGradingGuide) private$.populateGradingGuide()
             },
 
+            # A computed NA in a number column travels to jamovi as a protobuf double, and the
+            # client prints "NaN" (jmvcore Cell$asProtoBuf tests inherits(v, "numeric") before
+            # is.na(v)); only "" renders blank. This file writes NA_real_ for "not available" in
+            # dozens of places (latent-model SEs, cluster similarities, refused coefficients...),
+            # so every number cell still NA when .run() ends is blanked here, once. setCell()
+            # drops a cell's footnotes, so they are read first and put back (release 1.1.8).
+            .blankNumericNACells = function(item) {
+                if (inherits(item, "Table")) {
+                    for (col in item$columns) {
+                        if (!(col$type %in% c("number", "integer"))) next
+                        for (i in seq_len(item$rowCount)) {
+                            cell <- item$getCell(rowNo = i, col$name)
+                            v <- cell$value
+                            if (is.double(v) && length(v) == 1L && is.na(v)) {
+                                notes <- cell$footnotes
+                                item$setCell(rowNo = i, col$name, "")
+                                for (note in notes) item$addFootnote(rowNo = i, col$name, note)
+                            }
+                        }
+                    }
+                } else if (inherits(item, "Group") || inherits(item, "Array")) {
+                    for (child in item$items) private$.blankNumericNACells(child)
+                }
+                invisible(NULL)
+            },
+
             .run = function() {
+                # Runs on every exit, including reject(): its own errors must never replace the
+                # analysis' error, so they are dropped (this wraps only the display pass).
+                on.exit(tryCatch(private$.blankNumericNACells(self$results),
+                                 error = function(e) NULL), add = TRUE)
                 # A failed optional sub-analysis is a WARNING notice naming it (.subAnalysisFailed);
                 # analysis-wide input checks reject(). Last run's notices go before anything is computed.
                 private$.resetSubAnalysisNotices()
@@ -16581,15 +16687,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 # 9.5% of studies at n = 20 with a 10% positive rate,
                                 # 3.6% at n = 30, 0.5% at n = 50. The All-Pairs table
                                 # has always disclosed this; say the same thing here.
-                                table2$setNote("ci_method", if (identical(kc$method, "irr-fallback")) {
-                                    if (!requireNamespace("vcd", quietly = TRUE)) {
-                                        sprintf(.("%.0f%% confidence interval via the irr::kappa2 fallback (approximate, built from the null-hypothesis standard error). Install the 'vcd' package to enable the more accurate ASE-based interval. This variance is estimated under zero agreement; interval coverage at nonzero kappa is uncertain."),
-                                            100 * self$options$confLevel)
-                                    } else {
-                                        sprintf(.("%.0f%% confidence interval via the irr::kappa2 fallback (approximate, built from the null-hypothesis standard error): vcd::Kappa could not return a finite SE for this (near-degenerate) table. This variance is estimated under zero agreement; interval coverage at nonzero kappa is uncertain."),
-                                            100 * self$options$confLevel)
-                                    }
-                                } else if (identical(self$options$kappaCIMethod, "fisherz")) {
+                                # .pairKappaWithCI() no longer builds an interval from the
+                                # null SE, so a fallback never reaches this branch; the
+                                # else below names it.
+                                table2$setNote("ci_method", if (identical(self$options$kappaCIMethod, "fisherz")) {
                                     sprintf(.("%.0f%% confidence interval from the non-null asymptotic standard error (vcd::Kappa), applied on the Fisher z (arc-tangent) scale and transformed back. The limits are asymmetric about kappa and therefore do NOT match the symmetric limits printed by psych::cohen.kappa. The z and p-value test H0: kappa = 0 and use the null standard error, so z is not kappa divided by the interval's standard error."),
                                         100 * self$options$confLevel)
                                 } else {
@@ -16616,7 +16717,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 # interval in silence - the one number a reader
                                 # quotes, shown without its uncertainty and without
                                 # any sign that uncertainty was attempted.
-                                table2$setNote("ci_method", .("No confidence interval could be computed for this kappa: the asymptotic standard error (vcd::Kappa) was unavailable for these data, most often because a rating category is unused by one rater and the agreement table is degenerate. The z and p-value shown test H0: kappa = 0 and cannot be turned into an interval."))
+                                table2$setNote("ci_method",
+                                    if (!is.null(kc) && identical(kc$method, "irr-fallback"))
+                                        private$.noNonNullSeNote()
+                                    else
+                                        .("No confidence interval could be computed for this kappa: the asymptotic standard error (vcd::Kappa) was unavailable for these data, most often because a rating category is unused by one rater and the agreement table is degenerate. The z and p-value shown test H0: kappa = 0 and cannot be turned into an interval."))
                             }
                         } else if (fleiss_all) {
                             # Replaces the old "ci_multi" note, which said no interval
@@ -16699,6 +16804,13 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             z = z_stat,
                             p = p_val
                         ))
+                        # A kappa without an interval: blank the two cells (a double NA
+                        # shows "NaN"); the ci_method note above says why.
+                        if (length(kappa_out) == 1L && is.numeric(kappa_out) && is.finite(kappa_out) &&
+                            !(length(ci_lo) == 1L && is.finite(ci_lo)))
+                            .footnoteMissingCells(table2, table2$rowKeys[[1]],
+                                list(ci_lower = NA_real_, ci_upper = NA_real_),
+                                .("No interval: see the note below the table."))
 
                         # Agreement % uses exact equality (tolerance = 0), which
                         # counts a case as agreement only when EVERY rater gave the

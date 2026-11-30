@@ -4,7 +4,7 @@ title: Decision Curve Analysis
 menuGroup: meddecide
 menuSubgroup: Decision Curve Analysis
 menuSubtitle: Clinical Utility, Net Benefit, Threshold Analysis
-version: '1.1.6'
+version: '1.1.8'
 jas: '1.2'
 
 description:
@@ -42,8 +42,9 @@ options:
       default: null
       description:
           R: >
-            Binary outcome variable (0/1 or FALSE/TRUE). This represents the
-            condition or event you want to predict.
+            Binary factor outcome: the condition or event the models predict.
+            Choose the level that is the event under Positive Outcome
+            (outcomePositive); it is never taken from the order of the levels.
 
     # allowNone: without it the jamovi client pre-selects levels[0] - usually the NON-event
     # ("No", "0", "Absent") - and every curve answers the wrong question. Never inferred.

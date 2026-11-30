@@ -2181,7 +2181,10 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                          pct = sprintf("%.1f", prevalence * 100), events = n_diseased_final, n = n_cases),
                     .fmt(.('Threshold range: {lo}% to {hi}%.'),
                          lo = sprintf("%.1f", threshold_min), hi = sprintf("%.1f", threshold_max)),
-                    .('Review the decision curves and the range of benefit below.')
+                    if (isTRUE(self$options$showBenefitRange) || isTRUE(self$options$showInterpretation))
+                        .('Review the decision curves and the range of benefit below.')
+                    else
+                        .('Review the decision curves below.')
                 )
             )
 
@@ -3054,6 +3057,32 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             return(plot_data)
         },
         
+        # One strategy -> colour map for all four curve plots, built from the full set of
+        # strategies in plotData (models and any rule in input order, then Treat All / Treat
+        # None). The three other curve plots used to take ggtheme's default discrete scale,
+        # which orders a character column alphabetically, so a strategy drawn blue in the
+        # decision curve could be orange beside it (meddecide 1.1.8 review E-3). Apply the
+        # scale AFTER ggtheme, which carries its own colour scale.
+        .strategyColours = function(models, theme) {
+            model_chr <- as.character(models)
+            refs <- c("Treat All", "Treat None")
+            lv <- c(unique(model_chr[!model_chr %in% refs]), intersect(refs, unique(model_chr)))
+            pal_name <- if (is.list(theme) && is.character(theme$palette) &&
+                            length(theme$palette) == 1 && nzchar(theme$palette)) theme$palette
+                        else "jmv"
+            list(levels = lv,
+                 colors = stats::setNames(
+                     jmvcore::colorPalette(length(lv), pal = pal_name, type = "color"), lv))
+        },
+
+        # The shared colour scale for a curve plot whose `model` column holds the strategies
+        # in `present` (a subset of the full plotData set, e.g. without the references).
+        .strategyColourScale = function(theme, present) {
+            sc <- private$.strategyColours(private$.plotData$model, theme)
+            ggplot2::scale_colour_manual(values = sc$colors,
+                                         breaks = sc$levels[sc$levels %in% present])
+        },
+
         # Optimized plotting functions with performance enhancements for many models
         .plotDCA = function(image, ggtheme, theme, ...) {
             private$.restoreFromState(image)
@@ -3079,22 +3108,10 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # fill scales assign the exact same palette slot to every strategy even when
             # reference lines are omitted from geom_ribbon or strategy names sort after
             # "Treat All" / "Treat None".
-            model_chr <- as.character(plot_data$model)
-            non_ref_strategies <- unique(model_chr[!model_chr %in% c("Treat All", "Treat None")])
-            ref_strategies <- intersect(c("Treat All", "Treat None"), unique(model_chr))
-            all_levels <- c(non_ref_strategies, ref_strategies)
-            plot_data$model <- factor(model_chr, levels = all_levels)
-
-            pal_name <- if (is.list(theme) && is.character(theme$palette) &&
-                            length(theme$palette) == 1 && nzchar(theme$palette)) {
-                theme$palette
-            } else {
-                "jmv"
-            }
-            strategy_colors <- stats::setNames(
-                jmvcore::colorPalette(length(all_levels), pal = pal_name, type = "color"),
-                all_levels
-            )
+            scales <- private$.strategyColours(plot_data$model, theme)
+            all_levels <- scales$levels
+            strategy_colors <- scales$colors
+            plot_data$model <- factor(as.character(plot_data$model), levels = all_levels)
 
             # Are the reference strategies redrawn dashed further down? If so they must be
             # left OUT of the base layer: it used to draw every row solid and the dashed
@@ -3424,6 +3441,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ) +
                 ggplot2::scale_x_continuous(labels = private$.formatThresholdPercent) +
                 ggtheme
+            p <- suppressMessages(p + private$.strategyColourScale(theme, unique(avoided_data$model)))
             if (zoom)
                 p <- p + ggplot2::coord_cartesian(ylim = c(y_floor, max(c(y_vals, 0))))
 
@@ -3523,6 +3541,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # earlier theme, so it was dead code that only hid the global theme.
                 ggtheme +
                 ggplot2::coord_cartesian(ylim = c(y_floor, y_ceiling))
+            plot <- suppressMessages(plot + private$.strategyColourScale(theme, unique(plot_data$model)))
 
             print(plot)
             return(TRUE)
@@ -3555,6 +3574,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ggplot2::scale_x_continuous(labels = private$.formatThresholdPercent) +
                 # theme_minimal() removed: dead code before `+ ggtheme` (see above).
                 ggtheme
+            plot <- suppressMessages(plot + private$.strategyColourScale(theme, unique(plot_data$model)))
 
             # Same y-zoom as .plotDCA and .plotRelativeUtility. Dividing by the prevalence
             # magnifies the treat-all dive: at a prevalence of 0.047 with thresholdRange="auto"

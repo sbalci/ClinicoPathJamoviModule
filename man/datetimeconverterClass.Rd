@@ -23,6 +23,7 @@ This function provides comprehensive datetime conversion capabilities including:
 \item Week numbers, quarters, day of year
 }
 }
+\keyword{internal}
 \section{Super classes}{
 \code{\link[jmvcore:Analysis]{jmvcore::Analysis}} -> \code{datetimeconverterBase} -> \code{datetimeconverterClass}
 }

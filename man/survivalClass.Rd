@@ -11,6 +11,7 @@ Backend R6 class for the jamovi \code{survival} analysis: Kaplan-Meier estimates
 median survival, Cox regression, restricted mean survival time, person-time
 incidence rates, age adjustment and parametric survival models.
 }
+\keyword{internal}
 \section{Super classes}{
 \code{\link[jmvcore:Analysis]{jmvcore::Analysis}} -> \code{survivalBase} -> \code{survivalClass}
 }

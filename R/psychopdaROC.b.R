@@ -196,7 +196,7 @@
 #'   direction = "<=", # Lower credit scores indicate higher risk
 #'   method = "oc_cost_ratio",
 #'   costratioFP = 0.1, # False positives (rejected good clients) cost less
-#'   subGroup = "client_type", # DeLong comparisons require an ungrouped analysis
+#'   subGroup = "client_type", # DeLong comparisons run within each client type
 #'   refVar = NULL
 #' )
 #'
@@ -483,6 +483,12 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         jmvcore::reject(full_message)   # reported once (library-audit 2026-10-23 meddecide [LOW])
       },
 
+      # A double NA is sent as a number and jamovi prints "NaN"; "" is a blank cell. Used on every
+      # addRow() whose values can be undefined (0/0 predictive values, Brier, normalized pAUC, ...).
+      .blankNA = function(values) {
+        lapply(values, function(v) if (is.numeric(v) && length(v) == 1L && is.na(v)) "" else v)
+      },
+
       # Safe variable name handling for data frame bracket access
       # Returns names unchanged - backtick escaping is NOT needed for data[[name]]
       .escapeVar = function(x) {
@@ -519,8 +525,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             "<p>", .("This simplified interface shows essential diagnostic performance metrics."),
             " ", .("Results include Area Under the Curve (AUC), optimal cutpoints, and performance statistics."), "</p>",
             "<p><strong>", .("AUC interpretation"), ":</strong> ",
-            .("0.9 and above is excellent, 0.8 to 0.9 good, 0.7 to 0.8 fair, and below 0.7 poor."),
-            " ", .("These labels describe discrimination in this sample only."), "</p>",
+            .("0.9 and above is excellent, 0.8 to 0.9 good, 0.7 to 0.8 fair, 0.6 to 0.7 poor, 0.5 to 0.6 minimal, and below 0.5 below chance."),
+            " ", .("These labels describe discrimination in this sample only. They are descriptive conventions, not validated clinical decision thresholds."), "</p>",
             "<p><strong>", .("Cutpoint caveat"), ":</strong> ",
             .("Unless you supplied the cutpoint yourself using the Manual cutpoint method, the optimal cutpoint is searched on these same data, so the sensitivity and specificity reported at it are optimistically biased and will typically be lower in a new sample."),
             " ", .("The bias grows as the sample gets smaller and as more candidate cutpoints are searched."),
@@ -653,12 +659,12 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             clinical_recommendation <- private$.getClinicalRecommendation(auc, var)
             interpretation_text <- private$.getDetailedInterpretation(auc, var)
 
-            table$addRow(rowKey = var, values = list(
+            table$addRow(rowKey = var, values = private$.blankNA(list(
               variable = .rocLabel(var, note = FALSE),
               performance_level = performance_level,
               clinical_recommendation = clinical_recommendation,
               interpretation_text = interpretation_text
-            ))
+            )))
           }
         }
       },
@@ -719,6 +725,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
         return(list(
           optimal_idx = best_idx,
+          tied_idx = which(abs(scores - scores[best_idx]) <= 1e-9),
           optimal_threshold = confusionMatrix$x.sorted[best_idx],
           score = scores[best_idx]
         ))
@@ -754,6 +761,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
         return(list(
           optimal_idx = best_idx,
+          tied_idx = which(abs(differences - differences[best_idx]) <= 1e-9),
           optimal_threshold = confusionMatrix$x.sorted[best_idx],
           difference = differences[best_idx]
         ))
@@ -790,6 +798,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
         return(list(
           optimal_idx = best_idx,
+          tied_idx = which(abs(distances - distances[best_idx]) <= 1e-9),
           optimal_threshold = confusionMatrix$x.sorted[best_idx],
           distance = distances[best_idx]
         ))
@@ -1076,7 +1085,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         table$setNote(paste0("missed_target_", var), missed, init = FALSE)
 
         # Add row to table
-        table$addRow(rowKey = var, values = list(
+        table$addRow(rowKey = var, values = private$.blankNA(list(
           variable = .rocLabel(var, note = FALSE),
           analysis_type = analysis_type_str,
           target_value = target_value,
@@ -1088,7 +1097,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           accuracy = accuracy,
           youden = youden,
           interpolation_used = interpolation_str
-        ))
+        )))
       },
 
       # Generate explanatory content for fixed sensitivity/specificity analysis
@@ -1302,6 +1311,13 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       },
 
       # Prepare data for a single variable with optional subgrouping
+      # A subgroup item is keyed "marker ::: level" internally. Prose (notes, sentences) shows it as
+      # "marker (level)"; table rows keep the key as their label.
+      .proseLabel = function(var) {
+        id <- private$.varIdentity[[var]]
+        .rocLabel(if (is.null(id)) var else sprintf("%s (%s)", id$marker, id$group))
+      },
+
       .prepareVarData = function(data, var, subGroup) {
         # Escape variable names for safe data frame access
         classVarEscaped <- private$.escapeVar(self$options$classVar)
@@ -1387,7 +1403,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       .runCutpointrMetrics = function(dependentVar, classVar, positiveClass,
                                       method, score, metric, direction,
                                       tol_metric, boot_runs, break_ties,
-                                      var_label = .("this marker")) {
+                                      var_label = .("this marker"), boot_cut = 50) {
         result_success <- FALSE
         result_message <- NULL
         results <- NULL
@@ -1405,6 +1421,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               pos_class = positiveClass,
               tol_metric = tol_metric,
               boot_runs = boot_runs,
+              boot_cut = boot_cut,
               break_ties = break_ties,
               na.rm = TRUE
             )
@@ -1476,7 +1493,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       # This was the missing method that was causing errors
       .generateTables = function(var, results, confusionMatrix, resultsToDisplay,
                                  dependentVar, classVar, positiveClass, direction, metric,
-                                 classLabels, fallback = FALSE) {
+                                 classLabels, fallback = FALSE, custom_ties = NULL) {
         # Initialize lists to store metrics
         sensList <- numeric()
         specList <- numeric()
@@ -1600,8 +1617,6 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
         # Populate results table
         resultsTable <- self$results$resultsTable$get(key = var)
-        private$.noteMetricTolerance(resultsTable)
-        private$.noteCutpointOptimism(resultsTable, fallback = fallback)
         uses_opt_metric <- !isTRUE(fallback) && self$options$method %in% c(
           "maximize_metric",
           "minimize_metric",
@@ -1610,6 +1625,9 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           "maximize_boot_metric",
           "minimize_boot_metric"
         )
+        # Only these methods receive Metric Tolerance; the others ignore it (see .run()).
+        if (uses_opt_metric) private$.noteMetricTolerance(resultsTable)
+        private$.noteCutpointOptimism(resultsTable, fallback = fallback)
         resultsTable$setNote(
           "metric_score_scope",
           if (!uses_opt_metric)
@@ -1683,6 +1701,10 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               self$options$metric, signif(best, 3), paste(signif(sort(tied), 4), collapse = ", "),
               signif(cut1, 4), signif(metricList[at], 3))
         }
+        if (length(custom_ties) > 1L && self$options$break_ties %in% c("mean", "median"))
+          tieNote <- sprintf(.("Several cut-points tie for the best value of the selected cutpoint method: %1$s. The cut-point shown, %2$s, is their %3$s. Choose 'All tied cutpoints' in Tie Breaking Method to list each one."),
+            paste(signif(sort(custom_ties), 4), collapse = ", "), signif(cut1, 4),
+            if (self$options$break_ties == "mean") .("mean") else .("median"))
         resultsTable$setNote("tied_optima", tieNote, init = FALSE)
 
         # cutpointr's misclassification_cost and total_utility run with their default unit costs
@@ -1699,7 +1721,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
           if (length(idx) > 0 && is.finite(threshold)) {
             # Add row to results table
-            resultsTable$addRow(rowKey = paste0("cutpoint_", row_index), values = list(
+            resultsTable$addRow(rowKey = paste0("cutpoint_", row_index), values = private$.blankNA(list(
               cutpoint = threshold,
               sensitivity = sensList[idx],
               specificity = specList[idx],
@@ -1708,7 +1730,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               youden = youdenList[idx],
               AUC = results$AUC,
               metricValue = metricList[idx]
-            ))
+            )))
           }
         }
 
@@ -2657,11 +2679,11 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           )
 
           # Add bootstrap info if applicable
-          if (self$options$boot_runs > 0) {
+          if (grepl("_boot_metric$", self$options$method)) {
             procedureNotes <- paste0(
               procedureNotes,
-              "<p>", .("Bootstrap Runs"), ": ",
-              self$options$boot_runs,
+              "<p>", .("Bootstrap resamples averaged for the cutpoint"), ": ",
+              if (self$options$boot_runs > 0) self$options$boot_runs else 50,
               "</p>"
             )
           }
@@ -2804,10 +2826,12 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             method <- cutpointr::maximize_metric
           } else if (methodName == "minimize_metric") {
             method <- cutpointr::minimize_metric
-          } else if (methodName == "maximize_loess_metric") {
-            method <- cutpointr::maximize_loess_metric
-          } else if (methodName == "minimize_loess_metric") {
-            method <- cutpointr::minimize_loess_metric
+          } else if (methodName %in% c("maximize_loess_metric", "minimize_loess_metric")) {
+            # cutpointr's LOESS methods call fANCOVA, which cutpointr only Suggests; meddecide
+            # Imports it. Without it cutpointr fails and the disclosed Youden fallback is used.
+            requireNamespace("fANCOVA", quietly = TRUE)
+            method <- if (methodName == "maximize_loess_metric") cutpointr::maximize_loess_metric
+              else cutpointr::minimize_loess_metric
           } else if (methodName == "maximize_boot_metric") {
             method <- cutpointr::maximize_boot_metric
           } else if (methodName == "minimize_boot_metric") {
@@ -2879,10 +2903,14 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         } else if (metricName == "abs_d_ppv_npv") {
           metric <- cutpointr::abs_d_ppv_npv
         } else if (metricName == "p_chisquared") {
+          # Signed Pearson X^2: X^2 itself is blind to the sign of tp*tn - fp*fn, so maximising it
+          # could select the cut-point that separates the classes best BACKWARDS (Youden -0.34
+          # shown as "optimal"). A cut with an empty margin carries no association and scores 0.
           metric <- function(tp, fp, tn, fn, ...) {
+            tp <- as.numeric(tp); fp <- as.numeric(fp); tn <- as.numeric(tn); fn <- as.numeric(fn)
             den <- (tp + fp) * (tp + fn) * (tn + fp) * (tn + fn)
             value <- ifelse(den > 0,
-              (tp + fp + tn + fn) * (tp * tn - fp * fn)^2 / den, NA_real_)
+              sign(tp * tn - fp * fn) * (tp + fp + tn + fn) * (tp * tn - fp * fn)^2 / den, 0)
             matrix(value, ncol = 1, dimnames = list(NULL, "chisquared"))
           }
         } else if (metricName == "odds_ratio") {
@@ -2913,7 +2941,13 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
         # Get other analysis parameters
         direction <- self$options$direction
-        boot_runs <- as.numeric(self$options$boot_runs)
+        # "Bootstrap iterations" is the number of resamples the *_boot_metric methods average
+        # the cutpoint over (cutpointr's boot_cut, default 50). It used to be passed as cutpointr's
+        # boot_runs, an out-of-bag validation bootstrap whose results nothing displays, so the
+        # cutpoint always used 50 resamples and the requested ones only cost time.
+        boot_cut <- as.numeric(self$options$boot_runs)
+        if (!isTRUE(boot_cut > 0)) boot_cut <- 50
+        boot_runs <- 0
 
         # Set up for collecting plot data
         plotDataList <- data.frame(
@@ -3028,7 +3062,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             tol_metric = tol_metric,
             boot_runs = boot_runs,
             break_ties = break_ties,
-            var_label = var
+            var_label = var,
+            boot_cut = boot_cut
           )
           results <- cp_res$results
           confusionMatrix <- cp_res$confusionMatrix
@@ -3041,6 +3076,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           # ungrouped markers and subgrouped "marker ::: group" strata). If cutpointr
           # genuinely failed and fell back to built-in Youden, keep the fallback so the
           # table footnote and warning match what was actually computed.
+          custom_ties <- NULL
           if (!isTRUE(cp_res$fallback) &&
               self$options$method %in% c("oc_cost_ratio", "oc_equal_sens_spec", "oc_closest_01")) {
             # Get the confusion matrix data
@@ -3056,24 +3092,19 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               prevalence <- self$options$priorPrev
             }
 
-            if (self$options$method == "oc_cost_ratio") {
-              # Use custom cost ratio optimization
-              cost_results <- private$.calculateCostRatioOptimal(
-                confusionMatrix,
-                prevalence,
-                self$options$costratioFP
-              )
-              # Override the optimal cutpoint
-              results$optimal_cutpoint <- confusionMatrix$x.sorted[cost_results$optimal_idx]
+            custom <- if (self$options$method == "oc_cost_ratio") {
+              private$.calculateCostRatioOptimal(confusionMatrix, prevalence,
+                self$options$costratioFP)
             } else if (self$options$method == "oc_equal_sens_spec") {
-              # Find cutpoint with equal sensitivity and specificity
-              eq_results <- private$.calculateEqualSensSpec(confusionMatrix)
-              results$optimal_cutpoint <- confusionMatrix$x.sorted[eq_results$optimal_idx]
-            } else if (self$options$method == "oc_closest_01") {
-              # Find cutpoint closest to (0,1) point in ROC space
-              closest_results <- private$.calculateClosestToOptimal(confusionMatrix)
-              results$optimal_cutpoint <- confusionMatrix$x.sorted[closest_results$optimal_idx]
+              private$.calculateEqualSensSpec(confusionMatrix)
+            } else {
+              private$.calculateClosestToOptimal(confusionMatrix)
             }
+            # Tied optima follow Tie Breaking Method, as for the metric methods. Taking the first
+            # index chose the lowest tied cut for "<=" and the highest for ">=".
+            custom_ties <- confusionMatrix$x.sorted[custom$tied_idx]
+            chosen <- break_ties(custom_ties)
+            results$optimal_cutpoint <- if (length(chosen) > 1L) list(chosen) else chosen
           }
 
           # -----------------------------------------------------------------------
@@ -3084,6 +3115,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
           # Generate tables with metrics
           metrics_res <- private$.generateTables(
+            custom_ties = custom_ties,
             var = var,
             results = results,
             confusionMatrix = results$roc_curve[[1]],
@@ -3323,37 +3355,51 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             )
           }
 
-          if (!is.null(self$options$subGroup)) {
-            # Unreachable: .validateInputs() already rejects DeLong with a subgroup variable.
-            NULL
+          # DeLong compares CORRELATED ROC curves, so the markers must be measured on the SAME
+          # patients. With a subgroup variable it runs within each subgroup level - the same
+          # stratification every ROC table above uses - and never across levels. (Until 1.1.8 a
+          # subgroup made .validateInputs() refuse the whole analysis.) Holm adjusts within each
+          # level; a level where the test is impossible (one outcome class) is skipped and named
+          # in a note instead of stopping the analysis.
+          depVarsEscaped <- private$.escapeVar(self$options$dependentVars)
+          classVarEscaped <- private$.escapeVar(self$options$classVar)
+          depVarsData <- data.frame(lapply(depVarsEscaped, function(v) jmvcore::toNumeric(data[[v]])))
+          names(depVarsData) <- self$options$dependentVars # Use original names for output
+          classVarData <- as.character(data[[classVarEscaped]])
+
+          sgValues <- if (!is.null(self$options$subGroup) && self$options$subGroup != "")
+            data[[private$.escapeVar(self$options$subGroup)]] else NULL
+          strata <- if (is.null(sgValues)) {
+            list(list(label = NULL, rows = rep(TRUE, nrow(data))))
           } else {
-            # Escape variable names for safe data access
-            depVarsEscaped <- private$.escapeVar(self$options$dependentVars)
-            classVarEscaped <- private$.escapeVar(self$options$classVar)
+            # Same level order as the subgroup ROC tables (order of appearance); NA is not a
+            # stratum, as in the main loop.
+            lapply(as.character(unique(sgValues[!is.na(sgValues)])), function(l)
+              list(label = l, rows = !is.na(sgValues) & as.character(sgValues) == l))
+          }
 
-            # Prepare data frames with escaped column names
-            depVarsData <- data.frame(lapply(depVarsEscaped, function(v) jmvcore::toNumeric(data[[v]])))
-            names(depVarsData) <- self$options$dependentVars # Use original names for output
+          delongTable <- self$results$delongComparisonTable
+          n_excluded <- 0L
+          small_strata <- character()
+          skipped_strata <- character()
+          degenerate <- FALSE
+          printed <- character()
 
-            # Prepare classification variable
-            classVarData <- as.character(data[[classVarEscaped]])
+          for (st in strata) {
+            # Delete listwise across the class variable AND every marker entering the
+            # comparison: filtering on the class variable alone left each marker's own NAs to
+            # be dropped inside pROC::roc(), so the curves were built on different row sets.
+            complete_cases <- st$rows & !is.na(classVarData) & stats::complete.cases(depVarsData)
+            n_excluded <- n_excluded + sum(st$rows & !complete_cases)
+            depVarsData_complete <- depVarsData[complete_cases, , drop = FALSE]
+            classVarData_complete <- classVarData[complete_cases]
 
-            # DeLong compares CORRELATED ROC curves, so every marker's AUC has to be
-            # estimated on the SAME patients. Filtering on the class variable alone left
-            # each marker's own NAs to be dropped later inside pROC::roc(), so the curves
-            # were built on different row sets and pROC::cov(..., method = "delong") either
-            # errored or paired mismatched observations. Delete listwise across the class
-            # variable AND every marker entering the comparison.
-            complete_cases <- !is.na(classVarData) & stats::complete.cases(depVarsData)
-            n_excluded <- sum(!complete_cases)
-
-            if (n_excluded > 0) {
-              # Filter data to complete cases only
-              depVarsData_complete <- depVarsData[complete_cases, , drop = FALSE]
-              classVarData_complete <- classVarData[complete_cases]
-            } else {
-              depVarsData_complete <- depVarsData
-              classVarData_complete <- classVarData
+            n_delong_pos <- sum(classVarData_complete == positiveClass)
+            n_delong_neg <- sum(classVarData_complete != positiveClass)
+            if (!is.null(st$label) && min(n_delong_pos, n_delong_neg) < 1) {
+              skipped_strata <- c(skipped_strata, sprintf(.("%1$s (%2$d positive, %3$d negative)"),
+                st$label, n_delong_pos, n_delong_neg))
+              next
             }
 
             # Run enhanced DeLong's test with better error handling
@@ -3391,78 +3437,35 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               }
             )
 
-            # No setVisible() here. delongTest already carries `visible: (delongTest)` in
-            # jamovi/psychopdaroc.r.yaml, and an imperative setVisible(TRUE) overrides that
-            # binding with no counterpart to undo it -- so once the panel had been shown it
-            # stayed on screen after the user unticked the option. Same defect, and the same
-            # declarative fix, as criterionPlot / prevalencePlot / dotPlot /
-            # precisionRecallPlot (see the .init() note). `delongTest` is now in both items'
-            # clearWith so the stale content goes with it.
-
-            # Add methodology note
-            self$results$delongComparisonTable$setNote(
-              key = "delong_method",
-              note = if (isTRUE(private$.delongUsedFallback)) {
-                .("DeLong's test was computed by this module's own fallback implementation, not by pROC, because the pROC path failed; see the warning above. Reference: DeLong ER, DeLong DM, Clarke-Pearson DL (1988). Comparing the areas under two or more correlated ROC curves: a nonparametric approach. Biometrics 44(3):837-845.")
-              } else {
-                .("DeLong's test uses the validated pROC package implementation. Reference: DeLong ER, DeLong DM, Clarke-Pearson DL (1988). Comparing the areas under two or more correlated ROC curves: a nonparametric approach. Biometrics 44(3):837-845.")
-              },
-              init = FALSE
-            )
-
-            # Add note about excluded cases if any
-            if (n_excluded > 0) {
-              self$results$delongComparisonTable$setNote(
-                key = "missing_cases",
-                # Was raw English; wrap the LITERAL, interpolate outside.
-                # The filter is listwise across the class variable AND all markers, so the
-                # note has to say so - it used to name only the classification variable.
-                note = sprintf(.("Note: %d row(s) with a missing value in the classification variable or in any of the compared test variables were excluded from the DeLong test, so all curves are estimated on the same patients."), n_excluded),
-                init = FALSE
-              )
-            }
-
             # DeLong's test is asymptotic: its variance estimate is a large-sample
             # approximation, and with few cases in either class the p-value and CI are not
-            # dependable. Placed here rather than inside either helper so it covers both the
-            # pROC path and the fallback. The floor of 10 per class is the conventional
-            # minimum for a stable AUC variance (Hanley & McNeil 1982; Obuchowski 2004);
-            # below it the note says so rather than silently printing a confident p-value.
-            n_delong_pos <- sum(classVarData_complete == positiveClass, na.rm = TRUE)
-            n_delong_neg <- sum(classVarData_complete != positiveClass, na.rm = TRUE)
+            # dependable. The floor of 10 per class is the conventional minimum for a stable
+            # AUC variance (Hanley & McNeil 1982; Obuchowski 2004).
             if (min(n_delong_pos, n_delong_neg) < 10) {
-              self$results$delongComparisonTable$setNote(
-                key = "delong_small_sample",
-                # Was raw English assembled by paste0, which cannot be extracted; one literal now.
-                note = sprintf(.("Small sample: %1$d positive and %2$d negative case(s). DeLong's test relies on a large-sample approximation to the variance of the AUC, so with fewer than 10 cases in a class the p-values and confidence intervals below are unreliable and are likely to be too narrow. Treat any difference as provisional and confirm it in a larger sample."),
-                  n_delong_pos, n_delong_neg),
-                init = FALSE
-              )
+              small_strata <- c(small_strata, if (is.null(st$label))
+                sprintf(.("%1$d positive and %2$d negative case(s)"), n_delong_pos, n_delong_neg)
+              else
+                sprintf(.("%1$s: %2$d positive and %3$d negative case(s)"), st$label, n_delong_pos, n_delong_neg))
             }
 
+            # Holm within this stratum: each subgroup level is its own family of comparisons.
             delongResults$difference[["P.Holm"]] <- stats::p.adjust(
               delongResults$difference[["P.Value"]], method = "holm",
               n = nrow(delongResults$difference))
-            multiplicity_note <- .("Raw and Holm-adjusted pairwise p-values are shown. Holm adjustment controls family-wise error across all displayed pairs under the individual tests' assumptions. The 95% confidence intervals are pointwise and unadjusted; the global test evaluates joint equality of the AUCs.")
-            self$results$delongComparisonTable$setNote("multiplicity", multiplicity_note)
-            self$results$delongTest$setContent(paste(c(
-              private$.printEnhancedDeLong(delongResults), multiplicity_note), collapse = "\n\n"))
-
-            # Format results for the DeLong comparison table
-            delongTable <- self$results$delongComparisonTable
+            block <- private$.printEnhancedDeLong(delongResults)
+            printed <- c(printed, if (is.null(st$label)) block else
+              c(sprintf(.("Subgroup: %s"), st$label), block))
 
             # Extract pairwise comparisons from DeLong test results
             diff_data <- delongResults$difference
-
-            if (is.na(delongResults$global.p) || any(!is.finite(diff_data[, "P.Value"]))) {
-              self$results$delongComparisonTable$setNote("degenerate_contrast",
-                .("Some DeLong inference is unavailable because a contrast has zero or non-estimable variance. AUC differences remain descriptive point estimates; blank intervals and p-values do not establish equality or a definite difference. This can occur with identical markers or perfect rankings."), init = FALSE)
-            }
+            if (is.na(delongResults$global.p) || any(!is.finite(diff_data[, "P.Value"])))
+              degenerate <- TRUE
 
             for (i in seq_len(nrow(diff_data))) {
               comparison <- rownames(diff_data)[i]
+              label <- .rocLabel(delongResults$comparison_labels[i], note = FALSE)
               row_values <- list(
-                comparison = .rocLabel(delongResults$comparison_labels[i], note = FALSE),
+                comparison = if (is.null(st$label)) label else paste0(st$label, ": ", label),
                 auc_diff = diff_data[i, "AUC Difference"],
                 ci_lower = diff_data[i, "CI(lower)"],
                 ci_upper = diff_data[i, "CI(upper)"],
@@ -3478,9 +3481,62 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               row_values <- lapply(row_values, function(value) {
                 if (is.numeric(value) && length(value) == 1L && is.na(value)) NA else value
               })
-              delongTable$addRow(rowKey = comparison, values = row_values)
+              delongTable$addRow(rowKey = if (is.null(st$label)) comparison
+                                          else paste(st$label, comparison, sep = " ::: "),
+                                 values = row_values)
             }
           }
+
+          # No setVisible() here. delongTest already carries `visible: (delongTest)` in
+          # jamovi/psychopdaroc.r.yaml, and an imperative setVisible(TRUE) overrides that
+          # binding with no counterpart to undo it. `delongTest` is in the items' clearWith.
+
+          # Notes are set on every run (NULL removes a stale one) because the table does not
+          # clear with subGroup.
+          delongTable$setNote(
+            key = "delong_method",
+            note = if (isTRUE(private$.delongUsedFallback)) {
+              .("DeLong's test was computed by this module's own fallback implementation, not by pROC, because the pROC path failed; see the warning above. Reference: DeLong ER, DeLong DM, Clarke-Pearson DL (1988). Comparing the areas under two or more correlated ROC curves: a nonparametric approach. Biometrics 44(3):837-845.")
+            } else {
+              .("DeLong's test uses the validated pROC package implementation. Reference: DeLong ER, DeLong DM, Clarke-Pearson DL (1988). Comparing the areas under two or more correlated ROC curves: a nonparametric approach. Biometrics 44(3):837-845.")
+            },
+            init = FALSE
+          )
+          delongTable$setNote("subgroup_delong", if (!is.null(sgValues))
+            sprintf(.("Comparisons are made within each level of %s, on the patients of that level only; markers are never compared across levels. Holm adjustment is applied within each level."),
+              self$options$subGroup))
+          delongTable$setNote("subgroup_skipped", if (length(skipped_strata))
+            sprintf(.("Not tested in %s: DeLong's test needs both outcome classes in a subgroup."),
+              paste(skipped_strata, collapse = "; ")))
+
+          # Add note about excluded cases if any
+          delongTable$setNote(
+            key = "missing_cases",
+            # The filter is listwise across the class variable AND all markers, so the
+            # note has to say so - it used to name only the classification variable.
+            note = if (n_excluded > 0)
+              sprintf(.("Note: %d row(s) with a missing value in the classification variable or in any of the compared test variables were excluded from the DeLong test, so all curves are estimated on the same patients."), n_excluded),
+            init = FALSE
+          )
+
+          delongTable$setNote(
+            key = "delong_small_sample",
+            note = if (length(small_strata))
+              sprintf(.("Small sample (%s). DeLong's test relies on a large-sample approximation to the variance of the AUC, so with fewer than 10 cases in a class the p-values and confidence intervals are unreliable and are likely to be too narrow. Treat any difference as provisional and confirm it in a larger sample."),
+                paste(small_strata, collapse = "; ")),
+            init = FALSE
+          )
+
+          multiplicity_note <- if (is.null(sgValues))
+            .("Raw and Holm-adjusted pairwise p-values are shown. Holm adjustment controls family-wise error across all displayed pairs under the individual tests' assumptions. The 95% confidence intervals are pointwise and unadjusted; the global test evaluates joint equality of the AUCs.")
+          else
+            .("Raw and Holm-adjusted pairwise p-values are shown. Holm adjustment controls family-wise error across the pairs within each subgroup level, not across levels. The 95% confidence intervals are pointwise and unadjusted; the global test evaluates joint equality of the AUCs within each level.")
+          delongTable$setNote("multiplicity", multiplicity_note)
+          self$results$delongTest$setContent(paste(c(printed, multiplicity_note), collapse = "\n\n"))
+
+          delongTable$setNote("degenerate_contrast", if (degenerate)
+            .("Some DeLong inference is unavailable because a contrast has zero or non-estimable variance. AUC differences remain descriptive point estimates; blank intervals and p-values do not establish equality or a definite difference. This can occur with identical markers or perfect rankings."),
+            init = FALSE)
         }
 
         # -----------------------------------------------------------------------
@@ -3526,7 +3582,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           smallest_class <- min(smallest_class, n_pos, n_neg)
           effective_counts <- c(effective_counts, .fmt(
             .("{var}: {positive} positive, {negative} negative complete observations"),
-            var = .rocLabel(var), positive = n_pos, negative = n_neg))
+            var = private$.proseLabel(var), positive = n_pos, negative = n_neg))
 
           # DeLong asymptotic AUC interval; finite-sample limitations are disclosed below.
           auc_lci <- NA
@@ -3619,13 +3675,16 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           aucList, function(a) isTRUE(is.finite(a) && round(a, 3) < 0.5), logical(1)
         )]
         if (length(poor_disc_vars) > 0) {
+          # Notes are prose: "marker (level)" for a subgroup item, not its internal key.
+          poor_disc_labels <- paste(vapply(poor_disc_vars, private$.proseLabel, character(1)),
+                                    collapse = ", ")
           # One literal msgid; the %s are a variable list, the positive level and two direction
           # symbols. Positive Class is checked first (see .noteDirection). Notes show entities
           # literally, so nothing is htmlEscaped: names go through .rocLabel, and "<=" is not a tag.
           alt_direction <- if (identical(self$options$direction, ">=")) "<=" else ">="
           poor_disc_note <- sprintf(
             .("WARNING: AUC below 0.5 (worse than chance) for: %1$s. First check Positive Class: is %2$s the level that means the condition is present? If it is, the marker either separates the groups in the opposite direction to the one in use or does not separate them at all (an uninformative marker falls below 0.5 about half the time by chance, so check whether the confidence interval excludes 0.5). Classification Direction is currently \"%3$s\"; switching it to \"%4$s\" gives an AUC of 1 minus the value shown and re-estimates the cutpoint, sensitivity and specificity. Change it only if that matches what the marker means clinically."),
-            .rocLabel(paste(poor_disc_vars, collapse = ", ")),
+            poor_disc_labels,
             .rocLabel(positiveClass),
             self$options$direction,
             alt_direction
@@ -3634,8 +3693,11 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           # The paired DeLong difference is taken in the selected direction too: a marker read
           # backwards (AUC 0.13 for one with clinical AUC 0.87) makes the other look far better.
           self$results$delongComparisonTable$setNote("auc_below_chance", sprintf(
-            .("Every marker is compared in the selected Classification Direction. %s has an AUC below 0.5 in that direction, so a difference involving it reflects reading that marker backwards, not which marker discriminates better."),
-            .rocLabel(paste(poor_disc_vars, collapse = ", "))), init = FALSE)
+            if (length(poor_disc_vars) == 1L)
+              .("Every marker is compared in the selected Classification Direction. %s has an AUC below 0.5 in that direction, so a difference involving it reflects reading that marker backwards, not which marker discriminates better.")
+            else
+              .("Every marker is compared in the selected Classification Direction. %s have AUCs below 0.5 in that direction, so a difference involving any of them reflects reading that marker backwards, not which marker discriminates better."),
+            poor_disc_labels), init = FALSE)
           private$.setNotice("belowChance",
             .("At least one AUC is below 0.5. Check Positive Class and Classification Direction against the clinical meaning of the marker."),
             jmvcore::NoticeType$WARNING)
@@ -3685,6 +3747,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           # Checkpoint before expensive threshold table generation
           private$.checkpoint()
           thresholdTable <- self$results$thresholdTable
+          thresholdTable$setNote("undefined_predictive_values",
+            .("A predictive value is undefined and shown as blank when its conditioning group has no observations or its adjusted denominator is zero."), init = FALSE)
           .deleteTableRows(thresholdTable) # Clear previous results
 
           for (var in names(private$.rocDataList)) {
@@ -3693,8 +3757,11 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             prevalence <- private$.prevalenceList[[var]]
 
             # Select a reasonable number of thresholds to display
-            indices <- .psychopdaThresholdIndices(nrow(rocData),
-              which.max(rocData$youden), self$options$maxThresholds)
+            # Only finite cut-offs: the +/-Inf end of the curve ("call nobody positive") is not an
+            # operating point, and the Results table refuses it too.
+            finite_rows <- which(is.finite(rocData$threshold))
+            indices <- finite_rows[.psychopdaThresholdIndices(length(finite_rows),
+              which.max(rocData$youden[finite_rows]), self$options$maxThresholds)]
 
             # Add rows to threshold table
             for (i in indices) {
@@ -3718,7 +3785,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               # The marker identity used to survive only in the invisible rowKey, so with
               # two markers the table was ~40 undifferentiated rows and a cut-off could be
               # transcribed against the wrong antibody.
-              thresholdTable$addRow(rowKey = paste0(var, "_", i), values = list(
+              thresholdTable$addRow(rowKey = paste0(var, "_", i), values = private$.blankNA(list(
                 variable = .rocLabel(var, note = FALSE),
                 threshold = rocData$threshold[i],
                 sensitivity = rocData$sensitivity[i],
@@ -3729,7 +3796,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 plr = plr,
                 nlr = nlr,
                 youden = rocData$youden[i]
-              ))
+              )))
             }
           }
         }
@@ -3767,14 +3834,17 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
             # Add to table
             if (!is.null(pAUC_results)) {
-              self$results$partialAUCTable$addRow(rowKey = var, values = list(
+              self$results$partialAUCTable$addRow(rowKey = var, values = private$.blankNA(list(
                 variable = .rocLabel(var, note = FALSE),
                 pAUC = pAUC_results$pAUC,
                 pAUC_normalized = pAUC_results$pAUC_normalized,
                 ci_lower = pAUC_results$ci_lower,
                 ci_upper = pAUC_results$ci_upper,
                 spec_range = pAUC_results$spec_range
-              ))
+              )))
+              if (!is.finite(pAUC_results$pAUC_normalized))
+                self$results$partialAUCTable$setNote("normalized_blank",
+                  .("Normalized pAUC is blank where the partial curve lies below the diagonal, because the McClish correction is undefined there."), init = FALSE)
             }
           }
         }
@@ -3858,13 +3928,13 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
                 tryCatch(
                   {
-                    self$results$bootstrapCITable$addRow(rowKey = paste0(var, "_", param), values = list(
+                    self$results$bootstrapCITable$addRow(rowKey = paste0(var, "_", param), values = private$.blankNA(list(
                       variable = .rocLabel(var, note = FALSE),
                       parameter = param,
                       estimate = est,
                       ci_lower = lower,
                       ci_upper = upper
-                    ))
+                    )))
                   },
                   error = function(e) {
                     # A silently dropped row read to the user as "this marker was not
@@ -3962,6 +4032,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           )
           # Set up comparison table
           # Table visibility is controlled by YAML: visible: (compareClassifiers)
+          brier_shown <- logical(0)
 
           for (var in vars) {
             # Get the necessary data
@@ -3978,7 +4049,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
             # Add to table
             if (!is.null(metrics)) {
-              self$results$rocComparisonTable$addRow(rowKey = var, values = list(
+              self$results$rocComparisonTable$addRow(rowKey = var, values = private$.blankNA(list(
                 variable = .rocLabel(var, note = FALSE),
                 auc = metrics$auc,
                 auprc = metrics$auprc,
@@ -3986,9 +4057,19 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 f1_score = metrics$f1_score,
                 accuracy = metrics$accuracy,
                 balanced_accuracy = metrics$balanced_accuracy
-              ))
+              )))
+              brier_shown <- c(brier_shown, is.finite(metrics$brier))
             }
           }
+          # Brier needs positive-class probabilities. Hide the column when no marker qualifies
+          # (every cell would be blank) and say why; otherwise footnote the blank cells.
+          self$results$rocComparisonTable$getColumn("brier")$setVisible(any(brier_shown))
+          self$results$rocComparisonTable$setNote("brier_scope",
+            if (!any(brier_shown) && identical(self$options$direction, ">="))
+              .("Brier score is not shown: it needs test values that are positive-class probabilities between 0 and 1, and no marker here has only such values.")
+            else if (any(!brier_shown) && any(brier_shown))
+              .("Brier score is blank for markers whose values are not all between 0 and 1, because those values are not positive-class probabilities."),
+            init = FALSE)
         }
 
         # -----------------------------------------------------------------------
@@ -4052,10 +4133,10 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 # Filter complete cases across all three vectors
                 cc <- complete.cases(var_values, ref_values, actual_binary)
                 if (sum(cc) < 10) {
-                  self$results$idiTable$addRow(rowKey = var, values = list(
+                  self$results$idiTable$addRow(rowKey = var, values = private$.blankNA(list(
                     variable = .rocLabel(var, note = FALSE), refVar = .rocLabel(refVar, note = FALSE),
                     idi = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_, p = NA_real_
-                  ))
+                  )))
                   self$results$idiTable$setNote(
                     key = paste0("insufficient_", var),
                     note = .fmt(
@@ -4098,14 +4179,14 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   m, if (identical(m, var)) var_values[cc] else ref_values[cc], actual_binary[cc], positiveClass)
 
                 # Add to IDI table
-                self$results$idiTable$addRow(rowKey = var, values = list(
+                self$results$idiTable$addRow(rowKey = var, values = private$.blankNA(list(
                   variable = .rocLabel(var, note = FALSE),
                   refVar = .rocLabel(refVar, note = FALSE),
                   idi = idi_result$idi,
                   ci_lower = idi_result$ci_lower,
                   ci_upper = idi_result$ci_upper,
                   p = NA
-                ))
+                )))
               }
             }
           }
@@ -4160,11 +4241,11 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 # Filter complete cases across all three vectors
                 cc <- complete.cases(var_values, ref_values, actual_binary)
                 if (sum(cc) < 10) {
-                  self$results$nriTable$addRow(rowKey = var, values = list(
+                  self$results$nriTable$addRow(rowKey = var, values = private$.blankNA(list(
                     variable = .rocLabel(var, note = FALSE), refVar = .rocLabel(refVar, note = FALSE),
                     nri = NA_real_, event_nri = NA_real_, non_event_nri = NA_real_,
                     ci_lower = NA_real_, ci_upper = NA_real_, p = NA_real_
-                  ))
+                  )))
                   self$results$nriTable$setNote(
                     key = paste0("insufficient_", var),
                     note = .fmt(
@@ -4208,7 +4289,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   m, if (identical(m, var)) var_values[cc] else ref_values[cc], actual_binary[cc], positiveClass)
 
                 # Add to NRI table
-                self$results$nriTable$addRow(rowKey = var, values = list(
+                self$results$nriTable$addRow(rowKey = var, values = private$.blankNA(list(
                   variable = .rocLabel(var, note = FALSE),
                   refVar = .rocLabel(refVar, note = FALSE),
                   nri = nri_result$nri,
@@ -4217,7 +4298,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   ci_lower = nri_result$ci_lower,
                   ci_upper = nri_result$ci_upper,
                   p = NA
-                ))
+                )))
               }
             }
           }
@@ -5721,7 +5802,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   .("Observed difference in Cohen's d of 0.80 or more")
                 }
 
-                self$results$effectSizeTable$addRow(rowKey = .psychopdaPairKey(i, j), values = list(
+                self$results$effectSizeTable$addRow(rowKey = .psychopdaPairKey(i, j), values = private$.blankNA(list(
                   comparison = .rocLabel(.psychopdaPairLabel(var1, var2), note = FALSE),
                   d_first = d1,
                   d_second = d2,
@@ -5730,7 +5811,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   hedges_g = hedges_g,
                   effect_magnitude = effect_magnitude,
                   clinical_importance = clinical_importance
-                ))
+                )))
 
                 plot_rows[[length(plot_rows) + 1L]] <- data.frame(
                   comparison = .psychopdaPairLabel(var1, var2),
@@ -5873,14 +5954,17 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   .("Cannot compute")
                 }
 
-                self$results$powerAnalysisTable$addRow(rowKey = var, values = list(
+                if (!is.finite(observed_power))
+                  self$results$powerAnalysisTable$setNote("power_blank",
+                    .("Power is blank where the AUC is 0 or 1: the Hanley-McNeil variance is zero there, so the normal approximation is undefined."), init = FALSE)
+                self$results$powerAnalysisTable$addRow(rowKey = var, values = private$.blankNA(list(
                   variable = .rocLabel(var, note = FALSE),
                   observed_power = observed_power,
                   required_n = required_n,
                   target_effect_size = if (analysis_type == "post_hoc") abs(observed_auc - 0.5) else expected_auc_diff,
                   power_adequacy = power_adequacy,
                   recommendation = recommendation
-                ))
+                )))
 
                 # Set state for power curve plot
                 plot_ready <- is.finite(observed_power) &&
@@ -6065,7 +6149,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                 # Report the actual weight; precision alone does not determine influence.
                 prior_influence <- sprintf(.('Prior weight %.1f%%'), 100 * prior_weight)
 
-                self$results$bayesianROCTable$addRow(rowKey = var, values = list(
+                self$results$bayesianROCTable$addRow(rowKey = var, values = private$.blankNA(list(
                   variable = .rocLabel(var, note = FALSE),
                   posterior_auc_mean = posterior_mean,
                   credible_lower = credible_lower,
@@ -6073,7 +6157,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   bayes_factor = evidence_ratio, # column key is fixed by the generated header
                   evidence_strength = evidence_strength,
                   prior_influence = prior_influence
-                ))
+                )))
 
                 # Set state for Bayesian trace plot
                 if (self$options$bayesianAnalysis) {
@@ -6257,7 +6341,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   .("Net benefit does not exceed treat-none at this threshold")
                 }
 
-                self$results$clinicalUtilityTable$addRow(rowKey = var, values = list(
+                self$results$clinicalUtilityTable$addRow(rowKey = var, values = private$.blankNA(list(
                   variable = .rocLabel(var, note = FALSE),
                   threshold_probability = threshold_prob,
                   net_benefit = net_benefit,
@@ -6265,7 +6349,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   treat_none_benefit = treat_none_benefit,
                   standardized_net_benefit = standardized_net_benefit,
                   clinical_utility = clinical_utility
-                ))
+                )))
 
                 # Add detailed threshold analysis for decision curve.
                 # Clamp away from 0 and 1 to avoid extreme t/(1-t) values.
@@ -6334,14 +6418,14 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
                     self$results$decisionCurveTable$addRow(
                       rowKey = paste0(var, "_", t),
-                      values = list(
+                      values = private$.blankNA(list(
                         variable = .rocLabel(var, note = FALSE),
                         threshold = t,
                         net_benefit = net_benefit_t,
                         interventions_avoided = interventions_avoided,
                         cases_detected = cases_detected,
                         clinical_value = clinical_value
-                      )
+                      ))
                     )
                   }
                 }
@@ -6435,11 +6519,6 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         if ((self$options$calculateIDI || self$options$calculateNRI) &&
           isTRUE(self$options$refVar %in% self$options$classVar)) {
           return(.("Reference Test for IDI/NRI holds the class variable, the gold standard itself. Put a test to compare against there, or leave it empty to use the first test variable."))
-        }
-
-        # Enhanced validation for subgroup analysis with DeLong
-        if (self$options$delongTest && !is.null(self$options$subGroup)) {
-          return(.("DeLong's test does not currently support the group variable. Please remove grouping or disable DeLong test."))
         }
 
         return(NULL) # No errors found

@@ -32,6 +32,8 @@
 #'   Callers pass \code{.faganColors(choice, theme)} so the lines can follow jamovi's palette.
 #' @param LegendLabels Named character vector (\code{pos}, \code{neg}) naming the two lines. When
 #'   given, a legend is drawn at the bottom; colour is then not the only key to the lines.
+#' @param PercentAccuracy Rounding of the probabilities from 1\% to 99.45\% in the \code{Detail}
+#'   text, as for \code{scales::percent()}: 1 (default) prints whole percents, 0.1 one decimal.
 #' @param DetailLabels Named character vector with the words used in the \code{Detail} text:
 #'   \code{prevalence}, \code{plr}, \code{nlr}, \code{post_pos}, \code{post_neg}. Callers inside a
 #'   jamovi analysis pass translated strings (this function cannot translate them itself).
@@ -116,7 +118,8 @@ nomogrammer <- function(Prevalence,
                         DetailLabels = c(prevalence = "Prevalence", plr = "PLR", nlr = "NLR",
                                          post_pos = "Post(+)", post_neg = "Post(-)"),
                         Colors = c(pos = "red", neg = "blue"),
-                        LegendLabels = NULL) {
+                        LegendLabels = NULL,
+                        PercentAccuracy = 1) {
 
     ######################################
     ########## Helper Functions ##########
@@ -180,8 +183,11 @@ nomogrammer <- function(Prevalence,
             if (1 - p < 1e-5) return(">99.999%")
             return(scales::percent(p, accuracy = if (1 - p < 0.001) 1e-3 else 0.1))
         }
-        if (abs(p) >= 0.01)                       # 1% to below 99.45%: byte-identical to the old output
-            return(scales::percent(signif(p, digits = 3), accuracy = 1))
+        # 1% to below 99.45%: byte-identical to the old output at the default accuracy 1.
+        # decision passes 0.1 so a prevalence of 62.5% is not printed "62%" beside tables
+        # that say 62.5% (half-to-even rounding).
+        if (abs(p) >= 0.01)
+            return(scales::percent(signif(p, digits = 3), accuracy = PercentAccuracy))
         if (abs(p) < 1e-5)                        # would still render as all zeros
             return(if (p > 0) "<0.001%" else ">-0.001%")
         # Three decimal places. An earlier version wrote

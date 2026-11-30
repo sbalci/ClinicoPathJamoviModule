@@ -763,7 +763,7 @@ diagnosticmetaBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             super$initialize(
                 package = "ClinicoPath",
                 name = "diagnosticmeta",
-                version = c(1,1,6),
+                version = c(1,1,7),
                 options = options,
                 results = diagnosticmetaResults$new(options=options),
                 data = data,
@@ -778,11 +778,12 @@ diagnosticmetaBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 
 #' Diagnostic Test Meta-Analysis for Pathology
 #'
-#' Comprehensive meta-analysis of diagnostic test accuracy studies designed 
-#' for pathology research. Performs bivariate random-effects modeling, 
-#' proportional-hazards SROC analysis, meta-regression, and publication bias 
-#' assessment for AI algorithm validation and biomarker diagnostic accuracy 
-#' synthesis.
+#' Pools one 2x2 table (TP, FP, FN, TN) per independent diagnostic accuracy 
+#' study: bivariate random-effects model (Reitsma) for pooled sensitivity, 
+#' specificity, likelihood ratios and DOR with prediction intervals; 
+#' proportional-hazards SROC model (Holling); heterogeneity; meta-regression 
+#' on one study-level covariate; Deeks' funnel-plot asymmetry test; predictive 
+#' values at assumed prevalences; and forest, SROC and funnel plots.
 #' 
 #' @param data the data as a data frame
 #' @param study Variable containing unique study identifiers

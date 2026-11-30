@@ -353,6 +353,7 @@ items:
           title: 'OPA Criterion'
           type: number
           format: pc
+          visible: (useOpaCriterion)
         - name: niResult
           title: 'Criterion Met?'
           type: text

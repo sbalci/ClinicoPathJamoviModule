@@ -41,6 +41,17 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
             # between the .r.yaml edit and the next jmvtools::prepare().
             .resultsItem = function(name) tryCatch(self$results[[name]], error = function(e) NULL),
 
+            # A numeric NA cell is sent to jamovi as a double and printed "NaN"; only "" is a
+            # blank cell ($asDF still reads it back as NA). Call after setRow(); the notes on
+            # each table say why a cell is blank. Same pattern as decisioncurve's .footnoteNA.
+            .blankNA = function(table, values, rowKey = NULL, rowNo = NA) {
+                for (col in names(values)) {
+                    v <- values[[col]]
+                    if (is.double(v) && length(v) == 1L && is.na(v))
+                        table$setCell(col = col, value = "", rowNo = rowNo, rowKey = rowKey)
+                }
+            },
+
             .seedValue = function(offset = 0) {
                 seed <- self$options$seed
                 if (is.null(seed) || !is.numeric(seed) || length(seed) != 1 ||
@@ -885,7 +896,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     if (isTRUE(self$options$bootstrap)) {
                         .("Confidence limits are case-resampling percentile bootstrap intervals obtained by refitting the selected method.")
                     } else if (latent_method) {
-                        .("Confidence limits are not reported for latent-model parameters without bootstrap refitting because ordinary binomial intervals do not include latent-variable estimation uncertainty. Enable Bootstrap CI to obtain intervals.")
+                        .("Confidence limits are left blank for latent-model parameters without bootstrap refitting because ordinary binomial intervals do not include latent-variable estimation uncertainty. Enable Bootstrap CI to obtain intervals.")
                     } else {
                         .("Confidence limits are Wilson score intervals for the observed proportion meeting the reference rule.")
                     }
@@ -893,11 +904,13 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 # Write NULL too, so a note from an earlier method does not persist.
                 table$setNote(
                     "boot_warm_start", private$.bootWarmStartNote())
-                table$setRow(rowNo = 1, values = list(
+                values <- list(
                     estimate = prevalence,
                     ci_lower = ci_lower,
                     ci_upper = ci_upper
-                ))
+                )
+                table$setRow(rowNo = 1, values = values)
+                private$.blankNA(table, values, rowNo = 1)
             },
             .populateTestMetrics = function(results) {
                 if (is.null(results)) {
@@ -931,7 +944,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                                 conf_pct, self$options$nboot,
                                 base::format(private$.seedValue()))
                     else if (self$options$method %in% c("latent_class", "bayesian"))
-                        sprintf(jmvcore::.("%.0f%% confidence intervals are not reported for latent-model response probabilities and predictive values without bootstrap refitting. Ordinary binomial intervals omit uncertainty from estimating the latent classes and can be substantially too narrow. Enable Bootstrap CI to obtain intervals."),
+                        sprintf(jmvcore::.("%.0f%% confidence intervals are left blank for latent-model response probabilities and predictive values without bootstrap refitting. Ordinary binomial intervals omit uncertainty from estimating the latent classes and can be substantially too narrow. Enable Bootstrap CI to obtain intervals."),
                                 conf_pct)
                     else
                         sprintf(jmvcore::.("%.0f%% intervals are Wilson score intervals for agreement with the observed reference rule."),
@@ -1085,7 +1098,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                         ppv_ci <- no_ci
                     }
 
-                    table$setRow(rowKey = tests[i], values = list(
+                    values <- list(
                         sensitivity = sensitivity,
                         specificity = specificity,
                         sens_ci_lower = sens_ci$lower,
@@ -1098,7 +1111,9 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                         npv = ppv_npv$npv,
                         npv_ci_lower = npv_ci$lower,
                         npv_ci_upper = npv_ci$upper
-                    ))
+                    )
+                    table$setRow(rowKey = tests[i], values = values)
+                    private$.blankNA(table, values, rowKey = tests[i])
                 }
             },
             # Descriptive pairwise discrepancies remain useful at nominal df = 0:
@@ -2547,11 +2562,13 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                             test_data[[test2]], test_levels[[j]]
                         )
 
-                        table$setRow(rowKey = paste0("pair_", i, "_", j), values = list(
+                        values <- list(
                             kappa = res$kappa,
                             p_value = res$p_value,
                             agreement = res$agreement
-                        ))
+                        )
+                        table$setRow(rowKey = paste0("pair_", i, "_", j), values = values)
+                        private$.blankNA(table, values, rowKey = paste0("pair_", i, "_", j))
                     }
                 }
 

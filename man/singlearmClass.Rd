@@ -11,6 +11,7 @@ Backend R6 class for the jamovi \code{singlearm} analysis: single-cohort
 Kaplan-Meier and cumulative-incidence estimates, time-specific survival
 probabilities, person-time incidence rates and piecewise hazard rates.
 }
+\keyword{internal}
 \section{Super classes}{
 \code{\link[jmvcore:Analysis]{jmvcore::Analysis}} -> \code{singlearmBase} -> \code{singlearmClass}
 }

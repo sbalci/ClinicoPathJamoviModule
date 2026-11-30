@@ -314,21 +314,25 @@ test_that("subgroup analysis works correctly", {
   })
 })
 
-test_that("subgroup analysis with DeLong test throws appropriate error", {
+test_that("subgroup analysis with DeLong test compares the tests within each subgroup", {
   data <- create_roc_test_data(n = 100)
-  
-  expect_error({
+
+  # Until 1.1.8 this combination refused the whole analysis.
+  result <- NULL
+  expect_no_error({
     result <- psychopdaROC(
       data = data,
       dependentVars = c("test1", "test2"),
       classVar = "outcome",
       positiveClass = "Disease", negativeClass = "Healthy",
       subGroup = "subgroup",
-      delongTest = TRUE
-    ,
+      delongTest = TRUE,
       refVar = NULL
     )
-  }, "DeLong's test does not currently support the group variable")
+  })
+  rows <- result$delongComparisonTable$asDF
+  # one test1-vs-test2 row per observed subgroup level
+  expect_equal(nrow(rows), length(unique(stats::na.omit(data$subgroup))))
 })
 
 # =============================================================================

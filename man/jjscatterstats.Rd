@@ -92,13 +92,14 @@ plots.}
 \item{typestatistics}{Choose based on your data distribution. Pearson
 assumes bivariate normality and a linear relationship (common for lab
 values after transformation). Spearman works for any monotonic relationship
-(tumor grades, symptom scores), using exact permutation p-values when
-untied (n <= 1290) and Bonett-Wright confidence intervals. Robust uses a
-20\\% two-sided WINSORIZED PEARSON correlation (Wilcox df = n - 2g - 2 with
-seeded percentile-bootstrap confidence intervals), pulling extreme values
-in to the 20th and 80th percentiles before computing Pearson's r; report it
-by that name, not as a percentage-bend correlation. Bayesian analysis uses
-a shifted Beta(1.41, 1.41) prior (rscale = 0.707) and reports log_e(BF01)
+(tumor grades, symptom scores), using AS 89 p-values when untied (exact for
+n < 10, Edgeworth-series approximation for 10 <= n < 1290) and
+Bonett-Wright confidence intervals. Robust uses a 20\\% two-sided WINSORIZED
+PEARSON correlation (Wilcox df = n - 2g - 2 with seeded
+percentile-bootstrap confidence intervals), pulling extreme values in to
+the 20th and 80th percentiles before computing Pearson's r; report it by
+that name, not as a percentage-bend correlation. Bayesian analysis uses a
+shifted Beta(1.41, 1.41) prior (rscale = 0.707) and reports log_e(BF01)
 alongside the posterior median and highest-density credible interval at the
 selected confidence level.}
 

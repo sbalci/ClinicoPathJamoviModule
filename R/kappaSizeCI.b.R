@@ -18,6 +18,10 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
     "kappaSizeCIClass",
     inherit = kappaSizeCIBase,
     private = list(
+        # The smallest n kappaSize's CI search returns (it starts at 10 and increments before
+        # testing) and the smallest n kappaSizeFixedN accepts.
+        ENGINE_MIN_N = 11,
+
         # Input validation methods
         .validateInputs = function() {
             errors <- c()
@@ -729,6 +733,10 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     .("\u2022 Required n = \u2308{crit} / {slope}\u2309 = {n}: the chi-square critical value divided by the expected chi-square that each subject contributes at the limit that drives the sample size, rounded up"),
                     crit = private$.fmtNum(crit, dg), slope = private$.fmtNum(min(slopes), dg),
                     n = private$.fmtN(n_min)))
+                if (n_min < private$ENGINE_MIN_N)
+                    ci_text <- paste0(ci_text, "\n", .fmt(
+                        .("\u2022 {n} lies below the range this large-sample method was validated for, so the figure reported is {floor}, the smallest sample kappaSize sizes; at least 25 subjects are advised"),
+                        n = private$.fmtN(n_min), floor = private$ENGINE_MIN_N))
             }
             # When re-estimating the proportions is what sets n, show the published figure beside it
             # so the difference from kappaSize and the RD2012 tables is explained where it appears.
@@ -986,7 +994,7 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 # IR-kappaSizeCI-05: "0.92 to 0.93" was narrower than the simulations (0.909, 0.912
                 # in the independent review; 0.929, 0.915 in the validation).
                 if (private$.reestimationApplies(outcome, raters))
-                    paste0(.("When the study is analyzed, estimate the category prevalences by maximum likelihood at each candidate value of \u03ba: with three or more raters, or three or more categories, plugging in the overall proportions of ratings gives an interval that covers \u03ba less often than stated (about 0.91 to 0.93 instead of 0.95 in the designs simulated for this analysis)."), " "),
+                    paste0(.("When the study is analyzed, estimate the category prevalences by maximum likelihood at each candidate value of \u03ba: with three or more raters, or three or more categories, plugging in the overall proportions of ratings gives an interval that covers \u03ba less often than stated (about 0.86 to 0.93 instead of 0.95 in the designs simulated for this analysis, lowest with many raters and a rare category)."), " "),
                 "</div>")
             else ""
 
@@ -1137,6 +1145,11 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 params, run_engine = show_summary || !isTRUE(is.finite(required_n)))
             engine_n   <- private$.extractRequiredN(raw_result)
             if (!isTRUE(is.finite(required_n))) required_n <- engine_n
+            # Release review 2026-11-30 (F-1): the closed form can fall to 4-9 subjects, below the
+            # 11 that kappaSize's search starts from and that kappaSizeFixedN accepts, so the page
+            # stated three minimums (4, 11, 25). Report at least the engine floor; the Study
+            # Explanation keeps the closed-form value and says why it is not the figure shown.
+            required_n <- max(required_n, private$ENGINE_MIN_N)
 
             # Build outputs defensively; only unexpected formatting/summary errors
             # are caught here (the reject-throwing steps already ran above).
@@ -1184,7 +1197,7 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     # sample sizes. Two reasons, checked in this order: re-estimating the proportions
                     # needs more subjects than kappaSize plans for (IR-kappaSizeCI-01), or kappaSize's
                     # search floor and stopping margin put it slightly above the minimum.
-                    n_fixed <- private$.minimumN(params, "fixed")
+                    n_fixed <- max(private$.minimumN(params, "fixed"), private$ENGINE_MIN_N)
                     if (isTRUE(is.finite(engine_n) && is.finite(n_fixed) && required_n > n_fixed))
                         summary_lines <- c(summary_lines, "", .fmt(
                             .("kappaSize's own search, above, reports {engine} subjects, holding the\ncategory proportions at their anticipated values as the published tables do.\nThe required sample size is {n}: it also reaches the requested limits when\nthe proportions are re-estimated at each value of kappa, as the analysis of\nthe study should do."),

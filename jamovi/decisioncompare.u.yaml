@@ -91,7 +91,6 @@ children:
     children:
       - type: CheckBox
         name: ci
-        enable: (!pp || ci || referenceType:consensus || referenceType:method)
       - type: CheckBox
         name: opa
         enable: (referenceType:legacy || referenceType:disease)
@@ -117,7 +116,7 @@ children:
     children:
       - type: CheckBox
         name: pp
-        enable: ((!ci || pp) && (referenceType:legacy || referenceType:disease))
+        enable: (referenceType:legacy || referenceType:disease)
       - type: TextBox
         name: pprob
         label: Population disease prevalence

@@ -355,6 +355,8 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
             # 81.3 for the same value (IR-decisioncompare-04). Decisions use the unrounded value.
             # Add a tiny relative tolerance (matching .diagHalfUp1) so exact binary-unrepresentable
             # .x5 fractions (e.g. 23/80 = 28.75%, 51/80 = 63.75%) do not round downward under IEEE 754.
+            # A missing numeric cell as "" (blank): jamovi renders a double NA as "NaN".
+            .blankNA = function(x) if (length(x) == 1L && is.na(x)) "" else x,
             .halfUp = function(x, digits) {
                 scaled <- abs(x) * 10^digits
                 sign(x) * floor(scaled + 0.5 + 1e-11 * pmax(1, scaled)) / 10^digits
@@ -1100,22 +1102,18 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     stop(jmvcore::.("Validation failed"), call. = FALSE)
                 }
 
-                # Check for conflicting options
-                if (self$options$pp && self$options$ci) {
-                    private$.addNotice(
-                        type = "ERROR",
-                        title = jmvcore::.("Conflicting Options"),
-                        content = jmvcore::.("Prior probability and confidence intervals cannot both be enabled. Please disable either the \"Prior Probability\" or the \"95% CI\" option. Use CI for sample-based estimates or custom prevalence for population-based PPV/NPV.")
-                    )
-                    stop(jmvcore::.("Validation failed"), call. = FALSE)
-                }
-
-                # Inform user about prevalence source
+                # Inform user about prevalence source. A supplied prior used to be refused
+                # together with the 95% CI option, while decision and decisioncalculator accept
+                # the pair; sensitivity and specificity intervals do not depend on the prior.
+                # The per-test CI tables stay at the sample prevalence and say so in a note.
                 if (self$options$pp) {
                     private$.addNotice(
                         type = "INFO",
                         title = jmvcore::.("Prevalence Source"),
-                        content = jmvcore::.("PPV/NPV will be calculated using the supplied population prevalence (pp=TRUE). Confidence intervals are unavailable in this mode.")
+                        content = if (isTRUE(self$options$ci))
+                            jmvcore::.("PPV/NPV in the comparison table are calculated at the supplied population prevalence. The per-test confidence-interval tables are computed from the study sample, so their predictive values and intervals are at the prevalence observed in the sample, not at the supplied prevalence.")
+                        else
+                            jmvcore::.("PPV/NPV are calculated at the supplied population prevalence. Confidence intervals for them are not available, because the prevalence is supplied rather than estimated from the sample.")
                     )
                 }
                 invisible(FALSE)
@@ -1560,16 +1558,12 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 # An empty class has no estimate to put an interval on (it is blank and noted
                 # elsewhere), so the "read the interval" advice is for small, non-empty classes.
                 if (min(n_gold_pos, n_gold_neg) < 30 && min(n_gold_pos, n_gold_neg) > 0) {
-                    # The 95% CI option is disabled while a population prevalence is supplied, so
-                    # the advice must say how to reach it.
+                    # The 95% CI option is available with or without a supplied prevalence
+                    # (1.1.8), so one wording serves both.
                     private$.addNotice(
                         type = "STRONG_WARNING",
                         title = jmvcore::.("Sparse Reference-Standard Class"),
-                        content = if (isTRUE(self$options$pp))
-                            .fmt(jmvcore::.("{test}: sensitivity rests on {positives} reference-positive cases and specificity on {negatives} reference-negative cases. A percentage computed on a denominator this small is far less precise than the overall analyzed N suggests. Switch off the supplied prevalence and enable the 95% CI option to read the interval before quoting either figure."),
-                                test = testVariable, positives = n_gold_pos, negatives = n_gold_neg)
-                        else
-                            .fmt(jmvcore::.("{test}: sensitivity rests on {positives} reference-positive cases and specificity on {negatives} reference-negative cases. A percentage computed on a denominator this small is far less precise than the overall analyzed N suggests. Enable the 95% CI option and read the interval before quoting either figure."),
+                        content = .fmt(jmvcore::.("{test}: sensitivity rests on {positives} reference-positive cases and specificity on {negatives} reference-negative cases. A percentage computed on a denominator this small is far less precise than the overall analyzed N suggests. Enable the 95% CI option and read the interval before quoting either figure."),
                                 test = testVariable, positives = n_gold_pos, negatives = n_gold_neg)
                     )
                 }
@@ -1852,11 +1846,13 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                             n = result$n_analyzed,
                             excluded = result$n_excluded,
                             excludedRate = result$excluded_rate,
-                            Sens = metrics$Sens,
-                            Spec = metrics$Spec,
-                            AccurT = metrics$AccurT,
-                            PPV = metrics$PPV,
-                            NPV = metrics$NPV,
+                            # A 0/0 rate (PPV of a test that is never positive) is "":
+                            # NA renders as "NaN". Explained by the not_estimable note.
+                            Sens = private$.blankNA(metrics$Sens),
+                            Spec = private$.blankNA(metrics$Spec),
+                            AccurT = private$.blankNA(metrics$AccurT),
+                            PPV = private$.blankNA(metrics$PPV),
+                            NPV = private$.blankNA(metrics$NPV),
                             # A not-estimable ratio is "" (blank, footnoted below): NA renders
                             # as "NaN" in jamovi.
                             LRP = if (is.na(metrics$LRP)) "" else metrics$LRP,
@@ -1889,6 +1885,10 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                                 jmvcore::.("Not estimable: TN = 0 makes LR- infinite, and the 0.5 correction would reverse its direction.")
                             else
                                 jmvcore::.("Not estimable: the test was never negative, so LR- is 0/0."))
+                    for (col in c("Sens", "Spec", "AccurT", "PPV", "NPV"))
+                        if (length(metrics[[col]]) == 1L && is.na(metrics[[col]]))
+                            comparisonTable$addFootnote(rowKey = row_key, col = col,
+                                jmvcore::.("Not estimable: its denominator is zero (no reference-positive or reference-negative cases, or no positive or negative results)."))
 
                     # Add clinical interpretation
                     clinical_interpretation <- private$.generateClinicalInterpretation(metrics)
@@ -2027,7 +2027,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                             opa = ci$est,
                             lower = ci$lower,
                             upper = ci$upper,
-                            niMargin = opa_criterion,
+                            niMargin = if (use_criterion) opa_criterion else "",  # NA renders "NaN"
                             niResult = criterion_result
                         )
                     )
@@ -2064,6 +2064,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 row_idx <- 0
+                any_blank <- FALSE
                 for (stratum in strata) {
                     # One 2x2 plus a full metric set per test per stratum; checkpoint so a
                     # many-level stratifier stays interruptible.
@@ -2103,17 +2104,21 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                                 excluded = as.integer(n_excluded),
                                 excludedRate = if (n_stratum > 0) n_excluded / n_stratum else NA_real_,
                                 test = tv,
-                                Sens = metrics$Sens,
-                                Spec = metrics$Spec,
-                                AccurT = metrics$AccurT,
-                                PPV = metrics$PPV,
-                                NPV = metrics$NPV,
-                                opa = opa_val
+                                Sens = private$.blankNA(metrics$Sens),
+                                Spec = private$.blankNA(metrics$Spec),
+                                AccurT = private$.blankNA(metrics$AccurT),
+                                PPV = private$.blankNA(metrics$PPV),
+                                NPV = private$.blankNA(metrics$NPV),
+                                opa = private$.blankNA(opa_val)
                             )
                         )
+                        if (anyNA(c(metrics$Sens, metrics$Spec, metrics$PPV, metrics$NPV)))
+                            any_blank <- TRUE
                     }
                 }
 
+                stratTable$setNote("not_estimable", if (any_blank)
+                    jmvcore::.("A blank rate is not estimable in that subgroup: its denominator is zero (no reference-positive cases for sensitivity, no reference-negative cases for specificity, no positive or no negative results for PPV or NPV)."))
                 if (row_idx == 0) {
                     private$.addNotice(
                         type = "WARNING",
@@ -2179,9 +2184,6 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     return(paste(interpretations, collapse = "; "))
                 } else if (is.na(sens_pct) || is.na(spec_pct)) {
                     return(jmvcore::.("Sensitivity and/or specificity could not be computed here: one gold-standard class has no cases, so that rate has an empty denominator and is reported as blank rather than as a low value. The 2x2 counts behind this row are in the Recoded Data table for this test"))
-                } else if (isTRUE(self$options$pp)) {
-                    # The 95% CI option is disabled while a prevalence is supplied.
-                    return(jmvcore::.("In this sample neither sensitivity nor specificity reached 85%, and neither likelihood ratio reached LR+ >= 5 or LR- <= 0.2. That describes these counts at this operating point, not the test in general; switch off the supplied prevalence and enable the 95% CI option to see how precisely each rate is pinned down by this many cases"))
                 } else {
                     return(jmvcore::.("In this sample neither sensitivity nor specificity reached 85%, and neither likelihood ratio reached LR+ >= 5 or LR- <= 0.2. That describes these counts at this operating point, not the test in general; the Confidence Intervals table for this test (95% CI option) shows how precisely each rate is pinned down by this many cases"))
                 }
@@ -2240,9 +2242,18 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     # Clear any rows left from a previous run before repopulating
                     # rows are scaffolded in .init(); blank the values rather than delete them, so a
                     # failed epiR call leaves empty cells instead of a table that vanishes
+                    # "" not NA: a numeric NA cell renders "NaN".
                     for (key in private$.epirRatioStats())
                         epirTable$setRow(rowKey = key,
-                            values = list(est = NA_real_, lower = NA_real_, upper = NA_real_))
+                            values = list(est = "", lower = "", upper = ""))
+                    epirTable$setNote("not_estimable", NULL)
+                    # The comparison table's PPV/NPV are at the supplied prior; these rows are
+                    # exact binomial quantities of the sample, so the two disagree by design.
+                    epirTable$setNote("pv_prevalence", if (isTRUE(self$options$pp))
+                        .fmt(jmvcore::.("The predictive values, false discovery and false omission rates in this table are computed at the prevalence observed in this sample ({observed}), not at the population prevalence of {prior} used for PPV and NPV in the comparison table. The intervals here belong to these estimates, not to those."),
+                            observed = sprintf("%.1f%%", .diagHalfUp1(100 * sum(conf_table[, "Positive"]) / sum(conf_table))),
+                            prior = sprintf("%.1f%%", .diagHalfUp1(100 * self$options$pprob)))
+                        else NULL)
 
                     # Map epiR statistic codes to display labels. Keying on the `statistic`
                     # code (not row position) keeps labels correct even if epiR changes the
@@ -2283,14 +2294,20 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
 
                             for (i in seq_len(nrow(epirresult_ratio))) {
                                 if (!codes[i] %in% private$.epirRatioStats()) next
+                                # epiR returns NaN for 0/0 (PPV of a test that is never
+                                # positive) with a 0-1 interval beside it: blank the row.
+                                undefined <- !is.finite(epirresult_ratio$est[i])
                                 epirTable$setRow(
                                     rowKey = codes[i],
-                                    values = list(
+                                    values = if (undefined) list(est = "", lower = "", upper = "")
+                                             else list(
                                         est = epirresult_ratio$est[i],
                                         lower = epirresult_ratio$lower[i],
                                         upper = epirresult_ratio$upper[i]
                                     )
                                 )
+                                if (undefined)
+                                    epirTable$setNote("not_estimable", jmvcore::.("A blank row is not estimable: its denominator is zero (for example, no positive results for the positive predictive value and false discovery rate)."))
                             }
                         },
                         error = function(e) {

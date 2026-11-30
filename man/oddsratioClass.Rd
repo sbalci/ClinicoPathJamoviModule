@@ -89,6 +89,7 @@ regression results tables and plots when modelling. R package version 0.9.7.
 \author{
 ClinicoPath Development Team
 }
+\keyword{internal}
 \section{Super classes}{
 \code{\link[jmvcore:Analysis]{jmvcore::Analysis}} -> \code{oddsratioBase} -> \code{oddsratioClass}
 }

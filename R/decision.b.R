@@ -2896,13 +2896,16 @@ decisionClass <- if (requireNamespace("jmvcore"))
                                 if (key %in% private$.epirNumberStats())
                                     # A ratio at exactly 0 keeps its [0, U] interval from
                                     # above, explained by the zero_ratio note; an undefined
-                                    # one is blank ("" - NA renders "NaN").
+                                    # one is blank ("" - NA renders "NaN"). So is any other NA
+                                    # cell: an undefined or unbounded NNDx (the nndx notes below
+                                    # say why it is not shown).
                                     epirTable_number$setRow(rowKey = key,
                                         values = if (isTRUE(undefined_ratios[key]))
                                                      list(est = "", lower = "", upper = "")
-                                                 else list(est = data_frame$est[i],
-                                                           lower = data_frame$lower[i],
-                                                           upper = data_frame$upper[i]))
+                                                 else lapply(list(est = data_frame$est[i],
+                                                                  lower = data_frame$lower[i],
+                                                                  upper = data_frame$upper[i]),
+                                                             function(v) if (is.na(v)) "" else v))
                             }
                             if (any(undefined_ratios))
                                 epirTable_number$setNote("undefined_ratio", .("A blank ratio is not estimable from these counts: its denominator count is zero, so it would be infinite, and the continuity correction (0.5 added to every cell) would not keep it above 1."))
@@ -3018,6 +3021,14 @@ decisionClass <- if (requireNamespace("jmvcore"))
                                 lrn = if (is.na(LRN)) .("undefined") else private$.fmtLR(LRN)
                             )
                         )
+                    } else if (lrp_cc_used || lrn_cc_used) {
+                        # The nomogram reads post-test probabilities off the corrected ratio, so
+                        # TP 20, FN 5, FP 0, TN 15 drew Post(+) 98% beside a table PPV of 100%.
+                        private$.addNotice(
+                            type = "INFO",
+                            title = .("Fagan nomogram uses the corrected likelihood ratio"),
+                            content = .("The nomogram is drawn from the likelihood ratios in the table, and at least one of them is computed from the zero-cell corrected table (0.5 added to every cell). Its post-test probabilities therefore need not equal the predictive values in the table, which use the observed counts.")
+                        )
                     }
 
                     plotData1 <- list(
@@ -3101,7 +3112,9 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     DetailLabels = c(prevalence = .("Prevalence"), plr = .("PLR"), nlr = .("NLR"),
                                      post_pos = .("Post(+)"), post_neg = .("Post(-)")),
                     Colors = .faganColors(self$options$faganColors, theme),
-                    LegendLabels = c(pos = .("Positive result"), neg = .("Negative result"))
+                    LegendLabels = c(pos = .("Positive result"), neg = .("Negative result")),
+                    # One decimal, as the tables print: 62.5% was shown "62%".
+                    PercentAccuracy = 0.1
                 )
 
                 print(plot1)

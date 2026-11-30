@@ -76,6 +76,7 @@ result <- lassocox(
 }
 
 }
+\keyword{internal}
 \section{Super classes}{
 \code{\link[jmvcore:Analysis]{jmvcore::Analysis}} -> \code{lassocoxBase} -> \code{lassocoxClass}
 }

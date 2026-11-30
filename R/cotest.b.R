@@ -357,28 +357,25 @@ cotestClass <- if (requireNamespace("jmvcore"))
                 explanation <- sprintf(
                     .("<p><strong>Reading the results (a rough guide):</strong></p>
                 <p>Disease prevalence (pre-test probability): <strong>%1$s</strong></p>
-                <p><strong>Either test positive (parallel rule):</strong> %2$s probability (%3$s) - %4$s</p>
-                <p><strong>Both tests positive:</strong> %5$s probability (%6$s) - %7$s</p>
-                <p><strong>Both tests negative:</strong> %8$s probability (%9$s) - %10$s</p>
+                <p><strong>Either test positive (parallel rule):</strong> %2$s</p>
+                <p><strong>Both tests positive:</strong> %3$s</p>
+                <p><strong>Both tests negative:</strong> %4$s</p>
                 <p><strong>Single positive test:</strong></p>
                 <ul>
-                <li>%11$s positive only: <strong>%12$s</strong> - %13$s</li>
-                <li>%14$s positive only: <strong>%15$s</strong> - %16$s</li>
+                <li>%5$s positive only: %6$s</li>
+                <li>%7$s positive only: %8$s</li>
                 </ul>
                 <p style='font-size: 90%%;'>These descriptions apply a conventional rule of thumb for likelihood ratios (Jaeschke et al. 1994) to help read the table. They are a guide, not a clinical judgement; the numbers are in the table above.</p>
                 <div style='background-color: rgba(33, 152, 255, 0.07); padding: 10px; border-radius: 5px; margin-top: 15px; color: inherit;'>
                 <p><strong>Copy-ready summary:</strong></p>
-                <p style='font-family: monospace; font-size: 12px;'>%17$s</p>
+                <p style='font-family: monospace; font-size: 12px;'>%9$s</p>
                 </div>"),
                     private$.fmtPct(prevalence),
-                    private$.fmtPct(postest_prob_either), private$.fmtChange(rel_prob_either),
-                    private$.describeShift(lr_of(postest_odds_either)),
-                    private$.fmtPct(postest_prob_both), private$.fmtChange(rel_prob_both),
-                    private$.describeShift(lr_of(postest_odds_both)),
-                    private$.fmtPct(postest_prob_both_neg), private$.fmtChange(rel_prob_both_neg),
-                    private$.describeShift(lr_of(postest_odds_both_neg)),
-                    t1_html, private$.fmtPct(postest_prob_t1), private$.describeShift(lr_of(postest_odds_t1)),
-                    t2_html, private$.fmtPct(postest_prob_t2), private$.describeShift(lr_of(postest_odds_t2)),
+                    private$.readingLine(postest_prob_either, rel_prob_either, lr_of(postest_odds_either), prevalence),
+                    private$.readingLine(postest_prob_both, rel_prob_both, lr_of(postest_odds_both), prevalence),
+                    private$.readingLine(postest_prob_both_neg, rel_prob_both_neg, lr_of(postest_odds_both_neg), prevalence),
+                    t1_html, private$.readingLine(postest_prob_t1, NULL, lr_of(postest_odds_t1)),
+                    t2_html, private$.readingLine(postest_prob_t2, NULL, lr_of(postest_odds_t2)),
                     private$.generateReportSentence(test1_sens, test1_spec, test2_sens, test2_spec,
                                                    prevalence, postest_prob_both, rel_prob_both,
                                                    postest_prob_both_neg, rel_prob_both_neg,
@@ -924,13 +921,17 @@ cotestClass <- if (requireNamespace("jmvcore"))
 
                 # Update all rows using loop to reduce duplication
                 for (scenario in scenarios) {
+                    # A double NA travels as a number and jamovi prints "NaN"; "" is a blank cell
+                    # (release review 2026-11-30, F-4). Each blank cell is footnoted below.
+                    impossible <- length(scenario$postProb) == 1L && is.na(scenario$postProb)
+                    blank <- function(x) if (impossible) "" else x
                     cotestResultsTable$setRow(
                         rowKey = scenario$key,
                         values = list(
                             scenario = scenario$scenario,
-                            postProb = scenario$postProb,
-                            relativeProbability = scenario$relativeProbability,
-                            orValue = scenario$orValue
+                            postProb = blank(scenario$postProb),
+                            relativeProbability = blank(scenario$relativeProbability),
+                            orValue = blank(scenario$orValue)
                         )
                     )
 
@@ -948,12 +949,13 @@ cotestClass <- if (requireNamespace("jmvcore"))
                                     if (is.infinite(odds)) "1" else "0"))
                     }
 
-                    # Impossible in BOTH groups: the cells hold NA, which jmvcore sends as a double
-                    # and jamovi prints as "NaN". Explain it on the row, as for 0 and 1 above.
-                    if (length(scenario$postProb) == 1L && is.na(scenario$postProb)) {
-                        cotestResultsTable$addFootnote(
-                            rowKey = scenario$key, col = "postProb",
-                            .("Not estimable: with these parameters this result combination cannot occur in either disease group, so no post-test probability exists. This follows from the conditional dependence being at, or truncated to, the limit the entered sensitivities and specificities allow \u2014 move it toward 0 to leave this regime."))
+                    # Impossible in BOTH groups: the three cells are blank. Explain each on the
+                    # row, as for 0 and 1 above.
+                    if (impossible) {
+                        for (col in c("postProb", "relativeProbability", "orValue"))
+                            cotestResultsTable$addFootnote(
+                                rowKey = scenario$key, col = col,
+                                .("Not estimable: with these parameters this result combination cannot occur in either disease group, so no post-test probability exists. This follows from the conditional dependence being at, or truncated to, the limit the entered sensitivities and specificities allow \u2014 move it toward 0 to leave this regime."))
                     }
                 }
             },
@@ -1122,10 +1124,40 @@ cotestClass <- if (requireNamespace("jmvcore"))
             # opposite of the numbers printed beside them. A ratio that displays as 1 is no
             # change at all: ">= 1" printed "1.0x increase" for two tests on the chance diagonal
             # (VAL-cotest-10).
-            .fmtChange = function(r) {
+            .fmtChange = function(r, prevalence = NULL) {
                 if (length(r) != 1L || is.na(r)) return(.("not estimable"))
-                if (private$.fmtNum(r) == "1") return(.("about the same as the prevalence"))
-                if (r > 1) sprintf(.("%sx increase"), private$.fmtNum(r)) else sprintf(.("%sx of prevalence, a decrease"), private$.fmtNum(r))
+                r_txt <- private$.fmtRatio(r, prevalence)
+                if (r_txt == "1") return(.("about the same as the prevalence"))
+                if (r > 1) sprintf(.("%sx increase"), r_txt) else sprintf(.("%sx of prevalence, a decrease"), r_txt)
+            },
+            # The probability ratio post/prevalence cannot exceed 1/prevalence, so at a prevalence
+            # of 99.9% an LR of 50 gives a ratio of 1.001, which three significant digits print as
+            # "1" -- "about the same" beside "a large shift" (release review 2026-11-30, F-3). Keep
+            # adding digits until the ratio differs from 1, unless the likelihood ratio itself
+            # also reads 1, i.e. the evidence genuinely does not move the probability.
+            .fmtRatio = function(r, prevalence = NULL) {
+                txt <- private$.fmtNum(r)
+                if (txt != "1" || is.null(prevalence) || r == 1) return(txt)
+                post <- r * prevalence
+                lr <- (post / (1 - post)) / (prevalence / (1 - prevalence))
+                if (identical(private$.fmtNum(lr), "1")) return(txt)
+                d <- 3L
+                while (txt == "1" && d < 15L) {
+                    d <- d + 1L
+                    txt <- trimws(formatC(r, digits = d, format = "fg"))
+                }
+                txt
+            },
+            # One line of the reading panel. A combination impossible in both disease groups gets
+            # one phrase, not "not estimable probability (not estimable) - not estimable" (F-4).
+            # rel = NULL gives the single-positive form (probability and shift only).
+            .readingLine = function(prob, rel, lr, prevalence = NULL) {
+                if (length(prob) != 1L || is.na(prob))
+                    return(.("not estimable: this combination of results cannot occur in either disease group under the dependence entered (see the table footnote)"))
+                if (is.null(rel))
+                    return(sprintf(.("<strong>%1$s</strong> - %2$s"), private$.fmtPct(prob), private$.describeShift(lr)))
+                sprintf(.("%1$s probability (%2$s) - %3$s"), private$.fmtPct(prob),
+                        private$.fmtChange(rel, prevalence), private$.describeShift(lr))
             },
 
             # A reading aid for one row, from its COMBINED likelihood ratio. The bands are the
@@ -1199,10 +1231,14 @@ cotestClass <- if (requireNamespace("jmvcore"))
                 # Direction chosen from the ratio. Hard-coding "increase" and "reduced to" made
                 # this sentence assert the opposite of its own numbers for any test pair with
                 # sensitivity + specificity < 1. A ratio that displays as 1 is "about the same".
-                dir_neg <- if (is.na(rel_prob_both_neg)) .("not estimable")
-                           else if (private$.fmtNum(rel_prob_both_neg) == "1") .("about the same as the prevalence")
-                           else if (rel_prob_both_neg < 1) sprintf(.("reduced to %sx of prevalence"), private$.fmtNum(rel_prob_both_neg))
-                           else sprintf(.("raised to %sx of prevalence"), private$.fmtNum(rel_prob_both_neg))
+                impossible_txt <- .("this combination of results cannot occur in either disease group under the dependence entered")
+                change_or_impossible <- function(prob, rel)
+                    if (length(prob) != 1L || is.na(prob)) impossible_txt else private$.fmtChange(rel, prevalence)
+                neg_txt <- if (is.na(rel_prob_both_neg)) "" else private$.fmtRatio(rel_prob_both_neg, prevalence)
+                dir_neg <- if (is.na(postest_prob_both_neg) || is.na(rel_prob_both_neg)) impossible_txt
+                           else if (neg_txt == "1") .("about the same as the prevalence")
+                           else if (rel_prob_both_neg < 1) sprintf(.("reduced to %sx of prevalence"), neg_txt)
+                           else sprintf(.("raised to %sx of prevalence"), neg_txt)
 
                 # "calculated", not "showed": these are Bayes'-theorem consequences of the values
                 # typed in, not observations. The parallel rule's own positive arm (either test
@@ -1214,8 +1250,8 @@ cotestClass <- if (requireNamespace("jmvcore"))
                     t1_name, private$.fmtInput(test1_sens), private$.fmtInput(test1_spec),
                     t2_name, private$.fmtInput(test2_sens), private$.fmtInput(test2_spec),
                     private$.fmtPct(prevalence),
-                    private$.fmtPct(postest_prob_either), private$.fmtChange(rel_prob_either),
-                    private$.fmtPct(postest_prob_both), private$.fmtChange(rel_prob_both),
+                    private$.fmtPct(postest_prob_either), change_or_impossible(postest_prob_either, rel_prob_either),
+                    private$.fmtPct(postest_prob_both), change_or_impossible(postest_prob_both, rel_prob_both),
                     private$.fmtPct(postest_prob_both_neg), dir_neg
                 ), model,
                 # An exact 0% or 100% can only come from a cell forced to zero by a truncated
