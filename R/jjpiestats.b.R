@@ -158,7 +158,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 grvar = self$options$grvar,
                 typestatistics = typestatistics,
                 counts = self$options$counts,
-                raw_ratio = self$options$ratio,
+                ratio_info = private$.parseRatio(self$options$ratio),
                 paired = isTRUE(self$options$paired),
                 label = label,
                 digits = digits,
@@ -178,20 +178,8 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # writes the preset's values into the controls, as jjbarstats does, and the
             # user can change any of them afterwards.
 
-            # Parse the ratio once. .parseRatio() coerces with as.numeric(), which
-            # warns on non-numeric input; jamovi shows raw R warnings in the
-            # undifferentiated Analysis Notes panel, so muffle them here. The
-            # user-facing complaint is raised properly from .emitRunNotices(),
-            # which re-derives the reason and states it in a notice.
-            #
-            # Assign through `[` rather than `$`: .parseRatio() returns NULL for an
-            # empty or invalid ratio, and `opts$ratio <- NULL` would DELETE the
-            # element, after which `opts$ratio` partial-matches the sibling
-            # `raw_ratio` and yields "" instead of NULL.
-            opts["ratio"] <- list(withCallingHandlers(
-                private$.parseRatio(opts$raw_ratio),
-                warning = function(w) invokeRestart("muffleWarning")
-            ))
+            # Retain the NULL element for an empty or invalid ratio.
+            opts["ratio"] <- list(opts$ratio_info$ratio)
 
             opts
         },
@@ -1293,32 +1281,25 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(mydata)
         },
 
-        # Helper method to parse ratio string
+        # Return the probabilities and any validation or rescaling notice.
         .parseRatio = function(ratio_string) {
-            if (is.null(ratio_string) || ratio_string == "") return(NULL)
+            if (is.null(ratio_string) || !nzchar(trimws(ratio_string))) return(list())
 
-            tryCatch({
-                ratios <- as.numeric(strsplit(ratio_string, ",")[[1]])
+            ratios <- suppressWarnings(as.numeric(trimws(strsplit(ratio_string, ",")[[1]])))
+            if (any(!is.finite(ratios)))
+                return(list(error = sprintf(
+                    .("'%s' is not a list of numbers in the expected format. Enter finite, comma-separated values such as '0.5,0.5'."),
+                    ratio_string)))
+            if (any(ratios <= 0))
+                return(list(error = sprintf(.("'%s' contains a zero or negative proportion."), ratio_string)))
 
-                # ERROR: Non-numeric values
-                if (any(is.na(ratios))) {
-                    return(NULL)
-                }
+            total <- sum(ratios)
+            if (!is.finite(total) || abs(total - 1) > 0.001)
+                return(list(error = sprintf(.("'%s' sums to %s, but expected proportions must sum to 1."),
+                                            ratio_string, format(total, digits = 7))))
 
-                # ERROR: Ratios don't sum to 1
-                if (abs(sum(ratios) - 1) > 0.001) {
-                    return(NULL)
-                }
-
-                # ERROR: Non-positive ratios
-                if (any(ratios <= 0)) {
-                    return(NULL)
-                }
-
-                return(ratios)
-            }, error = function(e) {
-                return(NULL)
-            })
+            list(ratio = ratios / total,
+                 rescaled = abs(total - 1) > sqrt(.Machine$double.eps))
         },
 
         # Guard: expected proportions (ratio) must have one value per outcome
@@ -1385,42 +1366,31 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             dep   <- opts$dep
             group <- opts$group
 
-            # Expected proportions. .parseRatio silently returns NULL on bad
-            # input (its four error messages were commented out during an
-            # abandoned Notice-to-HTML migration), so re-derive the reason here.
-            raw <- self$options$ratio
-            if (!is.null(raw) && nzchar(trimws(raw))) {
-                vals <- suppressWarnings(as.numeric(trimws(strsplit(raw, ",")[[1]])))
-                ignored <- function(why)
-                    private$.addNotice("WARNING", .('Expected proportions ignored'),
-                        paste0(why, " ", .('Equal theoretical proportions were used instead.')))
-
-                if (anyNA(vals))
-                    ignored(sprintf(.('\'%s\' is not a list of numbers; expected comma-separated values such as "0.5,0.5".'), raw))
-                else if (any(vals <= 0))
-                    ignored(sprintf(.('\'%s\' contains a zero or negative proportion.'), raw))
-                else if (abs(sum(vals) - 1) > 0.001)
-                    ignored(sprintf(.('\'%s\' sums to %s, but expected proportions must sum to 1.'),
-                                    raw, formatC(sum(vals), format = "f", digits = 3)))
-                else if (!is.null(dep) && !is.null(prepared_data[[dep]])) {
-                    n_lev <- nlevels(droplevels(as.factor(prepared_data[[dep]])))
-                    if (length(vals) != n_lev) {
-                        private$.addNotice(
-                            "WARNING",
-                            .('Expected proportions ignored'),
-                            sprintf(
-                                .('You supplied %d expected proportion(s), but the outcome variable has %d level(s). The number of expected proportions must match the number of outcome categories. Falling back to equal theoretical proportions.'),
-                                length(vals), n_lev
-                            )
+            ratio_info <- opts$ratio_info
+            if (!is.null(ratio_info$error)) {
+                private$.addNotice("WARNING", .('Expected proportions ignored'),
+                    paste0(ratio_info$error, " ", .('Equal theoretical proportions were used instead.')))
+            } else if (!is.null(opts$ratio) && !is.null(dep) && !is.null(prepared_data[[dep]])) {
+                vals <- opts$ratio
+                lv <- levels(droplevels(as.factor(prepared_data[[dep]])))
+                if (length(vals) != length(lv)) {
+                    private$.addNotice(
+                        "WARNING",
+                        .('Expected proportions ignored'),
+                        sprintf(
+                            .('You supplied %d expected proportion(s), but the outcome variable has %d level(s). The number of expected proportions must match the number of outcome categories. Falling back to equal theoretical proportions.'),
+                            length(vals), length(lv)
                         )
-                    } else {
-                        # Proportions are matched to categories by LEVEL ORDER (a text
-                        # variable is alphabetical), which the chart does not show.
-                        lv <- levels(droplevels(as.factor(prepared_data[[dep]])))
-                        private$.addNotice("INFO", .('Expected proportions'),
-                            sprintf(.('Matched to the categories of \'%s\' in level order: %s.'),
-                                    dep, paste(sprintf("%s = %s", lv, vals), collapse = ", ")))
-                    }
+                    )
+                } else {
+                    # Character data is mapped in alphabetical order after factor conversion.
+                    mapping <- sprintf(.('Matched to the categories of \'%s\' in level order: %s.'),
+                                       dep, paste(sprintf("%s = %s", lv, signif(vals, 7L)), collapse = ", "))
+                    if (isTRUE(ratio_info$rescaled))
+                        private$.addNotice("INFO", .('Expected proportions rescaled'),
+                            paste(.("The supplied values were rescaled to sum to 1."), mapping))
+                    else
+                        private$.addNotice("INFO", .('Expected proportions'), mapping)
                 }
             }
 
@@ -1493,6 +1463,21 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # with the subtitle off no test is shown. The wording must hold in all
             # three cases, so it must not claim a chi-square is on the panel.
             grvar <- opts$grvar
+            if (!is.null(grvar) && grvar %in% names(prepared_data) &&
+                !is.null(group) && nzchar(group) && isTRUE(opts$proportiontest) &&
+                !identical(opts$typestatistics, "bayes") &&
+                !is.null(private$.applyRatioLengthGuard(opts$ratio, prepared_data, dep))) {
+                shown <- !is.na(prepared_data[[grvar]])
+                outcomes <- split(prepared_data[[dep]][shown], prepared_data[[grvar]][shown], drop = TRUE)
+                absent <- vapply(outcomes, function(x) {
+                    nlevels(droplevels(x)) < length(opts$ratio)
+                }, logical(1L))
+                if (any(absent))
+                    private$.addNotice("WARNING", .("Within-group proportion tests omitted"),
+                        sprintf(.("Split By panels without all outcome categories omit the within-group tests for the supplied proportions. Affected panels: %s."),
+                                paste(names(outcomes)[absent], collapse = ", ")))
+            }
+
             if (!is.null(grvar) && !is.null(group) && nzchar(grvar) && nzchar(group) &&
                 grvar %in% names(prepared_data) && !isTRUE(opts$paired) &&
                 !identical(opts$typestatistics, "bayes")) {
@@ -2042,6 +2027,9 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             if (!grvar %in% names(mydata))
                 return()
+            # Establish the intended null using the full analysis outcome levels
+            # before removing cases with no split value.
+            full_ratio <- private$.applyRatioLengthGuard(options_data$ratio, mydata, dep)
             mydata <- mydata[!is.na(mydata[[grvar]]), , drop = FALSE]
             if (nrow(mydata) == 0)
                 return()
@@ -2089,14 +2077,21 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         shared_lev <- union(lev_d, lev_g)
                         sub_df[[dep]] <- factor(sub_df[[dep]], levels = shared_lev)
                         sub_df[[group]] <- factor(sub_df[[group]], levels = shared_lev)
-                    } else {
+                    } else if (has_group || is.null(full_ratio)) {
                         sub_df[[dep]] <- droplevels(as.factor(sub_df[[dep]]))
                         if (has_group) {
                             sub_df[[group]] <- droplevels(as.factor(sub_df[[group]]))
                         }
                     }
                     if (nlevels(sub_df[[dep]]) < 1L) next
-                    ratio_sub <- private$.applyRatioLengthGuard(options_data$ratio, sub_df, dep)
+                    # A one-way test can include zero observed counts for levels in the
+                    # prescribed null. In a two-way panel, keep observed margins for
+                    # association and withhold the within-group tests if that loses a level.
+                    ratio_sub <- if (has_group)
+                        private$.applyRatioLengthGuard(full_ratio, sub_df, dep)
+                    else full_ratio
+                    proportion_test <- options_data$proportiontest &&
+                        (is.null(full_ratio) || !is.null(ratio_sub))
                     exact_sub <- if (has_group && isTRUE(options_data$resultssubtitle))
                         private$.exactSubtitle(sub_df, dep, group, counts_var,
                                                options_data$conflevel, options_data$digits) else NULL
@@ -2113,7 +2108,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             digits = options_data$digits,
                             digits.perc = options_data$digits,
                             conf.level = options_data$conflevel,
-                            proportion.test = options_data$proportiontest,
+                            proportion.test = proportion_test,
                             bf.message = options_data$bfmessage,
                             results.subtitle = options_data$resultssubtitle && (is.null(exact_sub) || isTRUE(options_data$bfmessage)),
                             title = paste0(grvar, ": ", lv),

@@ -442,9 +442,9 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
 
                 vals <- suppressWarnings(as.numeric(trimws(strsplit(raw, ",")[[1]])))
 
-                if (anyNA(vals))
+                if (any(!is.finite(vals)))
                     return(warn(sprintf(
-                        "'%s' is not a list of numbers; expected comma-separated values such as '0.5,0.5'.",
+                        "'%s' is not a list of finite numbers; expected comma-separated values such as '0.5,0.5'.",
                         raw)))
                 if (any(vals <= 0))
                     return(warn(sprintf("'%s' contains a zero or negative proportion.", raw)))
@@ -462,15 +462,19 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 # High/Low/Mid). Name the pairing so a mis-ordered entry is visible.
                 lv <- levels(droplevels(as.factor(data[[dep_var]])))
                 mapping <- function(v) sprintf("Matched to the categories of '%s' in level order: %s.",
-                    dep_var, paste(sprintf("%s = %s", lv, round(v, 3)), collapse = ", "))
-                if (abs(sum(vals) - 1) > 0.001) {
-                    norm <- vals / sum(vals)
+                    dep_var, paste(sprintf("%s = %s", lv, signif(v, 7L)), collapse = ", "))
+                total <- sum(vals)
+                norm <- vals / total
+                if (!is.finite(total) || any(norm <= 0))
+                    return(warn("The values could not be normalized to positive proportions."))
+
+                if (abs(total - 1) > sqrt(.Machine$double.eps)) {
                     return(list(ratio = norm,
                                 notice = list("INFO", "Expected proportions rescaled",
-                                    sprintf("'%s' sums to %.3f, so it was rescaled to sum to 1. %s",
-                                            raw, sum(vals), mapping(norm)))))
+                                    sprintf("'%s' sums to %s, so it was rescaled to sum to 1. %s",
+                                            raw, format(total, digits = 7), mapping(norm)))))
                 }
-                list(ratio = vals, notice = list("INFO", "Expected proportions", mapping(vals)))
+                list(ratio = norm, notice = list("INFO", "Expected proportions", mapping(norm)))
             },
 
             # "p = < 0.001" reads badly - the operator belongs to the number.
@@ -1563,31 +1567,32 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         else
                             self$results$report$setContent("")
 
-                        # ENHANCEMENT 3: Clinical prevalence warning for diagnostic preset
+                        # The preset does not identify the disease or positive category.
+                        # Report only the observed category imbalance.
                         if (self$options$clinicalpreset == "diagnostic" &&
                             !is.null(self$options$dep) &&
                             length(self$options$dep) > 0) {
 
-                            # Check dependent variable(s) for 2-level disease status using weighted counts
+                            # Check binary outcomes using weighted counts where supplied.
                             tryCatch({
                                 for (dv in self$options$dep) {
                                     dep_table <- private$.getWeightedGroupCounts(prepared_data, dv)
 
                                     if (length(dep_table) == 2 && sum(dep_table) > 0) {
-                                        # Calculate prevalence (proportion of less common outcome)
-                                        prevalence <- min(dep_table) / sum(dep_table)
-
-                                        # Warn about extreme prevalence (< 5% or > 95%)
-                                        if (prevalence < 0.05 || prevalence > 0.95) {
-                                            private$.addNotice("STRONG_WARNING", "Extreme Disease Prevalence", sprintf(
-                                                "Extreme disease prevalence detected (%.1f%%). Positive/negative predictive values are highly prevalence-dependent and may not generalize to populations with different baseline risk. Consider reporting likelihood ratios or conducting sensitivity analysis across prevalence ranges.",
-                                                prevalence * 100
+                                        rare <- which.min(dep_table)
+                                        total <- sum(dep_table)
+                                        fraction <- dep_table[[rare]] / total
+                                        if (fraction < 0.05) {
+                                            private$.addNotice("STRONG_WARNING", .("Rare outcome category"), sprintf(
+                                                .("'%s' in '%s': %s of %s observations (%.1f%%). This describes the analyzed sample. Estimating disease prevalence requires a defined reference standard and an appropriate study sample."),
+                                                names(dep_table)[rare], dv, dep_table[[rare]], total,
+                                                fraction * 100
                                             ))
                                         }
                                     }
                                 }
                             }, error = function(e) {
-                                # Silently fail if prevalence check encounters issues
+                                # Silently fail if the category count check encounters issues
                                 # (e.g., non-standard data structure)
                             })
                         }

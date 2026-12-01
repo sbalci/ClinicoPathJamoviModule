@@ -289,7 +289,7 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
   change <- env$private$.generate_change_analysis(paired, "y", "g", "id", "base", 10)
   change_table <- env$self$results$changeSummaryTable$asDF
   response <- env$self$results$responseTable$asDF
-  testthat::expect_equal(change_table$mean, round(mean(c(2, 2, -2)), 3))
+  testthat::expect_equal(change_table$mean, mean(c(2, 2, -2)))
   testthat::expect_equal(response$n, c(1, 2, 1, 0))
   testthat::expect_equal(response$denominator, c(2, 3, 3, 3))
   testthat::expect_equal(response$percent, c(50, 66.7, 33.3, 0))

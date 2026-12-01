@@ -50,7 +50,7 @@ test_that("advancedraincloud: the change-score follow-up level is named and non-
     r <- r117c_quiet(r117c_fn("advancedraincloud")(data = long, y_var = "y", x_var = "visit", id_var = "pid",
                                                    show_change_scores = TRUE, baseline_group = "Screening"))
     # factor order is Screening, Week12, Week4: the convention uses the factor-last level
-    expect_equal(r$changeSummaryTable$asDF$mean, round(mean(fu1 - base), 3))
+    expect_equal(r$changeSummaryTable$asDF$mean, mean(fu1 - base))
     note <- r$changeSummaryTable$notes$followup$note
     expect_false(is.null(note))
     expect_match(note, "Week4 (n = 12)", fixed = TRUE)
@@ -60,7 +60,7 @@ test_that("advancedraincloud: the change-score follow-up level is named and non-
     long$visit <- factor(long$visit, levels = c("Screening", "Week4", "Week12"))
     r <- r117c_quiet(r117c_fn("advancedraincloud")(data = long, y_var = "y", x_var = "visit", id_var = "pid",
                                                    show_change_scores = TRUE, baseline_group = "Screening"))
-    expect_equal(r$changeSummaryTable$asDF$mean, round(mean(fu2 - base), 3))
+    expect_equal(r$changeSummaryTable$asDF$mean, mean(fu2 - base))
     expect_match(r$changeSummaryTable$notes$followup$note, "Week12 (n = 12)", fixed = TRUE)
     expect_false(grepl("not in numeric order", r$analysisNotes$content, fixed = TRUE))
 })

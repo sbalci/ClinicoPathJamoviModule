@@ -338,7 +338,7 @@ New guides should follow this structure:
 
 - **jmvbaseR Example Module:** `/Users/serdarbalci/Documents/GitHub/jmvbaseR`
 - **Official jamovi Documentation:** `./development-documentations-dev.jamovi.org-master/`
-  (an old snapshot of the Rmd sources; the verbatim `.md` pages `api_*.md` (svg, option-action, option-file, image, text, notice, option-terms/group/output, ...), `misc_updates.md` and `tuts0111`-`tuts0112`, `tuts02xx`, `tuts03xx` were vendored from upstream commit `7145eb8` on 2026-11-09 and are newer than the `*.Rmd` files; the old `condensed_*.md` notes are in `_superseded/`; live docs are at [dev.jamovi.org](https://dev.jamovi.org))
+  (an old snapshot of the Rmd sources; the verbatim `.md` pages `api_*.md` (svg, option-action, option-file, image, text, notice, option-terms/group/output, ...), `misc_updates.md` and `tuts0111`-`tuts0112`, `tuts02xx`, `tuts03xx` were vendored from upstream commit `7145eb8` on 2026-11-09 (`api_option-color.md` and the refreshed `misc_updates.md` from `22489b0` on 2026-12-01) and are newer than the `*.Rmd` files; the old `condensed_*.md` notes are in `_superseded/`; live docs are at [dev.jamovi.org](https://dev.jamovi.org))
 - **ClinicoPath Examples:** This repository (`R/*.b.R`, `jamovi/*.yaml`)
 
 ---

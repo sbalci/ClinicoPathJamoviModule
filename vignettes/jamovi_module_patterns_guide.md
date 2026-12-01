@@ -228,6 +228,7 @@ is not permission.
 | Feature | Declared in | R side | Canonical guide |
 |---------|-------------|--------|-----------------|
 | `File` option | `.a.yaml` `type: File`; the compiler adds a `FileSelector` to `.u.yaml` | `self$options$x` is `NULL` or `list(path=, filename=)`; with `multiple: true`, `list()` when unset, else a list of those | [`File`](jamovi_a_yaml_guide.md#file-jamovi-283), [Reading a `File` Option](jamovi_b_R_guide.md#reading-a-file-option-jamovi-283) |
+| `Color` option | `.a.yaml` `type: Color` (`default: '#rrggbb'`); the compiler adds a `ColorPicker` to `.u.yaml` | `self$options$x` is a lowercase `#rrggbb` string | [`Color`](jamovi_a_yaml_guide.md#color-input-type) |
 | `Text` result | `.r.yaml` `type: Text` | `self$results$x$setContent(<one string>)`, rendered as a markdown subset | [`Text`](jamovi_r_yaml_guide.md#text-jamovi-283), [Text Content Population](jamovi_b_R_guide.md#text-content-population-jamovi-283) |
 | Vector image | `.r.yaml` Image `mode: vector` | nothing: the engine renders with `grDevices::svg()` | [Rendering Mode](jamovi_plots_guide.md#rendering-mode-raster-vs-vector-jamovi-283) |
 
@@ -284,7 +285,7 @@ CRAN release has these classes yet), and do not add jmvcore to `Remotes`.
 
 Current dev docs (checked 2026-11-09) give each feature its own minimum: `File` option
 **28.4**, `Text` result **28.11**, `Svg` result 28.3, Action `openExternal` 28.4, Action
-`export` 28.7. They say "Declare this in 0000.yaml using minApp so jamovi prevents
+`export` 28.7, `Color` option 28.14. They say "Declare this in 0000.yaml using minApp so jamovi prevents
 installation on older versions". `mode: vector` needs no `minApp`: "Older versions of jamovi
 ignore `mode`, and render the image as raster". (Earlier snapshots of these pages said
 28.3 for `File` and `Text`; upstream changed them in commits `bde820a` and `7145eb8`.)
@@ -296,6 +297,7 @@ ignore `mode`, and render the image as raster". (Earlier snapshots of these page
 | `File` option | 28.4.0 |
 | Action `openExternal` | 28.4.0 |
 | Action `export` | 28.7.0 |
+| `Color` option | 28.14.0 (compile with jmvtools 28.17+) |
 | `Text` results element | 28.11.0 |
 
 - **Module-wide.** `minApp` lives in `jamovi/0000.yaml`; raising it for one analysis locks
@@ -343,7 +345,8 @@ ignore `mode`, and render the image as raster". (Earlier snapshots of these page
 | jamovi 28.4 (2026-09-30) | Action `openExternal` (open a produced file in the OS app / download) and `File` option; both now documented | optional, needs `minApp: 28.4.0`: [actions guide](jamovi_actions_guide.md#supported-action-types) |
 | jamovi 28.7 (2026-10-03) | Action `export` (save dialog / download); documented 2026-10-10 | optional, needs `minApp: 28.7.0`: [actions guide](jamovi_actions_guide.md#supported-action-types) |
 | jamovi 28.11 (2026-10-12) | `Text` results element now documented as requiring 28.11 | module-wide `minApp: 28.11.0` if used |
-| 28.9, 28.12-28.17 (to 2026-11-02) | fixes; 28.14 adds a colour analysis option; no developer-facing change | none |
+| jamovi 28.14 (2026-10-21) | `Color` option (`ColorPicker` control), documented upstream 2026-11-10; needs jmvtools 28.17+ to compile | optional, needs `minApp: 28.14.0`: [`Color`](jamovi_a_yaml_guide.md#color-input-type) |
+| 28.9, 28.12, 28.13, 28.15-28.17 (to 2026-11-02) | fixes; no further developer-facing change | none |
 | `api/svg`, `Image` `mode` / `setMode()` | `Svg` results element documented (2026-10-10) | optional, none adopted |
 | 28.5, 28.6, 28.8 | NA handling in computed variables, language selection, bug fixes | none |
 | jamovi 2.7.16 | `setSize2` responsive image sizing | optional, guarded: [plots guide](jamovi_plots_guide.md#responsive-sizing-with-setsize2-jamovi-2716) |

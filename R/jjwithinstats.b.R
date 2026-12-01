@@ -340,6 +340,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 wide, type = self$options$typestatistics,
                 pairwise = self$options$pairwisecomparisons,
                 adjustment = self$options$padjustmethod)
+            p_reported <- FALSE
             for (i in seq_len(nrow(effects))) {
                 e <- effects[i, ]
                 p <- NULL
@@ -347,7 +348,10 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (!e$ratio && !is.null(pvalues)) {
                     index <- which(pvalues$first == e$first & pvalues$second == e$second)
                     if (length(index) == 1L) {
-                        if (is.finite(pvalues$p[index])) p <- pvalues$p[index]
+                        if (is.finite(pvalues$p[index])) {
+                            p <- pvalues$p[index]
+                            p_reported <- TRUE
+                        }
                         test <- pvalues$test[index]
                     }
                 }
@@ -378,6 +382,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (is.null(pvalues) && self$options$typestatistics %in% c("parametric", "nonparametric") &&
                 (length(vars) == 2L || isTRUE(self$options$pairwisecomparisons)))
                 table$setNote("unavailable", .("The selected paired test could not be evaluated; p-values are unavailable. Effect estimates and confidence intervals are reported independently."))
+            invisible(p_reported)
         },
         
         # Name of the test that is ACTUALLY run. With TWO measurements the
@@ -454,7 +459,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 d <- first$value - second$value[match(first$rowid, second$rowid)]
                 d <- d[is.finite(d)]
                 if (length(d) >= 2L &&
-                    diff(range(d)) <= 10 * .Machine$double.eps * max(1, abs(mean(d)))) {
+                    diff(range(d)) <= 10 * .Machine$double.eps * abs(mean(d))) {
                     private$.subtitleFallback <- "paired differences are essentially constant"
                     return(NULL)
                 }
@@ -1240,7 +1245,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # cases, no rows left after cleaning, missing columns); the
                 # reason has been written to the Messages panel.
                 prepared <- private$.prepareData()
-                private$.populatePairedEffects(prepared)
+                paired_p_reported <- private$.populatePairedEffects(prepared)
 
                 # Probe the subtitle takeover HERE, not in .plot(): .run() is the
                 # only place that composes the warnings HTML, so a flag set later
@@ -1257,17 +1262,22 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             ld, opts_now, length(unique(ld$measurement))))
                     }
                 })
-                if (isTRUE(self$options$resultssubtitle) && private$.noWithinChange(prepared))
+                if (isTRUE(self$options$resultssubtitle) && private$.noWithinChange(prepared)) {
                     private$.accumulateMessage(paste0(
                         "<br><strong>", .("No within-subject change:"), "</strong> ",
-                        .("every subject has the same value at every measurement, so no paired test or effect size can be computed and the plot subtitle is left out."),
+                        .("Every subject has the same value at every measurement. The plot subtitle is omitted because the paired test and standardized effect size are unavailable."),
                         "<br>"))
-                if (!is.null(private$.subtitleFallback)) {
+                } else if (!is.null(private$.subtitleFallback)) {
                     is_const_err <- grepl("essentially constant", private$.subtitleFallback, ignore.case = TRUE)
                     if (is_const_err) {
+                        signed_rank_reported <- isTRUE(paired_p_reported) &&
+                            identical(self$options$typestatistics, "nonparametric") &&
+                            nlevels(prepared$measurement) == 2L
                         private$.accumulateMessage(paste0(
                             "<br><strong>", .("Constant paired differences:"), "</strong> ",
-                            .("paired differences are essentially constant across subjects, so the test statistic cannot be computed and no plot subtitle is displayed."),
+                            .("The plot subtitle is omitted because the test statistic or effect size may be unreliable for these data."),
+                            if (signed_rank_reported)
+                                paste0(" ", .("The Wilcoxon signed-rank p-value is reported in Paired Changes.")),
                             "<br>"))
                     } else {
                         private$.accumulateMessage(paste0(
@@ -1412,8 +1422,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             no_change <- private$.noWithinChange(long_data)
             sub_expr <- if (no_change) NULL else private$.subtitleExpr(long_data, opts, n_meas)
-            # Constant paired differences: no test is computable, so ggstatsplot must not
-            # print its own (-Inf / p = 2.23e-308) subtitle either.
+            # Keep ggstatsplot from substituting a subtitle with an unreliable
+            # test statistic or effect size when differences are constant.
             if (!no_change && is.null(sub_expr) && !is.null(private$.subtitleFallback) &&
                 grepl("essentially constant", private$.subtitleFallback, fixed = TRUE))
                 no_change <- TRUE
@@ -1519,21 +1529,14 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             tryCatch({
                 prepared <- private$.prepareData(emit_messages = FALSE)
-                if (is.null(prepared) || is.null(prepared$wide_data) || nrow(prepared$wide_data) < 3) {
+                if (is.null(prepared)) {
                     return()
                 }
-                deps <- prepared$vars
-                mydata <- prepared$wide_data
-
-                # Create subject ID for paired analysis
-                subject_ids <- seq_len(nrow(mydata))
-
-                # Convert to long format using raw variable names and numeric values
+                deps <- levels(prepared$measurement)
                 long_data <- data.frame(
-                    Subject_ID  = rep(subject_ids, times = length(deps)),
-                    Measurement = factor(rep(deps, each = nrow(mydata)), levels = deps),
-                    Value       = as.numeric(unlist(mydata[, deps, drop = FALSE], use.names = FALSE)),
-                    stringsAsFactors = FALSE
+                    Subject_ID  = prepared$rowid,
+                    Measurement = prepared$measurement,
+                    Value       = prepared$value
                 )
 
                 # Start Plot Construction
@@ -1541,27 +1544,21 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 # Create plot based on type
                 if (self$options$ggpubrPlotType == "paired") {
-                    # Paired plot with connecting lines
-                    # `fill` (or `color` for the line plot) has to be mapped for
-                    # the palette to have anything to colour. Without it every
-                    # ggpubrPalette choice rendered a byte-identical figure.
-                    args <- list(
+                    plot <- ggpubr::ggboxplot(
                         data = long_data,
                         x = "Measurement",
                         y = "Value",
-                        id = "Subject_ID",
                         fill = "Measurement",
                         palette = palette,
-                        line.color = "gray",
-                        line.size = 0.4,
-                        label = NULL
+                        width = 0.5,
+                        outlier.shape = NA
                     )
-
-                    if (!self$options$ggpubrShowLines) {
-                        args$line.color <- NA
+                    if (isTRUE(self$options$ggpubrShowLines)) {
+                        plot <- plot + ggplot2::geom_line(
+                            ggplot2::aes(group = .data[["Subject_ID"]]),
+                            colour = "grey", linewidth = 0.4)
                     }
-
-                    plot <- do.call(ggpubr::ggpaired, args)
+                    plot <- plot + ggplot2::geom_point(size = 1.2)
 
                 } else if (self$options$ggpubrPlotType == "boxplot") {
                     args <- list(

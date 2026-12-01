@@ -65,8 +65,7 @@
   }
   t_interval <- function(x) {
     sd_x <- stats::sd(x)
-    tol <- 10 * .Machine$double.eps * max(1, abs(mean(x))) * sqrt(length(x))
-    if (!is.finite(sd_x) || sd_x <= tol)
+    if (!is.finite(sd_x) || sd_x <= 0)
       return(list(ci = c(NA_real_, NA_real_), note =
         "All paired changes were identical; t interval unavailable."))
     tt <- tryCatch(stats::t.test(x, conf.level = confidence), error = function(e) NULL)

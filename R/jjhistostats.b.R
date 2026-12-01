@@ -862,7 +862,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                         if (any(small_np)) {
                             warnings <- c(warnings, .("<strong>Wilcoxon normal approximation:</strong> at small sample sizes (n &lt; 50), the one-sample Wilcoxon signed-rank p-value uses a continuity-corrected normal approximation (exact = FALSE), which can be slightly conservative."))
                         }
-                        warnings <- c(warnings, .("<strong>Wilcoxon signed-rank assumption:</strong> this test evaluates whether the pseudomedian differs from the test value (which equals the median only when the distribution is roughly symmetric around the test value)."))
+                        warnings <- c(warnings, .("<strong>Wilcoxon signed-rank assumption:</strong> the null hypothesis is that the distribution is symmetric about the null value. A location-shift interpretation assumes a symmetric distribution, for which the pseudomedian and median coincide."))
                         for (var in variables) {
                             if (!var %in% names(data)) next
                             x_u <- data[[var]][is.finite(data[[var]])]
@@ -953,7 +953,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                                     .fmt(
                                         .("At n = {n} the central limit theorem does not rescue the test, so the p-value and confidence interval may be misleading."),
                                         n = length(var_data)),
-                                " ", .("Switch Type of statistic to Nonparametric (Wilcoxon signed-rank) if you want a test that makes no normality assumption.")
+                                " ", .("The Wilcoxon signed-rank option assumes a symmetric distribution for a location-shift interpretation. Choose a method based on the distribution and the quantity you want to estimate.")
                             ))
                         }
                     }
@@ -961,7 +961,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     # Sample size warnings
                     if (length(var_data) < 30) {
                         warnings <- c(warnings, .fmt(
-                            .("Small sample size (n = {n}) for '{var}'. Consider a nonparametric analysis, or interpret the results cautiously."),
+                            .("Small sample size (n = {n}) for '{var}'. Interpret the estimates and tests with their uncertainty and design assumptions."),
                             n = length(var_data), var = htmltools::htmlEscape(var)))
                     }
                     
@@ -1145,7 +1145,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     
                     # Additional Bayesian guidance
                     warnings <- c(warnings,
-                        .("<strong>Faster alternatives:</strong> for similar insight with instant results, use Parametric (one-sample t-test) for roughly symmetric data, or Nonparametric (Wilcoxon signed-rank) for skewed data."))
+                        .("<strong>Faster frequentist options:</strong> the one-sample t-test concerns the mean. The Wilcoxon signed-rank test assumes symmetry for a location-shift interpretation. These methods answer different questions from the Bayesian analysis."))
                 }
                 
                 # Large dataset general warning
@@ -1235,9 +1235,9 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                             if (is_normal)
                                 .("Mild - the normality check below is not rejected, so parametric tests remain reasonable.")
                             else if (skewness_val > 0)
-                                .("Consider nonparametric tests, or a log transformation.")
+                                .("If a log scale answers the scientific question and all values are positive, consider plotting the log-transformed values.")
                             else
-                                .("Consider nonparametric tests."))
+                                .("Choose a method that suits the scientific question and accounts for the skewness."))
                     } else if (!is.na(shapiro_p) && shapiro_p <= 0.05) {
                         .("Symmetric but not normal - for example bimodal, or with heavier or lighter tails than a normal curve. Inspect the histogram before using parametric tests.")
                     } else {
@@ -1275,13 +1275,13 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     } else if (is_normal) {
                         .("No evidence of a departure from normality was found, so parametric statistics (t-tests, ANOVA) are reasonable here. Absence of evidence against normality does not establish that the distribution is normal, particularly at small n or when the Shapiro-Wilk test could not be run. Mean and SD are appropriate summary measures.")
                     } else if (!is.na(shapiro_p) && shapiro_p > 0.05 && abs(skewness_val) >= 1) {
-                        .("Substantial skewness (|g1| >= 1) was observed even though the Shapiro-Wilk test did not reach significance (which has limited power at small sample sizes). Prefer rank-based methods (Wilcoxon signed-rank here; Mann-Whitney or Kruskal-Wallis for group comparisons) and report median and IQR.")
+                        .("Substantial skewness (|g1| >= 1) was observed even though the Shapiro-Wilk test did not reach significance. Report the median and IQR to describe the sample. The Wilcoxon signed-rank test assumes symmetry about the null value under the null hypothesis.")
                     } else if (n >= 30 && abs(skewness_val) < 1) {
                         .fmt(
-                            .("Non-normal distribution: median and IQR summarize the shape better than mean and SD, and rank-based methods (Wilcoxon signed-rank here; Mann-Whitney or Kruskal-Wallis for group comparisons) make no normality assumption. At n = {n} with moderate skewness, the central limit theorem still makes the one-sample t-test fairly robust for inference on the mean."),
+                            .("Median and IQR describe the sample's center and spread. At n = {n}, inference on the mean can be reasonably robust to mild departures from normality. The Wilcoxon signed-rank test assumes symmetry about the null value under the null hypothesis."),
                             n = n)
                     } else {
-                        .("Non-normal distribution: prefer rank-based methods. Within this analysis that is the Wilcoxon signed-rank option; if you go on to compare groups, the rank-based equivalents are Mann-Whitney (two groups) and Kruskal-Wallis (three or more). Median and IQR are the more appropriate summary measures here.")
+                        .("Median and IQR describe the sample's center and spread. The Wilcoxon signed-rank test assumes symmetry about the null value under the null hypothesis. Choose an inferential method that targets your scientific question and fits the observed shape.")
                     }
 
                     var_interpretation <- paste0(

@@ -982,3 +982,34 @@ test_that("duplicate variable slots, per-item clearWith isolation, all-NA Split 
         FALSE
     )
 })
+test_that("dot chart inference uses the same benchmark in ordinary and smaller units", {
+    scores <- c(2, 4, 5, 8, 10)
+    d <- data.frame(v = rep(scores, each = 3L) + rep(c(-1, 0, 1), 5L),
+                    g = factor(rep(letters[1:5], each = 3L)))
+    multiplier <- 2^-60
+    ref <- 5
+    reference_p <- stats::t.test(scores, mu = ref)$p.value
+    get_weighted <- function(data, benchmark) {
+        res <- jjdotchart(data = data, dep = "v", group = "g", testvalue = benchmark,
+                          showWeightedTable = TRUE)
+        expect_false(grepl("all group summaries equal|all group summaries are identical",
+                           dc_notices(res)))
+        res$weightsensitivity$asDF
+    }
+    ordinary <- get_weighted(d, ref)
+    d$v <- d$v * multiplier
+    tiny <- get_weighted(d, ref * multiplier)
+    expect_equal(tiny$pvalue[1], reference_p, tolerance = 1e-10)
+    expect_equal(tiny$pvalue, ordinary$pvalue, tolerance = 1e-10)
+    for (col in c("estimate", "se", "ci_low", "ci_high")) {
+        expect_equal(tiny[[col]] / multiplier, ordinary[[col]], tolerance = 1e-10)
+    }
+
+    signed <- c(-1, 2^-52, 2, 3)
+    d <- data.frame(v = rep(signed, each = 2L), g = factor(rep(letters[1:4], each = 2L)))
+    analysis <- jjdotchart(data = d, dep = "v", group = "g", testvalue = 0,
+                           typestatistics = "nonparametric")
+    figure <- dc_render(analysis)
+    oracle <- stats::wilcox.test(signed, exact = FALSE, correct = TRUE)
+    expect_match(figure$txt, sprintf("%.2f", unname(oracle$statistic)), fixed = TRUE)
+})

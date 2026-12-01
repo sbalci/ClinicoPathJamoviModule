@@ -376,7 +376,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.appendWarning(.fmt(.("<b>Very small sample (n = {n}):</b> a correlation estimated from fewer than 10 pairs is extremely unstable - its confidence interval typically spans most of the range from -1 to 1, so a large coefficient here is not evidence of a large association. Treat this as descriptive only."),
                     n = n))
             } else if (n < 30) {
-                private$.appendWarning(.fmt(.("<b>Small sample (n = {n}):</b> the confidence interval on this coefficient is wide, and a single unusual observation can move the estimate substantially. Report the interval, not just the point estimate."),
+                private$.appendWarning(.fmt(.("<b>Small sample (n = {n}):</b> an interval may be wide or unavailable, and a single unusual observation can move the estimate substantially. Report the interval when available."),
                     n = n))
             }
 
@@ -472,7 +472,12 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (min(d_x, d_y) < 0.5) {
                     tied_var <- if (d_x <= d_y) dep else grp
                     k_distinct <- if (d_x <= d_y) length(unique(x)) else length(unique(y))
-                    private$.appendWarning(.fmt(.("<b>Heavy ties in '{var}':</b> only {levels} distinct values across {n} observations. Spearman's p-value then uses a Student-t approximation rather than an exact permutation test, and coarse discretization attenuates the correlation. For a variable with this few levels, a test designed for ordered categories is usually the better choice."),
+                    tie_notice <- if (abs(stats::cor(x, y, method = "spearman")) >= 1 - 1e-12) {
+                        .("<b>Heavy ties in '{var}':</b> only {levels} distinct values across {n} observations. Perfect rank alignment allows an exact permutation p-value for the main Spearman result. Coarse grouping can affect the correlation.")
+                    } else {
+                        .("<b>Heavy ties in '{var}':</b> only {levels} distinct values across {n} observations. Spearman's p-value uses a Student-t approximation. Coarse grouping can affect the correlation.")
+                    }
+                    private$.appendWarning(.fmt(tie_notice,
                         var = htmltools::htmlEscape(tied_var),
                         levels = k_distinct, n = n))
                 }
@@ -785,7 +790,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
             } else {
                 .fmt(
-                    .("A {method} between '{xvar}' and '{yvar}' (n = {n}) yielded {sym} = {est} ({ptxt}; confidence interval not defined at the boundary)."),
+                    .("A {method} between '{xvar}' and '{yvar}' (n = {n}) yielded {sym} = {est} ({ptxt}; confidence interval unavailable)."),
                     method = st$method, xvar = x_label, yvar = y_label, n = st$n,
                     sym = sym, est = est_s, ptxt = p_txt
                 )
@@ -1703,6 +1708,32 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             list(data = d, safe = stats::setNames(safe, orig))
         },
 
+        .ggpubrSpearmanLayer = function(data, x, y, digits, facet = NULL) {
+            # Use the same Spearman calculation as the main results. ggpubr
+            # delegates to cor.test(), which uses an approximation with tied ranks.
+            rows <- seq_len(nrow(data))
+            panels <- if (is.null(facet)) list(rows) else split(rows, data[[facet]], drop = TRUE)
+            label_name <- if (identical(facet, ".cor_label")) ".spearman_label" else ".cor_label"
+            labels <- data[vapply(panels, function(panel) panel[1L], integer(1)),
+                           facet, drop = FALSE]
+            p_digits <- max(digits, 3L)
+            p_cutoff <- 10^(-p_digits)
+            labels[[label_name]] <- vapply(panels, function(panel) {
+                st <- private$.computeCorrStats(data[[x]][panel], data[[y]][panel],
+                                                type = "nonparametric")
+                coef_text <- sprintf("%.*f", digits, st$estimate)
+                p_text <- sprintf("%.*f", p_digits, max(st$p.value, p_cutoff))
+                p_expr <- if (st$p.value < p_cutoff) bquote(italic(p) < .(p_text))
+                          else bquote(italic(p) == .(p_text))
+                deparse1(bquote(list(rho == .(coef_text), .(p_expr))))
+            }, character(1))
+            mapping <- if (is.null(facet)) ggplot2::aes(label = .data[[label_name]])
+                       else ggplot2::aes(label = .data[[label_name]], colour = .data[[facet]])
+            ggplot2::geom_text(data = labels, mapping = mapping, inherit.aes = FALSE,
+                               x = -Inf, y = Inf, hjust = 0, vjust = 1.4,
+                               parse = TRUE, show.legend = FALSE)
+        },
+
         .plotGGPubr = function(image, ...) {
             # Validate inputs
             if (is.null(self$options$dep) || is.null(self$options$group))
@@ -1732,6 +1763,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             dp <- max(0L, min(5L, as.integer(self$options$k)))
             p_dp <- max(dp, 3L)
+            spearman <- identical(self$options$ggpubrCorrMethod, "spearman")
 
             # Build scatter plot arguments
             args <- list(
@@ -1747,14 +1779,10 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 add_element <- "reg.line"
                 args$conf.int <- TRUE
                 args$conf.int.level <- self$options$conflevel
-                args$cor.coef <- TRUE
-                args$cor.method <- self$options$ggpubrCorrMethod
-                args$cor.coeff.args <- list(
-                    cor.coef.name = switch(self$options$ggpubrCorrMethod,
-                                           pearson = "R", spearman = "rho", "R"),
-                    r.accuracy = 10^(-dp),
-                    p.accuracy = 10^(-p_dp)
-                )
+                args$cor.coef <- !spearman
+                if (!spearman) {
+                    args$cor.coeff.args <- list(r.accuracy = 10^(-dp), p.accuracy = 10^(-p_dp))
+                }
             } else if (self$options$ggpubrAddSmooth && can_corr) {
                 add_element <- "loess"
                 args$conf.int <- TRUE
@@ -1766,6 +1794,9 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             plot <- do.call(ggpubr::ggscatter, args)
+            if (self$options$ggpubrAddCorr && can_corr && spearman) {
+                plot <- plot + private$.ggpubrSpearmanLayer(mydata, sn$safe[[dep]], sn$safe[[group]], dp)
+            }
 
             if (self$options$ggpubrAddCorr && self$options$ggpubrAddSmooth && can_corr) {
                 plot <- plot + ggplot2::geom_smooth(method = "loess", se = TRUE, level = self$options$conflevel)
@@ -1819,6 +1850,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             dp <- max(0L, min(5L, as.integer(self$options$k)))
             p_dp <- max(dp, 3L)
+            spearman <- identical(self$options$ggpubrCorrMethod, "spearman")
 
             args <- list(
                 data = mydata,
@@ -1836,14 +1868,10 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 add_element <- "reg.line"
                 args$conf.int <- TRUE
                 args$conf.int.level <- self$options$conflevel
-                args$cor.coef <- TRUE
-                args$cor.method <- self$options$ggpubrCorrMethod
-                args$cor.coeff.args <- list(
-                    cor.coef.name = switch(self$options$ggpubrCorrMethod,
-                                           pearson = "R", spearman = "rho", "R"),
-                    r.accuracy = 10^(-dp),
-                    p.accuracy = 10^(-p_dp)
-                )
+                args$cor.coef <- !spearman
+                if (!spearman) {
+                    args$cor.coeff.args <- list(r.accuracy = 10^(-dp), p.accuracy = 10^(-p_dp))
+                }
             } else if (self$options$ggpubrAddCorr && any_valid) {
                 # Mixed valid/degenerate strata: attach reg.line and stat_cor only on valid strata
                 args$cor.coef <- FALSE
@@ -1858,25 +1886,26 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             plot <- do.call(ggpubr::ggscatter, args)
+            valid_df <- if (all_valid) mydata else
+                mydata[as.character(mydata[[sn$safe[[grvar]]]]) %in% valid_lvls, , drop = FALSE]
 
             if (self$options$ggpubrAddCorr && any_valid && !all_valid) {
-                valid_df <- mydata[as.character(mydata[[sn$safe[[grvar]]]]) %in% valid_lvls, , drop = FALSE]
                 plot <- plot +
                     ggplot2::geom_smooth(data = valid_df, method = "lm", formula = y ~ x,
-                                         se = TRUE, level = self$options$conflevel) +
-                    ggpubr::stat_cor(
-                        data = valid_df,
-                        method = self$options$ggpubrCorrMethod,
-                        cor.coef.name = switch(self$options$ggpubrCorrMethod,
-                                               pearson = "R", spearman = "rho", "R"),
-                        r.accuracy = 10^(-dp),
-                        p.accuracy = 10^(-p_dp)
-                    )
+                                         se = TRUE, level = self$options$conflevel)
+                if (!spearman) {
+                    plot <- plot + ggpubr::stat_cor(
+                        data = valid_df, method = "pearson", cor.coef.name = "R",
+                        r.accuracy = 10^(-dp), p.accuracy = 10^(-p_dp))
+                }
+            }
+            if (self$options$ggpubrAddCorr && any_valid && spearman) {
+                plot <- plot + private$.ggpubrSpearmanLayer(
+                    valid_df, sn$safe[[dep]], sn$safe[[group]], dp, sn$safe[[grvar]])
             }
 
             if (self$options$ggpubrAddCorr && self$options$ggpubrAddSmooth && any_valid) {
-                smooth_df <- if (all_valid) mydata else valid_df
-                plot <- plot + ggplot2::geom_smooth(data = smooth_df, method = "loess", se = TRUE, level = self$options$conflevel)
+                plot <- plot + ggplot2::geom_smooth(data = valid_df, method = "loess", se = TRUE, level = self$options$conflevel)
             }
 
             lbl <- private$.resolveLabels(includeGrvar = TRUE)

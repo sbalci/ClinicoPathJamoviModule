@@ -649,15 +649,14 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             conf <- private$.confVal()
             dig <- private$.digitsVal()
             ty <- as.character(self$options$typestatistics)
-            tol0 <- 1e-14 * max(1, abs(tv), max(abs(values)))
 
-            if (all(abs(values - tv) <= tol0)) {
+            if (all(values == tv)) {
                 return(list(
                     ok = FALSE,
                     reason = .("all group summaries equal the Reference Value (zero discrepancy and zero between-group variance)")
                 ))
             }
-            if (stats::sd(values) <= tol0) {
+            if (all(values == values[1L])) {
                 return(list(
                     ok = FALSE,
                     reason = .("all group summaries are identical (zero between-group variance)")
@@ -707,7 +706,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             if (identical(ty, "nonparametric")) {
                 d <- values - tv
-                d_nz <- d[abs(d) > tol0]
+                d_nz <- d[d != 0]
                 ke <- length(d_nz)
                 if (ke < 2L) {
                     return(list(
@@ -769,7 +768,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     xw_v[(k_v - g_v + 1L):k_v] <- xs_v[k_v - g_v]
                 }
                 se_v <- sqrt(stats::var(xw_v)) / ((1 - 2 * tr) * sqrt(k_v))
-                if (!is.finite(se_v) || se_v <= tol0) {
+                if (!is.finite(se_v) || se_v <= 0) {
                     return(list(
                         ok = FALSE,
                         reason = .fmt(.("the {pct}% Winsorized standard error across group summaries is zero"), pct = private$.trimPctLabel())
@@ -1342,14 +1341,13 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             tv <- self$options$testvalue
             conf <- private$.confVal()
             alpha <- 1 - conf
-            tol0 <- 1e-14 * max(1, abs(tv), max(abs(tab$value)))
             t_crit <- stats::qt(1 - alpha / 2, df = k - 1L)
             z_crit <- stats::qnorm(1 - alpha / 2)
 
             # 1. Equal-weight (1/k) group summary benchmark
             unw_est <- mean(tab$value)
             s_between <- stats::sd(tab$value)
-            if (is.finite(s_between) && s_between > tol0) {
+            if (is.finite(s_between) && s_between > 0) {
                 unw_err <- s_between / sqrt(k)
                 unw_lo <- unw_est - t_crit * unw_err
                 unw_hi <- unw_est + t_crit * unw_err
@@ -1376,7 +1374,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             w_obs <- tab$n / n_tot
             obs_est <- sum(w_obs * tab$value)
             cr1_sq <- (k / (k - 1L)) * sum((w_obs^2) * ((tab$value - obs_est)^2))
-            if (is.finite(cr1_sq) && sqrt(cr1_sq) > tol0) {
+            if (is.finite(cr1_sq) && cr1_sq > 0) {
                 obs_err <- sqrt(cr1_sq)
                 obs_lo <- obs_est - t_crit * obs_err
                 obs_hi <- obs_est + t_crit * obs_err
@@ -1399,7 +1397,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             ))
 
             # 3. DerSimonian-Laird random-effects precision-weighted synthesis
-            ok_re <- tab$n >= 2L & is.finite(tab$se_est) & tab$se_est > tol0
+            ok_re <- tab$n >= 2L & is.finite(tab$se_est) & tab$se_est > 0
             m_re <- sum(ok_re)
             if (m_re >= 2L) {
                 yi <- tab$value[ok_re]

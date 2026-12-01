@@ -148,7 +148,7 @@ children:
 
 #### 2. Input Components
 - **Purpose**: Allow user input and selection
-- **Examples**: `ComboBox`, `CheckBox`, `TextBox`, `VariablesListBox`, `FileSelector` (jamovi 28.3+)
+- **Examples**: `ComboBox`, `CheckBox`, `TextBox`, `VariablesListBox`, `FileSelector` (jamovi 28.3+), `ColorPicker` (jamovi 28.14+, generated automatically for a `Color` option; see the [`Color` option](jamovi_a_yaml_guide.md#color-input-type))
 
 #### 3. Display Components
 - **Purpose**: Provide information and labels

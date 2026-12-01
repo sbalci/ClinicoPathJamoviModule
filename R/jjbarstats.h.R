@@ -469,11 +469,11 @@ jjbarstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   proportion test  (should sum to 1). For example: '0.5,0.5' for two equal
 #'   groups or  '0.25,0.25,0.25,0.25' for four equal groups. Leave empty for
 #'   equal  theoretical proportions.
-#' @param clinicalpreset Tailors the interpretation guide and the prevalence
-#'   check to a common clinical scenario. In the jamovi interface choosing a
-#'   preset also switches on the statistics subtitle (and, for risk factor
-#'   analysis, the proportion tests); the R function leaves those options as
-#'   given.
+#' @param clinicalpreset Tailors the interpretation guide to a common clinical
+#'   scenario. The diagnostic preset flags a rare observed outcome category. In
+#'   jamovi, choosing a preset also switches on the statistics subtitle (and,
+#'   for risk factor analysis, the proportion tests); the R function leaves
+#'   those options as given.
 #' @param showexplanations Display detailed explanations of statistical
 #'   methods, assumptions, and clinical interpretations to guide analysis and
 #'   result interpretation.

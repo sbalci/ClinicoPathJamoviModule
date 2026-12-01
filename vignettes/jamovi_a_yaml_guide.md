@@ -153,7 +153,7 @@ the dataset. Whether any analysis should opt in is a per-analysis decision, not 
 
 #### Minimum jamovi version (not an `.a.yaml` key)
 
-The minimum app version is set once per module by `minApp:` in `jamovi/0000.yaml`, not per analysis. For the [`File`](#file-jamovi-283) option and [`Text`](jamovi_r_yaml_guide.md#text-jamovi-283) results the official docs say to declare `minApp: 28.4.0` for `File` and `minApp: 28.11.0` for `Text` (docs checked 2026-11-09; `Text` was first documented as 28.3.0, then bumped upstream in commit `7145eb8`; `File` was bumped from 28.3.0 to 28.4.0 in `bde820a`) so jamovi prevents installation on older versions; the compiler does not enforce it. Raising it locks every older jamovi user out of the whole module, so it is a deliberate release decision: see [Version Gating: minApp](jamovi_module_patterns_guide.md#version-gating-minapp).
+The minimum app version is set once per module by `minApp:` in `jamovi/0000.yaml`, not per analysis. For the [`File`](#file-jamovi-283) option and [`Text`](jamovi_r_yaml_guide.md#text-jamovi-283) results the official docs say to declare `minApp: 28.4.0` for `File` and `minApp: 28.11.0` for `Text`, and [`Color`](#color-input-type) options need 28.14.0 (docs checked 2026-12-01; `Text` was first documented as 28.3.0, then bumped upstream in commit `7145eb8`; `File` was bumped from 28.3.0 to 28.4.0 in `bde820a`) so jamovi prevents installation on older versions; the compiler does not enforce it. Raising it locks every older jamovi user out of the whole module, so it is a deliberate release decision: see [Version Gating: minApp](jamovi_module_patterns_guide.md#version-gating-minapp).
 
 ### Documentation Properties
 
@@ -549,6 +549,23 @@ The user picks a file (a lexicon, stimulus list or reference table) that the ana
 - `filename` is user-controlled text: escape it before it goes into Html, and markdown-escape it before it goes into a Text result (helper: [Text Content Population](jamovi_b_R_guide.md#text-content-population-jamovi-283)).
 
 Read pattern: [Reading a `File` Option](jamovi_b_R_guide.md#reading-a-file-option-jamovi-283). UI control: [`FileSelector`](jamovi_u_yaml_guide.md#fileselector). Tests under CRAN jmvcore: [Testing Under CRAN jmvcore](jamovi_module_patterns_guide.md#testing-under-cran-jmvcore).
+
+### Color Input Type
+
+#### `Color` (jamovi 28.14+; compile with jmvtools 28.17+)
+
+Documented upstream 2026-11-10 (`api/option-color`, vendored as `development-documentations-dev.jamovi.org-master/api_option-color.md`). The user picks a colour for the analysis to use, such as a plot fill. The UI control is a `ColorPicker` (swatch plus hex box); the compiler adds it to `.u.yaml` automatically, as for `File`. Module-wide `minApp: 28.14.0` is needed; older jmvtools reject `Color` as an unknown option type. Not adopted in this repo: existing colour choices are `List` palettes.
+
+```yaml
+- name: fill
+  type: Color
+  title: Fill colour
+  default: '#3e6da9'    # six-digit #rrggbb, quoted (a bare # starts a YAML comment); omitted default is '#000000'
+```
+
+- Properties: `name`, `type`, `title`, `default`, `hidden`, `description`. The compiler schema pins `default` to `^#[0-9a-fA-F]{6}$`.
+- R side: `self$options$fill` is a lowercase `#rrggbb` string, passable straight to `fill =`/`col =`. Called from R, `'steelblue'`, `'#rgb'` and codes without `#` are also accepted and normalised; transparency (alpha) is rejected.
+- The analysis reruns only once the user stops dragging the picker. In a plot, still list the option in `clearWith` of the Image.
 
 ---
 

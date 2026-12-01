@@ -352,7 +352,7 @@ test_that("VAL-jjbarstats-03 (C23): Assumptions panel matches resultssubtitle=FA
   expect_false(grepl("Pearson chi-squared", res_bayes$assump, fixed = TRUE))
 })
 
-test_that("VAL-jjbarstats-04 (C25): Diagnostic preset extreme prevalence check honours weighted counts", {
+test_that("VAL-jjbarstats-04 (C25): Diagnostic preset rare outcome check honours weighted counts", {
   d_pw2 <- data.frame(
     dis   = factor(c("Pos", "Pos", "Neg", "Neg"), levels = c("Pos", "Neg")),
     tst   = factor(c("T+", "T-", "T+", "T-"), levels = c("T+", "T-")),
@@ -360,7 +360,8 @@ test_that("VAL-jjbarstats-04 (C25): Diagnostic preset extreme prevalence check h
   )
   res <- run_jbs_test(d_pw2, dep = "dis", group = "tst", counts = "count",
                       clinicalpreset = "diagnostic", render_plot = FALSE)
-  expect_match(res$notices, "Extreme Disease Prevalence", fixed = TRUE)
+  expect_match(res$notices, "Rare outcome category", fixed = TRUE)
+  expect_match(res$notices, "'Pos' in 'dis': 2 of 100 observations (2.0%)", fixed = TRUE)
 })
 
 test_that("VAL-jjbarstats-05 (C07, C21): Zero-cell Fisher subtitle omits OR=0 symmetrically with OR=Inf, and addNA() levels are excluded as missing", {

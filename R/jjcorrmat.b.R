@@ -853,9 +853,9 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (partial_on) {
                 correlation_type_info <- paste0(
                     "<p><strong>", .("Partial Correlations Explained:"), "</strong><br>",
-                    "\u2022 ", .("Partial correlations show the relationship between two variables while controlling for all other variables in the analysis"), "<br>",
+                    "\u2022 ", .("Partial correlations show the relationship between two variables while controlling for other retained variables in the analysis"), "<br>",
                     "\u2022 ", .("Unlike zero-order (regular) correlations, partial correlations adjust each pair linearly for the other selected variables; confounders that were not selected are not adjusted for"), "<br>",
-                    "\u2022 ", .("Values closer to zero indicate that the relationship is largely explained by other variables"), "<br>",
+                    "\u2022 ", .("Values closer to zero indicate a weaker association after this adjustment"), "<br>",
                     "\u2022 ", .("A strong partial correlation is an association that remains after linear adjustment for the other selected variables; it does not establish a direct or causal relationship"), "</p>"
                 )
             } else if (isTRUE(self$options$partial) && n_vars < 3) {
@@ -869,11 +869,11 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             interpretation <- paste0(
                 "<h4>", .("Correlation Analysis Summary"), "</h4>",
                 "<p><strong>", .("Analysis Details:"), "</strong><br>",
-                "\u2022 ", sprintf(.("Variables analyzed: %d"), n_vars), "<br>",
+                "\u2022 ", sprintf(.("Variables selected: %d"), n_vars), "<br>",
                 "\u2022 ", sprintf(.("Sample size: %s"), n_label), "<br>",
                 "\u2022 ", sprintf(.("Method: %s"), htmltools::htmlEscape(method_display)), "<br>",
                 "\u2022 ", if (partial_on) .("Correlation type: Partial") else .("Correlation type: Zero-order"), "<br>",
-                "\u2022 ", sprintf(.("Total correlations: %d"), n_corr), "</p>",
+                "\u2022 ", sprintf(.("Possible pairs: %d"), n_corr), "</p>",
 
                 correlation_type_info,
 
@@ -1134,7 +1134,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
     summary_text <- paste0(
         "<h4>", .("Analysis Summary"), "</h4>",
-        "<p><b>", .("Variables analyzed:"), "</b> ", n_vars, "</p>",
+        "<p><b>", .("Variables selected:"), "</b> ", n_vars, "</p>",
         "<p><b>", .("Sample size:"), "</b> ", n_label, "</p>",
         "<p><b>", .("Method:"), "</b> ", sprintf(.("%s correlation"), method_name), "</p>",
         "<p><b>", .("Correlation type:"), "</b> ", corr_type, "</p>"
@@ -1249,13 +1249,17 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     hi_vec  <- rep(NA_real_, n_pairs)
     p_vec   <- rep(NA_real_, n_pairs)
     bf_vec  <- rep(NA_real_, n_pairs)
+    bayes_boundary <- rep(FALSE, n_pairs)
 
     eval_bayes_r_n <- function(r_obs, n_eff) {
         if (is.na(r_obs) || is.na(n_eff) || n_eff < 3L) {
             return(list(r = NA_real_, lo = NA_real_, hi = NA_real_, bf = NA_real_))
         }
         if (abs(r_obs) >= 1 - 1e-12) {
-            return(list(r = sign(r_obs), lo = sign(r_obs), hi = sign(r_obs), bf = Inf))
+            # At this numerical boundary the model does not provide a reliable
+            # Bayes factor or posterior interval.
+            return(list(r = NA_real_, lo = NA_real_, hi = NA_real_, bf = NA_real_,
+                        boundary = TRUE))
         }
         # Exact sufficient-statistic representation of (r_obs, n_eff) for
         # BayesFactor::correlationBF (depends on x, y solely via r and n).
@@ -1398,6 +1402,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 lo_vec[k] <- b_res$lo
                 hi_vec[k] <- b_res$hi
                 bf_vec[k] <- b_res$bf
+                bayes_boundary[k] <- isTRUE(b_res$boundary)
             }
         }
     } else {
@@ -1425,6 +1430,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 collapsed_names <- myvars[act_idx[!still_var]]
                 local_collapsed <- unique(c(local_collapsed, collapsed_names))
                 act_idx <- act_idx[still_var]
+                # Bootstrap the same variables used in the fitted partial correlation.
+                X <- X[, still_var, drop = FALSE]
                 X_work <- X_work[, still_var, drop = FALSE]
                 p_act <- length(act_idx)
                 if (p_act < 2L) {
@@ -1468,6 +1475,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 lo_vec[k] <- b_res$lo
                 hi_vec[k] <- b_res$hi
                 bf_vec[k] <- b_res$bf
+                bayes_boundary[k] <- isTRUE(b_res$boundary)
             }
         } else {
             g <- if (type == "robust") floor(0.2 * n_cc) else 0L
@@ -1557,6 +1565,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         p         = p_vec,
         p_adj     = p_adj,
         bf        = bf_vec,
+        bayes_boundary = bayes_boundary,
         method    = rep(method_label, n_pairs),
         stringsAsFactors = FALSE
     )
@@ -1585,6 +1594,17 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     add_rows_for_subset <- function(df, grp_label = "All") {
         n_before_sub <- length(private$.winsor_collapsed)
         res <- private$.computeCorrelations(df, options_data)
+        if (!is.null(res) && any(res$bayes_boundary)) {
+            if (is.null(group) && all(is.na(res$r))) {
+                private$.clearOutputs()
+                jmvcore::reject(.("No Bayesian correlation could be estimated for perfectly or nearly collinear pairs. Check for duplicate variables or deterministic transformations."))
+            }
+            private$.addWarning("WARNING", if (is.null(group))
+                .("Bayesian estimates are unavailable for perfectly or nearly collinear pairs. Check for duplicate variables or deterministic transformations.")
+            else
+                sprintf(.("Bayesian estimates are unavailable for perfectly or nearly collinear pairs in subgroup '%s'. Check for duplicate variables or deterministic transformations."),
+                        htmltools::htmlEscape(as.character(grp_label))))
+        }
         if (is.null(res) || nrow(res) == 0 || all(is.na(res$r))) {
             if (is.null(group)) {
                 if (length(private$.winsor_collapsed) > 0L) {

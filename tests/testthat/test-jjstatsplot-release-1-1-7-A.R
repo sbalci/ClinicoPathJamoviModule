@@ -90,6 +90,40 @@ test_that("jjwithinstats: constant paired differences give no subtitle for any t
     }
 })
 
+test_that("jjwithinstats: the constant-change notice distinguishes the subtitle from the signed-rank test", {
+    measurements <- data.frame(before = 1:10, after = 1:10 - 2)
+    oracle <- stats::wilcox.test(measurements$before, measurements$after, paired = TRUE,
+                               exact = FALSE, correct = TRUE)$p.value
+    for (show_changes in c(TRUE, FALSE)) {
+        an <- .relA_run("jjwithinstats", measurements, dep1 = "before", dep2 = "after",
+                        typestatistics = "nonparametric", resultssubtitle = TRUE,
+                        pairedEffects = show_changes)
+        expect_null(.relA_plot(an)$labels$subtitle)
+        messages <- .relA_html(an, "warnings")
+        expect_match(messages, "the plot subtitle is omitted", ignore.case = TRUE)
+        expect_false(grepl("test statistic cannot be computed", messages, fixed = TRUE))
+        expect_identical(an$results$pairedChanges$visible, show_changes)
+        if (show_changes) {
+            expect_equal(an$results$pairedChanges$asDF$p, oracle, tolerance = 1e-10)
+            expect_match(messages, "signed[- ]rank", ignore.case = TRUE)
+            expect_match(messages, "Paired Changes", fixed = TRUE)
+        } else {
+            expect_false(grepl("Paired Changes", messages, fixed = TRUE))
+        }
+    }
+
+    measurements$after <- measurements$before
+    unchanged <- .relA_run("jjwithinstats", measurements, dep1 = "before", dep2 = "after",
+                           typestatistics = "nonparametric", resultssubtitle = TRUE,
+                           pairedEffects = TRUE)
+    messages <- .relA_html(unchanged, "warnings")
+    expect_match(messages, "No within-subject change", fixed = TRUE)
+    expect_match(messages, "standardized effect size", fixed = TRUE)
+    expect_false(grepl("Constant paired differences|Paired Changes", messages))
+    expect_equal(unchanged$results$pairedChanges$asDF$estimate, 0)
+    expect_true(is.na(unchanged$results$pairedChanges$asDF$p))
+})
+
 test_that("jjdotchart: two group summaries do not produce a degenerate test", {
     # 1.1.6 printed t(1) with Hedges' g = 0.00 [0.00, 0.00]: J(df = 1) is exactly 0.
     k2 <- data.frame(y = c(1, 2, 3, 5), g = factor(c("A", "A", "B", "B")))

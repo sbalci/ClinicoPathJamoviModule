@@ -1402,7 +1402,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
 
                 # Add centrality interpretation (distance-aware & tie-aware)
-                deg_val_fmt <- if (has_weights) sprintf("%.2f", max_degree) else sprintf("%.0f", max_degree)
+                deg_val_fmt <- if (has_weights) sprintf("%.4g", max_degree) else sprintf("%.0f", max_degree)
                 same_top_set <- identical(top_btw$labels, top_deg$labels)
 
                 centrality_interp <- paste(
@@ -1586,10 +1586,10 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         }
                     } else if (isTRUE(network_data$has_weight_var)) {
                         if (top_deg$n_tied > 1L) {
-                            sprintf(.("<p><strong>Key Findings:</strong> The entities '%s' emerged as the most highly connected hubs with %.2f weighted connections, suggesting a central role in the network.%s</p>"),
+                            sprintf(.("<p><strong>Key Findings:</strong> The entities '%s' emerged as the most highly connected hubs with a weighted strength of %.4g, suggesting a central role in the network.%s</p>"),
                                     htmltools::htmlEscape(top_deg$display), top_deg$max_val, disconn_clause)
                         } else {
-                            sprintf(.("<p><strong>Key Findings:</strong> The entity '%s' emerged as the most highly connected hub with %.2f weighted connections, suggesting a central role in the network.%s</p>"),
+                            sprintf(.("<p><strong>Key Findings:</strong> The entity '%s' emerged as the most highly connected hub with a weighted strength of %.4g, suggesting a central role in the network.%s</p>"),
                                     htmltools::htmlEscape(top_deg$display), top_deg$max_val, disconn_clause)
                         }
                     } else {

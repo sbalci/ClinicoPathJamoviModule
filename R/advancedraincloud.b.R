@@ -474,10 +474,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         # back-transformation stay consistent across plot and tables.
                         if (all(c(y_var, x_var, id_var) %in% names(analysis_data))) {
                             change_data <- analysis_data[, c(y_var, x_var, id_var), drop = FALSE]
-                            if (isTRUE(self$options$log_transform)) {
-                                log_off <- if (!is.null(private$.log_offset)) private$.log_offset else 0
-                                change_data[[y_var]] <- exp(change_data[[y_var]]) - log_off
-                            }
+                            if (!is.null(prep$change_y))
+                                change_data[[y_var]] <- prep$change_y
                         } else {
                             change_data <- as.data.frame(dataset[c(y_var, x_var, id_var)], stringsAsFactors = FALSE)
                             change_data[[y_var]] <- private$.to_numeric_safe(dataset[[y_var]])
@@ -759,6 +757,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 # Apply log transformation if requested. Use exact log(y) whenever all
                 # values are strictly positive; add a 0.01 offset only when exact zeros exist.
                 log_offset <- 0
+                change_y <- NULL
                 if (self$options$log_transform) {
                     if (any(analysis_data[[y_var]] < 0, na.rm = TRUE)) {
                         jmvcore::reject(.("Log transformation cannot be applied: the Y-axis variable contains negative (non-positive) values. Remove the log transform or use a variable with non-negative values."))
@@ -774,6 +773,9 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     }
                     if (isTRUE(emit_notes) && isTRUE(self$options$show_mcid)) {
                         private$.addAnalysisNote(.("The MCID band maps +/- MCID around each group's geometric mean onto the log-transformed scale."))
+                    }
+                    if (isTRUE(emit_notes) && isTRUE(self$options$show_change_scores)) {
+                        change_y <- stats::setNames(analysis_data[[y_var]], rownames(analysis_data))
                     }
                     analysis_data[[y_var]] <- log(analysis_data[[y_var]] + log_offset)
                 }
@@ -819,7 +821,23 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
 
-                list(data = analysis_data, analysis_vars = analysis_vars)
+                if (!is.null(change_y)) {
+                    # Preserve exact original measurements for retained, unclipped rows.
+                    # Inverting the log offset can turn zero or tiny values into rounding artifacts.
+                    change_y <- unname(change_y[rownames(analysis_data)])
+                    if (identical(self$options$outlier_method, "winsorize")) {
+                        logged <- analysis_data[[y_var]]
+                        clipped <- logged != log(change_y + log_offset)
+                        if (log_offset > 0) {
+                            change_y[clipped] <- exp(logged[clipped]) *
+                                -expm1(log(log_offset) - logged[clipped])
+                        } else {
+                            change_y[clipped] <- exp(logged[clipped])
+                        }
+                    }
+                }
+
+                list(data = analysis_data, analysis_vars = analysis_vars, change_y = change_y)
             },
             .plot = function(image, ggtheme, theme, ...) {
                 # render-route: data - state holds readiness flag and comparison summary only (no raw rows)
@@ -2054,8 +2072,11 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 original_n <- nrow(data)
-                required_vars <- c(id_var, x_var, y_var)
-                complete_data <- data[stats::complete.cases(data[required_vars]) & is.finite(data[[y_var]]), , drop = FALSE]
+                change_input <- data.frame(.id = data[[id_var]], .visit = data[[x_var]],
+                                           .outcome = data[[y_var]])
+                valid_rows <- !is.na(as.character(change_input$.id)) &
+                    !is.na(as.character(change_input$.visit)) & is.finite(change_input$.outcome)
+                complete_data <- change_input[valid_rows, , drop = FALSE]
                 excluded_n <- original_n - nrow(complete_data)
 
                 cleaning_report <- ""
@@ -2077,9 +2098,9 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     )
                 }
 
-                if (!baseline_group %in% unique(complete_data[[x_var]])) {
-                    available_raw <- paste(unique(complete_data[[x_var]]), collapse = ", ")
-                    available_groups <- paste(htmltools::htmlEscape(unique(complete_data[[x_var]])), collapse = ", ")
+                if (!baseline_group %in% unique(complete_data$.visit)) {
+                    available_raw <- paste(unique(complete_data$.visit), collapse = ", ")
+                    available_groups <- paste(htmltools::htmlEscape(unique(complete_data$.visit)), collapse = ", ")
                     missing_bg_note <- .fmt(
                         .("Baseline group '{group}' was not found in the complete data. Available groups: {available}."),
                         group = baseline_group,
@@ -2102,13 +2123,13 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     ))
                 }
 
-                if (anyDuplicated(complete_data[c(id_var, x_var)]) > 0) {
+                if (anyDuplicated(complete_data[c(".id", ".visit")]) > 0) {
                     return(list(html = paste0(cleaning_report,
                         "<p>Change scores require one observation per subject and time point. Resolve duplicate subject/time records before analysis.</p>"),
                         summary = NULL))
                 }
 
-                id_counts <- table(complete_data[[id_var]])
+                id_counts <- table(complete_data$.id)
                 if (all(id_counts == 1)) {
                     return(list(
                         html = paste0(
@@ -2122,19 +2143,18 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     ))
                 }
 
-                if (is.character(complete_data[[x_var]])) {
-                    cc_x_vals <- complete_data[[x_var]]
-                    complete_data[[x_var]] <- factor(cc_x_vals, levels = unique(cc_x_vals[!is.na(cc_x_vals)]))
+                if (is.character(complete_data$.visit)) {
+                    complete_data$.visit <- factor(complete_data$.visit, levels = unique(complete_data$.visit))
                 } else {
-                    complete_data[[x_var]] <- droplevels(as.factor(complete_data[[x_var]]))
+                    complete_data$.visit <- droplevels(as.factor(complete_data$.visit))
                 }
-                x_lvls <- levels(complete_data[[x_var]])
+                x_lvls <- levels(complete_data$.visit)
                 level_index <- stats::setNames(seq_along(x_lvls), x_lvls)
-                baseline_data <- complete_data[complete_data[[x_var]] == baseline_group, , drop = FALSE]
+                baseline_data <- complete_data[complete_data$.visit == baseline_group, , drop = FALSE]
                 # For 2-level time factors (e.g. alphabetical "Post"/"Pre" or "After"/"Before"),
                 # always treat the non-baseline level as follow-up regardless of factor order.
                 if (length(x_lvls) == 2L && baseline_group %in% x_lvls) {
-                    followup_data <- complete_data[complete_data[[x_var]] != baseline_group, , drop = FALSE]
+                    followup_data <- complete_data[complete_data$.visit != baseline_group, , drop = FALSE]
                 } else {
                     if (baseline_group %in% x_lvls && level_index[[baseline_group]] > 1L) {
                         earlier <- x_lvls[seq_len(level_index[[baseline_group]] - 1L)]
@@ -2144,7 +2164,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         ))
                     }
                     followup_data <- complete_data[
-                        level_index[as.character(complete_data[[x_var]])] > level_index[[baseline_group]],
+                        level_index[as.character(complete_data$.visit)] > level_index[[baseline_group]],
                         , drop = FALSE]
                     # Default (alphabetical) levels put "Week12" before "Week4", so the
                     # "last" follow-up would silently be Week4. Flag non-chronological
@@ -2172,29 +2192,26 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     ))
                 }
 
-                baseline_by_id <- dplyr::summarise(
-                    dplyr::group_by(baseline_data, .data[[id_var]]),
-                    baseline_value = dplyr::first(.data[[y_var]]),
-                    .groups = "drop"
-                )
+                baseline_by_id <- dplyr::transmute(baseline_data, .id = .data$.id,
+                                                  baseline_value = .data$.outcome)
 
                 followup_scored <- dplyr::mutate(
                     followup_data,
-                    .time_index = level_index[as.character(.data[[x_var]])]
+                    .time_index = level_index[as.character(.data$.visit)]
                 )
                 followup_ordered <- dplyr::arrange(
-                    dplyr::group_by(followup_scored, .data[[id_var]]),
+                    dplyr::group_by(followup_scored, .data$.id),
                     .data$.time_index
                 )
                 followup_last <- dplyr::ungroup(dplyr::slice_tail(followup_ordered, n = 1))
                 followup_by_id <- dplyr::transmute(
                     followup_last,
-                    followup_group = as.character(.data[[x_var]]),
-                    followup_value = .data[[y_var]]
+                    .id = .data$.id,
+                    followup_group = as.character(.data$.visit),
+                    followup_value = .data$.outcome
                 )
-                followup_by_id[[id_var]] <- followup_last[[id_var]]
 
-                paired_data <- dplyr::inner_join(baseline_by_id, followup_by_id, by = id_var)
+                paired_data <- dplyr::inner_join(baseline_by_id, followup_by_id, by = ".id")
                 if (nrow(paired_data) == 0) {
                     return(list(
                         html = paste0(
@@ -2208,28 +2225,21 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     ))
                 }
 
-                paired_data <- dplyr::mutate(
-                    paired_data,
-                    change_score = .data$followup_value - .data$baseline_value,
-                    percent_change = ifelse(abs(.data$baseline_value) > .Machine$double.eps,
-                        (.data$change_score / abs(.data$baseline_value)) * 100,
-                        NA_real_
-                    )
-                )
-
                 direction_label <- if (threshold >= 0) "increase" else "decrease"
-                threshold_value <- abs(threshold)
-                eps <- 1e-9
+                threshold_fraction <- (abs(threshold) - 1e-9) / 100
 
                 responders <- dplyr::mutate(
                     paired_data,
+                    change_score = .data$followup_value - .data$baseline_value,
+                    # Compare in the measurement units to avoid dividing by a tiny baseline.
+                    target_change = abs(.data$baseline_value) * threshold_fraction,
                     responder = ifelse(
-                        is.na(.data$percent_change),
+                        .data$baseline_value == 0,
                         NA,
                         if (threshold >= 0) {
-                            .data$percent_change >= (threshold_value - eps)
+                            .data$change_score >= .data$target_change
                         } else {
-                            .data$percent_change <= (-threshold_value + eps)
+                            .data$change_score <= -.data$target_change
                         }
                     ),
                     # Named by DIRECTION, not by benefit. These were
@@ -2255,9 +2265,9 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     if (n_total > 0) round((count / n_total) * 100, 1) else 0
                 }
 
-                mean_change <- round(mean(responders$change_score, na.rm = TRUE), 3)
-                median_change <- round(stats::median(responders$change_score, na.rm = TRUE), 3)
-                sd_change <- round(stats::sd(responders$change_score, na.rm = TRUE), 3)
+                mean_change <- mean(responders$change_score)
+                median_change <- stats::median(responders$change_score)
+                sd_change <- stats::sd(responders$change_score)
 
                 threshold_label <- paste0(ifelse(threshold >= 0, ">=", "<="), threshold)
 
