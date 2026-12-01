@@ -205,16 +205,20 @@ test_that("survivalcont() refuses the hand-off instead of analysing it inverted"
     expect_true(nchar(res$eventRecodeInfo$content) > 0)
 })
 
-test_that("multisurvival() routes the hand-off to Fine-Gray", {
-    skip_if_not(exists("multisurvival", envir = .cr_ns), "multisurvival not available")
-    d <- handoff_grouped()
-    d$biomarker <- seq(2, 10, length.out = nrow(d))
-
-    res <- quiet(do.call(get("multisurvival", envir = .cr_ns, inherits = FALSE), list(
+run_multisurvival_handoff <- function(d)
+    quiet(do.call(get("multisurvival", envir = .cr_ns, inherits = FALSE), list(
         data = d, elapsedtime = "time", outcome = "out", explanatory = "arm",
         contexpl = "biomarker", outcomeLevel = "Event",
         dod = NULL, dooc = NULL, awd = NULL, awod = NULL,
         multievent = FALSE, analysistype = "overall", timetypeoutput = "months")))
+
+test_that("multisurvival() routes the hand-off to Fine-Gray", {
+    skip_if_not(exists("multisurvival", envir = .cr_ns), "multisurvival not available")
+    d <- handoff_grouped()
+    # Interleave marker values across the stacked outcome blocks. A marker
+    # increasing with row number induces monotone likelihood in this fixture.
+    d$biomarker <- (17L * seq_len(nrow(d))) %% 31L
+    res <- run_multisurvival_handoff(d)
 
     # .cox_model() took the STANDARD coxph branch with the three-level
     # Censored/Event/Competing factor, which survival reads as a multi-state
@@ -222,8 +226,18 @@ test_that("multisurvival() routes the hand-off to Fine-Gray", {
     # multi-state models" and every output came back blank, under a generic
     # troubleshooting panel advising the user to "verify outcome is binary".
     expect_false(grepl("id statement is required", res$todo$content, fixed = TRUE))
-    expect_true(nchar(res$text$content) > 0)
+    expect_equal(res$fittedTable$rowCount, 2L)
     expect_match(res$infoMessages$content, "Fine-Gray")
+})
+
+test_that("multisurvival() withholds a nonconvergent Fine-Gray hand-off fit", {
+    skip_if_not(exists("multisurvival", envir = .cr_ns), "multisurvival not available")
+    d <- handoff_grouped()
+    d$biomarker <- seq(2, 10, length.out = nrow(d))
+    res <- run_multisurvival_handoff(d)
+
+    expect_equal(res$fittedTable$rowCount, 0L)
+    expect_match(res$strongWarnings$content, "estimates are withheld", fixed = TRUE)
 })
 
 test_that("zero events of interest does not report the competing event's incidence", {

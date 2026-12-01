@@ -5356,7 +5356,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     '</div><div style="background-color: rgba(255, 255, 255, 0.06); color: inherit; padding: 10px; border-radius: 5px;">',
                     .("<strong>Censoring:</strong> When a patient is lost to follow-up or the study ends before the event occurs"),
                     '</div><div style="background-color: rgba(255, 255, 255, 0.06); color: inherit; padding: 10px; border-radius: 5px;">',
-                    .("<strong>Median Survival:</strong> Time point when 50% of patients have experienced the event"),
+                    .("<strong>Median Survival:</strong> Time at which the Kaplan-Meier estimate of event-free probability reaches 50% or lower. If it stays at exactly 50% over an interval, the midpoint is reported."),
                     '</div><div style="background-color: rgba(255, 255, 255, 0.06); color: inherit; padding: 10px; border-radius: 5px;">',
                     .("<strong>Hazard Ratio (HR):</strong> Ratio of instantaneous event rates between two groups (HR=2 means the event rate is twice as high at any given moment). It is a relative rate, not a cumulative risk ratio - the absolute difference depends on baseline risk and follow-up length."),
                     '</div><div style="background-color: rgba(255, 255, 255, 0.06); color: inherit; padding: 10px; border-radius: 5px;">',
@@ -5368,7 +5368,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     '</div><div style="background-color: rgba(255, 255, 255, 0.06); color: inherit; padding: 10px; border-radius: 5px;">',
                     .("<strong>Kaplan-Meier:</strong> Non-parametric method to estimate survival probability over time"),
                     '</div><div style="background-color: rgba(255, 255, 255, 0.06); color: inherit; padding: 10px; border-radius: 5px;">',
-                    .("<strong>Cox Regression:</strong> Statistical model comparing hazard rates between groups adjusting for time"),
+                    .("<strong>Cox Regression:</strong> Model for how predictors relate to the instantaneous event rate over follow-up. Under proportional hazards, their hazard ratios are constant over time."),
                     '</div><div style="background-color: rgba(255, 255, 255, 0.06); color: inherit; padding: 10px; border-radius: 5px;">',
                     .("<strong>RMST:</strong> Restricted Mean Survival Time - average survival within a specific time window"),
                     "</div></div></div>");

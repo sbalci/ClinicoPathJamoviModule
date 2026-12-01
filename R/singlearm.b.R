@@ -2438,7 +2438,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             self$results$medianSurvivalExplanation$setContent(paste0(
               '<div class="explanation-box" style="background-color: rgba(33, 152, 255, 0.07); padding: 15px; border-radius: 8px; margin: 10px 0; color: inherit;">',
               '<h3 style="color: inherit; margin-top: 0;">', .("Understanding the Median Time to the Event of Interest"), '</h3>',
-              '<p>', .("This is not median survival. It is the first time at which the estimated cumulative incidence of the event of interest reaches 50% or greater, with competing risks accounted for. Because the curve changes in steps, it need not equal exactly 50% at that time; the estimate indicates that at least half the cohort has had the event of interest by then."), '</p>',
+              '<p>', .("This is the first time at which the estimated cumulative incidence of the event of interest reaches at least 50%, accounting for censoring and competing events. The curve can jump over 50%, and the estimate can differ from the observed proportion with the event."), '</p>',
               '<ul>',
               '<li>', .("<b>Not reached</b> is common and expected here: whenever competing events are frequent, the cumulative incidence of the event of interest can plateau below 50%, so no such time exists no matter how long follow-up continues."), '</li>',
               '<li>', .("<b>No confidence interval is reported.</b> A valid interval for this quantile requires inverting a confidence band for the cumulative incidence curve, or bootstrapping; a pointwise variance at the median does not give one. The cells are left empty rather than filled with an approximation."), '</li>',

@@ -2476,6 +2476,18 @@ msgstr ""
 msgid "{strength} {direction} correlation, {sig}"
 msgstr ""
 
+#: R/survivalcont.b.R
+msgid ""
+"{summaryText}Difference in RMST ({v1} vs {v2}): {diffRmst} {timetypeoutput}. "
+"A 95% confidence interval is unavailable because at least one group has no "
+"usable standard error. Cut-off groups are data-derived, so this comparison "
+"is exploratory and requires external validation."
+msgstr ""
+"{summaryText}RMST farkı ({v1} ve {v2} karşılaştırması): {diffRmst} "
+"{timetypeoutput}. En az bir grupta standart hata tahmin edilemediği için %95 "
+"güven aralığı verilemiyor. Gruplar veriden seçilen kesim noktasına dayandığı "
+"için bu karşılaştırma keşif amaçlıdır ve dış doğrulama gerektirir."
+
 #: R/agreement.b.R
 msgid "{tag1} {tag2} 0.30"
 msgstr ""
@@ -16868,6 +16880,16 @@ msgstr ""
 msgid "<strong>Correlation coefficient</strong> with p-value and confidence interval"
 msgstr "p değeri ve güven aralığı ile <strong>korelasyon katsayısı</strong>"
 
+#: R/survival.b.R
+msgid ""
+"<strong>Cox Regression:</strong> Model for how predictors relate to the "
+"instantaneous event rate over follow-up. Under proportional hazards, their "
+"hazard ratios are constant over time."
+msgstr ""
+"<strong>Cox Regresyonu:</strong> Yordayıcıların izlem boyunca anlık olay "
+"hızıyla ilişkisini modelleyen yöntem. Orantılı tehlikeler varsayımı altında "
+"tehlike oranları zamanla değişmez."
+
 #: R/diagnosticmeta.b.R
 msgid ""
 "<strong>Deeks' Test p < 0.05:</strong> Statistical evidence of funnel plot "
@@ -17305,6 +17327,16 @@ msgstr ""
 "<strong>En çok olabilirlik:</strong> En çok olabilirlik tahmini özellikle "
 "tercih edildiğinde veya çalışma protokolünce gerektiğinde alternatif tahmin "
 "yaklaşımıdır."
+
+#: R/survival.b.R
+msgid ""
+"<strong>Median Survival:</strong> Time at which the Kaplan-Meier estimate of "
+"event-free probability reaches 50% or lower. If it stays at exactly 50% over "
+"an interval, the midpoint is reported."
+msgstr ""
+"<strong>Medyan Sağkalım:</strong> Kaplan-Meier yöntemiyle tahmin edilen "
+"olaysız kalma olasılığının %50'ye veya altına ulaştığı zaman. Tahmin bir "
+"aralık boyunca tam %50'de kalıyorsa aralığın orta noktası bildirilir."
 
 #: R/diagnosticmeta.b.R
 msgid ""
@@ -25260,6 +25292,16 @@ msgstr ""
 "süresi kırpıldı; kayıtlı zamanı kesme noktasından sonra olan %d olay "
 "sansürlenmiş olarak sıfırlandı. Orijinal takip sütununu değil, bu analizin "
 "geri yazdığı kırpılmış takip süresini kullanın."
+
+#: R/outcomeorganizer.b.R
+msgid ""
+"Administrative censoring could not be applied because {n} row(s) have "
+"cut-off durations before the time origin. Check the input units and exclude "
+"patients whose follow-up began after the cut-off before rerunning."
+msgstr ""
+"İdari sansürleme uygulanamadı çünkü {n} satırda kesim zamanı izlem "
+"başlangıcından önce. Girdi birimlerini kontrol edin ve analizi yeniden "
+"çalıştırmadan önce izlemi kesimden sonra başlayan hastaları dışlayın."
 
 #: outcomeorganizer/options/adminDate.title
 #: outcomeorganizer/ui[0][6].label
@@ -60297,6 +60339,10 @@ msgid "Cox model convergence problem"
 msgstr "Cox modeli yakınsama sorunu"
 
 #: R/survivalcont.b.R
+msgid "Cox model did not converge"
+msgstr "Cox modeli yakınsamadı"
+
+#: R/survivalcont.b.R
 msgid "Cox model residual calculation failed: {msg}"
 msgstr "Cox modeli artık hesaplaması başarısız oldu: {msg}"
 
@@ -93355,6 +93401,14 @@ msgstr "tehlike oranları"
 msgid "Hazard Ratios and Risk Estimates"
 msgstr ""
 
+#: R/survivalcont.b.R
+msgid ""
+"Hazard ratios and their confidence intervals and p-values are withheld "
+"because the Cox model did not yield a reliable fit."
+msgstr ""
+"Cox modeli güvenilir biçimde uyumlanamadığı için tehlike oranları, güven "
+"aralıkları ve p-değerleri gösterilmiyor."
+
 #: R/survival.b.R
 msgid "Hazard ratios are now relative to {level}."
 msgstr "Tehlike oranları artık {level} düzeyine görelidir."
@@ -119812,6 +119866,22 @@ msgstr ""
 msgid "Model Estimates"
 msgstr "Model tahminleri"
 
+#: R/multisurvival.b.R
+msgid ""
+"Model estimates are withheld because the Cox model did not yield a reliable "
+"fit."
+msgstr ""
+"Cox modeli güvenilir biçimde uyumlanamadığı için model tahminleri "
+"gösterilmiyor."
+
+#: R/multisurvival.b.R
+msgid ""
+"Model estimates are withheld because the Cox model did not yield a reliable "
+"fit. The model fitter reported: {message}"
+msgstr ""
+"Cox modeli güvenilir biçimde uyumlanamadığı için model tahminleri "
+"gösterilmiyor. Model uyumlama uyarısı: {message}"
+
 #: R/survival.b.R
 msgid ""
 "Model estimates may be unstable with {count} events. Simplify the model, "
@@ -126110,6 +126180,14 @@ msgid ""
 msgstr ""
 "İlgilenilen olay gözlenmedi; bu nedenle kümülatif insidansı takip boyunca "
 "sıfırdır ve hiçbir zaman bildirilemez."
+
+#: R/survivalcont.b.R
+msgid ""
+"No event was observed before the RMST horizon. The standard error and "
+"confidence interval are unavailable."
+msgstr ""
+"RMST zaman sınırından önce olay gözlenmediği için standart hata ve güven "
+"aralığı verilemiyor."
 
 #: R/survival.b.R
 msgid "No events in one or more groups"
@@ -182795,6 +182873,10 @@ msgstr "Tabakalı Cox modeli (farklı başlangıç tehlikeleri)"
 msgid "Stratified Cox model could not be fitted"
 msgstr "Tabakalı Cox modeli kurulamadı"
 
+#: R/survivalcont.b.R
+msgid "Stratified Cox model did not converge"
+msgstr "Tabakalı Cox modeli yakınsamadı"
+
 #: survival/options/stratified_cox.title
 #: survivalcont/options/stratified_cox.title
 msgid "Stratified Cox regression"
@@ -201446,6 +201528,18 @@ msgid ""
 "This is the default null, because 'Custom null value' is switched off so no "
 "test value is supplied."
 msgstr ""
+
+#: R/singlearm.b.R
+msgid ""
+"This is the first time at which the estimated cumulative incidence of the "
+"event of interest reaches at least 50%, accounting for censoring and "
+"competing events. The curve can jump over 50%, and the estimate can differ "
+"from the observed proportion with the event."
+msgstr ""
+"Sansürleme ve yarışan olaylar hesaba katıldığında, ilgilenilen olayın "
+"tahmini kümülatif insidansının en az %50'ye ulaştığı ilk zamandır. Eğri bir "
+"basamakta %50'yi aşabilir ve tahmin, olayın gözlendiği hasta oranından "
+"farklı olabilir."
 
 #: R/nogoldstandard.b.R
 msgid ""

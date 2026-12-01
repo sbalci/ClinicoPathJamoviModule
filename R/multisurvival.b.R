@@ -614,6 +614,28 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           invisible(NULL)
       },
 
+      .clearUnavailableModelOutputs = function() {
+          for (nm in c("interactionTest", "subgroupHR", "survMetricsTable",
+                       "personTimeTable", "cox_phTable", "riskScoreTable",
+                       "nomogramPoints", "nomogramRisk", "adjustedSurvTable",
+                       "adjustedMedianTable", "adjustedCoxTable", "adjustedCoxPHTable",
+                       "modelContributionTable")) {
+              tbl <- self$results[[nm]]
+              .deleteTableRows(tbl)
+              for (key in names(tbl$notes)) tbl$setNote(key, NULL)
+          }
+          for (nm in c("plot", "plot3", "plot8", "plotKM", "plot_adj",
+                       "riskGroupPlot", "plot_nomogram", "survMetricsPlot"))
+              self$results[[nm]]$setState(NULL)
+          for (nm in c("cox_ph", "adjustedCoxPH"))
+              self$results[[nm]]$setContent("")
+          rows <- private$.cleandata()$mydata_labelled$row_names
+          self$results$addRiskScore$setRowNums(rows)
+          self$results$addRiskScore$setValues(rep(NA_real_, length(rows)))
+          self$results$addRiskGroup$setRowNums(rows)
+          self$results$addRiskGroup$setValues(rep(NA_integer_, length(rows)))
+      },
+
       # A sentence for every coefficient that holds an interacting variable at a fixed
       # value: which value, and whether that value is one any patient has. `cond` is
       # .coefConditions(). NULL when no term is conditioned.
@@ -2191,6 +2213,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # Execute main analysis
         analysis_results <- private$.executeAnalysis()
         if (is.null(analysis_results)) {
+          private$.clearUnavailableModelOutputs()
           private$.blankHtmlPanels()
           return()
         }
@@ -2568,6 +2591,19 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
               y = TRUE,
               model = TRUE
             ))
+        }
+
+        failed_fit <- .coxConvergenceFailures(warn_env$msgs)
+        if (length(failed_fit)) {
+          self$results$fittedTable$setNote("convergence",
+            .("Model estimates are withheld because the Cox model did not yield a reliable fit."))
+          private$.addHtmlMessage(
+            "strongWarning",
+            .("Cox model convergence problem"),
+            .fmt(.("Model estimates are withheld because the Cox model did not yield a reliable fit. The model fitter reported: {message}"),
+                 message = paste(unique(failed_fit), collapse = " "))
+          )
+          return(NULL)
         }
 
         if (length(warn_env$msgs) > 0) {
@@ -4659,10 +4695,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
 
         ### Add risk scores to output if requested ----
-        if (self$results$addRiskScore$isNotFilled()) {
-          self$results$addRiskScore$setRowNums(mydata$row_names)
-          self$results$addRiskScore$setValues(mydata$risk_score)
-        }
+        self$results$addRiskScore$setRowNums(mydata$row_names)
+        self$results$addRiskScore$setValues(mydata$risk_score)
 
 
         # # Create risk groups using quantiles
@@ -4768,10 +4802,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         mydata$risk_group <- result
 
         ### Add risk group to output if requested ----
-        if (self$results$addRiskGroup$isNotFilled()) {
-          self$results$addRiskGroup$setRowNums(mydata$row_names)
-          self$results$addRiskGroup$setValues(mydata$risk_group)
-        }
+        self$results$addRiskGroup$setRowNums(mydata$row_names)
+        self$results$addRiskGroup$setValues(mydata$risk_group)
 
         ### Store state for the risk-group survival plot ----
         # .plotRiskGroups reads image$state (mytime, myoutcome, risk_group);

@@ -1242,6 +1242,9 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         fu    <- fu_s$v
                         cut   <- cut_s$v
                         keep  <- !is.na(fu) & !is.na(cut)
+                        # A negative absolute date is possible; a duration before enrollment is not.
+                        n_negative_cutoffs <- if (identical(cut_s$kind, "number"))
+                            sum(keep & cut < 0) else 0L
 
                         scale_mismatch <- !identical(fu_s$kind, cut_s$kind) ||
                                           fu_s$kind == "unreadable"
@@ -1281,6 +1284,15 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 "warning",
                                 .("Administrative censoring not applied"),
                                 .("The multistate coding has no censored code - 0 means 'alive without disease', a clinical state rather than a censoring indicator - so censoring at the cut-off would relabel patients into the baseline state instead of censoring them. Nothing was changed. Use an analysis type that has a censored code, or truncate follow-up before this analysis."))
+                            applied$admin <- FALSE
+                        } else if (n_negative_cutoffs > 0L) {
+                            diagnostics$admin_censoring <- .fmt(
+                                .("Administrative censoring could not be applied because {n} row(s) have cut-off durations before the time origin. Check the input units and exclude patients whose follow-up began after the cut-off before rerunning."),
+                                n = n_negative_cutoffs)
+                            private$.addHtmlMessage(
+                                "strong_warning",
+                                .("Administrative censoring not applied"),
+                                diagnostics$admin_censoring)
                             applied$admin <- FALSE
                         } else {
                             n_trunc <- sum(keep & fu > cut)

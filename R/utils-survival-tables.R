@@ -71,3 +71,12 @@
   vapply(term, function(t) paste(vapply(strsplit(t, ":", fixed = TRUE)[[1]], one, character(1)),
                                  collapse = " * "), character(1), USE.NAMES = FALSE)
 }
+
+# Cox's fitters can return coefficients after warning that iterations failed or
+# that a coefficient may diverge. These are not usable for model-based inference.
+.coxConvergenceFailures <- function(messages) {
+    messages[grepl(
+        "did not converge|ran out of iterations|may be infinite",
+        messages, ignore.case = TRUE
+    )]
+}

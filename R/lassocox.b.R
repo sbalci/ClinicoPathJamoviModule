@@ -351,15 +351,6 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     .("Predictors contain infinite values: {vars}. Correct these values before fitting; these predictors have not been removed as constant."),
                     vars = paste(infinite_vars, collapse = ", ")))
             }
-            empty_vars <- names(predictors)[vapply(predictors, function(x) {
-                all(is.na(x))
-            }, logical(1))]
-            if (length(empty_vars) > 0) {
-                jmvcore::reject(.fmt(
-                    .("Predictors contain only missing values: {vars}. Supply data or explicitly remove these predictors."),
-                    vars = paste(empty_vars, collapse = ", ")))
-            }
-
             outcome_info <- private$.encodeOutcome(outcome_raw)
             status <- outcome_info$status
             event_level_used <- outcome_info$event_level_used
@@ -384,6 +375,14 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             if (!any(valid_outcome))
                 jmvcore::reject(.fmt(.('Too few complete cases for analysis ({n}). Need at least 10 complete observations.'),
                     n = 0))
+            empty_vars <- names(predictors)[vapply(predictors, function(x) {
+                all(is.na(x[valid_outcome]))
+            }, logical(1))]
+            if (length(empty_vars) > 0L) {
+                jmvcore::reject(.fmt(
+                    .("Predictors contain only missing values: {vars}. Supply data or explicitly remove these predictors."),
+                    vars = paste(empty_vars, collapse = ", ")))
+            }
             constant_vars <- sapply(predictors, function(x) {
                 vals <- x[valid_outcome & !is.na(x)]
                 length(unique(vals)) <= 1
@@ -862,7 +861,7 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 parallel = FALSE  # Avoid parallel processing issues
             )
             cv_args$foldid <- foldid
-            cv_args$keep <- TRUE  # fit.preval, read by the check below
+            cv_args$keep <- TRUE
             # Only the glmnet call is guarded, so the reject() below reaches the user
             # verbatim rather than re-wrapped as "Error in cross-validation: ...".
             run_cv <- function(args) tryCatch(
@@ -893,15 +892,24 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 # glmnet 5.0 evaluates the Cox likelihood with exp(eta) capped at eta = 30 but
                 # eta itself uncapped, so past 30 the deviance is wrong and can go negative,
                 # and the solver follows the wrong gradient. With few events per column the
-                # fold fits reach 30 inside the default path, held-out rows first. Stop before
-                # the first lambda that reaches it; x_fit is centered, so these etas are already
-                # on the capped scale. Repeat because a supplied lambda makes every fold fit that
+                # fold fits can reach 30 anywhere in the cohort. Grouped CV evaluates each
+                # fold on both the full cohort and its training rows, but cv.glmnet only
+                # returns held-out predictions. Refit every fold on its original grid to
+                # check all scores. Repeat because a supplied lambda makes every fold fit that
                 # exact grid, where the first pass interpolated each fold's own grid. glmnet 4.x
                 # has no such cap and needs no stop.
                 lambda_searched <- length(cv_fit$lambda)
                 while (utils::packageVersion("glmnet") >= "5.0") {
-                    eta_max <- pmax(apply(cv_fit$fit.preval, 2, max, na.rm = TRUE),
-                        apply(as.matrix(x_fit %*% cv_fit$glmnet.fit$beta), 2, max))
+                    eta_max <- apply(as.matrix(x_fit %*% cv_fit$glmnet.fit$beta), 2, max)
+                    for (k in seq_len(nfolds)) {
+                        private$.checkpoint()
+                        train <- foldid != k
+                        fold_fit <- .quietly(glmnet::glmnet(x_fit[train, , drop = FALSE],
+                            y[train, ], family = "cox", cox.ties = "breslow", alpha = 1,
+                            standardize = cv_args$standardize, lambda = cv_args$lambda))
+                        fold_beta <- as.matrix(stats::coef(fold_fit, s = cv_fit$lambda))
+                        eta_max <- pmax(eta_max, apply(x_fit %*% fold_beta, 2, max))
+                    }
                     stop_at <- which(eta_max > 30)[1]
                     if (is.na(stop_at)) break
                     # glmnet::cv.glmnet requires at least 2 lambda values; if eta > 30 already
@@ -1196,15 +1204,24 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 "  run_cv <- function(...) glmnet::cv.glmnet(X_fit, y, family = 'cox', cox.ties = 'breslow',",
                 paste0("    alpha = 1, standardize = ", literal(isTRUE(self$options$standardize)),
                     ", foldid = foldid, parallel = FALSE, keep = TRUE, ...)"),
+                "  checked_lambda <- NULL",
                 "  cv_fit <- run_cv()",
                 "  # Stop before any eta above 30: glmnet 5.0 caps exp(eta) there and the deviance is wrong.",
                 "  while (utils::packageVersion('glmnet') >= '5.0') {",
-                "    eta_max <- pmax(apply(cv_fit$fit.preval, 2, max, na.rm = TRUE),",
-                "      apply(as.matrix(X_fit %*% cv_fit$glmnet.fit$beta), 2, max))",
+                "    eta_max <- apply(as.matrix(X_fit %*% cv_fit$glmnet.fit$beta), 2, max)",
+                "    for (k in seq_len(nfolds)) {",
+                "      train <- foldid != k",
+                "      fold_fit <- glmnet::glmnet(X_fit[train, , drop = FALSE], y[train, ],",
+                paste0("        family = 'cox', cox.ties = 'breslow', alpha = 1, standardize = ",
+                    literal(isTRUE(self$options$standardize)), ", lambda = checked_lambda)"),
+                "      fold_beta <- as.matrix(stats::coef(fold_fit, s = cv_fit$lambda))",
+                "      eta_max <- pmax(eta_max, apply(X_fit %*% fold_beta, 2, max))",
+                "    }",
                 "    stop_at <- which(eta_max > 30)[1]",
                 "    if (is.na(stop_at) || stop_at <= 2L) break",
                 "    kept <- cv_fit$lambda[seq_len(stop_at - 1L)]",
-                "    cv_fit <- run_cv(lambda = c(1.001 * kept[1], kept[-1]))",
+                "    checked_lambda <- c(1.001 * kept[1], kept[-1])",
+                "    cv_fit <- run_cv(lambda = checked_lambda)",
                 "  }",
                 paste0("  lambda_selected <- cv_fit[[", literal(results$lambda_rule_used), "]]"),
                 "  beta <- as.matrix(stats::coef(cv_fit, s = lambda_selected))",

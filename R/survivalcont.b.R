@@ -1364,6 +1364,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
         .prepareContinuousRun = function() {
                 private$.inputErrors <- character()
                 private$.cutpointPlotResult <- NULL
+                private$residuals_data <- NULL
 
                 # Reset accumulating HTML message outputs at the start of every run
                 # so notices are not duplicated across re-run cycles.
@@ -1927,6 +1928,16 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
             # Continious Cox Regression ----
             ,
+            .fitContinuousCox = function(formula, data) {
+                withCallingHandlers(
+                    survival::coxph(formula, data = data, x = TRUE),
+                    warning = function(w) {
+                        if (length(.coxConvergenceFailures(conditionMessage(w))))
+                            stop(conditionMessage(w), call. = FALSE)
+                    }
+                )
+            },
+
             .cox = function(results) {
 
                 private$.checkpoint()
@@ -1965,13 +1976,14 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     # Digits follow the CI width: on a marker in the thousands a strong
                     # per-unit effect is 1.00043, which two decimals print as 1.00
                     # beside p<0.001.
-                    cox_ci <- summary(survival::coxph(.asSurvivalFormula(paste0(
+                    fit <- private$.fitContinuousCox(.asSurvivalFormula(paste0(
                         "survival::", myformula, " ~ ", private$.escapeVariableNames(myfactor))),
-                        data = mydata))$conf.int
+                        data = mydata)
+                    cox_ci <- summary(fit)$conf.int
                     hr_digits <- ceiling(-log10(cox_ci[1, "upper .95"] - cox_ci[1, "lower .95"])) + 1
                     hr_digits <- if (is.finite(hr_digits)) max(2, hr_digits) else 2
 
-                    finalfit::finalfit(
+                    table_results <- finalfit::finalfit(
                         .data = mydata,
                         dependent = myformula,
                         explanatory = myfactor,
@@ -1979,12 +1991,20 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         cont_cut = 0,
                         digits = c(hr_digits, hr_digits, 3)
                     )
-                }, context = .("Cox regression analysis"), fallback_value = list(NULL, NULL))
+                    list(fit = fit, table_results = table_results)
+                }, context = .("Cox regression analysis"))
 
-                tCox <- cox_result
+                tCox <- cox_result$table_results
 
                 # Check if Cox analysis was successful
                 if (is.null(tCox) || is.null(tCox[[1]]) || is.null(tCox[[2]])) {
+                    if (length(.coxConvergenceFailures(private$.lastAnalysisError))) {
+                        private$.addHtmlMessage(
+                            "strongWarning",
+                            .("Cox model did not converge"),
+                            .("Hazard ratios and their confidence intervals and p-values are withheld because the Cox model did not yield a reliable fit.")
+                        )
+                    }
                     error_msg <- paste0(.("Cox regression analysis failed. This may be due to insufficient data, convergence issues, or inappropriate data structure. Please check your variables and try again."), private$.failureReason()
                     )
                     self$results$tCoxtext2$setContent(private$.createInterpretationBox(
@@ -2002,23 +2022,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # Test Proportional Hazards Assumption using cox.zph() ----
                 # This is critical for validating Cox model assumptions
                 tryCatch({
-                    mytime <- results$name1time
-                    myoutcome <- results$analysis_outcome
-                    myfactor <- results$name3contexpl
-                    mydata <- results$cleanData
-                    mydata[[mytime]] <- jmvcore::toNumeric(mydata[[mytime]])
-
-                    # Fit Cox model for PH testing
-                    cox_formula_str <- paste0(
-                        "survival::Surv(",
-                        private$.escapeVariableNames(mytime), ",",
-                        private$.escapeVariableNames(myoutcome), ") ~ ",
-                        private$.escapeVariableNames(myfactor)
-                    )
-                    cox_model_ph <- survival::coxph(.asSurvivalFormula(cox_formula_str), data = mydata)
-
                     # Test proportional hazards assumption
-                    zph_test <- survival::cox.zph(cox_model_ph)
+                    zph_test <- survival::cox.zph(cox_result$fit)
 
                     # Check global test (overall model assumption)
                     global_p <- zph_test$table["GLOBAL", "p"]
@@ -2083,7 +2088,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # Replace finalfit's post-exclusion dataframe count/Missing=0 with actual cohort counts.
                 metrics_raw <- .tidyFinalfitMetrics(paste(as.character(unlist(tCox[[2]])), collapse = " "))
                 n_total_df <- nrow(self$data)
-                n_model_df <- nrow(mydata)
+                n_model_df <- nrow(results$cleanData)
                 # Landmark exclusions are not missing data: count them separately.
                 n_landmark_df <- if (is.null(results$landmark_excluded)) 0L else results$landmark_excluded
                 n_missing_df <- max(0L, n_total_df - n_model_df - n_landmark_df)
@@ -4376,6 +4381,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                 # Calculate RMST for each group in deterministic order
                 rmst_results <- list()
+                groups_without_events_before_tau <- character()
                 groups <- if (is.factor(data_to_use[[mygroup]])) {
                     levels(droplevels(data_to_use[[mygroup]]))
                 } else {
@@ -4396,10 +4402,10 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         min_obs_time <- min(group_data[[mytime]], na.rm = TRUE)
                         if (is.finite(min_obs_time) && tau < min_obs_time) {
                             # No events or censorings occur before tau: S(t) = 1 on [0, tau],
-                            # so RMST(tau) = tau with SE = 0 (survival:::survmean otherwise
-                            # stops with "Truncation point ... is < smallest survival").
+                            # so RMST(tau) = tau. survfit's restricted mean summary
+                            # cannot evaluate a horizon before its first observed time.
                             rmst <- tau
-                            se_rmst <- 0
+                            se_rmst <- NA_real_
                         } else {
                             rmean_tbl <- tryCatch(
                                 summary(km_fit, rmean = tau, extend = TRUE)$table,
@@ -4425,7 +4431,12 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             next
                         }
 
-                        if (!is.finite(se_rmst)) {
+                        # An event at tau does not change the area up to tau.
+                        if (!any(group_data[[myoutcome]] == 1 & group_data[[mytime]] < tau)) {
+                            se_rmst <- NA_real_
+                            groups_without_events_before_tau <-
+                                c(groups_without_events_before_tau, as.character(group))
+                        } else if (!is.finite(se_rmst)) {
                             private$.addHtmlMessage(
                                 type = "warning",
                                 title = .("RMST standard error unavailable"),
@@ -4454,8 +4465,12 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 rmst_table <- self$results$rmstTable
                 for (result in rmst_results) {
                     rmst_table$addRow(rowKey = result$group, values = result)
-                    .footnoteMissingCells(rmst_table, result$group, result,
-                        .("Standard error could not be estimated, so no confidence interval is shown."))
+                    uncertainty_note <- if (result$group %in% groups_without_events_before_tau) {
+                        .("No event was observed before the RMST horizon. The standard error and confidence interval are unavailable.")
+                    } else {
+                        .("Standard error could not be estimated, so no confidence interval is shown.")
+                    }
+                    .footnoteMissingCells(rmst_table, result$group, result, uncertainty_note)
                 }
                 rmst_table$setNote(
                     "method",
@@ -4477,7 +4492,16 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                 rmst_results[[group_names[1]]]$se^2
                         )
                         diff_ci <- diff_rmst + c(-1, 1) * stats::qnorm(0.975) * diff_se
-                        summary_text <- .pasteT(.("{summaryText}Difference in RMST ({v1} vs {v2}): {diffRmst} {timetypeoutput} {lb}95% CI: {diffCi} to {diffCi2}]\nDescriptive interpretation: Patients in '{v1}' group had on average {v3} {v4} {timetypeoutput} of observed restricted survival up to {tau} {timetypeoutput}. Cut-off groups are data-derived, so this comparison is exploratory and requires external validation."), summaryText = summary_text, v1 = group_names[2], v2 = group_names[1], diffRmst = round(diff_rmst, 2), timetypeoutput = self$options$timetypeoutput, diffCi = round(diff_ci[1], 2), diffCi2 = round(diff_ci[2], 2), v3 = abs(round(diff_rmst, 2)), v4 = if (diff_rmst > 0) .("more") else .("fewer"), tau = base::format(signif(tau, 6), trim = TRUE), lb = "[")
+                        if (all(is.finite(diff_ci))) {
+                            summary_text <- .pasteT(.("{summaryText}Difference in RMST ({v1} vs {v2}): {diffRmst} {timetypeoutput} {lb}95% CI: {diffCi} to {diffCi2}]\nDescriptive interpretation: Patients in '{v1}' group had on average {v3} {v4} {timetypeoutput} of observed restricted survival up to {tau} {timetypeoutput}. Cut-off groups are data-derived, so this comparison is exploratory and requires external validation."), summaryText = summary_text, v1 = group_names[2], v2 = group_names[1], diffRmst = round(diff_rmst, 2), timetypeoutput = self$options$timetypeoutput, diffCi = round(diff_ci[1], 2), diffCi2 = round(diff_ci[2], 2), v3 = abs(round(diff_rmst, 2)), v4 = if (diff_rmst > 0) .("more") else .("fewer"), tau = base::format(signif(tau, 6), trim = TRUE), lb = "[")
+                        } else {
+                            summary_text <- .pasteT(
+                                .("{summaryText}Difference in RMST ({v1} vs {v2}): {diffRmst} {timetypeoutput}. A 95% confidence interval is unavailable because at least one group has no usable standard error. Cut-off groups are data-derived, so this comparison is exploratory and requires external validation."),
+                                summaryText = summary_text, v1 = group_names[2],
+                                v2 = group_names[1], diffRmst = round(diff_rmst, 2),
+                                timetypeoutput = self$options$timetypeoutput
+                            )
+                        }
                     }
 
                     landmark_sentence <- private$.landmarkSentence(results)
@@ -4521,7 +4545,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     cox_formula <- .asSurvivalFormula(formula_str)
 
                     # Fit Cox model
-                    cox_model <- survival::coxph(cox_formula, data = data_to_use)
+                    cox_model <- private$.fitContinuousCox(cox_formula, data = data_to_use)
 
                     # Calculate residuals
                     martingale_resid <- residuals(cox_model, type = "martingale")
@@ -4614,6 +4638,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     self$results$residualsPlot$setState(residuals_state)
 
                 }, error = function(e) {
+                    if (identical(e$code, "restart")) stop(e)
                     private$.addHtmlMessage(
                         "warning",
                         .("Residual diagnostics could not be computed"),
@@ -4780,6 +4805,15 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             msg = conditionMessage(fit)
                         )
                     )
+                    return()
+                }
+
+                failed_fit <- .coxConvergenceFailures(cox_warns)
+                if (length(failed_fit)) {
+                    msg <- .("Hazard ratios and their confidence intervals and p-values are withheld because the Cox model did not yield a reliable fit.")
+                    tbl$setNote("convergence", msg)
+                    private$.addHtmlMessage("strongWarning", .("Stratified Cox model did not converge"),
+                                            paste(msg, paste(unique(failed_fit), collapse = " ")))
                     return()
                 }
 

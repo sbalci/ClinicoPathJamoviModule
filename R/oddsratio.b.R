@@ -1065,9 +1065,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         # the analyst actually selected. Same fix, same reason, as
                         # R/survivalcont.b.R:2041 and R/multisurvival.b.R:6940.
                         #
-                        # .quietly() suppresses the 5 message()s this call emits
-                        # (3x MASS "Waiting for profiling to be done...", plus pROC's
-                        # "Setting levels"/"Setting direction" from the C-statistic),
+                        # .quietly() suppresses profile-likelihood progress messages,
                         # which jamovi otherwise prints in Analysis Notes. It muffles
                         # only deprecation-flavoured WARNINGS, so the substantive
                         # "glm.fit: fitted probabilities numerically 0 or 1 occurred"
@@ -1125,8 +1123,11 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             explanatory = formulaExplanatory
                         ))
                         aic_val <- round(glm_fit$aic, 1)
+                        # A higher fitted probability always predicts the selected event.
+                        # Median-based ROC direction can otherwise reverse this ranking.
                         auc_val <- tryCatch(
-                            round(as.numeric(.quietly(pROC::roc(glm_fit$y, glm_fit$fitted)$auc[1])), 3),
+                            round(as.numeric(pROC::roc(glm_fit$y, glm_fit$fitted.values,
+                                levels = c(0, 1), direction = "<", quiet = TRUE)$auc), 3),
                             error = function(e) NA_real_
                         )
                         # Judged per fit: the univariable column comes from its own
@@ -1608,7 +1609,8 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                     ci_num <- function(key) {
                         v <- if (is.null(lr_ci)) NULL else lr_ci[[key]]
-                        if (is.null(v) || length(v) != 2 || anyNA(v) || any(!is.finite(v))) return("")
+                        if (length(v) != 2L || any(!is.finite(v)))
+                            return(paste0(" (", .("95% CI not estimable"), ")"))
                         sprintf(" (95%% CI %.2f-%.2f)", v[1], v[2])
                     }
 
