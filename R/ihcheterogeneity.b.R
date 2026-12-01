@@ -242,11 +242,11 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
         # allows for the uncertainty in the comparison mean and its covariance with
         # the difference; dividing the CI of the difference by the sample mean did
         # not, and ruled out about twice the nominal 5% at a 20% margin. At 90% its
-        # inversion is the paired ratio TOST. NA when there is no interval: an
-        # identical difference in every case, or a comparison mean that cannot be
-        # told from zero (the Fieller set is then unbounded).
+        # inversion is the paired ratio TOST. An identical nonzero difference
+        # can still have a ratio interval because the comparison mean varies.
+        # NA when the ratio residual is constant or the set is unbounded.
         .relCI = function(r, level) {
-            if (is.na(r$rel) || isTRUE(r$constant) || is.na(r$sd) || r$n < 3) return(c(NA_real_, NA_real_))
+            if (is.na(r$rel) || is.na(r$sd) || r$n < 3) return(c(NA_real_, NA_real_))
             n <- r$n
             dbar <- r$mean_diff
             zbar <- r$ref_mean
@@ -731,46 +731,29 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             }
         },
 
-        .clearIncompleteResults = function() {
-            self$results$interpretation$setContent("")
-            self$results$interpretation$setVisible(FALSE)
-            self$results$report_sentences$setContent("")
-            self$results$report_sentences$setVisible(FALSE)
-            self$results$assumptions$setContent("")
-            self$results$assumptions$setVisible(FALSE)
-            self$results$summary$setContent("")
-            self$results$summary$setVisible(FALSE)
-            .deleteTableRows(self$results$reproducibilitytable)
-            self$results$reproducibilitytable$setVisible(FALSE)
-            .deleteTableRows(self$results$samplingbiastable)
-            self$results$samplingbiastable$setVisible(FALSE)
-            .deleteTableRows(self$results$variancetable)
-            self$results$variancetable$setVisible(FALSE)
-            .deleteTableRows(self$results$samplesizetable)
-            self$results$samplesizetable$setVisible(FALSE)
-            .deleteTableRows(self$results$spatialanalysistable)
-            self$results$spatialanalysistable$setVisible(FALSE)
-            .deleteTableRows(self$results$compartmentComparison)
-            self$results$compartmentComparison$setVisible(FALSE)
-            .deleteTableRows(self$results$compartmentTests)
-            self$results$compartmentTests$setVisible(FALSE)
-            self$results$biopsyplot$setState(NULL)
-            self$results$biopsyplot$setVisible(FALSE)
-            self$results$variabilityplot$setState(NULL)
-            self$results$variabilityplot$setVisible(FALSE)
-            self$results$spatialplot$setState(NULL)
-            self$results$spatialplot$setVisible(FALSE)
-        },
-
-        .run = function() {
-            private$.syncOutputVisibility()
-            # jmvcore restores Html content whatever clearWith says, so a rerun that
-            # rejects showed the previous verdict beside the error. Blank them first;
-            # a successful run overwrites them. "" would be skipped by the client.
+        .clearRunResults = function() {
+            # Data edits can rerun without clearWith. Clear previously computed
+            # results even if validation rejects the new data.
             self$results$interpretation$setContent("<div></div>")
             self$results$report_sentences$setContent("<div></div>")
             self$results$assumptions$setContent("<div></div>")
             self$results$summary$setContent("<div></div>")
+            tables <- list(self$results$reproducibilitytable, self$results$samplingbiastable,
+                           self$results$variancetable, self$results$samplesizetable,
+                           self$results$spatialanalysistable, self$results$compartmentComparison,
+                           self$results$compartmentTests)
+            for (table in tables) {
+                .deleteTableRows(table)
+                for (key in names(table$notes)) table$setNote(key, NULL)
+            }
+            self$results$biopsyplot$setState(NULL)
+            self$results$variabilityplot$setState(NULL)
+            self$results$spatialplot$setState(NULL)
+        },
+
+        .run = function() {
+            private$.clearRunResults()
+            private$.syncOutputVisibility()
             private$.noticeList <- list()
             on.exit(private$.renderNotices(), add = TRUE)
             # Unset Variable options cannot be tested reliably with a leading `!`
@@ -790,7 +773,6 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             private$.ordinal <- FALSE
 
             if (!has_regional_measurement) {
-                private$.clearIncompleteResults()
                 if (!is.null(self$options$wholesection))
                     private$.addNotice("INFO", .("Complete the measurement selection"),
                         .("Select at least one regional measurement to compare with the reference."))
@@ -808,7 +790,6 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             # single region: one biopsy against the whole section is the classic
             # agreement/bias design.
             if (is.null(self$options$wholesection) && regional_count < 2) {
-                private$.clearIncompleteResults()
                 private$.addNotice("INFO", .("Complete the measurement selection"),
                     .("Select a reference measurement or a second distinct regional measurement to start the analysis."))
                 return()
@@ -843,7 +824,6 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             # A variable selected twice is analysed once, which can leave an
             # inter-regional design with a single region.
             if (!has_reference && ncol(biopsy_data) < 2) {
-                private$.clearIncompleteResults()
                 private$.addNotice("INFO", .("Complete the measurement selection"),
                     .("Select a reference measurement or a second distinct regional measurement to start the analysis."))
                 return()
@@ -1090,24 +1070,28 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             # Correlations need at least 5 pairs. With pairwise-complete data and
             # no minimum, a region measured in 2 cases gave r = +/-1 exactly, and
             # that value entered the headline mean correlation.
+            # Quote the individual labels when the separator occurs in a name,
+            # so "A / B" with "C" stays distinct from "A" with "B / C".
+            pair_names <- if (any(grepl(" / ", region_names, fixed = TRUE)))
+                encodeString(region_names, quote = '"') else region_names
             inter_corr <- numeric(0)
             inter_n <- integer(0)
             if (n_biopsies >= 2) {
                 for (a in 1:(n_biopsies - 1)) for (b in (a + 1):n_biopsies) {
+                    pair_name <- sprintf("%s / %s", pair_names[a], pair_names[b])
                     ok <- !is.na(X[, a]) & !is.na(X[, b])
                     if (sum(ok) < min_pairs) {
-                        sparse <- c(sparse, sprintf("%s / %s (n = %d)", region_names[a], region_names[b], sum(ok)))
-                        unassessed_pairs <- c(unassessed_pairs, sprintf("%s / %s", region_names[a], region_names[b]))
+                        sparse <- c(sparse, sprintf("%s (n = %d)", pair_name, sum(ok)))
+                        unassessed_pairs <- c(unassessed_pairs, pair_name)
                         next
                     }
                     if (is_constant(X[ok, a]) || is_constant(X[ok, b])) {
                         if (!is_constant(X[, a]) && !is_constant(X[, b])) {
-                            constant_pairs <- c(constant_pairs, sprintf("%s / %s", region_names[a], region_names[b]))
-                            unassessed_pairs <- c(unassessed_pairs, sprintf("%s / %s", region_names[a], region_names[b]))
+                            constant_pairs <- c(constant_pairs, pair_name)
+                            unassessed_pairs <- c(unassessed_pairs, pair_name)
                         }
                         next
                     }
-                    pair_name <- sprintf("%s / %s", region_names[a], region_names[b])
                     inter_corr[pair_name] <- stats::cor(X[ok, a], X[ok, b], method = "spearman")
                     inter_n[pair_name] <- sum(ok)
                 }
@@ -1119,7 +1103,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             # shown to be below it", also when its whole CI lay below.
             pair_ci <- lapply(names(inter_corr), function(nm) private$.spearmanCI(inter_corr[[nm]], inter_n[[nm]]))
             names(pair_ci) <- names(inter_corr)
-            mean_inter_ci <- if (length(inter_corr) > 0) private$.spearmanCI(mean_inter_biopsy, min(inter_n)) else c(NA_real_, NA_real_)
+            mean_inter_ci <- if (length(pair_ci) == 1) pair_ci[[1]] else c(NA_real_, NA_real_)
 
             ref_corr <- stats::setNames(rep(NA_real_, n_biopsies), region_names)
             ref_n <- stats::setNames(integer(n_biopsies), region_names)
@@ -1198,7 +1182,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             if (has_reference) {
                 if (any(valid)) {
                     r <- mean(ref_corr[valid])
-                    mean_ref_ci <- private$.spearmanCI(r, min(ref_n[valid]))
+                    if (sum(valid) == 1) mean_ref_ci <- ref_ci[[which(valid)]]
                     repro_table$addRow(rowKey = 1, values = private$.tableValues(list(
                         metric = .("Mean Regional-Reference Correlation"),
                         value = r, ci_lower = mean_ref_ci[1], ci_upper = mean_ref_ci[2],
@@ -1213,9 +1197,9 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                         }
                     }
                     repro_table$setNote("corr_ci", if (sum(valid) > 1)
-                        .("Correlation CIs use the Fisher z transformation with the Spearman variance of Bonett & Wright (2000); the CI of the mean correlation uses the smallest number of pairs and is conservative. Coverage falls below 95% when r is above about 0.97.")
+                        .("Confidence intervals apply to individual Spearman correlations, using Fisher z with the variance of Bonett & Wright (2000). The mean of the correlations is descriptive; shared cases can make the correlations dependent.")
                       else
-                        .("Correlation CIs use the Fisher z transformation with the Spearman variance of Bonett & Wright (2000). Coverage falls below 95% when r is above about 0.97."))
+                        .("The confidence interval uses Fisher z with the Spearman variance of Bonett & Wright (2000). The interval is approximate and is omitted at perfect rank correlation."))
                 } else {
                     repro_table$addRow(rowKey = 1, values = private$.tableValues(list(
                         metric = .("Mean Regional-Reference Correlation"),
@@ -1304,9 +1288,9 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 }
                 if (!has_reference)
                     repro_table$setNote("corr_ci", if (length(inter_corr) > 1)
-                        .("Correlation CIs use the Fisher z transformation with the Spearman variance of Bonett & Wright (2000); the CI of the mean correlation uses the smallest number of pairs and is conservative. Coverage falls below 95% when r is above about 0.97.")
+                        .("Confidence intervals apply to individual Spearman correlations, using Fisher z with the variance of Bonett & Wright (2000). The mean of the correlations is descriptive; shared cases can make the correlations dependent.")
                       else
-                        .("Correlation CIs use the Fisher z transformation with the Spearman variance of Bonett & Wright (2000). Coverage falls below 95% when r is above about 0.97."))
+                        .("The confidence interval uses Fisher z with the Spearman variance of Bonett & Wright (2000). The interval is approximate and is omitted at perfect rank correlation."))
             }
 
             # Rows 4/5: mean and median per-case CV (shared helper, so the table
@@ -1407,6 +1391,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             has_reference <- !is.null(whole_section)
             rows <- list()
             skipped <- character(0)
+            pooled_skipped <- character(0)
             add <- function(x, y, name, pooled, comparator, level = NULL, z = y, pair = FALSE) {
                 r <- private$.biasRow(x, y, level, z, bounds = TRUE)
                 r$name <- name
@@ -1441,14 +1426,25 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 # The mean of all regions matters when the protocol averages them;
                 # opposite regional offsets cancel in it.
                 if (k >= 2) {
-                    region_mean <- rowMeans(X, na.rm = TRUE)
+                    region_mean <- rowMeans(X)
                     ok <- !is.na(whole_section) & is.finite(region_mean)
                     # The mean of several ordinal cores has many values, but its
                     # inputs are still ordinal: no slope when every input has few.
                     ordinal_inputs <- isTRUE(private$.ordinal) ||
                         (private$.fewValues(whole_section) && all(apply(X, 2, private$.fewValues)))
-                    if (sum(ok) >= min_pairs) add(region_mean[ok], whole_section[ok], NA_character_, TRUE, "reference",
-                                                  level = if (!ordinal_inputs) (region_mean[ok] + whole_section[ok]) / 2)
+                    n_complete <- sum(ok)
+                    bias_table$setNote("pooled_complete", sprintf(
+                        .("The mean of all regions is compared with the reference only where every selected region was measured. %d case(s) lacked at least one region; %d case(s) qualify."),
+                        sum(!ok), n_complete))
+                    if (n_complete >= min_pairs) {
+                        add(region_mean[ok], whole_section[ok], NA_character_, TRUE, "reference",
+                            level = if (!ordinal_inputs) (region_mean[ok] + whole_section[ok]) / 2)
+                    } else {
+                        pooled_skipped <- .("Mean of all regions vs reference")
+                        bias_table$setNote("pooled_skipped", sprintf(
+                            .("Comparing the mean of all regions with the reference requires at least %d cases with all measurements."),
+                            min_pairs))
+                    }
                 }
                 n_planned <- k + (k >= 2)
             } else {
@@ -1504,16 +1500,14 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 rows[[i]]$rel_ci90 <- ci90
                 rows[[i]]$rel_ci_material <- ci_adj
                 rows[[i]]$level_material <- level_material
-                rows[[i]]$material <- !not_judged && if (isTRUE(r$constant)) {
-                    # An identical difference in every case has no estimable
-                    # precision. It is called material only when a two-sided sign test
-                    # could show it: every case beyond the margin in the same direction,
-                    # and 2 * 0.5^n <= 0.05 / m (i.e. 0.5^n <= 0.025 / m).
-                    !is.na(r$rel) && abs(r$rel) > margin && r$n * log(0.5) <= log(0.025 / m) &&
+                material <- !any(is.na(ci_adj)) && (min(ci_adj) > margin || max(ci_adj) < -margin)
+                if (isTRUE(r$constant)) {
+                    # Preserve the conservative check for identical recorded offsets.
+                    # A sign test alone addresses casewise signs, not a ratio of means.
+                    material <- material && r$n * log(0.5) <= log(0.025 / m) &&
                         (all(r$d - theta * abs(r$z) > 0) || all(r$d + theta * abs(r$z) < 0))
-                } else {
-                    !any(is.na(ci_adj)) && (min(ci_adj) > margin || max(ci_adj) < -margin)
                 }
+                rows[[i]]$material <- !not_judged && material
                 rel_eq <- !not_judged && !isTRUE(r$constant) && !any(is.na(ci90)) && all(abs(ci90) <= margin)
                 rows[[i]]$rel_equivalent <- rel_eq
                 rows[[i]]$equivalent <- rel_eq
@@ -1581,7 +1575,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 bias_table$setNote("multiplicity", paste(c(sprintf(
                     .("%d paired comparisons are reported; the p-values test against zero and are unadjusted. With a margin of %s%% of the comparison mean, a difference is ruled out when its 90%% CI lies within the margin (two one-sided tests) and shown to be material when its Bonferroni-adjusted %s%% CI lies entirely beyond the margin; otherwise it is inconclusive."),
                     length(rows), margin, private$.levelText(level_material)),
-                    if (length(skipped) > 0) .("The adjustment also counts the comparisons that could not be made.")),
+                    if (length(c(skipped, pooled_skipped)) > 0) .("The adjustment also counts the comparisons that could not be made.")),
                     collapse = " "))
             } else if (m == 1 && length(rows) > 0) {
                 bias_table$setNote("multiplicity", sprintf(
@@ -1601,17 +1595,17 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 bias_table$setNote("loa", .("Too few cases have paired regional measurements to compare the regions."))
             }
             if (any(vapply(rows, function(r) isTRUE(r$constant), logical(1)))) {
-                bias_table$setNote("constant", .("Where every case differs by exactly the same amount, the precision of that difference cannot be estimated: no p-value, effect size, CI or limits of agreement are reported, and the difference is never ruled out. It is called material only when every case lies beyond the margin in the same direction and there are enough cases for a sign test at the adjusted level."))
+                bias_table$setNote("constant", .("When the recorded difference is identical in every case, the raw difference has no p-value, effect size, confidence interval or limits of agreement. An identical difference is never ruled out. A nonzero constant offset is material only if the adjusted percentage interval exceeds the margin and the casewise offsets consistently exceed it at the adjusted sign-test level."))
             }
             if (any(vapply(rows, function(r) !isTRUE(r$constant) && !is.na(r$rel) && any(is.na(r$rel_ci90)), logical(1)))) {
-                bias_table$setNote("fieller_na", .("A percentage CI is not available where the comparison mean cannot be distinguished from zero; such a difference is inconclusive."))
+                bias_table$setNote("fieller_na", .("The percentage confidence interval is unavailable when the comparison mean cannot be distinguished from zero or the paired ratio has no residual variability. Such a difference is inconclusive."))
             }
             if (length(rows) > 0) {
                 bias_table$setNote("slope", paste(.("Proportional bias:"), private$.levelMethodText(has_reference)))
                 if (any(vapply(rows, function(r) is.null(r$prop), logical(1))))
                     bias_table$setNote("slope_blank", .("A blank slope means that no level check was possible: fewer than 5 cases or 5 distinct levels, or both measurements with fewer than 5 distinct values (an ordinal score has no meaningful slope), or the same difference in every case."))
                 if (any(vapply(rows, function(r) isTRUE(r$prop_shown), logical(1))))
-                    bias_table$setNote("loa_level", .("Where the slope was shown, the limits of agreement, which assume a difference that does not change with the level, are too wide in the middle of the range and too narrow at its ends."))
+                    bias_table$setNote("loa_level", .("Where the slope was shown, the pooled limits of agreement do not give 95% coverage at each measurement level. Level-specific agreement needs a model for the mean and spread of the differences."))
             }
             if (reference_constant) {
                 bias_table$setNote("reference_constant", .("The reference has the same value in every case, so these differences compare the regions with one fixed number; none is judged material."))
@@ -1625,9 +1619,9 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
 
             private$.bias_stats <- list(
                 rows = rows,
-                skipped = skipped,
+                skipped = c(skipped, pooled_skipped),
                 any_material = any(vapply(rows, function(r) isTRUE(r$material), logical(1))),
-                all_equivalent = length(rows) > 0 && length(skipped) == 0 &&
+                all_equivalent = length(rows) > 0 && length(c(skipped, pooled_skipped)) == 0 &&
                     all(vapply(rows, function(r) isTRUE(r$equivalent), logical(1))),
                 reference_constant = reference_constant)
         },
@@ -1647,7 +1641,9 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     else if (isTRUE(r$equivalent)) "within" else "open"
             if (isTRUE(r$constant)) {
                 return(switch(zone,
-                    material = sprintf(.("%s%%, identical in every case: beyond the %s%% margin"), rel, margin),
+                    material = sprintf(.("%s%%, identical raw difference in every case (%s%% CI %s%% to %s%%): beyond the %s%% margin"),
+                        rel, private$.levelText(r$level_material), sprintf("%.1f", r$rel_ci_material[1]),
+                        sprintf("%.1f", r$rel_ci_material[2]), margin),
                     open = sprintf(.("%s%%, identical in every case: its precision cannot be estimated, so it is not ruled out at the %s%% margin"), rel, margin),
                     sprintf(.("%s%%, identical in every case"), rel)))
             }
@@ -2278,13 +2274,6 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             margin <- self$options$bias_margin
             md <- sprintf("%.2f", r$mean_diff)
             rel <- sprintf("%.1f", r$rel)
-            if (isTRUE(r$constant)) {
-                if (r$pooled)
-                    return(sprintf(.("The mean of all regions differs from the reference by exactly %s in every case (%s%% of the reference mean)."), md, rel))
-                if (!isTRUE(r$pair))
-                    return(sprintf(.("Region '%s' differs from the reference by exactly %s in every case (%s%% of the reference mean)."), r$name, md, rel))
-                return(sprintf(.("Region '%s' differs from region '%s' by exactly %s in every case (%s%% of their mean)."), r$name, r$comparator, md, rel))
-            }
             ci <- r$rel_ci_material
             lev <- private$.levelText(r$level_material)
             lo <- sprintf("%.1f", ci[1])
@@ -2316,7 +2305,8 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             rr <- private$.biasReach(rows)
             if (is.na(rr$rel))
                 return(.("Systematic differences could not be expressed relative to the comparison because its mean is near zero; see the Sampling Bias Analysis table."))
-            if (!is.na(rr$reach) && rr$reach == 0)
+            if (length(private$.bias_stats$skipped) == 0 && length(rows) > 0 &&
+                all(vapply(rows, function(r) length(r$d) > 0 && all(r$d == 0), logical(1))))
                 return(.("Every regional measurement equalled its comparison in every case."))
             if (all(vapply(rows, function(r) isTRUE(r$equivalent), logical(1))))
                 return(paste(c(sprintf(.("No material systematic difference: every 90%% CI lies within the %s%% margin (largest estimated difference %s%%)."),
@@ -2603,9 +2593,9 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             } else {
                 paste(c(
                     if (metrics$has_reference)
-                        sprintf(.("A single region differs from the reference by about %s%% (root-mean-square relative difference, which includes any systematic offset). Averaging several regions per case reduces the random part of this difference by about the square root of their number."), f1(single))
+                        sprintf(.("A single region differs from the reference by about %s%% (root-mean-square relative difference, which includes any systematic offset). Averaging equally precise regions can reduce independent random regional errors. Shared errors, errors in the reference and systematic offsets can persist."), f1(single))
                     else
-                        sprintf(.("Single regions of a case differ by about %s%% (root-mean-square within-case CV). Averaging several regions per case reduces this by about the square root of their number."), f1(single)),
+                        sprintf(.("Single regions of a case differ by about %s%% (root-mean-square within-case CV). Averaging equally precise regions can reduce independent random regional errors. Shared errors and systematic offsets can persist."), f1(single)),
                     if (!is.na(metrics$within_cv) && metrics$within_cv > cv_threshold)
                         .("The within-case CV exceeds your threshold, so averaging more than one region per case is worth considering.")),
                     collapse = " ")
@@ -2693,7 +2683,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 else if (has_reference && k == 1)
                     sprintf(.("Systematic differences from the reference measurement were assessed with a paired t-test (mean difference with 95%% CI) and Bland-Altman 95%% limits of agreement. With a margin of %s%% of the reference mean, a difference was ruled out when its 90%% CI lay within the margin (two one-sided tests) and considered material when its 95%% CI lay entirely beyond it; the CIs of the percentage difference are Fieller intervals, which allow for the uncertainty in the reference mean."), margin)
                 else if (has_reference)
-                    sprintf(.("Systematic differences from the reference measurement were assessed for each region, and for the mean of all regions, with paired t-tests (mean difference with 95%% CI) and Bland-Altman 95%% limits of agreement. With a margin of %s%% of the reference mean, a difference was ruled out when its 90%% CI lay within the margin (two one-sided tests) and considered material when a CI adjusted for the number of comparisons (Bonferroni) lay entirely beyond it; the CIs of the percentage difference are Fieller intervals, which allow for the uncertainty in the reference mean."), margin)
+                    sprintf(.("Available comparisons with the reference used paired t-tests (mean difference with 95%% CI) and Bland-Altman 95%% limits of agreement. The comparison with the mean of all regions used cases with every selected region. With a margin of %s%% of the reference mean, a difference was ruled out when its 90%% CI lay within the margin (two one-sided tests) and considered material when a CI adjusted for the number of comparisons (Bonferroni) lay entirely beyond it; the CIs of the percentage difference are Fieller intervals, which allow for the uncertainty in the reference mean."), margin)
                 else if (k == 2)
                     sprintf(.("Systematic differences between the two regions were assessed with a paired t-test (mean difference with 95%% CI) and Bland-Altman 95%% limits of agreement, the difference expressed as a percentage of the mean of the two regions. With a margin of %s%%, a difference was ruled out when its 90%% CI lay within the margin (two one-sided tests) and considered material when its 95%% CI lay entirely beyond it; the CIs of the percentage difference are Fieller intervals."), margin)
                 else
@@ -3280,7 +3270,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 cvs <- private$.perCaseCV(ws, bd, has_reference, private$.cv_floor)
                 bias <- NULL
                 if (has_reference) {
-                    region_mean <- rowMeans(as.matrix(bd), na.rm = TRUE)
+                    region_mean <- rowMeans(as.matrix(bd))
                     ok <- !is.na(ws) & is.finite(region_mean)
                     if (sum(ok) >= min_pairs) bias <- private$.biasRow(region_mean[ok], ws[ok])
                 }
@@ -3408,8 +3398,18 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                         value = b$mean_diff, ci_lower = b$ci[1], ci_upper = b$ci[2],
                         comparison = comparison)))
                     row_key <- row_key + 1
+                } else if (has_reference) {
+                    comp_table$addRow(rowKey = row_key, values = private$.tableValues(list(
+                        metric = .("Mean Bias (mean of regions - reference)"), compartment = private$.cellSafe(region),
+                        value = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_,
+                        comparison = .("Too few cases with every selected region"))))
+                    row_key <- row_key + 1
                 }
             }
+            if (has_reference)
+                comp_table$setNote("bias_complete", sprintf(
+                    .("Mean bias uses only cases with a reference and every selected region, with at least %d such cases required per compartment."),
+                    min_pairs))
             if (any(vapply(stats_by, function(x) !is.null(x$bias) && isTRUE(x$bias$constant), logical(1))))
                 comp_table$setNote("bias_constant", .("A compartment whose cases all differ from the reference by exactly the same amount has no CI for its mean bias: the precision of that difference cannot be estimated."))
             comp_table$setNote("cv_bands", .("CV bands follow your CV threshold (low up to half of it, moderate up to it, high above it). For a test of whether heterogeneity differs between compartments, use the Kruskal-Wallis test on per-case CV (Compartment comparison tests)."))

@@ -64,7 +64,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     self$results$pathReferenceDefinition$addRow(rowKey = as.character(key))
                 prepared <- if (o$readerWorkflow == "off") NULL else
                     tryCatch(.paReaderPrepare(self$data, o), error = function(e) NULL)
-                # Recreate even data-dependent case rows before loading saved cells.
+                private$.readerInitializeTables(o, prepared)
+            },
+
+            .readerInitializeTables = function(o, prepared) {
                 layout <- .paReaderLayout(o, prepared)
                 for (name in names(layout)) {
                     table <- self$results[[name]]
@@ -103,6 +106,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             .readerRun = function() {
                 o <- private$.readerOptions()
                 prepared <- tryCatch(.paReaderPrepare(self$data, o), error = identity)
+                # The jamovi initialization pass can see only the column schema.
+                # Rebuild case-dependent rows when the engine supplies the actual data.
+                private$.readerInitializeTables(o, if (inherits(prepared, "error")) NULL else prepared)
+                self$results$readerRCode$setContent("")
                 if (inherits(prepared, "error")) {
                     jmvcore::reject(.fmt(.("Reader data: {message}"),
                         message = conditionMessage(prepared)))
@@ -387,6 +394,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                 if (nrow(self$data) < 2) {
                     jmvcore::reject(.("Agreement analysis requires at least 2 cases (observations)."))
+                }
+
+                if (any(self$options$referenceStandard %in% self$options$vars)) {
+                    jmvcore::reject(.("The reference must be a separate column from the reader ratings."))
                 }
 
                 # jamovi runs .init() with the columns but no data rows, so every

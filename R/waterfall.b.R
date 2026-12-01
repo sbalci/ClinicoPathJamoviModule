@@ -92,7 +92,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # `min_abs` is the RECIST v1.1 5 mm absolute increase expressed in
         # percentage points of this patient's baseline (500 / baseline in mm); NA
         # when the size is unknown (percentage input, or no unit stated).
-        .progressionTimes = function(times, values, after_time, min_abs = NA_real_) {
+        .progressionTimes = function(times, values, after_time, min_abs = NA_real_,
+                                     supplied_visit_times = numeric(0)) {
           ok <- !is.na(times) & !is.na(values) & times >= 0
           times <- times[ok]
           values <- values[ok]
@@ -121,7 +122,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             (burden - nadir_burden) >= min_abs - private$RECIST_TOL
           times[!is.na(rel_increase) &
                   rel_increase >= private$RECIST_PD_THRESHOLD - private$RECIST_TOL &
-                  abs_ok & times > after_time]
+                  abs_ok & times > after_time & !(times %in% supplied_visit_times)]
         },
 
         # Time of the first progression over the nadir, the baseline included (an
@@ -129,11 +130,12 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # data often lack one). Inf when the patient never progressed. RECIST v1.1:
         # a progression precludes a later CR, PR or SD, so assessments after this
         # time do not count towards the best response.
-        .firstProgression = function(times, values, min_abs = NA_real_) {
+        .firstProgression = function(times, values, min_abs = NA_real_,
+                                     supplied_visit_times = numeric(0)) {
           ok <- !is.na(times) & !is.na(values) & times >= 0
           t <- times[ok]; v <- values[ok]
           if (!any(t == 0)) { t <- c(0, t); v <- c(0, v) }
-          pt <- private$.progressionTimes(t, v, 0, min_abs)
+          pt <- private$.progressionTimes(t, v, 0, min_abs, supplied_visit_times)
           if (length(pt) > 0) min(pt) else Inf
         },
 
@@ -191,9 +193,11 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               t <- t[ok]; v <- v[ok]; c_vec <- c_vec[ok]
               o <- order(t, ifelse(is.na(v), Inf, -v))
               t <- t[o]; v <- v[o]; c_vec <- c_vec[o]   # same tie rule as .progressionTimes
-              per_visit_cats <- dataset_per_visit ||
-                length(unique(c_vec[t > 0 & !is.na(c_vec) & c_vec %in% recognised_cats])) > 1L
-              num_first_pd <- private$.firstProgression(t[!is.na(v)], v[!is.na(v)], m)
+              per_visit_cats <- dataset_per_visit
+              has_visit_cat <- per_visit_cats & c_vec %in% recognised_cats
+              supplied_visit_times <- t[t > 0 & has_visit_cat]
+              num_first_pd <- private$.firstProgression(t[!is.na(v)], v[!is.na(v)], m,
+                                                        supplied_visit_times)
               cat_first_pd <- if (per_visit_cats && any(t > 0 & !is.na(c_vec) & c_vec == "PD"))
                 min(t[t > 0 & !is.na(c_vec) & c_vec == "PD"]) else Inf
               first_pd <- min(num_first_pd, cat_first_pd)
@@ -214,10 +218,12 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               } else {
                 NA_real_
               }
-              # When per-visit categories are present, a supplied visit category
-              # overrides the numeric -30% threshold rather than OR-ing with it.
-              has_visit_cat <- per_visit_cats & !is.na(c_vec) & c_vec %in% recognised_cats
-              resp <- post & ifelse(has_visit_cat, c_vec %in% c("CR", "PR"), !is.na(v) & v <= pr_thr)
+              # Use the numeric threshold only at visits with no supplied
+              # category. A conflicting response at a supplied PD visit cannot
+              # start a response, even when it appears on an earlier row.
+              numeric_response <- !(t %in% supplied_visit_times) & !is.na(v) & v <= pr_thr
+              supplied_response <- has_visit_cat & c_vec %in% c("CR", "PR")
+              resp <- post & t < cat_first_pd & (supplied_response | numeric_response)
               if (!any(resp)) {
                 return(c(ttr = NA_real_, dor = NA_real_, event = NA_real_,
                          best = best, ttb = ttb, last = last))
@@ -231,7 +237,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 t_num <- c(0, t_num)
                 v_num <- c(0, v_num)
               }
-              prog_num <- private$.progressionTimes(t_num, v_num, first, m)
+              prog_num <- private$.progressionTimes(t_num, v_num, first, m, supplied_visit_times)
               prog_cat <- if (per_visit_cats) t[t > first & !is.na(c_vec) & c_vec == "PD"] else numeric(0)
               prog <- sort(unique(c(prog_num, prog_cat)))
               if (length(prog) > 0)
@@ -416,7 +422,9 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           keep <- !is.na(ids_all) & trimws(as.character(ids_all)) != "" &
             !is.na(cat_all) & cat_all != "" &
             (if (has_time) (!is.na(tv_num) & tv_num > 0) else rep(TRUE, length(ids_all)))
-          o <- if (has_time) order(tv_num, na.last = TRUE)
+          # Treat a supplied PD as the progression at its visit, even if a
+          # duplicate row at that same time carries a conflicting category.
+          o <- if (has_time) order(tv_num, !(cat_all %in% "PD"), na.last = TRUE)
                else seq_along(ids_all)
           o <- o[keep[o]]
           u <- unique(ids_all[o])
@@ -443,12 +451,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               # per-visit categories are active so a post-PD PR cannot color a
               # progression bar as PR.
               if (has_time && any(multi) && !is.null(num_first_pd)) {
-                pid_key <- as.character(u[k])
-                pd_cut <- if (pid_key %in% names(num_first_pd)) unname(num_first_pd[pid_key]) else Inf
-                if (is.finite(pd_cut)) {
-                  s_cut <- s[seq_times[[k]] <= pd_cut]
-                  if (length(s_cut) > 0L) s <- s_cut
-                }
+                pd_cut <- num_first_pd$time[match(u[k], num_first_pd$id)]
+                if (is.finite(pd_cut)) s <- s[seq_times[[k]] <= pd_cut]
               }
               derive(s)
             }, character(1))
@@ -458,7 +462,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             apply_mask <- if (has_time) rep(TRUE, length(u)) else multi
             if (any(apply_mask)) {
               j <- match(wdf[[pidCol]], u[apply_mask])
-              use <- !is.na(j) & !is.na(derived_all[apply_mask][j])
+              use <- !is.na(j)
               user_cat[use] <- derived_all[apply_mask][j[use]]
             }
           }
@@ -1565,20 +1569,23 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           }
           grp_splits <- split(seq_len(nrow(processed_df)), patient_group)
           num_pd_vec <- vapply(grp_splits, function(i) {
+            # Supplied categories take precedence at their own visits. Keep
+            # using the numerical rule where no recognized category is supplied.
+            supplied_visit_times <- if (dataset_per_visit) {
+              tv[i][!is.na(tv[i]) & tv[i] > 0 & cv_df[i] %in% recognised_cats]
+            } else numeric(0)
             private$.firstProgression(tv[i], processed_df$response[i],
-                                      processed_df$min_abs_pct[i][!is.na(processed_df$min_abs_pct[i])][1])
+                                      processed_df$min_abs_pct[i][!is.na(processed_df$min_abs_pct[i])][1],
+                                      supplied_visit_times)
           }, numeric(1))
-          num_pd_by_id <- stats::setNames(num_pd_vec, as.character(unique_pids[as.integer(names(num_pd_vec))]))
+          num_pd_by_id <- list(id = unique_pids[as.integer(names(num_pd_vec))], time = unname(num_pd_vec))
           first_pd <- vapply(names(grp_splits), function(gn) {
             i <- grp_splits[[gn]]
             pd_t <- num_pd_vec[[gn]]
-            if (!is.null(cv_df)) {
+            if (dataset_per_visit) {
               c_i <- cv_df[i]
-              timed_c <- c_i[!is.na(tv[i]) & tv[i] > 0 & !is.na(c_i) & c_i %in% recognised_cats]
-              if (dataset_per_visit || length(unique(timed_c)) > 1L) {
-                pd_times <- tv[i][!is.na(tv[i]) & tv[i] > 0 & !is.na(c_i) & c_i == "PD"]
-                if (length(pd_times) > 0) pd_t <- min(pd_t, min(pd_times))
-              }
+              pd_times <- tv[i][!is.na(tv[i]) & tv[i] > 0 & c_i %in% "PD"]
+              if (length(pd_times) > 0) pd_t <- min(pd_t, min(pd_times))
             }
             pd_t
           }, numeric(1))

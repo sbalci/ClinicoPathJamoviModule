@@ -19,7 +19,7 @@
 | `showBaseline` | UI Control `showBaseline` | `self$options$showBaseline` | Output item / Table |
 | `confirmationVar` | UI Control `confirmationVar` | `self$options$confirmationVar` | Output item / Table |
 | `ongoingVar` | UI Control `ongoingVar` | `self$options$ongoingVar` | Output item / Table |
-| `responseCategoryVar` | UI Control `responseCategoryVar` | `self$options$responseCategoryVar` | Output item / Table |
+| `responseCategoryVar` | UI Control `responseCategoryVar` | `.processData`, `.applyCategoryOverride`, `.calculateTimeToEventMetrics` | `summaryTable`, `clinicalMetrics`, `responseDurationTable`, `waterfallplot`, `spiderplot` |
 | `showCategoryLabels` | UI Control `showCategoryLabels` | `self$options$showCategoryLabels` | Output item / Table |
 | `showSpiderLabels` | UI Control `showSpiderLabels` | `self$options$showSpiderLabels` | Output item / Table |
 | `annotationVars` | UI Control `annotationVars` | `self$options$annotationVars` | Output item / Table |
@@ -47,6 +47,12 @@
 | `showResponseDuration` | UI Control `showResponseDuration` | `self$options$showResponseDuration` | `responseDurationTable` |
 | `addResponseCategory` | UI Control `addResponseCategory` | `self$options$addResponseCategory` | Output item / Table |
 | `seed` | UI Control `seed` | `self$options$seed` | Output item / Table |
+
+When the override is interpreted as per-visit, a recognized category controls classification at
+its visit. A supplied PD takes precedence when multiple categories are recorded at the same time.
+Measured progression is considered at visits without a recognized category. The same progression
+cutoff limits the waterfall bar and the longitudinal summaries. The numeric cutoff stays keyed to
+the original patient ID values, including large numeric identifiers.
 
 ## Verification Checklist
 

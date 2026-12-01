@@ -127,9 +127,10 @@ test_that("IHC-3: pair correlations carry CIs and a pair shown below the thresho
     expect_match(a, "Moderate sampling")
     expect_match(txt(r$report_sentences$content), "was shown to be below the threshold")
     expect_match(txt(r$summary$content), "The weakest pair of regions")
-    # the mean inter-regional correlation carries a CI without a reference
+    # The mean of shared-case pairwise correlations is descriptive.
     m <- rep[rep$metric == "Mean Inter-Regional Correlation", ]
-    expect_false(is.na(m$ci_lower))
+    expect_true(is.na(m$ci_lower))
+    expect_true(is.na(m$ci_upper))
 })
 
 test_that("IHC-3: two regions - the single pair's CI is the CI of the graded correlation", {

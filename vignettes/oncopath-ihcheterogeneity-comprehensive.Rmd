@@ -18,7 +18,10 @@ knitr::opts_chunk$set(
 
 # Introduction
 
-The **`ihcheterogeneity`** analysis (IHC Heterogeneity Analysis) provides clinicopathological researchers and biostatisticians with intuitive, publication-ready tools in jamovi and R.
+**IHC Heterogeneity Analysis** (`ihcheterogeneity`) describes agreement between regional
+measurements and an optional reference on a common continuous scale. Regional variation can
+reflect tissue heterogeneity, preparation, staining and scoring. The study design determines
+which sources can be distinguished.
 
 ## Key Capabilities
 
@@ -27,8 +30,10 @@ The **`ihcheterogeneity`** analysis (IHC Heterogeneity Analysis) provides clinic
   using the Bonett & Wright 2000 variance), the absolute-agreement ICC(2,1) and consistency ICC(3,1)
   with F-based 95% CIs (McGraw & Wong 1996), the within-case coefficient of variation (root mean
   square of per-case CVs across the reference and regions), and for each region (plus the mean of
-  all regions) the mean difference from the reference with its 95% CI, Hedges' $g$, and Bland-Altman
-  95% limits of agreement with approximate 95% CIs (Bland & Altman 1999).
+  all regions among patients with every selected measurement) the mean difference from the
+  reference with its 95% CI, paired Hedges' $g$, and Bland-Altman 95% limits of agreement with
+  approximate 95% CIs. A mean of multiple Spearman correlations is descriptive. Its component
+  correlations can share cases, so intervals apply only to the individual correlations.
 - **Inter-regional design** (no reference supplied): computes pairwise Spearman correlations with
   Bonett & Wright (2000) 95% CIs, inter-regional ICC(2,1)/ICC(3,1), within-case CV across regions,
   and all pairwise regional differences with Fieller percentage-difference CIs and Bland-Altman LoAs.
@@ -36,6 +41,8 @@ The **`ihcheterogeneity`** analysis (IHC Heterogeneity Analysis) provides clinic
   a user-specified margin (`bias_margin`, default 5% of the comparison mean) using Fieller intervals:
   ruled out when its 90% CI lies inside the margin (two one-sided tests, Schuirmann 1987), shown to
   be material when a Bonferroni-adjusted CI lies entirely beyond it, and inconclusive otherwise.
+  An identical nonzero recorded offset also needs a consistent casewise sign check before it
+  is called material. The percentage interval accounts for uncertainty in the comparison mean.
   Proportional bias (whether the difference changes with the biomarker level) is tested using
   heteroscedasticity-robust HC3 standard errors (MacKinnon & White 1985) and the Krouwer (2008)
   three-slope rule across both measurements and their mean so unequal measurement precision alone
@@ -44,7 +51,8 @@ The **`ihcheterogeneity`** analysis (IHC Heterogeneity Analysis) provides clinic
   are automatically detected and marked `"Not graded: ordinal or binned values"` rather than graded
   by CVs or 5% continuous equivalence margins.
 - **Optional analyses**: two-way random-effects variance components (`variance_components`), sample-size
-  planning for ICC precision (`sample_size_planning`, Bonett 2002), and spatial compartment comparisons
+  planning for the expected interval width of the consistency ICC(3,1)
+  (`sample_size_planning`, Bonett 2002), and independent-group spatial compartment comparisons
   (`compareCompartments`, `compartmentTests`).
 
 # Example Workflow in R
@@ -64,6 +72,7 @@ ihcheterogeneity(
   spatial_id = "spatial_id",
   bias_margin = 5,
   compareCompartments = TRUE,
+  showInterpretation = TRUE,
   showReportSentences = TRUE
 )
 ```
@@ -73,6 +82,8 @@ ihcheterogeneity(
 The Clinical Assessment gives one verdict: agreement thresholds met (every systematic difference
 ruled out within the margin), met but not confirmed, moderate, inadequate, not adequate for
 substitution (a material systematic difference), or insufficient data. Choose the correlation
-threshold, the CV threshold and the margin before looking at the results. The results describe
-the cases analysed; they are not an external validation.
+threshold, the CV threshold and the margin before looking at the results. Compartment
+comparisons require different patients in each group. A separate validation study should
+evaluate agreement near any clinical classification cutoff. A high rank correlation or small
+average bias can coexist with substantial differences for individual patients.
 

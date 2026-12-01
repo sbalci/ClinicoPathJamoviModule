@@ -862,12 +862,16 @@ test_that("Clinical Impact states the zone at the user's margin with the 90% CI 
             expect_match(imp[i], sprintf("the %s%% margin", mg), fixed = TRUE)
         }
     }
-    # a constant reference is not judged; a constant offset keeps its marker
+    # A constant reference is ungraded. A material constant offset shows the
+    # adjusted interval of the relative difference and names the raw offset.
     set.seed(5); dc <- data.frame(whole = rep(40, 20), b1 = runif(20, 5, 50), b2 = runif(20, 5, 50))
     expect_false(any(grepl("margin", ihc(dc, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2")$samplingbiastable$asDF$clinical_impact)))
     w <- c(12, 18, 25, 31, 36, 44, 50, 57, 63, 70, 22, 41)
     imp <- ihc(data.frame(whole = w, b1 = w - 6, b2 = w - 6), wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2")$samplingbiastable$asDF$clinical_impact
-    expect_match(imp[1], sprintf("%+.1f%%, identical in every case: beyond the 5%% margin", -6 / mean(w) * 100), fixed = TRUE)
+    ci <- sort(-600 / stats::t.test(w, conf.level = 1 - 0.05 / 3)$conf.int)
+    expect_match(imp[1], sprintf("%+.1f%%, identical raw difference in every case", -6 / mean(w) * 100), fixed = TRUE)
+    expect_match(imp[1], sprintf("98.3%% CI %.1f%% to %.1f%%", ci[1], ci[2]), fixed = TRUE)
+    expect_match(imp[1], "beyond the 5% margin", fixed = TRUE)
 })
 
 test_that("the inter-regional design names its comparator, never a reference (FC3, FC9, FC13)", {

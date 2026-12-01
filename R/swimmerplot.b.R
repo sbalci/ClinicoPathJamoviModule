@@ -841,22 +841,16 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 private$.censorCodingNotice(coding)
                 patient_data$censor_status <- coding$status
 
-                # Disclose multi-episode censoring anomalies rather than silently
-                # carrying forward over a final NA or letting a later censored row
-                # overwrite an earlier terminal event.
+                # Flag a later censored episode after an earlier terminal event.
                 if (any(!is.na(patient_data$censor_status))) {
                     pid_c <- .patientIDLabels(patient_data$patient_id)
                     end_c <- private$.asNumericTime(patient_data$end_time)
-                    n_carry <- 0L
                     n_ev_over <- 0L
                     for (ix in split(seq_along(pid_c), pid_c)) {
                         if (length(ix) < 2L) next
                         st_x <- patient_data$censor_status[ix]
                         if (all(is.na(st_x))) next
                         en_x <- end_c[ix]
-                        max_en <- max(en_x, na.rm = TRUE)
-                        at_max <- !is.na(en_x) & en_x == max_en
-                        if (all(is.na(st_x[at_max]))) n_carry <- n_carry + 1L
                         ev_t <- en_x[!is.na(st_x) & st_x == "event"]
                         ce_t <- en_x[!is.na(st_x) & st_x == "censored"]
                         if (length(ev_t) > 0L && length(ce_t) > 0L &&
@@ -871,14 +865,6 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                             sprintf(
                                 .("%d patient(s) have an event recorded on an earlier episode and a censored status on a later episode. The status at the latest episode is used for reverse Kaplan-Meier follow-up and status arrows; verify that follow-up coding is terminal."),
                                 n_ev_over))
-                    }
-                    if (n_carry > 0L) {
-                        private$.addNotice(
-                            "INFO",
-                            .("Censoring status carried forward"),
-                            sprintf(
-                                .("%d patient(s) have no censoring/event value on their latest episode; the status from their most recent earlier episode with a recorded value was carried forward."),
-                                n_carry))
                     }
                 }
             }
@@ -1224,12 +1210,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
 
             # Determine ongoing status based on censoring variable if provided
             if (!is.null(self$options$censorVar) && "censor_status" %in% names(patient_data)) {
-                # Explicit censoring variable, decided PER PATIENT from the LAST
-                # classifiable status (the same rule .summarizeByPatient feeds to
-                # the reverse-KM estimate), and drawn at the patient's LATEST
-                # end. The old per-row logic drew arrows mid-lane at the end of
-                # whichever episode row happened to be coded censored, and could
-                # disagree with the estimator for multi-episode patients.
+                # Match the status used by reverse KM at the patient's latest end.
                 pid <- .patientIDLabels(patient_data$patient_id)
                 # Already classified, once, by .censorCoding(); the notice saying
                 # how was written there too.
@@ -1675,11 +1656,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 # Get LAST censoring status (most relevant for follow-up calculations)
                 censor_value <- NA
                 if ("censor_status" %in% names(df)) {
-                    non_missing_censor <- df$censor_status[!is.na(df$censor_status)]
-                    if (length(non_missing_censor) > 0) {
-                        # Use the last non-missing censor status
-                        censor_value <- private$.valueAtLastEpisode(df$censor_status, df$end_time)
-                    }
+                    censor_value <- private$.valueAtLastEpisode(df$censor_status, df$end_time)
                 }
 
                 # Get patient group (should be consistent per patient)
@@ -2077,10 +2054,11 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             if (kind %in% c("pending", "mismatch", "unreadable"))
                 return(list(value = observed$value,
                             method = if (identical(kind, "pending")) "pending" else "unusable"))
-            if (identical(kind, "empty") || !("censor_status" %in% names(patient_summary)))
-                return(observed)
+            if (identical(kind, "empty")) return(observed)
 
-            status <- patient_summary$censor_status[valid_idx]
+            status <- patient_summary$censor_status
+            if (is.null(status)) status <- rep(NA_character_, nrow(patient_summary))
+            status <- status[valid_idx]
 
             # A patient with NO censoring value is left out of the reverse
             # Kaplan-Meier estimate, never coded as either status, and the
@@ -2125,26 +2103,13 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                  reason = "", reason_code = "")
         },
 
-        # A patient's status is whatever was true at their LAST episode, which
-        # is the one with the greatest end time - not whichever row the file
-        # happened to list last. Reading it by row order meant re-sorting the
-        # same data changed the ongoing-treatment arrows and the reverse
-        # Kaplan-Meier median follow-up, while the arrow's POSITION was already
-        # (correctly) taken from which.max(end_time). Two rows tied at that
-        # end time used to resolve by file order too; "event" now wins the
-        # tie, since a completed follow-up recorded at the cutoff is not
-        # undone by a "still at risk" row at the same moment. `values` are the
-        # classified statuses. Returns a typed NA when the patient has no
-        # non-missing value at all.
+        # Use a recorded status at the latest end only. A known event wins
+        # ties at that end; an earlier status cannot classify a later endpoint.
         .valueAtLastEpisode = function(values, times) {
-            keep <- !is.na(values)
-            if (!any(keep)) return(values[NA_integer_])
-            v <- values[keep]
-            t <- if (length(times) == length(values)) times[keep] else rep(NA_real_, length(v))
-            if (all(is.na(t))) return(v[length(v)])
-            t <- private$.asNumericTime(t)
-            at_last <- v[!is.na(t) & t == max(t, na.rm = TRUE)]
-            if ("event" %in% at_last) "event" else at_last[1]
+            times <- private$.asNumericTime(times)
+            at_last <- !is.na(times) & times == max(times, na.rm = TRUE)
+            status <- values[at_last & !is.na(values)]
+            if ("event" %in% status) "event" else status[1L]
         },
 
         # The censoring/event coding, decided ONCE per run from every analysed

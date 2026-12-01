@@ -44,6 +44,9 @@
   vars <- if (numeric_mode) o$readerScores else o$vars
   if (length(vars) < 2L) return(pending("Select at least two independent reader columns."))
   if (anyDuplicated(vars)) stop("Select distinct reader columns.")
+  if (o$referenceAccuracy && any(o$referenceStandard %in% vars)) {
+    stop("The reference must be a separate column from the reader ratings.")
+  }
   selected <- c(vars, o$referenceStandard, o$caseID, o$readerCluster)
   if (!all(selected %in% names(data))) stop("A selected column is not in the data.")
   if (!o$readerWorkflow %in% c("binary", "numeric_cutoff", "ordinal_cutoff")) {

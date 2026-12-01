@@ -7,6 +7,9 @@
   if (anyDuplicated(required)) {
     stop("Select distinct columns for case ID, reader ID, modality and rating.")
   }
+  if (o$referenceAccuracy && identical(o$referenceStandard, o$rating)) {
+    stop("The reference must be a separate column from the reader ratings.")
+  }
   if (!all(c(required, o$referenceStandard, o$readerCluster) %in% names(data))) {
     stop("A selected long-input column is not in the data.")
   }

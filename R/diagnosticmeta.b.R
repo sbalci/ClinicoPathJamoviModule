@@ -471,6 +471,11 @@ diagnosticmetaClass <- R6::R6Class(
 
             # All variables provided - hide instructions and proceed with analysis
             self$results$instructions$setVisible(FALSE)
+
+            if (anyDuplicated(c(tp_var, fp_var, fn_var, tn_var)))
+                jmvcore::reject(
+                    .("Choose a different column for each of TP, FP, FN and TN."),
+                    code = "duplicate_count_columns")
             
             # Extract data
             data <- self$data
@@ -1844,24 +1849,12 @@ diagnosticmetaClass <- R6::R6Class(
                             p_value = NULL
                         )))
                         if (auc_val < 0.5) {
-                            # theta > 1 puts the Lehmann-family curve below the
-                            # diagonal. That is this model failing to describe
-                            # the data, not evidence the test is worse than
-                            # chance and not a sign the columns were swapped -
-                            # the bivariate table on the same screen will show a
-                            # sensible pair. Telling the user to recheck their
-                            # column assignment sends them after a bug that is
-                            # not there, and the converged-fit retry routes
-                            # ordinary high-sensitivity data here routinely.
-                            private$.addNotice("STRONG_WARNING", .("Proportional-hazards SROC model does not fit"), paste(
-                                sprintf(.("The proportional-hazards SROC curve falls below the diagonal (area %.2f, below 0.5). This means the Lehmann family used by this model does not describe these studies; it is not evidence that the test performs worse than chance."), auc_val),
-                                switch(biv_state,
-                                    pooled = .("The pooled sensitivity and specificity above are unaffected. Use the bivariate model and its SROC curve instead. If the pooled pair above is also below chance, check the TP/FP/FN/TN column assignment."),
-                                    off = .("Tick 'Bivariate random-effects model' for the bivariate SROC curve instead; if its pooled pair is also below chance, check the TP/FP/FN/TN column assignment."),
-                                    unusable = .("The bivariate model gives no usable curve here either; if most study points also fall below the diagonal, check the TP/FP/FN/TN column assignment."))))
+                            private$.addNotice("STRONG_WARNING", .("Proportional-hazards SROC curve below the diagonal"), sprintf(
+                                .("The fitted proportional-hazards SROC curve is below the chance diagonal (AUC %.2f). Compare its direction with the observed study points. If both lie below the diagonal, check the count assignments and the expected direction of the test. If the curve and the studies disagree, the model may fit poorly."),
+                                auc_val))
                         } else if (auc_val < 0.7) {
                             private$.addNotice("STRONG_WARNING", .("Low SROC AUC"), sprintf(
-                                .("The proportional-hazards SROC AUC is %.2f (< 0.70), indicating poor overall discrimination."), auc_val))
+                                .("The proportional-hazards SROC AUC is %.2f (below 0.70). Check the study points and the sensitivity and specificity at clinically relevant thresholds."), auc_val))
                         }
                     } else if (is.finite(theta_val) && theta_val <= 0) {
                         hsroc_table$setNote(
@@ -2031,19 +2024,12 @@ diagnosticmetaClass <- R6::R6Class(
                     # default), so it matches the tau2 column and what a reader
                     # reproducing the fit in metafor will see. The former Higgins
                     # (Q - df)/Q value disagreed with both.
-                    i_squared <- if (is.finite(model$I2)) {
-                        model$I2
-                    } else if (is.finite(model$QE) && model$QE > 0) {
-                        max(0, (model$QE - (model$k - 1)) / model$QE * 100)
-                    } else {
-                        0
-                    }
                     het_table$setRow(rowKey = row_key, values = private$.tableValues(list(
                         measure = measure,
                         q_statistic = model$QE,
                         df = model$k - 1,
                         p_value = model$QEp,
-                        i_squared = i_squared,
+                        i_squared = model$I2,
                         tau_squared = model$tau2
                     )))
 
@@ -2636,6 +2622,8 @@ diagnosticmetaClass <- R6::R6Class(
                         p_value = deeks_p,
                         interpretation = if (too_many_zeros)
                             .("Not interpretable: too many zero cells")
+                        else if (nrow(fit_data) < 10)
+                            .("Descriptive only: fewer than 10 studies")
                         else if (deeks_p < 0.05)
                             .("Asymmetry detected (p < 0.05)")
                         else
@@ -2657,14 +2645,12 @@ diagnosticmetaClass <- R6::R6Class(
                         note <- paste(note, sprintf(
                             .("No verdict is given: %.0f%% of the studies have a zero cell. Above a quarter, the continuity correction the test needs can produce funnel asymmetry by itself - in this module's null simulations up to 42%% of meta-analyses at 80%% zero-cell studies, against a nominal 5%% - so the verdict is withheld as a precaution. Read the statistic as descriptive only."),
                             100 * zero_share))
-                    } else if (deeks_p < 0.05 && nrow(fit_data) < 10) {
+                    } else if (nrow(fit_data) < 10) {
                         note <- paste(note, sprintf(
-                            .("With only %d studies the test is fragile: a single small study can drive the slope, so confirm the asymmetry visually on the funnel plot before acting on it."),
+                            .("No verdict is given with only %d studies. A single study can drive the slope, and the test has low power. Read the statistic as descriptive only."),
                             nrow(fit_data)))
                     } else if (deeks_p >= 0.05) {
-                        note <- paste(note, if (nrow(fit_data) < 10) sprintf(
-                            .("With only %d studies the test is underpowered (at least 10 are usually required), so a non-significant result does not establish that publication bias is absent."),
-                            nrow(fit_data)) else
+                        note <- paste(note,
                             .("All asymmetry tests have low power, particularly when the diagnostic odds ratio is heterogeneous, so a non-significant result does not establish that publication bias is absent."))
                     }
                     bias_table$setNote("deeks_method", note)
@@ -3317,7 +3303,7 @@ diagnosticmetaClass <- R6::R6Class(
                         if (nrow(pcf) >= 2 && is.finite(pcf[2, 3]) && is.finite(pcf[2, 4])) {
                             fit_label <- private$.deeksFitLabel(
                                 pcf[2, 3], stats::df.residual(pfit), pcf[2, 4],
-                                k = nrow(meta_data), zero_share = n_zero_plot / nrow(meta_data))
+                                k = nrow(fd), zero_share = n_zero_plot / nrow(meta_data))
                         } else {
                             fit_line <- NULL
                         }
@@ -3547,15 +3533,9 @@ diagnosticmetaClass <- R6::R6Class(
                 .("Refer to the <em>Likelihood Ratios for Clinical Decision-Making</em> table below for standard interpretation ranges for positive and negative likelihood ratios."),
                 "</p>\n            \n            <h4>",
                 .("Diagnostic Odds Ratio (DOR)"),
-                "</h4>\n            <ul>\n                <li>",
-                .("<strong>DOR > 25:</strong> Excellent overall discriminative ability"),
-                "</li>\n                <li>",
-                .("<strong>DOR 10-25:</strong> Good discriminative ability"),
-                "</li>\n                <li>",
-                .("<strong>DOR 5-10:</strong> Moderate discriminative ability"),
-                "</li>\n                <li>",
-                .("<strong>DOR &lt; 5:</strong> Limited discriminative ability"),
-                "</li>\n            </ul>\n            \n            <h3>",
+                "</h4>\n            <p>",
+                .("The diagnostic odds ratio divides the positive likelihood ratio by the negative likelihood ratio. A value of 1 means equal odds of a positive result in people with and without disease. Values above 1 favor the expected test direction. Different sensitivity and specificity pairs can yield the same DOR, so read the two accuracy measures alongside it."),
+                "</p>\n            \n            <h3>",
                 .("Heterogeneity Assessment"),
                 "</h3>\n            \n            <div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-left: 4px solid #ffc107; margin: 10px 0; color: inherit;'>\n                <h4>",
                 .("I[[SUP2]] Statistic Interpretation:"),
@@ -3588,7 +3568,7 @@ diagnosticmetaClass <- R6::R6Class(
                 "</li>\n                <li>",
                 .("<strong>p < 0.05:</strong> The funnel plot is asymmetric - small studies report systematically different accuracy from large ones. Publication bias is one explanation; heterogeneity, a threshold effect, and a genuine relation between study size and accuracy (smaller studies often use narrower spectra) are others. The test cannot tell them apart, so a significant result is a prompt to investigate, not a finding of publication bias"),
                 "</li>\n                <li>",
-                .("Where more than a quarter of the studies have a zero cell, no verdict is reported, as a precaution: the continuity correction the test needs can produce asymmetry by itself (up to 42% of null meta-analyses at 80% zero-cell studies in this module's simulations). The test always uses the raw counts, so the Zero-Cell Correction option does not change this"),
+                .("With fewer than 10 studies, or when more than a quarter of the studies have a zero cell, Deeks' statistic is descriptive only. Sparse counts may create apparent asymmetry after continuity correction. The test starts from the raw counts and applies its own correction, independent of the Zero-Cell Correction option."),
                 "</li>\n            </ul>\n            \n            <div style='background-color: rgba(216, 33, 50, 0.18); padding: 15px; border-left: 4px solid #dc3545; margin: 10px 0; color: inherit;'>\n                <p>",
                 .("<strong> When the Funnel Plot is Asymmetric:</strong>"),
                 "</p>\n                <ul>\n                    <li>",
@@ -4085,9 +4065,14 @@ diagnosticmetaClass <- R6::R6Class(
 
             # library-audit 2026-09-16 OncoPath [LOW] DONE: every band is its own whole .() sentence and the
             #   branches test these keys, never a translated word (in Turkish LR+ = Inf printed; NaN crashed)
-            plr_band <- function(x) if (!is.finite(x)) "not_estimable" else if (x > 10) "strong"
+            neutral_lr <- function(x) abs(x - 1) <= sqrt(.Machine$double.eps)
+            plr_band <- function(x) if (!is.finite(x)) "not_estimable"
+                        else if (neutral_lr(x)) "neutral"
+                        else if (x < 1) "reversed" else if (x > 10) "strong"
                         else if (x >= 5) "moderate" else if (x >= 2) "weak" else "minimal"
-            nlr_band <- function(x) if (!is.finite(x)) "not_estimable" else if (x < 0.1) "strong"
+            nlr_band <- function(x) if (!is.finite(x)) "not_estimable"
+                        else if (neutral_lr(x)) "neutral"
+                        else if (x > 1) "reversed" else if (x < 0.1) "strong"
                         else if (x <= 0.2) "moderate" else if (x <= 0.5) "weak" else "minimal"
             # A likelihood ratio whose margin has (almost) no errors is set by
             # the continuity correction (2026-10-19 review, DM-2); it is shown
@@ -4151,15 +4136,13 @@ diagnosticmetaClass <- R6::R6Class(
                 )
             } else if (sens >= 80) {
                 parts <- c(parts,
-                    sprintf(.("With %s%% sensitivity, approximately %.0f out of 100 diseased patients will be correctly identified."),
-                            sens_txt, sens),
-                    .("<strong>Interpretation:</strong> a negative result reduces, but does not remove, the possibility of disease at this sensitivity.")
+                    sprintf(.("Pooled sensitivity of %s%% corresponds to about %.0f positive results per 100 people with disease."),
+                            sens_txt, sens)
                 )
             } else {
                 parts <- c(parts,
-                    sprintf(.("With %s%% sensitivity, up to %.0f out of 100 diseased patients may be missed."),
-                            sens_txt, 100 - sens),
-                    .("<strong>Interpretation:</strong> at this sensitivity a substantial proportion of diseased patients are expected to test negative.")
+                    sprintf(.("Pooled sensitivity of %s%% corresponds to about %.0f negative results per 100 people with disease."),
+                            sens_txt, 100 - sens)
                 )
             }
 
@@ -4202,17 +4185,11 @@ diagnosticmetaClass <- R6::R6Class(
                     ),
                     if (plr_key != "correction" && lr_spans(lr_ci$plr, plr_band)) lr_note(lr_ci$plr)
                 )
-            } else if (spec >= 80) {
-                parts <- c(parts,
-                    sprintf(.("With %s%% specificity, approximately %.0f out of 100 healthy individuals will be correctly classified."),
-                            spec_txt, spec),
-                    .("<strong>Interpretation:</strong> at this specificity an appreciable share of positive results are expected to be false positives.")
-                )
             } else {
                 parts <- c(parts,
-                    sprintf(.("With %s%% specificity, up to %.0f out of 100 healthy individuals may test positive."),
+                    sprintf(.("Pooled specificity of %s%% corresponds to about %.0f positive results per 100 people without disease."),
                             spec_txt, 100 - spec),
-                    .("<strong>Interpretation:</strong> at this specificity a large share of positive results are expected to be false positives.")
+                    .("The false-positive share among positive results depends on disease prevalence as well as sensitivity and specificity.")
                 )
             }
 
@@ -4224,6 +4201,8 @@ diagnosticmetaClass <- R6::R6Class(
                         strong   = .("<br><br><strong>Your positive LR of %s</strong> provides <em>strong</em> evidence FOR disease when test is positive."),
                         moderate = .("<br><br><strong>Your positive LR of %s</strong> provides <em>moderate</em> evidence FOR disease when test is positive."),
                         weak     = .("<br><br><strong>Your positive LR of %s</strong> provides <em>weak</em> evidence FOR disease when test is positive."),
+                        reversed = .("<br><br><strong>The pooled positive LR of %s</strong> lowers the post-test odds of disease after a positive result. Check the coding and the expected direction of the test."),
+                        neutral  = .("<br><br><strong>The pooled positive LR of %s</strong> leaves the post-test odds of disease unchanged after a positive result."),
                         minimal  = .("<br><br><strong>Your positive LR of %s</strong> provides <em>minimal</em> evidence FOR disease when test is positive.")),
                         lr_pos_txt),
                     if (!(spec >= 90) && lr_spans(lr_ci$plr, plr_band)) lr_note(lr_ci$plr),
@@ -4246,6 +4225,8 @@ diagnosticmetaClass <- R6::R6Class(
                         strong   = .("<strong>Your negative LR of %s</strong> provides <em>strong</em> evidence AGAINST disease when test is negative."),
                         moderate = .("<strong>Your negative LR of %s</strong> provides <em>moderate</em> evidence AGAINST disease when test is negative."),
                         weak     = .("<strong>Your negative LR of %s</strong> provides <em>weak</em> evidence AGAINST disease when test is negative."),
+                        reversed = .("<strong>The pooled negative LR of %s</strong> raises the post-test odds of disease after a negative result. Check the coding and the expected direction of the test."),
+                        neutral  = .("<strong>The pooled negative LR of %s</strong> leaves the post-test odds of disease unchanged after a negative result."),
                         minimal  = .("<strong>Your negative LR of %s</strong> provides <em>minimal</em> evidence AGAINST disease when test is negative.")),
                         lr_neg_txt),
                     if (!(sens >= 90) && lr_spans(lr_ci$nlr, nlr_band)) lr_note(lr_ci$nlr),

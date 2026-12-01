@@ -247,13 +247,15 @@ test_that("a weak scaling shown by the slope can still be ruled out at both ends
     expect_false(grepl("No difference that changes with the level was detected", txt(res$interpretation$content), fixed = TRUE))
 })
 
-test_that("a region that reads the same value in every case is never green and is named", {
+test_that("a constant region is named and exact proportional fit has no inferential slope", {
     set.seed(24); n <- 60; w <- runif(n, 20, 80)
     d <- data.frame(whole = w, b1 = w + rnorm(n, 0, 1), b2 = w + rnorm(n, 0, 1), b3 = 50)
     res <- ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2", biopsy3 = "b3")
     expect_false(verdict_of(res) %in% c("Agreement thresholds met", "Agreement thresholds met, not confirmed"))
     expect_match(txt(res$interpretation$content), "'b3'", fixed = TRUE)
-    expect_match(res$samplingbiastable$asDF$clinical_impact[3], "Changes with the level", fixed = TRUE)
+    bias <- res$samplingbiastable$asDF
+    expect_true(is.na(bias$slope[3]) && is.na(bias$slope_p[3]))
+    expect_match(bias$clinical_impact[3], "inconclusive", fixed = TRUE)
 })
 
 test_that("a single region with a plain offset against a noisy reference gets no slope advice", {
