@@ -99,4 +99,21 @@ articles:
   - ihccluster-quick-reference-card
   - oncopath-curemodels-comprehensive
   - oncopath-stagemigration-comprehensive
+  - oncopath-ihcheterogeneity-comprehensive
+  - oncopath-reader-reproducibility
+
+- title: "jjstatsplot Module"
+  desc: "Guides for statistical plots"
+  contents:
+  - jjstatsplot-jjhistostats-comprehensive
+  - jjstatsplot-linechart-comprehensive
+
+- title: "Exploration (in testing)"
+  desc: "Descriptive analyses under review in the JamoviTest module"
+  contents:
+  - explorationt-agepyramid-comprehensive
+  - explorationt-alluvial-comprehensive
+  - explorationt-summarydata-comprehensive
+  - explorationt-tableone-comprehensive
+  - explorationt-vartree-comprehensive
 

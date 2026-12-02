@@ -5,7 +5,6 @@
 #' @importFrom survival Surv survfit coxph
 #' @importFrom Epi apc.fit Lexis splitLexis cal.yr
 #' @importFrom survey svycoxph svykm
-#' @importFrom epitools rateratio
 #' @importFrom dplyr mutate filter group_by summarise arrange
 #' @export
 #' @return An \code{R6} class generator object for the \code{epidemiosurvivalClass} backend; used internally by the jamovi analysis wrapper and not called directly.
@@ -60,8 +59,8 @@ epidemiosurvivalClass <- R6::R6Class(
                     </ul>
                     <p><b>Required R Packages:</b></p>
                     <p>This analysis requires the <code>Epi</code> package for epidemiological methods,
-                    <code>survey</code> for complex survey analysis, and <code>epitools</code> for
-                    rate calculations. Install with: <code>install.packages(c('Epi', 'survey', 'epitools'))</code></p>"
+                    <code>survey</code> for complex survey analysis.
+                    Install with: <code>install.packages(c('Epi', 'survey'))</code></p>"
                 )
                 return()
             }
@@ -369,9 +368,10 @@ epidemiosurvivalClass <- R6::R6Class(
                 incidence_rate <- (n_events / person_years) * 100000
 
                 # Calculate confidence intervals for rates
-                rate_ci <- epitools::pois.exact(n_events, person_years)
-                rate_ci_lower <- rate_ci$lower * 100000
-                rate_ci_upper <- rate_ci$upper * 100000
+                # Exact (Garwood) Poisson CI for the rate
+                rate_ci <- stats::poisson.test(n_events, person_years)$conf.int
+                rate_ci_lower <- rate_ci[1] * 100000
+                rate_ci_upper <- rate_ci[2] * 100000
 
                 # Extract survival probabilities at specific time points
                 surv_5yr <- private$.getSurvivalAtTime(km_fit[i], 5) * 100
@@ -428,12 +428,11 @@ epidemiosurvivalClass <- R6::R6Class(
                 rate_unexposed <- sum(unexposed_group$event) / sum(unexposed_group$time)
                 rate_ratio <- rate_exposed / rate_unexposed
 
-                # Calculate confidence intervals for rate ratio
-                rr_result <- epitools::rateratio(
-                    matrix(c(sum(exposed_group$event), sum(exposed_group$time) - sum(exposed_group$event),
-                            sum(unexposed_group$event), sum(unexposed_group$time) - sum(unexposed_group$event)),
-                           nrow = 2)
-                )
+                # Exact conditional CI for the rate ratio (exposed / unexposed)
+                rr_ci <- stats::poisson.test(
+                    c(sum(exposed_group$event), sum(unexposed_group$event)),
+                    c(sum(exposed_group$time), sum(unexposed_group$time))
+                )$conf.int
 
                 hr_table$addRow(rowKey = paste0("hr_", i), values = list(
                     comparison = covariate,
@@ -442,8 +441,8 @@ epidemiosurvivalClass <- R6::R6Class(
                     hr_ci_upper = round(hr_ci_upper, 3),
                     p_value = round(p_value, 4),
                     rate_ratio = round(rate_ratio, 3),
-                    rr_ci_lower = round(rr_result$measure[2, 1], 3),
-                    rr_ci_upper = round(rr_result$measure[2, 2], 3)
+                    rr_ci_lower = round(rr_ci[1], 3),
+                    rr_ci_upper = round(rr_ci[2], 3)
                 ))
             }
 
@@ -772,9 +771,10 @@ epidemiosurvivalClass <- R6::R6Class(
             incidence_rate <- (n_events / person_years) * 100000
 
             # Calculate confidence intervals for rates
-            rate_ci <- epitools::pois.exact(n_events, person_years)
-            rate_ci_lower <- rate_ci$lower * 100000
-            rate_ci_upper <- rate_ci$upper * 100000
+            # Exact (Garwood) Poisson CI for the rate
+            rate_ci <- stats::poisson.test(n_events, person_years)$conf.int
+            rate_ci_lower <- rate_ci[1] * 100000
+            rate_ci_upper <- rate_ci[2] * 100000
 
             # Extract survival probabilities
             surv_5yr <- private$.getSurvivalAtTime(km_fit, 5) * 100

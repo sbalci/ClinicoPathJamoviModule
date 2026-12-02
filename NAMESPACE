@@ -706,7 +706,6 @@ importFrom(effectsize,
   hedges_g
 )
 importFrom(epiR,epi.tests)
-importFrom(epitools,rateratio)
 importFrom(factoextra,
   fviz_nbclust,
   fviz_pca_biplot,

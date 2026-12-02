@@ -76,3 +76,25 @@ test_that('epidemiosurvival analysis works', {
   expect_true(file.exists(omv_path))
 })
 
+
+test_that("rate and rate-ratio CIs are exact Poisson (stats::poisson.test oracle)", {
+  # epitools was archived from CRAN 2026-11-30; its rateratio() call here was also
+  # miswired (events and time - events as columns), so the shown RR CI was wrong.
+  d <- data.frame(t = c(1.5, 2.25, 3, 4.75, 5, 6.5, 7, 8.25, 9, 10.5, 2, 3.5),
+                  e = c(1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0),
+                  g = factor(rep(c("ctrl", "exp"), each = 6)))
+  r <- epidemiosurvival(data = d, time_var = "t", event_var = "e", exposure_var = "g",
+                        age_var = NULL, calendar_time = NULL, population_weights = NULL,
+                        subcohort_indicator = NULL, stratification_vars = NULL,
+                        competing_events = NULL)
+  est <- r$survival_estimates$asDF
+  ctrl <- stats::poisson.test(4, 23)$conf.int * 1e5
+  expo <- stats::poisson.test(3, 40.25)$conf.int * 1e5
+  expect_equal(est$rate_ci_lower, round(c(ctrl[1], expo[1]), 2))
+  expect_equal(est$rate_ci_upper, round(c(ctrl[2], expo[2]), 2))
+
+  hr <- r$hazard_ratios$asDF
+  rr <- stats::poisson.test(c(3, 4), c(40.25, 23))
+  expect_equal(hr$rate_ratio, round(unname(rr$estimate), 3))
+  expect_equal(c(hr$rr_ci_lower, hr$rr_ci_upper), round(as.numeric(rr$conf.int), 3))
+})

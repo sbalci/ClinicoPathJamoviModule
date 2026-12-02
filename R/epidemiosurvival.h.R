@@ -408,7 +408,6 @@ epidemiosurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     "ClinicoPathJamoviModule",
                     "survminer",
                     "survival",
-                    "epitools",
                     "SchemperSmith1996"))
             self$add(jmvcore::Html$new(
                 options=options,

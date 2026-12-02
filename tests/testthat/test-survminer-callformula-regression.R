@@ -207,12 +207,10 @@ test_that("survivalcont hands survminer a self-contained formula", {
 })
 
 test_that("epidemiosurvival hands survminer a self-contained formula", {
-    # Whole-number follow-up times: the two-group branch runs epitools::rateratio on the
-    # accumulated person-time, and fractional person-time makes it die ("missing value
-    # where TRUE/FALSE needed") inside the tryCatch that also guards the survfit, leaving
-    # .survival_results NULL and the plot never reaching survminer.
+    # Fractional follow-up times on purpose: the archived epitools::rateratio died on
+    # fractional person-time inside the tryCatch that also guards the survfit; the
+    # stats::poisson.test replacement must not.
     d <- km_data(c(SURV, "Group"))
-    d$OverallTime <- round(d$OverallTime)
     seen <- with_survminer_probe({
         res <- ClinicoPath::epidemiosurvival(
             data = d, time_var = "OverallTime", event_var = "Outcome",
