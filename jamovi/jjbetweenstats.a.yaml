@@ -4,7 +4,7 @@ title: Box-Violin Plots to Compare Between Groups
 menuGroup: JJStatsPlot
 menuSubgroup: 'Categorical vs Continuous'
 menuSubtitle: 'Independent Samples'
-version: '1.1.7'
+version: '1.1.9'
 jas: '1.2'
 
 description:
