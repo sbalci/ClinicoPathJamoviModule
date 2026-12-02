@@ -182,3 +182,15 @@ test_that("D-7 decisioncompare: a supplied prior and 95% CIs run together, as in
     expect_match(note, "41.7%", fixed = TRUE)   # 25/60 observed
     expect_match(note, "5.0%", fixed = TRUE)
 })
+
+test_that("decisioncompare CI notes preserve rare and near-certain population prevalence", {
+    for (scenario in list(c(0.0004, "0.040%"), c(0.9996, "99.960%"))) {
+        a <- .r118diagnostic_dc(.r118diagnostic_cmp_data(),
+                                pp = TRUE, pprob = as.numeric(scenario[1]), ci = TRUE)
+        note <- a$results$comparisonTable$notes$sample_accuracy$note
+        expect_match(note, scenario[2], fixed = TRUE)
+        for (table in list(a$results$epirTable1, a$results$epirTable2)) {
+            expect_match(table$notes$pv_prevalence$note, scenario[2], fixed = TRUE)
+        }
+    }
+})

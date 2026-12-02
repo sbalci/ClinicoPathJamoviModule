@@ -90,15 +90,14 @@ test_that("a binary prevalence may be given as one value or two", {
 
 
 test_that("an alternative kappa below the null is flagged rather than answered silently", {
-    # It is accepted by the engine and returns a number, but it sizes a study to show agreement
-    # is WORSE than the null -- and the n differs from the mirrored alternative.
+    # Power is evaluated at the lower true kappa. Rejection can be in either direction.
     down <- run_kp(kappa0 = 0.6, kappa1 = 0.4)
     up   <- run_kp(kappa0 = 0.4, kappa1 = 0.6)
     # the warning lives in the Notes panel at the top of the output, not the last pane
-    expect_match(down$notices$content, "BELOW the null")
-    expect_match(down$notices$content, "swap the two values")
-    expect_false(grepl("BELOW the null", up$notices$content))
-    expect_false(grepl("BELOW the null", up$text2$content))
+    expect_match(down$notices$content, "The alternative kappa (0.4) is below the null kappa (0.6).", fixed = TRUE)
+    expect_match(down$notices$content, "The two-sided test can reject the null for a difference in either direction.", fixed = TRUE)
+    expect_false(grepl("Alternative below the null", up$notices$content, fixed = TRUE))
+    expect_false(grepl("Alternative below the null", up$text2$content, fixed = TRUE))
     # the two are genuinely different questions, so the sizes differ
     expect_false(identical(n_from(down), n_from(up)))
 })

@@ -27,8 +27,19 @@
   patient_selected <- !is.null(options$patientID) && nzchar(options$patientID)
   site_selected <- !is.null(options$siteID) && nzchar(options$siteID)
   partition_selected <- !is.null(options$partitionID) && nzchar(options$partitionID)
-  patient <- if (patient_selected) as.character(data[[options$patientID]]) else as.character(seq_len(n))
-  site <- if (site_selected) as.character(data[[options$siteID]]) else rep("All", n)
+  identifier_labels <- function(x) {
+    # Match native IDs before formatting. Preserve ordinary labels and seeded
+    # resampling order, but use round-trip precision when labels would collide.
+    ids <- unique(x)
+    labels <- as.character(ids)
+    if (is.numeric(ids) && anyDuplicated(labels)) {
+      labels <- sprintf("%.17g", ids)
+      labels[is.na(ids)] <- NA_character_
+    }
+    labels[match(x, ids)]
+  }
+  patient <- if (patient_selected) identifier_labels(data[[options$patientID]]) else as.character(seq_len(n))
+  site <- if (site_selected) identifier_labels(data[[options$siteID]]) else rep("All", n)
   if (anyNA(patient) || any(!nzchar(patient))) stop("Patient IDs must be complete; none were silently dropped.")
   if (anyNA(site) || any(!nzchar(site))) stop("Site IDs must be complete; none were silently dropped.")
   if (partition_selected && !patient_selected) stop("A partition audit requires patient identifiers.")
@@ -41,7 +52,7 @@
       stop("Patient IDs span sites; use globally unique patient IDs and resolve cross-site duplicates.")
     }
     if (partition_selected) {
-      partition <- as.character(data[[options$partitionID]])
+      partition <- identifier_labels(data[[options$partitionID]])
       if (anyNA(partition) || any(!nzchar(partition))) stop("Partition labels must be complete.")
       if (any(vapply(groups, function(i) length(unique(partition[i])) > 1, logical(1)))) {
         stop("Patient overlap across partitions detected. Resolve leakage before evaluation.")

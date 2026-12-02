@@ -219,15 +219,13 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             warn <- ""
             has_n <- length(n_required) == 1 && is.finite(n_required)
 
-            # kappa1 below kappa0 is accepted by the engine and returns a number, but it asks a
-            # different question: how many subjects to show agreement is WORSE than the null.
-            # That is occasionally intended and more often a transposition, and the returned n
-            # differs from the one for the mirrored alternative, so say which way round it read.
+            # A lower kappa1 is valid and sets the value at which power is evaluated.
+            # The goodness-of-fit test itself remains two-sided.
             if (isTRUE(kappa1 < kappa0)) {
                 warn <- paste0(warn, block(warn_div,
                     .("Alternative below the null."),
                     .fmt(
-                        .("The alternative kappa ({kappa1}) is BELOW the null ({kappa0}). This sizes a study to demonstrate that agreement is WORSE than the null value, not better. If you meant to detect an improvement, swap the two values - the required sample size is not the same either way."),
+                        .("The alternative kappa ({kappa1}) is below the null kappa ({kappa0}). This calculation estimates power at that lower value. The two-sided test can reject the null for a difference in either direction."),
                         kappa0 = kappa0, kappa1 = kappa1)))
             }
 

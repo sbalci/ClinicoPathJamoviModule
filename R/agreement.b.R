@@ -5989,7 +5989,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 print(p)
                 return(TRUE)
             },
-            .calculateAgreementBySubgroup = function(ratings) {
+            .calculateAgreementBySubgroup = function(ratings, mydata) {
                 tryCatch(
                     {
                         # Notes persist across runs of one analysis object (jmvcore has no
@@ -6013,7 +6013,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         }
 
                         # Get subgroup variable from data
-                        subgroup <- self$data[[subgroup_var]]
+                        subgroup <- mydata[[subgroup_var]]
                         if (is.null(subgroup)) {
                             private$.subAnalysisFailed(self$results$subgroupAgreementTable, sprintf(.("Subgroup variable '%s' not found"), private$.noteSafe(subgroup_var)))
                             return()
@@ -14753,7 +14753,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 )
                 self$results$advancedGroup$concordanceF1Explanation$setContent(html)
             },
-            .calculatePairedAgreementComparison = function(ratings_A) {
+            .calculatePairedAgreementComparison = function(ratings_A, mydata) {
                 tryCatch(
                     {
                         # Notes persist across runs of one analysis object (jmvcore has no
@@ -14780,7 +14780,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # comes out 0.532258064516 instead of 0.589041095890
                         # (measured). Only the pairwise equality test needs characters,
                         # and it converts per pair below.
-                        ratings_B <- self$data[, condB_vars, drop = FALSE]
+                        ratings_B <- mydata[, condB_vars, drop = FALSE]
 
                         # Every row here is a kappa or an exact-match agreement, and a
                         # measurement has no categories to match: on 60 continuous cases
@@ -16374,6 +16374,26 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     wght <- self$options$wght
                     mydata <- self$data
 
+                    # An actual NA factor level is not missing to complete.cases().
+                    # Restore missing codes before any counts or category ordering, while
+                    # retaining declared order, the literal label "NA", and level values.
+                    selected <- unique(c(self$options$vars, self$options$referenceRater,
+                        self$options$conditionBVars, self$options$clusterVariable,
+                        self$options$conditionVariable, self$options$caseIdVariable,
+                        self$options$subgroupVariable))
+                    for (nm in intersect(names(mydata), selected)) {
+                        x <- mydata[[nm]]
+                        if (is.factor(x) && anyNA(levels(x))) {
+                            old_levels <- levels(x)
+                            values <- attr(x, "values", exact = TRUE)
+                            levels(x) <- old_levels
+                            if (!is.null(values) && length(values) == length(old_levels)) {
+                                attr(x, "values") <- values[!is.na(old_levels)]
+                            }
+                            mydata[[nm]] <- x
+                        }
+                    }
+
                     # Safe variable selection - ensure proper data frame structure
                     # Note: Variable names with spaces (e.g., "Rater 1") are handled correctly
                     # by R's bracket notation. No special escaping needed for data access.
@@ -17615,7 +17635,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     private$.populateSubgroupExplanation()
                 }
                 if (self$options$agreementBySubgroup) {
-                    private$.calculateAgreementBySubgroup(ratings)
+                    private$.calculateAgreementBySubgroup(ratings, mydata)
                 }
 
                 private$.checkpoint()
@@ -17819,7 +17839,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     private$.populatePairedAgreementExplanation()
                 }
                 if (self$options$pairedAgreementTest) {
-                    private$.calculatePairedAgreementComparison(ratings)
+                    private$.calculatePairedAgreementComparison(ratings, mydata)
                 }
 
                 private$.checkpoint()

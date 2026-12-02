@@ -25,6 +25,43 @@
     trimws(gsub("[[:space:]]+", " ", txt))
 }
 
+test_that("wide numeric identifiers keep patient, site and partition identity", {
+    d <- data.frame(
+        y = factor(rep(c("N", "P"), 20)),
+        score = (seq_len(40) %% 11) + rep(c(0, 2), 20),
+        id = 1e16 + 2 * seq_len(40),
+        site = 1e15 + rep(1:2, each = 20),
+        partition = 1e15 + rep(3:4, each = 20)
+    )
+    d_text <- d
+    identifiers <- c("id", "site", "partition")
+    d_text[identifiers] <- lapply(d[identifiers], function(x) factor(sprintf("%.0f", x)))
+    analyze <- function(data, siteID = "site") .r118enhancedroc_run(
+        data = data, outcome = "y", predictors = "score", positiveClass = "P",
+        validationPanel = TRUE, validationNegative = "N", direction = "higher",
+        modelVersion = "fixed", thresholdSource = "prespecified", impactCutoffs = "4",
+        patientID = "id", siteID = siteID, partitionID = "partition",
+        validationBootstrap = TRUE, validationDraws = 100, seed = 21
+    )
+    main <- .r118enhancedroc_run(data = d, outcome = "y", predictors = "score",
+        positiveClass = "P", direction = "higher", patientID = "id")
+    expect_match(main$results$notices$content, "Patient clustering is inactive", fixed = TRUE)
+
+    actual <- analyze(d)$results
+    reference <- analyze(d_text)$results
+    expect_equal(actual$validationContext$asDF, reference$validationContext$asDF)
+    expect_equal(actual$frozenMetrics$asDF, reference$frozenMetrics$asDF)
+    expect_equal(unique(actual$frozenMetrics$asDF$clusters), c(40, 20))
+
+    # Repeated IDs really do share a cluster and remain subject to scope checks.
+    conflict <- d
+    conflict$id[21] <- conflict$id[1]
+    expect_error(analyze(conflict), "Patient IDs span sites", fixed = TRUE)
+    expect_error(analyze(conflict, siteID = NULL), "Patient overlap across partitions", fixed = TRUE)
+    conflict$y[21] <- "P"
+    expect_error(analyze(conflict), "Reference status is inconsistent", fixed = TRUE)
+})
+
 test_that("C-1: interval-method notes and footnotes survive the default (notes off) page", {
     skip_if_not_installed("pROC")
     set.seed(9)

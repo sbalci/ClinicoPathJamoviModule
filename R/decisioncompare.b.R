@@ -2251,8 +2251,9 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     # exact binomial quantities of the sample, so the two disagree by design.
                     epirTable$setNote("pv_prevalence", if (isTRUE(self$options$pp))
                         .fmt(jmvcore::.("The predictive values, false discovery and false omission rates in this table are computed at the prevalence observed in this sample ({observed}), not at the population prevalence of {prior} used for PPV and NPV in the comparison table. The intervals here belong to these estimates, not to those."),
-                            observed = sprintf("%.1f%%", .diagHalfUp1(100 * sum(conf_table[, "Positive"]) / sum(conf_table))),
-                            prior = sprintf("%.1f%%", .diagHalfUp1(100 * self$options$pprob)))
+                            observed = paste0(private$.pctAdaptive(
+                                sum(conf_table[, "Positive"]) / sum(conf_table)), "%"),
+                            prior = paste0(private$.pctAdaptive(self$options$pprob), "%"))
                         else NULL)
 
                     # Map epiR statistic codes to display labels. Keying on the `statistic`

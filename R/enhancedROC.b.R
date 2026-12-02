@@ -562,8 +562,11 @@ enhancedROCClass <- R6::R6Class(
             # outcome per patient, so lesion-level designs would need Obuchowski's variance.
             pid_name <- self$options$patientID
             if (!is.null(pid_name) && nzchar(pid_name)) {
-                pid <- as.character(self$data[[pid_name]][match(rownames(analysisData), rownames(self$data))])
-                pid <- pid[!is.na(pid) & nzchar(pid)]
+                pid <- self$data[[pid_name]][match(rownames(analysisData), rownames(self$data))]
+                if (is.factor(pid)) pid <- as.character(pid)
+                present <- !is.na(pid)
+                if (is.character(pid)) present <- present & nzchar(pid)
+                pid <- pid[present]
                 if (anyDuplicated(pid) > 0L) {
                     private$.addNotice(type = "WARNING", title = .("Several Rows per Patient"),
                         content = sprintf(.("The %1$s analyzed rows that carry a patient identifier (%2$s) come from %3$s patients, so some patients contribute more than one row (slides, cores or lesions). Every panel except the Frozen-model validation report assumes that each row is an independent patient. Rows from one patient are correlated, so the AUC confidence intervals, the tests comparing markers and the confidence intervals for sensitivity and specificity are too narrow, and p-values too small. \u2022 Analyze one row per patient (for example a patient-level score), or \u2022 for a fixed model with a prespecified cutoff, enable the Frozen-model validation report, whose intervals resample whole patients (every row of a patient must then share one outcome)."),

@@ -190039,16 +190039,14 @@ msgstr ""
 
 #: R/kappaSizePower.b.R
 msgid ""
-"The alternative kappa ({kappa1}) is BELOW the null ({kappa0}). This sizes a "
-"study to demonstrate that agreement is WORSE than the null value, not "
-"better. If you meant to detect an improvement, swap the two values - the "
-"required sample size is not the same either way."
+"The alternative kappa ({kappa1}) is below the null kappa ({kappa0}). This "
+"calculation estimates power at that lower value. The two-sided test can "
+"reject the null for a difference in either direction."
 msgstr ""
-"Alternatif kappa ({kappa1}) sıfır hipotezi değerinin ({kappa0}) ALTINDADIR. "
-"Bu, uyumun sıfır hipotezi değerinden daha iyi değil daha KÖTÜ olduğunu "
-"göstermek üzere bir çalışma boyutlandırır. Bir iyileşmeyi saptamayı "
-"amaçlıyorsanız iki değeri yer değiştirin; gerekli örneklem büyüklüğü iki "
-"yönde aynı değildir."
+"Alternatif kappa ({kappa1}), sıfır hipotezindeki kappa değerinden "
+"({kappa0}) düşüktür. Bu hesaplama gücü bu daha düşük değer için tahmin "
+"eder. İki yönlü test, her iki yöndeki fark için de sıfır hipotezini "
+"reddedebilir."
 
 #: R/decisioncurve.b.R
 msgid ""
