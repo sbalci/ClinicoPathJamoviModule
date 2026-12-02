@@ -18,8 +18,11 @@ summarydata(
 \item{data}{The data as a data frame.}
 
 \item{vars}{A character vector naming the numeric variables from
-\code{data} to summarize. Until at least one variable is selected, the
-analysis shows a welcome panel with instructions instead of results.}
+\code{data} to summarize. In jamovi, an empty selection shows a welcome
+panel with instructions; in programmatic R calls with a non-empty data
+frame, supply at least one numeric variable name (jmvcore rejects a
+zero-column selection on non-empty data; call with \code{data =
+data.frame(), vars = NULL} to inspect the welcome state).}
 
 \item{distr}{If TRUE, additional distribution diagnostics (Shapiro-Wilk
 test, skewness, and kurtosis) will be computed and explained.}

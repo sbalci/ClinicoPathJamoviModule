@@ -97,7 +97,12 @@ summarydataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "ClinicoPathJamoviModule",
                     "gt",
                     "gtExtras",
-                    "moments"))
+                    "moments",
+                    "ShapiroWilk1965",
+                    "Royston1995",
+                    "tukey1977",
+                    "HyndmanFan1996",
+                    "JoanesGill1998"))
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="notices",
@@ -149,7 +154,7 @@ summarydataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 options=options,
                 name="outlierReport",
                 title="Outlier Detection Results",
-                visible="(outliers)",
+                visible="(length(vars) > 0 && outliers)",
                 clearWith=list(
                     "vars",
                     "outliers",
@@ -158,7 +163,7 @@ summarydataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 options=options,
                 name="reportSentences",
                 title="Draft Statistical Summary",
-                visible="(report_sentences)",
+                visible="(length(vars) > 0 && report_sentences)",
                 clearWith=list(
                     "vars",
                     "report_sentences",
@@ -216,8 +221,11 @@ summarydataBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'}
 #' @param data The data as a data frame.
 #' @param vars A character vector naming the numeric variables from
-#'   \code{data} to summarize. Until at least one variable is selected, the
-#'   analysis shows a welcome panel with instructions instead of results.
+#'   \code{data} to summarize. In jamovi, an empty selection shows a welcome
+#'   panel with instructions; in programmatic R calls with a non-empty data
+#'   frame, supply at least one numeric variable name (jmvcore rejects a
+#'   zero-column selection on non-empty data; call with \code{data =
+#'   data.frame(), vars = NULL} to inspect the welcome state).
 #' @param distr If TRUE, additional distribution diagnostics (Shapiro-Wilk
 #'   test, skewness, and kurtosis) will be computed and explained.
 #' @param decimal_places Number of decimal places to display for statistical

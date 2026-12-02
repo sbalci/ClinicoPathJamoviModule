@@ -1,7 +1,7 @@
 ---
 name: summarydata
 title: Summary of Continuous Variables
-menuGroup: Exploration
+menuGroup: ExplorationT
 menuSubgroup: ClinicoPath Descriptives
 version: '1.1.6'
 jas: '1.2'
@@ -45,8 +45,11 @@ options:
       description:
           R: >
             A character vector naming the numeric variables from `data` to
-            summarize. Until at least one variable is selected, the analysis
-            shows a welcome panel with instructions instead of results.
+            summarize. In jamovi, an empty selection shows a welcome panel with
+            instructions; in programmatic R calls with a non-empty data frame,
+            supply at least one numeric variable name (jmvcore rejects a
+            zero-column selection on non-empty data; call with
+            `data = data.frame(), vars = NULL` to inspect the welcome state).
 
 
     - name: distr

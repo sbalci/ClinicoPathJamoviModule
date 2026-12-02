@@ -16,7 +16,16 @@ with tempfile.TemporaryDirectory() as m:
     subprocess.run(['git', 'init', '-q', m], check=True)
     write(m, 'DESCRIPTION', 'Package: fake\nLicense: AGPL-3\n')
     write(m, 'build/R4.6.0-x/badpkg/DESCRIPTION', 'License: AGPL-3 | file LICENSE\n')
+    write(m, 'build/R4.6.0-x/agplonlypkg/DESCRIPTION', 'License: AGPL-3\n')
     write(m, 'build/R4.6.0-x/okpkg/DESCRIPTION', 'License: GPL-2\n')
+    osl_header = 'Open Software License v. 3.0 (OSL-3.0)\n'
+    write(m, 'build/R4.6.0-x/fileoslpkg/DESCRIPTION', 'License: AGPL-3 | file LICENSE\n')
+    write(m, 'build/R4.6.0-x/fileoslpkg/LICENSE', osl_header)
+    write(m, 'build/R4.6.0-x/namedoslpkg/DESCRIPTION', 'License: AGPL-3 |\n    OSL-3.0\n')
+    write(m, 'build/R4.6.0-x/additionaltermspkg/DESCRIPTION', 'License: AGPL-3 + file LICENSE\n')
+    write(m, 'build/R4.6.0-x/additionaltermspkg/LICENSE', osl_header)
+    write(m, 'build/R4.6.0-x/unverifiedpkg/DESCRIPTION', 'License: AGPL-3 | file LICENCE\n')
+    write(m, 'build/R4.6.0-x/unverifiedpkg/LICENCE', 'Open Software License 2.1\n')
     write(m, 'dist/out.zip', 'x')
     for f in ('a.omv', 'b.omv', 'c.xlsx'):
         write(m, 'data/' + f)
@@ -34,11 +43,20 @@ with tempfile.TemporaryDirectory() as m:
     fails, warns = '\n'.join(rg.FAIL), '\n'.join(rg.WARN)
 
     assert 'does not accept AGPL-3' in fails, fails                   # module's own licence
-    assert 'badpkg' in warns and 'okpkg' not in warns, warns          # shipped AGPL dependency
+    assert 'badpkg' in warns and 'agplonlypkg' in warns and 'okpkg' not in warns, warns
+    assert 'additionaltermspkg' in warns and 'unverifiedpkg' in warns, warns
+    assert 'fileoslpkg' not in warns and 'namedoslpkg' not in warns, warns
     assert 'dist/out.zip' in fails, fails                             # dist/ is a build artifact
     assert "name 'A' used twice" in fails, fails                      # dataset name is unique
     assert 'c.xlsx is not .omv or .csv' in fails, fails               # dataset format
     assert 'lacks name/description' in fails, fails                   # required dataset fields
+    rg.FAIL.clear()
+    rg.WARN.clear()
+    write(m, 'DESCRIPTION', 'Package: fake\nLicense: AGPL-3 | file LICENCE\n')
+    write(m, 'LICENCE', osl_header)
+    rg.check_license()
+    assert not rg.FAIL, rg.FAIL                                       # alternative in module metadata
+    assert not any(w.startswith('License is ') for w in rg.WARN), rg.WARN
     print('OK: dev.jamovi.org distribution rules all fire')
 
 # Round 8 (2026-10-23 meddecide) checks: one analysis breaks each rule, a second is the clean twin.

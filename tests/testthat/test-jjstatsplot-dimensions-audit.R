@@ -12,7 +12,10 @@ dimension_init_method <- function(analysis) {
     if (".init" %in% names(parts)) method <<- parts[[".init"]]
     for (part in parts) visit(part)
   }
-  visit(parse(file.path(root, "R", paste0(analysis, ".b.R"))))
+  path <- file.path(root, "R", paste0(analysis, ".b.R"))
+  if (!file.exists(path))
+    testthat::skip("These regressions require the package's source backends.")
+  visit(parse(path))
   stopifnot(is.call(method))
   eval(method)
 }

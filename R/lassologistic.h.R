@@ -911,7 +911,7 @@ lassologisticBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "lassologistic",
-                version = c(1,1,6),
+                version = c(1,1,8),
                 options = options,
                 results = lassologisticResults$new(options=options),
                 data = data,

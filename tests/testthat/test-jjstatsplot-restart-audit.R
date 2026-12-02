@@ -7,7 +7,8 @@
     if (file.exists(file.path(path, "R", "jjridges.b.R")))
       return(normalizePath(path, mustWork = TRUE))
   }
-  stop("Cannot locate jjstatsplot restart-test source files")
+  # skip, not stop: the probe's tryCatch(error =) would record a stop() as a handler failure.
+  testthat::skip("These regressions require the package's source backends.")
 }
 
 .jj_restart_walk <- function(x, visit) {

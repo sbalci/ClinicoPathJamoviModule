@@ -95,7 +95,7 @@ in §31 and the [external audit learning guide](jamovi_external_audit_learning_g
 27. **The module's own prose must agree with itself** — capability claims, one bug-report URL, `>` not `|` in `description: main:`, distinct dataset descriptions
 28. **Seeding the RNG must not outlive the function that did it** — one R process per jamovi session, so a bare `set.seed()` leaves the *next* analysis resampling from a fixed stream; `withr::local_seed()`
 29. **Nothing may be derived from which analyses a module holds today**: a parked analysis makes unused-Import and test readings lie
-30. **The official process (dev.jamovi.org)**: library requirements (name, licence including transitive AGPL-3, clean repo, English), the `datasets:` contract, side-load limits, the submission form, the update flow
+30. **The official process (dev.jamovi.org)** covers library requirements, dependency license alternatives, the `datasets:` contract, side-load limits, submission and updates.
 31. **Learning from external audits**: all 35 jYS findings plus the reported export repair;
     row identity, complete cache dependencies, metric provenance, survival design and lifecycle
     checks. Reported external fixes/test counts are not local verification.
@@ -108,7 +108,7 @@ in §31 and the [external audit learning guide](jamovi_external_audit_learning_g
   `format:` and reports the unshipped count as promotion debt
 - `tools/release_gate.py` — `check_sentinel_insert` (§13, FAIL), `check_description_newlines`,
   `check_issue_urls`, `check_dataset_descriptions` (§27, and the §30 `datasets:` contract),
-  `check_license` (§30: AGPL-3 module FAILs, AGPL-3 package in the newest `build/R*/` WARNs),
+  `check_license` (§30 recognizes OSL-3.0 alternatives and flags unresolved AGPL declarations),
   `check_artifacts` (`*.jmo`, `*.tar.gz`, `build/`, `dist/`), and `check_news`, which mirrors the
   release workflow's own version cascade rather than warning on dev builds it never publishes
 - `tools/test_release_gate.py` — self-check that the §30 gate rules fire on a module breaking each one

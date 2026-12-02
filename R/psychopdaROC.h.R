@@ -1291,6 +1291,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "positiveClass",
                     "negativeClass",
                     "direction",
+                    "subGroup",
                     "delongTest"),
                 columns=list(
                     list(
@@ -1339,6 +1340,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "positiveClass",
                     "negativeClass",
                     "direction",
+                    "subGroup",
                     "delongTest"),
                 refs=list(
                     "DeLong1988")))
@@ -2274,7 +2276,7 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "psychopdaROC",
-                version = c(1,1,6),
+                version = c(1,1,8),
                 options = options,
                 results = psychopdaROCResults$new(options=options),
                 data = data,
@@ -2386,7 +2388,8 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   threshold table.
 #' @param delongTest Test whether the diagnostic performance differs
 #'   significantly between multiple tests. Uses DeLong's method to compare Area
-#'   Under the Curve (AUC) values. Requires at least two test variables.
+#'   Under the Curve (AUC) values. Requires at least two test variables. With a
+#'   subgroup variable, the tests are compared within each subgroup level.
 #' @param plotROC Display ROC curves for visual assessment of classifier
 #'   performance.
 #' @param combinePlots When multiple test variables are selected, combine all

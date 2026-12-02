@@ -94,27 +94,68 @@ def check_news():
     print('  NEWS.md: %s (%s) %s' % (dv, kind, 'has a heading' if covered else 'has NO heading'))
 
 
+def _description_license(path):
+    with open(path, encoding='utf-8', errors='replace') as description:
+        match = re.search(r'^License:[ \t]*(.*(?:\n[ \t]+.*)*)', description.read(), re.M)
+    return ' '.join(match.group(1).split()) if match else ''
+
+
+_OSL3_NAME = re.compile(r'OSL-3\.0|Open Software License (?:v\.?\s*|version\s+)?3\.0(?: \(OSL-3\.0\))?', re.I)
+
+
+def _has_osl3_alternative(license_field, description_path):
+    # R DESCRIPTION uses | for alternative licenses and + file for additional terms.
+    for option in license_field.split('|'):
+        option = option.strip()
+        if _OSL3_NAME.fullmatch(option):
+            return True
+        reference = re.fullmatch(r'file (LICEN[CS]E)', option)
+        if reference is None:
+            continue
+        path = os.path.join(os.path.dirname(description_path), reference.group(1))
+        try:
+            with open(path, encoding='utf-8-sig', errors='replace') as license_file:
+                heading = next((line.strip() for line in license_file if line.strip()), '')
+        except OSError:
+            continue
+        if _OSL3_NAME.fullmatch(heading):
+            return True
+    return False
+
+
 def check_license():
-    lic = re.search(r'^License:\s*(.+)$', open('DESCRIPTION', encoding='utf-8').read(), re.M).group(1).strip()
-    if 'AGPL' in lic:
+    lic = _description_license('DESCRIPTION')
+    osl3 = _has_osl3_alternative(lic, 'DESCRIPTION')
+    if not lic:
+        FAIL.append('DESCRIPTION lacks a License field')
+    elif 'AGPL' in lic and not osl3:
         FAIL.append('License is %r - the jamovi library does not accept AGPL-3 (dev.jamovi.org '
                     'Distributing Modules, Step 1)' % lic)
-    elif 'GPL' not in lic:
+    elif 'GPL' not in lic and not osl3:
         WARN.append('License is %r - the reviewer expects an OSI-approved licence' % lic)
-    # jamovi's own advice: "browse the R packages installed in your module's build folder" for
-    # copyleft. A shipped AGPL-3 package (2026-10-08: pander via epiR in meddecide, RhpcBLASctl via
-    # bigutilsr in ClinicoPathDescriptives) is a combined work under a licence the library does
-    # not list; WARN, because only the jamovi team can say whether that blocks a listing.
+    # Inspect the installed dependencies as well as the module's own metadata.
+    # pander, for example, declares AGPL-3 | file LICENSE and ships OSL-3.0 as a choice.
     builds = sorted(glob.glob('build/R*'), key=os.path.getmtime)
-    agpl = []
+    unresolved_agpl = []
+    osl3_packages = []
     for p in glob.glob(os.path.join(builds[-1], '*', 'DESCRIPTION')) if builds else []:
-        m = re.search(r'^License:\s*(.+)$', open(p, encoding='utf-8', errors='replace').read(), re.M)
-        if m and 'AGPL' in m.group(1):
-            agpl.append(os.path.basename(os.path.dirname(p)))
-    if agpl:
-        WARN.append('%s ships AGPL-licensed package(s) %s; the library does not accept AGPL-3 - trace '
-                    'the importing package and ask the jamovi team' % (builds[-1], ', '.join(sorted(agpl))))
-    print('  license: %s; AGPL packages in newest build/: %s' % (lic, len(agpl) if builds else 'no build/'))
+        dependency_license = _description_license(p)
+        if 'AGPL' in dependency_license:
+            name = os.path.basename(os.path.dirname(p))
+            if _has_osl3_alternative(dependency_license, p):
+                osl3_packages.append(name)
+            else:
+                unresolved_agpl.append(name)
+    if unresolved_agpl:
+        WARN.append('%s ships package(s) with unresolved AGPL declarations: %s. The library does not '
+                    'accept AGPL-3. Check the packaged license options.'
+                    % (builds[-1], ', '.join(sorted(unresolved_agpl))))
+    print('  license: %s; unresolved AGPL declarations in newest build/: %s'
+          % (lic, len(unresolved_agpl) if builds else 'no build/'))
+    if osl3:
+        print('  module license option for submission: OSL-3.0')
+    if osl3_packages:
+        print('  OSL-3.0 alternatives in newest build/: %s' % ', '.join(sorted(osl3_packages)))
 
 
 def check_refs():

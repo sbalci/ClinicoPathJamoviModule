@@ -2864,6 +2864,7 @@ refs:
         year: 2026
         title: "gt: Easily Create Presentation-Ready Display Tables"
         publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=gt"
+        doi: 10.32614/CRAN.package.gt
         url: "https://CRAN.R-project.org/package=gt"
 
     gtExtras:
@@ -5606,5 +5607,53 @@ refs:
         publisher: Cambridge University Press
         doi: 10.1017/CBO9781139087759
         url: "https://doi.org/10.1017/CBO9781139087759"
+
+    ShapiroWilk1965:
+        type: article
+        author: "Shapiro, S. S., & Wilk, M. B."
+        year: 1965
+        title: "An analysis of variance test for normality (complete samples)"
+        publisher: Biometrika
+        volume: 52
+        issue: 3-4
+        pages: 591-611
+        doi: 10.1093/biomet/52.3-4.591
+        url: "https://doi.org/10.1093/biomet/52.3-4.591"
+
+    Royston1995:
+        type: article
+        author: "Royston, P."
+        year: 1995
+        title: "Remark AS R94: A Remark on Algorithm AS 181: The W-test for Normality"
+        publisher: Applied Statistics
+        volume: 44
+        issue: 4
+        pages: 547-551
+        doi: 10.2307/2986146
+        url: "https://doi.org/10.2307/2986146"
+
+    HyndmanFan1996:
+        type: article
+        author: "Hyndman, R. J., & Fan, Y."
+        year: 1996
+        title: "Sample Quantiles in Statistical Packages"
+        publisher: The American Statistician
+        volume: 50
+        issue: 4
+        pages: 361-365
+        doi: 10.1080/00031305.1996.10473566
+        url: "https://doi.org/10.1080/00031305.1996.10473566"
+
+    JoanesGill1998:
+        type: article
+        author: "Joanes, D. N., & Gill, C. A."
+        year: 1998
+        title: "Comparing measures of sample skewness and kurtosis"
+        publisher: The Statistician
+        volume: 47
+        issue: 1
+        pages: 183-189
+        doi: 10.1111/1467-9884.00122
+        url: "https://doi.org/10.1111/1467-9884.00122"
 
 ...

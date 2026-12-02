@@ -7,10 +7,14 @@ jj_roles_source <- local({
       root <- normalizePath(testthat::test_path("..", ".."), mustWork = TRUE)
       backend <- Sys.getenv("JJSTATSPLOT_ROLE_BACKEND", unset = "")
       if (!nzchar(backend)) backend <- file.path(root, "R", "raincloud.b.R")
-      cached <<- new.env(parent = globalenv())
-      cached$. <- jmvcore::`.`
-      sys.source(file.path(root, "R", "raincloud.h.R"), envir = cached)
-      sys.source(backend, envir = cached)
+      header <- file.path(root, "R", "raincloud.h.R")
+      if (!file.exists(header) || !file.exists(backend))
+        testthat::skip("These regressions require the package's source backends.")
+      env <- new.env(parent = globalenv())
+      env$. <- jmvcore::`.`
+      sys.source(header, envir = env)
+      sys.source(backend, envir = env)
+      cached <<- env  # assign only after sourcing succeeds, so a failure is not cached
     }
     cached
   }

@@ -1,0 +1,495 @@
+# Validation regression tests for `summarydata` (Summary of Continuous Variables).
+# Produced by /validate-function summarydata depth=exhaustive (2026-12-02).
+# Report: development-ideas/summarydata-validation-2026-12-02.md
+# Evidence script: development-scripts/validate_summarydata.R (236 checks, simulations included).
+#
+# Live tests lock in behaviour verified against independent oracles (hand closed-form
+# arithmetic, e1071, and metamorphic/cross-output invariants). Tests guarded by
+# skip("VAL-summarydata-NN open defect: ...") hold the CORRECT expectation; remove
+# each skip when its fix lands.
+
+val_strip <- function(x) {
+  gsub("[[:space:]]+", " ", trimws(gsub("<[^>]*>", " ", paste(as.character(x), collapse = " "))))
+}
+
+val_parse_var <- function(html, var_escaped) {
+  raw <- as.character(html)
+  pat <- paste0("<strong>", var_escaped, "</strong>")
+  pos <- regexpr(pat, raw, fixed = TRUE)
+  if (pos < 0) return(NULL)
+  sub_raw <- substr(raw, pos, nchar(raw))
+  end_pos <- regexpr("<br><br>", sub_raw, fixed = TRUE)
+  if (end_pos > 0) sub_raw <- substr(sub_raw, 1, end_pos - 1L)
+  txt <- val_strip(sub_raw)
+  get_num <- function(p) {
+    m <- regexec(p, txt, perl = TRUE)
+    r <- regmatches(txt, m)[[1]]
+    if (length(r) < 2) NA_real_ else as.numeric(r[2])
+  }
+  get_str <- function(p) {
+    m <- regexec(p, txt, perl = TRUE)
+    r <- regmatches(txt, m)[[1]]
+    if (length(r) < 2) NA_character_ else r[2]
+  }
+  list(
+    raw = sub_raw,
+    plain = txt,
+    n = get_num("N = ([0-9]+)"),
+    missing = get_num("missing = ([0-9]+)"),
+    mean_str = get_str("Mean ([-0-9.]+)"),
+    mean = get_num("Mean ([-0-9.]+)"),
+    sd = get_num("\\(SD ([-0-9.]+)\\)"),
+    median = get_num("Median: ([-0-9.]+)"),
+    min = get_num("minimum: ([-0-9.]+)"),
+    max = get_num("maximum: ([-0-9.]+)"),
+    sw_p = get_num("Shapiro-Wilk p-value = ([0-9.]+)"),
+    skew = suppressWarnings(get_num("skewness = ([-0-9.]+)")),
+    kurt = suppressWarnings(get_num("kurtosis = ([-0-9.]+)"))
+  )
+}
+
+val_parse_text1 <- function(html) {
+  raw <- as.character(html)
+  if (length(raw) != 1L || !grepl("<table", raw, fixed = TRUE)) {
+    return(list(valid = FALSE))
+  }
+  doc <- xml2::read_html(raw)
+  tbl <- as.data.frame(rvest::html_table(doc)[[1]], stringsAsFactors = FALSE)
+  hdr <- as.character(tbl[3, ])
+  body <- tbl[-(1:3), , drop = FALSE]
+  names(body) <- ifelse(nzchar(hdr), hdr, paste0("col", seq_along(hdr)))
+  list(valid = TRUE, title = tbl[[1]][1], body = body, doc = doc)
+}
+
+val_run <- function(...) {
+  suppressWarnings(suppressMessages(ClinicoPath::summarydata(...)))
+}
+
+# =============================================================================
+# LIVE TESTS (verified behaviour locked in against independent oracles)
+# =============================================================================
+
+test_that("C01-C05, C09-C11, C14-C15, C17 known answer on tiny odd dataset with tie, negative, NA and outlier", {
+  # Oracle: exact hand-derived rational arithmetic on c(-4, -1, 2, 2, 5, 8, 20, NA)
+  # mean = 32/7, SD = sqrt(429/7), median = 2, min = -4, max = 20,
+  # g1 = 986580 / (7 * 2574 * sqrt(2574)), b2 = 7 * 151864146 / 18018^2,
+  # type-7 Q1 = 0.5, Q3 = 6.5, IQR = 6.0, fences = [-8.5, 15.5], outlier = 20.
+  skip_if_not_installed("xml2")
+  skip_if_not_installed("rvest")
+
+  d <- data.frame(x = c(-4, -1, 2, 2, 5, 8, 20, NA_real_))
+  res <- val_run(
+    data = d, vars = "x",
+    distr = TRUE, decimal_places = 4,
+    outliers = TRUE, report_sentences = TRUE
+  )
+
+  p <- val_parse_var(res$text$content, "x")
+  expect_equal(p$n, 7)
+  expect_equal(p$missing, 1)
+  expect_equal(p$mean, round(32 / 7, 4), tolerance = 1e-8)
+  expect_equal(p$sd, round(sqrt(429 / 7), 4), tolerance = 1e-8)
+  expect_equal(p$median, 2, tolerance = 1e-8)
+  expect_equal(p$min, -4, tolerance = 1e-8)
+  expect_equal(p$max, 20, tolerance = 1e-8)
+  expect_equal(p$skew, round(986580 / (7 * 2574 * sqrt(2574)), 4), tolerance = 1e-8)
+  expect_equal(p$kurt, round(7 * 151864146 / (18018^2), 4), tolerance = 1e-8)
+
+  t1 <- val_parse_text1(res$text1$content)
+  expect_true(t1$valid)
+  expect_identical(t1$body$Missing[1], "12.5%")
+  expect_equal(as.numeric(t1$body$Mean[1]), round(32 / 7, 4), tolerance = 1e-8)
+  expect_equal(as.numeric(t1$body$Median[1]), 2, tolerance = 1e-8)
+  expect_equal(as.numeric(t1$body$SD[1]), round(sqrt(429 / 7), 4), tolerance = 1e-8)
+
+  out_txt <- val_strip(res$outlierReport$content)
+  expect_match(out_txt, "IQR fences: -8.5000 to 15.5000", fixed = TRUE)
+  expect_match(out_txt, "1 observation(s) flagged (values: 20.0000)", fixed = TRUE)
+
+  sent_txt <- val_strip(res$reportSentences$content)
+  expect_match(
+    sent_txt,
+    "7 of 8 records had non-missing values (1 missing); the mean was 4.5714 (SD 7.8285) and the median was 2.0000 (observed range -4.0000 to 20.0000).",
+    fixed = TRUE
+  )
+})
+
+test_that("C02-C04 known answer on tiny even dataset at maximum decimal_places = 5", {
+  # Oracle: exact hand arithmetic on c(1, 2, 4, 8, 10, 12): mean = 37/6, SD = 11/sqrt(6), median = 6
+  d <- data.frame(y = c(1, 2, 4, 8, 10, 12))
+  res <- val_run(data = d, vars = "y", decimal_places = 5)
+  p <- val_parse_var(res$text$content, "y")
+  expect_equal(p$mean, round(37 / 6, 5), tolerance = 1e-8)
+  expect_equal(p$sd, round(11 / sqrt(6), 5), tolerance = 1e-8)
+  expect_equal(p$median, 6, tolerance = 1e-8)
+})
+
+test_that("C02, C04, C15 non-ASCII and space-containing column name handled faithfully", {
+  # Oracle: exact hand arithmetic on c(1, 2, 3, 4, 5, 100): mean = 115/6, median = 3.5, outlier = 100
+  d <- data.frame(c(1, 2, 3, 4, 5, 100), check.names = FALSE)
+  names(d) <- "Gr\u00e9ade sc"
+  res <- val_run(data = d, vars = "Gr\u00e9ade sc", outliers = TRUE, decimal_places = 3)
+  p <- val_parse_var(res$text$content, "Gr\u00e9ade sc")
+  expect_equal(p$mean, round(115 / 6, 3), tolerance = 1e-8)
+  expect_equal(p$median, 3.5, tolerance = 1e-8)
+  expect_match(val_strip(res$outlierReport$content), "Gr\u00e9ade sc: 1 observation(s) flagged (values: 100.000)", fixed = TRUE)
+})
+
+test_that("C02-C06, C09-C10 canonical datasets::iris parity with independent e1071 and stats oracles", {
+  # Oracle: independent package e1071 (type = 1) for skewness & Pearson kurtosis (+3) and base formulas
+  skip_if_not_installed("e1071")
+
+  res <- val_run(
+    data = datasets::iris,
+    vars = c("Sepal.Length", "Petal.Width"),
+    distr = TRUE, decimal_places = 4
+  )
+  for (col in c("Sepal.Length", "Petal.Width")) {
+    x <- datasets::iris[[col]]
+    p <- val_parse_var(res$text$content, col)
+    expect_equal(p$mean, round(sum(x) / length(x), 4), tolerance = 1e-8)
+    expect_equal(p$sd, round(sqrt(sum((x - mean(x))^2) / (length(x) - 1)), 4), tolerance = 1e-8)
+    expect_equal(p$skew, round(e1071::skewness(x, type = 1), 4), tolerance = 1e-8)
+    expect_equal(p$kurt, round(e1071::kurtosis(x, type = 1) + 3, 4), tolerance = 1e-8)
+  }
+  expect_equal(val_parse_var(res$text$content, "Sepal.Length")$sw_p,
+               round(stats::shapiro.test(datasets::iris$Sepal.Length)$p.value, 3),
+               tolerance = 1e-8)
+  expect_match(val_parse_var(res$text$content, "Petal.Width")$raw,
+               "Shapiro-Wilk p-value &lt; 0.001", fixed = TRUE)
+})
+
+test_that("C01-C03, C09-C10, C14 canonical survival::lung parity with missing values", {
+  # Oracle: independent e1071 (type = 1) and explicit type-7 quantile interpolation on survival::lung
+  skip_if_not_installed("survival")
+  skip_if_not_installed("e1071")
+
+  res <- val_run(
+    data = survival::lung,
+    vars = c("age", "wt.loss"),
+    distr = TRUE, outliers = TRUE, decimal_places = 4
+  )
+  wt <- survival::lung$wt.loss
+  wt_clean <- sort(wt[!is.na(wt)])
+  p_wt <- val_parse_var(res$text$content, "wt.loss")
+  expect_equal(p_wt$n, length(wt_clean))
+  expect_equal(p_wt$missing, sum(is.na(wt)))
+  expect_equal(p_wt$mean, round(mean(wt_clean), 4), tolerance = 1e-8)
+  expect_equal(p_wt$sd, round(sd(wt_clean), 4), tolerance = 1e-8)
+  expect_equal(p_wt$skew, round(e1071::skewness(wt_clean, type = 1), 4), tolerance = 1e-8)
+  expect_equal(p_wt$kurt, round(e1071::kurtosis(wt_clean, type = 1) + 3, 4), tolerance = 1e-8)
+})
+
+test_that("C01-C06, C09-C10 metamorphic invariants: location shift, scaling, reflection, duplication, available-case", {
+  # Oracle: analytical metamorphic identities for mean, SD, median, skewness, kurtosis, Shapiro-Wilk p
+  d0 <- data.frame(x = c(1, 2, 3, 5, 9, 25))
+  p0 <- val_parse_var(val_run(data = d0, vars = "x", distr = TRUE, decimal_places = 4)$text$content, "x")
+
+  # Location shift +100
+  p_shift <- val_parse_var(val_run(data = data.frame(x = d0$x + 100), vars = "x", distr = TRUE, decimal_places = 4)$text$content, "x")
+  expect_equal(p_shift$mean, p0$mean + 100, tolerance = 1e-8)
+  expect_equal(p_shift$sd, p0$sd, tolerance = 1e-8)
+  expect_equal(p_shift$skew, p0$skew, tolerance = 1e-8)
+  expect_equal(p_shift$kurt, p0$kurt, tolerance = 1e-8)
+  expect_equal(p_shift$sw_p, p0$sw_p, tolerance = 1e-8)
+
+  # Positive scale *10
+  p_sc <- val_parse_var(val_run(data = data.frame(x = d0$x * 10), vars = "x", distr = TRUE, decimal_places = 4)$text$content, "x")
+  expect_equal(p_sc$mean, round(mean(d0$x) * 10, 4), tolerance = 1e-8)
+  expect_equal(p_sc$sd, round(sd(d0$x) * 10, 4), tolerance = 1e-8)
+  expect_equal(p_sc$skew, p0$skew, tolerance = 1e-8)
+  expect_equal(p_sc$kurt, p0$kurt, tolerance = 1e-8)
+
+  # Reflection -x
+  p_neg <- val_parse_var(val_run(data = data.frame(x = -d0$x), vars = "x", distr = TRUE, decimal_places = 4)$text$content, "x")
+  expect_equal(p_neg$mean, -p0$mean, tolerance = 1e-8)
+  expect_equal(p_neg$median, -p0$median, tolerance = 1e-8)
+  expect_equal(p_neg$min, -p0$max, tolerance = 1e-8)
+  expect_equal(p_neg$max, -p0$min, tolerance = 1e-8)
+  expect_equal(p_neg$skew, -p0$skew, tolerance = 1e-8)
+  expect_equal(p_neg$kurt, p0$kurt, tolerance = 1e-8)
+
+  # Row duplication: SD scales by exact sqrt(2*(n-1)/(2*n-1))
+  n0 <- nrow(d0)
+  p_dup <- val_parse_var(val_run(data = rbind(d0, d0), vars = "x", distr = TRUE, decimal_places = 4)$text$content, "x")
+  expect_equal(p_dup$n, 2 * n0)
+  expect_equal(p_dup$mean, p0$mean, tolerance = 1e-8)
+  expect_equal(p_dup$sd, round(sd(d0$x) * sqrt(2 * (n0 - 1) / (2 * n0 - 1)), 4), tolerance = 1e-8)
+  expect_equal(p_dup$skew, p0$skew, tolerance = 1e-8)
+  expect_equal(p_dup$kurt, p0$kurt, tolerance = 1e-8)
+
+  # Available-case independence (not listwise deletion)
+  d_ind <- data.frame(a = c(10, 20, 30, 40, 50), b = c(1, NA, NA, NA, 9))
+  p_a1 <- val_parse_var(val_run(data = d_ind, vars = "a", decimal_places = 4)$text$content, "a")
+  p_a2 <- val_parse_var(val_run(data = d_ind, vars = c("a", "b"), decimal_places = 4)$text$content, "a")
+  expect_equal(p_a2$n, p_a1$n)
+  expect_equal(p_a2$mean, p_a1$mean, tolerance = 1e-8)
+})
+
+test_that("C01, C06, C08, C14, C15, C19-C22 guard thresholds and degenerate inputs", {
+  # Oracle: exact guard specifications (n=0 reject; n<3 notice & no SW; n=3 SW & no IQR;
+  # n=4 IQR; n=5000 vs 5001 SW; NaN as missing; Inf rejected; jamovi nominal factor excluded;
+  # missingness exact 20.0% vs >20%; multi-SW notice)
+  expect_error(ClinicoPath::summarydata(data = data.frame(x = numeric(0)), vars = "x"), "no rows")
+  expect_error(ClinicoPath::summarydata(data = data.frame(x = c(1, 2, Inf)), vars = "x"), "infinite")
+
+  # NaN treated as missing
+  p_nan <- val_parse_var(val_run(data = data.frame(x = c(1, 2, 3, NaN, 5)), vars = "x", decimal_places = 4)$text$content, "x")
+  expect_equal(p_nan$n, 4)
+  expect_equal(p_nan$missing, 1)
+  expect_equal(p_nan$mean, 2.75, tolerance = 1e-8)
+
+  # Jamovi Nominal integer factor carrying values attribute must not be silently coerced to level codes
+  f_nom <- factor(c(10, 20, 30, 40, 50))
+  attr(f_nom, "values") <- as.integer(levels(f_nom))
+  r_nom <- val_run(data = data.frame(x = f_nom), vars = "x")
+  expect_match(as.character(r_nom$notices$content), "Variable excluded", fixed = TRUE)
+  expect_identical(as.character(r_nom$text$content), "")
+
+  # Sample size boundaries n = 2, 3, 4
+  r_n2 <- val_run(data = data.frame(x = c(1, 5)), vars = "x", distr = TRUE, outliers = TRUE)
+  r_n3 <- val_run(data = data.frame(x = c(1, 2, 10)), vars = "x", distr = TRUE, outliers = TRUE)
+  r_n4 <- val_run(data = data.frame(x = c(1, 2, 3, 10)), vars = "x", distr = TRUE, outliers = TRUE)
+  expect_match(as.character(r_n2$notices$content), "Very small sample", fixed = TRUE)
+  expect_no_match(as.character(r_n3$notices$content), "Very small sample", fixed = TRUE)
+  expect_match(val_strip(r_n2$text$content), "between 3 and 5000", fixed = TRUE)
+  expect_match(val_strip(r_n3$text$content), "Shapiro-Wilk p-value", fixed = TRUE)
+  expect_match(val_strip(r_n3$outlierReport$content), "Fewer than 4", fixed = TRUE)
+  expect_match(val_strip(r_n4$outlierReport$content), "IQR fences:", fixed = TRUE)
+
+  # Exact 20.0% missingness does NOT fire High missingness; 20.04% (>20%) fires it
+  r_m20 <- val_run(data = data.frame(x = c(rep(NA_real_, 20), seq_len(80))), vars = "x")
+  r_m2004 <- val_run(data = data.frame(x = c(rep(NA_real_, 201), seq_len(802))), vars = "x")
+  expect_no_match(as.character(r_m20$notices$content), "High missingness", fixed = TRUE)
+  expect_match(as.character(r_m2004$notices$content), "High missingness", fixed = TRUE)
+})
+
+test_that("C02, C11, C17, C27 exhaustive option combinations and decimal_places 0..5", {
+  # Oracle: exact formatC precision & boolean option gating across all 16 combinations
+  skip_if_not_installed("xml2")
+  skip_if_not_installed("rvest")
+
+  d <- data.frame(x = c(1.123456, 2.234567, 3.345678, 4.456789, 50.567891))
+  for (dp in 0:5) {
+    r <- val_run(data = d, vars = "x", decimal_places = dp, distr = TRUE, outliers = TRUE, report_sentences = TRUE)
+    exp_m <- formatC(mean(d$x), format = "f", digits = dp)
+    expect_identical(val_parse_var(r$text$content, "x")$mean_str, exp_m)
+    expect_identical(gsub(",", "", val_parse_text1(r$text1$content)$body$Mean[1]), exp_m)
+    expect_match(val_strip(r$reportSentences$content), paste0("mean was ", exp_m), fixed = TRUE)
+  }
+
+  grid <- expand.grid(
+    distr = c(FALSE, TRUE),
+    outliers = c(FALSE, TRUE),
+    report_sentences = c(FALSE, TRUE),
+    show_guidance = c(FALSE, TRUE)
+  )
+  for (i in seq_len(nrow(grid))) {
+    g <- grid[i, ]
+    r <- val_run(
+      data = d, vars = "x",
+      distr = g$distr, outliers = g$outliers,
+      report_sentences = g$report_sentences, show_guidance = g$show_guidance
+    )
+    expect_identical(grepl("Distribution diagnostics", as.character(r$text$content), fixed = TRUE), g$distr)
+    expect_identical(nzchar(as.character(r$outlierReport$content)), g$outliers)
+    expect_identical(nzchar(as.character(r$reportSentences$content)), g$report_sentences)
+    expect_identical(nzchar(as.character(r$clinicalInterpretation$content)), g$show_guidance)
+    expect_identical(nzchar(as.character(r$aboutAnalysis$content)), g$show_guidance)
+    expect_identical(nzchar(as.character(r$glossary$content)), g$show_guidance)
+  }
+})
+
+test_that("C02, C11, C17 bundled ClinicoPath::summarydata_test cross-output consistency", {
+  # Oracle: cross-output invariants (N+missing=nrow, bounds, Pearson b2>=g1^2+1, text==text1==sentences)
+  skip_if_not_installed("xml2")
+  skip_if_not_installed("rvest")
+
+  d <- ClinicoPath::summarydata_test
+  cols <- c("age_normal", "psa_mild_skew", "vitamin_d_high_missing", "troponin", "profit_loss")
+  res <- val_run(data = d, vars = !!cols, distr = TRUE, decimal_places = 4, report_sentences = TRUE)
+  t1 <- val_parse_text1(res$text1$content)
+  sent <- val_strip(res$reportSentences$content)
+
+  for (col in cols) {
+    pv <- val_parse_var(res$text$content, col)
+    row_t1 <- t1$body[t1$body$Column == col, , drop = FALSE]
+    expect_equal(pv$n + pv$missing, nrow(d))
+    expect_true(pv$min <= pv$median && pv$median <= pv$max)
+    expect_true(pv$min <= pv$mean && pv$mean <= pv$max)
+    expect_true(pv$sd >= 0)
+    expect_true(pv$kurt + 1e-3 >= pv$skew^2 + 1)
+    expect_equal(as.numeric(gsub(",", "", row_t1$Mean[1])), pv$mean, tolerance = 1e-8)
+    expect_equal(as.numeric(gsub(",", "", row_t1$SD[1])), pv$sd, tolerance = 1e-8)
+    expect_match(sent, paste0("the mean was ", pv$mean_str), fixed = TRUE)
+  }
+})
+
+# =============================================================================
+# REGRESSION TESTS FOR PREVIOUSLY OPEN DEFECTS (ALL FIXED AND LIVE)
+# =============================================================================
+
+test_that("C11 VAL-summarydata-01: n=1 variable renders valid HTML table (not raw R list) and triggers fallback notice", {
+  skip_if_not_installed("xml2")
+  skip_if_not_installed("rvest")
+
+  r1 <- val_run(data = data.frame(x = 5), vars = "x")
+  expect_true(val_parse_text1(r1$text1$content)$valid)
+  expect_false(grepl("^list\\(", as.character(r1$text1$content)))
+  expect_match(as.character(r1$notices$content), "Visual summary simplified", fixed = TRUE)
+
+  r_multi <- val_run(
+    data = data.frame(good = c(10, 20, 30, 40, 50), sparse = c(7, NA, NA, NA, NA)),
+    vars = c("good", "sparse")
+  )
+  expect_true(val_parse_text1(r_multi$text1$content)$valid)
+  expect_false(grepl("^list\\(", as.character(r_multi$text1$content)))
+  expect_match(as.character(r_multi$notices$content), "Visual summary simplified", fixed = TRUE)
+})
+
+test_that("C15 VAL-summarydata-02: observation mathematically equal to Q3+1.5*IQR is not falsely flagged by float roundoff", {
+  # Oracle: exact decimal arithmetic on c(0.07, 0.07, 0.08, 0.09, 0.12) -> Q1=0.07, Q3=0.09, upper fence = 0.12 exactly
+  d <- data.frame(x = c(0.07, 0.07, 0.08, 0.09, 0.12))
+  res <- val_run(data = d, vars = "x", outliers = TRUE, decimal_places = 4)
+  out_txt <- val_strip(res$outlierReport$content)
+  expect_match(out_txt, "No observations were flagged", fixed = TRUE)
+  expect_no_match(out_txt, "1 observation(s) flagged", fixed = TRUE)
+})
+
+test_that("C23 VAL-summarydata-03: clinicalInterpretation missingness thresholds, average and worst variable use unrounded percentages", {
+  # Oracle: exact missingness percentages 51/1012=5.0395%, 201/1003=20.0399%, mean(1.04,1.04,1.09)=1.0567%, 30.04%>30.01%
+  r_m504 <- val_run(data = data.frame(x = c(rep(NA_real_, 51), seq_len(961))), vars = "x", show_guidance = TRUE)
+  expect_no_match(val_strip(r_m504$clinicalInterpretation$content), "no more than 5%", fixed = TRUE)
+
+  r_m2004 <- val_run(data = data.frame(x = c(rep(NA_real_, 201), seq_len(802))), vars = "x", show_guidance = TRUE)
+  expect_match(val_strip(r_m2004$clinicalInterpretation$content), "high missing-data rate", fixed = TRUE)
+
+  d_rm <- data.frame(
+    v1 = c(rep(NA_real_, 104), seq_len(9896)),
+    v2 = c(rep(NA_real_, 104), seq_len(9896)),
+    v3 = c(rep(NA_real_, 109), seq_len(9891))
+  )
+  r_rm <- val_run(data = d_rm, vars = c("v1", "v2", "v3"), show_guidance = TRUE)
+  expect_match(val_strip(r_rm$clinicalInterpretation$content), "Average missing data: 1.1%", fixed = TRUE)
+
+  d_tie <- data.frame(
+    less_miss = c(rep(NA_real_, 3001), seq_len(6999)),
+    more_miss = c(rep(NA_real_, 3004), seq_len(6996))
+  )
+  r_tie <- val_run(data = d_tie, vars = c("less_miss", "more_miss"), show_guidance = TRUE)
+  expect_match(val_strip(r_tie$clinicalInterpretation$content), "Most incomplete variable: more_miss", fixed = TRUE)
+})
+
+test_that("C10 VAL-summarydata-04: kurtosis remains scale-invariant and finite at 1e-100 and 1e+100", {
+  # Oracle: exact scale-invariant Pearson kurtosis of c(1, 2, 3, 4, 10) = 2.7880
+  base_x <- c(1, 2, 3, 4, 10)
+  exp_k <- round(length(base_x) * sum((base_x - mean(base_x))^4) / (sum((base_x - mean(base_x))^2)^2), 4)
+  for (sc in c(1e-100, 1e100)) {
+    p <- val_parse_var(val_run(data = data.frame(x = base_x * sc), vars = "x", distr = TRUE, decimal_places = 4)$text$content, "x")
+    expect_equal(p$kurt, exp_k, tolerance = 1e-8)
+  }
+})
+
+test_that("C16 VAL-summarydata-05: zero-IQR variable discloses degenerate IQR fences in outlierReport", {
+  d <- data.frame(x = c(rep(0, 80), seq_len(20)))
+  res <- val_run(data = d, vars = "x", outliers = TRUE)
+  expect_match(val_strip(res$outlierReport$content), "IQR = 0|IQR is 0|zero|degenerate|identical quartiles", ignore.case = TRUE)
+  expect_match(as.character(res$notices$content), "Zero IQR in outlier detection", fixed = TRUE)
+})
+
+test_that("C29 VAL-summarydata-06: distribution diagnostics disclose Shapiro-Wilk tie/rounding sensitivity", {
+  set.seed(42)
+  d <- data.frame(x = round(rnorm(200, mean = 37.0, sd = 0.5), 1))
+  res <- val_run(data = d, vars = "x", distr = TRUE, show_guidance = TRUE)
+  expect_match(as.character(res$notices$content), "Shapiro-Wilk sensitivity to ties", fixed = TRUE)
+  expect_match(val_strip(res$glossary$content), "tie|rounded|discret", ignore.case = TRUE)
+})
+
+test_that("C15 VAL-summarydata-07: outlierReport is invariant to row permutation", {
+  d1 <- data.frame(x = c(-100, 1:9, 100))
+  d2 <- data.frame(x = c(100, 9:1, -100))
+  o1 <- as.character(val_run(data = d1, vars = "x", outliers = TRUE)$outlierReport$content)
+  o2 <- as.character(val_run(data = d2, vars = "x", outliers = TRUE)$outlierReport$content)
+  expect_identical(o1, o2)
+})
+
+test_that("C12 VAL-summarydata-08: text1 title is not literal '.', SVG axis has no bogus 'auto' unit, and >=99% missing discloses missing plot", {
+  skip_if_not_installed("xml2")
+  skip_if_not_installed("rvest")
+
+  res <- val_run(data = data.frame(x = c(-4, -1, 2, 2, 5, 8, 20)), vars = "x")
+  t1 <- val_parse_text1(res$text1$content)
+  expect_false(identical(trimws(t1$title), "."))
+  axis_txt <- xml2::xml_text(xml2::xml_find_all(t1$doc, ".//svg//text"))
+  expect_false(any(grepl("auto", axis_txt, fixed = TRUE)))
+
+  r99 <- val_run(data = ClinicoPath::summarydata_test, vars = "insufficient_sample_var")
+  t99 <- val_parse_text1(r99$text1$content)
+  expect_true(length(xml2::xml_find_all(t99$doc, ".//svg")) >= 2 ||
+                grepl("plot", as.character(r99$notices$content), ignore.case = TRUE))
+})
+
+test_that("C14 VAL-summarydata-09: outlierReport or glossary names the Hyndman-Fan type-7 quantile rule", {
+  res <- val_run(data = data.frame(x = c(1, 2, 3, 4, 5, 9.5)), vars = "x", outliers = TRUE, show_guidance = TRUE)
+  txt <- paste(val_strip(res$outlierReport$content), val_strip(res$glossary$content))
+  expect_match(txt, "type.?7|Hyndman|linear interpolation", ignore.case = TRUE)
+})
+
+test_that("C06 VAL-summarydata-10: Shapiro-Wilk displays W test statistic alongside p-value", {
+  # Oracle: stats::shapiro.test(datasets::iris$Sepal.Length)$statistic
+  res <- val_run(data = datasets::iris, vars = "Sepal.Length", distr = TRUE, report_sentences = TRUE)
+  exp_w <- formatC(unname(stats::shapiro.test(datasets::iris$Sepal.Length)$statistic), format = "f", digits = 3)
+  expect_match(val_strip(res$text$content), paste0("W = ", exp_w), fixed = TRUE)
+  expect_match(val_strip(res$reportSentences$content), paste0("W = ", exp_w), fixed = TRUE)
+})
+
+test_that("C10 VAL-summarydata-11: kurtosis is suppressed at n=3 (algebraically constant 1.5) and Type-1 estimator is disclosed", {
+  res <- val_run(data = data.frame(x = c(0, 1, 100)), vars = "x", distr = TRUE, show_guidance = TRUE)
+  txt <- val_strip(res$text$content)
+  gl <- val_strip(res$glossary$content)
+  expect_no_match(txt, "kurtosis = 1.50", fixed = TRUE)
+  expect_match(txt, "kurtosis requires at least 4 observations", fixed = TRUE)
+  expect_match(gl, "Type 1", fixed = TRUE)
+})
+
+test_that("C25 VAL-summarydata-12: glossary Range definition matches 'observed range min to max' output", {
+  res <- val_run(data = data.frame(x = 1:10), vars = "x", report_sentences = TRUE, show_guidance = TRUE)
+  expect_no_match(val_strip(res$glossary$content), "Range: Difference between maximum and minimum values.", fixed = TRUE)
+  expect_match(val_strip(res$glossary$content), "Observed Range (Minimum to Maximum):", fixed = TRUE)
+})
+
+test_that("C26-C27 VAL-summarydata-13: welcome state hides empty outlierReport/reportSentences and schema documents vars=NULL accurately", {
+  skip_if_not_installed("yaml")
+  r0 <- val_run(data = data.frame(), vars = NULL, outliers = TRUE, report_sentences = TRUE, show_guidance = TRUE)
+  expect_match(val_strip(r0$todo$content), "Welcome", fixed = TRUE)
+  expect_false(isTRUE(r0$outlierReport$visible))
+  expect_false(isTRUE(r0$reportSentences$visible))
+  expect_false(isTRUE(r0$clinicalInterpretation$visible))
+
+  a_yaml <- paste(readLines(testthat::test_path("..", "..", "jamovi", "summarydata.a.yaml"), warn = FALSE), collapse = " ")
+  expect_match(a_yaml, "zero-column selection on non-empty data", fixed = TRUE)
+})
+
+test_that("C02 VAL-summarydata-14: small negative mean formats consistently as 0.00 (no -0.00) across text and text1", {
+  skip_if_not_installed("xml2")
+  skip_if_not_installed("rvest")
+
+  r <- val_run(data = data.frame(x = rep(-0.0001, 4)), vars = "x", decimal_places = 2, report_sentences = TRUE)
+  expect_identical(val_parse_var(r$text$content, "x")$mean_str, "0.00")
+  expect_identical(val_parse_text1(r$text1$content)$body$Mean[1], "0.00")
+  expect_no_match(val_strip(r$reportSentences$content), "-0.00", fixed = TRUE)
+})
+
+test_that("C21 VAL-summarydata-15: excluded-variable notice preserves literal braces in column names", {
+  d <- data.frame(a = 1:4, b = rep(NA_real_, 4), check.names = FALSE)
+  names(d) <- c("valid", "Ki67 {IHC}")
+  r <- val_run(data = d, vars = c("valid", "Ki67 {IHC}"))
+  expect_match(as.character(r$notices$content), "Ki67 {IHC}", fixed = TRUE)
+})
+
+test_that("C28 VAL-summarydata-16: jamovi/summarydata.r.yaml includes primary methodological citations", {
+  skip_if_not_installed("yaml")
+  r_yaml <- yaml::read_yaml(testthat::test_path("..", "..", "jamovi", "summarydata.r.yaml"))
+  refs <- unlist(r_yaml$refs)
+  expect_true(all(c("ClinicoPathJamoviModule", "ShapiroWilk1965", "Royston1995", "tukey1977", "HyndmanFan1996", "JoanesGill1998") %in% refs))
+})

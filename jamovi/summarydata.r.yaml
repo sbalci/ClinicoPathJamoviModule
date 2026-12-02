@@ -55,7 +55,7 @@ items:
     - name:  outlierReport
       title: 'Outlier Detection Results'
       type:  Html
-      visible: (outliers)
+      visible: (length(vars) > 0 && outliers)
       clearWith:
           - vars
           - outliers
@@ -64,7 +64,7 @@ items:
     - name:  reportSentences
       title: 'Draft Statistical Summary'
       type:  Html
-      visible: (report_sentences)
+      visible: (length(vars) > 0 && report_sentences)
       clearWith:
           - vars
           - report_sentences
@@ -86,4 +86,9 @@ refs:
     - gt
     - gtExtras
     - moments
+    - ShapiroWilk1965
+    - Royston1995
+    - tukey1977
+    - HyndmanFan1996
+    - JoanesGill1998
 ...

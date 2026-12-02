@@ -171,7 +171,7 @@ financial_result <- psychopdaROC(
   direction = "<=", # Lower credit scores indicate higher risk
   method = "oc_cost_ratio",
   costratioFP = 0.1, # False positives (rejected good clients) cost less
-  subGroup = "client_type", # DeLong comparisons require an ungrouped analysis
+  subGroup = "client_type", # DeLong comparisons run within each client type
   refVar = NULL
 )
 

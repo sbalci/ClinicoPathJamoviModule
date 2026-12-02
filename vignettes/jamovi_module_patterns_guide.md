@@ -180,9 +180,9 @@ default branch cannot silently change what a build pulls in.
   `grep -l 'menuGroup: <module>[TPD]' jamovi/*.a.yaml` first; run
   `python3 tools/promotion_screen.py --no-git` to see which parked analyses a module's
   existing entries would break (0 shipped / 54 parked, 2026-09-23). Review guide sections 19 and 29.
-- **Every package a module ships counts for its licence, including transitive ones.** The jamovi
-  library does not accept AGPL-3, and `epiR` (meddecide) and `bigutilsr` (ClinicoPathDescriptives)
-  pull an AGPL-3 package into the build. `release_gate.py` `check_license` WARNs on it.
+- Review the license options of all bundled dependencies, including transitive ones.
+  `check_license` reports verified OSL-3.0 alternatives such as `pander`, which enters
+  meddecide through `epiR`. Unresolved AGPL declarations in dependencies produce an advisory.
   [Review guide section 30](jamovi_library_review_guide.md#30-the-official-process-requirements-submission-updates).
 
 ### Example Datasets (`datasets:`)

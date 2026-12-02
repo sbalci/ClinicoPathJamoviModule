@@ -52,19 +52,20 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     INFO           = .("Note"),
                     "")
                 if (nzchar(level)) {
-                    .fmt(
+                    out <- .fmt(
                         .("{level}: {title}: {content}"),
                         level = level,
                         title = notice$title,
-                        content = notice$content
+                        content = "\001"
                     )
                 } else {
-                    .fmt(
+                    out <- .fmt(
                         .("{title}: {content}"),
                         title = notice$title,
-                        content = notice$content
+                        content = "\001"
                     )
                 }
+                sub("\001", notice$content, out, fixed = TRUE)
             }, character(1))
             self$results$notices$setContent(paste(blocks, collapse = "\n"))
         },
@@ -123,15 +124,15 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 if (!is.numeric(self$data[[var]])) {
                     vars_to_remove <- c(vars_to_remove, var)
                     private$.addNotice("STRONG_WARNING", .("Variable excluded"),
-                        .fmt(
+                        private$.fmtVar(
                             .("{variable} was excluded from the summary because it is not a numeric column. Change its measure type to continuous, or remove it from the Variables list."),
-                            variable = var))
+                            var, escape = FALSE))
                 } else if (all(is.na(self$data[[var]]))) {
                     vars_to_remove <- c(vars_to_remove, var)
                     private$.addNotice("STRONG_WARNING", .("Variable excluded"),
-                        .fmt(
+                        private$.fmtVar(
                             .("{variable} was excluded from the summary because every value in it is missing. Check the import and any active row filter for this column."),
-                            variable = var))
+                            var, escape = FALSE))
                 }
             }
 
@@ -175,7 +176,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                             var,
                             missing = n_missing,
                             total = n_total,
-                            percent = formatC(missing_pct, format = "f", digits = 1),
+                            percent = private$.fmtPct(missing_pct, thresholds = 20),
                             available = n_valid,
                             escape = FALSE
                         )
@@ -236,6 +237,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
 
                     # Initialize variables
                     p_val <- NA
+                    w_val <- NA_character_
                     distribution_assessment <- NULL
 
                     # Check if data has variance (not all values identical)
@@ -254,8 +256,30 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         if (!is.null(sw_test)) {
                             # Keep the exact p for the verdict; round only to display.
                             p_val <- sw_test$p.value
+                            w_val <- formatC(unname(sw_test$statistic), format = "f", digits = 3)
                             verdict <- private$.normalityVerdict(p_val)
                             distribution_assessment <- verdict$long
+
+                            # Rounding ties substantially inflate Shapiro-Wilk false-positive
+                            # rejection rates (e.g. 1-dp rounded measurements). Surface this
+                            # when at least 20% of observations are tied at n >= 20.
+                            n_valid_sw <- length(valid_data)
+                            tie_pct <- 100 * (1 - n_unique / n_valid_sw)
+                            if (n_valid_sw >= 20 && tie_pct >= 20) {
+                                notice_type <- if (n_valid_sw >= 30 && tie_pct >= 50) "WARNING" else "INFO"
+                                private$.addNotice(
+                                    notice_type,
+                                    .("Shapiro-Wilk sensitivity to ties"),
+                                    private$.fmtVar(
+                                        .("{variable} has {tie_pct}% tied values ({unique} distinct values among {n} observations); rounding or discretization ties inflate Shapiro-Wilk false-positive rates, so rely primarily on visual inspection rather than the p-value alone."),
+                                        myvar,
+                                        tie_pct = formatC(tie_pct, format = "f", digits = 1),
+                                        unique = n_unique,
+                                        n = n_valid_sw,
+                                        escape = FALSE
+                                    )
+                                )
+                            }
                         }
                     }
 
@@ -274,27 +298,48 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                             .("Normality was not assessed: the Shapiro-Wilk test could not be computed for this variable. Inspect the distribution visually instead.")
                     }
 
-                    # Skewness and kurtosis were hard-coded to 2 decimals, so a
-                    # user who set "Decimal places" to 4 read "Mean 0.2574 +/-
-                    # 2.1460 ... skewness = 1.24" - two precisions in one line.
-                    skew_num <- moments::skewness(numeric_data, na.rm = TRUE)
-                    kurt_num <- moments::kurtosis(numeric_data, na.rm = TRUE)
+                    # Normalize centered deviations to [-1, 1] before calling
+                    # moments::skewness()/kurtosis(). Both statistics are location-
+                    # and scale-invariant, so rescaling yields the exact same Type-1
+                    # values while preventing x^4 overflow/underflow to NaN at
+                    # extreme scales (e.g., 1e+/-100).
+                    skew_num <- NA_real_
+                    kurt_num <- NA_real_
+                    if (length(valid_data) >= 3 && n_unique > 1) {
+                        max_abs <- max(abs(valid_data))
+                        scaled_data <- if (is.finite(max_abs) && max_abs > 0) valid_data / max_abs else valid_data
+                        centered <- scaled_data - mean(scaled_data)
+                        dev_scale <- max(abs(centered))
+                        moments_x <- if (is.finite(dev_scale) && dev_scale > 0) centered / dev_scale else centered
+                        skew_num <- moments::skewness(moments_x)
+                        kurt_num <- moments::kurtosis(moments_x)
+                    }
                     skew_val <- private$.fmtNum(skew_num)
                     kurt_val <- private$.fmtNum(kurt_num)
-                    moments_available <- length(valid_data) >= 3 &&
-                        n_unique > 1 && is.finite(skew_num) && is.finite(kurt_num)
+                    skew_available <- length(valid_data) >= 3 && n_unique > 1 && is.finite(skew_num)
+                    # For n = 3, unadjusted Pearson kurtosis b2 is algebraically
+                    # identical to 1.5 for every non-constant 3-point sample;
+                    # require n >= 4 before displaying kurtosis.
+                    kurt_available <- length(valid_data) >= 4 && n_unique > 1 && is.finite(kurt_num)
 
                     if (is.na(p_val)) {
                         # Shapiro-Wilk eligibility is independent of whether the
                         # descriptive moments can be computed. For n > 5000, retain
                         # skewness and kurtosis while explaining why Shapiro-Wilk is
                         # unavailable. Suppress only genuinely undefined moments.
-                        if (moments_available) {
+                        if (skew_available && kurt_available) {
                             dist_text <- private$.fmtVar(
                                 .("<br><em>Distribution diagnostics for {variable}:</em> skewness = {skewness}; kurtosis = {kurtosis} (Pearson, normal = 3). {assessment}"),
                                 myvar,
                                 skewness = skew_val,
                                 kurtosis = kurt_val,
+                                assessment = distribution_assessment
+                            )
+                        } else if (skew_available) {
+                            dist_text <- private$.fmtVar(
+                                .("<br><em>Distribution diagnostics for {variable}:</em> skewness = {skewness}; kurtosis requires at least 4 observations. {assessment}"),
+                                myvar,
+                                skewness = skew_val,
                                 assessment = distribution_assessment
                             )
                         } else {
@@ -309,22 +354,60 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         # bound, so a template that also supplies "=" rendered
                         # "p-value = < 0.001". Below the bound the relation belongs
                         # in the sentence, not in the value.
-                        dist_text <- private$.fmtVar(
-                            .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001; skewness = {skewness}; kurtosis = {kurtosis} (Pearson, normal = 3). {assessment}"),
-                            myvar,
-                            skewness = skew_val,
-                            kurtosis = kurt_val,
-                            assessment = distribution_assessment
-                        )
+                        if (skew_available && kurt_available) {
+                            dist_text <- private$.fmtVar(
+                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001 (W = {w}); skewness = {skewness}; kurtosis = {kurtosis} (Pearson, normal = 3). {assessment}"),
+                                myvar,
+                                w = w_val,
+                                skewness = skew_val,
+                                kurtosis = kurt_val,
+                                assessment = distribution_assessment
+                            )
+                        } else if (skew_available) {
+                            dist_text <- private$.fmtVar(
+                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001 (W = {w}); skewness = {skewness}; kurtosis requires at least 4 observations. {assessment}"),
+                                myvar,
+                                w = w_val,
+                                skewness = skew_val,
+                                assessment = distribution_assessment
+                            )
+                        } else {
+                            dist_text <- private$.fmtVar(
+                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001 (W = {w}). {assessment}"),
+                                myvar,
+                                w = w_val,
+                                assessment = distribution_assessment
+                            )
+                        }
                     } else {
-                        dist_text <- private$.fmtVar(
-                            .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p}; skewness = {skewness}; kurtosis = {kurtosis} (Pearson, normal = 3). {assessment}"),
-                            myvar,
-                            p = private$.fmtP(p_val),
-                            skewness = skew_val,
-                            kurtosis = kurt_val,
-                            assessment = distribution_assessment
-                        )
+                        if (skew_available && kurt_available) {
+                            dist_text <- private$.fmtVar(
+                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p} (W = {w}); skewness = {skewness}; kurtosis = {kurtosis} (Pearson, normal = 3). {assessment}"),
+                                myvar,
+                                p = private$.fmtP(p_val),
+                                w = w_val,
+                                skewness = skew_val,
+                                kurtosis = kurt_val,
+                                assessment = distribution_assessment
+                            )
+                        } else if (skew_available) {
+                            dist_text <- private$.fmtVar(
+                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p} (W = {w}); skewness = {skewness}; kurtosis requires at least 4 observations. {assessment}"),
+                                myvar,
+                                p = private$.fmtP(p_val),
+                                w = w_val,
+                                skewness = skew_val,
+                                assessment = distribution_assessment
+                            )
+                        } else {
+                            dist_text <- private$.fmtVar(
+                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p} (W = {w}). {assessment}"),
+                                myvar,
+                                p = private$.fmtP(p_val),
+                                w = w_val,
+                                assessment = distribution_assessment
+                            )
+                        }
                     }
                 }
                 # A single observation has no standard deviation; printing
@@ -387,11 +470,12 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 # names only; var_list stays raw for dataset[var_list] lookups.
                 names(clean_data) <- htmltools::htmlEscape(var_list)
 
-                # Use gtExtras with default styling as intended
+                # Use gtExtras with explicit title (omitting title under `%>%`
+                # captures "." via deparse(substitute(df))).
                 private$.checkpoint()
                 dp <- self$options$decimal_places
                 summary_table <- clean_data %>%
-                    gtExtras::gt_plt_summary() %>%
+                    gtExtras::gt_plt_summary(title = .("Continuous Variable Summary")) %>%
                     # gt_plt_summary() has no precision argument and otherwise
                     # fixes these displayed statistics at one decimal place.
                     gt::fmt_number(
@@ -399,23 +483,30 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         decimals = dp
                     )
 
-                # Convert to HTML with improved compatibility
-                html_result <- tryCatch({
-                    # Primary method: as_raw_html for clean HTML output
-                    as.character(gt::as_raw_html(summary_table))
-                }, error = function(e2) {
-                    # Fallback: Direct table conversion
-                    tryCatch({
-                        as.character(summary_table)
-                    }, error = function(e3) {
-                        # Final fallback: use custom method
+                # Convert directly with gt::as_raw_html(). Do NOT fall back to
+                # as.character(summary_table): a gt_tbl is an S3 list, so
+                # base::as.character() deparses 24 KB of internal list text
+                # without erroring and blocks .gtExtras_style_fallback() (for
+                # example when any column has n_valid == 1 and < 99% missing).
+                html_result <- as.character(gt::as_raw_html(summary_table))
+
+                # gtExtras:::plot_data() suppresses inline histograms silently
+                # whenever missingness is >= 99%. Disclose that omission.
+                for (v in var_list) {
+                    v_data <- dataset[[v]]
+                    if (length(v_data) > 0 && mean(is.na(v_data)) >= 0.99) {
                         private$.addNotice(
-                            "WARNING",
-                            .("Visual summary simplified"),
-                            .("The inline distribution plots could not be rendered, so a numeric summary table is shown instead. The descriptive estimates remain available; review the text summary for the same values."))
-                        as.character(private$.gtExtras_style_fallback(dataset, var_list))
-                    })
-                })
+                            "INFO",
+                            .("Inline plot omitted"),
+                            private$.fmtVar(
+                                .("{variable} has {percent}% missing values (99% or more), so its inline distribution plot was omitted from the visual summary table; review the numeric summaries instead."),
+                                v,
+                                percent = formatC(100 * mean(is.na(v_data)), format = "f", digits = 1),
+                                escape = FALSE
+                            )
+                        )
+                    }
+                }
 
                 htmltools::HTML(private$.themeSafeGtHtml(html_result))
             }, error = function(e) {
@@ -474,9 +565,11 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
         .fmtNum = function(x, dp = NULL) {
             if (is.null(dp)) dp <- self$options$decimal_places
             if (length(x) == 0) return(character(0))
-            out <- formatC(as.numeric(x), format = "f", digits = dp)
-            out[!is.finite(as.numeric(x))] <- NA_character_
-            trimws(out)
+            v <- as.numeric(x)
+            out <- trimws(formatC(v, format = "f", digits = dp))
+            out <- sub("^-0(\\.0+)?$", "0\\1", out)
+            out[!is.finite(v)] <- NA_character_
+            out
         },
 
         # Substitute a column name into a translatable template.
@@ -518,6 +611,20 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 digits <- digits + 1L
 
             formatC(p, format = "f", digits = digits)
+        },
+
+        # Format a percentage to at least 1 decimal place, retaining additional
+        # decimals near decision thresholds (e.g., 5% or 20%) so the displayed
+        # percentage stays on the same side of the threshold as the exact value.
+        .fmtPct = function(pct, thresholds = numeric(0), min_digits = 1L) {
+            if (length(pct) != 1 || is.na(pct)) return(NA_character_)
+            digits <- as.integer(min_digits)
+            for (thr in thresholds) {
+                while (pct != thr && digits < 6L && round(pct, digits) == thr)
+                    digits <- digits + 1L
+            }
+            out <- trimws(formatC(pct, format = "f", digits = digits))
+            sub("^-0(\\.0+)?$", "0\\1", out)
         },
 
         # Single source of truth for the normality verdict.
@@ -575,11 +682,27 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 ignore.case = TRUE,
                 perl = TRUE
             )
-            gsub(
+            html <- gsub(
                 "(?<!-)color:\\s*#333333",
                 "color: inherit",
                 html,
                 ignore.case = TRUE,
+                perl = TRUE
+            )
+            # gtExtras 0.6.2 passes scales::cut_si(unit = "auto") in plot_data(),
+            # appending the literal word "auto" to every SVG x-axis tick label
+            # (e.g., "-4 auto", "1 Tauto"). Strip the bogus suffix and the fixed
+            # textLength attribute on cleaned <text> nodes so labels stay honest.
+            html <- gsub(
+                '(<text\\b[^>]*?)\\s+textLength="[^"]*"\\s+lengthAdjust="[^"]*"([^>]*>[^<]*?)(?: auto|(?<=[A-Za-z])auto)(</text>)',
+                "\\1\\2\\3",
+                html,
+                perl = TRUE
+            )
+            gsub(
+                "(<text\\b[^>]*>[^<]*?)(?: auto|(?<=[A-Za-z])auto)(</text>)",
+                "\\1\\2",
+                html,
                 perl = TRUE
             )
         },
@@ -644,6 +767,10 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     columns = c("Mean", "SD", "Min", "Q25", "Median", "Q75", "Max"),
                     decimals = dp
                 ) %>%
+                gt::sub_missing(
+                    columns = "SD",
+                    missing_text = "\u2014"
+                ) %>%
                 gt::cols_label(
                     Variable = .("Variable"),
                     Type = .("Type"),
@@ -682,21 +809,26 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             n_vars <- length(variables)
             total_obs <- nrow(dataset)
             
-            # Assess data completeness
-            completeness_info <- sapply(variables, function(var) {
+            # Assess data completeness on exact unrounded percentages so
+            # averaging, worst-variable selection, and threshold checks (<= 5%,
+            # > 20%) match exact arithmetic and stay consistent with `notices`.
+            completeness_exact <- vapply(variables, function(var) {
                 var_data <- dataset[[var]]
-                round(sum(is.na(var_data)) / length(var_data) * 100, 1)
-            })
+                if (length(var_data) == 0L) 0 else sum(is.na(var_data)) / length(var_data) * 100
+            }, numeric(1))
 
-            avg_missing <- round(mean(completeness_info), 1)
+            avg_missing_exact <- mean(completeness_exact)
             # The mean across variables hides the variable that matters: four
             # complete variables plus one biomarker at 24% missing averages to
             # 4.8%, which used to print "Data completeness is excellent." and
             # never warn. The verdict now follows the worst variable; the average
             # is still reported, but it no longer decides anything.
-            worst_index <- which.max(completeness_info)
-            worst_missing <- unname(completeness_info[worst_index])
-            worst_var <- variables[[worst_index]]
+            worst_missing_exact <- max(completeness_exact)
+            worst_vars <- variables[completeness_exact == worst_missing_exact]
+            worst_var_label <- paste(worst_vars, collapse = ", ")
+
+            avg_missing <- private$.fmtPct(avg_missing_exact)
+            worst_missing <- private$.fmtPct(worst_missing_exact, thresholds = c(5, 20))
             
             # Generate clinical context
             clinical_text <- paste0(
@@ -713,14 +845,14 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 "<p><strong>", .("Data Quality Assessment"), ":</strong></p>",
                 "<ul style='margin: 5px 0 10px 20px;'>",
                 "<li>", .fmt(.("Average missing data: {pct}%"), pct = avg_missing), "</li>",
-                if (worst_missing > 0) paste0("<li>", private$.fmtVar(
+                if (worst_missing_exact > 0) paste0("<li>", private$.fmtVar(
                     .("Most incomplete variable: {variable}, {pct}% missing"),
-                    worst_var, pct = worst_missing), "</li>") else "",
+                    worst_var_label, pct = worst_missing), "</li>") else "",
                 # Fixed dark hex foregrounds (#d32f2f, #388e3c) fell below 4.5:1 on
                 # jamovi's dark theme - and these are the data-quality lines. Weight
                 # carries the emphasis instead, and the colour follows the theme.
-                if (worst_missing > 20) paste0("<li style='color: inherit; font-weight: 600;'>", .("The high missing-data rate may affect interpretation; review the missing-data mechanism."), "</li>") else "",
-                if (worst_missing <= 5) paste0("<li style='color: inherit; font-weight: 600;'>", .("Each selected variable has no more than 5% missing values."), "</li>") else "",
+                if (worst_missing_exact > 20) paste0("<li style='color: inherit; font-weight: 600;'>", .("The high missing-data rate may affect interpretation; review the missing-data mechanism."), "</li>") else "",
+                if (worst_missing_exact <= 5) paste0("<li style='color: inherit; font-weight: 600;'>", .("Each selected variable has no more than 5% missing values."), "</li>") else "",
                 "</ul>",
                 
                 "<p><strong>", .("Clinical Applications"), ":</strong></p>",
@@ -800,16 +932,28 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     next
                 }
                 
-                # IQR method
-                Q1 <- quantile(var_data_clean, 0.25, na.rm = TRUE)
-                Q3 <- quantile(var_data_clean, 0.75, na.rm = TRUE)
+                # IQR method (Hyndman-Fan type 7 linear interpolation, R default)
+                Q1 <- unname(quantile(var_data_clean, 0.25, na.rm = TRUE, type = 7))
+                Q3 <- unname(quantile(var_data_clean, 0.75, na.rm = TRUE, type = 7))
                 IQR_val <- Q3 - Q1
                 
                 lower_bound <- Q1 - 1.5 * IQR_val
                 upper_bound <- Q3 + 1.5 * IQR_val
+
+                # Scale-aware floating-point tolerance prevents IEEE-754 roundoff
+                # in Q1 +/- 1.5*IQR from falsely flagging observations mathematically
+                # equal to a fence (e.g., 0.12 vs 0.09 + 1.5*(0.09 - 0.07)).
+                scale_ref <- max(abs(Q1), abs(Q3), IQR_val)
+                fence_tol <- if (is.finite(scale_ref) && scale_ref > 0)
+                    64 * .Machine$double.eps * scale_ref else 0
                 
-                outlier_indices <- which(var_data < lower_bound | var_data > upper_bound)
-                outlier_values <- var_data[outlier_indices]
+                outlier_indices <- which(
+                    var_data < (lower_bound - fence_tol) |
+                    var_data > (upper_bound + fence_tol)
+                )
+                # Sort ascending so the reported list does not depend on row order.
+                outlier_values <- sort(var_data[outlier_indices])
+                zero_iqr <- (IQR_val == 0 && length(unique(var_data_clean)) > 1)
                 
                 # Bounds and values are formatted at the user's chosen precision;
                 # they were fixed at 3 and 2 decimals respectively, which read as
@@ -819,6 +963,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     values = outlier_values,
                     lower_bound = private$.fmtNum(lower_bound),
                     upper_bound = private$.fmtNum(upper_bound),
+                    zero_iqr = zero_iqr,
                     method = "iqr"
                 )
             }
@@ -838,7 +983,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 # The multiplication sign travels as a placeholder: a "\u{D7}"
                 # escape inside .() is keyed in the catalog as the literal escape
                 # text and never matches the parsed runtime string.
-                "<p>", .fmt(.("Potential outliers flagged using the IQR method (values beyond Q1-1.5{times}IQR or Q3+1.5{times}IQR):"), times = "\u{D7}"), "</p>"
+                "<p>", .fmt(.("Potential outliers flagged using the IQR method (values beyond Q1-1.5{times}IQR or Q3+1.5{times}IQR; quartiles via Hyndman-Fan type 7 linear interpolation, R default):"), times = "\u{D7}"), "</p>"
             )
             
             for (var in variables) {
@@ -860,6 +1005,26 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                             .("No observations were flagged beyond the IQR fences ({lower} to {upper})."),
                             lower = result$lower_bound, upper = result$upper_bound), "</p>")
                 } else {
+                    zero_iqr_note <- ""
+                    if (isTRUE(result$zero_iqr)) {
+                        private$.addNotice(
+                            "WARNING",
+                            .("Zero IQR in outlier detection"),
+                            private$.fmtVar(
+                                .("{variable} has identical quartiles (IQR = 0), so the 1.5{times}IQR fences collapse to a single value and flag every non-modal observation; interpret these flags with caution for zero-inflated or heavily tied data."),
+                                var,
+                                times = "\u{D7}",
+                                escape = FALSE
+                            )
+                        )
+                        zero_iqr_note <- paste0(
+                            "<br><span style='color: inherit; font-size: 0.9em; font-weight: 600;'>",
+                            .fmt(
+                                .("Note: Q1 and Q3 are identical (IQR = 0), so the 1.5{times}IQR fences collapse and flag every observation differing from the median; this screening rule is degenerate for zero-inflated or heavily tied data."),
+                                times = "\u{D7}"),
+                            "</span>"
+                        )
+                    }
                     report_html <- paste0(report_html,
                         "<p><strong>", safe_var, ":</strong> ",
                         .fmt(
@@ -870,14 +1035,14 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         .fmt(
                             .("IQR fences: {lower} to {upper}"),
                             lower = result$lower_bound, upper = result$upper_bound),
-                        "</span></p>")
+                        "</span>", zero_iqr_note, "</p>")
                 }
             }
             
             report_html <- paste0(report_html,
                 "<p style='margin-top: 15px; padding-top: 10px; border-top: 1px solid #ffc107; font-size: 0.9em;'>",
                 "<strong>", .("Clinical Note"), ":</strong> ", 
-                .("Outliers may indicate data entry errors, measurement issues, or genuine extreme values. Review outliers in clinical context before exclusion."),
+                .fmt(.("Outliers may indicate data entry errors, measurement issues, or genuine extreme values. For right-skewed distributions (such as many clinical biomarkers), symmetric 1.5{times}IQR fences routinely flag genuine upper-tail observations. Review outliers in clinical context before exclusion."), times = "\u{D7}"),
                 "</p></div>"
             )
             
@@ -957,14 +1122,17 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         # .fmtP() carries the relation below the reporting bound, so
                         # the template must not also supply "="; it rendered
                         # "(p = < 0.001)" in the draft-reporting block.
+                        w_val <- formatC(unname(sw_test$statistic), format = "f", digits = 3)
                         sw_sentence <- if (sw_test$p.value < 0.001)
                             .fmt(
-                                .("The Shapiro-Wilk test showed {verdict} (p &lt; 0.001)."),
-                                verdict = verdict$short)
+                                .("The Shapiro-Wilk test showed {verdict} (W = {w}, p &lt; 0.001)."),
+                                verdict = verdict$short,
+                                w = w_val)
                         else
                             .fmt(
-                                .("The Shapiro-Wilk test showed {verdict} (p = {p})."),
+                                .("The Shapiro-Wilk test showed {verdict} (W = {w}, p = {p})."),
                                 verdict = verdict$short,
+                                w = w_val,
                                 p = private$.fmtP(sw_test$p.value))
                         sentence <- paste0(sentence, " ", sw_sentence)
                     }
@@ -1002,7 +1170,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 "<strong>", .("Mean"), ":</strong> ", .("Average value of all observations. Sensitive to outliers."), "<br>",
                 "<strong>", .("Median"), ":</strong> ", .("Middle value when data is ordered. Less affected by outliers."), "<br>",
                 "<strong>", .("Standard Deviation (SD)"), ":</strong> ", .("Measure of variability around the mean."), "<br>",
-                "<strong>", .("Range"), ":</strong> ", .("Difference between maximum and minimum values."), "<br>",
+                "<strong>", .("Observed Range (Minimum to Maximum)"), ":</strong> ", .("Smallest and largest observed values (their difference, maximum minus minimum, is the scalar range)."), "<br>",
                 "</div>",
                 
                 if (self$options$distr) {
@@ -1013,9 +1181,9 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         # contradicted .normalityVerdict() - which is the single
                         # source of truth for the per-variable wording - two panels
                         # further up. Phrased as a rule, the glossary won.
-                        "<strong>", .("Shapiro-Wilk Test"), ":</strong> ", .("Tests whether the data depart from a normal distribution. A small p-value (p &lt;= 0.05) is evidence of a departure; a larger p-value does not establish normality, it only means no departure was detected. The test is sensitive to sample size, flagging trivial departures in large samples and missing real ones in small samples, so pair it with a visual check of the distribution."), "<br>",
-                        "<strong>", .("Skewness"), ":</strong> ", .("Measures asymmetry. 0 = symmetric, &gt;0 = right-skewed, &lt;0 = left-skewed."), "<br>",
-                        "<strong>", .("Kurtosis"), ":</strong> ", .("Measures tail heaviness. 3 = normal, &gt;3 = heavy tails, &lt;3 = light tails."), "<br>",
+                        "<strong>", .("Shapiro-Wilk Test"), ":</strong> ", .("Tests whether the data depart from a normal distribution. A small p-value (p &lt;= 0.05) is evidence of a departure; a larger p-value does not establish normality, it only means no departure was detected. The test is sensitive to sample size (flagging trivial departures in large samples and missing real ones in small samples) and to rounding or measurement ties (which inflate false-positive rejections), so pair W and p with a visual check of the distribution."), "<br>",
+                        "<strong>", .("Skewness"), ":</strong> ", .("Measures asymmetry (unadjusted Type 1 method-of-moments; differs from SPSS/Excel Type 2 in small samples). Symmetric distributions have skewness = 0; &gt;0 = right-skewed, &lt;0 = left-skewed."), "<br>",
+                        "<strong>", .("Kurtosis"), ":</strong> ", .("Measures tail heaviness (unadjusted Pearson Type 1; biased downward below 3 in small samples and requires at least 4 observations). 3 = normal, &gt;3 = heavy tails, &lt;3 = light tails."), "<br>",
                         "</div>"
                     )
                 } else "",
@@ -1025,7 +1193,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         "<div style='margin-bottom: 10px; padding-top: 10px; border-top: 1px solid #d1d5db;'>",
                         "<strong>", .("Outlier Detection"), ":</strong><br>",
                         "<strong>", .("IQR Method"), ":</strong> ", .fmt(.("Values beyond Q1-1.5{times}IQR or Q3+1.5{times}IQR are flagged as potential outliers for investigation."), times = "\u{D7}"), "<br>",
-                        "<strong>", .("Q1, Q3"), ":</strong> ", .("First and third quartiles (25th and 75th percentiles)."), "<br>",
+                        "<strong>", .("Q1, Q3"), ":</strong> ", .("First and third quartiles (25th and 75th percentiles), computed via Hyndman-Fan type 7 linear interpolation (R default; may differ slightly from Tukey boxplot hinges in small samples)."), "<br>",
                         "</div>"
                     )
                 } else "",

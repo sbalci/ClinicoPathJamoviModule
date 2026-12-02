@@ -137,9 +137,9 @@ Plus the cheap metadata gates the reviewer checks first:
 
 - `Version:` is past `1.0` and **identical** in `DESCRIPTION`, `jamovi/0000.yaml`,
   every `.a.yaml`, and `CITATION.cff`.
-- `License: GPL (>= 2)` (OSI-approved), and no AGPL-3 package in the newest `build/R*/`.
-  The library rejects AGPL-3, and two modules ship one transitively
-  ([section 30](#30-the-official-process-requirements-submission-updates)).
+- `License: GPL (>= 2)` (OSI-approved) and a review of license choices in the newest
+  `build/R*/`. The library excludes AGPL-3 and accepts OSL-3.0 as a license option.
+  [Section 30](#30-the-official-process-requirements-submission-updates)
 - Every key in `jamovi/00refs.yaml` is cited **and** every cited key resolves,
   with exact casing. Every entry has `title`, `author`, `year`, `url`. Check this in the
   **generated submodule**, not only the umbrella: the umbrella keeps every entry on
@@ -3145,21 +3145,16 @@ ships packages under GPL-3, LGPL-3 or Apache-2.0 (`pROC`, `insight`, `timechange
 of them combine with `GPL (>= 2)` taken as GPL-3. Its SPDX form, in `CITATION.cff` and `codemeta.json`,
 is `GPL-2.0-or-later`. Bare `GPL-2.0` is the deprecated id for *only* (all six aligned 2026-10-08).
 
-**The licence trap is in the dependencies, not in `DESCRIPTION`.** jamovi's own advice is to
-browse the packages in the module's `build/` folder for copyleft licences. On 2026-10-08 the
-newest builds held two AGPL-3 packages, both pulled in transitively:
+**Inspect transitive dependencies in the module's `build/` folder.** R uses `|` to
+offer a choice of licenses. For meddecide 1.1.9, `epiR` brings in `pander`, which
+declares `AGPL-3 | file LICENSE`. The installed `LICENSE` contains OSL-3.0,
+the option selected for the library submission. [Writing R Extensions](https://cran.r-project.org/doc/manuals/r-release/R-exts.html#Licensing) ·
+[Open Software License 3.0](https://opensource.org/license/OSL-3.0)
 
-| Module | AGPL-3 package | Pulled in by |
-|---|---|---|
-| meddecide | `pander` | `epiR` |
-| ClinicoPathDescriptives | `RhpcBLASctl` | `bigutilsr` |
-
-The page rules out AGPL-3 as the module's licence and says a GPL dependency makes the whole
-a GPL combined work. By the same logic an AGPL-3 dependency makes an AGPL-3 combined work,
-but the page does not say so. Both modules are already listed, and no reviewer has raised it.
-So this is a question to put to the jamovi team, not a verdict. `check_license` WARNs on it
-and FAILs a module whose own licence is AGPL. To trace an AGPL package to the import that
-brings it in, resolve
+`check_license` recognizes an explicit OSL-3.0 alternative or an alternative
+`file LICENSE` or `file LICENCE` headed Open Software License 3.0. An unresolved
+AGPL declaration fails the check for the module itself and produces an advisory
+for a bundled dependency. To trace a package to the import that brings it in, resolve
 `tools::package_dependencies(<Imports>, recursive = TRUE)` against `installed.packages(fields = "License")`.
 
 ### Datasets: the `0000.yaml` contract

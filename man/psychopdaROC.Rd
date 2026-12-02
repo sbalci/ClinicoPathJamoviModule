@@ -210,7 +210,8 @@ threshold table.}
 
 \item{delongTest}{Test whether the diagnostic performance differs
 significantly between multiple tests. Uses DeLong's method to compare Area
-Under the Curve (AUC) values. Requires at least two test variables.}
+Under the Curve (AUC) values. Requires at least two test variables. With a
+subgroup variable, the tests are compared within each subgroup level.}
 
 \item{plotROC}{Display ROC curves for visual assessment of classifier
 performance.}
