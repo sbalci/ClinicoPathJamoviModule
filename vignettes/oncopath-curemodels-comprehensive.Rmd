@@ -19,7 +19,13 @@ knitr::opts_chunk$set(
   fig.width = 7,
   fig.height = 5
 )
-devtools::load_all(".")
+if (requireNamespace("pkgload", quietly = TRUE) && file.exists("../DESCRIPTION")) {
+  pkgload::load_all("..", quiet = TRUE)
+} else if (requireNamespace("pkgload", quietly = TRUE) && file.exists("DESCRIPTION")) {
+  pkgload::load_all(".", quiet = TRUE)
+} else {
+  library(ClinicoPath)
+}
 ```
 
 > **Not yet released.** The `curemodels` analysis is on a development menu route, so it does
