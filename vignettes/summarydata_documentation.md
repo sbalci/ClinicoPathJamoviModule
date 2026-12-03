@@ -8,8 +8,9 @@
 | Variable selection | `vars` | validation, `dataset[[var]]` | `notices`, `todo`, `text`, `text1`, interpretation panels |
 | Distribution diagnostics | `distr` | cached `stats::shapiro.test()`, `moments::skewness()`, `moments::kurtosis()` | `text`, `reportSentences`, `glossary` |
 | Display precision | `decimal_places` | `.fmtNum()` and `gt::fmt_number()` | `text`, `text1`, `outlierReport`, `reportSentences` |
-| Outlier screening | `outliers` | `.detectOutliers()` with 1.5 x IQR fences | `outlierReport`, `glossary` |
+| Outlier screening | `outliers` | `.detectOutliers()` with 1.5 x IQR fences | `outlierReport`, `glossary`, `notices` |
 | Draft prose | `report_sentences` | `.generateReportSentences()` | `reportSentences` |
+| Interpretation guidance | `show_guidance` | `.generateClinicalInterpretation()`, `.generateAboutContent()`, `.generateGlossary()` | `clinicalInterpretation`, `aboutAnalysis`, `glossary` |
 
 ## Missing-data rule
 

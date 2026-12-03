@@ -288,7 +288,9 @@ test_that("the source schema requires vars in R and labels draft output honestly
   expect_match(schema, "title: \"Draft report sentences\"", fixed = TRUE)
   expect_match(results, "title: 'Draft Statistical Summary'", fixed = TRUE)
   expect_match(schema, "name: show_guidance", fixed = TRUE)
-  expect_true(package_version(parsed_schema$version) >= package_version("1.0.8"))
+  expect_identical(parsed_schema$weightsSupport, "none")
+  expect_false(grepl("\n", trimws(parsed_schema$description$main), fixed = TRUE))
+  expect_true(package_version(parsed_schema$version) >= package_version("1.1.7"))
   expect_match(results, "visible: (length(vars) > 0 && show_guidance)",
                fixed = TRUE)
 })

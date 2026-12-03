@@ -11,6 +11,7 @@ items:
       clearWith:
           - vars
           - distr
+          - outliers
           - decimal_places
 
     - name:  todo

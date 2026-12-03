@@ -109,7 +109,7 @@ test_that("C01-C05, C09-C11, C14-C15, C17 known answer on tiny odd dataset with 
   sent_txt <- val_strip(res$reportSentences$content)
   expect_match(
     sent_txt,
-    "7 of 8 records had non-missing values (1 missing); the mean was 4.5714 (SD 7.8285) and the median was 2.0000 (observed range -4.0000 to 20.0000).",
+    "7 of 8 records had non-missing values (1 missing); the mean was 4.5714 (SD 7.8285) and the median was 2.0000 (IQR 0.5000 to 6.5000; observed range -4.0000 to 20.0000).",
     fixed = TRUE
   )
 })
@@ -492,4 +492,246 @@ test_that("C28 VAL-summarydata-16: jamovi/summarydata.r.yaml includes primary me
   r_yaml <- yaml::read_yaml(testthat::test_path("..", "..", "jamovi", "summarydata.r.yaml"))
   refs <- unlist(r_yaml$refs)
   expect_true(all(c("ClinicoPathJamoviModule", "ShapiroWilk1965", "Royston1995", "tukey1977", "HyndmanFan1996", "JoanesGill1998") %in% refs))
+})
+
+# =============================================================================
+# INDEPENDENT-REVIEW & RELEASE-CHECK REGRESSION TESTS (AUD-summarydata-01..06)
+# =============================================================================
+
+test_that("AUD-summarydata-01: active jamovi weights are ignored unweighted and disclosed (weightsSupport = none)", {
+  d_ni <- data.frame(x = c(10, 20, 30, 40, 50))
+  attr(d_ni, "jmv-weights") <- c(1.4, 2.6, 0.8, 1.2, 3.7)
+  attr(d_ni, "jmv-weights-name") <- "w"
+  r_ni <- val_run(data = d_ni, vars = "x", distr = TRUE, report_sentences = TRUE)
+  expect_match(val_strip(r_ni$text$content), "N = 5, missing = 0", fixed = TRUE)
+  expect_match(val_strip(r_ni$text$content), "Mean 30.00 (SD 15.81)", fixed = TRUE)
+  expect_match(val_strip(r_ni$reportSentences$content), "5 of 5 records", fixed = TRUE)
+  expect_match(as.character(r_ni$notices$content), "Weights not supported", fixed = TRUE)
+
+  d_neg <- data.frame(x = c(10, 20, 30, 40, 50))
+  attr(d_neg, "jmv-weights") <- c(-1, 1, 1, 1, 1)
+  attr(d_neg, "jmv-weights-name") <- "w"
+  r_neg <- val_run(data = d_neg, vars = "x")
+  expect_match(val_strip(r_neg$text$content), "N = 5, missing = 0", fixed = TRUE)
+  expect_match(as.character(r_neg$notices$content), "Weights not supported", fixed = TRUE)
+})
+
+test_that("AUD-summarydata-02: finite 1e200 vector computes finite SD consistently across text, text1, and reportSentences", {
+  skip_if_not_installed("xml2")
+  r_big <- val_run(data = data.frame(big = c(1, 2, 3, 4, 5) * 1e200),
+                   vars = "big", distr = TRUE, report_sentences = TRUE)
+  expect_no_match(val_strip(r_big$text$content), "SD NA", fixed = TRUE)
+  expect_no_match(val_strip(r_big$reportSentences$content), "SD NA", fixed = TRUE)
+  doc <- xml2::read_html(as.character(r_big$text1$content))
+  cells <- trimws(xml2::xml_text(xml2::xml_find_all(doc, "//tbody//tr//td")))
+  expect_false(any(cells == "Inf"))
+})
+
+test_that("AUD-summarydata-03: micro-scale 1e-6 SVG axis tick labels strip 'auto' after Unicode micro sign", {
+  skip_if_not_installed("xml2")
+  r_u <- val_run(data = data.frame(u = c(1, 2, 3, 4, 5) * 1e-6), vars = "u")
+  doc <- xml2::read_html(as.character(r_u$text1$content))
+  ticks <- trimws(xml2::xml_text(xml2::xml_find_all(doc, "//*[local-name()='svg']//*[local-name()='text']")))
+  expect_false(any(grepl("auto", ticks, ignore.case = TRUE)))
+})
+
+test_that("AUD-summarydata-04: excluded all-NA variable prevents false 'Each selected variable <= 5%' claim", {
+  d <- data.frame(good = 1:5, dead = rep(NA_real_, 5))
+  r <- val_run(data = d, vars = c("good", "dead"), show_guidance = TRUE)
+  ci <- val_strip(r$clinicalInterpretation$content)
+  expect_no_match(ci, "Each selected variable has no more than 5% missing values", fixed = TRUE)
+  expect_no_match(ci, "no more than 5% missing values", fixed = TRUE)
+  expect_match(ci, "1 selected variable(s) excluded", fixed = TRUE)
+})
+
+test_that("AUD-summarydata-05: notices clearWith includes outliers", {
+  opts <- ClinicoPath:::summarydataOptions$new(vars = "x", outliers = TRUE)
+  res <- ClinicoPath:::summarydataResults$new(options = opts)
+  expect_true("outliers" %in% unlist(res$notices$.__enclos_env__$private$.clearWith))
+})
+
+test_that("AUD-summarydata-06: exact worst-missingness tie uses plural label", {
+  d <- data.frame(a = c(1, 2, 3, NA), b = c(4, 5, NA, 6), c_ok = 1:4)
+  r <- val_run(data = d, vars = c("a", "b", "c_ok"), show_guidance = TRUE)
+  ci <- val_strip(r$clinicalInterpretation$content)
+  expect_match(ci, "Most incomplete variables (tied): a, b, 25.0% missing", fixed = TRUE)
+})
+
+test_that("CFULL-summarydata-01: Shapiro-Wilk tie notice substitutes {percent} cleanly with no literal placeholder", {
+  r_hist <- val_run(data = ClinicoPath::histopathology, vars = c("Age", "OverallTime"), distr = TRUE)
+  nt_hist <- as.character(r_hist$notices$content)
+  expect_no_match(nt_hist, "\\{[A-Za-z0-9_]+\\}")
+  expect_match(nt_hist, "Age has 80\\.3% tied values \\(49 distinct values among 249 observations\\)")
+  expect_match(nt_hist, "OverallTime has 36\\.3% tied values \\(158 distinct values among 248 observations\\)")
+})
+
+test_that("CFULL-summarydata-02: exact 20% and 50% tie boundaries fire reliably without IEEE-754 miss", {
+  # Exact 20% ties: n = 20, unique = 16 (100*(1 - 16/20) = 19.999999999999996 in IEEE-754)
+  d20 <- data.frame(x = c(1:15, rep(16, 5)))
+  r20 <- val_run(data = d20, vars = "x", distr = TRUE)
+  nt20 <- as.character(r20$notices$content)
+  expect_match(nt20, "Note: Shapiro-Wilk sensitivity to ties: x has 20\\.0% tied values \\(16 distinct values among 20 observations\\)")
+
+  # Exact 50% ties at n = 30: unique = 15 -> WARNING
+  d50 <- data.frame(x = c(1:14, rep(15, 16)))
+  r50 <- val_run(data = d50, vars = "x", distr = TRUE)
+  nt50 <- as.character(r50$notices$content)
+  expect_match(nt50, "Warning: Shapiro-Wilk sensitivity to ties: x has 50\\.0% tied values \\(15 distinct values among 30 observations\\)")
+})
+
+test_that("CFULL-summarydata-03: notices render in strict severity priority order (STRONG_WARNING > WARNING > INFO)", {
+  # Triggers: weights (INFO, emitted first in .run()), high missingness (STRONG_WARNING), zero IQR (WARNING)
+  d <- data.frame(x = c(0, 0, 0, 0, 0, 10, NA, NA, NA))
+  attr(d, "jmv-weights") <- c(1, 2, 1, 1, 1, 1, 1, 1, 1)
+  attr(d, "jmv-weights-name") <- "w"
+  r <- val_run(data = d, vars = "x", outliers = TRUE)
+  lines <- strsplit(as.character(r$notices$content), "\n", fixed = TRUE)[[1]]
+  expect_gte(length(lines), 3L)
+  idx_sw <- which(startsWith(lines, "Strong warning:"))[1]
+  idx_w  <- which(startsWith(lines, "Warning:"))[1]
+  idx_i  <- which(startsWith(lines, "Note:"))[1]
+  expect_true(idx_sw < idx_w && idx_w < idx_i)
+})
+
+test_that("ENH-summarydata-01: IQR (Q1 to Q3, Type 7) appears in text, reportSentences, and always-shown glossary", {
+  # Hand oracle on negative/mixed values: c(-10, -6, -4, -2, 0) -> Type-7 Q1 = -6, Q3 = -2
+  d_neg <- data.frame(x = c(-10, -6, -4, -2, 0))
+  r <- val_run(data = d_neg, vars = "x", decimal_places = 3,
+               report_sentences = TRUE, show_guidance = TRUE, outliers = FALSE)
+  txt <- val_strip(r$text$content)
+  rs  <- val_strip(r$reportSentences$content)
+  gl  <- val_strip(r$glossary$content)
+
+  expect_match(txt, "Median: -4.000 (IQR: -6.000 to -2.000; minimum: -10.000; maximum: 0.000).", fixed = TRUE)
+  expect_match(rs, "the median was -4.000 (IQR -6.000 to -2.000; observed range -10.000 to 0.000).", fixed = TRUE)
+  expect_match(gl, "Interquartile Range (IQR, Q1 to Q3):", fixed = TRUE)
+  expect_match(gl, "Hyndman-Fan type 7", fixed = TRUE)
+
+  # n = 1 omits IQR cleanly
+  r1 <- val_run(data = data.frame(x = 5), vars = "x", report_sentences = TRUE)
+  expect_no_match(val_strip(r1$text$content), "IQR:", fixed = TRUE)
+  expect_no_match(val_strip(r1$reportSentences$content), "IQR", fixed = TRUE)
+})
+
+test_that("ENH-summarydata-02: Type 1 moment convention is disclosed in text even when show_guidance = FALSE", {
+  r4 <- val_run(data = data.frame(x = c(1, 2, 4, 10)), vars = "x", distr = TRUE, show_guidance = FALSE)
+  t4 <- val_strip(r4$text$content)
+  expect_match(t4, "Type 1 method-of-moments; Pearson kurtosis, normal = 3", fixed = TRUE)
+
+  r3 <- val_run(data = data.frame(x = c(1, 2, 100)), vars = "x", distr = TRUE, show_guidance = FALSE)
+  t3 <- val_strip(r3$text$content)
+  expect_match(t3, "Type 1 method-of-moments); kurtosis requires at least 4 observations", fixed = TRUE)
+})
+
+test_that("ENH-summarydata-03: row-level available-case caveat is visible under default show_guidance = FALSE on primary and fallback paths", {
+  skip_if_not_installed("xml2")
+  skip_if_not_installed("rvest")
+
+  # Primary gtExtras path
+  r_primary <- val_run(data = data.frame(x = 1:10), vars = "x", show_guidance = FALSE)
+  t1_p_txt <- val_strip(r_primary$text1$content)
+  expect_match(t1_p_txt, "available observations per row (unweighted)", fixed = TRUE)
+  expect_match(t1_p_txt, "aggregate to one row per patient", fixed = TRUE)
+  expect_true(val_parse_text1(r_primary$text1$content)$valid)
+
+  # Fallback path (n = 1 triggers .gtExtras_style_fallback)
+  r_fb <- val_run(data = data.frame(x = 42), vars = "x", show_guidance = FALSE)
+  t1_fb_txt <- val_strip(r_fb$text1$content)
+  expect_match(t1_fb_txt, "available observations per row (unweighted)", fixed = TRUE)
+  expect_match(t1_fb_txt, "aggregate to one row per patient", fixed = TRUE)
+  expect_true(val_parse_text1(r_fb$text1$content)$valid)
+})
+
+test_that("SEC-summarydata-01: asSource() escapes vars and scalar strings and drops undeclared/list options", {
+  # Parse only -- never evaluate any payload.
+  # 1. Poisoned CSV column names in vars (single and multi-variable)
+  single_payloads <- c(
+    'x, distr = {stop("X"); TRUE}',
+    'x", distr = {stop("X"); TRUE}, outliers = "y',
+    'x\\',
+    "x\n#injected"
+  )
+  for (nm in single_payloads) {
+    df_p <- stats::setNames(data.frame(1:5), nm)
+    an <- ClinicoPath:::summarydataClass$new(
+      options = ClinicoPath:::summarydataOptions$new(vars = nm),
+      data = df_p
+    )
+    ex <- parse(text = an$asSource())[[1]]
+    expect_identical(names(ex)[-1], c("data", "vars"))
+    expect_identical(ex$vars, nm)
+    expect_false(is.call(ex$vars))
+  }
+
+  multi_v <- c("a", 'b), distr = {stop("X"); TRUE}, outliers = c("c')
+  df_m <- as.data.frame(stats::setNames(list(1:5, 6:10), multi_v), check.names = FALSE)
+  an_m <- ClinicoPath:::summarydataClass$new(
+    options = ClinicoPath:::summarydataOptions$new(vars = multi_v),
+    data = df_m
+  )
+  ex_m <- parse(text = an_m$asSource())[[1]]
+  expect_identical(names(ex_m)[-1], c("data", "vars"))
+  expect_identical(as.character(ex_m$vars[[1]]), "c")
+  expect_identical(as.character(ex_m$vars[-1]), multi_v)
+
+  # 2. Quote-breaking, backslash, and newline strings saved into scalar options
+  scalar_opts <- c("distr", "decimal_places", "outliers", "report_sentences", "show_guidance")
+  str_variants <- c(
+    '2", distr = {stop("X"); TRUE}, outliers = "FALSE',
+    'val\\',
+    "line1\nline2"
+  )
+  for (opt_name in scalar_opts) {
+    for (payload in str_variants) {
+      an_s <- ClinicoPath:::summarydataClass$new(
+        options = ClinicoPath:::summarydataOptions$new(vars = "x"),
+        data = data.frame(x = 1:5)
+      )
+      opt_obj <- an_s$options$option(opt_name)
+      opt_obj$value <- payload
+      ex_s <- parse(text = an_s$asSource())[[1]]
+      expect_identical(names(ex_s)[-1], c("data", "vars", opt_name))
+      expect_identical(ex_s[[opt_name]], payload)
+      expect_false(is.call(ex_s[[opt_name]]))
+    }
+  }
+
+  # 3. Undeclared option name added via saved file is dropped
+  an_u <- ClinicoPath:::summarydataClass$new(
+    options = ClinicoPath:::summarydataOptions$new(vars = "x"),
+    data = data.frame(x = 1:5)
+  )
+  an_u$options$.addOption(jmvcore:::Option$new(
+    'distr = TRUE, outliers = {stop("X"); TRUE}, show_guidance', FALSE
+  ))
+  ex_u <- parse(text = an_u$asSource())[[1]]
+  expect_identical(names(ex_u)[-1], c("data", "vars"))
+
+  # 4. List value with crafted element name is dropped
+  an_l <- ClinicoPath:::summarydataClass$new(
+    options = ClinicoPath:::summarydataOptions$new(vars = "x"),
+    data = data.frame(x = 1:5)
+  )
+  opt_l <- an_l$options$option("decimal_places")
+  opt_l$value <- stats::setNames(
+    list(2), 'a = 1), distr = {stop("X"); TRUE}, list(b'
+  )
+  ex_l <- parse(text = an_l$asSource())[[1]]
+  expect_identical(names(ex_l)[-1], c("data", "vars"))
+})
+
+test_that("SEC-summarydata-02: .run() rejects out-of-range decimal_places even under init(noThrow=TRUE) + run(noThrow=TRUE)", {
+  bad_dps <- list(-3L, 50L, 1.5, NA_integer_, Inf, "2")
+  for (bad_dp in bad_dps) {
+    an <- ClinicoPath:::summarydataClass$new(
+      options = ClinicoPath:::summarydataOptions$new(vars = "x"),
+      data = data.frame(x = 1:10)
+    )
+    opt_dp <- an$options$option("decimal_places")
+    opt_dp$.__enclos_env__$private$.value <- bad_dp
+    an$init(noThrow = TRUE)
+    suppressWarnings(suppressMessages(an$run(noThrow = TRUE)))
+    expect_identical(an$.__enclos_env__$private$.status, "error")
+    expect_identical(as.character(an$results$text$content), "")
+  }
 })

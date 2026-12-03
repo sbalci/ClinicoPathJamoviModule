@@ -22,18 +22,19 @@ all variables to a common complete-case sample.
 | `data` | `Data` | required | Input data frame. |
 | `vars` | `Variables` | required in R | Numeric columns to summarize. The jamovi UI may initially have no selection and displays instructions. |
 | `distr` | `Bool` | `FALSE` | Adds Shapiro-Wilk, skewness, and kurtosis diagnostics. |
-| `decimal_places` | `Integer` | `2` | Uses 0-5 decimals for displayed statistics; Shapiro-Wilk p-values use 3 decimals. |
+| `decimal_places` | `Integer` | `2` | Uses 0-5 decimals for displayed statistics; Shapiro-Wilk p-values use 3 decimals with additional digits retained near 0.05 to preserve the test decision. |
 | `outliers` | `Bool` | `FALSE` | Flags observations outside the 1.5 x IQR fences. |
 | `report_sentences` | `Bool` | `FALSE` | Produces draft statistical sentences with available and missing counts. |
+| `show_guidance` | `Bool` | `FALSE` | Displays the clinical interpretation guide, methodological explanation, and statistical glossary. |
 
 ## Results
 
 | Output ID | Type | Title | Content |
 | :--- | :--- | :--- | :--- |
 | `notices` | `Preformatted` | Important Information | Plain-text data-quality and rendering notices. |
-| `todo` | `Html` | Data Information | Welcome instructions or excluded-variable information. |
-| `text` | `Html` | untitled | Per-variable descriptive and optional distribution text. |
-| `text1` | `Html` | Continuous Data Plots | `gtExtras::gt_plt_summary()` output; a disclosed numeric fallback is used if inline plots cannot render. |
+| `todo` | `Html` | Data Information | Welcome instructions shown when no variables are selected. |
+| `text` | `Html` | untitled | Per-variable descriptive (mean, SD, median, IQR Q1 to Q3, min/max) and optional Type-1 distribution diagnostics text. |
+| `text1` | `Html` | Continuous Data Plots | `gtExtras::gt_plt_summary()` output (or a disclosed numeric fallback if inline plots cannot render), followed by a compact row-level/available-case reminder. |
 | `clinicalInterpretation` | `Html` | Clinical Interpretation | Missingness overview, uses, and scope limitations. |
 | `aboutAnalysis` | `Html` | About This Analysis | Capabilities and interpretation cautions. |
 | `outlierReport` | `Html` | Outlier Detection Results | IQR fences and flagged values. |
@@ -59,7 +60,8 @@ flowchart LR
 
 ## Statistical and clinical boundaries
 
-- The displayed SD is the sample standard deviation from R's `sd()`.
+- The displayed SD is the Bessel-corrected sample standard deviation (computed with scale normalization to prevent overflow on extreme-magnitude finite inputs).
+- Active jamovi dataset weights are not supported (`weightsSupport: none`); all statistics are computed unweighted per row and an informational notice is emitted if weights are attached.
 - Shapiro-Wilk is run only for 3-5000 non-missing, nonconstant values. A
   non-significant result does not establish normality.
 - IQR fences are screening rules for potential outliers, not expected or

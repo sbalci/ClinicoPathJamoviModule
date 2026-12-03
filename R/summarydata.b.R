@@ -3,7 +3,6 @@
 #'
 #' @importFrom R6 R6Class
 #' @import jmvcore
-#' @importFrom magrittr %>%
 #' @importFrom gt gt tab_header fmt_number cols_label md cells_column_labels cell_text tab_style opt_stylize tab_options
 #' @importFrom gtExtras gt_plt_summary
 #' @importFrom htmltools HTML
@@ -14,14 +13,37 @@ NULL
 summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataClass",
     inherit = summarydataBase, private = list(
 
+        # Escape character values (including OptionVariables column names) and drop
+        # undeclared option names or list payloads when exporting R syntax, so
+        # crafted CSV headers or saved .omv options cannot inject R arguments.
+        .sourcifyOption = function(option) {
+            if (option$name == "data")
+                return("data = data")
+            if (!option$name %in% names(formals(summarydata)))
+                return("")
+            value <- option$value
+            if (is.list(value) || is.environment(value))
+                return("")
+            if (identical(value, option$default))
+                return("")
+            if (is.character(value)) {
+                if (length(value) == 0L || anyNA(value))
+                    return("")
+                encoded <- encodeString(value, quote = '"')
+                rhs <- if (length(encoded) == 1L) encoded else paste0("c(", paste(encoded, collapse = ", "), ")")
+                return(paste0(option$name, " = ", rhs))
+            }
+            super$.sourcifyOption(option)
+        },
+
         # Per-run cache of Shapiro-Wilk results keyed by variable name
         .shapiroCache = NULL,
 
         # Notice collection helpers. A single Preformatted (plain-text) output
-        # item: avoids BOTH the jmvcore::Notice serialization error raised by
-        # self$results$insert(999, Notice) AND any HTML in notices (project
-        # convention: notice content is plain text). Data-quality problems such
-        # as a dropped variable belong here, not in the introductory data panel.
+        # item keeps all data-quality and rendering notices deduplicated,
+        # deterministic, and HTML-free (project convention: notice content is
+        # plain text). Data-quality problems such as a dropped variable belong
+        # here, not in the introductory data panel.
         .noticeList = list(),
 
         .addNotice = function(type, title, content) {
@@ -44,7 +66,13 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 self$results$notices$setContent("")
                 return()
             }
-            blocks <- vapply(private$.noticeList, function(notice) {
+            rank_map <- c(ERROR = 1L, STRONG_WARNING = 2L, WARNING = 3L, INFO = 4L)
+            ranks <- vapply(private$.noticeList, function(notice) {
+                r <- unname(rank_map[notice$type])
+                if (is.na(r)) 5L else r
+            }, integer(1))
+            ordered_notices <- private$.noticeList[order(ranks, seq_along(ranks))]
+            blocks <- vapply(ordered_notices, function(notice) {
                 level <- switch(notice$type,
                     ERROR          = .("Error"),
                     STRONG_WARNING = .("Strong warning"),
@@ -111,7 +139,27 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             # a user looking in completely different places, and the usual cause
             # of an empty frame here is an over-restrictive row filter.
             if (nrow(self$data) == 0) {
-                jmvcore::reject(.("The dataset has no rows. If a row filter is active, check that it does not exclude every case."))
+                jmvcore::reject(
+                    .("The dataset has no rows. If a row filter is active, check that it does not exclude every case."),
+                    code = "empty_data"
+                )
+            }
+
+            dp_opt <- self$options$decimal_places
+            if (!is.numeric(dp_opt) || length(dp_opt) != 1L || !is.finite(dp_opt) ||
+                dp_opt < 0 || dp_opt > 5 || dp_opt != floor(dp_opt)) {
+                jmvcore::reject(
+                    .("Decimal places must be a whole number between 0 and 5."),
+                    code = "invalid_decimal_places"
+                )
+            }
+
+            if (!is.null(attr(self$data, "jmv-weights", exact = TRUE))) {
+                private$.addNotice(
+                    "INFO",
+                    .("Weights not supported"),
+                    .("Active dataset weights are ignored by this analysis; all descriptive statistics, distribution diagnostics, and outlier flags are computed unweighted per row.")
+                )
             }
             
             vars <- self$options$vars
@@ -224,8 +272,11 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 decimal_places <- self$options$decimal_places
                 
                 mean_x <- private$.fmtNum(mean(numeric_data, na.rm = TRUE), decimal_places)
-                sd_x <- private$.fmtNum(sd(numeric_data, na.rm = TRUE), decimal_places)
+                sd_x <- private$.fmtNum(private$.safeSd(numeric_data), decimal_places)
                 median_x <- private$.fmtNum(median(numeric_data, na.rm = TRUE), decimal_places)
+                quartiles_x <- unname(stats::quantile(numeric_data, probs = c(0.25, 0.75), na.rm = TRUE, type = 7))
+                q1_x <- private$.fmtNum(quartiles_x[1], decimal_places)
+                q3_x <- private$.fmtNum(quartiles_x[2], decimal_places)
                 min_x <- private$.fmtNum(min(numeric_data, na.rm = TRUE), decimal_places)
                 max_x <- private$.fmtNum(max(numeric_data, na.rm = TRUE), decimal_places)
                 dist_text <- ""
@@ -261,19 +312,23 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                             distribution_assessment <- verdict$long
 
                             # Rounding ties substantially inflate Shapiro-Wilk false-positive
-                            # rejection rates (e.g. 1-dp rounded measurements). Surface this
-                            # when at least 20% of observations are tied at n >= 20.
+                            # rejection rates (e.g. discretized clinical scores). Use exact
+                            # integer comparisons for the 20% and 50% cutoffs so IEEE-754
+                            # roundoff (e.g. 100*(1 - 16/20) = 19.999999999999996) does not
+                            # miss exact boundary counts, and use alphanumeric `{percent}`
+                            # because jmvcore::format() ignores underscored placeholders.
                             n_valid_sw <- length(valid_data)
-                            tie_pct <- 100 * (1 - n_unique / n_valid_sw)
-                            if (n_valid_sw >= 20 && tie_pct >= 20) {
-                                notice_type <- if (n_valid_sw >= 30 && tie_pct >= 50) "WARNING" else "INFO"
+                            n_tied <- n_valid_sw - n_unique
+                            tie_pct <- 100 * n_tied / n_valid_sw
+                            if (n_valid_sw >= 20L && 5L * n_tied >= n_valid_sw) {
+                                notice_type <- if (n_valid_sw >= 30L && 2L * n_tied >= n_valid_sw) "WARNING" else "INFO"
                                 private$.addNotice(
                                     notice_type,
                                     .("Shapiro-Wilk sensitivity to ties"),
                                     private$.fmtVar(
-                                        .("{variable} has {tie_pct}% tied values ({unique} distinct values among {n} observations); rounding or discretization ties inflate Shapiro-Wilk false-positive rates, so rely primarily on visual inspection rather than the p-value alone."),
+                                        .("{variable} has {percent}% tied values ({unique} distinct values among {n} observations); rounding or discretization ties inflate Shapiro-Wilk false-positive rates, so rely primarily on visual inspection rather than the p-value alone."),
                                         myvar,
-                                        tie_pct = formatC(tie_pct, format = "f", digits = 1),
+                                        percent = formatC(tie_pct, format = "f", digits = 1),
                                         unique = n_unique,
                                         n = n_valid_sw,
                                         escape = FALSE
@@ -329,7 +384,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         # unavailable. Suppress only genuinely undefined moments.
                         if (skew_available && kurt_available) {
                             dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> skewness = {skewness}; kurtosis = {kurtosis} (Pearson, normal = 3). {assessment}"),
+                                .("<br><em>Distribution diagnostics for {variable}:</em> skewness = {skewness}; kurtosis = {kurtosis} (Type 1 method-of-moments; Pearson kurtosis, normal = 3). {assessment}"),
                                 myvar,
                                 skewness = skew_val,
                                 kurtosis = kurt_val,
@@ -337,7 +392,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                             )
                         } else if (skew_available) {
                             dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> skewness = {skewness}; kurtosis requires at least 4 observations. {assessment}"),
+                                .("<br><em>Distribution diagnostics for {variable}:</em> skewness = {skewness} (Type 1 method-of-moments); kurtosis requires at least 4 observations. {assessment}"),
                                 myvar,
                                 skewness = skew_val,
                                 assessment = distribution_assessment
@@ -356,7 +411,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         # in the sentence, not in the value.
                         if (skew_available && kurt_available) {
                             dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001 (W = {w}); skewness = {skewness}; kurtosis = {kurtosis} (Pearson, normal = 3). {assessment}"),
+                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001 (W = {w}); skewness = {skewness}; kurtosis = {kurtosis} (Type 1 method-of-moments; Pearson kurtosis, normal = 3). {assessment}"),
                                 myvar,
                                 w = w_val,
                                 skewness = skew_val,
@@ -365,7 +420,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                             )
                         } else if (skew_available) {
                             dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001 (W = {w}); skewness = {skewness}; kurtosis requires at least 4 observations. {assessment}"),
+                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value &lt; 0.001 (W = {w}); skewness = {skewness} (Type 1 method-of-moments); kurtosis requires at least 4 observations. {assessment}"),
                                 myvar,
                                 w = w_val,
                                 skewness = skew_val,
@@ -382,7 +437,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     } else {
                         if (skew_available && kurt_available) {
                             dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p} (W = {w}); skewness = {skewness}; kurtosis = {kurtosis} (Pearson, normal = 3). {assessment}"),
+                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p} (W = {w}); skewness = {skewness}; kurtosis = {kurtosis} (Type 1 method-of-moments; Pearson kurtosis, normal = 3). {assessment}"),
                                 myvar,
                                 p = private$.fmtP(p_val),
                                 w = w_val,
@@ -392,7 +447,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                             )
                         } else if (skew_available) {
                             dist_text <- private$.fmtVar(
-                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p} (W = {w}); skewness = {skewness}; kurtosis requires at least 4 observations. {assessment}"),
+                                .("<br><em>Distribution diagnostics for {variable}:</em> Shapiro-Wilk p-value = {p} (W = {w}); skewness = {skewness} (Type 1 method-of-moments); kurtosis requires at least 4 observations. {assessment}"),
                                 myvar,
                                 p = private$.fmtP(p_val),
                                 w = w_val,
@@ -430,13 +485,15 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 # sqrt(n); the single-observation branch above already names SD, so
                 # the two branches also disagreed with each other.
                 summary_text <- private$.fmtVar(
-                    .("<strong>{variable}</strong> (N = {n}, missing = {missing}): Mean {mean} (SD {sd}). Median: {median} (minimum: {minimum}; maximum: {maximum})."),
+                    .("<strong>{variable}</strong> (N = {n}, missing = {missing}): Mean {mean} (SD {sd}). Median: {median} (IQR: {q1} to {q3}; minimum: {minimum}; maximum: {maximum})."),
                     myvar,
                     n = n_x,
                     missing = missing_x,
                     mean = mean_x,
                     sd = sd_x,
                     median = median_x,
+                    q1 = q1_x,
+                    q3 = q3_x,
                     minimum = min_x,
                     maximum = max_x
                 )
@@ -458,7 +515,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
 
                 # Ensure proper data types and remove any attributes that might interfere
                 clean_data <- as.data.frame(lapply(clean_data, function(x) {
-                    x <- if (is.factor(x)) as.numeric(as.character(x)) else as.numeric(x)
+                    x <- as.numeric(x)
                     # Remove any attributes that might cause issues
                     attributes(x) <- NULL
                     x
@@ -470,12 +527,25 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 # names only; var_list stays raw for dataset[var_list] lookups.
                 names(clean_data) <- htmltools::htmlEscape(var_list)
 
-                # Use gtExtras with explicit title (omitting title under `%>%`
-                # captures "." via deparse(substitute(df))).
+                # Pass an explicit title so gt_plt_summary() does not display
+                # the internal variable name "clean_data".
                 private$.checkpoint()
                 dp <- self$options$decimal_places
-                summary_table <- clean_data %>%
-                    gtExtras::gt_plt_summary(title = .("Continuous Variable Summary")) %>%
+                safe_sds <- vapply(var_list, function(v) private$.safeSd(dataset[[v]]), numeric(1))
+                summary_table <- clean_data |>
+                    gtExtras::gt_plt_summary(title = .("Continuous Variable Summary"))
+                # Prevent unscaled stats::sd() overflow (e.g., finite 1e200 inputs)
+                # from displaying "Inf" in the SD column when the true SD is finite.
+                if (is.data.frame(summary_table[["_data"]]) &&
+                    all(c("name", "SD") %in% names(summary_table[["_data"]]))) {
+                    row_map <- match(summary_table[["_data"]][["name"]], names(clean_data))
+                    raw_sd <- summary_table[["_data"]][["SD"]]
+                    mapped_sd <- ifelse(is.na(row_map), NA_real_, safe_sds[row_map])
+                    fix_idx <- which(!is.finite(raw_sd) & is.finite(mapped_sd))
+                    if (length(fix_idx) > 0L)
+                        summary_table[["_data"]][["SD"]][fix_idx] <- mapped_sd[fix_idx]
+                }
+                summary_table <- summary_table |>
                     # gt_plt_summary() has no precision argument and otherwise
                     # fixes these displayed statistics at one decimal place.
                     gt::fmt_number(
@@ -508,7 +578,10 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     }
                 }
 
-                htmltools::HTML(private$.themeSafeGtHtml(html_result))
+                htmltools::HTML(paste0(
+                    private$.themeSafeGtHtml(html_result),
+                    private$.rowLevelFootnoteHtml()
+                ))
             }, error = function(e) {
                 # Preserve numerical output when gtExtras cannot render, but
                 # disclose that the requested inline plots are absent.
@@ -516,9 +589,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     "WARNING",
                     .("Visual summary simplified"),
                     .("The inline distribution plots could not be rendered, so a numeric summary table is shown instead. The descriptive estimates remain available; review the text summary for the same values."))
-                simple_table <- private$.gtExtras_style_fallback(dataset, var_list)
-                htmltools::HTML(
-                    private$.themeSafeGtHtml(as.character(simple_table)))
+                private$.gtExtras_style_fallback(dataset, var_list)
             })
             
             
@@ -528,7 +599,8 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             # compact. One switch controls the three related guidance panels.
             if (self$options$show_guidance) {
                 self$results$clinicalInterpretation$setContent(
-                    private$.generateClinicalInterpretation(var_list, dataset))
+                    private$.generateClinicalInterpretation(
+                        var_list, dataset, n_excluded = length(vars_to_remove)))
                 self$results$aboutAnalysis$setContent(private$.generateAboutContent())
                 self$results$glossary$setContent(private$.generateGlossary())
             } else {
@@ -562,6 +634,23 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
         # enough for display: round(2.1460, 4) prints as "2.146", so a line could
         # read "Mean 0.2574 +/- 2.146" with two different precisions in it. Fixed
         # notation keeps every number on a line comparable.
+        # Scale-normalized sample standard deviation (Bessel-corrected, n - 1).
+        # Avoids intermediate (x - mean)^2 overflow to Inf on finite extreme-scale
+        # inputs (e.g., 1e200) while remaining mathematically identical to stats::sd().
+        .safeSd = function(x) {
+            v <- as.numeric(x)
+            v <- v[!is.na(v)]
+            n <- length(v)
+            if (n < 2L || any(!is.finite(v))) return(NA_real_)
+            s_x <- max(abs(v))
+            if (s_x == 0) return(0)
+            vs <- v / s_x
+            d <- vs - mean(vs)
+            sc <- max(abs(d))
+            if (sc == 0) return(0)
+            s_x * sc * sqrt(sum((d / sc)^2) / (n - 1))
+        },
+
         .fmtNum = function(x, dp = NULL) {
             if (is.null(dp)) dp <- self$options$decimal_places
             if (length(x) == 0) return(character(0))
@@ -691,19 +780,31 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             )
             # gtExtras 0.6.2 passes scales::cut_si(unit = "auto") in plot_data(),
             # appending the literal word "auto" to every SVG x-axis tick label
-            # (e.g., "-4 auto", "1 Tauto"). Strip the bogus suffix and the fixed
-            # textLength attribute on cleaned <text> nodes so labels stay honest.
+            # (e.g., "-4 auto", "1 Tauto", "1 \u00b5auto"). Strip the bogus suffix
+            # (including after Unicode micro prefixes) and the fixed textLength
+            # attribute on cleaned <text> nodes so labels stay honest.
             html <- gsub(
-                '(<text\\b[^>]*?)\\s+textLength="[^"]*"\\s+lengthAdjust="[^"]*"([^>]*>[^<]*?)(?: auto|(?<=[A-Za-z])auto)(</text>)',
+                '(<text\\b[^>]*?)\\s+textLength="[^"]*"\\s+lengthAdjust="[^"]*"([^>]*>[^<]*?)(?: auto|(?<=[A-Za-z\u00b5\u03bc])auto)(</text>)',
                 "\\1\\2\\3",
                 html,
                 perl = TRUE
             )
             gsub(
-                "(<text\\b[^>]*>[^<]*?)(?: auto|(?<=[A-Za-z])auto)(</text>)",
+                "(<text\\b[^>]*>[^<]*?)(?: auto|(?<=[A-Za-z\u00b5\u03bc])auto)(</text>)",
                 "\\1\\2",
                 html,
                 perl = TRUE
+            )
+        },
+
+        # Concise row-level / available-case reminder appended beneath the
+        # visual summary table (outside <table>) so it stays visible even when
+        # show_guidance = FALSE without altering HTML table structure.
+        .rowLevelFootnoteHtml = function() {
+            paste0(
+                "<p style='font-size: 0.85em; opacity: 0.85; margin-top: 6px; color: inherit;'>",
+                .("Note: Statistics use each variable's available observations per row (unweighted). If rows are repeated blocks, cores, specimens, or visits per patient, aggregate to one row per patient before interpreting results at the patient level."),
+                "</p>"
             )
         },
 
@@ -727,7 +828,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     n = length(x_clean),
                     missing = sum(is.na(x)),
                     mean = mean(x_clean, na.rm = TRUE),
-                    sd = sd(x_clean, na.rm = TRUE),
+                    sd = private$.safeSd(x_clean),
                     min = min(x_clean, na.rm = TRUE),
                     q25 = unname(quantile(x_clean, 0.25, na.rm = TRUE)),
                     median = median(x_clean, na.rm = TRUE),
@@ -757,20 +858,20 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
             )
             
             # Create gtExtras-style table
-            gt_table <- summary_stats %>%
-                gt::gt() %>%
+            gt_table <- summary_stats |>
+                gt::gt() |>
                 gt::tab_header(
                     title = gt::md(paste0("**", .("Dataset Summary"), "**")),
                     subtitle = gt::md(paste0("*", .("Comprehensive statistics for numeric variables"), "*"))
-                ) %>%
+                ) |>
                 gt::fmt_number(
                     columns = c("Mean", "SD", "Min", "Q25", "Median", "Q75", "Max"),
                     decimals = dp
-                ) %>%
+                ) |>
                 gt::sub_missing(
                     columns = "SD",
                     missing_text = "\u2014"
-                ) %>%
+                ) |>
                 gt::cols_label(
                     Variable = .("Variable"),
                     Type = .("Type"),
@@ -783,12 +884,12 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                     Median = .("Median"),
                     Q75 = .("Q75"),
                     Max = .("Max")
-                ) %>%
+                ) |>
                 gt::tab_style(
                     style = gt::cell_text(weight = "bold"),
                     locations = gt::cells_column_labels()
-                ) %>%
-                gt::opt_stylize(style = 6, color = "blue") %>%
+                ) |>
+                gt::opt_stylize(style = 6, color = "blue") |>
                 gt::tab_options(
                     table.font.size = 12,
                     heading.title.font.size = 16,
@@ -796,18 +897,21 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 )
             
             # Convert to HTML
-            html <- private$.themeSafeGtHtml(
-                as.character(gt::as_raw_html(gt_table)))
+            html <- paste0(
+                private$.themeSafeGtHtml(as.character(gt::as_raw_html(gt_table))),
+                private$.rowLevelFootnoteHtml()
+            )
             return(htmltools::HTML(html))
         },
 
         # Generate clinical interpretation for continuous variables
-        .generateClinicalInterpretation = function(variables, dataset) {
+        .generateClinicalInterpretation = function(variables, dataset, n_excluded = 0L) {
             if (length(variables) == 0) return("")
             
             # Calculate comprehensive clinical metrics
             n_vars <- length(variables)
             total_obs <- nrow(dataset)
+            n_excluded <- as.integer(n_excluded)
             
             # Assess data completeness on exact unrounded percentages so
             # averaging, worst-variable selection, and threshold checks (<= 5%,
@@ -829,6 +933,30 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
 
             avg_missing <- private$.fmtPct(avg_missing_exact)
             worst_missing <- private$.fmtPct(worst_missing_exact, thresholds = c(5, 20))
+
+            overview_text <- if (n_excluded > 0L) {
+                .fmt(
+                    .("Analysis of {nvars} summarized continuous variable(s) from {nobs} records ({excluded} selected variable(s) excluded; see notices)"),
+                    nvars = n_vars, nobs = total_obs, excluded = n_excluded)
+            } else {
+                .fmt(
+                    .("Analysis of {nvars} continuous variable(s) from {nobs} records"),
+                    nvars = n_vars, nobs = total_obs)
+            }
+
+            worst_item <- if (worst_missing_exact > 0) {
+                if (length(worst_vars) > 1L) {
+                    paste0("<li>", private$.fmtVar(
+                        .("Most incomplete variables (tied): {variable}, {pct}% missing"),
+                        worst_var_label, pct = worst_missing), "</li>")
+                } else {
+                    paste0("<li>", private$.fmtVar(
+                        .("Most incomplete variable: {variable}, {pct}% missing"),
+                        worst_var_label, pct = worst_missing), "</li>")
+                }
+            } else {
+                ""
+            }
             
             # Generate clinical context
             clinical_text <- paste0(
@@ -838,21 +966,17 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 # "patient records" was an unearned claim: nothing here establishes
                 # that a row is a patient, and in pathology series a row is very
                 # often a block, a core or a repeated measurement.
-                .fmt(
-                    .("Analysis of {nvars} continuous variable(s) from {nobs} records"),
-                    nvars = n_vars, nobs = total_obs), "</p>",
+                overview_text, "</p>",
 
                 "<p><strong>", .("Data Quality Assessment"), ":</strong></p>",
                 "<ul style='margin: 5px 0 10px 20px;'>",
                 "<li>", .fmt(.("Average missing data: {pct}%"), pct = avg_missing), "</li>",
-                if (worst_missing_exact > 0) paste0("<li>", private$.fmtVar(
-                    .("Most incomplete variable: {variable}, {pct}% missing"),
-                    worst_var_label, pct = worst_missing), "</li>") else "",
+                worst_item,
                 # Fixed dark hex foregrounds (#d32f2f, #388e3c) fell below 4.5:1 on
                 # jamovi's dark theme - and these are the data-quality lines. Weight
                 # carries the emphasis instead, and the colour follows the theme.
-                if (worst_missing_exact > 20) paste0("<li style='color: inherit; font-weight: 600;'>", .("The high missing-data rate may affect interpretation; review the missing-data mechanism."), "</li>") else "",
-                if (worst_missing_exact <= 5) paste0("<li style='color: inherit; font-weight: 600;'>", .("Each selected variable has no more than 5% missing values."), "</li>") else "",
+                if (worst_missing_exact > 20) paste0("<li style='color: inherit; font-weight: 600;'>", .("The high missing-data rate (above the conventional 20% screening threshold) may affect interpretation; review the missing-data mechanism."), "</li>") else "",
+                if (worst_missing_exact <= 5 && n_excluded == 0L) paste0("<li style='color: inherit; font-weight: 600;'>", .("Each summarized variable has no more than 5% missing values (conventional screening heuristic)."), "</li>") else "",
                 "</ul>",
                 
                 "<p><strong>", .("Clinical Applications"), ":</strong></p>",
@@ -888,7 +1012,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 
                 "<p><strong>", .("What this analysis provides"), ":</strong></p>",
                 "<ul style='margin: 5px 0 10px 20px;'>",
-                "<li>", .("Descriptive statistics: mean, median, standard deviation, min/max"), "</li>",
+                "<li>", .("Descriptive statistics: mean, standard deviation, median, interquartile range (IQR: Q1 to Q3), and observed minimum/maximum"), "</li>",
                 "<li>", .("Visual summary tables with distribution plots"), "</li>",
                 "<li>", .("Optional normality testing and distribution diagnostics"), "</li>",
                 "</ul>",
@@ -1067,8 +1191,11 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 # the sentence they were told to paste into a manuscript.
                 n <- length(var_clean)
                 mean_val <- private$.fmtNum(mean(var_clean))
-                sd_val <- private$.fmtNum(sd(var_clean))
+                sd_val <- private$.fmtNum(private$.safeSd(var_clean))
                 median_val <- private$.fmtNum(median(var_clean))
+                quartiles_val <- unname(stats::quantile(var_clean, probs = c(0.25, 0.75), na.rm = TRUE, type = 7))
+                q1_val <- private$.fmtNum(quartiles_val[1])
+                q3_val <- private$.fmtNum(quartiles_val[2])
                 min_val <- private$.fmtNum(min(var_clean))
                 max_val <- private$.fmtNum(max(var_clean))
 
@@ -1094,10 +1221,11 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         value = mean_val)
                 } else {
                     private$.fmtVar(
-                        .("For {variable}, {n} of {total} records had non-missing values ({missing} missing); the mean was {mean} (SD {sd}) and the median was {median} (observed range {min} to {max})."),
+                        .("For {variable}, {n} of {total} records had non-missing values ({missing} missing); the mean was {mean} (SD {sd}) and the median was {median} (IQR {q1} to {q3}; observed range {min} to {max})."),
                         var, n = n,
                         total = n_total, missing = n_missing,
                         mean = mean_val, sd = sd_val, median = median_val,
+                        q1 = q1_val, q3 = q3_val,
                         min = min_val, max = max_val)
                 }
                 
@@ -1170,6 +1298,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 "<strong>", .("Mean"), ":</strong> ", .("Average value of all observations. Sensitive to outliers."), "<br>",
                 "<strong>", .("Median"), ":</strong> ", .("Middle value when data is ordered. Less affected by outliers."), "<br>",
                 "<strong>", .("Standard Deviation (SD)"), ":</strong> ", .("Measure of variability around the mean."), "<br>",
+                "<strong>", .("Interquartile Range (IQR, Q1 to Q3)"), ":</strong> ", .("First and third quartiles (25th and 75th percentiles), computed via Hyndman-Fan type 7 linear interpolation (R default; may differ slightly from Tukey boxplot hinges in small samples). Their difference (Q3 minus Q1) is the scalar IQR width."), "<br>",
                 "<strong>", .("Observed Range (Minimum to Maximum)"), ":</strong> ", .("Smallest and largest observed values (their difference, maximum minus minimum, is the scalar range)."), "<br>",
                 "</div>",
                 
@@ -1186,17 +1315,20 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         "<strong>", .("Kurtosis"), ":</strong> ", .("Measures tail heaviness (unadjusted Pearson Type 1; biased downward below 3 in small samples and requires at least 4 observations). 3 = normal, &gt;3 = heavy tails, &lt;3 = light tails."), "<br>",
                         "</div>"
                     )
-                } else "",
+                } else {
+                    ""
+                },
                 
                 if (self$options$outliers) {
                     paste0(
                         "<div style='margin-bottom: 10px; padding-top: 10px; border-top: 1px solid #d1d5db;'>",
                         "<strong>", .("Outlier Detection"), ":</strong><br>",
                         "<strong>", .("IQR Method"), ":</strong> ", .fmt(.("Values beyond Q1-1.5{times}IQR or Q3+1.5{times}IQR are flagged as potential outliers for investigation."), times = "\u{D7}"), "<br>",
-                        "<strong>", .("Q1, Q3"), ":</strong> ", .("First and third quartiles (25th and 75th percentiles), computed via Hyndman-Fan type 7 linear interpolation (R default; may differ slightly from Tukey boxplot hinges in small samples)."), "<br>",
                         "</div>"
                     )
-                } else "",
+                } else {
+                    ""
+                },
                 
                 "<p style='margin-top: 15px; font-size: 0.9em; color: inherit;'>",
                 .("These statistics help assess data distribution, identify unusual values, and guide appropriate statistical analyses."),

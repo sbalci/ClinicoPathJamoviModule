@@ -432,32 +432,27 @@ summarydata(
 # OUTPUT INTERPRETATION:
 #
 # 1. **Basic Statistics**:
-#    - Mean ± SD: Central tendency and spread
-#    - Median: Robust center (not affected by outliers)
-#    - Min-Max: Range of values
+#    - Mean (SD): Central tendency and sample standard deviation (n - 1)
+#    - Median and IQR (Q1 to Q3): Robust center and Type-7 quartiles
+#    - Observed min-max: Smallest and largest observed values
 #
 # 2. **Distribution Diagnostics** (when distr = TRUE):
-#    - Shapiro-Wilk p-value:
-#      - p > 0.05: Data appears normally distributed
-#      - p <= 0.05: Data does not appear normal
-#    - Skewness:
-#      - ~0: Symmetric
-#      - >0: Right-skewed (long right tail)
-#      - <0: Left-skewed (long left tail)
-#    - Kurtosis:
-#      - ~3: Normal distribution
-#      - >3: Heavy tails (leptokurtic)
-#      - <3: Light tails (platykurtic)
+#    - Shapiro-Wilk W and p-value (exploratory, unadjusted across variables):
+#      - p > 0.05: No departure from normality detected (does not establish normality)
+#      - p <= 0.05: Evidence of departure from normality
+#    - Skewness (unadjusted Type 1 method-of-moments):
+#      - ~0: Symmetric; >0: Right-skewed; <0: Left-skewed
+#    - Kurtosis (unadjusted Pearson Type 1; requires n >= 4):
+#      - ~3: Normal distribution; >3: Heavy tails; <3: Light tails
 #
 # 3. **Outlier Detection** (when outliers = TRUE):
-#    - Uses IQR method: values beyond Q1 - 1.5×IQR or Q3 + 1.5×IQR
-#    - Lists identified outlier values
-#    - Consider data entry errors vs true extreme values
+#    - Uses 1.5 x IQR screening fences (Q1 - 1.5 x IQR, Q3 + 1.5 x IQR; not reference limits)
+#    - Lists flagged values sorted ascending
+#    - Review data entry errors vs plausible biological extremes in clinical context
 #
-# 4. **Clinical Report Sentences** (when report_sentences = TRUE):
-#    - Copy-ready text for medical documentation
-#    - Includes context and interpretation
-#    - Follows medical reporting standards
+# 4. **Draft Statistical Summary** (when report_sentences = TRUE):
+#    - Draft prose only; add units, study population, time point, and missing-data handling
+#    - Does not establish clinical reference intervals or verify downstream model assumptions
 #
 # ═══════════════════════════════════════════════════════════
 # BEST PRACTICES

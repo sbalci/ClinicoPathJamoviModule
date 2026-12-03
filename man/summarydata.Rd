@@ -28,11 +28,12 @@ data.frame(), vars = NULL} to inspect the welcome state).}
 test, skewness, and kurtosis) will be computed and explained.}
 
 \item{decimal_places}{Number of decimal places to display for statistical
-measures. Default of 2 aligns with standard laboratory reporting. Governs
-the text summary, the skewness and kurtosis values, the visual summary
-table, the outlier report and the draft statistical summary. P-values are
-normally shown to 3 decimal places; additional digits are retained near
-0.05 when needed to preserve the test decision.}
+measures. Default of 2 is a general-purpose starting value; adjust to match
+measurement precision (typically one decimal place beyond raw
+measurements). Governs the text summary, the skewness and kurtosis values,
+the visual summary table, the outlier report and the draft statistical
+summary. P-values are normally shown to 3 decimal places; additional digits
+are retained near 0.05 when needed to preserve the test decision.}
 
 \item{outliers}{If TRUE, flag observations outside the 1.5 x IQR fences as
 potential outliers. Helpful for quality control and identifying possible
@@ -63,10 +64,11 @@ A results object containing:
 }
 }
 \description{
-This module generates descriptive statistics for continuous variables.
-It provides both a textual summary and a visually appealing summary table.
-Optionally, you can enable distribution diagnostics to examine normality,
-skewness, and kurtosis.
+Generate unweighted per-row descriptive statistics (mean, standard
+deviation, median, interquartile range, and observed minimum/maximum) and a
+visual summary table for continuous variables, with optional Type-1
+distribution diagnostics (Shapiro-Wilk test, skewness, kurtosis), 1.5 x IQR
+outlier screening, and draft statistical summary sentences.
 }
 \examples{
 \donttest{

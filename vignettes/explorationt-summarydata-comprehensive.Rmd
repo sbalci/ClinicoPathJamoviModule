@@ -20,8 +20,9 @@ knitr::opts_chunk$set(
 
 The `summarydata` analysis provides descriptive summaries for numeric variables
 in jamovi and R. It reports available and missing counts, mean, sample standard
-deviation, median, minimum, and maximum. Optional panels add distribution
-diagnostics, IQR-based outlier screening, and draft statistical sentences.
+deviation, median, interquartile range (IQR: Q1 to Q3), minimum, and maximum.
+Optional panels add distribution diagnostics, IQR-based outlier screening, and
+draft statistical sentences.
 
 # Example workflow in R
 
