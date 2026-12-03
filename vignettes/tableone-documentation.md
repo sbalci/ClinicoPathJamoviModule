@@ -1,6 +1,6 @@
 # Table One — developer documentation
 
-Updated 2026-08-31 against the options, result schema and backend.
+Updated 2026-12-03 against the options, result schema, validation suite and backend.
 
 ## Scope
 
@@ -8,7 +8,7 @@ Updated 2026-08-31 against the options, result schema and backend.
 compare groups, fit models, impute values, produce plots, or calculate p-values,
 confidence intervals or standardized mean differences. Each input row is one
 case; repeated records are not deduplicated. The jamovi menu is
-ExplorationT → ClinicoPath Descriptives → Table One.
+Exploration → ClinicoPath Descriptives → Table One.
 
 ## Options
 
@@ -34,13 +34,28 @@ ExplorationT → ClinicoPath Descriptives → Table One.
 
 The styles retain their engines' quantile definitions and display precision;
 they are not guaranteed to print identical quartiles. With the verified
-tableone 0.13.2 and gtsummary 2.5.1 versions, t1 uses R's type-7 quartiles
-and t2 uses type 2. For `c(1:19, 100)`, t1's median display is
+tableone 0.13.2 and gtsummary 2.6.1 (cards 0.9.0) versions, t1 uses R's type-7
+quartiles and t2 uses type 2. Both the t1 legend and the About panel disclose
+this distinction. For `c(1:19, 100)`, t1's median display is
 `10.50 [5.75, 15.25]`; t2's underlying quartiles are 5.5 and 15.5 and its
 default integer display is `11 (6, 16)`. Both summarize the same observations.
 These definitions are described in the [R quantile reference](https://stat.ethz.ch/R-manual/R-devel/library/stats/html/quantile.html)
 and [gtsummary statistic reference](https://www.danieldsjoberg.com/gtsummary/reference/tbl_summary.html).
 Package upgrades require rerunning the numeric regression cases.
+
+Continuous precision adapts automatically up to 6 decimal places so small-scale
+clinical biomarkers (including skewed troponin series with high outliers),
+small-spread measurements around nonzero baselines, and `[1e-6, 5e-5)` values
+in t2 do not silently collapse to zero (`.columnScale()`, `.adaptiveContDigits()`,
+and `.gtsummarySmallDigits()`). Ordinary scales keep engine defaults, and values
+with `max(abs(x)) < 1e-6` trigger a rescaling recommendation in `assumptions`.
+In t1, variables with rare nonzero missingness (`< 0.05%`) display `<0.1` in the
+`Missing` column mapped positionally across the rendered matrix so prefix-sharing
+variable names (such as `Age` and `Age Group`) never collide. In t2, numeric
+variables with `< 10` distinct values emit a warning in `assumptions` even when
+`n <= 10`. Percentage summaries in `summary`, `reportSentence`, and `assumptions`
+never round incomplete rates to `100%` or rare nonzero rates to `0%`
+(`.formatPctPlain()` / `.formatPctHtml()`).
 
 Supported storage classes are numeric/integer, factor/ordered, character and
 logical. All-missing variables and unsupported R classes (including Date,

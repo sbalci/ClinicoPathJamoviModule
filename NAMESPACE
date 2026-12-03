@@ -1185,6 +1185,8 @@ importFrom(rlang,
   "!!!",
   "!!",
   .data,
+  call2,
+  new_formula,
   sym,
   syms
 )

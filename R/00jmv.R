@@ -1540,10 +1540,11 @@
         `url`="https://github.com/gastonstat/arcdiagram"), 
     `arsenal`=list(
         `type`="software", 
-        `author`="Heinzen, E Sinnwell, J Atkinson, E Gunderson, T Dougherty, G", 
-        `year`=2018, 
+        `author`="Heinzen, E., Sinnwell, J., Atkinson, E., Gunderson, T., & Dougherty, G.", 
+        `year`=2026, 
         `title`="arsenal: An Arsenal of 'R' Functions for Large-Scale Statistical Summaries", 
         `publisher`="[R package]. Retrieved from https://CRAN.R-project.org/package=arsenal", 
+        `doi`="10.32614/CRAN.package.arsenal", 
         `url`="https://CRAN.R-project.org/package=arsenal"), 
     `ates2025`=list(
         `type`="article", 
@@ -2580,12 +2581,15 @@
         `publisher`="[R package]. Retrieved from https://github.com/jthomasmock/gtExtras", 
         `url`="https://github.com/jthomasmock/gtExtras"), 
     `gtsummary`=list(
-        `type`="software", 
-        `author`="Daniel D. Sjoberg, Margie Hannum, Karissa Whiting and Emily C. Zabor", 
-        `year`=2020, 
-        `title`="gtsummary: Presentation-Ready Data Summary and Analytic Result Tables", 
-        `publisher`="[R package]. Retrieved from https://CRAN.R-project.org/package=gtsummary", 
-        `url`="https://CRAN.R-project.org/package=gtsummary"), 
+        `type`="article", 
+        `author`="Sjoberg, D. D., Whiting, K., Curry, M., Lavery, J. A., & Larmarange, J.", 
+        `year`=2021, 
+        `title`="Reproducible Summary Tables with the gtsummary Package", 
+        `publisher`="The R Journal", 
+        `volume`=13, 
+        `pages`="570-580", 
+        `doi`="10.32614/RJ-2021-053", 
+        `url`="https://doi.org/10.32614/RJ-2021-053"), 
     `gu2014circlize`=list(
         `type`="article", 
         `author`="Gu, Z., Gu, L., Eils, R., Schlesner, M., & Brors, B.", 
@@ -2735,9 +2739,10 @@
     `janitor`=list(
         `type`="software", 
         `author`="Firke, S.", 
-        `year`=2019, 
-        `title`="janitor: Simple Tools for Examining and Cleaning Dirty Data.", 
+        `year`=2024, 
+        `title`="janitor: Simple Tools for Examining and Cleaning Dirty Data", 
         `publisher`="[R package]. Retrieved from https://CRAN.R-project.org/package=janitor", 
+        `doi`="10.32614/CRAN.package.janitor", 
         `url`="https://CRAN.R-project.org/package=janitor"), 
     `jmv`=list(
         `type`="software", 
@@ -3992,10 +3997,11 @@
         `url`="https://CRAN.R-project.org/package=systemfonts"), 
     `tableone`=list(
         `type`="software", 
-        `author`="Kazuki, Y.", 
-        `year`=2019, 
-        `title`="tableone: Create 'Table 1' to Describe Baseline Characteristics", 
+        `author`="Yoshida, K., & Bartel, A.", 
+        `year`=2022, 
+        `title`="tableone: Create 'Table 1' to Describe Baseline Characteristics with or without Propensity Score Weights", 
         `publisher`="[R package]. Retrieved from https://CRAN.R-project.org/package=tableone", 
+        `doi`="10.32614/CRAN.package.tableone", 
         `url`="https://CRAN.R-project.org/package=tableone"), 
     `tangram`=list(
         `type`="software", 

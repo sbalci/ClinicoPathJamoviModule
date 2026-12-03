@@ -1,6 +1,6 @@
 # Table One — Turkish localization
 
-Updated 2026-08-31 during implementation of the review recommendations.
+Updated 2026-12-03 during implementation of validation and independent-review fixes.
 
 ## Implemented scope
 
@@ -25,6 +25,14 @@ collisions, bringing the scoped inventory to 147. `Missing (NA)` is translated
 as `Eksik (NA)` and `Total (all cases)` as `Toplam (tüm olgular)`. A complete
 About sentence explains collision handling. Catalog additions are scoped; the
 official locale compiler and real Turkish analysis outputs validate them.
+
+The 2026-12-03 validation and independent-review pass filled all 8 remaining
+empty `msgstr ""` entries (data-quality skipped notices, `N-Miss`, `N = {n}`)
+and added Turkish translations for all 13 new/updated backend strings (type-7 vs
+type-2 quartile disclosures, singular grammar templates, `< 1e-6` rescaling
+recommendation, and factual missingness report clauses) across `tr.po`, `en.po`,
+and `catalog.pot`, achieving 127/127 backend `.()` coverage (`msgfmt -c` clean,
+0 fuzzy, 0 placeholder mismatches).
 
 The full English/Turkish inventory is [tableone-tr-messages.tsv](tableone-tr-messages.tsv).
 Examples of the added translations:

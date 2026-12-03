@@ -12,8 +12,7 @@
 #' @importFrom arsenal tableby
 #' @importFrom janitor tabyl adorn_totals adorn_pct_formatting
 #' @importFrom kableExtra kable kable_styling
-#' @importFrom rlang sym
-#' @importFrom magrittr %>%
+#' @importFrom rlang sym call2 new_formula
 
 #'
 tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
@@ -36,6 +35,117 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 suffix <- suffix + 1L
             }
             candidate
+        },
+
+        # Format a proportion as a plain-text percentage without rounding nonzero
+        # small rates down to 0% or incomplete rates up to 100%.
+        .formatPctPlain = function(count, total) {
+            if (is.na(total) || total <= 0L)
+                return("0%")
+            if (count <= 0L)
+                return("0%")
+            if (count >= total)
+                return("100%")
+            pct <- 100 * count / total
+            if (pct < 0.1)
+                return("<0.1%")
+            if (round(pct, 1) >= 100)
+                return(">99.9%")
+            sprintf("%.1f%%", pct)
+        },
+
+        .formatPctHtml = function(count, total) {
+            htmltools::htmlEscape(private$.formatPctPlain(count, total))
+        },
+
+        # Characteristic scale for one numeric column based on its displayed
+        # dispersion (SD or Type-7 IQR) and, for one-sided non-negative or
+        # non-positive measurements, its location magnitude.
+        .columnScale = function(col, nonnormal = FALSE) {
+            if (!is.numeric(col))
+                return(NA_real_)
+            vals <- col[is.finite(col)]
+            if (length(vals) == 0L)
+                return(NA_real_)
+            if (isTRUE(nonnormal)) {
+                qs <- stats::quantile(vals, probs = c(0.25, 0.5, 0.75),
+                                      names = FALSE, type = 7)
+                disp <- qs[3L] - qs[1L]
+                if (is.finite(disp) && disp > 0)
+                    return(disp)
+                loc <- max(abs(qs))
+                if (is.finite(loc) && loc > 0)
+                    return(loc)
+                return(max(abs(vals)))
+            }
+            disp <- if (length(vals) >= 2L) stats::sd(vals) else NA_real_
+            loc <- abs(mean(vals))
+            one_sided <- all(vals >= 0) || all(vals <= 0)
+            candidates <- numeric()
+            if (is.finite(disp) && disp > 0)
+                candidates <- c(candidates, disp)
+            if (one_sided && is.finite(loc) && loc > 0)
+                candidates <- c(candidates, loc)
+            if (length(candidates) > 0L)
+                return(min(candidates))
+            if (is.finite(loc) && loc > 0)
+                return(loc)
+            max(abs(vals))
+        },
+
+        # Choose continuous display decimals so small-scale clinical biomarkers
+        # (even with high outliers) and small-spread measurements around a
+        # nonzero baseline do not silently round to 0.0 (0.0) or SD = 0.0,
+        # while keeping default_digits unchanged for ordinary scales.
+        .adaptiveContDigits = function(data, default_digits = 2L, max_digits = 6L,
+                                       nonnormal = FALSE) {
+            scales <- vapply(data, private$.columnScale, numeric(1),
+                             nonnormal = nonnormal)
+            scales <- scales[!is.na(scales) & scales > 0]
+            if (length(scales) == 0L)
+                return(default_digits)
+            min_scale <- min(scales)
+            # Values round to 0 at default_digits when scale < 0.5 * 10^(-default_digits)
+            threshold <- 0.5 * 10^(-default_digits)
+            if (min_scale >= threshold)
+                return(default_digits)
+            needed <- as.integer(ceiling(-log10(min_scale))) + 1L
+            as.integer(max(default_digits, min(max_digits, needed)))
+        },
+
+        # gtsummary's built-in adaptive formatter caps continuous precision at 4
+        # decimals (half-step 5e-5), silently printing 0.0000 (0.0000, 0.0000)
+        # for variables in [1e-6, 5e-5). Override digits per continuous column
+        # only when its Type-2 quartile scale falls below 5e-5, up to 6 decimals
+        # so t2 matches t1/t3 and the 1e-6 data-quality warning threshold.
+        .gtsummarySmallDigits = function(data, max_digits = 6L) {
+            rules <- list()
+            for (nm in names(data)) {
+                col <- data[[nm]]
+                if (!is.numeric(col))
+                    next
+                vals <- col[is.finite(col)]
+                if (length(unique(vals)) < 10L)
+                    next
+                qs <- stats::quantile(vals, probs = c(0.25, 0.5, 0.75),
+                                      names = FALSE, type = 2)
+                disp <- qs[3L] - qs[1L]
+                loc <- max(abs(qs))
+                scale_val <- if (is.finite(disp) && disp > 0) {
+                    disp
+                } else if (is.finite(loc) && loc > 0) {
+                    loc
+                } else {
+                    max(abs(vals))
+                }
+                if (is.finite(scale_val) && scale_val > 0 && scale_val < 5e-5) {
+                    needed <- as.integer(ceiling(-log10(scale_val))) + 1L
+                    dig <- as.integer(max(5L, min(max_digits, needed)))
+                    rules[[length(rules) + 1L]] <- rlang::new_formula(
+                        rlang::call2("all_of", nm), dig)
+                }
+            }
+            if (length(rules) == 0L) NULL else rules
         },
 
         .formatText = function(template, ...) {
@@ -114,13 +224,6 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         },
 
         .run = function() {
-            # NOTE: This function uses HTML outputs for messages instead of jmvcore::Notice
-            # due to serialization constraints in jamovi's protobuf system.
-            # When jamovi framework supports Notice serialization, migrate to:
-            # - NoticeType$ERROR for missing data/variables
-            # - NoticeType$STRONG_WARNING for data quality issues
-            # - NoticeType$WARNING for recommendations
-            # - NoticeType$INFO for confirmations
             # Restored Html content survives clearWith invalidation. Clear it
             # explicitly, including optional outputs, before any early return.
             private$.clearOutputs()
@@ -263,7 +366,9 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         .("not categorical; set category codes to Nominal or Ordinal, or use factor() in R")
                     } else if (n_distinct > 20) {
                         private$.formatText(.("{n} distinct values; maximum 20 categories"), n = n_distinct)
-                    } else NULL
+                    } else {
+                        NULL
+                    }
                     if (is.null(reason)) {
                         frequency_vars <- c(frequency_vars, var)
                     } else {
@@ -399,22 +504,59 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 # hold the two quartiles, verified on tableone 0.13.2).
                 # Names that are not continuous are ignored by print.TableOne.
                 nonnormal_vars <- if (isTRUE(self$options$nonnormal)) names(data) else NULL
+                cont_digits <- private$.adaptiveContDigits(
+                    data, default_digits = 2L,
+                    nonnormal = isTRUE(self$options$nonnormal))
 
-                render_error <- NULL
-                rendered <- tryCatch(
-                    paste(utils::capture.output(
-                        print(mytable, printToggle = TRUE, quote = FALSE,
-                              noSpaces = TRUE, missing = TRUE,
-                              nonnormal = nonnormal_vars)
-                    ), collapse = "\n"),
-                    error = function(e) { render_error <<- conditionMessage(e); NULL })
+                render_state <- new.env(parent = emptyenv())
+                render_state$error <- NULL
+                rendered_mat <- tryCatch(
+                    print(mytable, printToggle = FALSE, quote = FALSE,
+                          noSpaces = TRUE, missing = TRUE,
+                          contDigits = cont_digits,
+                          nonnormal = nonnormal_vars),
+                    error = function(e) {
+                        render_state$error <- conditionMessage(e)
+                        NULL
+                    }
+                )
 
                 # The old fallback handed the raw TableOne LIST to a Preformatted
                 # output, which renders as garbage. Say what failed instead.
-                if (is.null(rendered))
+                if (is.null(rendered_mat))
                     private$.rejectPlain(private$.formatText(
                         .("The Table One summary was computed but could not be formatted for display: {error}. Try another table style, or deselect variables with unusual storage types."),
-                        error = sub("\\.+$", "", render_error)))
+                        error = sub("\\.+$", "", render_state$error)))
+
+                # Do not display "0.0" in the Missing column when a variable has
+                # rare nonzero missingness (<0.05%, e.g., 1/10000). Map variable
+                # header rows positionally via the Missing column rather than by
+                # label prefix so columns like "Age" and "Age Group" never collide.
+                if (is.matrix(rendered_mat) && "Missing" %in% colnames(rendered_mat) &&
+                    nrow(data) > 0L) {
+                    miss_rows <- which(nzchar(trimws(rendered_mat[, "Missing"])))
+                    if (length(miss_rows) == ncol(data)) {
+                        for (k in seq_len(ncol(data))) {
+                            n_m <- sum(is.na(data[[k]]))
+                            if (n_m > 0L && (100 * n_m / nrow(data)) < 0.05 &&
+                                identical(trimws(rendered_mat[miss_rows[k], "Missing"]), "0.0")) {
+                                rendered_mat[miss_rows[k], "Missing"] <- "<0.1"
+                            }
+                        }
+                    }
+                }
+                rendered_lines <- tryCatch(
+                    utils::capture.output(print(rendered_mat, quote = FALSE)),
+                    error = function(e) {
+                        render_state$error <- conditionMessage(e)
+                        NULL
+                    }
+                )
+                if (is.null(rendered_lines))
+                    private$.rejectPlain(private$.formatText(
+                        .("The Table One summary was computed but could not be formatted for display: {error}. Try another table style, or deselect variables with unusual storage types."),
+                        error = sub("\\.+$", "", render_state$error)))
+                rendered <- paste(rendered_lines, collapse = "\n")
 
                 # The "Missing" column that missing = TRUE adds holds PERCENTAGES,
                 # not counts, and carries no unit on screen - readers transcribe
@@ -431,7 +573,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         # what precedes it - this string lost 97 of its 137
                         # characters on screen. Parentheses round-trip intact,
                         # and match the wording of the option title.
-                        .("Continuous variables are shown as median (Q1, Q3); categorical variables as N (percent of cases with a recorded value for that variable).")
+                        .("Continuous variables are shown as median (Q1, Q3) using R type-7 quartiles (brackets hold Q1 and Q3 despite the engine's IQR row header); categorical variables as N (percent of cases with a recorded value for that variable).")
                     else
                         .("Continuous variables are shown as mean (SD); categorical variables as N (percent of cases with a recorded value for that variable)."))
 
@@ -455,7 +597,9 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     missing_label <- if (unknown_label %in% categories)
                         private$.uniqueSummaryLabel(.("Missing (NA)"), categories)
                     else unknown_label
-                    tbl <- gtsummary::tbl_summary(data = data, missing_text = missing_label)
+                    t2_digits <- private$.gtsummarySmallDigits(data)
+                    tbl <- gtsummary::tbl_summary(data = data, digits = t2_digits,
+                                                  missing_text = missing_label)
                     # Single-row dichotomous summaries must name the counted
                     # level, including TRUE when every observed value is FALSE.
                     counted <- tbl$inputs$value
@@ -485,7 +629,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 private$.checkpoint()
 
                 formula_str <- jmvcore::constructFormula(terms = selected_vars)
-                formula_obj <- jmvcore::asFormula(paste('~', formula_str))
+                formula_obj <- jmvcore::asFormula(paste("~", formula_str))
                 # Checked before the tryCatch: inside it, the handler re-wrapped
                 # this rejection as "Error creating arsenal table: ...".
                 arsenal_data <- private$.htmlSafeTableData(data)
@@ -498,11 +642,12 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     stats_labels <- list(Nmiss = if (nmiss_label %in% categories)
                         private$.uniqueSummaryLabel(.("Missing (NA)"), categories)
                     else nmiss_label)
+                    arsenal_digits <- private$.adaptiveContDigits(data, default_digits = 1L)
                     tab <- arsenal::tableby(formula = formula_obj,
                                             data = arsenal_data,
                                             stats.labels = stats_labels,
                                             total = TRUE,
-                                            digits = 1,
+                                            digits = arsenal_digits,
                                             digits.count = 0,
                                             digits.pct = 1)
                     tab_summary <- summary(
@@ -527,11 +672,10 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 private$.checkpoint()
 
                 # Wrap entire janitor operation in tryCatch for error handling
-                frequency_failed <- FALSE
+                freq_state <- new.env(parent = emptyenv())
+                freq_state$failed <- FALSE
+                freq_state$skipped <- frequency_skipped
                 result <- tryCatch({
-                    # Variables too granular to tabulate; reported after the loop.
-                    skipped_vars <- frequency_skipped
-
                     table_list <- lapply(seq_along(selected_vars), function(i) {
                     var <- selected_vars[i]
 
@@ -557,23 +701,31 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         # perfectly good Sex table was destroyed by an empty
                         # neighbour. Skip the variable and say so instead.
                         if (!any(recorded)) {
-                            skipped_vars[[length(skipped_vars) + 1]] <<-
+                            freq_state$skipped[[length(freq_state$skipped) + 1L]] <-
                                 sprintf("%s (%s)", htmltools::htmlEscape(var),
                                         .("no recorded values"))
                             return(NULL)
                         }
 
-                        # Create tabyl table using actual column name
-                        table <- janitor::tabyl(data, !!rlang::sym(var),
+                        # Tabulate through an internal column name so reserved
+                        # tabyl column names (n, percent, valid_percent) never
+                        # collide when missing values add valid_percent.
+                        tabyl_input <- data.frame(.tableone_var = data[[var]],
+                                                  stringsAsFactors = FALSE)
+                        table <- janitor::tabyl(tabyl_input, !!rlang::sym(".tableone_var"),
                                                 show_missing_levels = FALSE)
 
-                        # Display labels must not collide with real categories.
-                        # Character conversion also prevents adorn_totals from
-                        # adding a duplicate factor level named Total.
+                        # Display labels must not collide with real categories,
+                        # and missing-row labels must never depend on the global
+                        # knitr.kable.NA option (which may be set to "").
                         table[[1]] <- as.character(table[[1]])
-                        if ("NA" %in% table[[1]]) {
-                            missing_label <- private$.uniqueSummaryLabel(
-                                .("Missing (NA)"), table[[1]])
+                        if (anyNA(table[[1]])) {
+                            missing_label <- if ("NA" %in% table[[1]]) {
+                                private$.uniqueSummaryLabel(
+                                    .("Missing (NA)"), table[[1]])
+                            } else {
+                                "NA"
+                            }
                             table[[1]][is.na(table[[1]])] <- missing_label
                         }
                         total_default <- .("Total")
@@ -589,7 +741,8 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         # Get the actual column names to handle different janitor output formats
                         col_names <- names(table)
                         
-                        # Rename columns for consistency - use more flexible approach
+                        # Restore user variable name in col 1 and rename metric columns
+                        names(table)[1] <- var
                         if (length(col_names) >= 2) {
                             # First column is typically the variable values, second is counts
                             names(table)[2] <- .("N")
@@ -606,11 +759,11 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         
                         table
                     }, error = function(e) {
-                        frequency_failed <<- TRUE
+                        freq_state$failed <- TRUE
                         # Record the failure and carry on with the other variables
                         # rather than aborting the whole analysis. The reason is
                         # reported in the "Not tabulated" panel below.
-                        skipped_vars[[length(skipped_vars) + 1]] <<-
+                        freq_state$skipped[[length(freq_state$skipped) + 1L]] <-
                             sprintf("%s (%s: %s)", htmltools::htmlEscape(var),
                                     class(data[[var]])[1],
                                     htmltools::htmlEscape(conditionMessage(e)))
@@ -632,19 +785,19 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
                     # Convert to an HTML table with columns centered from the second column onward:
                     # The first column (variable level) is left-aligned, and columns 2-4 are centered.
-                    styled_table <- kableExtra::kable(
-                        freq_table,
-                        format = "html",
-                        digits = 1,
-                        escape = TRUE,  # escape factor-level cell content (freq_table is plain data, not HTML)
-                        align = c("l", "c", "c", "c")  # left, center, center, center
-                    ) %>%
-                        kableExtra::kable_styling(
-                            bootstrap_options = c("striped", "hover"),
-                            full_width = FALSE,
-                            font_size = 14,
-                            position = "center"
-                        )
+                    styled_table <- kableExtra::kable_styling(
+                        kableExtra::kable(
+                            freq_table,
+                            format = "html",
+                            digits = 1,
+                            escape = TRUE,  # escape factor-level cell content (freq_table is plain data, not HTML)
+                            align = c("l", "c", "c", "c")  # left, center, center, center
+                        ),
+                        bootstrap_options = c("striped", "hover"),
+                        full_width = FALSE,
+                        font_size = 14,
+                        position = "center"
+                    )
 
                         # Combine the header and the table with spacing (hr).
                         paste0(header, styled_table, "<br><hr style='margin:20px 0;'>")
@@ -667,8 +820,8 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                             " ", .("Unused factor levels are not displayed."),
                             "</em></p>")
 
-                    if (length(skipped_vars) > 0) {
-                        body <- paste0(body, private$.frequencySkipHtml(skipped_vars))
+                    if (length(freq_state$skipped) > 0) {
+                        body <- paste0(body, private$.frequencySkipHtml(freq_state$skipped))
                     }
                     if (!nzchar(trimws(gsub("<[^>]*>", "", body))))
                         body <- paste0(
@@ -686,7 +839,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 # Checkpoint after expensive operation to allow UI update
                 private$.checkpoint()
                 self$results$tablestyle4$setContent(result)
-                if (frequency_failed) {
+                if (freq_state$failed) {
                     self$results$todo$setContent(paste0(
                         self$results$todo$content,
                         "<p><strong>",
@@ -714,9 +867,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         # ========================================================================
         # HTML Builder Helper Functions
         # ========================================================================
-        # These helpers extract HTML string building logic for maintainability.
-        # When jamovi supports Notice serialization, these can be migrated to
-        # Notice objects with appropriate NoticeType.
+        # Extract HTML panel builders for readability and dark-theme consistency.
 
         .frequencySkipHtml = function(skipped_vars) {
             paste0(
@@ -773,15 +924,16 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                    "</em></p></section>")
         },
 
-        .buildDataQualityOkHtml = function(n_final, missing_pct_original) {
+        .buildDataQualityOkHtml = function(n_final, n_complete_original, n_original) {
             # Build HTML for successful data quality check
+            complete_pct_html <- private$.formatPctHtml(n_complete_original, n_original)
             paste0(
                 "<div style='background-color: rgba(33, 159, 43, 0.1); padding: 15px; border-left: 4px solid #4caf50; margin: 10px 0; color: inherit;'>",
                 "<h4>", .("Data Quality Check"), "</h4><p><strong>",
                 .("Cases in the table"), ":</strong> ",
                 private$.formatText(.("N = {n}"), n = n_final), "</p>",
                 "<p><strong>", .("Complete cases in the source data"), ":</strong> ",
-                round(100 - missing_pct_original, 1), "%</p>",
+                complete_pct_html, "</p>",
                 "<p><em>",
                 .("None of the sample-size, missing-data or case-loss thresholds this analysis checks was crossed. These are descriptive screening heuristics, not validated clinical cutoffs or tests of statistical assumptions."),
                 "</em></p>",
@@ -808,9 +960,9 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 .("Table One summarizes characteristics of the overall cohort, such as demographics, tumor grade and laboratory measurements. It does not stratify by group or compute p-values, confidence intervals or standardized mean differences."),
                 "</p><p>", .("A row is treated as one case. Repeated records are not deduplicated. Frequency weights, when supplied, represent replicated rows, not verified unique patients or a complex survey design."),
                 "</p><h5>", .("Output styles"), "</h5><ul><li>",
-                .("tableone: continuous variables as mean (SD), or median (Q1, Q3) when requested; categorical variables as N (percent). Missingness is shown as a percentage column. Only the second level of a binary factor is displayed, with that level named."),
+                .("tableone: continuous variables as mean (SD), or median (Q1, Q3) using R type-7 quartiles when requested (row header prints IQR for the quartile pair); categorical variables as N (percent). Missingness is shown as a percentage column. Only the second level of a binary factor is displayed, with that level named."),
                 "</li><li>",
-                .("gtsummary: continuous variables as median (Q1, Q3); categorical variables as N (percent); missing counts on an Unknown row. Dichotomous row labels name the counted level, such as TRUE, 1 or yes."),
+                .("gtsummary: continuous variables as median (Q1, Q3) using type-2 quartiles and adaptive precision; categorical variables as N (percent); missing counts on an Unknown row. Dichotomous row labels name the counted level, such as TRUE, 1 or yes. Because tableone uses type-7 and gtsummary uses type-2 quartiles, small-sample quartiles can differ slightly between styles."),
                 "</li><li>",
                 .("arsenal: continuous variables as mean (SD) with the range; categorical variables as N (percent); missing counts on an N-Miss row."),
                 "</li><li>",
@@ -841,12 +993,13 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             # computed once in .run() and passed in to avoid recomputing complete.cases().
             if (is.null(n_complete)) n_complete <- sum(complete.cases(original_data))
             n_complete_original <- n_complete
+            n_incomplete_original <- n_original - n_complete_original
             # Base the missing-data branch on the raw count, not the rounded percent,
             # so tiny-but-nonzero missingness is not reported as complete data.
-            has_missing <- n_complete_original < n_original
-            missing_pct_original <- round(100 * (1 - n_complete_original / n_original), 1)
-            missing_pct_label <- if (has_missing && missing_pct_original < 0.1)
-                "&lt;0.1" else base::format(missing_pct_original)
+            has_missing <- n_incomplete_original > 0L
+            complete_pct_html <- private$.formatPctHtml(n_complete_original, n_original)
+            missing_pct_html <- private$.formatPctHtml(n_incomplete_original, n_original)
+            excluded_pct_html <- private$.formatPctHtml(excluded_n, n_original)
 
             # Variable type analysis (on final data for consistency)
             var_types <- sapply(data, function(x) {
@@ -865,53 +1018,78 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             high_missing_vars_safe <- sapply(high_missing_vars, htmltools::htmlEscape)
 
             # Build summary text with transparent reporting
+            orig_template <- if (n_original == 1L && n_vars == 1L) {
+                .("{n} case with {variables} selected variable")
+            } else if (n_original == 1L) {
+                .("{n} case with {variables} selected variables")
+            } else if (n_vars == 1L) {
+                .("{n} cases with {variables} selected variable")
+            } else {
+                .("{n} cases with {variables} selected variables")
+            }
+
             summary_text <- paste0(
                 "<div style='background-color: rgba(33, 149, 236, 0.1); padding: 15px; border-left: 4px solid #007bff; margin: 10px 0; color: inherit;'>",
                 "<h4>", .("Analysis Summary"), "</h4>",
 
                 # Original dataset info
                 "<p><strong>", .("Original dataset"), ":</strong> ",
-                private$.formatText(
-                    if (n_vars == 1L) .("{n} cases with {variables} selected variable")
-                    else .("{n} cases with {variables} selected variables"),
-                    n = n_original, variables = n_vars), "</p>",
+                private$.formatText(orig_template, n = n_original, variables = n_vars), "</p>",
                 "<p><strong>", .("Complete cases (original)"), ":</strong> ", n_complete_original, " (",
-                round(100 * n_complete_original / n_original, 1), "%)</p>",
+                complete_pct_html, ")</p>",
 
                 # Missing data transparency
                 if (has_missing) {
                     paste0("<p><strong>", .("Missing data (original)"), ":</strong> ",
-                           private$.formatText(.("{percent}% of cases have at least one missing value"),
-                                               percent = missing_pct_label),
+                           private$.formatText(.("{percent} of cases have at least one missing value"),
+                                               percent = missing_pct_html),
                            if (length(high_missing_vars_safe) > 0) {
                                paste0(" <br><em>", private$.formatText(
                                    .("Variables with >20% missing: {variables}"),
                                    variables = paste(high_missing_vars_safe, collapse = ", ")),
                                    "</em>")
-                           } else "",
+                           } else {
+                               ""
+                           },
                            "</p>")
-                } else "",
+                } else {
+                    ""
+                },
 
                 # Exclusion warning if applicable
                 if (excluded_n > 0) {
+                    excl_template <- if (excluded_n == 1L) {
+                        .("{n} case ({percent}) excluded due to missing values. Final N = {retained}")
+                    } else {
+                        .("{n} cases ({percent}) excluded due to missing values. Final N = {retained}")
+                    }
+                    note_template <- if (n_final == 1L) {
+                        .("Note: Listwise deletion was applied. The table below shows statistics for the {n} complete case only. All displayed variables use the same complete-case denominator.")
+                    } else {
+                        .("Note: Listwise deletion was applied. The table below shows statistics for the {n} complete cases only. All displayed variables use the same complete-case denominator.")
+                    }
                     paste0("<p><strong>", .("Case exclusion"), ":</strong> ",
-                           private$.formatText(
-                               .("{n} cases ({percent}%) excluded due to missing values. Final N = {retained}"),
-                               n = excluded_n, percent = round(100 * excluded_n / n_original, 1),
-                               retained = n_final), "</p>",
+                           private$.formatText(excl_template,
+                                               n = excluded_n, percent = excluded_pct_html,
+                                               retained = n_final), "</p>",
                            "<p style='color: inherit; background-color: rgba(255, 202, 33, 0.23); padding: 8px; border-radius: 4px;'>",
-                           "<em>", private$.formatText(
-                               .("Note: Listwise deletion was applied. The table below shows statistics for the {n} complete cases only. All displayed variables use the same complete-case denominator."),
-                               n = n_final), "</em></p>")
+                           "<em>", private$.formatText(note_template, n = n_final), "</em></p>")
                 } else {
+                    sample_template <- if (n_final == 1L) {
+                        .("{n} case (no exclusions applied)")
+                    } else {
+                        .("{n} cases (no exclusions applied)")
+                    }
                     paste0("<p><strong>", .("Analysis sample"), ":</strong> ",
-                           private$.formatText(.("{n} cases (no exclusions applied)"), n = n_final),
+                           private$.formatText(sample_template, n = n_final),
                            "</p>",
                            if (has_missing) {
                                paste0("<p><em>",
                                    .("Note: Missing values are present but NOT excluded. Different variables may have different sample sizes (denominators) in the table below. Consider enabling missing-value exclusion for consistent denominators."),
                                    "</em></p>")
-                           } else "")
+                           } else {
+                               ""
+                           })
                 },
 
                 "<p><strong>", .("Variable types"), ":</strong> ", type_text, "</p>",
@@ -923,9 +1101,8 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         
         .checkDataQuality = function(data, vars, original_data, n_complete = NULL) {
             # Descriptive screening heuristics, not validated clinical cutoffs:
-            # - STRONG_WARNING thresholds: N<10, missing>50%, exclusion>30%
-            # - WARNING thresholds: N<30, missing>20%, exclusion>10%
-            # These would map to NoticeType when Notice serialization is supported.
+            # - Warning thresholds: N < 10, missing > 50%, exclusion > 30%
+            # - Recommendation thresholds: N < 30, missing > 20%, exclusion > 10%
 
             # Check sample size on FINAL data (after exclusions)
             n_final <- nrow(data)
@@ -981,11 +1158,12 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     n_valid <- sum(!is.na(var_data))
 
                     # Threshold matched to gtsummary's own numeric/categorical
-                    # cut-off, measured on gtsummary 2.5.1 by sweeping k: 9 distinct
-                    # values -> n (%) per level, 10 -> median (Q1, Q3). At the old
-                    # cut-off of 5 an ECOG 0-4 or a Gleason sum was never flagged,
-                    # yet the styles still disagree about how to summarise it.
-                    if (is.numeric(var_data) && n_unique < 10 && n_valid > 10) {
+                    # cut-off, measured on gtsummary 2.5.1/2.6.1: <10 distinct
+                    # values -> n (%) per level. In sty == "t2" this happens
+                    # even when n_valid <= 10 (small case series), so warn
+                    # whenever t2 is active or n_valid > 10.
+                    if (is.numeric(var_data) && n_unique < 10 &&
+                        (n_valid > 10 || (identical(self$options$sty, "t2") && n_valid > 0L))) {
                         # INFO: Variable type recommendation
                         t1_summary <- if (isTRUE(self$options$nonnormal))
                             .("The tableone median option is enabled: numeric measurements are reported as median (Q1, Q3) in that style.")
@@ -997,7 +1175,17 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                             .("Arsenal reports mean (SD); gtsummary may report N (percent) per level. Convert the variable to nominal or ordinal if the numbers are category codes rather than measurements.")))
                     }
 
-                    if (is.character(var_data) && n_unique > n_valid * 0.8) {
+                    if (is.numeric(var_data) && n_valid > 0L) {
+                        max_abs <- max(abs(var_data[is.finite(var_data)]))
+                        if (is.finite(max_abs) && max_abs > 0 && max_abs < 1e-6) {
+                            recommendations <- c(recommendations, private$.formatText(
+                                .("Variable '{variable}' has very small numeric magnitude (max absolute value below 1e-6) and may round to zero in fixed-decimal tables. Consider rescaling units before summarizing."),
+                                variable = htmltools::htmlEscape(var)))
+                        }
+                    }
+
+                    if ((is.character(var_data) || is.factor(var_data)) &&
+                        n_unique > 10 && n_unique > n_valid * 0.8) {
                         # INFO: Variable type recommendation
                         recommendations <- c(recommendations, private$.formatText(.("Variable '{variable}' has many unique text values. Consider grouping categories."), variable = htmltools::htmlEscape(var)))
                     }
@@ -1014,27 +1202,50 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 # empty body whenever n differed from the original but every
                 # threshold still passed.
                 self$results$assumptions$setContent(
-                    private$.buildDataQualityOkHtml(n_final, missing_pct_original))
+                    private$.buildDataQualityOkHtml(n_final, n_complete, n_original))
             }
         },
 
         # jmvcore's own sourcifier writes `vars = vars(Ki-67 (%))` - unquoted and
-        # unbackticked - which is not parseable R for a non-syntactic column name.
-        # Emit character literals produced by encodeString() instead, which escapes
-        # embedded quotes and backslashes and never line-wraps. Overriding here (as
-        # opposed to appending a second `vars = ...` in asSource) is what keeps the
-        # option from being emitted twice by .asArgs().
+        # unbackticked - and quotes other character values without escaping while
+        # emitting undeclared option names and list/env keys verbatim. Filter to
+        # declared options, emit bare `data = data` only for jmvcore's synthetic
+        # data entry, encode every character literal with encodeString(), and drop
+        # unexpected container types so restored .omv/.omt options cannot inject
+        # syntax.
         .sourcifyOption = function(option) {
+            if (!option$name %in% names(formals(tableone))) {
+                return("")
+            }
+            if (identical(option$name, "data")) {
+                if (is.list(option) && !inherits(option, "Option")) {
+                    return("data = data")
+                }
+                return("")
+            }
+            value <- option$value
+            if (is.list(value) || is.environment(value)) {
+                return("")
+            }
             if (identical(option$name, "vars")) {
-                vars <- option$value
-                if (length(vars) == 0)
+                if (!is.character(value) || length(value) == 0L || anyNA(value)) {
                     return("")
+                }
                 return(paste0(
                     "vars = c(",
-                    paste(encodeString(as.character(vars), quote = '"'), collapse = ", "),
+                    paste(encodeString(value, quote = '"'), collapse = ", "),
                     ")"))
             }
-            super$.sourcifyOption(option)
+            if (is.character(value)) {
+                if (length(value) != 1L || is.na(value) || identical(value, option$default)) {
+                    return("")
+                }
+                return(paste0(option$name, " = ", encodeString(value, quote = '"')))
+            }
+            if (is.logical(value) || is.numeric(value)) {
+                return(super$.sourcifyOption(option))
+            }
+            ""
         },
 
         .setReportSentence = function(data, vars, original_data, excluded_n, n_complete = NULL) {
@@ -1046,10 +1257,9 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             if (is.null(n_complete)) n_complete <- sum(complete.cases(original_data))
             # Base the completeness branch on the raw count, not the rounded percent,
             # so tiny-but-nonzero missingness is not reported as complete data.
-            has_missing <- n_complete < n_original
-            missing_pct <- 100 * (n_original - n_complete) / n_original
-            # Report values that round to 0.0% but are non-zero as "<0.1%".
-            missing_pct_str <- if (missing_pct < 0.1) "<0.1%" else sprintf("%.1f%%", missing_pct)
+            n_incomplete <- n_original - n_complete
+            has_missing <- n_incomplete > 0L
+            missing_pct_str <- private$.formatPctPlain(n_incomplete, n_original)
 
             # Build variable list description
             var_list <- if (n_vars <= 3) {
@@ -1061,15 +1271,18 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     variables = paste(head(vars, 3), collapse = ", "), n = n_vars - 3L)
             }
 
-            # Build missing data clause
+            # Build factual missing-data clause (avoid unsourced severity bands
+            # that could conflict with the Data Quality panel or displayed rounding).
             missing_clause <- if (!has_missing) {
                 .("Complete data were available for all cases.")
-            } else if (missing_pct < 5) {
-                private$.formatText(.("Minimal missing data were detected ({percent} of cases with at least one missing value)."), percent = missing_pct_str)
-            } else if (missing_pct < 20) {
-                private$.formatText(.("Moderate missing data were observed ({percent} of cases incomplete)."), percent = missing_pct_str)
+            } else if (n_incomplete == 1L) {
+                private$.formatText(
+                    .("Missing values were present in 1 of {total} cases ({percent})."),
+                    total = n_original, percent = missing_pct_str)
             } else {
-                private$.formatText(.("Substantial missing data were present ({percent} of cases with at least one missing value)."), percent = missing_pct_str)
+                private$.formatText(
+                    .("Missing values were present in {n} of {total} cases ({percent})."),
+                    n = n_incomplete, total = n_original, percent = missing_pct_str)
             }
 
             # This text is designed to be selected and pasted, and the leading
@@ -1150,7 +1363,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         #' @return Character string with R syntax for reproducible analysis
         asSource = function() {
             if (length(self$options$vars) == 0)
-                return('')
+                return("")
 
             # .asArgs() already walks every option (data and vars included) and
             # calls .sourcifyOption() on each, so nothing may be emitted by hand
@@ -1160,7 +1373,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             pkg_name <- utils::packageName()
             if (is.null(pkg_name)) pkg_name <- "ClinicoPath"  # fallback
 
-            paste0(pkg_name, '::tableone(', private$.asArgs(incData = TRUE), ')')
+            paste0(pkg_name, "::tableone(", private$.asArgs(incData = TRUE), ")")
         }
   ) # End of public list.
 ) # End of R6Class definition.

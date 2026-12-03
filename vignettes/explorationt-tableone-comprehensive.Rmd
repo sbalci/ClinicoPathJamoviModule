@@ -131,7 +131,7 @@ Copy-ready text is editable and withheld when no table can be produced.
 
 # In jamovi
 
-Open **ExplorationT → ClinicoPath Descriptives → Table One**, select variables,
+Open **Exploration → ClinicoPath Descriptives → Table One**, select variables,
 choose a style, and expand Output Options for the summary, educational guidance
 or report sentence. The median option applies to t1 only. An empty variable
 selection displays instructions.

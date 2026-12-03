@@ -275,21 +275,21 @@ vars_to_compare <- c("Age", "Sex", "TumorStage", "Grade", "LVI")
 # Style t1: tableone (medical standard)
 style_t1 <- tableone(
   data = tableone_test,
-  vars = vars_to_compare,
+  vars = !!vars_to_compare,
   sty = "t1"
 )
 
 # Style t2: gtsummary (publication-ready)
 style_t2 <- tableone(
   data = tableone_test,
-  vars = vars_to_compare,
+  vars = !!vars_to_compare,
   sty = "t2"
 )
 
 # Style t3: arsenal (comprehensive)
 style_t3 <- tableone(
   data = tableone_test,
-  vars = vars_to_compare,
+  vars = !!vars_to_compare,
   sty = "t3"
 )
 

@@ -59598,7 +59598,7 @@ msgstr ""
 
 #: R/tableone.b.R
 msgid "Data quality check not performed"
-msgstr ""
+msgstr "Data quality check not performed"
 
 #: qualityoflife/results/quality_control_results.title
 msgid "Data Quality Control Assessment"
@@ -114625,7 +114625,7 @@ msgstr ""
 
 #: R/tableone.b.R
 msgid "N = {n}"
-msgstr ""
+msgstr "N = {n}"
 
 #: R/survival.b.R
 msgid "N = {n} observations."
@@ -115072,7 +115072,7 @@ msgstr ""
 
 #: R/tableone.b.R
 msgid "N-Miss"
-msgstr ""
+msgstr "N-Miss"
 
 #: jsummarytools/results/descriptive_stats.columns.title
 msgid "N.Valid"
@@ -117448,12 +117448,16 @@ msgid ""
 "No data quality check was performed because missing-value exclusion left no "
 "cases; the Instructions panel above explains why."
 msgstr ""
+"No data quality check was performed because missing-value exclusion left "
+"no cases; the Instructions panel above explains why."
 
 #: R/tableone.b.R
 msgid ""
 "No data quality check was performed because no selected variable could be "
 "summarized; the Instructions panel above explains why."
 msgstr ""
+"No data quality check was performed because no selected variable could "
+"be summarized; the Instructions panel above explains why."
 
 #: R/tableone.b.R
 msgid ""
@@ -117461,10 +117465,13 @@ msgid ""
 "tabulated in the janitor style; the Frequency Tables panel below explains "
 "why."
 msgstr ""
+"No data quality check was performed because no selected variable could "
+"be tabulated in the janitor style; the Frequency Tables panel below "
+"explains why."
 
 #: R/tableone.b.R
 msgid "No data quality check was performed because the dataset has no rows."
-msgstr ""
+msgstr "No data quality check was performed because the dataset has no rows."
 
 #: R/waterfall.b.R
 msgid ""
@@ -179122,6 +179129,8 @@ msgid ""
 "The data quality check was withheld because some frequency tables could not "
 "be produced; the Frequency Tables panel below explains why."
 msgstr ""
+"The data quality check was withheld because some frequency tables could "
+"not be produced; the Frequency Tables panel below explains why."
 
 #: jviolin/options/data.description
 msgid "The data to be analyzed"
@@ -205575,3 +205584,105 @@ msgid ""
 "counts and applies its own correction, independent of the Zero-Cell "
 "Correction option."
 msgstr ""
+
+#: R/tableone.b.R
+msgid ""
+"Continuous variables are shown as median (Q1, Q3) using R type-7 "
+"quartiles (brackets hold Q1 and Q3 despite the engine's IQR row header); "
+"categorical variables as N (percent of cases with a recorded value for "
+"that variable)."
+msgstr ""
+"Continuous variables are shown as median (Q1, Q3) using R type-7 "
+"quartiles (brackets hold Q1 and Q3 despite the engine's IQR row header); "
+"categorical variables as N (percent of cases with a recorded value for "
+"that variable)."
+
+#: R/tableone.b.R
+msgid ""
+"tableone: continuous variables as mean (SD), or median (Q1, Q3) using R "
+"type-7 quartiles when requested (row header prints IQR for the quartile "
+"pair); categorical variables as N (percent). Missingness is shown as a "
+"percentage column. Only the second level of a binary factor is "
+"displayed, with that level named."
+msgstr ""
+"tableone: continuous variables as mean (SD), or median (Q1, Q3) using R "
+"type-7 quartiles when requested (row header prints IQR for the quartile "
+"pair); categorical variables as N (percent). Missingness is shown as a "
+"percentage column. Only the second level of a binary factor is "
+"displayed, with that level named."
+
+#: R/tableone.b.R
+msgid ""
+"gtsummary: continuous variables as median (Q1, Q3) using type-2 "
+"quartiles and adaptive precision; categorical variables as N (percent); "
+"missing counts on an Unknown row. Dichotomous row labels name the "
+"counted level, such as TRUE, 1 or yes. Because tableone uses type-7 and "
+"gtsummary uses type-2 quartiles, small-sample quartiles can differ "
+"slightly between styles."
+msgstr ""
+"gtsummary: continuous variables as median (Q1, Q3) using type-2 "
+"quartiles and adaptive precision; categorical variables as N (percent); "
+"missing counts on an Unknown row. Dichotomous row labels name the "
+"counted level, such as TRUE, 1 or yes. Because tableone uses type-7 and "
+"gtsummary uses type-2 quartiles, small-sample quartiles can differ "
+"slightly between styles."
+
+#: R/tableone.b.R
+msgid "{n} case with {variables} selected variable"
+msgstr "{n} case with {variables} selected variable"
+
+#: R/tableone.b.R
+msgid "{n} case with {variables} selected variables"
+msgstr "{n} case with {variables} selected variables"
+
+#: R/tableone.b.R
+msgid "{percent} of cases have at least one missing value"
+msgstr "{percent} of cases have at least one missing value"
+
+#: R/tableone.b.R
+msgid ""
+"{n} case ({percent}) excluded due to missing values. Final N = "
+"{retained}"
+msgstr ""
+"{n} case ({percent}) excluded due to missing values. Final N = "
+"{retained}"
+
+#: R/tableone.b.R
+msgid ""
+"{n} cases ({percent}) excluded due to missing values. Final N = "
+"{retained}"
+msgstr ""
+"{n} cases ({percent}) excluded due to missing values. Final N = "
+"{retained}"
+
+#: R/tableone.b.R
+msgid ""
+"Note: Listwise deletion was applied. The table below shows statistics "
+"for the {n} complete case only. All displayed variables use the same "
+"complete-case denominator."
+msgstr ""
+"Note: Listwise deletion was applied. The table below shows statistics "
+"for the {n} complete case only. All displayed variables use the same "
+"complete-case denominator."
+
+#: R/tableone.b.R
+msgid "{n} case (no exclusions applied)"
+msgstr "{n} case (no exclusions applied)"
+
+#: R/tableone.b.R
+msgid ""
+"Variable '{variable}' has very small numeric magnitude (max absolute "
+"value below 1e-6) and may round to zero in fixed-decimal tables. "
+"Consider rescaling units before summarizing."
+msgstr ""
+"Variable '{variable}' has very small numeric magnitude (max absolute "
+"value below 1e-6) and may round to zero in fixed-decimal tables. "
+"Consider rescaling units before summarizing."
+
+#: R/tableone.b.R
+msgid "Missing values were present in 1 of {total} cases ({percent})."
+msgstr "Missing values were present in 1 of {total} cases ({percent})."
+
+#: R/tableone.b.R
+msgid "Missing values were present in {n} of {total} cases ({percent})."
+msgstr "Missing values were present in {n} of {total} cases ({percent})."

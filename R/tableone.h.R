@@ -111,7 +111,11 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
-                title="Instructions"))
+                title="Instructions",
+                clearWith=list(
+                    "vars",
+                    "excl",
+                    "sty")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="assumptions",
@@ -130,7 +134,7 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "vars",
                     "excl",
                     "nonnormal"),
-                visible="(sty:t1)",
+                visible="(length(vars) > 0 && sty:t1)",
                 refs="tableone"))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -139,7 +143,7 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 clearWith=list(
                     "vars",
                     "excl"),
-                visible="(sty:t2)",
+                visible="(length(vars) > 0 && sty:t2)",
                 refs="gtsummary"))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -148,7 +152,7 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 clearWith=list(
                     "vars",
                     "excl"),
-                visible="(sty:t3)",
+                visible="(length(vars) > 0 && sty:t3)",
                 refs="arsenal"))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -157,13 +161,13 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 clearWith=list(
                     "vars",
                     "excl"),
-                visible="(sty:t4)",
+                visible="(length(vars) > 0 && sty:t4)",
                 refs="janitor"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="reportSentence",
                 title="Copy to Manuscript",
-                visible="(showReportSentence)",
+                visible="(length(vars) > 0 && showReportSentence)",
                 clearWith=list(
                     "vars",
                     "excl",
@@ -173,7 +177,7 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="summary",
                 title="Summary",
-                visible="(showSummary)",
+                visible="(length(vars) > 0 && showSummary)",
                 clearWith=list(
                     "vars",
                     "excl",

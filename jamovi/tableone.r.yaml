@@ -7,6 +7,10 @@ items:
   - name: todo
     title: "Instructions"
     type: Html
+    clearWith:
+      - vars
+      - excl
+      - sty
     # Displays welcome and instruction text when no variables are selected.
 
   - name: assumptions
@@ -27,7 +31,7 @@ items:
       - vars
       - excl
       - nonnormal
-    visible: (sty:t1)
+    visible: (length(vars) > 0 && sty:t1)
     refs: tableone
 
   - name: tablestyle2
@@ -36,7 +40,7 @@ items:
     clearWith:
       - vars
       - excl
-    visible: (sty:t2)
+    visible: (length(vars) > 0 && sty:t2)
     refs: gtsummary
 
   - name: tablestyle3
@@ -45,7 +49,7 @@ items:
     clearWith:
       - vars
       - excl
-    visible: (sty:t3)
+    visible: (length(vars) > 0 && sty:t3)
     refs: arsenal
 
   - name: tablestyle4
@@ -54,7 +58,7 @@ items:
     clearWith:
       - vars
       - excl
-    visible: (sty:t4)
+    visible: (length(vars) > 0 && sty:t4)
     refs: janitor
 
 
@@ -62,7 +66,7 @@ items:
   - name: reportSentence
     title: "Copy to Manuscript"
     type: Html
-    visible: (showReportSentence)
+    visible: (length(vars) > 0 && showReportSentence)
     clearWith:
       - vars
       - excl
@@ -72,7 +76,7 @@ items:
   - name: summary
     title: "Summary"
     type: Html
-    visible: (showSummary)
+    visible: (length(vars) > 0 && showSummary)
     clearWith:
       - vars
       - excl
