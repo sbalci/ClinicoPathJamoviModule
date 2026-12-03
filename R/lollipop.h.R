@@ -308,7 +308,7 @@ lollipopBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "lollipop",
-                version = c(1,1,7),
+                version = c(1,1,9),
                 options = options,
                 results = lollipopResults$new(options=options),
                 data = data,
