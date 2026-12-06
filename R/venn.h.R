@@ -633,7 +633,7 @@ vennResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 width=700,
                 height=450,
                 renderFun=".plotGgvenn",
-                requiresData=TRUE,
+                requiresData=FALSE,
                 visible="(show_ggvenn)",
                 refs=list(
                     "ggvenn")))
@@ -644,7 +644,7 @@ vennResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 width=700,
                 height=450,
                 renderFun=".plotGgVennDiagram",
-                requiresData=TRUE,
+                requiresData=FALSE,
                 visible="(show_ggVennDiagram)",
                 refs=list(
                     "ggVennDiagram",
@@ -657,7 +657,7 @@ vennResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 width=700,
                 height=450,
                 renderFun=".plotUpsetR",
-                requiresData=TRUE,
+                requiresData=FALSE,
                 visible="(show_upsetR)",
                 refs=list(
                     "UpSetR")))
@@ -668,7 +668,7 @@ vennResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 width=700,
                 height=450,
                 renderFun=".plotComplexUpset",
-                requiresData=TRUE,
+                requiresData=FALSE,
                 visible="(show_complexUpset)",
                 refs=list(
                     "ComplexUpset")))

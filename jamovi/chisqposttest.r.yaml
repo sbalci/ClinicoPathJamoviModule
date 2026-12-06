@@ -254,7 +254,7 @@ items:
       height: 400
       renderFun: .plot
       visible: (plot)
-      requiresData: true
+      requiresData: false
       clearWith:
           - rows
           - cols

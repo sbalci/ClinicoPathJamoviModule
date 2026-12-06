@@ -298,8 +298,41 @@ with tempfile.TemporaryDirectory() as m:
     assert 'bad::.plotRows' not in warns, warns                       # a declared data route with a rowless state
 print('round-9 checks: ok')
 
+# library-audit 2026-09-16 ClinicoPathDescriptives [LOW] (dataquality): the dataset was wrapped,
+# `list(data = as.data.frame(analysis_data), ...)`, and the value-side pattern wanted a bare name.
+with tempfile.TemporaryDirectory() as m:
+    write(m, 'jamovi/bad.a.yaml', 'name: bad\nmenuGroup: Exploration\noptions: []\n')
+    write(m, 'jamovi/bad.r.yaml', 'items:\n  - name: a\n    type: Image\n    renderFun: .plotA\n    requiresData: true\n')
+    write(m, 'R/bad.b.R', '''badClass <- R6::R6Class("badClass", private = list(
+    .plotA = function(image, ...) {
+        if (is.null(image$state)) return(FALSE)
+        TRUE
+    },
+    .run = function() {
+        plotData <- list(
+            data = as.data.frame(analysis_data),
+            threshold = 5
+        )
+        self$results$a$setState(plotData)
+        named <- list(vars = names(analysis_data), threshold = 5)
+        self$results$b$setState(named)
+    }
+))
+''')
+    sys.argv = ['release_gate.py', '--root', m]
+    spec = importlib.util.spec_from_file_location('release_gate', GATE)
+    rg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rg)
+    rg.check_state_payload()
+    rg.check_requires_data()
+    warns = '\n'.join(rg.WARN)
+    assert 'bad.b.R:11 (plotData <- list(analysis_data))' in warns, warns
+    assert 'bad.b.R:13' not in warns, warns                           # names(analysis_data) is not the rows
+    assert 'draw only from image$state' in '\n'.join(rg.FAIL) and 'bad:a' in '\n'.join(rg.FAIL), rg.FAIL   # surplus blocks
+print('wrapped-dataset state payload check: ok')
+
 # Round 4 jjstatsplot (library-audit 2026-09-16 jjstatsplot) checks:
-# - 00refs.yaml missing author/year/title (FAIL)
+# - 00refs.yaml missing author/year/title (FAIL); entry with no url (FAIL since 2026-12-06)
 # - dead Remotes: entry not in Imports/Suggests/Depends (WARN)
 # - dotted option names in .a.yaml (FAIL after the five-module shipped count reached zero)
 # - raw-data / ggplot object setState (setState(plot), setState(as.data.frame(data)), setState(state_df))
@@ -322,6 +355,11 @@ with tempfile.TemporaryDirectory() as m:
     year: 2024
     title: "waffle"
     url: https://github.com/ClinicoPath/waffle
+  nolink:
+    type: article
+    author: "Royston, P."
+    year: 2006
+    title: "An article with a DOI and no url"
 ''')
     write(m, 'jamovi/bad.a.yaml', '''name: bad
 menuGroup: JJStatsPlot
@@ -382,11 +420,12 @@ refs:
         fn()
     fails, warns = '\n'.join(rg.FAIL), '\n'.join(rg.WARN)
     assert 'ggdist (author/year)' in fails and 'waffle' not in fails, fails
+    assert 'have no url: nolink' in fails, fails                      # missing url blocks (2026-12-06)
     assert 'arcdiagram' in warns and 'waffle' not in warns, warns
     assert 'bad::test.value' in fails and 'bad::testValue' not in fails, fails
     assert 'setState(plot)' in warns and 'setState(as.data.frame(data))' in warns and 'setState(state_df)' in warns, warns
     assert 'bad::corr (3 counter rows)' in warns, warns
-    assert 'bad:plot2' not in warns, warns                            # comma-first .plot2 reads self$data -> NOT surplus
+    assert 'bad:plot2' not in warns + fails, warns + fails            # comma-first .plot2 reads self$data -> NOT surplus
 print('round-4 jjstatsplot checks: ok')
 
 # A dotted option is a release blocker only when its analysis ships. Keep D/P/T analyses

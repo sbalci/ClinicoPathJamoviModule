@@ -141,7 +141,7 @@ A results object containing:
 \tabular{llllll}{
 \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
-\code{results$dataInfo} \tab \tab \tab \tab \tab a html \cr
+\code{results$dataInfo} \tab \tab \tab \tab \tab a table \cr
 \code{results$pyramidTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 \code{results$plotGGCharts} \tab \tab \tab \tab \tab an image \cr
@@ -149,9 +149,9 @@ A results object containing:
 
 Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
 
-\code{results$pyramidTable$asDF}
+\code{results$dataInfo$asDF}
 
-\code{as.data.frame(results$pyramidTable)}
+\code{as.data.frame(results$dataInfo)}
 }
 \description{
 Generates an age pyramid from an age variable and a gender variable.

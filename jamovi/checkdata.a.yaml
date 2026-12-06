@@ -5,6 +5,7 @@ menuGroup: ExplorationT
 menuSubgroup: ClinicoPath Data Quality
 version: '1.1.6'
 jas: '1.2'
+weightsSupport: none
 
 description:
     main: >
@@ -127,7 +128,7 @@ options:
             Apply transformation before outlier detection to handle skewed distributions (especially right-skewed lab values).
 
     - name: mcarTest
-      title: Explain MCAR testability
+      title: MCAR testability explanation
       type: Bool
       default: false
       description:

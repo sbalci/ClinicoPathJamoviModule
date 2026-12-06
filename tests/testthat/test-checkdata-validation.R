@@ -106,7 +106,7 @@ test_that("C07/C08/C09/C10/C11/C12 outlier methods, consensus, severity and tran
   expect_equal(ot_raw$value, 100, tolerance = 1e-8)
   expect_equal(ot_raw$zscore, round(2.8281283043, 3), tolerance = 1e-8)
   expect_identical(c(ot_raw$zscoreFlag, ot_raw$iqrFlag, ot_raw$madFlag), c("-", "Yes", "Yes"))
-  expect_identical(ot_raw$severity, "Extreme (flagged by 2 of 3 methods; magnitude by modified Z)")
+  expect_identical(ot_raw$severity, "Extreme (flagged by 2 of 2 capable methods; magnitude by modified Z)")
 
   expect_equal(r_log$outliers$asDF$zscore, round(2.69058322864, 3), tolerance = 1e-8)
   expect_match(r_log$outliers$asDF$severity, "on the log scale", fixed = TRUE)
@@ -166,13 +166,14 @@ test_that("C17/C24 categorical distribution and entropy match independent oracle
   expect_identical(sum(r_sex$duplicates$asDF$count), sum(!is.na(hp$Sex)))
 })
 
-test_that("C21 dropout Wilson 95% CI matches stats::prop.test(correct = FALSE) on A3", {
-  # Oracle: Wilson (1927) / stats::prop.test(5, 6, correct = FALSE)
+test_that("C21 dropout Wilson 95% CI (last-quarter missing rate) and one-sided hypergeometric p match oracle on A3", {
+  # Oracle: Wilson (1927) on last-quarter rate k/q = 5/5 (stats::prop.test(5, 5, correct = FALSE))
+  # and one-sided exact hypergeometric phyper(4, 5, 15, 6, lower.tail = FALSE) = 3.87e-4
   d <- data.frame(v = c(1:14, rep(NA, 6)))
   r <- .cd_call(d, var = "v", showPatterns = TRUE)
-  ci <- suppressWarnings(stats::prop.test(5, 6, correct = FALSE)$conf.int)
+  ci <- suppressWarnings(stats::prop.test(5, 5, correct = FALSE)$conf.int)
   desc <- r$patterns$asDF$description[grepl("dropout pattern", r$patterns$asDF$description)]
-  expect_match(desc, sprintf("Likely dropout pattern \\(83\\.3%%.*95%% CI: %.1f%%-%.1f%%; 25\\.0%% expected",
+  expect_match(desc, sprintf("Likely dropout pattern \\(83\\.3%%.*last-quarter missing rate 100\\.0%%, 95%% CI: %.1f%%-%.1f%%.*25\\.0%% share expected.*one-sided exact hypergeometric p<0\\.001",
                              ci[1] * 100, ci[2] * 100))
 })
 
@@ -491,4 +492,230 @@ test_that("VAL-checkdata-21 (C32) bibliographic references accurately cite Tiern
   ryml_txt <- paste(readLines(ryml_path, warn = FALSE), collapse = "\n")
   expect_match(ryml_txt, "iglewicz", ignore.case = TRUE)
   expect_match(ryml_txt, "little", ignore.case = TRUE)
+})
+
+# ===========================================================================
+# REGRESSION TESTS FOR INDEPENDENT REVIEW FINDINGS (IR-checkdata-01..17)
+# ===========================================================================
+
+test_that("IR-checkdata-01/03/04 per-rule clinical disqualifiers preserve standard unit columns and report Not assessed accurately", {
+  # Standard unit-annotated clinical columns MUST run plausibility checks
+  std_cases <- list(
+    "Hemoglobin (g/dL)"  = c(-50, 999, rep(13.5, 30)),
+    "Hemoglobin (g/L)"   = c(-50, 999, rep(135, 30)),
+    "Creatinine (mg/dL)" = c(-10, 500, rep(1.0, 30)),
+    "Age_at_biopsy"      = c(-5, 250, rep(55, 30))
+  )
+  for (nm in names(std_cases)) {
+    df_c <- stats::setNames(data.frame(std_cases[[nm]], check.names = FALSE), nm)
+    r_c <- .cd_call(df_c, var = nm, clinicalValidation = TRUE, showPatterns = TRUE)
+    expect_true(any(grepl("^Clinical Validation:", r_c$patterns$asDF$pattern)), info = nm)
+  }
+
+  # Non-target / non-SI columns MUST NOT trigger false clinical flags
+  non_target <- list(
+    "HbF"              = c(0.5, 0.8, 1.1, rep(0.9, 20)),
+    "weight_pounds"    = c(150, 180, 215, rep(175, 20)),
+    "height_ft"        = c(5.2, 5.8, 6.1, rep(5.6, 20)),
+    "sample_weight"    = c(0.8, 1.0, 1.2, rep(1.0, 20)),
+    "urine_creatinine" = c(25, 120, 240, rep(110, 20)),
+    "pancreas_weight"  = c(70, 85, 220, rep(90, 20))
+  )
+  for (nm in names(non_target)) {
+    df_f <- stats::setNames(data.frame(non_target[[nm]], check.names = FALSE), nm)
+    r_f <- .cd_call(df_f, var = nm, clinicalValidation = TRUE, showPatterns = TRUE)
+    expect_false(any(grepl("^Clinical Validation:", r_f$patterns$asDF$pattern)), info = nm)
+  }
+
+  # Unchecked variables or clinicalValidation=FALSE report "Not assessed"
+  r_off <- .cd_call(data.frame(Age = c(-50, 300, rep(50, 30))), var = "Age", clinicalValidation = FALSE)
+  expect_match(r_off$qualityText$content, "Clinical Checks:.*Not assessed")
+  expect_false(grepl("0 plausibility checks failed", r_off$qualityText$content, fixed = TRUE))
+
+  r_glu <- .cd_call(data.frame(Glucose = c(-50, 9999, rep(95, 30))), var = "Glucose", clinicalValidation = TRUE)
+  expect_match(r_glu$qualityText$content, "Clinical Checks:.*Not assessed")
+  expect_false(grepl("0 plausibility checks failed", r_glu$qualityText$content, fixed = TRUE))
+})
+
+test_that("IR-checkdata-02 dropout rule requires one-sided hypergeometric p < 0.05 and reports valid last-quarter Wilson CI", {
+  # Single missing value in N=5 (exact p = 0.200) must NOT trigger Likely dropout
+  r5 <- .cd_call(data.frame(x = c(1, 2, 3, 4, NA)), var = "x", showOutliers = FALSE, showPatterns = TRUE)
+  expect_false(any(grepl("Likely dropout pattern", r5$patterns$asDF$description)))
+
+  # N=100, m=75, q=25, k=25: last-quarter rate 100.0% [86.7%-100.0%], one-sided p<0.001
+  r75 <- .cd_call(data.frame(x = c(rep(1, 25), rep(NA, 75))), var = "x", showOutliers = FALSE, showPatterns = TRUE)
+  d75 <- r75$patterns$asDF$description[grepl("dropout pattern", r75$patterns$asDF$description)]
+  expect_match(d75, "last-quarter missing rate 100\\.0%, 95% CI: 86\\.7%-100\\.0%.*one-sided exact hypergeometric p<0\\.001")
+})
+
+test_that("IR-checkdata-05/06/07/13/15/16 narrative, cross-output, and floating-point consistency hold", {
+  # Constant variable Grade C must not advise 'No immediate actions required'
+  r_const <- .cd_call(data.frame(x = rep(5, 50)), var = "x", showSummary = TRUE)
+  expect_false(grepl("No immediate actions required", r_const$naturalSummary$content, fixed = TRUE))
+  expect_match(r_const$naturalSummary$content, "constant value")
+
+  # todo does not advertise Regulatory compliance; aboutAnalysis does not claim validation studies
+  r0 <- .cd_call(data.frame(x = 1:10), var = NULL)
+  r_ab <- .cd_call(data.frame(x = 1:10), var = "x", showAbout = TRUE)
+  expect_false(grepl("Regulatory compliance", r0$todo$content, ignore.case = TRUE))
+  expect_false(grepl("validation studies", r_ab$aboutAnalysis$content, ignore.case = TRUE))
+
+  # n=10 MAD=0 Limitations does not claim Consensus detection
+  r10 <- .cd_call(data.frame(x = c(1, 1, 1, 1, 1, 1, 2, 2, 2, 100)), var = "x", showOutliers = TRUE)
+  expect_false(grepl("OUTLIERS: Consensus detection", r10$qualityText$content, fixed = TRUE))
+
+  # Missingness tiers and thresholds align across missingVals, notices, and patterns
+  r25 <- .cd_call(data.frame(x = c(rep(NA, 25), seq_len(75))), var = "x", showOutliers = FALSE)
+  expect_identical(.cd_row(r25$missingVals$asDF, "complete_cases")$interpretation, "Concerning completeness")
+  r18 <- .cd_call(data.frame(x = c(rep(NA, 18), seq_len(82))), var = "x", showOutliers = FALSE, showPatterns = TRUE)
+  expect_true(any(grepl("Substantial missing data", r18$patterns$asDF$description)))
+  r40 <- .cd_call(data.frame(x = c(rep(NA, 40), seq_len(60))), var = "x", showOutliers = FALSE, showPatterns = TRUE)
+  expect_true(any(grepl("Extensive missing data", r40$patterns$asDF$description)))
+  expect_match(r40$notices$content, "Extensive missing data")
+
+  # Skew-confounded biomarker propagates to patterns and naturalSummary
+  set.seed(42)
+  r_sk <- .cd_call(data.frame(b = stats::rlnorm(120, 0, 1.2)), var = "b",
+                   showOutliers = TRUE, showPatterns = TRUE, showSummary = TRUE)
+  expect_true(any(grepl("Skewness-Confounded", r_sk$patterns$asDF$pattern)))
+  expect_match(r_sk$naturalSummary$content, "confounded by right skewness")
+
+  # unique() and duplicates agree on 0.1+0.2 vs 0.3
+  r_fp <- .cd_call(data.frame(x = c(0.1 + 0.2, 0.3, 1, 2, 3)), var = "x", showDuplicates = TRUE, showOutliers = FALSE)
+  expect_identical(nrow(r_fp$duplicates$asDF), 0L)
+})
+
+test_that("IR-checkdata-08/09/11/12 scale-safe SD/Z-scores, IEEE 754 rare threshold, MAD=0 masking note, and clearWith hold", {
+  # Scale-safe Z-score and SD at 1e200 and 1e-200
+  r_hi <- .cd_call(data.frame(x = c(rep(1e200, 12), 1e205)), var = "x", showOutliers = TRUE, showDistribution = TRUE)
+  r_lo <- .cd_call(data.frame(x = c(rep(1e-200, 12), 1e-195)), var = "x", showOutliers = TRUE, showDistribution = TRUE)
+  expect_identical(.cd_row(r_hi$outlierMethodSummary$asDF, "zscore")$outliers_detected, 1L)
+  expect_identical(.cd_row(r_lo$outlierMethodSummary$asDF, "zscore")$outliers_detected, 1L)
+  expect_true(is.finite(.cd_row(r_hi$distribution$asDF, "std_dev")$value))
+  expect_gt(.cd_row(r_lo$distribution$asDF, "std_dev")$value, 0)
+
+  # Exact 7% and 14% categories are NOT flagged as strictly < threshold%
+  r_r7 <- .cd_call(data.frame(c = factor(c(rep("A", 93), rep("B", 7)))), var = "c",
+                   showDistribution = TRUE, showPatterns = TRUE, rareCategoryThreshold = 7)
+  expect_false("rare_categories" %in% gsub('^"|"$', "", rownames(r_r7$distribution$asDF)))
+  expect_false(any(grepl("Rare categories", r_r7$patterns$asDF$description)))
+
+  # Zero-inflated MAD=0 with IQR-only masked outliers discloses masking risk
+  r_zi <- .cd_call(data.frame(mitoses = c(rep(0, 11), 1:7, 100, 100)), var = "mitoses", showOutliers = TRUE)
+  expect_match(r_zi$noOutliers$content, "masking risk", ignore.case = TRUE)
+
+  # patterns clearWith contains showOutliers and outlierTransform
+  r_cw <- .cd_call(data.frame(x = 1:15), var = "x", showPatterns = TRUE)
+  pat_cw <- r_cw$patterns$.__enclos_env__$private$.clearWith
+  expect_true(all(c("showOutliers", "outlierTransform") %in% pat_cw))
+})
+
+# ===========================================================================
+# 2026-12-06 POST-REMEDIATION VALIDATION EXTENSIONS (LIVE + OPEN DEFECT)
+# ===========================================================================
+
+test_that("C25/C29/C33/C34 explicit ASCII unit-token override, visibility contracts, method footnotes, and weightsSupport", {
+  # Oracle: explicit unit tokens override median-based unit inference (R/checkdata.b.R)
+  unit_mismatch <- list(
+    "Hemoglobin (g/dL)"   = c(120, 130, 140, rep(135, 15)),
+    "Hemoglobin (g/L)"    = c(12, 13, 14, rep(13.5, 15)),
+    "Creatinine (mg/dL)"  = c(80, 90, 100, rep(88, 15)),
+    "Creatinine (umol/L)" = c(0.8, 1.0, 1.2, rep(1.0, 15))
+  )
+  for (nm in names(unit_mismatch)) {
+    df_u <- stats::setNames(data.frame(unit_mismatch[[nm]], check.names = FALSE), nm)
+    r_u <- .cd_call(df_u, var = nm, clinicalValidation = TRUE, showPatterns = TRUE)
+    expect_true(any(grepl("^Clinical Validation:", r_u$patterns$asDF$pattern)), info = nm)
+  }
+
+  # All 4 visibility contracts (var=NULL, numeric w/ outlier, numeric w/o outlier, categorical)
+  r_null <- .cd_call(data.frame(x = 1:10), var = NULL)
+  expect_true(r_null$todo$visible)
+  expect_false(r_null$qualityText$visible)
+  expect_false(r_null$missingVals$visible)
+
+  r_out <- .cd_call(data.frame(x = c(10, 12, 12, 14, 15, 16, 17, 18, 20, 100)), var = "x", showOutliers = TRUE)
+  expect_true(r_out$outliers$visible)
+  expect_true(r_out$outlierMethodSummary$visible)
+  expect_false(r_out$noOutliers$visible)
+
+  r_no <- .cd_call(data.frame(x = 1:20), var = "x", showOutliers = TRUE)
+  expect_false(r_no$outliers$visible)
+  expect_true(r_no$outlierMethodSummary$visible)
+  expect_true(r_no$noOutliers$visible)
+
+  r_cat <- .cd_call(data.frame(g = factor(c("A", "B", "A", "B"))), var = "g", showOutliers = TRUE)
+  expect_false(r_cat$outliers$visible)
+  expect_false(r_cat$outlierMethodSummary$visible)
+  expect_true(r_cat$noOutliers$visible)
+  expect_identical(r_cat$noOutliers$title, "Outlier Detection")
+
+  # Distribution methodsNote discloses g1 skewness and Type 7 quartiles; runsMethodNote cites Swed-Eisenhart
+  r_fn <- .cd_call(data.frame(x = c(1:14, rep(NA, 6))), var = "x", showDistribution = TRUE, showPatterns = TRUE)
+  expect_match(.cd_note(r_fn$distribution, "methodsNote"), "g1.*Type 7", ignore.case = FALSE)
+  expect_match(.cd_note(r_fn$patterns, "runsMethodNote"), "Swed-Eisenhart", fixed = TRUE)
+
+  # Schema weightsSupport: none
+  ayml_path <- file.path("..", "..", "jamovi", "checkdata.a.yaml")
+  if (file.exists(ayml_path)) {
+    expect_true(any(grepl("^weightsSupport:\\s*none\\s*$", readLines(ayml_path, warn = FALSE))))
+  }
+})
+
+test_that("VAL-checkdata-22 (C25) Unicode Creatinine (U+00B5/U+03BC mol/L) enforces SI unit range on mistyped mg/dL values", {
+  # Oracle: explicit SI unit label (U+00B5 micro sign or U+03BC Greek mu) requires 30-1000 umol/L range
+  # even when mistyped mg/dL values have median <= 20
+  for (nm in c("Creatinine (\u00b5mol/L)", "Creatinine (\u03bcmol/L)")) {
+    d <- stats::setNames(data.frame(c(0.8, 1.0, 1.2, rep(1.0, 15)), check.names = FALSE), nm)
+    r <- .cd_call(d, var = nm, clinicalValidation = TRUE, showPatterns = TRUE)
+    expect_true(any(grepl("^Clinical Validation:", r$patterns$asDF$pattern)), info = nm)
+    expect_match(r$qualityText$content, "1 plausibility check failed \\(creatinine rule\\)")
+  }
+})
+
+test_that("VAL-checkdata-23/24 (C11/C16/C25/C27/C30) unit-token prose, dropout qualifiers, and singular count grammar hold", {
+  # Explicit unit-token precedence and dropout qualifiers disclosed in panels
+  r_cav <- .cd_call(data.frame(creatinine = c(-5, 500, rep(1.0, 20))),
+                    var = "creatinine", showPatterns = TRUE, showAbout = TRUE, showCaveats = TRUE)
+  expect_match(r_cav$aboutAnalysis$content, "explicit unit labels", ignore.case = TRUE)
+  expect_match(r_cav$caveatsAssumptions$content, "explicit unit label", ignore.case = TRUE)
+  expect_match(r_cav$caveatsAssumptions$content, "last-quarter missing rate Wilson 95% CI \\+ one-sided exact hypergeometric test")
+  expect_match(r_cav$qualityText$content, "explicit column-name unit tags", ignore.case = TRUE)
+
+  # Singular grammar when count == 1 (1 capable method; 1 plausibility check failed)
+  r_1m <- .cd_call(data.frame(x = c(1, 1, 1, 1, 1, 1, 2, 2, 2, 100)), var = "x", showOutliers = TRUE)
+  expect_match(r_1m$outliers$asDF$severity, "flagged by 1 of 1 capable method;", fixed = TRUE)
+
+  r_1m_no <- .cd_call(data.frame(x = rep(1, 10)), var = "x", showOutliers = TRUE)
+  expect_match(r_1m_no$noOutliers$content, "flagged by the 1 capable method \\(", fixed = FALSE)
+  expect_match(r_1m_no$qualityText$content, "no value flagged by the 1 capable method \\(", fixed = FALSE)
+
+  r_1c <- .cd_call(data.frame(Age = c(-5, rep(50, 20))), var = "Age", clinicalValidation = TRUE)
+  expect_match(r_1c$qualityText$content, "1 plausibility check failed \\(age rule\\)")
+})
+
+test_that("Full-audit notice fixes: strict STRONG_WARNING -> WARNING -> INFO order, singular clinical notice, and todo clearWith", {
+  # 20% missing (WARNING) + n_complete=8 (STRONG_WARNING) + completion (INFO)
+  r_ord <- .cd_call(data.frame(x = c(1:8, NA, NA)), var = "x")
+  nh <- r_ord$notices$content
+  pos_strong <- regexpr("<strong>Important Warning:</strong>", nh, fixed = TRUE)[1]
+  pos_warn   <- regexpr("<strong>Warning:</strong>", nh, fixed = TRUE)[1]
+  pos_info   <- regexpr("<strong>Note:</strong>", nh, fixed = TRUE)[1]
+  expect_gt(pos_strong, 0L)
+  expect_gt(pos_warn, pos_strong)
+  expect_gt(pos_info, pos_warn)
+
+  # Singular vs plural clinical notice wording
+  r_c1 <- .cd_call(data.frame(Age = c(-5, rep(50, 30))), var = "Age", clinicalValidation = TRUE)
+  expect_match(r_c1$notices$content, "1 validation check failed\\.", fixed = FALSE)
+  r_c2 <- .cd_call(data.frame(Age = c(-5, 250, rep(50, 30))), var = "Age", clinicalValidation = TRUE)
+  expect_match(r_c2$notices$content, "2 validation checks failed\\.", fixed = FALSE)
+
+  # analysisComplete reflects outlier-off disclosure cleanly
+  r_off <- .cd_call(data.frame(x = 1:60), var = "x", showOutliers = FALSE)
+  expect_match(r_off$notices$content, "Overall quality: Excellent \\(Grade A\\)")
+  expect_match(r_off$notices$content, "Outlier screening did not run for this variable")
+
+  # todo carries clearWith: var
+  expect_true("var" %in% r_ord$todo$.__enclos_env__$private$.clearWith)
 })

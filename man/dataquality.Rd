@@ -63,6 +63,8 @@ A results object containing:
 \tabular{llllll}{
 \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
+\code{results$qualitySummary} \tab \tab \tab \tab \tab a table \cr
+\code{results$visualOverview} \tab \tab \tab \tab \tab a table \cr
 \code{results$text} \tab \tab \tab \tab \tab a html \cr
 \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 \code{results$recommendations} \tab \tab \tab \tab \tab a html \cr
@@ -71,6 +73,12 @@ A results object containing:
 \code{results$plotMissingPatterns} \tab \tab \tab \tab \tab an image \cr
 \code{results$plotDataTypes} \tab \tab \tab \tab \tab an image \cr
 }
+
+Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+
+\code{results$qualitySummary$asDF}
+
+\code{as.data.frame(results$qualitySummary)}
 }
 \description{
 This module provides data quality assessment including duplicate detection,

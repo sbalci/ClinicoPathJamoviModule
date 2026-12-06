@@ -12,11 +12,12 @@ items:
         - showOutliers
         - outlierTransform
         - clinicalValidation
-        - cvMinMean
 
     - name: todo
       title: Getting Started
       type: Html
+      clearWith:
+        - var
 
     - name: qualityText
       title: Quality Assessment Summary
@@ -127,7 +128,7 @@ items:
       columns:
         - name: metric
           title: "Metric"
-          type: text  
+          type: text
         - name: value
           title: "Value"
           type: number
@@ -145,7 +146,7 @@ items:
       rows: 0
       columns:
         - name: value
-          title: "Value"  
+          title: "Value"
           type: text
         - name: count
           title: "Count"
@@ -161,6 +162,8 @@ items:
       clearWith:
         - var
         - showPatterns
+        - showOutliers
+        - outlierTransform
         - rareCategoryThreshold
         - mcarTest
         - clinicalValidation
@@ -182,6 +185,7 @@ items:
       visible: (showSummary)
       clearWith:
         - var
+        - showSummary
         - showOutliers
         - outlierTransform
         - clinicalValidation
@@ -192,6 +196,7 @@ items:
       visible: (showAbout)
       clearWith:
         - var
+        - showAbout
 
     - name: caveatsAssumptions
       title: Caveats & Assumptions
@@ -199,6 +204,7 @@ items:
       visible: (showCaveats)
       clearWith:
         - var
+        - showCaveats
 
 refs:
     - ClinicoPathJamoviModule

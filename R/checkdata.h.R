@@ -174,12 +174,13 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "var",
                     "showOutliers",
                     "outlierTransform",
-                    "clinicalValidation",
-                    "cvMinMean")))
+                    "clinicalValidation")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
-                title="Getting Started"))
+                title="Getting Started",
+                clearWith=list(
+                    "var")))
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="qualityText",
@@ -342,6 +343,8 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 clearWith=list(
                     "var",
                     "showPatterns",
+                    "showOutliers",
+                    "outlierTransform",
                     "rareCategoryThreshold",
                     "mcarTest",
                     "clinicalValidation"),
@@ -366,6 +369,7 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 visible="(showSummary)",
                 clearWith=list(
                     "var",
+                    "showSummary",
                     "showOutliers",
                     "outlierTransform",
                     "clinicalValidation")))
@@ -375,14 +379,16 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="About This Analysis",
                 visible="(showAbout)",
                 clearWith=list(
-                    "var")))
+                    "var",
+                    "showAbout")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="caveatsAssumptions",
                 title="Caveats & Assumptions",
                 visible="(showCaveats)",
                 clearWith=list(
-                    "var")))}))
+                    "var",
+                    "showCaveats")))}))
 
 checkdataBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "checkdataBase",
@@ -402,7 +408,7 @@ checkdataBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 pause = NULL,
                 completeWhenFilled = FALSE,
                 requiresMissings = FALSE,
-                weightsSupport = 'auto')
+                weightsSupport = 'none')
         }))
 
 #' Single Variable Quality Check

@@ -19,11 +19,11 @@ The **Single Variable Quality Check** module provides comprehensive data quality
 
 ### 1. **Multi-Method Outlier Detection**
 - Three independent outlier detection methods:
-  - **Z-score** (|z| > 3): Standard approach, assumes normality
-  - **IQR method** (1.5×IQR rule): Robust to non-normality
-  - **Modified Z-score (MAD)** (|z| > 3.5): Most robust to outliers and skewness
-- **Consensus approach**: Points flagged by >=2 methods for n>=10
-- **Informative mode**: Single-method flags shown for small samples (n=3-9) with clear warnings
+  - **Z-score** (|z| > 3): Standard approach, assumes normality (mathematically unreachable below n = 11 by Shiffler's bound)
+  - **IQR method** (1.5×IQR rule): Robust to non-normality (uses R Type 7 quartiles)
+  - **Modified Z-score (MAD)** (|M| > 3.5): Most robust to outliers and skewness (unavailable when MAD = 0)
+- **Consensus approach**: Points flagged by >=2 capable methods for n>=10 (requires at least 4 complete values)
+- **Informative mode**: Single-method flags shown for small samples (n=4-9, or n=10 with MAD=0) with clear warnings and excluded from the quality grade
 - **Transformation support**: Log or square-root transformation for right-skewed data
 
 ### 2. **Missing Data Pattern Analysis**
@@ -111,7 +111,7 @@ The **Single Variable Quality Check** module provides comprehensive data quality
 - Units are inferred from the value range (kg; cm or m; g/dL or g/L; mg/dL or µmol/L). Imperial units are not supported.
 
 #### Missing Data Analysis
-- **Explain MCAR testability** (default: false)
+- **MCAR testability explanation** (default: false)
   - Adds a statement that Little's MCAR test is multivariate and cannot be computed from a single variable
   - No test is performed; run `naniar::mcar_test()` on the full dataset for a formal test
 
@@ -138,20 +138,22 @@ Shows points flagged by >=2 methods:
 - **Row**: Original data row number
 - **Value**: Observed value
 - **Z-Score**: On transformed scale if transformation applied
-- **Z-score, IQR, MAD flags**: ✓ = flagged, - = not flagged
-- **Severity**: Based on z-score magnitude with scale notation
+- **Z-score, IQR, MAD flags**: `Yes` = flagged, `-` = not flagged, `N/A` = method unavailable (e.g., MAD = 0)
+- **Severity**: Based on modified Z-score magnitude (falling back to ordinary Z-score when MAD = 0) with scale notation
 
-**Severity Levels**:
-- Mild: 3 < |z| <= 4
-- Moderate: 4 < |z| <= 5
-- Severe: 5 < |z| <= 6
-- Extreme: |z| > 6
+**Severity Levels (on |M|, or |z| when MAD = 0):**
+- Below magnitude thresholds: <= 2.0
+- Mild: 2.0 < |score| <= 2.5
+- Moderate: 2.5 < |score| <= 3.0
+- High: 3.0 < |score| <= 3.5
+- Very High: 3.5 < |score| <= 4.0
+- Extreme: |score| > 4.0
 
 **Scale Notation**:
-- "(2/3 methods)" = consensus from 2 of 3 methods
-- "(on log scale)" = severity assessed after log transformation
+- "(flagged by 2 of 3 methods; magnitude by modified Z)" = consensus from 2 of 3 methods (at n = 10, "2 of 2 capable methods")
+- "(... on the log scale)" = severity assessed after log transformation
 
-#### Informative-Only Mode (n=3-9)
+#### Informative-Only Mode (n=4-9, or <2 capable methods)
 For small samples, single-method flags shown with warning:
 - **"INFORMATIVE ONLY (n<10)"**: Not statistically robust
 - Use for data-entry error detection only
@@ -183,10 +185,12 @@ For small samples, single-method flags shown with warning:
 
 | Missing % | Interpretation | Action |
 |-----------|----------------|--------|
-| <5% | Minimal | Proceed with complete-case analysis |
-| 5-20% | Moderate | Investigate pattern, consider imputation |
-| 20-50% | Substantial | Assess MCAR/MAR/MNAR, require imputation |
-| >50% | Severe | Major validity concern, consider re-collection |
+| 0% | Excellent - Complete data | Proceed with standard analysis |
+| <=5% | Good - Minimal | Proceed with complete-case analysis |
+| 5-15% | Acceptable - Some missing | Document missingness |
+| 15-30% | Concerning - Substantial | Investigate MCAR/MAR/MNAR, consider imputation |
+| 30-50% | Poor - Extensive | Investigate mechanism, plan imputation |
+| >50% | Poor - Severe | Major validity concern, consider re-collection |
 
 **Pattern Interpretation**:
 - **"HEURISTIC: Random (p=0.45)"**: Consistent with MCAR (good)
@@ -329,7 +333,7 @@ All messages prefixed **"PLAUSIBILITY CHECK:"** with detected units and threshol
 - Shows detected unit: "(assumed kg)"
 
 **Height**:
-- cm (50-250) when the maximum exceeds 10, otherwise metres (0.5-2.5)
+- cm (50-250) when column name specifies `cm` or the median exceeds 10, otherwise metres (0.5-2.5)
 - Outside range → "verify units"
 - Shows detected unit: "(assumed cm)"
 
@@ -594,44 +598,47 @@ Informative flags (n=7):
 ### Statistical Methods
 
 #### Runs Test for Missingness
-- **Wald-Wolfowitz runs test**
-- Null hypothesis: Missing pattern is random
-- Test statistic: z = (R - E[R]) / SE[R]
+- **Wald-Wolfowitz / Swed-Eisenhart runs test** (requires >=5 missing and >=5 complete)
+- Null hypothesis: Missing pattern is random with respect to row order
+- When `min(n1, n2) <= 20`: exact discrete Swed & Eisenhart (1943) two-sided distance-from-mean p-value $P(|R - E[R]| \ge |r_{\text{obs}} - E[R]|)$
+- When `min(n1, n2) > 20`: uncorrected asymptotic Wald-Wolfowitz z-test:
+  - Test statistic: z = (R - E[R]) / SE[R]
   - R = observed runs
   - E[R] = 2×n₁×n₂ / (n₁+n₂) + 1
   - SE[R] = √[(2n₁n₂(2n₁n₂ - n)) / (n²(n-1))]
-- Two-tailed p-value from standard normal
-- **Limitation**: Approximate, assumes large-sample
+  - Two-tailed p-value from standard normal
 
-#### Wilson Score Confidence Interval (Dropout)
-- For proportion p̂ with n observations:
-- Center = (p̂ + z²/2n) / (1 + z²/n)
-- Width = z × √[p̂(1-p̂)/n + z²/(4n²)] / (1 + z²/n)
-- z = 1.96 for 95% CI
-- More accurate than normal approximation for small n
+#### Dropout Test & Wilson Score Confidence Interval
+- Triggered when `n_missing >= 3` and overall missingness `> 10%`
+- Decision uses the **one-sided exact hypergeometric test** comparing missingness in the last quarter (`q = N - round(0.75 * N)` rows) against earlier rows (`p < 0.05` and observed share `> q / N`)
+- Reported 95% Wilson score CI applies to the last-quarter missingness rate `p̂ = k / q` (bounded in `[0, 1]`):
+  - Center = (p̂ + z²/2q) / (1 + z²/q)
+  - Width = z × √[p̂(1-p̂)/q + z²/(4q²)] / (1 + z²/q)
+  - z = 1.96 for 95% CI
 
 #### Modified Z-Score (MAD-based)
-- M_i = 0.6745 × (x_i - median) / MAD
-- MAD = median(|x_i - median|) × 1.4826
-- 1.4826 = consistency factor for normal distribution
-- Threshold: |M_i| > 3.5
+- Iglewicz & Hoaglin (1993) formula (scaling applied **once**):
+  - M_i = 0.6745 × (x_i - median) / MAD_raw = (x_i - median) / MAD_scaled
+  - MAD_raw = median(|x_i - median|)
+  - MAD_scaled = MAD_raw × 1.4826 (normal-consistency estimate of σ, where 1 / 1.4826 ≈ 0.6745)
+- Threshold: |M_i| > 3.5 (unavailable when MAD = 0)
 - Most robust to outliers in outlier detection itself
 
 #### Entropy Balance Index
 - H = -∑ p_i × log₂(p_i)
-- H_max = log₂(k) for k categories
-- Balance = H / H_max ∈ [0, 1]
+- H_max = log₂(k) for k non-empty categories
+- Balance = H / H_max ∈ [0, 1] (undefined / NA for k = 1)
 - 1 = perfect balance, 0 = one category dominates
 
 ### Sample Size Considerations
 
 | Analysis | Minimum n | Recommended n | Note |
 |----------|-----------|---------------|------|
-| Outlier detection (consensus) | 10 | 30+ | <10 = informative only |
-| Runs test (missingness) | 5 missing + 5 complete | 20+ | Approximate p-value |
-| Dropout CI | 10 missing | 20+ | Wilson interval valid for small n |
-| Skewness/kurtosis | 3 | 20+ | Unstable for very small n |
-| CV calculation | 2 | 10+ | Requires mean stability |
+| Outlier detection (consensus) | 10 (4 for informative-only) | 30+ | <10 or <2 capable = informative only; Z-score reachable from n=11 |
+| Runs test (missingness) | 5 missing + 5 complete | 20+ | Exact discrete p-value at min(n1,n2)<=20; asymptotic above 20 |
+| Dropout test | 3 missing and >10% missing | 20+ | One-sided exact hypergeometric test + Wilson CI on last-quarter rate |
+| Skewness (population g1) | 2 (3+ for non-trivial shape) | 20+ | Unadjusted g1 (differs from jamovi Descriptives G1 at small n) |
+| CV calculation | 2 | 10+ | Requires mean stability and ratio scale |
 
 ### Transformation Details
 
@@ -751,7 +758,7 @@ Grade D (<70) requires more serious consideration of data validity.
 
 | Metric | Calculation | Sensitive to Outliers? | Use When |
 |--------|-------------|------------------------|----------|
-| SD | √[∑(x-mean)²/n] | Yes (heavily) | Normal data, no outliers |
+| SD | √[∑(x-mean)²/(n-1)] | Yes (heavily) | Normal data, no outliers |
 | MAD | median(\|x-median\|) × 1.4826 | No (resistant) | Skewed data, outliers present |
 
 **Example**:
@@ -824,7 +831,7 @@ MAD = 1.5 (unaffected by outlier)
 
 ### The MCAR explanation option
 
-Little's MCAR test is multivariate: it compares observed means across missingness patterns using the other variables. It is undefined for a single variable, so this analysis does not run it. Enabling **Explain MCAR testability** adds that statement to the Quality Assessment Summary (and to Data Patterns when that table is shown).
+Little's MCAR test is multivariate: it compares observed means across missingness patterns using the other variables. It is undefined for a single variable, so this analysis does not run it. Enabling **MCAR testability explanation** adds that statement to the Quality Assessment Summary (and to Data Patterns when that table is shown).
 
 **Action**: to test MCAR formally, run `naniar::mcar_test()` on the full dataset and combine the result with the heuristic runs and dropout findings reported here.
 

@@ -114,11 +114,19 @@ A results object containing:
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
 \code{results$plot} \tab \tab \tab \tab \tab an image \cr
-\code{results$outlier_table} \tab \tab \tab \tab \tab a html \cr
-\code{results$method_comparison} \tab \tab \tab \tab \tab a html \cr
-\code{results$exclusion_summary} \tab \tab \tab \tab \tab a html \cr
+\code{results$outlier_summary} \tab \tab \tab \tab \tab a html \cr
+\code{results$outlier_table} \tab \tab \tab \tab \tab a table \cr
+\code{results$method_comparison} \tab \tab \tab \tab \tab a table \cr
+\code{results$exclusion_summary} \tab \tab \tab \tab \tab a table \cr
+\code{results$exclusion_recommendations} \tab \tab \tab \tab \tab a html \cr
 \code{results$interpretation} \tab \tab \tab \tab \tab a html \cr
 }
+
+Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+
+\code{results$outlier_table$asDF}
+
+\code{as.data.frame(results$outlier_table)}
 }
 \description{
 Outlier detection using multiple statistical methods from the easystats

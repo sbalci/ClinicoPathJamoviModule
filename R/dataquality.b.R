@@ -634,10 +634,11 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         final_results <- paste(unlist(quality_results), collapse = "<br><br>")
         self$results$text$setContent(final_results)
 
-        # Set plot states for individual visual analyses
-        # Convert to base data.frame to avoid serialization issues
+        # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: the visdat plots draw every cell of the
+        #   selection, so state holds the variable names, not the rows (state is saved in the .omv); each
+        #   renderer rebuilds the frame from self$data, which jamovi re-reads for it (requiresData: true).
         plotData <- list(
-            data = as.data.frame(analysis_data),
+            vars = var_list,
             threshold = self$options$missing_threshold_visual
         )
 
@@ -820,11 +821,24 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         return(insights_html)
     },
 
+    # The selection a visdat plot draws: the same columns .run() analysed, rebuilt from self$data
+    # (requiresData: true). NULL when there is nothing to draw.
+    .visdatFrame = function(plotData) {
+        if (is.null(plotData) || length(plotData$vars) == 0 || is.null(self$data)) return(NULL)
+        if (!all(plotData$vars %in% names(self$data))) return(NULL)
+        d <- as.data.frame(self$data[, plotData$vars, drop = FALSE])
+        if (nrow(d) == 0) NULL else d
+    },
+
     .plotDataOverview = function(image, ggtheme, theme, ...) {
         # Get plot state
         plotData <- image$state
+        if (is.null(plotData)) {
+            return(FALSE)
+        }
 
-        if (is.null(plotData) || is.null(plotData$data) || nrow(plotData$data) == 0) {
+        plotFrame <- private$.visdatFrame(plotData)
+        if (is.null(plotFrame)) {
             return(FALSE)
         }
 
@@ -835,7 +849,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
 
         tryCatch({
             # Create data overview plot
-            plot <- .quietly(visdat::vis_dat(plotData$data)) +
+            plot <- .quietly(visdat::vis_dat(plotFrame)) +
                 ggtheme +
                 ggplot2::theme(
                     axis.text.x = ggplot2::element_text(
@@ -853,7 +867,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }, error = function(e) {
             private$.placeholderPlot(.fmt(
                 .("The data overview plot could not be drawn for the {n} selected variable(s). Every other data quality check above is unaffected - only this picture is missing. This usually means one of the selected variables has a type the overview cannot display, such as a wide free-text field, a date/time column or a list column. Try removing those variables from the selection, or turn off 'Data overview plot' and read the Variable Quality Summary table instead. Technical detail: {detail}"),
-                n = ncol(plotData$data), detail = conditionMessage(e)
+                n = ncol(plotFrame), detail = conditionMessage(e)
             ))
         })
     },
@@ -861,8 +875,12 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
     .plotMissingPatterns = function(image, ggtheme, theme, ...) {
         # Get plot state
         plotData <- image$state
+        if (is.null(plotData)) {
+            return(FALSE)
+        }
 
-        if (is.null(plotData) || is.null(plotData$data) || nrow(plotData$data) == 0) {
+        plotFrame <- private$.visdatFrame(plotData)
+        if (is.null(plotFrame)) {
             return(FALSE)
         }
 
@@ -876,7 +894,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             # Note: visdat::vis_miss doesn't have threshold highlighting capability
             # It shows all missing values with sort_miss option
             plot <- .quietly(visdat::vis_miss(
-                plotData$data,
+                plotFrame,
                 sort_miss = TRUE,  # Sort by missingness for clarity
                 show_perc = TRUE,  # Show percentage missing
                 show_perc_col = TRUE  # Show percentage by column
@@ -901,7 +919,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }, error = function(e) {
             private$.placeholderPlot(.fmt(
                 .("The missing-values pattern plot could not be drawn for the {n} selected variable(s). The missing-value counts and percentages in the summary table above are unaffected - only this picture is missing, so you cannot see how the gaps line up across variables. This usually means a selected variable has a type the plot cannot display, or that no value is missing at all. Try removing wide free-text or date variables from the selection and running again. Technical detail: {detail}"),
-                n = ncol(plotData$data), detail = conditionMessage(e)
+                n = ncol(plotFrame), detail = conditionMessage(e)
             ))
         })
     },
@@ -910,13 +928,18 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         # Get plot state
         plotData <- image$state
 
-        if (is.null(plotData) || is.null(plotData$data) || nrow(plotData$data) == 0) {
+        if (is.null(plotData)) {
             return(FALSE)
         }
 
         # .run() refused this plot on size grounds; say so where the user is looking
         if (!is.null(plotData$skip_message)) {
             return(private$.placeholderPlot(plotData$skip_message))
+        }
+
+        plotFrame <- private$.visdatFrame(plotData)
+        if (is.null(plotFrame)) {
+            return(FALSE)
         }
 
         # Check if visdat package is available
@@ -926,7 +949,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
 
         tryCatch({
             # Create data types plot
-            plot <- .quietly(visdat::vis_guess(plotData$data)) +
+            plot <- .quietly(visdat::vis_guess(plotFrame)) +
                 ggtheme +
                 ggplot2::theme(
                     axis.text.x = ggplot2::element_text(
@@ -944,7 +967,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }, error = function(e) {
             private$.placeholderPlot(.fmt(
                 .("The data types plot could not be drawn for the {n} selected variable(s). The 'Type' column of the Variable Quality Summary table above still reports each variable's storage type - only this value-by-value guess is missing. Guessing types cell by cell is also slow on large tables, so this can fail on very wide or very long data. Try selecting fewer variables, or turn off 'Data types plot' and use the summary table instead. Technical detail: {detail}"),
-                n = ncol(plotData$data), detail = conditionMessage(e)
+                n = ncol(plotFrame), detail = conditionMessage(e)
             ))
         })
     },

@@ -118,10 +118,16 @@ A results object containing:
 \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$text1} \tab \tab \tab \tab \tab a html \cr
-\code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr
+\code{results$text2} \tab \tab \tab \tab \tab a table \cr
 \code{results$reportSentence} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$interpretation} \tab \tab \tab \tab \tab a html \cr
 }
+
+Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+
+\code{results$text2$asDF}
+
+\code{as.data.frame(results$text2)}
 }
 \description{
 Enhanced function for generating comprehensive tree summaries of variables.

@@ -175,7 +175,9 @@ def check_refs():
     body = refs.get('refs', refs) if isinstance(refs, dict) else {}
     nourl = [k for k, v in body.items() if isinstance(v, dict) and not v.get('url')]
     if nourl:
-        WARN.append('%d citation entries still have no url: %s' % (len(nourl), ', '.join(cap(sorted(nourl)))))
+        # Blocking since 2026-12-06 (library-audit 2026-09-16 ClinicoPathDescriptives [LOW]): the shipped
+        # count reached 0 in all five modules and the umbrella; a citation without a url can't be clicked.
+        FAIL.append('%d citation entries have no url: %s' % (len(nourl), ', '.join(cap(sorted(nourl)))))
     incomplete = []
     for k, v in sorted(body.items()):
         if not isinstance(v, dict):
@@ -394,8 +396,10 @@ def check_requires_data():
     if ship_missing:
         FAIL.append('%d shipped Image(s) reach self$data without requiresData: true - the plot '
                     'errors on resize / .omv reopen / export: %s' % (len(ship_missing), ', '.join(ship_missing)))
+    # Blocking since 2026-12-06: 0 shipped in all five siblings once the 2026-09-16
+    # ClinicoPathDescriptives [LOW] (benford, venn) was closed - a red WARN nobody acts on is ignored.
     if ship_surplus:
-        WARN.append('%d shipped Image(s) declare requiresData: true but draw only from image$state '
+        FAIL.append('%d shipped Image(s) declare requiresData: true but draw only from image$state '
                     '(dataset re-read for nothing): %s' % (len(ship_surplus), ', '.join(cap(ship_surplus))))
     print('  requiresData: %d missing (%d shipped), %d surplus (%d shipped)'
           % (len(missing), len(ship_missing), len(surplus), len(ship_surplus)))
@@ -927,7 +931,9 @@ _HEAVY_BARE = re.compile(r'^\s*(%s)\s*$' % _HEAVY_NAME)
 # `list(data = mydata, ...)` - a heavy object as the VALUE of an innocent key; the key-side pattern
 # missed this (library-audit 2026-09-15 jsurvival [LOW], oddsratio plot_nomogram)
 _HEAVY_VALUE = re.compile(r'(?<![=!<>])=\s*(%s)\s*(?=[,)]|$)' % _HEAVY_NAME)
-_STATE_LIST_VALUE = re.compile(r'(?<![=!<>])=\s*(%s|analysis_data)\s*(?=[,)]|$)' % _HEAVY_NAME)
+# `list(data = as.data.frame(analysis_data), ...)` is the same rows behind a coercion (library-audit
+# 2026-09-16 ClinicoPathDescriptives [LOW], dataquality: read 0 here while the reviewer named 3 sites).
+_STATE_LIST_VALUE = re.compile(r'(?<![=!<>])=\s*(?:as\.data\.frame\s*\(\s*)?(%s|analysis_data)\s*\)?\s*(?=[,)]|$)' % _HEAVY_NAME)
 
 
 def check_state_payload():

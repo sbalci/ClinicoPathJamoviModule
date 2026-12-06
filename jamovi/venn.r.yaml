@@ -109,7 +109,7 @@ items:
       width:  700
       height: 450
       renderFun: .plotGgvenn
-      requiresData: true
+      requiresData: false
       visible: (show_ggvenn)
       refs:
         - ggvenn
@@ -120,7 +120,7 @@ items:
       width:  700
       height: 450
       renderFun: .plotGgVennDiagram
-      requiresData: true
+      requiresData: false
       visible: (show_ggVennDiagram)
       refs:
         - ggVennDiagram
@@ -133,7 +133,7 @@ items:
       width:  700
       height: 450
       renderFun: .plotUpsetR
-      requiresData: true
+      requiresData: false
       visible: (show_upsetR)
       refs:
         - UpSetR
@@ -144,7 +144,7 @@ items:
       width:  700
       height: 450
       renderFun: .plotComplexUpset
-      requiresData: true
+      requiresData: false
       visible: (show_complexUpset)
       refs:
         - ComplexUpset

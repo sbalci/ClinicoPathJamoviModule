@@ -9,7 +9,7 @@ children:
     stretchFactor: 1
     children:
       - type: TargetLayoutBox
-        label: Variable to check
+        label: Variable to Check
         children:
           - type: VariablesListBox
             name: var
@@ -39,12 +39,14 @@ children:
         children:
           - type: ComboBox
             name: outlierTransform
+            enable: (showOutliers)
           - type: TextBox
             name: cvMinMean
             format: number
           - type: TextBox
             name: rareCategoryThreshold
             format: number
+            enable: (showDistribution || showPatterns)
           - type: CheckBox
             name: clinicalValidation
           - type: CheckBox

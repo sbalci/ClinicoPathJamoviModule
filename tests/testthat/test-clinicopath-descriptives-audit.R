@@ -100,6 +100,13 @@ test_that("citation references resolve with exact casing", {
 
   expect_true(all(c("UpSetR", "ComplexUpset", "naniar") %in% reference_names))
   expect_false("BaylorEdPsych" %in% reference_names)
+
+  # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: dichotomizing and AltmanRoyston2006 had no
+  #   url, so the citation couldn't be clicked; every entry now links (the gate FAILs on a missing url).
+  no_url <- Filter(function(entry) is.null(entry$url) || !nzchar(trimws(entry$url)), references$refs)
+  expect_identical(names(no_url), character(0))
+  expect_identical(references$refs$dichotomizing$url, "https://doi.org/10.1002/sim.2331")
+  expect_identical(references$refs$AltmanRoyston2006$url, "https://doi.org/10.1136/bmj.332.7549.1080")
 })
 
 test_that("result visibility and invalidation match audited behavior", {
@@ -597,6 +604,178 @@ test_that("outlierdetection keeps a compact plot state, redraws without data, an
     options = opts(vars = "x", method_category = "multivariate", multivariate_methods = "mahalanobis"), data = d)
   quiet(one$init())
   expect_error(quiet(one$run()), "Multivariate methods require multiple variables")
+})
+
+# library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: the three visdat plots draw every cell of
+# the selection, so their state holds only the variable names and the threshold (no rows, the same size at
+# any n) and each renderer reads self$data, which jamovi re-reads for it on a redraw (requiresData: true).
+test_that("dataquality plot states hold no rows and redraw from the re-read dataset", {
+  skip_if_not(exists("dataqualityClass"))
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  has_df <- function(x) is.data.frame(x) || (is.list(x) && any(vapply(x, has_df, logical(1))))
+  imgs <- c(plotDataOverview = ".plotDataOverview", plotMissingPatterns = ".plotMissingPatterns",
+            plotDataTypes = ".plotDataTypes")
+  make <- function(n) {
+    set.seed(3)
+    d <- data.frame(age = stats::rnorm(n, 60, 10), grade = factor(sample(c("G1", "G2", "G3"), n, TRUE)),
+                    note = sample(c("a", "b", NA), n, TRUE), stringsAsFactors = FALSE)
+    d$age[seq(1, n, by = 7)] <- NA
+    a <- dataqualityClass$new(options = dataqualityOptions$new(
+      vars = names(d), plot_data_overview = TRUE, plot_missing_patterns = TRUE, plot_data_types = TRUE), data = d)
+    quiet({ a$init(); a$run() })
+    list(a = a, d = d)
+  }
+  small <- make(200)
+  large <- make(2000)
+  for (nm in names(imgs)) {
+    st <- small$a$results[[nm]]$state
+    expect_false(is.null(st), info = nm)
+    expect_false(has_df(st), info = nm)
+    expect_true(all(names(st) %in% c("vars", "threshold", "skip_message")), info = nm)
+    expect_identical(st$vars, names(small$d), info = nm)
+    expect_identical(length(serialize(st, NULL)), length(serialize(large$a$results[[nm]]$state, NULL)), info = nm)
+    expect_true(isTRUE(small$a$results[[nm]]$requiresData), info = nm)
+  }
+
+  # A redraw: jmvcore has nulled the data after .run(), and .createImage() re-reads it because the image
+  # declares requiresData. Count the reads to prove the renderer drew from them.
+  a <- small$a
+  p <- a$.__enclos_env__$private
+  p$.data <- NULL
+  reads <- 0L
+  p$.readDataset <- function(...) { reads <<- reads + 1L; small$d }
+  for (nm in names(imgs)) {
+    before <- reads
+    grDevices::pdf(NULL)
+    ok <- quiet(a$.createImage(imgs[[nm]], a$results[[nm]]))
+    grDevices::dev.off()
+    expect_true(isTRUE(ok), info = nm)
+    expect_identical(reads, before + 1L, info = nm)
+    expect_null(p$.data, info = nm)
+  }
+})
+
+# library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: an image that draws from image$state reads no
+# dataset. requiresData: true is kept only where a renderer (or a private helper it calls) uses self$data.
+# venn's four plots redraw with no dataset and no .run() caches: the state carries each distinct membership
+# pattern with its count (the same size at any n) and the original variable names for the set labels.
+test_that("images draw from state without a dataset, and requiresData is declared only where data is read", {
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  private_chain <- function(cls, fn, seen = character()) {
+    if (fn %in% seen || is.null(cls$private_methods[[fn]])) return(seen)
+    seen <- c(seen, fn)
+    src <- paste(deparse(cls$private_methods[[fn]]), collapse = "\n")
+    for (callee in unique(regmatches(src, gregexpr("(?<=private\\$)\\.[A-Za-z0-9_]+(?=\\()", src, perl = TRUE))[[1]]))
+      seen <- private_chain(cls, callee, seen)
+    seen
+  }
+  reads_data <- function(cls, fn) any(vapply(private_chain(cls, fn), function(f)
+    grepl("self$data", paste(deparse(cls$private_methods[[f]]), collapse = "\n"), fixed = TRUE), logical(1)))
+  for (analysis in intersect(audit_analyses, sub("\\.r\\.yaml$", "", list.files(file.path(audit_root, "jamovi"), "\\.r\\.yaml$")))) {
+    cls_name <- paste0(analysis, "Class")
+    if (!exists(cls_name)) next
+    for (node in collect_named_nodes(read_definition(analysis, "r"))) {
+      if (!identical(node$type, "Image") || !isTRUE(node$requiresData)) next
+      expect_true(reads_data(get(cls_name), node$renderFun), info = paste0(analysis, ":", node$name))
+    }
+  }
+
+  skip_if_not(exists("vennClass"))
+  set.seed(5)
+  mk <- function(n) data.frame(A = factor(sample(c("Pos", "Neg"), n, TRUE)),
+                               `Tumor grade` = factor(sample(c("Pos", "Neg"), n, TRUE)),
+                               C = factor(sample(c("Pos", "Neg"), n, TRUE)), check.names = FALSE)
+  run_venn <- function(d) {
+    o <- vennOptions$new(var1 = "A", var1true = "Pos", var2 = "Tumor grade", var2true = "Pos",
+                         var3 = "C", var3true = "Pos", var4 = NULL, var4true = NULL, var5 = NULL, var5true = NULL,
+                         var6 = NULL, var6true = NULL, var7 = NULL, var7true = NULL, show_ggvenn = TRUE,
+                         show_ggVennDiagram = TRUE, show_upsetR = TRUE, show_complexUpset = TRUE)
+    a <- vennClass$new(options = o, data = d)
+    quiet({ a$init(); a$run() })
+    a
+  }
+  imgs <- c(plotGgvenn = ".plotGgvenn", plotGgVennDiagram = ".plotGgVennDiagram",
+            plotUpsetR = ".plotUpsetR", plotComplexUpset = ".plotComplexUpset")
+  small <- run_venn(mk(200))
+  large <- run_venn(mk(2000))
+  for (nm in names(imgs)) {
+    expect_false(isTRUE(small$results[[nm]]$requiresData), info = nm)
+    expect_identical(length(serialize(small$results[[nm]]$state, NULL)),
+                     length(serialize(large$results[[nm]]$state, NULL)), info = nm)
+  }
+
+  # A redraw as jamovi does it after reopening the .omv: a fresh analysis, the saved state, no dataset
+  # and no .run() caches. A dataset read would be counted.
+  a <- run_venn(mk(200))
+  fresh <- vennClass$new(options = a$options, data = mk(200))
+  quiet(fresh$init())
+  p <- fresh$.__enclos_env__$private
+  p$.data <- NULL
+  reads <- 0L
+  p$.readDataset <- function(...) { reads <<- reads + 1L; mk(200) }
+  for (nm in names(imgs)) {
+    fresh$results[[nm]]$setState(a$results[[nm]]$state)
+    grDevices::pdf(NULL)
+    ok <- quiet(fresh$.createImage(imgs[[nm]], fresh$results[[nm]]))
+    if (nm == "plotGgVennDiagram") built <- ggplot2::ggplot_build(ggplot2::last_plot())
+    grDevices::dev.off()
+    expect_true(isTRUE(ok), info = nm)
+  }
+  expect_identical(reads, 0L)
+  labels <- unlist(lapply(built$data, function(l) unlist(lapply(l, function(col) if (is.character(col) || is.factor(col)) as.character(col)))))
+  expect_true("Tumor grade" %in% labels)
+  expect_false("Tumor.grade" %in% labels)
+})
+
+# library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: the residual heatmap draws what .run() computed
+# once - the r x c adjusted standardized residuals and the critical value - from image$state. A redraw builds no
+# contingency table, runs no chi-square and reads no dataset (requiresData: false).
+test_that("chisqposttest residual heatmap redraws from stored residuals without the dataset", {
+  skip_if_not(exists("chisqposttestClass"))
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  mk <- function(reps) {
+    base <- data.frame(Grade = rep(c("G1", "G2", "G3"), times = c(30, 40, 30)),
+                       Response = c(rep(c("CR", "PR", "SD"), times = c(18, 8, 4)),
+                                    rep(c("CR", "PR", "SD"), times = c(12, 16, 12)),
+                                    rep(c("CR", "PR", "SD"), times = c(4, 8, 18))))
+    d <- base[rep(seq_len(nrow(base)), reps), ]
+    d$Grade <- factor(d$Grade); d$Response <- factor(d$Response)
+    d
+  }
+  run_one <- function(d) {
+    a <- chisqposttestClass$new(options = chisqposttestOptions$new(rows = "Grade", cols = "Response", plot = TRUE),
+                                data = d)
+    quiet({ a$init(); a$run() })
+    a
+  }
+  small <- run_one(mk(1))
+  large <- run_one(mk(10))
+  st <- small$results$plot$state
+  expect_false(isTRUE(small$results$plot$requiresData))
+  expect_identical(sort(names(st)), c("critical", "stdres"))
+  oracle <- stats::chisq.test(table(mk(1)$Grade, mk(1)$Response), correct = FALSE)$stdres
+  expect_equal(unname(as.numeric(st$stdres)), unname(as.numeric(oracle)), tolerance = 1e-12)
+  expect_identical(dimnames(st$stdres), dimnames(unclass(oracle)), ignore_attr = TRUE)
+  expect_true(is.numeric(st$critical) && length(st$critical) == 1L)
+  expect_identical(length(serialize(st$critical, NULL)), length(serialize(large$results$plot$state$critical, NULL)))
+  expect_lt(length(serialize(st, NULL)), 2000L)
+
+  # Redraw on a fresh analysis with only the saved state: no dataset, so a read or a rebuilt table would fail.
+  fresh <- chisqposttestClass$new(options = small$options, data = mk(1))
+  quiet(fresh$init())
+  p <- fresh$.__enclos_env__$private
+  p$.data <- NULL
+  reads <- 0L
+  p$.readDataset <- function(...) { reads <<- reads + 1L; mk(1) }
+  fresh$results$plot$setState(st)
+  grDevices::pdf(NULL)
+  ok <- quiet(fresh$.createImage(".plot", fresh$results$plot))
+  built <- ggplot2::ggplot_build(ggplot2::last_plot())
+  grDevices::dev.off()
+  expect_true(isTRUE(ok))
+  expect_identical(reads, 0L)
+  shown <- unlist(lapply(built$data, function(l) if ("label" %in% names(l)) as.character(l$label)))
+  expect_setequal(sub("\\*$", "", shown), as.character(round(as.numeric(oracle), 2)))
 })
 
 # library-audit 2026-10-23 meddecide [MEDIUM] DONE (same class): every variable role sits in the

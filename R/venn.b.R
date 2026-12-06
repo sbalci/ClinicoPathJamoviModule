@@ -665,9 +665,18 @@ vennClass <- if (requireNamespace('jmvcore'))
                     # Store name mapping for use in plots and calculations
                     private$.name_mapping <- name_mapping
 
-                    # Prepare data for Venn diagrams (logical values).
-                    plotDataVenn <- list("mydata" = mydata,
-                                         "names" = names(mydata))
+                    # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: the plots need set membership,
+                    #   not the rows, so state holds each distinct TRUE/FALSE pattern once with its count
+                    #   (at most 2^7 rows at any n; .membershipRows() expands it) and the original variable
+                    #   names for the labels, because private$.name_mapping is empty on a redraw.
+                    pattern_key <- do.call(paste, c(lapply(mydata, as.character), sep = "\r"))
+                    unique_key <- unique(pattern_key)
+                    patterns <- mydata[match(unique_key, pattern_key), , drop = FALSE]
+                    rownames(patterns) <- NULL
+                    plotDataVenn <- list("patterns" = patterns,
+                                         "counts" = tabulate(match(pattern_key, unique_key), nbins = length(unique_key)),
+                                         "names" = names(mydata),
+                                         "labels" = name_mapping)
 
                     # Set state for each plot type
                     # Assign visibility from the option on BOTH branches. A one-way
@@ -708,8 +717,13 @@ vennClass <- if (requireNamespace('jmvcore'))
                     mydata2 <- mydata %>%
                         dplyr::mutate(dplyr::across(.cols = dplyr::everything(), ~ as.integer(.)))
                     namescolumn2 <- names(mydata2)
-                    plotDataUpset <- list("mydata" = mydata2,
-                                          "names" = namescolumn2)
+                    # Same compact membership as plotDataVenn, coded 0/1 for UpSetR / ComplexUpset.
+                    upset_patterns <- plotDataVenn$patterns
+                    upset_patterns[] <- lapply(upset_patterns, as.integer)
+                    plotDataUpset <- list("patterns" = upset_patterns,
+                                          "counts" = plotDataVenn$counts,
+                                          "names" = namescolumn2,
+                                          "labels" = name_mapping)
 
                     if (self$options$show_upsetR) {
                         self$results$plotUpsetR$setState(plotDataUpset)
@@ -839,14 +853,19 @@ vennClass <- if (requireNamespace('jmvcore'))
                 }
             },
 
+            # The membership rows the plot packages take, rebuilt from the patterns and counts in state.
+            .membershipRows = function(results) {
+                rows <- results$patterns[rep.int(seq_len(nrow(results$patterns)), results$counts), , drop = FALSE]
+                rownames(rows) <- NULL
+                rows
+            },
+
             .plotGgvenn = function(image, ggtheme, theme, ...) {
                 private$.checkpoint()
 
                 # Validate that the required inputs are available.
                 if (is.null(self$options$var1) || is.null(self$options$var2))
                     return()
-                if (nrow(self$data) == 0)
-                    jmvcore::reject(.('Data contains no (complete) rows'))
 
                 # Count the number of variables selected
                 num_vars <- sum(!sapply(list(self$options$var1, self$options$var2, self$options$var3,
@@ -900,7 +919,7 @@ vennClass <- if (requireNamespace('jmvcore'))
 
                 if (is.null(results))
                     return(FALSE)
-                mydata2 <- results$mydata
+                mydata2 <- private$.membershipRows(results)
                 namescolumn2 <- results$names
 
                 # Use ggvenn (classic)
@@ -917,19 +936,17 @@ vennClass <- if (requireNamespace('jmvcore'))
                 # Validate that the required inputs are available.
                 if (is.null(self$options$var1) || is.null(self$options$var2))
                     return()
-                if (nrow(self$data) == 0)
-                    jmvcore::reject(.('Data contains no (complete) rows'))
 
                 # Retrieve the prepared data.
                 results <- image$state
 
                 if (is.null(results))
                     return(FALSE)
-                mydata2 <- results$mydata
+                mydata2 <- private$.membershipRows(results)
                 namescolumn2 <- results$names
 
                 # Use ggVennDiagram (advanced features)
-                plot <- private$.plotGgVennDiagramHelper(mydata2, namescolumn2, ggtheme, theme)
+                plot <- private$.plotGgVennDiagramHelper(mydata2, namescolumn2, ggtheme, theme, results$labels)
 
                 # Print the Venn Diagram.
                 print(plot)
@@ -942,15 +959,13 @@ vennClass <- if (requireNamespace('jmvcore'))
                 # Validate that the required inputs are available.
                 if (is.null(self$options$var1) || is.null(self$options$var2))
                     return()
-                if (nrow(self$data) == 0)
-                    jmvcore::reject(.('Data contains no (complete) rows'))
 
                 # Retrieve the prepared data.
                 results <- image$state
 
                 if (is.null(results))
                     return(FALSE)
-                mydata2 <- results$mydata
+                mydata2 <- private$.membershipRows(results)
 
                 # Generate the UpSetR plot
                 plot <- private$.plotUpsetRHelper(mydata2)
@@ -976,15 +991,13 @@ vennClass <- if (requireNamespace('jmvcore'))
                 # Validate that the required inputs are available.
                 if (is.null(self$options$var1) || is.null(self$options$var2))
                     return()
-                if (nrow(self$data) == 0)
-                    jmvcore::reject(.('Data contains no (complete) rows'))
 
                 # Retrieve the prepared data.
                 results <- image$state
 
                 if (is.null(results))
                     return(FALSE)
-                mydata2 <- results$mydata
+                mydata2 <- private$.membershipRows(results)
 
                 # Generate the ComplexUpset plot
                 plot <- private$.plotComplexUpsetHelper(mydata2)
@@ -1574,7 +1587,7 @@ vennClass <- if (requireNamespace('jmvcore'))
             },
 
             # Helper function for ggVennDiagram plotting (advanced)
-            .plotGgVennDiagramHelper = function(mydata2, namescolumn2, ggtheme, theme) {
+            .plotGgVennDiagramHelper = function(mydata2, namescolumn2, ggtheme, theme, labels = NULL) {
                 private$.checkpoint()
                 # Number of analysed cases, captured before mydata2 is replaced by the
                 # index-list form below. It is the denominator every other output in
@@ -1643,10 +1656,10 @@ vennClass <- if (requireNamespace('jmvcore'))
 
                 # Get original names for display using name mapping if available
                 display_names <- namescolumn2
-                if (!is.null(private$.name_mapping)) {
+                if (length(labels) > 0) {
                     display_names <- sapply(namescolumn2, function(name) {
-                        if (name %in% names(private$.name_mapping)) {
-                            private$.name_mapping[[name]]
+                        if (name %in% names(labels)) {
+                            labels[[name]]
                         } else {
                             name
                         }

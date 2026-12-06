@@ -1560,13 +1560,11 @@ chisqposttestClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return(NULL)
             }
 
-            # Missing values are handled in ONE place, .buildContingencyTable(),
-            # because .plot() calls that helper directly with the raw self$data and
-            # must apply exactly the same policy as .run().
+            # Missing values are handled in ONE place, .buildContingencyTable().
             return(list(data = data, rows = rows, cols = cols, counts = counts))
         },
         
-        # Shared helper method to create contingency table (used by both .run() and .plot())
+        # Shared helper method to create contingency table
         .buildContingencyTable = function(data, rows, cols, counts, show_warnings = TRUE) {
             # Missing values are ALWAYS excluded from the cross-classification.
             #
@@ -2260,6 +2258,7 @@ chisqposttestClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (is.null(self$options$counts))
                 panels <- c(panels, "weightedDataInfo")
             if (clear_main) {
+                self$results$plot$setState(NULL)
                 self$results$chisqTable$setRow(rowNo = 1, values = list(
                     stat = "", value = NA_real_, df = NA_integer_, p = NA_real_))
                 self$results$chisqTable$setNote("seed", NULL)
@@ -2327,6 +2326,16 @@ chisqposttestClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Perform main chi-square test
             chiSqTest <- private$.performChiSquareTest(contTable, rows, cols)
             private$.clearComputedResults(clear_main = FALSE)
+            # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: the heatmap draws these r x c adjusted
+            #   standardized residuals and one critical value - the numbers the residuals table uses - so a
+            #   redraw rebuilds no table, runs no test and reads no dataset (requiresData: false).
+            if (isTRUE(self$options$plot)) {
+                cutoff_value <- if (identical(self$options$residualsCriterion, "fixed"))
+                    self$options$residualsCutoff else NULL
+                self$results$plot$setState(list(
+                    stdres = unclass(chiSqTest$stdres),
+                    critical = private$.calculateResidualsCriticalValue(contTable, self$options$sig, cutoff_value)))
+            }
             # With a forced Fisher omnibus the chi-square approximation warnings below
             # would call the p-value in the table unreliable and tell the user to select
             # the test that is already in use.
@@ -2650,35 +2659,24 @@ chisqposttestClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Sanity checks
             rows   <- self$options$rows
             cols   <- self$options$cols
-            counts <- self$options$counts
             if (is.null(rows) || is.null(cols))
                 return(FALSE)
 
-            # Build contingency table using shared logic (no warnings for plots)
-            contTable <- try({
-                private$.buildContingencyTable(self$data, rows, cols, counts, show_warnings = FALSE)
-            }, silent = TRUE)
-            
-            if (inherits(contTable, "try-error") || is.null(contTable) || any(dim(contTable) < 2))
+            # Residuals and critical value from .run() (image$state).
+            plotState <- image$state
+            if (is.null(plotState) || is.null(plotState$stdres))
                 return(FALSE)
 
-            # Chi-square -> residuals.
-            #
             # $stdres (adjusted standardized residuals), NOT $residuals (Pearson).
             # The residuals table, the export table and the "|residual| > 2" rule of
             # thumb in the guidance panel all refer to the adjusted version, which is
             # always the larger of the two: plotting Pearson residuals printed a
             # different number in the same cell of the same table, and made cells the
             # table flagged as significant look unremarkable in the heatmap.
-            chiSqTest <- try(private$.chisqQuiet(contTable, correct = FALSE), silent = TRUE)
-            if (inherits(chiSqTest, "try-error"))
-                return(FALSE)
-            resids <- chiSqTest$stdres
+            resids <- plotState$stdres
 
             # Same critical value the table uses, so the two panels flag the same cells
-            cutoff_value <- if (identical(self$options$residualsCriterion, "fixed"))
-                self$options$residualsCutoff else NULL
-            critical <- private$.calculateResidualsCriticalValue(contTable, self$options$sig, cutoff_value)
+            critical <- plotState$critical
 
             # Melt into a data.frame
             df <- as.data.frame(as.table(resids), responseName = "residual")

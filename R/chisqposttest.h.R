@@ -523,7 +523,7 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 height=400,
                 renderFun=".plot",
                 visible="(plot)",
-                requiresData=TRUE,
+                requiresData=FALSE,
                 clearWith=list(
                     "rows",
                     "cols",

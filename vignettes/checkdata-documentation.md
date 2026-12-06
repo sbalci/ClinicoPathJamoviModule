@@ -30,7 +30,7 @@
 | `rareCategoryThreshold` | `Number` | `5` | Rare category threshold (%) |
 | `clinicalValidation` | `Bool` | `TRUE` | Clinical plausibility checks |
 | `outlierTransform` | `List` | `none` | Outlier-detection transformation |
-| `mcarTest` | `Bool` | `FALSE` | Explain MCAR testability |
+| `mcarTest` | `Bool` | `FALSE` | MCAR testability explanation |
 | `cvMinMean` | `Number` | `0.01` | Minimum mean for CV calculation |
 | `showSummary` | `Bool` | `FALSE` | Natural-language summary |
 | `showAbout` | `Bool` | `FALSE` | About this analysis |
