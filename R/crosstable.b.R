@@ -702,12 +702,9 @@ crosstableClass <- if (requireNamespace('jmvcore'))
                     # call below, so Welch's t-test is never run. Verified against
                     # finalfit 1.1.0 on two groups of n = 30 with SD 1 vs SD 4:
                     # finalfit p = 0.581 = aov = pooled t-test; Welch = 0.583.
-                    todo2 <- .("<br>
-                         <b>finalfit</b> style compares continuous variables with <em>aov</em> (one-way analysis of variance) when Mean (SD) is displayed. For two groups this is the pooled-variance t-test, so it assumes equal variances in the groups; that assumption is not checked here.
-                         When Median (IQR) is displayed, Kruskal-Wallis is used instead (equivalent to the Mann-Whitney U / Wilcoxon rank sum test in two-group settings).
-                         Categorical variables use the chi-square or Fisher's exact test selected in Options, and numeric variables with fewer than 5 distinct values, counting missing as one of them, are summarised as categories rather than as measurements.
-                         See full documentation <a href='https://finalfit.org/reference/summary_factorlist.html'>here</a>.
-                         ")
+                    # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: one sentence block with no layout in
+                    #   the msgid; the <br> and line breaks were translated along with the text.
+                    todo2 <- paste0("<br>", .("<b>finalfit</b> style compares continuous variables with <em>aov</em> (one-way analysis of variance) when Mean (SD) is displayed. For two groups this is the pooled-variance t-test, so it assumes equal variances in the groups; that assumption is not checked here. When Median (IQR) is displayed, Kruskal-Wallis is used instead (equivalent to the Mann-Whitney U / Wilcoxon rank sum test in two-group settings). Categorical variables use the chi-square or Fisher's exact test selected in Options, and numeric variables with fewer than 5 distinct values, counting missing as one of them, are summarized as categories rather than as measurements. See full documentation <a href='https://finalfit.org/reference/summary_factorlist.html'>here</a>."))
                 } else {
                     todo2 <- ""
                 }

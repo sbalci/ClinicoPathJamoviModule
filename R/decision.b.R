@@ -253,7 +253,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
             # i18n: after rewording any .() string here, run jmvtools::i18nUpdate() and fill
             # its Turkish msgstr in jamovi/i18n/tr.po (every string had one on 2026-09-27).
             #
-            # The 2026-05-14 audit TODO that stood here was re-verified 2026-08-29:
+            # The 2026-05-14 audit note that stood here was re-verified 2026-08-29:
             # its report file is gone and 5 of its 6 items were already false or
             # obsolete. See git history for the retired text.
 

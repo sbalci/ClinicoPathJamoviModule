@@ -210,9 +210,6 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         self$results$plotMissingPatterns$setState(NULL)
         self$results$plotDataTypes$setState(NULL)
 
-        # TODO (forward-looking, perf): the visdat plot callbacks can be slow
-        # on wide tables; add render-safe cancellation points when supported.
-
         h <- private$.h
         li <- private$.li
         lip <- private$.lip

@@ -167,7 +167,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
         # at R = 2000, one-sided coverage 0.927 / 0.919 for the plug-in against 0.938 / 0.953 when
         # re-estimated (binary, 4 raters, p .1, n 100; RD2012's 3 categories, 3 raters, n 171). The same
         # likelihood as R/kappaSizeCI.b.R:.rmlSlopes, which still fits it with BFGS over the plain simplex
-        # (that copy did not reproduce IR-03 in 912 rare-category fits; consolidation is a TODO).
+        # (that copy did not reproduce IR-03 in 912 rare-category fits; consolidating the two fits is a recorded follow-up).
         #
         # The restricted-ML fit at one agreement level: returns a function of rho giving the fitted
         # proportions and the Pearson statistic against the fitted cells (n-free), or NULL when no fit

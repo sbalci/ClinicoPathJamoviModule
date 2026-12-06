@@ -603,6 +603,26 @@ def check_i18n_padding():
     print('  .() separator/padding: %d sites (%d shipped)' % (len(hits), len(ship)))
 
 
+def check_todo_comments():
+    """The library reviewer counts TODO/FIXME comments in shipped R files as a finding (2026-09-16
+    ClinicoPathDescriptives [INFO], OncoPath [INFO]). A follow-up goes in TODO.md under the analysis's
+    section, not in the code; a comment that only mentions the word counts too. Blocking since 2026-12-06,
+    when the shipped count reached 0 in all five modules."""
+    hits = []
+    for p in sorted(glob.glob('R/*.R')):
+        if os.path.basename(p).endswith('.h.R'):
+            continue
+        for i, l in enumerate(open(p, encoding='utf-8', errors='replace'), 1):
+            if re.match(r'\s*#.*\b(TODO|FIXME)\b', l):
+                hits.append((p, '%s:%d' % (os.path.basename(p), i)))
+    ship = [x for p, x in hits if _file_shipped(p)]
+    UNSHIPPED['todo_comments'] = len(hits) - len(ship)
+    if ship:
+        FAIL.append('%d TODO/FIXME comments in shipped R files (move the follow-up to TODO.md): %s'
+                    % (len(ship), ', '.join(cap(ship))))
+    print('  TODO/FIXME comments: %d (%d shipped)' % (len(hits), len(ship)))
+
+
 _UNESC = re.compile(r'\\(["\'\\nrtbf])')
 _UNESC_MAP = {'n': '\n', 'r': '\r', 't': '\t', 'b': '\b', 'f': '\f'}
 
@@ -806,7 +826,9 @@ def check_i18n_po_formats():
                     or bool(_BAD_PCT.search(strip(msgstr))) != bool(_BAD_PCT.search(strip(msgid)))):
                 bad.append('%s: %s' % (os.path.basename(p), msgid[:50]))
     if bad:
-        WARN.append('%d translations do not keep their sprintf conversions (sprintf() fails in that '
+        # Blocking since 2026-12-06 (library-audit 2026-09-16 ClinicoPathDescriptives [LOW]): 8 reordered
+        # tr.po templates stopped crosstable and chisqposttest on every Turkish run; reorder with %n$.
+        FAIL.append('%d translations do not keep their sprintf conversions (sprintf() fails in that '
                     'language): %s' % (len(bad), '; '.join(cap(bad, 6))))
     print('  translation format specifiers: %d mismatched' % len(bad))
 
@@ -2248,7 +2270,7 @@ if __name__ == '__main__':
     print('RELEASE GATE  %s\n' % ROOT)
     for fn in (check_versions, check_news, check_license, check_refs, check_clearwith, check_renderfun,
                check_artifacts, check_tame, check_visible_bang, check_entities,
-               check_requires_data, check_render_private_state, check_bare_set_seed, check_unused_imports, check_dead_remotes, check_collapsebox_titlecase, check_control_sentencecase, check_dotted_options, check_i18n_padding, check_i18n_splices,
+               check_requires_data, check_render_private_state, check_bare_set_seed, check_unused_imports, check_dead_remotes, check_collapsebox_titlecase, check_control_sentencecase, check_dotted_options, check_i18n_padding, check_todo_comments, check_i18n_splices,
                check_i18n_catalog_scope, check_i18n_bracket, check_i18n_braced_escape,
                check_i18n_po_formats, check_notice_title_colour, check_notice_channels, check_menu_icons, check_min_app,
                check_column_formats, check_fabricated_stats, check_state_payload,

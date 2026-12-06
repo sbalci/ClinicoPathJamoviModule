@@ -1,3 +1,30 @@
+# Library-audit follow-ups moved out of code comments (2026-12-06; library-audit 2026-09-16 ClinicoPathDescriptives)
+
+The library reviewer counts TODO/FIXME comments in shipped R files as a finding, so follow-ups live here.
+`tools/release_gate.py` (`check_todo_comments`) now FAILs on one in any shipped file.
+
+### outlierdetection
+- [ ] Most user-visible prose is still outside `.()` (25 calls in ~2,100 lines; the gate's untranslated-prose
+      list names `.run`, `.validateInputs`, `.generate_plain_summary`, `.populateExclusionSummary`,
+      `.generate_interpretation_guide` and four more). Do it as one `/prepare-translation` pass, with Turkish.
+
+### checkdata
+- [ ] Split `.run()` (~1,200 lines) along its seams when next opened for feature work: outlier checks,
+      distribution, plausibility, HTML rendering (Finding 5 of the same report, DEFERRED with this trigger).
+
+### chisqposttest, venn
+- [ ] 32 `.()` strings write Greek letters as `\u{3B1}`; the extractor stores the escape literally, so they never
+      match and always show in English. Rewrite as `\u03B1`, then `i18nUpdate()` and Turkish (gate WARN).
+
+### benford, summarydata
+- [ ] Parked at `ExplorationT` in the source package but still shipped in ClinicoPathDescriptives: a full
+      `_updateModules.R` run deletes them from the module, and the mirror's 00refs trim already drops their
+      citations (`moments`). Un-park both (run the release gate first) before the next full regeneration.
+
+### kappaSizeFixedN, kappaSizeCI (meddecide)
+- [ ] One restricted-ML fit: `kappaSizeCI.b.R:.rmlSlopes` still fits with BFGS over the plain simplex, the
+      copy that did not reproduce IR-03 in 912 rare-category fits; move both onto `kappaSizeFixedN`'s fit.
+
 # jsurvival 1.1.7 pre-library-submission statistical review (2026-11-30)
 
 Scope: logical, mathematical, statistical and clinical errors in the 9 shipped analyses; four parallel

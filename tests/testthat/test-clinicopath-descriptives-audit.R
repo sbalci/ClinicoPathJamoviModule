@@ -778,6 +778,98 @@ test_that("chisqposttest residual heatmap redraws from stored residuals without 
   expect_setequal(sub("\\*$", "", shown), as.character(round(as.numeric(oracle), 2)))
 })
 
+# library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: checkdata spliced two sentences that began with a
+#   space into its summary via %s; a translator who trims the space joins the sentences. Every .() literal
+#   is a whole unit with no separator at either end, and sentences are joined outside the catalog.
+test_that("translatable strings carry no leading or trailing separator", {
+  skip_if_not(audit_source_available, "package source tree not available")
+  padded <- character(0)
+  for (analysis in audit_analyses) {
+    path <- file.path(audit_root, "R", paste0(analysis, ".b.R"))
+    if (!file.exists(path)) next
+    pd <- utils::getParseData(parse(path, keep.source = TRUE))
+    for (call_id in pd$parent[pd$token == "SYMBOL_FUNCTION_CALL" & pd$text == "."]) {
+      call <- pd$parent[pd$id == call_id]                 # the whole .( ... ) expression
+      args <- pd$id[pd$parent == call & pd$token == "expr"]
+      literal <- pd[pd$token == "STR_CONST" & pd$parent %in% args, , drop = FALSE]
+      if (nrow(literal) == 0) next
+      text <- parse(text = literal$text[1], keep.source = FALSE)[[1]]   # a literal parses to its string
+      if (grepl("^([[:space:],;:]|\\.(?!\\.\\.))|[[:space:]]$", text, perl = TRUE))
+        padded <- c(padded, sprintf("%s.b.R:%d %s", analysis, literal$line1[1], substr(text, 1, 40)))
+    }
+  }
+  expect_identical(padded, character(0))
+})
+
+# library-audit 2026-09-16 ClinicoPathDescriptives [INFO]: four TODO comments (outlierdetection, checkdata x2,
+#   dataquality); follow-ups live in TODO.md under the analysis's section, never in a code comment.
+test_that("no TODO or FIXME comments remain in the analyses' R files", {
+  skip_if_not(audit_source_available, "package source tree not available")
+  files <- list.files(file.path(audit_root, "R"), pattern = "\\.R$", full.names = TRUE)
+  files <- files[!grepl("\\.h\\.R$", files)]
+  # the module ships all of R/; the source package also holds other modules' and parked analyses
+  if (identical(unname(read.dcf(file.path(audit_root, "DESCRIPTION"), "Package")[1, 1]), "ClinicoPath")) {
+    owners <- sub("[-.].*$", "", basename(files))
+    files <- files[owners %in% audit_analyses]
+  }
+  expect_gt(length(files), 10)
+  todo <- unlist(lapply(files, function(f) {
+    hit <- grep("^\\s*#.*\\b(TODO|FIXME)\\b", readLines(f, warn = FALSE))
+    if (length(hit)) sprintf("%s:%d", basename(f), hit)
+  }))
+  expect_identical(as.character(todo), character(0))
+})
+
+# library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: the catalog carried 31,691 entries from
+#   other modules' analyses; it must reference only this module's files, and every Turkish sprintf
+#   template must take the English template's arguments (8 reordered them, so Turkish runs errored).
+test_that("translation catalog holds this module's strings and Turkish templates take the English arguments", {
+  skip_if_not(audit_source_available, "package source tree not available")
+  i18n <- file.path(audit_root, "jamovi", "i18n")
+  skip_if_not(file.exists(file.path(i18n, "catalog.pot")), "module ships no translation catalog")
+
+  refs <- grep("^#: ", readLines(file.path(i18n, "catalog.pot"), encoding = "UTF-8"), value = TRUE)
+  refs <- unique(sub(":[0-9]+$", "", unlist(strsplit(sub("^#: ", "", refs), " ", fixed = TRUE))))
+  # R/<file>, jamovi/<file> (js) and <analysis>/<path> (yaml) name their owner; package/analyses/<analysis>.<field> names an
+  # analysis too; the other package* refs are this module's own 0000.yaml (title, datasets)
+  analysis <- ifelse(startsWith(refs, "package/analyses/"),
+    sub("^package/analyses/([^.]+)\\..*$", "\\1", refs), sub("/.*", "", refs))
+  owner_exists <- ifelse(grepl("^(R|jamovi)/", refs), file.exists(file.path(audit_root, refs)),
+    ifelse(startsWith(refs, "package") & !startsWith(refs, "package/analyses/"), TRUE,
+      file.exists(file.path(audit_root, "jamovi", paste0(analysis, ".a.yaml")))))
+  expect_identical(refs[!owner_exists], character(0))
+
+  # each msgid/msgstr keyword line starts a field; the "..." lines after it continue that field
+  po <- readLines(file.path(i18n, "tr.po"), encoding = "UTF-8")
+  field <- regmatches(po, regexpr("^(msgid|msgstr|msgid_plural|msgstr\\[[0-9]+\\]|msgctxt) ", po))
+  starts <- grepl("^(msgid|msgstr|msgid_plural|msgstr\\[[0-9]+\\]|msgctxt) \"", po)
+  group <- cumsum(starts)
+  inside <- group > 0 & (starts | startsWith(po, "\""))
+  text <- tapply(sub('^[^"]*"(.*)"\\s*$', "\\1", po[inside]), group[inside], paste, collapse = "")
+  text <- gsub("\\\\(.)", "\\1", gsub("\\\\n", "\n", text))
+  kind <- trimws(field)
+  is_id <- which(kind == "msgid")
+  is_id <- is_id[is_id < length(kind) & kind[pmin(is_id + 1, length(kind))] == "msgstr"]
+  conversion <- "%(?:[0-9]+\\$)?[-+0#]*[0-9]*(?:\\.[0-9]+)?[sdifeEgGxX]"
+  candidates <- is_id[grepl(conversion, text[is_id], perl = TRUE) | grepl("%%", text[is_id], fixed = TRUE)]
+  broken <- character(0)
+  for (g in candidates) {
+    msgid <- text[[g]]
+    msgstr <- text[[g + 1]]
+    conv <- regmatches(gsub("%%", "", msgid), gregexpr(conversion, gsub("%%", "", msgid), perl = TRUE))[[1]]
+    if (!nzchar(msgstr) || (length(conv) == 0 && !grepl("%%", msgid, fixed = TRUE))) next
+    if (any(grepl("$", conv, fixed = TRUE))) next  # a numbered msgid: types are checked by the gate
+    args <- lapply(seq_along(conv), function(i) switch(substring(conv[i], nchar(conv[i])),
+      s = paste0("S", i), d = , i = 100L + i, 0.5 + i + i / 100))
+    shown <- tryCatch(vapply(seq_along(conv), function(i) sprintf(conv[i], args[[i]]), ""),
+      error = function(e) NULL)
+    if (is.null(shown) || is.null(tryCatch(do.call(sprintf, c(list(msgid), args)), error = function(e) NULL))) next
+    out <- tryCatch(do.call(sprintf, c(list(msgstr), args)), error = function(e) NA_character_)
+    if (is.na(out) || !all(vapply(shown, grepl, NA, x = out, fixed = TRUE))) broken <- c(broken, msgid)
+  }
+  expect_identical(broken, character(0))
+})
+
 # library-audit 2026-10-23 meddecide [MEDIUM] DONE (same class): every variable role sits in the
 #   single top-level VariableSupplier first in the panel, never buried inside a CollapseBox (guide §12)
 test_that("variable boxes come first, all in one top-level supplier", {

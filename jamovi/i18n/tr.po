@@ -9718,7 +9718,7 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid "%d pairwise comparisons with %s adjustment, %d significant"
-msgstr "%s düzeltmesi ile %d ikili karşılaştırma, %d anlamlı"
+msgstr "%2$s düzeltmesi ile %1$d ikili karşılaştırma, %3$d anlamlı"
 
 #: R/waterfall.b.R
 msgid ""
@@ -10209,9 +10209,7 @@ msgstr "%g gözlem, %d x %d tablo; Fisher kesin testi, p %s (alfa = %g); %s."
 msgid ""
 "%g observations in a %d x %d table; Pearson chi-square without continuity "
 "correction, p %s at alpha = %g; %s."
-msgstr ""
-"%d x %d tabloda %g gözlem; süreklilik düzeltmesi olmadan Pearson ki-kare, "
-"alfa = %g düzeyinde p %s; %s."
+msgstr "%2$d x %3$d tabloda %1$g gözlem; süreklilik düzeltmesi olmadan Pearson ki-kare, alfa = %5$g düzeyinde p %4$s; %6$s."
 
 #: R/dataquality.b.R
 msgid "%Missing"
@@ -11607,39 +11605,8 @@ msgstr ""
 "olarak değerlendirin."
 
 #: R/crosstable.b.R
-msgid ""
-"<br>\n"
-"                         <b>finalfit</b> style compares continuous variables "
-"with <em>aov</em> (one-way analysis of variance) when Mean (SD) is "
-"displayed. For two groups this is the pooled-variance t-test, so it assumes "
-"equal variances in the groups; that assumption is not checked here.\n"
-"                         When Median (IQR) is displayed, Kruskal-Wallis is "
-"used instead (equivalent to the Mann-Whitney U / Wilcoxon rank sum test in "
-"two-group settings).\n"
-"                         Categorical variables use the chi-square or "
-"Fisher's exact test selected in Options, and numeric variables with fewer "
-"than 5 distinct values, counting missing as one of them, are summarised as "
-"categories rather than as measurements.\n"
-"                         See full documentation <a "
-"href='https://finalfit.org/reference/summary_factorlist.html'>here</a>.\n"
-"                         "
-msgstr ""
-"<br>\n"
-"                         <b>finalfit</b> stili, Ortalama (SS) "
-"görüntülendiğinde sürekli değişkenleri <em>aov</em> (tek yönlü varyans "
-"analizi) ile karşılaştırır. İki grup için bu havuzlanmış varyanslı "
-"t-testidir, dolayısıyla gruplarda eşit varyans varsayar; bu varsayım burada "
-"kontrol edilmez.\n"
-"                         Medyan (IQR) görüntülendiğinde, bunun yerine "
-"Kruskal-Wallis kullanılır (iki grup ayarlarında Mann-Whitney U / Wilcoxon "
-"sıra toplamı testine eşdeğerdir).\n"
-"                         Kategorik değişkenler Seçenekler'de seçilen ki-kare "
-"veya Fisher kesin testini kullanır ve eksik olanı da sayarak 5'ten az farklı "
-"değere sahip sayısal değişkenler ölçüm yerine kategori olarak özetlenir.\n"
-"                         Tüm belgeleri <a "
-"href='https://finalfit.org/reference/summary_factorlist.html'>burada</a> "
-"görebilirsiniz.\n"
-"                         "
+msgid "<b>finalfit</b> style compares continuous variables with <em>aov</em> (one-way analysis of variance) when Mean (SD) is displayed. For two groups this is the pooled-variance t-test, so it assumes equal variances in the groups; that assumption is not checked here. When Median (IQR) is displayed, Kruskal-Wallis is used instead (equivalent to the Mann-Whitney U / Wilcoxon rank sum test in two-group settings). Categorical variables use the chi-square or Fisher's exact test selected in Options, and numeric variables with fewer than 5 distinct values, counting missing as one of them, are summarized as categories rather than as measurements. See full documentation <a href='https://finalfit.org/reference/summary_factorlist.html'>here</a>."
+msgstr "<b>finalfit</b> stili, Ortalama (SS) görüntülendiğinde sürekli değişkenleri <em>aov</em> (tek yönlü varyans analizi) ile karşılaştırır. İki grup için bu havuzlanmış varyanslı t-testidir, dolayısıyla gruplarda eşit varyans varsayar; bu varsayım burada kontrol edilmez. Medyan (IQR) görüntülendiğinde, bunun yerine Kruskal-Wallis kullanılır (iki grup ayarlarında Mann-Whitney U / Wilcoxon sıra toplamı testine eşdeğerdir). Kategorik değişkenler Seçenekler'de seçilen ki-kare veya Fisher kesin testini kullanır ve eksik olanı da sayarak 5'ten az farklı değere sahip sayısal değişkenler ölçüm yerine kategori olarak özetlenir. Tüm belgeleri <a href='https://finalfit.org/reference/summary_factorlist.html'>burada</a> görebilirsiniz."
 
 #: R/jjwithinstats.b.R
 msgid ""
@@ -26504,17 +26471,13 @@ msgstr ""
 msgid ""
 "After %s adjustment across the %d variables, %d differed between the groups "
 "at q < 0.05: %s."
-msgstr ""
-"%d değişken genelinde %s düzeltmesinden sonra, %d değişken gruplar arasında "
-"q < 0.05 düzeyinde farklılık gösterdi: %s."
+msgstr "%2$d değişken genelinde %1$s düzeltmesinden sonra, %3$d değişken gruplar arasında q < 0.05 düzeyinde farklılık gösterdi: %4$s."
 
 #: R/crosstable.b.R
 msgid ""
 "After %s adjustment across the %d variables, none differed between the "
 "groups at q < 0.05."
-msgstr ""
-"%d değişken genelinde %s düzeltmesinden sonra, hiçbir değişken gruplar "
-"arasında q < 0.05 düzeyinde farklılık göstermedi."
+msgstr "%2$d değişken genelinde %1$s düzeltmesinden sonra, hiçbir değişken gruplar arasında q < 0.05 düzeyinde farklılık göstermedi."
 
 #: R/sequentialtests.b.R
 msgid "After Both Tests"
@@ -68181,7 +68144,7 @@ msgstr ""
 #: treatmentmeta/results/data_summary.columns.title
 #: treatmentmeta/results/quality_assessment.columns.title
 msgid "Details"
-msgstr ""
+msgstr "Ayrıntılar"
 
 #: R/agreement.b.R
 msgid "Detect controversial or difficult-to-classify cases"
@@ -125182,12 +125145,7 @@ msgid ""
 "with the automatic shape instead. Available shapes are: circle for 2-3 sets, "
 "ellipse for 4 sets, polygon for 4-7 sets, and triangle for 6 sets. Change "
 "the number of variables or set the shape back to Automatic."
-msgstr ""
-"%d küme için tanımlanmış hiçbir %s şekli yoktur, bu nedenle aşağıdaki "
-"ggVennDiagram grafiği bunun yerine otomatik şekille çizilmiştir. "
-"Kullanılabilir şekiller şunlardır: 2-3 küme için daire, 4 küme için elips, "
-"4-7 küme için çokgen ve 6 küme için üçgen. Değişken sayısını değiştirin veya "
-"şekli Otomatik olarak geri ayarlayın."
+msgstr "%2$d küme için tanımlanmış hiçbir %1$s şekli yoktur, bu nedenle aşağıdaki ggVennDiagram grafiği bunun yerine otomatik şekille çizilmiştir. Kullanılabilir şekiller şunlardır: 2-3 küme için daire, 4 küme için elips, 4-7 küme için çokgen ve 6 küme için üçgen. Değişken sayısını değiştirin veya şekli Otomatik olarak geri ayarlayın."
 
 #: R/agreement.b.R
 msgid "No action needed (assess agreement separately)"
@@ -132701,7 +132659,7 @@ msgstr ""
 #: eurostatmap/results/info.columns.title
 #: mixedmodelanova/results/model_info.columns.title
 msgid "Observations"
-msgstr ""
+msgstr "Gözlemler"
 
 #: R/advancedraincloud.b.R
 #: R/jjpiestats.b.R
@@ -135045,7 +135003,7 @@ msgstr ""
 
 #: R/crosstable.b.R
 msgid "Only the level '%s' is left, holding all %d rows."
-msgstr "Tüm %d satırı içeren yalnızca '%s' düzeyi kaldı."
+msgstr "Tüm %2$d satırı içeren yalnızca '%1$s' düzeyi kaldı."
 
 #: R/hierarchicalbayes.b.R
 msgid ""
@@ -149129,9 +149087,7 @@ msgstr ""
 msgid ""
 "Post-hoc analysis revealed %d significant pairwise difference(s) out of %d "
 "comparisons after %s correction."
-msgstr ""
-"Post-hoc analiz, %s düzeltmesinden sonra %d karşılaştırmadan %d anlamlı "
-"ikili fark ortaya koydu."
+msgstr "Post-hoc analiz, %3$s düzeltmesinden sonra %2$d karşılaştırmadan %1$d anlamlı ikili fark ortaya koydu."
 
 #: R/jjbetweenstats.b.R
 msgid "Post-hoc Analysis:"
@@ -198668,9 +198624,7 @@ msgstr ""
 msgid ""
 "The study may be underpowered (Power = %.1f%% at \\u{3B1} = %g) to detect a "
 "medium effect size (w = 0.3)."
-msgstr ""
-"Çalışma, orta etki büyüklüğünü (w = 0.3) tespit etmek için yetersiz güce "
-"sahip olabilir (\\u{3B1} = %g düzeyinde Güç = %%%.1f)."
+msgstr "Çalışma, orta etki büyüklüğünü (w = 0.3) tespit etmek için yetersiz güce sahip olabilir (\\u{3B1} = %2$g düzeyinde Güç = %%%1$.1f)."
 
 #: R/decisioncalculator.b.R
 msgid ""
@@ -223822,3 +223776,513 @@ msgstr "{total} olgunun 1 tanesinde eksik değer mevcuttu ({percent})."
 #: R/tableone.b.R
 msgid "Missing values were present in {n} of {total} cases ({percent})."
 msgstr "{total} olgunun {n} tanesinde eksik değer mevcuttu ({percent})."
+
+#: outlierdetection/results/method_comparison.columns.title
+msgid "% of Observations Flagged"
+msgstr "İşaretlenen Gözlem (%)"
+
+#: R/agepyramid.b.R
+msgid "Cohort type"
+msgstr "Kohort türü"
+
+#: R/dataquality.b.R
+msgid "Complete Variables"
+msgstr "Eksiksiz Değişkenler"
+
+#: R/agepyramid.b.R
+msgid "Excluded: missing age/gender (source NA)"
+msgstr "Hariç tutulan: eksik yaş/cinsiyet (kaynakta NA)"
+
+#: R/agepyramid.b.R
+msgid "Excluded: missing/unrecognized gender"
+msgstr "Hariç tutulan: eksik/tanınmayan cinsiyet"
+
+#: R/agepyramid.b.R
+msgid "Excluded: outside age-break range"
+msgstr "Hariç tutulan: yaş sınırı aralığı dışında"
+
+#: R/agepyramid.b.R
+msgid "Excluded: unusable ages (non-numeric, negative or infinite)"
+msgstr "Hariç tutulan: kullanılamayan yaşlar (sayısal olmayan, negatif ya da sonsuz)"
+
+#: outlierdetection/results/exclusion_summary.title
+msgid "Exclusion Summary"
+msgstr "Hariç Tutma Özeti"
+
+#: R/agepyramid.b.R
+msgid "Final observations"
+msgstr "Kalan gözlem"
+
+#: R/dataquality.b.R
+msgid "Flags: constant (zero-variance) variables, high cardinality (many unique values), and IQR-based outlier counts for numeric variables."
+msgstr "İşaretler: sabit (sıfır varyanslı) değişkenler, yüksek kardinalite (çok sayıda benzersiz değer) ve sayısal değişkenler için IQR tabanlı aykırı değer sayıları."
+
+#: R/agepyramid.b.R
+msgid "Initial observations"
+msgstr "Başlangıçtaki gözlem"
+
+#: R/outlierdetection.b.R
+msgid "Observations Retained"
+msgstr "Korunan Gözlemler"
+
+#: outlierdetection/results/outlier_summary.title
+msgid "Outlier Detection Summary"
+msgstr "Aykırı Değer Saptama Özeti"
+
+#: R/outlierdetection.b.R
+#: outlierdetection/results/method_comparison.columns.title
+msgid "Outliers Detected"
+msgstr "Saptanan Aykırı Değerler"
+
+#: R/dataquality.b.R
+msgid "Variables with Missing"
+msgstr "Eksik Değer İçeren Değişkenler"
+
+#: dataquality/results/visualOverview.title
+msgid "Visual Analysis Overview"
+msgstr "Görsel Analize Genel Bakış"
+
+#: R/benford.b.R
+msgid "(1) MAD (Mean Absolute Deviation): Primary measure of conformity with validated thresholds. (2) Chi-square goodness-of-fit test: Tests overall distribution fit. (3) Mantissa Arc Test: Tests for subtle distributional anomalies. All tests are from published Benford's Law literature (Nigrini, 2012)."
+msgstr "(1) MAD (Ortalama Mutlak Sapma): Doğrulanmış eşiklerle uyumun birincil ölçüsü. (2) Ki-kare uyum iyiliği testi: Genel dağılım uyumunu test eder. (3) Mantis Yay Testi: İnce dağılımsal anomalileri test eder. Tüm testler yayımlanmış Benford Yasası literatüründen alınmıştır (Nigrini, 2012)."
+
+#: R/benford.b.R
+msgid "Benford's Law analysis of {n} observations using {d}-digit analysis: MAD = {mad} ({conformity}), chi-square p = {pval}. Finding: {level}."
+msgstr "{d} basamaklı analiz kullanılarak {n} gözlemin Benford Yasası analizi: MAD = {mad} ({conformity}), ki-kare p = {pval}. Bulgu: {level}."
+
+#: R/benford.b.R
+msgid "Benford's Law analysis of {n} observations, fewer than the 100 this analysis treats as a working minimum. At this size the digit-frequency tests detect only very large departures, so this run does not establish either a departure or its absence."
+msgstr "Bu analizin çalışma minimumu olarak kabul ettiği 100'den az olan {n} gözlemin Benford Yasası analizi. Bu büyüklükte basamak frekansı testleri yalnızca çok büyük sapmaları tespit eder, bu nedenle bu çalıştırma bir sapmayı veya sapmanın olmadığını kanıtlamaz."
+
+#: R/benford.b.R
+msgid "Chi-square goodness-of-fit test indicates a departure from Benford's Law (p={p}). MAD = {mad}, which is {ratio} times the deviation expected from sampling noise alone at N={n} with {digits}-digit analysis ({floor}). The '{label}' label is not informative at this sample size, so this conclusion rests on the chi-square test and the size of the deviation relative to that noise level."
+msgstr "Ki-kare uyum iyiliği testi Benford Yasasından bir sapma olduğunu göstermektedir (p={p}). MAD = {mad}, bu değer {digits} basamaklı analiz ile N={n} örnekleminde yalnızca örnekleme gürültüsünden beklenen sapmanın {ratio} katıdır ({floor}). '{label}' etiketi bu örneklem büyüklüğünde bilgilendirici değildir, bu nedenle bu sonuç ki-kare testine ve sapmanın bu gürültü düzeyine göre büyüklüğüne dayanmaktadır."
+
+#: R/benford.b.R
+msgid "Chi-square: {stat} (p = {p})"
+msgstr "Ki-kare: {stat} (p = {p})"
+
+#: R/benford.b.R
+msgid "Conformity: {label} - not reliable at N={n} for {digits}-digit analysis (sampling noise alone gives MAD ~ {floor}; needs N > {needed})"
+msgstr "Uyum: {label} - {digits} basamaklı analiz için N={n} düzeyinde güvenilir değil (yalnızca örnekleme gürültüsü MAD ~ {floor} verir; N > {needed} gerekir)"
+
+#: R/benford.b.R
+msgid "Data shows marginally acceptable conformity to Benford's Law (MAD={mad}). Chi-square test: p={p}. Consider reviewing data collection procedures."
+msgstr "Veriler Benford Yasasına sınırda kabul edilebilir uyum gösteriyor (MAD={mad}). Ki-kare testi: p={p}. Veri toplama prosedürlerini gözden geçirmeyi düşünün."
+
+#: R/benford.b.R
+msgid "Ensure data represents naturally occurring numbers (not artificial ranges)"
+msgstr "Verilerin (yapay aralıklar değil) doğal olarak oluşan sayıları temsil ettiğinden emin olun"
+
+#: R/benford.b.R
+msgid "Example valid data: lab test values, patient ages, tumor sizes, cell counts"
+msgstr "Örnek geçerli veriler: laboratuvar test değerleri, hasta yaşları, tümör boyutları, hücre sayımları"
+
+#: R/benford.b.R
+msgid "Leading-digit distribution is consistent with Benford's Law (MAD={mad}, {label}; chi-square p={p}). Neither measure detected a departure. Absence of a detected departure is not evidence that the data contain no errors - this analysis examines only leading-digit frequencies."
+msgstr "Baştaki basamak dağılımı Benford Yasası ile tutarlıdır (MAD={mad}, {label}; ki-kare p={p}). Her iki ölçüm de bir sapma tespit etmedi. Tespit edilen bir sapmanın olmaması, verilerin hiç hata içermediğinin kanıtı değildir - bu analiz yalnızca baştaki basamak frekanslarını inceler."
+
+#: R/benford.b.R
+msgid "MAD = {mad} falls in the '{label}' band, but the chi-square goodness-of-fit test detects a departure from Benford's Law (p={p}). The MAD is {ratio} times the deviation expected from sampling noise alone at N={n} with {digits}-digit analysis ({floor}), so the departure is statistically detectable but small in magnitude. The two measures disagree because the MAD cut-offs are fixed while the chi-square test gains power as N grows."
+msgstr "MAD = {mad} '{label}' bandına düşüyor, ancak ki-kare uyum iyiliği testi Benford Yasasından bir sapma tespit ediyor (p={p}). MAD, {digits} basamaklı analiz ile N={n} örnekleminde yalnızca örnekleme gürültüsünden beklenen sapmanın {ratio} katıdır ({floor}), bu nedenle sapma istatistiksel olarak tespit edilebilir ancak büyüklük olarak küçüktür. İki ölçüm uyuşmamaktadır çünkü MAD kesme noktaları sabitken ki-kare testi N büyüdükçe güç kazanır."
+
+#: R/benford.b.R
+msgid "MAD = {mad}. A conformity classification is not available for this digit setting; interpret the MAD and chi-square test (p={p}) directly. Larger MAD values indicate greater deviation from Benford's Law."
+msgstr "MAD = {mad}. Bu basamak ayarı için bir uyum sınıflandırması mevcut değildir; MAD ve ki-kare testini (p={p}) doğrudan yorumlayın. Daha büyük MAD değerleri Benford Yasasından daha büyük sapmayı gösterir."
+
+#: R/benford.b.R
+msgid "Nigrini's MAD cut-off for {digits}-digit analysis is {cutoff}, but sampling noise alone produces a MAD of about {floor} at N={n}, so the label '{label}' cannot separate a real departure from noise. It needs N above {needed}. The assessment below is taken instead from the chi-square goodness-of-fit test, together with the size of the MAD relative to that noise level."
+msgstr "Nigrini'nin {digits} basamaklı analiz için MAD kesme değeri {cutoff}'dur, ancak tek başına örnekleme gürültüsü N={n} iken yaklaşık {floor} MAD üretir; bu nedenle '{label}' etiketi gerçek bir sapmayı gürültüden ayıramaz. N'in {needed} üzerinde olması gerekir. Aşağıdaki değerlendirme bunun yerine ki-kare uyum iyiliği testinden ve MAD'nin bu gürültü düzeyine göre büyüklüğünden alınmıştır."
+
+#: R/benford.b.R
+msgid "No evidence of departure from Benford's Law (chi-square p={p}). MAD = {mad}, which is within the range expected from sampling noise alone at N={n} with {digits}-digit analysis (about {floor}), so the '{label}' label is not informative at this sample size."
+msgstr "Benford Yasasından sapma kanıtı yok (ki-kare p={p}). MAD = {mad}, bu değer {digits} basamaklı analiz ile N={n} örnekleminde tek başına örnekleme gürültüsünden beklenen aralıktadır (yaklaşık {floor}), bu nedenle '{label}' etiketi bu örneklem büyüklüğünde bilgilendirici değildir."
+
+#: R/benford.b.R
+msgid "No observations fell in the two most-deviating leading-digit bins. This does not by itself establish conformity to Benford's Law; see the MAD and chi-square results in the summary table."
+msgstr "En çok sapan iki baştaki basamak aralığına hiçbir gözlem düşmedi. Bu durum tek başına Benford Yasasına uyumu kanıtlamaz; özet tablosundaki MAD ve ki-kare sonuçlarına bakın."
+
+#: R/benford.b.R
+msgid "p-value = {p}. Supplementary: this test examines the mantissa distribution rather than the leading digits, and the Assessment row is not based on it. On data that follow Benford's Law it reaches p below 0.05 about once in twenty runs, like any other test, so a small p-value here alongside a chi-square p-value that is not small is an ordinary result rather than a contradiction."
+msgstr "p-değeri = {p}. Ek bilgi: bu test baştaki basamaklar yerine mantis dağılımını inceler ve Değerlendirme satırı buna dayanmaz. Benford Yasasını takip eden verilerde, diğer tüm testler gibi yirmi çalıştırmada yaklaşık bir kez p 0.05'in altına düşer, bu nedenle burada küçük olmayan bir ki-kare p-değerinin yanında küçük bir p-değeri bir çelişki değil, olağan bir sonuçtur."
+
+#: R/benford.b.R
+msgid "p-value = {p}. This is the test the Assessment row is based on."
+msgstr "p-değeri = {p}. Değerlendirme satırının dayandığı test budur."
+
+#: R/benford.b.R
+msgid "Package documentation"
+msgstr "Paket belgeleri"
+
+#: R/benford.b.R
+msgid "The leading-digit distribution departs from Benford's Law (MAD={mad}, {label}; chi-square p={p}). The deviation exceeds Nigrini's nonconformity cut-off for this digit setting. Benford's Law describes how leading digits are distributed in data spanning several orders of magnitude; a departure indicates the values do not follow that pattern and does not by itself identify a cause."
+msgstr "Baştaki basamak dağılımı Benford Yasasından sapmaktadır (MAD={mad}, {label}; ki-kare p={p}). Sapma, bu basamak ayarı için Nigrini'nin uyumsuzluk kesme değerini aşmaktadır. Benford Yasası birden fazla büyüklük derecesini kapsayan verilerde baştaki basamakların nasıl dağıldığını açıklar; bir sapma, değerlerin bu deseni takip etmediğini gösterir ve tek başına bir neden belirlemez."
+
+#: R/benford.b.R
+msgid "The values span {decades} orders of magnitude. Benford's Law describes data spanning several orders of magnitude, so below two decades the leading-digit frequencies are determined by where the range starts and stops rather than by how the values were recorded. The measured MAD of {mad} and chi-square p of {p} are reported above, but for this variable they carry no information about recording quality and are not interpreted here."
+msgstr "Değerler {decades} büyüklük derecesini kapsamaktadır. Benford Yasası birkaç büyüklük derecesini kapsayan verileri açıklar, bu nedenle iki dekatın altında baştaki basamak frekansları değerlerin nasıl kaydedildiğinden ziyade aralığın nerede başlayıp bittiği tarafından belirlenir. Ölçülen MAD ({mad}) ve ki-kare p ({p}) yukarıda bildirilmiştir, ancak bu değişken için kayıt kalitesi hakkında hiçbir bilgi taşımazlar ve burada yorumlanmazlar."
+
+#: R/benford.b.R
+msgid "Two measures are read together. The MAD (Mean Absolute Deviation) conformity label from the benford.analysis package measures the SIZE of the departure against Nigrini's digit-count-specific cutoffs, and its label is only used once the sample is large enough for those cutoffs to exceed the deviation sampling noise alone produces (about 1000 observations at 1 digit, 5200 at 2, 10200 at 3); below that the summary table says so and the verdict comes from the chi-square test instead. The chi-square goodness-of-fit test asks whether ANY departure is detectable and gains power as N grows, so at large N it can flag a departure too small to move the MAD label - reported here as a detectable but small departure rather than as an all-clear. The flagged-observation count is bin membership, not an outlier count, and is descriptive only."
+msgstr "İki ölçüm birlikte okunur. benford.analysis paketinden alınan MAD (Ortalama Mutlak Sapma) uyum etiketi, sapmanın BÜYÜKLÜĞÜNÜ Nigrini'nin basamak sayısına özgü kesme noktalarına göre ölçer ve etiketi yalnızca örneklem bu kesme noktalarının tek başına örnekleme gürültüsünün ürettiği sapmayı aşması için yeterince büyük olduğunda kullanılır (1 basamakta yaklaşık 1000 gözlem, 2'de 5200, 3'te 10200); bunun altında özet tablosu bunu belirtir ve karar bunun yerine ki-kare testinden gelir. Ki-kare uyum iyiliği testi HERHANGİ bir sapmanın tespit edilip edilmediğini sorar ve N büyüdükçe güç kazanır, bu nedenle büyük N'de MAD etiketini değiştiremeyecek kadar küçük bir sapmayı işaretleyebilir - burada tamamen temiz bir durumdan ziyade tespit edilebilir ancak küçük bir sapma olarak bildirilir. İşaretlenen gözlem sayısı aralık üyeliğidir, aykırı değer sayımı değildir ve yalnızca tanımlayıcıdır."
+
+#: R/benford.b.R
+msgid "Use with naturally occurring numerical data (lab values, measurements, counts) that span multiple orders of magnitude. Requires at least 100 observations for reliable results. Not suitable for artificial ranges, assigned IDs, or categorical data."
+msgstr "Birden fazla büyüklük derecesini kapsayan doğal olarak oluşan sayısal verilerle (laboratuvar değerleri, ölçümler, sayımlar) kullanın. Güvenilir sonuçlar için en az 100 gözlem gerektirir. Yapay aralıklar, atanmış kimlikler veya kategorik veriler için uygun değildir."
+
+#: R/checkdata.b.R
+msgid "{entropy} of {max} max entropy; imbalanced"
+msgstr "{entropy} / {max} en yüksek entropi; dengesiz"
+
+#: R/checkdata.b.R
+msgid "{entropy} of {max} max entropy; moderately balanced"
+msgstr "{entropy} / {max} en yüksek entropi; orta derecede dengeli"
+
+#: R/checkdata.b.R
+msgid "{entropy} of {max} max entropy; well balanced"
+msgstr "{entropy} / {max} en yüksek entropi; iyi dengeli"
+
+#: R/checkdata.b.R
+msgid "{level} - caution: negative values present; CV assumes a ratio scale with a true zero"
+msgstr "{level} - dikkat: negatif değerler var; CV, gerçek sıfırı olan bir oran ölçeği varsayar"
+
+#: R/checkdata.b.R
+msgid "{level} outlier rate: {n} outliers ({pct}% of complete cases)"
+msgstr "{level} aykırı değer oranı: {n} aykırı değer (tam olguların %{pct} kadarı)"
+
+#: R/checkdata.b.R
+msgid "{n} plausibility checks failed ({rule} rule)"
+msgstr "{n} akla yatkınlık kontrolü başarısız oldu ({rule} kuralı)"
+
+#: R/checkdata.b.R
+msgid "{severity} (flagged by {k} of {m} capable methods; magnitude by {basis} on the {trans} scale)"
+msgstr "{severity} ({m} çalışabilen yöntemden {k} tanesi tarafından işaretlendi; büyüklük {trans} ölçeğinde {basis} ile)"
+
+#: R/checkdata.b.R
+msgid "{severity} (flagged by {k} of {m} capable methods; magnitude by {basis})"
+msgstr "{severity} ({m} çalışabilen yöntemden {k} tanesi tarafından işaretlendi; büyüklük {basis} ile)"
+
+#: R/checkdata.b.R
+msgid "{severity} (flagged by {k} of 1 capable method; magnitude by {basis} on the {trans} scale)"
+msgstr "{severity} (1 çalışabilen yöntemden {k} tanesi tarafından işaretlendi; büyüklük {trans} ölçeğinde {basis} ile)"
+
+#: R/checkdata.b.R
+msgid "{severity} (flagged by {k} of 1 capable method; magnitude by {basis})"
+msgstr "{severity} (1 çalışabilen yöntemden {k} tanesi tarafından işaretlendi; büyüklük {basis} ile)"
+
+#: checkdata/results/duplicates.columns.title
+msgid "% of Complete"
+msgstr "Tam Olgulara Göre %"
+
+#: R/checkdata.b.R
+msgid "<strong>Clinical Trials:</strong> Preliminary internal QC screening (not for regulatory submissions)"
+msgstr "<strong>Klinik Araştırmalar:</strong> Ön dahili kalite kontrol taraması (düzenleyici başvurular için değildir)"
+
+#: R/checkdata.b.R
+msgid "<strong>Outlier Analysis:</strong> Consensus-based detection ({ge}2 of 3 methods: Z-score |z|>3, IQR 1.5{times}rule, Modified Z-score |M|>3.5)"
+msgstr "<strong>Aykırı Değer Analizi:</strong> Uzlaşıya dayalı tespit (3 yöntemden {ge}2: Z-puanı |z|>3, IQR 1.5{times}kuralı, Değiştirilmiş Z-puanı |M|>3.5)"
+
+#: R/checkdata.b.R
+msgid "1 plausibility check failed ({rule} rule)"
+msgstr "1 akla yatkınlık kontrolü başarısız oldu ({rule} kuralı)"
+
+#: R/checkdata.b.R
+msgid "Argument '{name}' must be either TRUE or FALSE"
+msgstr "'{name}' bağımsız değişkeni TRUE ya da FALSE olmalıdır"
+
+#: R/checkdata.b.R
+msgid "Argument 'cvMinMean' must be a finite number between 0 and 10"
+msgstr "'cvMinMean' bağımsız değişkeni 0 ile 10 arasında sonlu bir sayı olmalıdır"
+
+#: R/checkdata.b.R
+msgid "Argument 'outlierTransform' must be one of 'none', 'log', 'sqrt'"
+msgstr "'outlierTransform' bağımsız değişkeni 'none', 'log', 'sqrt' değerlerinden biri olmalıdır"
+
+#: R/checkdata.b.R
+msgid "Argument 'rareCategoryThreshold' must be a finite number between 0.1 and 20"
+msgstr "'rareCategoryThreshold' bağımsız değişkeni 0.1 ile 20 arasında sonlu bir sayı olmalıdır"
+
+#: R/checkdata.b.R
+msgid "Argument 'var' must be a single variable name"
+msgstr "'var' bağımsız değişkeni tek bir değişken adı olmalıdır"
+
+#: R/checkdata.b.R
+msgid "At least 4 complete observations are required; this variable has n={n}."
+msgstr "En az 4 tam gözlem gereklidir; bu değişkende n={n}."
+
+#: R/checkdata.b.R
+msgid "Category balance is normalized Shannon entropy H / log2(K) over non-empty categories; balance and category-count labels are descriptive rules of thumb."
+msgstr "Kategori dengesi, boş olmayan kategoriler üzerinden normalleştirilmiş Shannon entropisidir (H / log2(K)); denge ve kategori sayısı etiketleri tanımlayıcı pratik kurallardır."
+
+#: R/checkdata.b.R
+msgid "Caution (masking risk): MAD is zero for this variable, so the robust MAD method could not run and consensus required unanimous Z-score and IQR agreement. The IQR rule alone flagged {n} observation(s); multiple extreme values can mask one another under classical Z-scores, so inspect the IQR-flagged values manually."
+msgstr "Dikkat (maskeleme riski): Bu değişken için MAD sıfırdır, bu nedenle dirençli MAD yöntemi çalışamadı ve uzlaşı için Z-puanı ile IQR'nin oybirliğiyle anlaşması gerekti. IQR kuralı tek başına {n} gözlemi işaretledi; klasik Z-puanlarında birden fazla uç değer birbirini maskeleyebilir, bu nedenle IQR ile işaretlenen değerleri elle inceleyin."
+
+#: R/checkdata.b.R
+msgid "Central tendency (SD non-finite)"
+msgstr "Merkezi eğilim (SS sonlu değil)"
+
+#: R/checkdata.b.R
+msgid "clinical plausibility issue (1 check failed)"
+msgstr "klinik akla yatkınlık sorunu (1 kontrol başarısız oldu)"
+
+#: R/checkdata.b.R
+msgid "Clinical plausibility issue: 1 validation check failed. Verify measurement units and clinical plausibility before analysis."
+msgstr "Klinik akla yatkınlık sorunu: 1 doğrulama kontrolü başarısız oldu. Analizden önce ölçüm birimlerini ve klinik akla yatkınlığı doğrulayın."
+
+#: R/checkdata.b.R
+msgid "Clinical plausibility issues: {n} validation checks failed. Verify measurement units and clinical plausibility before analysis."
+msgstr "Klinik akla yatkınlık sorunları: {n} doğrulama kontrolü başarısız oldu. Analizden önce ölçüm birimlerini ve klinik akla yatkınlığı doğrulayın."
+
+#: R/checkdata.b.R
+msgid "Concerning completeness"
+msgstr "Endişe verici tamlık"
+
+#: R/checkdata.b.R
+msgid "Enable Log transform under Outlier-detection transformation to screen this right-skewed variable properly"
+msgstr "Bu sağa çarpık değişkeni doğru şekilde taramak için Aykırı değer tespiti dönüşümü altında Log dönüşümünü etkinleştirin"
+
+#: R/checkdata.b.R
+msgid "exact runs test"
+msgstr "kesin dizi testi"
+
+#: R/checkdata.b.R
+msgid "Extensive missing data ({pct}%) - investigate missing data mechanisms (MCAR/MAR/MNAR) and plan imputation"
+msgstr "Kapsamlı eksik veri (%{pct}) - eksik veri mekanizmalarını (MCAR/MAR/MNAR) araştırın ve atama (imputation) planlayın"
+
+#: R/checkdata.b.R
+msgid "Extensive missing data: %.1f%% missing values. Results may be unreliable; investigate missing data mechanisms (MCAR/MAR/MNAR) and plan imputation before analysis."
+msgstr "Kapsamlı eksik veri: %%%.1f eksik değer. Sonuçlar güvenilmez olabilir; analizden önce eksik veri mekanizmalarını (MCAR/MAR/MNAR) araştırın ve atama (imputation) planlayın."
+
+#: R/checkdata.b.R
+msgid "HEURISTIC: Likely dropout pattern ({pct}% of missing values fall in the last quarter of rows; last-quarter missing rate {lq}%, 95% CI: {lo}%-{hi}%, vs {early}% in earlier rows; {expected}% share expected if unrelated to row position; one-sided exact hypergeometric p{ph}; assumes chronological row order)"
+msgstr "SEZGİSEL: Muhtemel ayrılma (dropout) örüntüsü (eksik değerlerin %{pct} kadarı satırların son çeyreğinde; son çeyrek eksiklik oranı %{lq}, %95 GA: %{lo}-%{hi}, önceki satırlarda %{early}; satır konumuyla ilişkisizse beklenen pay %{expected}; tek yönlü kesin hipergeometrik p{ph}; kronolojik satır sırası varsayılır)"
+
+#: R/checkdata.b.R
+msgid "HEURISTIC: Missing data alternates ({test} p{p}, {runs} vs {expected} expected; assumes chronological row order) - check data collection pattern"
+msgstr "SEZGİSEL: Eksik veriler dönüşümlü sıralanıyor ({test} p{p}, {runs} dizi, beklenen {expected}; kronolojik satır sırası varsayılır) - veri toplama örüntüsünü kontrol edin"
+
+#: R/checkdata.b.R
+msgid "HEURISTIC: Missing data appears clustered ({test} p{p}, {runs} vs {expected} expected; assumes chronological row order) - possible systematic cause"
+msgstr "SEZGİSEL: Eksik veriler kümelenmiş görünüyor ({test} p{p}, {runs} dizi, beklenen {expected}; kronolojik satır sırası varsayılır) - olası sistematik neden"
+
+#: R/checkdata.b.R
+msgid "HEURISTIC: Missing pattern consistent with randomness ({test} p{p}; assumes chronological row order)"
+msgstr "SEZGİSEL: Eksiklik örüntüsü rastgelelikle uyumlu ({test} p{p}; kronolojik satır sırası varsayılır)"
+
+#: R/checkdata.b.R
+msgid "HEURISTIC: Possible dropout pattern ({pct}% of missing values fall in the last quarter of rows; last-quarter missing rate {lq}%, 95% CI: {lo}%-{hi}%, vs {early}% in earlier rows; {expected}% share expected if unrelated to row position; one-sided exact hypergeometric p{ph}, not statistically significant at alpha = 0.05; assumes chronological row order)"
+msgstr "SEZGİSEL: Olası ayrılma (dropout) örüntüsü (eksik değerlerin %{pct} kadarı satırların son çeyreğinde; son çeyrek eksiklik oranı %{lq}, %95 GA: %{lo}-%{hi}, önceki satırlarda %{early}; satır konumuyla ilişkisizse beklenen pay %{expected}; tek yönlü kesin hipergeometrik p{ph}, alfa = 0.05 düzeyinde istatistiksel olarak anlamlı değil; kronolojik satır sırası varsayılır)"
+
+#: R/checkdata.b.R
+msgid "High outlier rate: %.1f%% of complete cases flagged as outliers. Review each outlier for data entry errors and clinical plausibility."
+msgstr "Yüksek aykırı değer oranı: tam olguların %%%.1f kadarı aykırı değer olarak işaretlendi. Her aykırı değeri veri giriş hataları ve klinik akla yatkınlık açısından inceleyin."
+
+#: R/checkdata.b.R
+msgid "INFORMATIVE ONLY (<2 capable methods: Z-score unreachable at n<=10 and MAD is zero)"
+msgstr "YALNIZCA BİLGİLENDİRME AMAÇLI (<2 çalışabilen yöntem: n<=10 iken Z-puanı ulaşılamaz ve MAD sıfır)"
+
+#: R/checkdata.b.R
+msgid "MCAR Not Applicable"
+msgstr "MCAR Uygulanamaz"
+
+#: checkdata/options/mcarTest.title
+msgid "MCAR testability explanation"
+msgstr "MCAR test edilebilirlik açıklaması"
+
+#: R/checkdata.b.R
+msgid "Method Summary (INFORMATIVE ONLY)"
+msgstr "Yöntem Özeti (YALNIZCA BİLGİLENDİRME AMAÇLI)"
+
+#: R/checkdata.b.R
+msgid "n={ncomp} complete of {ntot}"
+msgstr "{ntot} gözlemden n={ncomp} tam"
+
+#: R/checkdata.b.R
+msgid "no complete observations"
+msgstr "tam gözlem yok"
+
+#: R/checkdata.b.R
+msgid "No complete observations"
+msgstr "Tam gözlem yok"
+
+#: R/checkdata.b.R
+msgid "No complete observations available for duplicate analysis."
+msgstr "Yineleme analizi için tam gözlem yok."
+
+#: R/checkdata.b.R
+msgid "No duplicate values found among complete observations."
+msgstr "Tam gözlemler arasında yinelenen değer bulunamadı."
+
+#: R/checkdata.b.R
+msgid "No missing values present in this variable"
+msgstr "Bu değişkende eksik değer yok"
+
+#: R/checkdata.b.R
+msgid "no plausibility rule matches this variable name (implemented rules: age, weight, height, hemoglobin, creatinine)"
+msgstr "bu değişken adıyla eşleşen akla yatkınlık kuralı yok (uygulanan kurallar: age, weight, height, hemoglobin, creatinine)"
+
+#: R/checkdata.b.R
+msgid "No value was flagged by {k} or more of the {m} capable methods (after {trans} transformation; Z-score |z|>3 is unreachable at n<=10)."
+msgstr "Hiçbir değer {m} çalışabilen yöntemin {k} veya daha fazlası tarafından işaretlenmedi ({trans} dönüşümünden sonra; n<=10 iken Z-puanı |z|>3 ulaşılamaz)."
+
+#: R/checkdata.b.R
+msgid "No value was flagged by {k} or more of the {m} capable methods (Z-score |z|>3 is unreachable at n<=10)."
+msgstr "Hiçbir değer {m} çalışabilen yöntemin {k} veya daha fazlası tarafından işaretlenmedi (n<=10 iken Z-puanı |z|>3 ulaşılamaz)."
+
+#: R/checkdata.b.R
+msgid "No value was flagged by the 1 capable method (after {trans} transformation; Z-score |z|>3 is unreachable at n<=10 and MAD is zero)."
+msgstr "Hiçbir değer tek çalışabilen yöntem tarafından işaretlenmedi ({trans} dönüşümünden sonra; n<=10 iken Z-puanı |z|>3 ulaşılamaz ve MAD sıfır)."
+
+#: R/checkdata.b.R
+msgid "No value was flagged by the 1 capable method (Z-score |z|>3 is unreachable at n<=10 and MAD is zero)."
+msgstr "Hiçbir değer tek çalışabilen yöntem tarafından işaretlenmedi (n<=10 iken Z-puanı |z|>3 ulaşılamaz ve MAD sıfır)."
+
+#: R/checkdata.b.R
+msgid "No variability (single unique value)"
+msgstr "Değişkenlik yok (tek benzersiz değer)"
+
+#: R/checkdata.b.R
+msgid "Not computed: needs more than 3 complete values and a non-zero MAD; detection here rests on the other methods"
+msgstr "Hesaplanmadı: 3'ten fazla tam değer ve sıfır olmayan bir MAD gerekir; buradaki tespit diğer yöntemlere dayanır"
+
+#: R/checkdata.b.R
+msgid "Not defined (constant value)"
+msgstr "Tanımsız (sabit değer)"
+
+#: R/checkdata.b.R
+msgid "Not defined (single category - no variability)"
+msgstr "Tanımsız (tek kategori - değişkenlik yok)"
+
+#: R/checkdata.b.R
+msgid "only single-method informative flags are available (n={n} or <2 capable methods), so they are reported but not scored"
+msgstr "yalnızca tek yöntemli bilgilendirici işaretler mevcut (n={n} veya <2 çalışabilen yöntem), bu nedenle bildirilir ancak puanlanmaz"
+
+#: R/checkdata.b.R
+msgid "outlier detection needs at least 4 complete values and this variable has {n}"
+msgstr "aykırı değer tespiti en az 4 tam değer gerektirir ve bu değişkende {n} tane var"
+
+#: R/checkdata.b.R
+msgid "Outlier flags here are informative-only, so the grade excludes them."
+msgstr "Buradaki aykırı değer işaretleri yalnızca bilgilendirme amaçlıdır, bu nedenle not bunları hariç tutar."
+
+#: R/checkdata.b.R
+msgid "Outlier Pattern (Skewness-Confounded)"
+msgstr "Aykırı Değer Örüntüsü (Çarpıklıkla Karışmış)"
+
+#: R/checkdata.b.R
+msgid "Outlier screening did not run for this variable, so the grade excludes it and says nothing about extreme values."
+msgstr " Bu değişken için aykırı değer taraması çalıştırılmadı, bu nedenle not bunu hariç tutar ve aşırı değerler hakkında hiçbir şey söylemez."
+
+#: R/checkdata.b.R
+msgid "Poor - Severe missing data"
+msgstr "Zayıf - Ciddi eksik veri"
+
+#: R/checkdata.b.R
+msgid "Quality assessment completed: {ntot} observations ({ncomp} complete). Overall quality: Excellent (Grade A). Note: Scoring is heuristic-based; review component breakdown for details."
+msgstr "Kalite değerlendirmesi tamamlandı: {ntot} gözlem ({ncomp} tam). Genel kalite: Mükemmel (Derece A). Not: Puanlama sezgisel temellidir; ayrıntılar için bileşen dağılımını inceleyin."
+
+#: R/checkdata.b.R
+msgid "Quality assessment completed: {ntot} observations ({ncomp} complete). Overall quality: Fair (Grade C). Note: Scoring is heuristic-based; review component breakdown for details."
+msgstr "Kalite değerlendirmesi tamamlandı: {ntot} gözlem ({ncomp} tam). Genel kalite: Orta (Derece C). Not: Puanlama sezgisel temellidir; ayrıntılar için bileşen dağılımını inceleyin."
+
+#: R/checkdata.b.R
+msgid "Quality assessment completed: {ntot} observations ({ncomp} complete). Overall quality: Good (Grade B). Note: Scoring is heuristic-based; review component breakdown for details."
+msgstr "Kalite değerlendirmesi tamamlandı: {ntot} gözlem ({ncomp} tam). Genel kalite: İyi (Derece B). Not: Puanlama sezgisel temellidir; ayrıntılar için bileşen dağılımını inceleyin."
+
+#: R/checkdata.b.R
+msgid "Quality assessment completed: {ntot} observations ({ncomp} complete). Overall quality: Poor (Grade D). Note: Scoring is heuristic-based; review component breakdown for details."
+msgstr "Kalite değerlendirmesi tamamlandı: {ntot} gözlem ({ncomp} tam). Genel kalite: Zayıf (Derece D). Not: Puanlama sezgisel temellidir; ayrıntılar için bileşen dağılımını inceleyin."
+
+#: R/checkdata.b.R
+msgid "Raw outlier rate {raw}% ({n} values) is confounded by right skewness (drops to {log}% after log transform); raw-scale penalty suppressed"
+msgstr "Ham aykırı değer oranı %{raw} ({n} değer) sağa çarpıklıkla karışmıştır (log dönüşümünden sonra %{log} değerine düşer); ham ölçek cezası uygulanmadı"
+
+#: R/checkdata.b.R
+msgid "Raw rate {raw}% confounded by right skew ({log}% after log transform; penalty suppressed - use Log transform)"
+msgstr "Ham oran %{raw} sağa çarpıklıkla karışmış (log dönüşümünden sonra %{log}; ceza uygulanmadı - Log dönüşümünü kullanın)"
+
+#: R/checkdata.b.R
+msgid "runs test"
+msgstr "dizi testi"
+
+#: R/checkdata.b.R
+msgid "Runs test uses the exact discrete Swed-Eisenhart two-sided distance-from-mean p-value when min(n_missing, n_complete) <= 20, and the uncorrected asymptotic Wald-Wolfowitz normal approximation above 20."
+msgstr "Dizi testi, min(n_missing, n_complete) <= 20 olduğunda ortalamadan uzaklığa dayalı kesin kesikli Swed-Eisenhart iki yönlü p-değerini, 20'nin üzerinde ise düzeltilmemiş asimptotik Wald-Wolfowitz normal yaklaşımını kullanır."
+
+#: package/analyses/checkdata.description
+#: checkdata/options.description.main
+msgid "Screens a single variable for data-quality problems before it is used in analysis: completeness and the shape of its missingness, consensus outlier detection (requires at least 4 complete values; at n = 10 or more a point is flagged only when at least 2 capable methods agree; below n = 10, or when fewer than 2 capable methods remain because Z-score |z| > 3 is unreachable below n = 11 and MAD is zero, single-method flags are shown, labeled informative-only and excluded from the grade; the MAD-based method is unavailable when the MAD is zero), distribution summaries, duplicate or repeated values, and optional plausibility checks for common clinical measurements (age, weight, height, hemoglobin, creatinine). Reports a heuristic letter grade with a transparent component-by-component penalty breakdown. The grade uses rule-of-thumb thresholds and is not an externally validated quality metric; treat it as a screening aid, not a verdict."
+msgstr "Analizde kullanılmadan önce tek bir değişkeni veri kalitesi sorunları açısından tarar: tamlık ve eksiklik şekli, uzlaşı aykırı değer tespiti (en az 4 tam değer gerektirir; n = 10 veya daha fazlasında bir nokta yalnızca en az 2 çalışabilen yöntem anlaştığında işaretlenir; n = 10'un altında ya da n = 11'in altında Z-puanı |z| > 3 ulaşılamaz olduğu ve MAD sıfır olduğu için 2'den az çalışabilen yöntem kaldığında, tek yöntemli işaretler gösterilir, yalnızca bilgilendirme amaçlı olarak etiketlenir ve nottan hariç tutulur; MAD tabanlı yöntem MAD sıfır olduğunda kullanılamaz), dağılım özetleri, yinelenen veya tekrarlanan değerler ve yaygın klinik ölçümler (yaş, kilo, boy, hemoglobin, kreatinin) için isteğe bağlı akla yatkınlık kontrolleri. Bileşen bileşen şeffaf bir ceza dağılımıyla sezgisel bir harf notu bildirir. Not pratik kural eşiklerini kullanır ve harici olarak doğrulanmış bir kalite ölçütü değildir; bunu bir karar olarak değil, bir tarama aracı olarak değerlendirin."
+
+#: R/checkdata.b.R
+msgid "Showing the first {shown} of {total} flagged outliers."
+msgstr "İşaretlenen {total} aykırı değerin ilk {shown} tanesi gösteriliyor."
+
+#: checkdata/results/outliers.description
+msgid "Shows outliers detected by at least 2 of the capable methods that ran (requires at least 4 complete values): Z-score (|z|>3, mathematically unreachable below n = 11 by Shiffler's bound), IQR (1.5x IQR rule), Modified Z-score (MAD-based |M|>3.5, unavailable when MAD is zero). Points flagged by only 1 method are not shown, except below n = 10 or when fewer than 2 capable methods remain, where single-method flags are shown, labeled informative-only in the table title and excluded from the quality grade."
+msgstr "Çalışabilen yöntemlerden en az 2'si tarafından tespit edilen aykırı değerleri gösterir (en az 4 tam değer gerektirir): Z-puanı (|z|>3, Shiffler sınırı gereği n = 11'in altında matematiksel olarak ulaşılamaz), IQR (1.5x IQR kuralı), Değiştirilmiş Z-puanı (MAD tabanlı |M|>3.5, MAD sıfır olduğunda kullanılamaz). Yalnızca 1 yöntemin işaretlediği noktalar gösterilmez; ancak n = 10'un altında ya da 2'den az çalışabilen yöntem kaldığında tek yöntemli işaretler gösterilir, tablo başlığında yalnızca bilgilendirme amaçlı olarak etiketlenir ve kalite notundan hariç tutulur."
+
+#: R/checkdata.b.R
+msgid "Skewness is the unadjusted population moment coefficient g1 (differs from jamovi Descriptives bias-adjusted G1 by sqrt(n*(n-1))/(n-2)); quartiles/IQR use R Type 7 linear interpolation; CV and skewness interpretation labels are descriptive rules of thumb (skewness bands per Bulmer, 1979)."
+msgstr "Çarpıklık, düzeltilmemiş popülasyon moment katsayısı g1'dir (jamovi Tanımlayıcı İstatistikler'deki yanlılık düzeltmeli G1'den sqrt(n*(n-1))/(n-2) çarpanı kadar farklıdır); çeyrekler/IQR R Tip 7 doğrusal enterpolasyonunu kullanır; CV ve çarpıklık yorum etiketleri tanımlayıcı pratik kurallardır (çarpıklık aralıkları Bulmer, 1979'a göre)."
+
+#: R/checkdata.b.R
+msgid "Skewness-confounded outlier rate: %.1f%% raw vs %.1f%% after log transform (skewness = %.2f). Raw-scale outlier penalty suppressed; enable Log transform under Outlier-detection transformation to screen this right-skewed variable properly."
+msgstr "Çarpıklıkla karışmış aykırı değer oranı: ham %%%.1f, log dönüşümünden sonra %%%.1f (çarpıklık = %.2f). Ham ölçek aykırı değer cezası uygulanmadı; bu sağa çarpık değişkeni doğru şekilde taramak için Aykırı değer tespiti dönüşümü altında Log dönüşümünü etkinleştirin."
+
+#: R/checkdata.b.R
+msgid "small complete sample size (n<30)"
+msgstr "küçük tam örneklem büyüklüğü (n<30)"
+
+#: R/checkdata.b.R
+msgid "Small sample size (n=%d complete of %d rows). Use appropriate methods for small samples and consider collecting additional data for robust analysis."
+msgstr "Küçük örneklem büyüklüğü (n=%d tam gözlem, toplam %d satır). Küçük örneklemler için uygun yöntemler kullanın ve sağlam analiz için ek veri toplamayı düşünün."
+
+#: R/checkdata.b.R
+msgid "Suppressed (mean is zero); use MAD or IQR for spread"
+msgstr "Gösterilmedi (ortalama sıfır); yayılım için MAD veya IQR kullanın"
+
+#: R/checkdata.b.R
+msgid "taken from explicit unit labels in the variable name when present, or otherwise inferred from the data median"
+msgstr "varsa değişken adındaki açık birim etiketlerinden alınır, yoksa veri medyanından çıkarılır"
+
+#: R/checkdata.b.R
+msgid "the Clinical plausibility checks option is switched off"
+msgstr "Klinik akla yatkınlık kontrolleri seçeneği kapalı"
+
+#: R/checkdata.b.R
+msgid "Tied most frequent categories: {cat} ({freq} of {total}, {pct}% each)"
+msgstr "Eşit en sık kategoriler: {cat} (her biri {total} içinde {freq}, %{pct})"
+
+#: R/checkdata.b.R
+msgid "Two exceptions: outlier detection requires at least 4 complete values, and below n = 10 (or when fewer than 2 capable methods remain because Z-score |z|>3 is unreachable below n = 11 and MAD is zero) single-method flags ARE shown, labeled informative-only and excluded from the quality grade; the Modified Z-score is unavailable when MAD is zero."
+msgstr "İki istisna: aykırı değer tespiti en az 4 tam değer gerektirir ve n = 10'un altında (ya da n = 11'in altında Z-puanı |z|>3 ulaşılamaz olduğu ve MAD sıfır olduğu için 2'den az çalışabilen yöntem kaldığında) tek yöntemli işaretler GÖSTERİLİR, yalnızca bilgilendirme amaçlı olarak etiketlenir ve kalite notundan hariç tutulur; Değiştirilmiş Z-puanı MAD sıfır olduğunda kullanılamaz."
+
+#: R/checkdata.b.R
+msgid "Units are taken from explicit unit labels in the variable name when present, or otherwise inferred from the data median (centimetres against metres, g/dL against g/L, mg/dL against {mu}mol/L); a misread unit will flag correct values as implausible."
+msgstr "Birimler, varsa değişken adındaki açık birim etiketlerinden alınır, yoksa veri medyanından çıkarılır (santimetreye karşı metre, g/dL'ye karşı g/L, mg/dL'ye karşı {mu}mol/L); yanlış okunan bir birim doğru değerleri akla yatkın değil olarak işaretler."
+
+#: R/checkdata.b.R
+msgid "Unreachable at n<=10: Shiffler bound max |z| = (n-1)/sqrt(n) <= 2.846 < 3"
+msgstr "n<=10 iken ulaşılamaz: Shiffler sınırı max |z| = (n-1)/sqrt(n) <= 2.846 < 3"
+
+#: checkdata/ui[0][0].label
+msgid "Variable to Check"
+msgstr "Kontrol edilecek değişken"
+
+#: R/checkdata.b.R
+msgid "Very high outlier rate: %.1f%% of complete cases flagged as outliers. Verify measurement procedures and consider robust analysis methods."
+msgstr "Çok yüksek aykırı değer oranı: tam olguların %%%.1f kadarı aykırı değer olarak işaretlendi. Ölçüm prosedürlerini doğrulayın ve dirençli analiz yöntemlerini değerlendirin."
+
+#: R/checkdata.b.R
+msgid "very small complete sample size (n<10)"
+msgstr "çok küçük tam örneklem büyüklüğü (n<10)"
+
+#: R/checkdata.b.R
+msgid "Very small sample size (n=%d complete of %d rows). Statistical analyses unreliable; outlier detection is informative-only or unavailable. Consider collecting additional data."
+msgstr "Çok küçük örneklem büyüklüğü (n=%d tam gözlem, toplam %d satır). İstatistiksel analizler güvenilmez; aykırı değer tespiti yalnızca bilgilendirme amaçlıdır ya da kullanılamaz. Ek veri toplamayı düşünün."
+
+#: R/checkdata.b.R
+msgid "Which checks run is decided by whole-word pattern-matching the variable NAME for five implemented rules ('age', 'weight', 'height', 'hemoglobin', 'creatinine'), so non-standard naming can silently skip a check or apply the wrong one."
+msgstr "Hangi kontrollerin çalışacağı, değişken ADININ uygulanan beş kural ('age', 'weight', 'height', 'hemoglobin', 'creatinine') için tam sözcük örüntü eşleştirmesiyle belirlenir, bu nedenle standart dışı adlandırma bir kontrolü sessizce atlayabilir ya da yanlış olanı uygulayabilir."

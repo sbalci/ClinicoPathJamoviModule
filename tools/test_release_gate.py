@@ -706,3 +706,42 @@ children:
     rg.check_min_app()
     assert not rg.FAIL, rg.FAIL
 print('round-10 jjstatsplot checks: ok')
+
+# library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: a translation that reorders sprintf conversions
+# without %n$ markers puts a string on %d (crosstable, chisqposttest failed on every Turkish run); blocking.
+with tempfile.TemporaryDirectory() as m:
+    write(m, 'jamovi/i18n/tr.po', """msgid ""
+msgstr ""
+
+msgid "Only the level '%s' is left, holding all %d rows."
+msgstr "Tüm %d satırı içeren yalnızca '%s' düzeyi kaldı."
+
+msgid "After %s adjustment across the %d variables, none differed."
+msgstr "%2$d değişken genelinde %1$s düzeltmesinden sonra, hiçbiri farklı değil."
+""")
+    sys.argv = ['release_gate.py', '--root', m]
+    spec = importlib.util.spec_from_file_location('release_gate', GATE)
+    rg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rg)
+    rg.check_i18n_po_formats()
+    fails = '\n'.join(rg.FAIL)
+    assert '1 translations do not keep their sprintf conversions' in fails and 'Only the level' in fails, fails
+    assert 'After %s adjustment' not in fails, fails                  # %n$ markers keep Turkish word order
+print('reordered sprintf translation check: ok')
+
+# library-audit 2026-09-16 ClinicoPathDescriptives [INFO]: a TODO/FIXME comment in a shipped R file blocks;
+# the word in code (a translated "TODO" label) or in a generated header does not.
+with tempfile.TemporaryDirectory() as m:
+    write(m, 'R/bad.b.R', '# TODO (cleanup): split this file\nx <- 1  # plain note\ntag <- .("TODO")\n')
+    write(m, 'R/bad.h.R', '# FIXME generated\n')
+    write(m, 'R/ok.b.R', '    # The audit note that stood here was re-verified.\n')
+    sys.argv = ['release_gate.py', '--root', m]
+    spec = importlib.util.spec_from_file_location('release_gate', GATE)
+    rg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rg)
+    rg.check_todo_comments()
+    fails = '\n'.join(rg.FAIL)
+    assert '1 TODO/FIXME comments in shipped R files' in fails and 'bad.b.R:1' in fails, fails
+    assert 'bad.b.R:3' not in fails and 'bad.h.R' not in fails and 'ok.b.R' not in fails, fails
+print('TODO/FIXME comment check: ok')
+

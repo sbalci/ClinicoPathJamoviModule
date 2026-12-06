@@ -1658,10 +1658,6 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # the surrounding condition would have handed a closure to abs().
             skewness <- NULL
 
-            # TODO (cleanup): file is ~2.9k LOC - consider splitting into helper
-            # files (`.checkOutliers`, `.checkDistribution`, `.checkPlausibility`,
-            # `.renderHtml`) when next refactored.
-
             # Control visibility based on variable selection
             variable_selected <- !is.null(self$options$var)
 

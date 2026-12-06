@@ -251,9 +251,6 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             # adding new HTML that interpolates a dynamic (variable name, factor
             # label, CSV header), escape it the same way. (Escaping is present here
             # -- do not remove it.)
-            # TODO (forward-looking): no `.()` wrapping in this file (~1.5k
-            # LOC of educational and method-description text). Address in
-            # a /prepare-translation pass.
             # Invalidate prior computed outputs before any validation return.
             private$.clearResultOutputs()
             self$results$plot$setState(NULL)
