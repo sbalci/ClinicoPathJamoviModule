@@ -5,6 +5,22 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-06 — library audit round 10, third learn pass (jjstatsplot): the fix that taught the blank-cell rule broke it
+
+### Raincloud shows `NaN` in 9 cells of its new native tables
+
+- **Failure mode:** The HIGH (raincloud HTML tables → native `Table`s) was implemented first in the 2026-12-05 pass. It writes `NA_real_` for untestable statistics (skewness/kurtosis for n < 3 or constant groups, Shapiro-Wilk, non-estimable pairwise p). jmvcore sends a double `NA` as protobuf `d: nan`, and jamovi prints `NaN`. Measured at `jjstatsplot` `f8c44eb`: two constant groups beside a varying one give 9 visible `NaN` cells (4 + 4 + 1 `d: nan`), and a group of n = 2 gives 4. Later in the same pass, Finding 4 wrote the rule (write `""`, not `NA_real_`) and never re-applied it to Finding 1. The Finding 1 response claimed "`NA_real_` rather than `NaN`".
+- **Detection signal:** third learn pass, re-reading closed findings against the pass's own new rule; a run-time `getCell()$value` sweep plus `d: nan` in `as.character(asProtoBuf())`. Missed by the class test, which asserted `!is.nan()` on `$asDF` (R tells NA from NaN; the screen does not) and only a protobuf *length*. No gate check exists, because the NA arrives through variables.
+- **Prevention rule:** assert table cells at the level the user sees them: no double NA in a visible cell, and no `d: nan` on the wire, on an edge fixture that makes the statistic untestable (`vignettes/jamovi_tables_guide.md` → "Checking what the user sees"; guide §18 round 10). When a pass learns a rule, re-read the findings it already closed against it. Fixed 2026-12-06: `private$.cellNum()` in `raincloud`, plus 3 literal sites in `advancedraincloud`/`jjsegmentedtotalbar` found by the class sweep; guarded in `test-jjstatsplot-library-audit.R` by a parsed static check (5 hits on old code → 0) and a run-time check with a positive control. The Finding 1 response is corrected; the disposition stays DONE.
+
+### Two round-10 lessons were broader or narrower than the facts
+
+- **Failure mode:** (1) `Group$insert()` was recorded as "duplicates items"; the source shows it pads with `NULL`s *and* repeats the last item, and `Group$remove()` is a no-op (`after <- .items[index:length]`). No `$remove(` call is live today. (2) The pseudo-translator recipe hand-patched `parent.env(Class$parent_env)`; `testthat::with_mocked_bindings(. = fake, .package = "<module>")` already reaches the imports-env copy (testthat 3.3.2), and only `.package = "jmvcore"` fails.
+- **Detection signal:** printing `jmvcore::Group$public_methods$remove/insert` (2.7.38) and an imports-env identity probe under `Rscript --vanilla`.
+- **Prevention rule:** record the mechanism the source shows, not the symptom one run produced (library-audit Pitfalls 17, 52, 54).
+
+---
+
 ## 2026-12-05 — library audit round 10 implement pass (jjstatsplot 1.1.9): minApp float trap, Group$remove() bug, Table blank-cell NaN, indirect list() blind spot, and check_text_number_cells promoted to FAIL
 
 ### Five empirical traps uncovered while closing all 7 actionable Round 10 findings + jamovi 2.7 build feedback

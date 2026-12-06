@@ -529,6 +529,30 @@ does not populate rows until `addRow()` runs in `.init()`; `Table$addFootnote()`
 specific cell (`Table$setNote()` is for table-wide notes); and `Table$rowCount` returns a `double`
 (use `expect_equal()`, not `expect_identical(..., 1L)`).
 
+**Checking what the user sees (2026-12-06).** The rule holds for *every* numeric column, not only
+split summary tables. An untestable statistic (skewness for n < 3, Shapiro-Wilk on a constant
+group, a non-estimable pairwise p) is the usual source, and it reaches the cell as `NA_real_`
+through a variable, so no static check sees it. An assertion on `$asDF` cannot catch it either:
+`expect_false(any(is.nan(df$p)))` tells R's `NA` from `NaN`, but jamovi prints `NaN` for both.
+The 2026-12-05 `raincloud` migration passed exactly that assertion and showed 9 `NaN` cells for two
+constant groups. Check the cell values, and the wire format with a positive control:
+
+```r
+# every visible cell of every visible table: a double NA is a "NaN" on screen
+for (col in tbl$columns) if (isTRUE(col$visible)) for (i in seq_len(tbl$rowCount)) {
+  v <- tbl$getCell(col$name, rowNo = i)$value
+  expect_false(is.double(v) && length(v) == 1 && is.na(v), info = paste(col$name, i))
+}
+# wire format (helper-protobuf.R binds RProtoBuf outside the engine)
+local_jamovi_protobuf()
+expect_false(grepl("d: nan", as.character(tbl$asProtoBuf()), fixed = TRUE))
+```
+
+Use an edge fixture that actually makes the statistic untestable; a happy-path fixture has no NA
+to find. The fix is `""` plus `addFootnote()` on that cell (in that order: `setRow()`/`setCell()`
+clear footnotes). A `NULL` cell is sent as MISSING, which the 28.13 client renders as `"."`
+rather than a blank (read from `resultsview-*.js`, not yet observed in the app).
+
 ### Table Population Methods
 
 #### Method 1: `addRow()` - Row-by-Row Addition

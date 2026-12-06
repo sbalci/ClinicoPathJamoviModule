@@ -60,11 +60,11 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             if (!is.null(comp_tbl) && inherits(comp_tbl, "Table") && comp_tbl$rowCount == 0L) {
                 comp_tbl$addRow(rowKey = "test", values = list(
                     method = "",
-                    statistic = NA_real_,
-                    df1 = NA_real_,
-                    df2 = NA_real_,
-                    p = NA_real_,
-                    effect_size = NA_real_
+                    statistic = "",
+                    df1 = "",
+                    df2 = "",
+                    p = "",
+                    effect_size = ""
                 ))
             }
         },
@@ -85,6 +85,14 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             if (is.null(x) || length(x) == 0L) return(NA_real_)
             v <- suppressWarnings(as.numeric(unname(x[1L])))
             if (!is.finite(v)) NA_real_ else v
+        },
+
+        # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (2026-12-06): a number for a Table
+        #   cell. An untestable statistic becomes "" (blank; $asDF reads it as NA): jamovi prints a
+        #   double NA as "NaN" (protobuf d: nan). Keep .safeNum() for arithmetic and checks.
+        .cellNum = function(x) {
+            v <- private$.safeNum(x)
+            if (is.na(v)) "" else v
         },
 
         .safeCellText = function(x) {
@@ -844,15 +852,15 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                         values = list(
                             group = private$.safeCellText(grp_key),
                             n = as.integer(stats_summary$n[i]),
-                            mean = private$.safeNum(stats_summary$mean[i]),
-                            median = private$.safeNum(stats_summary$median[i]),
-                            sd = private$.safeNum(stats_summary$sd[i]),
-                            mad = private$.safeNum(stats_summary$mad[i]),
-                            iqr = private$.safeNum(stats_summary$iqr[i]),
-                            min = private$.safeNum(stats_summary$min_val[i]),
-                            max = private$.safeNum(stats_summary$max_val[i]),
-                            skewness = private$.safeNum(stats_summary$skewness[i]),
-                            kurtosis = private$.safeNum(stats_summary$kurtosis[i])
+                            mean = private$.cellNum(stats_summary$mean[i]),
+                            median = private$.cellNum(stats_summary$median[i]),
+                            sd = private$.cellNum(stats_summary$sd[i]),
+                            mad = private$.cellNum(stats_summary$mad[i]),
+                            iqr = private$.cellNum(stats_summary$iqr[i]),
+                            min = private$.cellNum(stats_summary$min_val[i]),
+                            max = private$.cellNum(stats_summary$max_val[i]),
+                            skewness = private$.cellNum(stats_summary$skewness[i]),
+                            kurtosis = private$.cellNum(stats_summary$kurtosis[i])
                         )
                     )
                 }
@@ -1009,8 +1017,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     rowKey = group,
                     values = list(
                         group = private$.safeCellText(group),
-                        statistic = w_stat,
-                        p = p_val,
+                        statistic = private$.cellNum(w_stat),
+                        p = private$.cellNum(p_val),
                         interpretation = interpretation
                     )
                 )
@@ -1083,11 +1091,11 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     comp_tbl$getColumn("df2")$setVisible(FALSE)
                     set_comp_row(list(
                         method = status_label,
-                        statistic = NA_real_,
-                        df1 = NA_real_,
-                        df2 = NA_real_,
-                        p = NA_real_,
-                        effect_size = NA_real_
+                        statistic = "",
+                        df1 = "",
+                        df2 = "",
+                        p = "",
+                        effect_size = ""
                     ))
                 }
                 if (!is.null(pw_tbl)) pw_tbl$setVisible(FALSE)
@@ -1363,11 +1371,11 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 comp_tbl$getColumn("df2")$setVisible(show_df2)
                 set_comp_row(list(
                     method = test_method,
-                    statistic = stat_val,
-                    df1 = df1_val,
-                    df2 = df2_val,
-                    p = p_value,
-                    effect_size = es_val
+                    statistic = private$.cellNum(stat_val),
+                    df1 = private$.cellNum(df1_val),
+                    df2 = private$.cellNum(df2_val),
+                    p = private$.cellNum(p_value),
+                    effect_size = private$.cellNum(es_val)
                 ))
                 if (!is.null(stat_footnote)) {
                     comp_tbl$addFootnote(rowKey = "test", col = "statistic", note = stat_footnote)
@@ -1425,7 +1433,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     m <- pw$p.value
                     # Lower triangle (i >= j) holds all k*(k-1)/2 valid pairs;
                     # upper triangle (i < j) is structural NA. Retaining i >= j
-                    # keeps NaN pairs visible with NA_real_ and a cell footnote.
+                    # keeps NaN pairs visible as a blank cell ("") with a footnote.
                     for (i in seq_len(nrow(m))) {
                         for (j in seq_len(ncol(m))) {
                             if (i < j) next
@@ -1435,7 +1443,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                                 rowKey = pair_key,
                                 values = list(
                                     comparison = private$.safeCellText(pair_key),
-                                    p = p_ij
+                                    p = private$.cellNum(p_ij)
                                 )
                             )
                             if (is.na(p_ij)) {

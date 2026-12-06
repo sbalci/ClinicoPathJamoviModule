@@ -237,9 +237,11 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     .deleteTableRows(table)
                     for (variable in variables)
                         table$addRow(rowKey = unname(variable), values = list(
-                            variable = variable, n = NA_integer_, percent = NA_real_))
+                            variable = variable, n = NA_integer_, percent = ""))
                 }
             },
+            # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (2026-12-06): placeholder percent is ""
+            #   (blank), not NA_real_ - jamovi prints a double NA as "NaN"; NA_integer_ travels as MISSING.
             .resetNativeTable = function(name) {
                 table <- self$results[[name]]
                 fixed <- private$.fixedNativeRows()[[name]]
@@ -249,7 +251,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     # Clear every existing row, including a variable just deselected.
                     for (variable in table$rowKeys)
                         table$setRow(rowKey = unname(variable), values = list(
-                            variable = variable, n = NA_integer_, percent = NA_real_))
+                            variable = variable, n = NA_integer_, percent = ""))
                 } else if (table$rowCount > 0L) {
                     .deleteTableRows(table)
                 }

@@ -2487,6 +2487,53 @@ Five lessons discovered while implementing the fixes:
 12. **Mocking `.()` for pseudo-translator tests requires patching the package imports environment.**
     `testthat::with_mocked_bindings(. = ..., .package = "jmvcore")` does not affect bare `.()` inside a loaded package because `parent.env(ns)` holds a copied binding. Patching `.` in `parent.env(get("<fn>Class")$parent_env)` with `on.exit()` restoration exposes every fragment splice in `«...»` guillemets (`test-jjstatsplot-library-audit.R`).
 
+**Third learn pass (2026-12-06): evidence refreshed, three lessons corrected.**
+Gate counts at today's HEADs (`python3 tools/release_gate.py --root <sibling>`). The only change
+from the post-implement table is `jjstatsplot` notices: `native 19`, because `f8c44eb` migrated
+`jjhistostats` too (the Finding 2 response, written before that commit, says 18 of 19). Also,
+`ClinicoPathDescriptives` `html_tables` fell from 11 to 2 through that module's own work.
+
+| Tree (HEAD, 2026-12-06) | `html_tables` | `notice_channels` (kinds / dual / bare) | `menu_icons` | `text_number_cells` | `i18n_splices` | `control_sentencecase` | `label_notation` | advisories |
+|---|---|---|---|---|---|---|---|---|
+| `jjstatsplot` (`f8c44eb`) | 0 | 1 (`native 19`) / 0 / 0 | 0 | 0 | 0 | 0 | 0 | 1 (`plot_theme`) |
+| `OncoPath` (`3d7b828`) | 0 | 1 / 0 / 0 | 2 | 0 | 0 | 0 | 1 | 10 |
+| `ClinicoPathDescriptives` (`2437901`) | 2 | 2 / 0 / 6 | 2 | 0 | 2 | 0 | 26 | 23 |
+| `meddecide` (`a73b89c`) | 0 | 3 / 0 / 0 | 2 | 0 | 0 | 0 | 0 | 4 |
+| `jsurvival` (`c6207cb`) | 0 | 1 / 0 / 0 | 2 | 0 | 0 | 6 | 2 | 3 |
+
+Corrections to the lessons above:
+
+- **To 9: what the source says.** jmvcore 2.7.38 `Group$remove()` builds
+  `after <- .items[index:length]`, which keeps the target, so the call does nothing.
+  `Group$insert(i, ...)` with `i > length + 1` pads with `NULL`s *and* repeats the last item
+  (`i:length` counts down), as the CLAUDE.md measurement (21 items, `insert(999)` → 1978) shows.
+  No shipped or umbrella `.b.R`/`utils*.R` calls `$remove(` today (swept 2026-12-06), so the
+  hazard has no live site. It is an upstream jmvcore bug worth reporting.
+- **To 10: the fix that taught the rule broke it.** `raincloud`, migrated earlier in the same pass,
+  writes `NA_real_` for untestable statistics. Measured at `f8c44eb`: two constant groups beside a
+  varying one give 9 visible `NaN` cells (4 + 4 + 1 `d: nan` in `statistics`, `normality`,
+  `pairwise`), and a group of n = 2 gives 4. The class test asserts `!is.nan()` on `$asDF`, which
+  cannot see it, and its protobuf check asserts only a length above 0. **Fixed 2026-12-06:**
+  `private$.cellNum()` writes `""` for every untestable cell, and the sweep fixed three more literal
+  sites (`advancedraincloud` `missingDataTable`, `jjsegmentedtotalbar` `summary` reset and its
+  degenerate-panel `statistical_tests` row). Guarded in `test-jjstatsplot-library-audit.R` by a parsed
+  static check (no `NA_real_`/`NaN` constant inside `addRow`/`setRow`/`setCell` in a shipped `.b.R`;
+  5 hits on old code, 0 now) and a run-time check on edge fixtures with a positive control. The same
+  literal shape remains in OncoPath (32 call sites), meddecide (18) and ClinicoPathDescriptives (3),
+  for their own audits. The gate has no check: values that arrive through variables need the
+  run-time sweep in the [tables guide → Checking what the user sees](jamovi_tables_guide.md#dont-push-numbers-through-a-type-text-column).
+- **To 12: a smaller fix works.** `testthat::with_mocked_bindings(. = fake, .package = "<module>")`
+  replaces the copy in the module's imports environment (verified, testthat 3.3.2: imports-env
+  `.` is the fake with `.package = "jjstatsplot"`, not with `"jmvcore"`). Name the tree's own
+  package (`ClinicoPath` in the umbrella; read it from `DESCRIPTION`) instead of hand-patching
+  `parent.env(...)` with `on.exit()`.
+
+**Release note.** `jjstatsplot` 1.1.9 was published from `cfe895f`, whose `NEWS.md` had no 1.1.9
+heading. The fixes above are listed under a `1.1.9` heading added afterwards (`f8c44eb`, 113 R/jamovi
+files changed since tag `v1.1.9`). The library publishes only on a version change (§30), so they reach
+users only after a version bump, which is the maintainer's call. `check_news` passes at HEAD because the
+heading exists; it cannot tell that the version was already published.
+
 ### External learning (2026-10-03 jYS; remediation account 2026-10-10)
 
 The jYS audit passed schema-name consistency while finding incomplete `clearWith` dependencies,

@@ -511,6 +511,27 @@ test_that("shipped jjstatsplot analyses use native Tables rather than hand-built
       }
     }
     expect_identical(html_table_hits, character())
+
+    # 1b. Follow-up (2026-12-06): no double NA literal (NA_real_ / NaN) inside an addRow(), setRow() or
+    #     setCell() call; jamovi prints it as "NaN". Write "" (blank). NA_integer_/NA_character_ travel
+    #     as MISSING and are not flagged. Parsed, so comments and strings are not uses.
+    na_cell_hits <- character()
+    for (y in shipped) {
+      f <- file.path(root, "R", sub("\\.a\\.yaml$", ".b.R", basename(y)))
+      if (!file.exists(f)) next
+      pd <- utils::getParseData(parse(f, keep.source = TRUE), includeText = TRUE)
+      calls <- pd[pd$token == "SYMBOL_FUNCTION_CALL" & pd$text %in% c("addRow", "setRow", "setCell"), ]
+      for (k in seq_len(nrow(calls))) {
+        call_id <- pd$parent[pd$id == pd$parent[pd$id == calls$id[k]]]
+        cl <- pd[pd$id == call_id, ]
+        inside <- pd[pd$line1 >= cl$line1 & pd$line2 <= cl$line2 &
+                     (pd$line1 > cl$line1 | pd$col1 >= cl$col1) &
+                     (pd$line2 < cl$line2 | pd$col2 <= cl$col2), ]
+        if (any(inside$token == "NUM_CONST" & inside$text %in% c("NA_real_", "NaN")))
+          na_cell_hits <- c(na_cell_hits, paste0(basename(f), ":", calls$line1[k]))
+      }
+    }
+    expect_identical(na_cell_hits, character())
   }
 
   # 2. Runtime native Table contract for raincloud (schema, unrounded numeric storage, formatting,
@@ -609,7 +630,25 @@ test_that("shipped jjstatsplot analyses use native Tables rather than hand-built
   expect_equal(c2_df$effect_size[1], d_ref, tolerance = 1e-10)
   expect_false(isTRUE(a2$results$comparison$getColumn("df2")$visible))
 
-  # Edge case: identical constant groups yield NA_real_ (never NaN) in numeric cells.
+  # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (2026-12-06): an untestable statistic must be
+  #   a blank cell (""), never a double NA - jamovi prints NA_real_ and NaN alike as "NaN" (protobuf
+  #   d: nan). Assert getCell()$value and the wire format; $asDF and is.nan() cannot see it.
+  visible_na_cells <- function(res) {
+    hits <- character()
+    for (nm in c("statistics", "normality", "comparison", "pairwise")) {
+      tb <- res[[nm]]
+      if (!isTRUE(tb$visible) || tb$rowCount == 0) next
+      for (col in tb$columns) {
+        if (!isTRUE(col$visible)) next
+        for (i in seq_len(tb$rowCount)) {
+          v <- tb$getCell(col$name, rowNo = i)$value
+          if (is.double(v) && length(v) == 1L && is.na(v)) hits <- c(hits, paste0(nm, "$", col$name, "[", i, "]"))
+        }
+      }
+    }
+    hits
+  }
+  # Edge case: identical constant groups yield blank (not NaN) numeric cells.
   d_const <- data.frame(
     y = c(rep(5, 5), rep(5, 5), 1, 2, 3, 4, 5),
     g = factor(rep(c("C1", "C2", "Var"), each = 5), levels = c("C1", "C2", "Var"))
@@ -619,9 +658,16 @@ test_that("shipped jjstatsplot analyses use native Tables rather than hand-built
     show_statistics = TRUE, normality_test = TRUE,
     comparison_test = TRUE, comparison_method = "kruskal", adjust_method = "bonferroni"
   )
-  expect_false(any(is.nan(unlist(ac$results$statistics$asDF[vapply(ac$results$statistics$asDF, is.numeric, logical(1))]))))
-  expect_false(any(is.nan(unlist(ac$results$normality$asDF[vapply(ac$results$normality$asDF, is.numeric, logical(1))]))))
-  expect_false(any(is.nan(ac$results$pairwise$asDF$p)))
+  expect_identical(visible_na_cells(ac$results), character())
+  # A group of n = 2: skewness, kurtosis and Shapiro-Wilk are untestable for it.
+  d_n2 <- data.frame(y = c(1.2, 2.3, 3.1, 4.8, 5.5, 2.2, 3.9), g = factor(c("A", "A", "B", "B", "B", "B", "B")))
+  an2 <- run_rc(
+    d_n2, dep_var = "y", group_var = "g",
+    show_statistics = TRUE, normality_test = TRUE,
+    comparison_test = TRUE, comparison_method = "ttest"
+  )
+  expect_identical(visible_na_cells(an2$results), character())
+  expect_true(is.na(an2$results$statistics$asDF$skewness[1]))   # blank cell still reads back as NA
   expect_true(is.na(ac$results$pairwise$asDF$p[ac$results$pairwise$asDF$comparison == "C2 vs C1"]))
   expect_gt(length(ac$results$pairwise$getCell(rowKey = "C2 vs C1", col = "p")$footnotes), 0L)
 
@@ -632,6 +678,14 @@ test_that("shipped jjstatsplot analyses use native Tables rather than hand-built
       expect_gt(length(RProtoBuf::serialize(a3$results[[nm]]$asProtoBuf(), NULL)), 0L)
       expect_gt(length(RProtoBuf::serialize(ac$results[[nm]]$asProtoBuf(), NULL)), 0L)
     }
+    for (res in list(ac$results, an2$results)) {
+      for (nm in c("statistics", "normality", "comparison", "pairwise")) {
+        expect_false(grepl("d: nan", as.character(res[[nm]]$asProtoBuf()), fixed = TRUE), info = nm)
+      }
+    }
+    # Positive control: the probe does see a double NA on the wire.
+    an2$results$statistics$setCell(rowNo = 1, "skewness", NA_real_)
+    expect_true(grepl("d: nan", as.character(an2$results$statistics$asProtoBuf()), fixed = TRUE))
   }
 })
 

@@ -279,7 +279,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         categories = NA_integer_,
                         segments = NA_integer_,
                         rows_analysed = NA_integer_,
-                        total_observations = NA_real_,
+                        total_observations = "",  # blank: a double NA prints "NaN" (library-audit 2026-12-05 [HIGH] follow-up)
                         chart_type = NA_character_
                     )
                 )
@@ -2284,10 +2284,12 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                                 rowKey = row_idx,
                                 values = list(
                                     test_name = paste0("Pearson's Chi-square (", p_lbl_cell, ")"),
-                                    statistic = NA_real_,
+                                    # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (2026-12-06): untestable
+                                    #   panel -> blank cells (""); a double NA prints "NaN" in jamovi.
+                                    statistic = "",
                                     df = NA_integer_,
-                                    p_value = NA_real_,
-                                    cramers_v = NA_real_,
+                                    p_value = "",
+                                    cramers_v = "",
                                     interpretation = sprintf(.("Panel '%s' has fewer than two non-empty categories or segments."), p_lbl_cell)
                                 )
                             )
