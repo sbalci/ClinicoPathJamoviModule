@@ -288,13 +288,13 @@ with tempfile.TemporaryDirectory() as m:
     assert '.populateInstructions' not in warns, warns                # cells that splice .() only are help
     assert 'bad::.cox (printed)' in warns, warns                      # a printed object pushed into a result
     assert 'utils-bad.R::.describeThing (1)' in warns, warns          # a file-level helper a shipped analysis calls
-    assert 'bad.b.R:5 (plotData <- list(cleanData))' in warns and 'bad.b.R:7' not in warns, warns
+    assert 'bad.b.R:5 (plotData <- list(cleanData))' in '\n'.join(rg.FAIL) and 'bad.b.R:7' not in warns, warns   # FAIL since 2026-12-06
     assert 'bad.b.R:19' in warns, warns                               # "Notice protobuf issues"
     assert 'bad::.explain (3)' in warns and '.translated' not in warns and '.codeText' not in warns, warns
     fails = '\n'.join(rg.FAIL)                                        # blocking since 2026-11-22
     assert 'bad.b.R:8' in fails and 'bad.b.R:9' not in fails and 'bad.b.R:10' not in fails, fails
     assert 'bad::.plot' in warns, warns                               # reads $state and loads the dataset
-    assert warns.count('plotData <- list(cleanData)') == 2, warns     # the same payload behind `if (...) else NULL`
+    assert fails.count('plotData <- list(cleanData)') == 2, fails     # the same payload behind `if (...) else NULL`
     assert 'bad::.plotRows' not in warns, warns                       # a declared data route with a rowless state
 print('round-9 checks: ok')
 
@@ -326,8 +326,9 @@ with tempfile.TemporaryDirectory() as m:
     rg.check_state_payload()
     rg.check_requires_data()
     warns = '\n'.join(rg.WARN)
-    assert 'bad.b.R:11 (plotData <- list(analysis_data))' in warns, warns
-    assert 'bad.b.R:13' not in warns, warns                           # names(analysis_data) is not the rows
+    fails = '\n'.join(rg.FAIL)                                        # indirect payloads block since 2026-12-06
+    assert 'bad.b.R:11 (plotData <- list(analysis_data))' in fails, fails
+    assert 'bad.b.R:13' not in fails, fails                           # names(analysis_data) is not the rows
     assert 'draw only from image$state' in '\n'.join(rg.FAIL) and 'bad:a' in '\n'.join(rg.FAIL), rg.FAIL   # surplus blocks
 print('wrapped-dataset state payload check: ok')
 
@@ -423,7 +424,7 @@ refs:
     assert 'have no url: nolink' in fails, fails                      # missing url blocks (2026-12-06)
     assert 'arcdiagram' in warns and 'waffle' not in warns, warns
     assert 'bad::test.value' in fails and 'bad::testValue' not in fails, fails
-    assert 'setState(plot)' in warns and 'setState(as.data.frame(data))' in warns and 'setState(state_df)' in warns, warns
+    assert 'setState(plot)' in fails and 'setState(as.data.frame(data))' in fails and 'setState(state_df)' in fails, fails   # FAIL since 2026-12-06
     assert 'bad::corr (3 counter rows)' in warns, warns
     assert 'bad:plot2' not in warns + fails, warns + fails            # comma-first .plot2 reads self$data -> NOT surplus
 print('round-4 jjstatsplot checks: ok')
@@ -744,4 +745,22 @@ with tempfile.TemporaryDirectory() as m:
     assert '1 TODO/FIXME comments in shipped R files' in fails and 'bad.b.R:1' in fails, fails
     assert 'bad.b.R:3' not in fails and 'bad.h.R' not in fails and 'ok.b.R' not in fails, fails
 print('TODO/FIXME comment check: ok')
+
+# library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: a .() literal hard-wrapped over several lines
+# (crosstable's finalfit note) is read whole; padding blocks since 2026-12-06.
+with tempfile.TemporaryDirectory() as m:
+    write(m, 'jamovi/bad.a.yaml', 'name: bad\nmenuGroup: Exploration\noptions: []\n')
+    write(m, 'R/bad.b.R', 'a <- .(" leading")\nb <- .("<b>Note</b> wrapped\n  over lines\n")\n'
+          '# c <- .(" commented")\nd <- .("...an ellipsis is fine")\ne <- .("Whole sentence.")\n'
+          'f <- .("trailing ")\n')
+    sys.argv = ['release_gate.py', '--root', m]
+    spec = importlib.util.spec_from_file_location('release_gate', GATE)
+    rg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rg)
+    rg.check_i18n_padding()
+    fails = '\n'.join(rg.FAIL)
+    assert '3 separator/padding sites' in fails, fails
+    assert 'bad.b.R:1' in fails and 'bad.b.R:2' in fails and 'bad.b.R:8' in fails, fails   # b spans lines 2-4
+    assert 'bad.b.R:5' not in fails and 'bad.b.R:6' not in fails and 'bad.b.R:7' not in fails, fails
+print('multi-line .() padding check: ok')
 

@@ -987,10 +987,10 @@ sentences"). `jmvcore::Options$new()$translate(s)` has no catalog, so
 
 | Check | Level | Shipped count at round 4 |
 |---|---|---|
-| `check_i18n_padding` — separator inside `.()` | WARN | OncoPath 0; CPD 2, JJ 3, MD 6 |
+| `check_i18n_padding` — separator inside `.()`, read per whole literal (multi-line included) | **FAIL** since 2026-12-06 | round 4: OncoPath 0; CPD 2, JJ 3, MD 6. 2026-12-06: 0 in all five; umbrella 8 promotion debt |
 | `check_i18n_bracket` — `" [..]"` inside `.()` | **FAIL** | 0 everywhere |
 | `check_i18n_braced_escape` — `\u{…}` inside `.()` | WARN | OP 21, CPD 32, MD 51, JS 6 |
-| `check_i18n_po_formats` — translation drops a conversion | WARN | umbrella 0; CPD 2, MD 2, JS 1 until regenerated |
+| `check_i18n_po_formats` — translation drops or reorders a conversion | **FAIL** since 2026-12-06 | round 4: umbrella 0; CPD 2, MD 2, JS 1. 2026-12-06: CPD 8 reordered (crashed `sprintf()` in Turkish) → 0 in all five |
 | `check_i18n_catalog_scope` — catalog msgids unused by the module | WARN | OP 0; CPD 30,405, MD 28,736, JS 17 until regenerated |
 
 Splices and translated-word comparisons have no static detector (a lowercase `.()` word is
@@ -2237,6 +2237,42 @@ helpers. The learning changes do not alter those runtime contracts.
    sibling count and a report's earlier test total are different evidence. A private renderer
    with data injected does not exercise requiresData; serialization size is not a round trip.
    Repeated learn passes update the existing table and coverage limits rather than duplicating rules.
+
+### Round 4 (2026-09-16 ClinicoPathDescriptives)
+
+Report `2026-09-16 ClinicoPathDescriptives.md`, audited build 1.0.81 (`f42da2c`), 9 findings
+(1 MEDIUM, 7 LOW, 1 INFO). Implement pass closed on 2026-12-06: 8 DONE, 1 standing DEFERRED
+(`.run()` length). Every class except length had been raised before; none was new.
+
+| Finding | Rule existed? | Why it recurred | Now enforced by (shipped, 2026-12-06) |
+|---|---|---|---|
+| `venn` `summary` table built by `addRow()` in `.run()` (MEDIUM) | Yes, §6 | REVERTED: the **same table** as round 2, whose fix cleanup commit `e3696ba86` undid. The `deleteRows()` left in `.run()` hid the duplicate rows without moving them to `.init()` | `check_init_row_structure` WARN: `venn` 0. CPD keeps 1 (`checkdata::patterns`, data-driven rows, read and kept) |
+| `dataquality` copies the dataset into `image$state` ×3 (LOW) | Yes, §17 | NO-CHECK for the wrapped form: `plotData <- list(data = as.data.frame(analysis_data))`. The payload check matched a bare name only | indirect payload check, **FAIL** since 2026-12-06 (0 in all five; umbrella 18 debt) |
+| Six surplus `requiresData: true` (LOW) | Yes, §15 | WARN-SKIMMED; and `benford`'s shipped copy still said `true` after the umbrella was fixed, because the analysis was parked (§29) | `check_requires_data` surplus **FAIL** (0 in all five) |
+| `chisqposttest` heatmap reruns the chi-square on every redraw (LOW) | Partly, §15/§17 | No detector can tell a recomputing renderer from a legitimate data route; the heatmap really did read the data, so its `requiresData: true` was *correct* | moved to state (`requiresData: false`); `check_render_state_and_data` WARN covers state + data in one renderer (CPD 1, `categorize::.plot`). Recomputation itself: no static check |
+| `.run()` length, `checkdata` ~1,190 lines (LOW) | Known | Standing decision | DEFERRED; trigger recorded in the umbrella `TODO.md` |
+| Fragments with a leading space spliced via `%s` (LOW) | Yes, §9 | INSTANCE, and the detector was line-based. `crosstable`'s finalfit note was one `.()` literal hard-wrapped over six lines; its msgid opened with `<br>` and a newline, and no line showed the padding | `check_i18n_padding` reads whole literals, **FAIL** (0 in all five; umbrella 6 → 8 debt once multi-line literals were visible). CPD audit test parses `R/*.b.R` with `getParseData()` |
+| Two citations with no `url` (LOW) | Yes, §1 | WARN-SKIMMED: the same `dichotomizing` key had been raised in an earlier round | `check_refs` missing url **FAIL** |
+| Catalog inherited and out of sync (LOW) | Yes, §9 (OUR-FIX, closed at build in round 4) | While closing it, 8 Turkish `tr.po` entries were found that swapped the order of the numbers. Each one **stopped `chisqposttest`, `crosstable` or `venn` on every Turkish run** (`sprintf()` error). `check_i18n_po_formats` had listed all 8 as a WARN | `check_i18n_po_formats` **FAIL**; CPD audit test runs every Turkish template with typed arguments and checks the values arrive |
+| Four `TODO` comments (INFO) | Yes (NO-CHANNEL, every round) | A `TODO` that records a decision reads as an open bug to the reviewer | `check_todo_comments` **FAIL** (0 in all five; umbrella 294 debt); follow-ups moved to `TODO.md` |
+
+**What this round adds:**
+
+1. **A WARN can sit on top of a crash.** `check_i18n_po_formats` listed the 8 reordered Turkish
+   templates for weeks while `chisqposttest`, `crosstable` and `venn` failed on every Turkish run.
+   Set a check's level by what happens to the user, not by how sure the detector is. A check whose
+   every hit is a runtime error starts at FAIL.
+2. **Scan the unit the class lives in.** `.()` padding is a property of a string literal, and
+   literals cross lines. A line-at-a-time regex is blind to a hard-wrapped literal in the same way
+   the round-8 `setNote` grep missed calls that span lines. Parse (R: `getParseData()`), or match
+   the whole literal over the whole file.
+3. **A workaround that hides the symptom is the next finding.** `deleteRows()` before `addRow()`
+   kept the `venn` table from accumulating rows without fixing its structure, and the reviewer named
+   the workaround as the symptom. When a fix needs a cleanup call to work, the structure is still wrong.
+4. **A parked analysis drifts in the sibling.** `benford` and `summarydata` are parked in the
+   umbrella and still shipped in the submodule. The mirror trimmed their citations, `benford`'s
+   shipped `requiresData` lagged the umbrella fix, and a full regeneration would delete both.
+   Un-park, or say so in the plan, before regenerating.
 
 ### Round 5 (2026-09-22 OncoPath)
 

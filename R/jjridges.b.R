@@ -1849,7 +1849,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 stats_table$addRow(
                     rowKey = i,
-                    values = list(
+                    values = private$.blankNA(list(
                         group = group_label,
                         n = stats$n[i],
                         mean = stats$mean[i],
@@ -1859,7 +1859,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         q3 = stats$q3[i],
                         min = stats$min[i],
                         max = stats$max[i]
-                    )
+                    ))
                 )
             }
         },
@@ -2414,14 +2414,22 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(adjusted)
         },
 
+        # Double NA cells -> "" (jamovi prints a double NA as "NaN"; $asDF still reads NA).
+        .blankNA = function(values) {
+            lapply(values, function(v) if (is.double(v) && length(v) == 1L && is.na(v)) "" else v)
+        },
+
         # Helper method: Add test row to table
         .addTestRow = function(tests_table, test_result, adjusted_p, row_key) {
             # Warnings are now handled via jmvcore::Notice API directly where they occur
             # No need to accumulate warnings in HTML
 
+            # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (check-module 2026-12-06): an effect
+            #   size, CI or p-value that is undefined (e.g. zero variance in both groups) is a blank cell
+            #   (""), not a double NA, which jamovi prints as "NaN". Same for the descriptives table.
             tests_table$addRow(
                 rowKey = row_key,
-                values = list(
+                values = private$.blankNA(list(
                     comparison = test_result$comparison,
                     # Method label disambiguates the shared Statistic column: a Bayesian
                     # BF10, a Yuen statistic, an auto-switched Wilcoxon and a t all land
@@ -2433,7 +2441,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     effect_size = test_result$effect_size,
                     ci_lower = test_result$effect_ci_lower,  # Effect size CI, not test CI
                     ci_upper = test_result$effect_ci_upper   # Effect size CI, not test CI
-                )
+                ))
             )
         },
 

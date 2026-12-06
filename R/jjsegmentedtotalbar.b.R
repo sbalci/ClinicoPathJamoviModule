@@ -241,6 +241,15 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             )
         },
 
+        # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (check-module 2026-12-06): every
+        #   Statistical Tests row goes through here, so a statistic that is not computed (Fisher's
+        #   Cramer's V; its statistic on a table larger than 2x2; a failed test) is a blank cell (""),
+        #   not a double NA, which jamovi prints as "NaN". $asDF still reads it back as NA.
+        .addTestRow = function(rowKey, values) {
+            values <- lapply(values, function(v) if (is.double(v) && length(v) == 1L && is.na(v)) "" else v)
+            self$results$statistical_tests$addRow(rowKey = rowKey, values = values)
+        },
+
         .clearTableRows = function(table) {
             if (is.null(table)) return(invisible(NULL))
             table$deleteRows()
@@ -2227,7 +2236,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                                 .fmt(.("No significant conditional association was detected between {x} and {fill} stratified by {facet} (p >= {alpha}); this does not establish conditional independence"),
                                      x = x_var_cell, fill = fill_var_cell, facet = facet_var_cell, alpha = alpha)
                             }
-                            self$results$statistical_tests$addRow(
+                            private$.addTestRow(
                                 rowKey = row_idx,
                                 values = list(
                                     test_name = "Cochran-Mantel-Haenszel",
@@ -2280,7 +2289,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         p_lbl <- panel_names[k]
                         p_lbl_cell <- private$.safeLabel(p_lbl, note = FALSE)
                         if (any(dim(sub_m) < 2)) {
-                            self$results$statistical_tests$addRow(
+                            private$.addTestRow(
                                 rowKey = row_idx,
                                 values = list(
                                     test_name = paste0("Pearson's Chi-square (", p_lbl_cell, ")"),
@@ -2311,7 +2320,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         if (low_k > 0) {
                             interp_k <- paste0(interp_k, " [", .fmt(.("{low}/{tot} expected cells < 5"), low = low_k, tot = length(chi_k$expected)), "]")
                         }
-                        self$results$statistical_tests$addRow(
+                        private$.addTestRow(
                             rowKey = row_idx,
                             values = list(
                                 test_name = paste0("Pearson's Chi-square (", p_lbl_cell, ")"),
@@ -2325,7 +2334,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         row_idx <- row_idx + 1L
 
                         if (use_fisher) {
-                            self$results$statistical_tests$addRow(
+                            private$.addTestRow(
                                 rowKey = row_idx,
                                 values = build_fisher_row(sub_m, alpha, conf_lvl, panel_lbl = p_lbl)
                             )
@@ -2400,11 +2409,11 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     interpretation = interpretation
                 )
 
-                self$results$statistical_tests$addRow(rowKey = next_row_key, values = test_row)
+                private$.addTestRow(rowKey = next_row_key, values = test_row)
                 next_row_key <- next_row_key + 1L
 
                 if (use_fisher) {
-                    self$results$statistical_tests$addRow(
+                    private$.addTestRow(
                         rowKey = next_row_key,
                         values = build_fisher_row(contingency_matrix, alpha, conf_lvl, panel_lbl = NULL)
                     )
@@ -2465,7 +2474,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                             interpretation = residual_interpretation
                         )
 
-                        self$results$statistical_tests$addRow(rowKey = next_row_key, values = residual_row)
+                        private$.addTestRow(rowKey = next_row_key, values = residual_row)
 
                         self$results$statistical_tests$setNote(
                             "stdres_note",
@@ -2497,7 +2506,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     interpretation = private$.safeLabel(paste("Test failed:", e$message), note = FALSE)
                 )
 
-                self$results$statistical_tests$addRow(rowKey = 1L, values = error_row)
+                private$.addTestRow(rowKey = 1L, values = error_row)
             })
             # Notices are rendered once at the end of .run() (not here), so they
             # appear whether or not statistical tests are requested.

@@ -5,6 +5,22 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-06 — library audit round 4 close (ClinicoPathDescriptives): a WARN sat on top of a crash
+
+### `chisqposttest`, `crosstable` and `venn` stopped on every Turkish run
+
+- **Failure mode:** 8 Turkish `tr.po` entries put the count before the word (`%d … %s` for an English `%s … %d`). `sprintf()` passes arguments in English order, so `%d` got a string: *invalid format '%d'; use format %s for character objects*, in Turkish only.
+- **Detection signal:** found while closing the 2026-09-16 ClinicoPathDescriptives [LOW] catalog finding. `check_i18n_po_formats` had listed all 8 as a WARN the whole time; nobody read a WARN as a crash.
+- **Prevention rule:** reorder with positional markers (`%2$d … %1$s`) in the umbrella `tr.po`; `check_i18n_po_formats` is FAIL; the CPD audit test runs every Turkish template with typed arguments. Set a check's level by what its hit does to the user. Guide §9, §18 Round 4 (CPD); i18n guide.
+
+### A padded `.()` literal hard-wrapped over six lines was invisible to the padding check
+
+- **Failure mode:** `crosstable`'s finalfit note was one `.()` literal wrapped across six source lines, so its msgid opened with `<br>` and a newline. `check_i18n_padding` matched line by line and never saw a literal that starts on one line and ends on another.
+- **Detection signal:** a `getParseData()` test over every `R/<analysis>.b.R` written for the [LOW] fragments finding.
+- **Prevention rule:** `check_i18n_padding` matches whole literals over the whole file and is FAIL (0 in all five; umbrella 6 → 8 debt). Indirect `setState(variable)` payloads, missing citation `url`, and shipped `TODO`/`FIXME` comments (`check_todo_comments`, new) were promoted to FAIL in the same pass, each at 0 shipped in all five siblings. Fixtures in `tools/test_release_gate.py`.
+
+---
+
 ## 2026-12-06 — library audit round 10, third learn pass (jjstatsplot): the fix that taught the blank-cell rule broke it
 
 ### Raincloud shows `NaN` in 9 cells of its new native tables

@@ -1302,3 +1302,62 @@ test_that("shipped jjstatsplot user-facing labels spell Cram\u00e9r's V with its
     expect_false(grepl("Cramer's V", msg, fixed = TRUE))
   }
 })
+
+# library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (check-module 2026-12-06): the 6e599be fix covered
+#   raincloud; the same double-NA cells still printed "NaN" in jjsegmentedtotalbar (Fisher row: Cramer's V,
+#   and its statistic beyond 2x2), advancedraincloud (comparison when all values are identical) and jjridges
+#   (effect size and CI for two constant groups). A blank cell is "" and reads back as NA in $asDF.
+test_that("jjstatsplot tables leave an uncomputed statistic blank, never NaN", {
+  skip_if_not(exists("jjsegmentedtotalbarClass") && exists("advancedraincloudClass") && exists("jjridgesClass"))
+  run <- function(name, data, ...) {
+    a <- get(paste0(name, "Class"))$new(options = get(paste0(name, "Options"))$new(...), data = data)
+    suppressWarnings(suppressMessages({ a$init(); a$run() }))
+    a
+  }
+  nan_cells <- function(table) {
+    hits <- character()
+    if (!isTRUE(table$visible) || table$rowCount == 0) return(hits)
+    for (col in table$columns) {
+      if (!isTRUE(col$visible)) next
+      for (i in seq_len(table$rowCount)) {
+        v <- table$getCell(col$name, rowNo = i)$value
+        if (is.double(v) && length(v) == 1L && is.na(v)) hits <- c(hits, paste0(col$name, "[", i, "]"))
+      }
+    }
+    hits
+  }
+
+  set.seed(1)
+  seg <- data.frame(cat = factor(rep(c("A", "B", "C"), each = 10)),
+                    seg = factor(sample(c("x", "y", "z"), 30, TRUE)), n = 1)
+  s3 <- run("jjsegmentedtotalbar", seg, x_var = "cat", y_var = "n", fill_var = "seg",
+            show_statistical_tests = TRUE, fisher_exact = TRUE, y_is_count = TRUE)
+  st <- s3$results$statistical_tests
+  expect_equal(st$rowCount, 2)
+  expect_identical(nan_cells(st), character())
+  expect_true(is.na(st$asDF$cramers_v[2]))                          # blank still reads back as NA
+  expect_gt(st$asDF$p_value[2], 0)                                 # the Fisher p-value is untouched
+  seg2 <- droplevels(seg[seg$cat != "C" & seg$seg != "z", ])
+  s2 <- run("jjsegmentedtotalbar", seg2, x_var = "cat", y_var = "n", fill_var = "seg",
+            show_statistical_tests = TRUE, fisher_exact = TRUE, y_is_count = TRUE)
+  expect_identical(nan_cells(s2$results$statistical_tests), character())
+  expect_true(is.finite(s2$results$statistical_tests$asDF$statistic[2]))   # 2x2: the odds ratio stays
+
+  same <- data.frame(y = rep(5, 20), g = factor(rep(c("A", "B"), each = 10)))
+  ar <- run("advancedraincloud", same, y_var = "y", x_var = "g", show_comparisons = TRUE)
+  expect_identical(nan_cells(ar$results$comparisonTable), character())
+  expect_match(ar$results$comparisonTable$getCell("method", rowNo = 1)$value, "identical")
+
+  flat <- data.frame(y = c(rep(1, 10), rep(3, 10)), g = factor(rep(c("A", "B"), each = 10)))
+  jr <- run("jjridges", flat, x_var = "y", y_var = "g", show_stats = TRUE,
+            test_type = "nonparametric", effsize_type = "d")
+  expect_gt(jr$results$tests$rowCount, 0L)
+  expect_identical(nan_cells(jr$results$tests), character())
+  expect_identical(nan_cells(jr$results$statistics), character())
+
+  if (requireNamespace("RProtoBuf", quietly = TRUE) && exists("local_jamovi_protobuf")) {
+    local_jamovi_protobuf()
+    for (tb in list(st, s2$results$statistical_tests, ar$results$comparisonTable, jr$results$tests))
+      expect_false(grepl("d: nan", as.character(tb$asProtoBuf()), fixed = TRUE))
+  }
+})

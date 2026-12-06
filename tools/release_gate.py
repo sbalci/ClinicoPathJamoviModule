@@ -586,19 +586,22 @@ def check_i18n_padding():
     """A separator inside .() - leading space , ; . or a trailing space - is load-bearing
     and invisible to translators (section 9). The older checklist grep also matched every
     `collapse = ", "` and buried the real sites."""
-    lead = re.compile(r'\.\(\s*"(?:[\s,;:]|\.(?!\.\.))')   # a leading "..." ellipsis is fine
-    trail = re.compile(r'\.\(\s*"[^"\n]*\s"\s*[,)]')
+    # Whole literals, not lines: library-audit 2026-09-16 ClinicoPathDescriptives [LOW] - crosstable's
+    # finalfit note was one .() literal hard-wrapped over six lines (msgid opened and closed on a
+    # newline) and a line-at-a-time scan never saw it. FAIL since 2026-12-06, at 0 shipped in all five.
+    lit = re.compile(r'(?<![\w.])\.\(\s*"((?:[^"\\]|\\.)*)"', re.S)
+    pad = re.compile(r'^(?:[\s,;:]|\.(?!\.\.))|\s$')            # a leading "..." ellipsis is fine
     hits = []
     for p in glob.glob('R/*.b.R'):
         name = os.path.basename(p)[:-4]
-        for i, l in enumerate(open(p, encoding='utf-8', errors='replace'), 1):
-            if l.lstrip().startswith('#'):
-                continue
-            if lead.search(l) or trail.search(l):
-                hits.append((name, '%s:%d' % (os.path.basename(p), i)))
+        lines = open(p, encoding='utf-8', errors='replace').readlines()
+        src = ''.join('\n' if l.lstrip().startswith('#') else l for l in lines)
+        for m in lit.finditer(src):
+            if pad.search(m.group(1)):
+                hits.append((name, '%s:%d' % (os.path.basename(p), src.count('\n', 0, m.start()) + 1)))
     ship = [x for n, x in hits if _shipped(n)]
     if ship:
-        WARN.append('%d separator/padding sites inside .() in shipped analyses: %s'
+        FAIL.append('%d separator/padding sites inside .() in shipped analyses: %s'
                     % (len(ship), ', '.join(cap(ship))))
     print('  .() separator/padding: %d sites (%d shipped)' % (len(hits), len(ship)))
 
@@ -1029,11 +1032,13 @@ def check_state_payload():
     UNSHIPPED['state_payload'] = len(hits) - len(ship)
     print('  heavy setState payloads: %d sites (%d shipped, %d waived)'
           % (len(hits), len(ship), len(waived)))
-    # WARN until the shipped count is 0, then fold into the FAIL above (a Kaplan-Meier curve does
-    # need rows: measure it, store it once, and waive it with `# state-payload:`).
+    # FAIL since 2026-12-06 (library-audit 2026-09-16 ClinicoPathDescriptives [LOW], dataquality's
+    # `plotData <- list(data = as.data.frame(analysis_data))` x3), at 0 shipped in all five modules.
+    # A Kaplan-Meier curve does need rows: measure it, store it once, waive it with `# state-payload:`.
     _report('state_payload_indirect', 'setState(variable) built from a dataset or model',
             [(_file_shipped(q), x) for q, x in indirect],
-            'setState() payloads are a variable whose list() holds a dataset or a fitted object')
+            'setState() payloads are a variable whose list() holds a dataset or a fitted object',
+            fail=True)
 
 
 def _uses_28_3(node, name=None):

@@ -776,6 +776,21 @@ percent sign before the number, and a translator turned `"(sensitivity ≈ 100%%
 msgid and msgstr. `python3 tools/release_gate.py` `check_i18n_po_formats` compares the
 conversions of every `.po` entry with its msgid.
 
+**Reordering the values needs numbered markers.** Turkish often puts the count first:
+`"After %s adjustment across the %d variables, ..."` became `"%d değişken genelinde %s
+düzeltmesinden sonra ..."`. `sprintf()` still hands the arguments over in English order, so the
+`%d` receives a word and the call stops with *invalid format '%d'; use format %s for character
+objects*. That happened on every Turkish run of `chisqposttest`, `crosstable` and `venn` until
+2026-12-06 (8 entries). Write the reordered translation with positional markers, which name the
+argument they take: `"%2$d değişken genelinde %1$s düzeltmesinden sonra ..."`. The check is a
+**FAIL**; a module's audit test can also run every Turkish template with typed arguments and
+check that each value appears in the output (`test-clinicopath-descriptives-audit.R`).
+
+**Keep each `.()` literal on one line, or know that the line breaks are part of the msgid.**
+A literal hard-wrapped in the source carries its newlines and indentation into the msgid, and
+the translator receives them as text. `check_i18n_padding` reads whole literals, so a wrapped
+literal that starts or ends on whitespace is a FAIL like a padded one.
+
 **Never compare a translated string with English.** `cls <- .("not estimable")` followed by
 `if (cls != "not estimable")` is always TRUE once translated — in Turkish that printed
 "LR+ = Inf" and stopped the summary on NaN. Branch on an untranslated key or on the number;

@@ -206,19 +206,19 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             # effect rows depend on the groups that survive preprocessing.
             .fixedNativeRows = function() {
                 list(
-                    comparisonTable = list(test = list(method = "", statistic = NA_real_,
-                        df = NA_real_, p_value = NA_real_, result = "")),
-                    changeSummaryTable = list(change = list(n = NA_integer_, mean = NA_real_,
-                        median = NA_real_, sd = NA_real_)),
+                    comparisonTable = list(test = list(method = "", statistic = "",
+                        df = "", p_value = "", result = "")),
+                    changeSummaryTable = list(change = list(n = NA_integer_, mean = "",
+                        median = "", sd = "")),
                     responseTable = list(
                         responders = list(category = .("Responders"), n = NA_integer_,
-                            denominator = NA_integer_, percent = NA_real_),
+                            denominator = NA_integer_, percent = ""),
                         increased = list(category = .("Increased from baseline"), n = NA_integer_,
-                            denominator = NA_integer_, percent = NA_real_),
+                            denominator = NA_integer_, percent = ""),
                         decreased = list(category = .("Decreased from baseline"), n = NA_integer_,
-                            denominator = NA_integer_, percent = NA_real_),
+                            denominator = NA_integer_, percent = ""),
                         stable = list(category = .("Stable"), n = NA_integer_,
-                            denominator = NA_integer_, percent = NA_real_)))
+                            denominator = NA_integer_, percent = "")))
             },
             .initNativeTables = function() {
                 fixed <- private$.fixedNativeRows()
@@ -256,7 +256,12 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     .deleteTableRows(table)
                 }
             },
+            # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (check-module 2026-12-06): a statistic
+            #   that is not computed (all values identical, repeated IDs, fewer than two groups) is a blank
+            #   cell (""), here and in the placeholder rows above - a double NA prints "NaN" in jamovi.
             .writeNativeRows = function(name, rows, keys = NULL) {
+                rows <- lapply(rows, function(r) lapply(r, function(v)
+                    if (is.double(v) && length(v) == 1L && is.na(v)) "" else v))
                 private$.resetNativeTable(name)
                 table <- self$results[[name]]
                 fixed <- name %in% c(names(private$.fixedNativeRows()), "missingDataTable")
