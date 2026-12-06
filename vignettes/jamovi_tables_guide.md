@@ -514,10 +514,20 @@ from the schema on every run anyway.
 
 #### Don't push numbers through a `type: text` column
 
-Two summary tables declared `value` as `type: text` and fed it `as.character()`
-output. That gives up jamovi's own number formatting and decimal-place handling,
-and text columns don't right-align, so a column of numbers reads ragged. Split
-numeric statistics into a `type: number` column.
+Summary tables that declare `value` as `type: text` and feed it `as.character()`, `format()`,
+`.fmtNum()`, or `paste0(round(x, 1), "%")` give up jamovi's global decimal-places setting and
+right-alignment (`tools/release_gate.py` `check_text_number_cells`, **FAIL**). Split mixed
+key-value summary tables into typed columns (`count: integer`, `value: number`,
+`percentage: number` with `format: pc`, and `details: text` for genuinely non-numeric rows such as
+group names or range strings) and pass raw unrounded numbers.
+
+**Blank cells in split typed columns (`""` vs `NA_real_`):** pass `""` — not `NA_real_` — for
+inapplicable cells in `type: number` and `type: integer` columns. Verified via `asProtoBuf()`:
+`NA_real_` serialises to `d: nan` (displaying literal `NaN` in jamovi's UI), whereas `""`
+serialises to `s: ""` (blank in the UI and `NA` in `$asDF`). Also remember: `Table$new(rows = 1)`
+does not populate rows until `addRow()` runs in `.init()`; `Table$addFootnote()` attaches to a
+specific cell (`Table$setNote()` is for table-wide notes); and `Table$rowCount` returns a `double`
+(use `expect_equal()`, not `expect_identical(..., 1L)`).
 
 ### Table Population Methods
 
@@ -1360,11 +1370,17 @@ help-like method name is not an exemption: since 2026-11-22 the check judges a `
 round 9).
 
 `release_gate.py` `check_html_tables` WARNs on a `<table` or an HTML `kable()` outside a help-named
-method (round 8, 2026-10-24).
+method (and inside help-named methods that interpolate non-`.()` values, plus printed objects and
+file-level helpers; rounds 8–10). Treat any shipped `check_html_tables` hit as release-blocking:
+`raincloud`'s three methods / four tables were already flagged on `cfe895f` and became a HIGH in
+round 10 (2026-12-05 jjstatsplot).
 
-A number pushed through `format()`/`sprintf()` into a `text` column ignores the user's number
-format (`check_text_number_cells`). A key/value table mixing a label row with numbers needs two
-columns.
+A number pushed through `format()`/`sprintf()`/`private$.fmtNum()` into a `type: text` column
+ignores the user's global decimal-places setting and loses numeric right-alignment
+(`check_text_number_cells`, upgraded 2026-12-05 to scan multi-line `setRow()` calls and custom
+`.fmt*` helpers per table). A key/value summary table mixing a text row ("Group Names", range
+string) with numeric statistics (`linechart`, `lollipop`) needs separate `text`, `integer` (counts),
+and `number` columns so raw numbers pass through to jamovi unformatted.
 
 See [jamovi Library Review Guide §26](jamovi_library_review_guide.md#26-rule-tabular-data-belongs-in-a-table-result).
 

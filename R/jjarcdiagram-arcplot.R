@@ -1,8 +1,8 @@
 # Vendored from the 'arcdiagram' package (Gaston Sanchez), GPL-3, v0.1.12.
 # arcdiagram is GitHub-only (gastonstat/arcdiagram) and was never published to CRAN,
 # so jamovi's library installer (which does not process Remotes) could not install it
-# and jjarcdiagram crashed for end users. These 7 functions - arcdiagram's entire
-# public surface - are vendored here so jjarcdiagram works with no external dependency.
+# and jjarcdiagram crashed for end users. The 6 functions used by arcplot() are
+# vendored here so jjarcdiagram works with no external dependency.
 # (The code path jjarcdiagram uses takes a 2-column matrix edgelist and needs only base
 # graphics; igraph is not invoked.) Upstream: https://github.com/gastonstat/arcdiagram
 
@@ -14,17 +14,6 @@ xynodes <- function (num_nodes, aux_ord, labels)
     centers = (ini + fin)/2
     names(centers) = labels[aux_ord]
     centers
-}
-
-node_coords <- function (edgelist, sorted = FALSE, decreasing = FALSE, ordering = NULL, 
-    labels = NULL) 
-{
-    nodes_edges = graph_info(edgelist, sorted = sorted, decreasing = decreasing, 
-        ordering = ordering, labels = labels)
-    num_nodes = nodes_edges$num_nodes
-    aux_ord = nodes_edges$aux_ord
-    labels = nodes_edges$labels
-    xynodes(num_nodes, aux_ord, labels)
 }
 
 arc_radius_locs <- function (edgelist, nodes, centers) 
@@ -56,6 +45,7 @@ min_max_margin <- function (radios, above)
 
 above_below <- function (edgelist, above) 
 {
+    # i18n-exempt: vendored arcdiagram internal argument checks, never user-facing
     if (is.null(above)) {
         above = rep(TRUE, nrow(edgelist))
     }
@@ -88,6 +78,7 @@ above_below <- function (edgelist, above)
 graph_info <- function (edgelist, vertices, sorted = FALSE, decreasing = FALSE, 
     ordering = NULL, labels = NULL) 
 {
+    # i18n-exempt: vendored arcdiagram internal argument checks, never user-facing
     if (!is.matrix(edgelist) || ncol(edgelist) != 2) 
         stop("\nSorry, 'edgelist' must be a two column matrix")
     num_edges = nrow(edgelist)

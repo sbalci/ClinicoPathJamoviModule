@@ -162,6 +162,12 @@ testthat::test_that("A3 exact checkpoint handlers preserve one-shot restart cond
 
 testthat::test_that("A4 methods describe completed inference rather than requested switches", {
   env <- new.env(parent = globalenv()); env$private <- new.env(parent = emptyenv())
+  env$. <- identity
+  env$.fmt <- function(text, ...) {
+    values <- list(...)
+    for (name in names(values)) text <- gsub(paste0("{", name, "}"), as.character(values[[name]]), text, fixed = TRUE)
+    text
+  }
   env$self <- list(options = list(id_var = "id"))
   env$private$.hasRepeatedSubjects <- .audit_a_method("advancedraincloud", ".hasRepeatedSubjects", env)
   f <- .audit_a_method("advancedraincloud", ".generate_methods_text", env)
@@ -252,7 +258,9 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
   env$private$.constants <- list(MAX_GROUPS_FOR_PAIRWISE = 10L, CONFIDENCE_LEVEL = .95)
   env$private$.n_nonfinite <- 0L; env$private$.n_outliers_removed <- 0L
   env$private$.checkpoint_with_progress <- function(...) NULL
+  # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: advancedraincloud .renderAnalysisNotes() emits native jmvcore::Notice
   env$private$.addAnalysisNote <- function(...) NULL
+  env$private$.renderAnalysisNotes <- function(...) NULL
   env$private$.initNativeTables()
   testthat::expect_equal(env$self$results$comparisonTable$rowCount, 1L)
   testthat::expect_equal(env$self$results$changeSummaryTable$rowCount, 1L)
@@ -260,7 +268,7 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
   df <- data.frame(y = c(1, 2, 4, 3, 6, 8), g = factor(rep(c("a<b", "c&d"), each = 3)), id = 1:6)
   summary_html <- env$private$.generate_statistics(df, "y", "g", NULL)
   summary <- env$self$results$summaryTable$asDF
-  testthat::expect_equal(summary$mean, round(c(mean(df$y[1:3]), mean(df$y[4:6])), 3))
+  testthat::expect_equal(summary$mean, c(mean(df$y[1:3]), mean(df$y[4:6])), tolerance = 1e-10)
   testthat::expect_identical(as.character(summary$group), c("a<b", "c&d"))
   testthat::expect_true(is.numeric(summary$mean))
   comparisons <- env$private$.generate_comparisons(df, "y", "g", NULL)

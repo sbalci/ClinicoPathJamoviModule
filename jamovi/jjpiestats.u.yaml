@@ -117,7 +117,7 @@ children:
                 label: Console messages
               - type: CheckBox
                 name: addGGPubrDonut
-                label: Donut chart (ggpubr)
+                label: Donut chart
       - type: Label
         label: Pie Chart Labels
         fitToGrid: true

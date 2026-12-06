@@ -192,8 +192,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
         },
 
         # Collect notices into a single pre-declared `type: Html` item (`warnings`) so
-        # multiple severity-sorted clinical and data-quality messages render in one
-        # place without dynamic `Group$insert()` calls (see vignettes/jamovi_notices_guide.md).
+        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .addNotice = function(type, title, content) {
           private$.noticeList[[length(private$.noticeList) + 1]] <- list(
             type = type,
@@ -202,59 +201,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
           )
         },
 
-        # Render collected notices as HTML ordered by severity with non-color text prefixes
-        # (theme-safe: inherit text color so dark mode stays readable)
         .renderNotices = function() {
-          if (length(private$.noticeList) == 0) {
-            self$results$warnings$setContent("")
-            self$results$warnings$setVisible(FALSE)
-            return()
-          }
-
-          typeStyles <- list(
-            ERROR = list(bgcolor = "rgba(220, 38, 38, 0.08)", border = "#dc2626", prefix = .("Error:")),
-            STRONG_WARNING = list(bgcolor = "rgba(234, 88, 12, 0.08)", border = "#ea580c", prefix = .("Important:")),
-            WARNING = list(bgcolor = "rgba(202, 138, 4, 0.08)", border = "#ca8a04", prefix = .("Warning:")),
-            INFO = list(bgcolor = "rgba(37, 99, 235, 0.08)", border = "#2563eb", prefix = .("Note:"))
-          )
-
-          severity_rank <- match(
-            vapply(private$.noticeList, function(x) if (is.null(x$type)) "INFO" else as.character(x$type), character(1)),
-            names(typeStyles),
-            nomatch = 4L
-          )
-          ordered_notices <- private$.noticeList[order(severity_rank)]
-
-          html <- "<div style='margin: 10px 0; color: inherit;'>"
-
-          for (notice in ordered_notices) {
-            style <- typeStyles[[notice$type]]
-            if (is.null(style)) {
-              style <- typeStyles$INFO
-            }
-            raw_title <- if (is.null(notice$title)) "" else as.character(notice$title)
-            pfx <- style$prefix
-            header_txt <- if (nzchar(pfx) && !startsWith(tolower(trimws(raw_title)), tolower(sub(":$", "", pfx)))) {
-              paste(pfx, raw_title)
-            } else {
-              raw_title
-            }
-
-            html <- paste0(html,
-              "<div role='status' style='background-color: ", style$bgcolor, "; ",
-              "border-left: 4px solid ", style$border, "; ",
-              "padding: 12px; margin: 8px 0; border-radius: 4px; color: inherit;'>",
-              "<strong style='color: inherit;'>",
-              htmltools::htmlEscape(header_txt), "</strong><br>",
-              "<span style='color: inherit;'>", htmltools::htmlEscape(notice$content), "</span>",
-              "</div>"
-            )
-          }
-
-          html <- paste0(html, "</div>")
-
-          self$results$warnings$setContent(html)
-          self$results$warnings$setVisible(TRUE)
+          .renderNativeNotices(self, private$.noticeList)
         },
 
         .instructionsHtml = function() {
@@ -341,7 +289,10 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             private$.clearTableRows(self$results$composition_table)
 
             for (key in names(private$.detailedStatsLabels())) {
-                self$results$detailed_stats$setRow(rowKey = key, values = list(value = NA_character_))
+                self$results$detailed_stats$setRow(
+                    rowKey = key,
+                    values = list(count = "", value = "", percentage = "", details = "")
+                )
             }
 
             if (!is.null(self$results$statistical_tests)) {
@@ -535,20 +486,20 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
         },
 
         .generateExplanations = function() {
-            self$results$explanations$setContent(
-                "<div style='color: inherit; line-height: 1.5;'>
-                <h3>Explanations</h3>
-                <p>
-                    <strong>Proportional Composition:</strong> A traditional segmented total bar chart (100% stacked bar) scales each category bar to 100% so segment heights represent within-category proportions, whether the Value Variable holds case counts or non-negative continuous quantities. The Flerlage variant plots raw segment totals side-by-side inside a background box showing each category's overall total.
-                </p>
-                <p>
-                    <strong>Contingency Testing Assumptions:</strong> Pearson's chi-square test of independence (or the Cochran-Mantel-Haenszel test when a Panel Variable stratifies the data) is valid <em>only</em> when the summed Value Variable represents independent case counts (affirmed via <em>Value variable counts cases</em>). Applying chi-square to continuous measurements scales the test statistic with the measurement unit, and applying it to repeated longitudinal observations of the same patients violates independence.
-                </p>
-                <p>
-                    <strong>Post-Hoc Haberman Adjusted Residuals:</strong> For significant tables larger than 2\u00d72, the <em>Standardized Residuals</em> row reports the cell with the largest magnitude Haberman (1973) adjusted standardized residual (<code>chisq.test()$stdres</code>). Unlike raw Pearson components, adjusted residuals account for row and column marginal totals and follow a standard normal <em>N</em>(0, 1) distribution asymptotically under independence. While |<em>z</em>| &gt; 1.96 corresponds to unadjusted two-sided <em>p</em> &lt; 0.05 for a single cell, screening across <em>K</em> \u00d7 <em>S</em> cells warrants a Bonferroni-adjusted threshold (<code>qnorm(1 - alpha / (2 * K * S))</code>).
-                </p>
-                </div>"
-            )
+            self$results$explanations$setContent(paste0(
+                "<div style='color: inherit; line-height: 1.5;'>",
+                "<h3>", .("Explanations"), "</h3>",
+                "<p><strong>", .("Proportional Composition:"), "</strong> ",
+                .("A traditional segmented total bar chart (100% stacked bar) scales each category bar to 100% so segment heights represent within-category proportions, whether the Value Variable holds case counts or non-negative continuous quantities. The Flerlage variant plots raw segment totals side-by-side inside a background box showing each category's overall total."),
+                "</p>",
+                "<p><strong>", .("Contingency Testing Assumptions:"), "</strong> ",
+                .("Pearson's chi-square test of independence (or the Cochran-Mantel-Haenszel test when a Panel Variable stratifies the data) is valid only when the summed Value Variable represents independent case counts (affirmed via Value variable counts cases). Applying chi-square to continuous measurements scales the test statistic with the measurement unit, and applying it to repeated longitudinal observations of the same patients violates independence."),
+                "</p>",
+                "<p><strong>", .("Post-Hoc Haberman Adjusted Residuals:"), "</strong> ",
+                .("For significant tables larger than 2\u00d72, the Standardized Residuals row reports the cell with the largest magnitude Haberman (1973) adjusted standardized residual (chisq.test()$stdres). Unlike raw Pearson components, adjusted residuals account for row and column marginal totals and follow a standard normal N(0, 1) distribution asymptotically under independence. While |z| > 1.96 corresponds to unadjusted two-sided p < 0.05 for a single cell, screening across K \u00d7 S cells warrants a Bonferroni-adjusted threshold (qnorm(1 - alpha / (2 * K * S)))."),
+                "</p>",
+                "</div>"
+            ))
         },
 
         # Normalize true NA factor codes on a local copy; literal "NA" remains observed.
@@ -721,7 +672,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     ..x = data[[x_var]],
                     ..fill = data[[fill_var]],
                     ..facet = data[[facet_var]],
-                    ..y = as.numeric(data[[y_var]]),
+                    ..y = jmvcore::toNumeric(data[[y_var]]),
                     stringsAsFactors = FALSE
                 )
                 agg <- work_df %>%
@@ -736,7 +687,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 work_df <- data.frame(
                     ..x = data[[x_var]],
                     ..fill = data[[fill_var]],
-                    ..y = as.numeric(data[[y_var]]),
+                    ..y = jmvcore::toNumeric(data[[y_var]]),
                     stringsAsFactors = FALSE
                 )
                 agg <- work_df %>%
@@ -1249,16 +1200,18 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             max_p <- max(active_comp$percentage, na.rm = TRUE)
             min_p <- min(active_comp$percentage, na.rm = TRUE)
             if (!is.finite(max_p) || abs(max_p - min_p) < 1e-9) {
-                largest_li <- paste0("<li><strong>Segment distribution:</strong> Uniform across all segments (",
-                                     round(max_p, 1), "% each)</li>")
+                largest_li <- paste0("<li><strong>", .("Segment distribution:"), "</strong> ",
+                                     .fmt(.("Uniform across all segments ({pct}% each)"), pct = round(max_p, 1)), "</li>")
             } else {
                 top_rows <- active_comp[abs(active_comp$percentage - max_p) < 1e-9, , drop = FALSE]
                 if (nrow(top_rows) == 1L) {
                     largest_li <- paste0(
-                        "<li><strong>Largest segment:</strong> ",
-                        htmltools::htmlEscape(as.character(top_rows$segment[1])),
-                        " in ", htmltools::htmlEscape(as.character(top_rows$category[1])),
-                        " (", round(max_p, 1), "%)</li>"
+                        "<li><strong>", .("Largest segment:"), "</strong> ",
+                        .fmt(.("{seg} in {cat} ({pct}%)"),
+                             seg = htmltools::htmlEscape(as.character(top_rows$segment[1])),
+                             cat = htmltools::htmlEscape(as.character(top_rows$category[1])),
+                             pct = round(max_p, 1)),
+                        "</li>"
                     )
                 } else {
                     pairs_str <- paste(
@@ -1266,7 +1219,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                                " in ", htmltools::htmlEscape(as.character(top_rows$category))),
                         collapse = "; "
                     )
-                    largest_li <- paste0("<li><strong>Largest segments (tied):</strong> ",
+                    largest_li <- paste0("<li><strong>", .("Largest segments (tied):"), "</strong> ",
                                          pairs_str, " (", round(max_p, 1), "%)</li>")
                 }
             }
@@ -1284,23 +1237,25 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             min_cv <- min(cat_bal$cv, na.rm = TRUE)
             bal_cats <- cat_bal$category[is.finite(cat_bal$cv) & abs(cat_bal$cv - min_cv) < 1e-9]
             if (length(bal_cats) == nrow(cat_bal) && nrow(cat_bal) > 1L) {
-                balanced_li <- "<li><strong>Category balance:</strong> All categories show equally balanced distributions across segments</li>"
+                balanced_li <- paste0("<li><strong>", .("Category balance:"), "</strong> ",
+                                      .("All categories show equally balanced distributions across segments"), "</li>")
             } else {
                 bal_names <- paste(htmltools::htmlEscape(as.character(bal_cats)), collapse = ", ")
-                balanced_li <- paste0("<li><strong>Most balanced category:</strong> ", bal_names,
-                                      " shows the most even distribution across segments</li>")
+                balanced_li <- paste0("<li><strong>", .("Most balanced category:"), "</strong> ",
+                                      .fmt(.("{cats} shows the most even distribution across segments"), cats = bal_names),
+                                      "</li>")
             }
 
             interpretation_html <- paste(
                 "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 6px; margin: 10px 0; color: inherit;'>",
-                "<h4 style='color: inherit; margin-top: 0;'>Chart Interpretation</h4>",
-                "<p><strong>Data Overview:</strong></p>",
+                paste0("<h4 style='color: inherit; margin-top: 0;'>", .("Chart Interpretation"), "</h4>"),
+                paste0("<p><strong>", .("Data Overview:"), "</strong></p>"),
                 "<ul>",
-                paste0("<li>", n_categories, " categories with ", n_segments, " segments each</li>"),
-                paste0("<li>Rows analyzed: ", n_rows_str, "</li>"),
+                paste0("<li>", .fmt(.("{ncat} categories with {nseg} segments each"), ncat = n_categories, nseg = n_segments), "</li>"),
+                paste0("<li>", .fmt(.("Rows analyzed: {n}"), n = n_rows_str), "</li>"),
                 total_li,
                 "</ul>",
-                "<p><strong>Key Findings:</strong></p>",
+                paste0("<p><strong>", .("Key Findings:"), "</strong></p>"),
                 "<ul>",
                 largest_li,
                 balanced_li,
@@ -1330,10 +1285,20 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 active_comp <- composition_data
             }
 
-            # Calculate min, max, and mean percentages including 0% cells in non-empty bars
-            min_pct <- round(min(active_comp$percentage, na.rm = TRUE), 1)
-            max_pct <- round(max(active_comp$percentage, na.rm = TRUE), 1)
-            mean_pct <- round(mean(active_comp$percentage, na.rm = TRUE), 1)
+            # library-audit 2026-12-05 jjstatsplot [LOW] DONE: pass raw integer counts, raw numeric total,
+            #   unrounded proportions (format: pc), and text details rather than R-formatted text cells.
+            num_or_blank <- function(x) {
+                if (length(x) == 1L && is.numeric(x) && is.finite(x)) as.numeric(x) else ""
+            }
+            int_or_blank <- function(x) {
+                if (length(x) == 1L && is.numeric(x) && is.finite(x)) as.integer(x) else ""
+            }
+
+            # Unrounded proportions (0..1) for jamovi format: pc, including 0% cells in non-empty bars
+            pct_vals <- active_comp$percentage[is.finite(active_comp$percentage)]
+            min_prop <- if (length(pct_vals) > 0L) min(pct_vals) / 100 else NA_real_
+            max_prop <- if (length(pct_vals) > 0L) max(pct_vals) / 100 else NA_real_
+            mean_prop <- if (length(pct_vals) > 0L) mean(pct_vals) / 100 else NA_real_
 
             # Calculate segment with highest cross-category variation (SD of percentages;
             # avoids CV saturating at sqrt(k) on rare single-category 0%/0%/1% segments)
@@ -1357,18 +1322,18 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             }
 
             # Fill the rows .init() scaffolded (keys and labels: .detailedStatsLabels())
-            stats_values <- list(
-                categories    = as.character(n_categories),
-                segments      = as.character(n_segments),
-                total         = private$.fmtTotal(total_obs),
-                min_pct       = paste0(min_pct, "%"),
-                max_pct       = paste0(max_pct, "%"),
-                mean_pct      = paste0(mean_pct, "%"),
-                most_variable = most_var_str
+            rows <- list(
+                categories    = list(count = int_or_blank(n_categories), value = "", percentage = "", details = ""),
+                segments      = list(count = int_or_blank(n_segments), value = "", percentage = "", details = ""),
+                total         = list(count = "", value = num_or_blank(total_obs), percentage = "", details = ""),
+                min_pct       = list(count = "", value = "", percentage = num_or_blank(min_prop), details = ""),
+                max_pct       = list(count = "", value = "", percentage = num_or_blank(max_prop), details = ""),
+                mean_pct      = list(count = "", value = "", percentage = num_or_blank(mean_prop), details = ""),
+                most_variable = list(count = "", value = "", percentage = "", details = most_var_str)
             )
 
-            for (key in names(stats_values)) {
-                self$results$detailed_stats$setRow(rowKey = key, values = list(value = stats_values[[key]]))
+            for (key in names(rows)) {
+                self$results$detailed_stats$setRow(rowKey = key, values = rows[[key]])
             }
         },
 
@@ -1412,6 +1377,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             }, add = TRUE)
 
             # Route to appropriate plot type
+            private$.checkpoint(flush = FALSE)
             if (self$options$plot_type == "flerlage") {
                 p <- private$.plotFlerlage(df, image, ggtheme, theme)
             } else {
@@ -2016,54 +1982,54 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             # Store preset configuration for reference
             preset_configs <- list(
                 treatment_response = list(
-                    suggested_x_label = "Treatment Group",
-                    suggested_y_label = "Response Rate (%)",
-                    suggested_fill_label = "Response Type",
+                    suggested_x_label = .("Treatment Group"),
+                    suggested_y_label = .("Response Rate (%)"),
+                    suggested_fill_label = .("Response Type"),
                     color_palette = "clinical",
                     chart_style = "clinical",
                     show_percentages = TRUE,
                     percentage_format = "integer",
-                    guidance = "Ideal for comparing treatment efficacy across different patient groups. Each bar shows the proportion of complete, partial, and no response within each treatment arm."
+                    guidance = .("Ideal for comparing treatment efficacy across different patient groups. Each bar shows the proportion of complete, partial, and no response within each treatment arm.")
                 ),
                 demographics = list(
-                    suggested_x_label = "Disease Stage",
-                    suggested_y_label = "Patient Distribution (%)",
-                    suggested_fill_label = "Demographic Category",
+                    suggested_x_label = .("Disease Stage"),
+                    suggested_y_label = .("Patient Distribution (%)"),
+                    suggested_fill_label = .("Demographic Category"),
                     color_palette = "colorblind",
                     chart_style = "publication",
                     show_percentages = TRUE,
                     percentage_format = "decimal1",
-                    guidance = "Perfect for showing patient characteristics across disease stages or cross-sectional cohorts. Helps identify demographic patterns and potential confounders."
+                    guidance = .("Perfect for showing patient characteristics across disease stages or cross-sectional cohorts. Helps identify demographic patterns and potential confounders.")
                 ),
                 biomarker = list(
-                    suggested_x_label = "Mutation Status",
-                    suggested_y_label = "Expression Distribution (%)",
-                    suggested_fill_label = "Expression Level",
+                    suggested_x_label = .("Mutation Status"),
+                    suggested_y_label = .("Expression Distribution (%)"),
+                    suggested_fill_label = .("Expression Level"),
                     color_palette = "viridis",
                     chart_style = "clinical",
                     show_percentages = TRUE,
                     percentage_format = "decimal1",
-                    guidance = "Excellent for biomarker analysis showing expression patterns across genetic variants. Useful for stratified medicine and precision oncology."
+                    guidance = .("Excellent for biomarker analysis showing expression patterns across genetic variants. Useful for stratified medicine and precision oncology.")
                 ),
                 quality = list(
-                    suggested_x_label = "Department/Unit",
-                    suggested_y_label = "Quality Score Distribution (%)",
-                    suggested_fill_label = "Performance Rating",
+                    suggested_x_label = .("Department/Unit"),
+                    suggested_y_label = .("Quality Score Distribution (%)"),
+                    suggested_fill_label = .("Performance Rating"),
                     color_palette = "bbc_multi",
                     chart_style = "presentation",
                     show_percentages = TRUE,
                     percentage_format = "integer",
-                    guidance = "Ideal for quality improvement initiatives. Shows performance metrics distribution across departments or audit periods for benchmarking."
+                    guidance = .("Ideal for quality improvement initiatives. Shows performance metrics distribution across departments or audit periods for benchmarking.")
                 ),
                 temporal = list(
-                    suggested_x_label = "Time Point",
-                    suggested_y_label = "Patient Status (%)",
-                    suggested_fill_label = "Outcome Status",
+                    suggested_x_label = .("Time Point"),
+                    suggested_y_label = .("Patient Status (%)"),
+                    suggested_fill_label = .("Outcome Status"),
                     color_palette = "science",
                     chart_style = "clinical",
                     show_percentages = TRUE,
                     percentage_format = "decimal1",
-                    guidance = "Designed for visualizing status proportions across time points. Caution: if the same patients are followed across visits (repeated measures), do not rely on Pearson chi-square or CMH p-values because longitudinal correlation violates independence."
+                    guidance = .("Designed for visualizing status proportions across time points. Caution: if the same patients are followed across visits (repeated measures), do not rely on Pearson chi-square or CMH p-values because longitudinal correlation violates independence.")
                 )
             )
 
@@ -2089,32 +2055,29 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
             guidance_html <- paste(
                 "<div style='background-color: rgba(33, 149, 236, 0.1); padding: 15px; border-radius: 6px; margin: 10px 0; border-left: 4px solid #2196f3; color: inherit;'>",
-                paste0("<h4 style='color: inherit; margin-top: 0;'>", preset_name, " Template</h4>"),
+                paste0("<h4 style='color: inherit; margin-top: 0;'>", .fmt(.("{preset} Template"), preset = preset_name), "</h4>"),
                 paste0("<p style='margin: 8px 0; line-height: 1.5;'>", config$guidance, "</p>"),
                 "<div style='background-color: rgba(255, 255, 255, 0.06); padding: 10px; border-radius: 4px; margin: 10px 0; color: inherit;'>",
-                "<h5 style='color: inherit; margin-top: 0;'>Suggested Variable Labels:</h5>",
+                paste0("<h5 style='color: inherit; margin-top: 0;'>", .("Suggested Variable Labels:"), "</h5>"),
                 "<ul style='margin: 5px 0; padding-left: 20px;'>",
-                paste0("<li><strong>X-axis:</strong> ", config$suggested_x_label, "</li>"),
-                paste0("<li><strong>Y-axis:</strong> ", config$suggested_y_label, "</li>"),
-                paste0("<li><strong>Segments:</strong> ", config$suggested_fill_label, "</li>"),
+                paste0("<li><strong>", .("X-axis:"), "</strong> ", config$suggested_x_label, "</li>"),
+                paste0("<li><strong>", .("Y-axis:"), "</strong> ", config$suggested_y_label, "</li>"),
+                paste0("<li><strong>", .("Segments:"), "</strong> ", config$suggested_fill_label, "</li>"),
                 "</ul>",
                 "</div>",
                 "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 10px; border-radius: 4px; margin: 10px 0; color: inherit;'>",
-                "<h5 style='color: inherit; margin-top: 0;'>What this template changes:</h5>",
+                paste0("<h5 style='color: inherit; margin-top: 0;'>", .("What this template changes:"), "</h5>"),
                 "<ul style='font-size: 13px; line-height: 1.4; margin: 5px 0; padding-left: 20px;'>",
-                paste0("<li>Chart style \u2192 <strong>", htmltools::htmlEscape(config$chart_style), "</strong></li>"),
-                paste0("<li>Color palette \u2192 <strong>", htmltools::htmlEscape(config$color_palette), "</strong></li>"),
-                paste0("<li>Percentage labels \u2192 <strong>",
-                       if (isTRUE(config$show_percentages)) "on" else "off",
-                       "</strong>, formatted as <strong>",
-                       htmltools::htmlEscape(config$percentage_format), "</strong></li>"),
+                paste0("<li>", .("Chart style"), " \u2192 <strong>", htmltools::htmlEscape(config$chart_style), "</strong></li>"),
+                paste0("<li>", .("Color palette"), " \u2192 <strong>", htmltools::htmlEscape(config$color_palette), "</strong></li>"),
+                paste0("<li>", if (isTRUE(config$show_percentages)) {
+                    .fmt(.("Percentage labels \u2192 <strong>on</strong>, formatted as <strong>{fmt}</strong>"), fmt = htmltools::htmlEscape(config$percentage_format))
+                } else {
+                    .fmt(.("Percentage labels \u2192 <strong>off</strong>, formatted as <strong>{fmt}</strong>"), fmt = htmltools::htmlEscape(config$percentage_format))
+                }, "</li>"),
                 "</ul>",
                 "<p style='font-size: 13px; line-height: 1.4; margin: 5px 0;'>",
-                "Each of these applies only while you leave that control at its default \u2013 ",
-                "change one yourself and your choice is kept (switch Template back to Custom to turn ",
-                "percentage labels off). The template does not change ",
-                "your variables, the axis titles above (those are suggestions to type in), ",
-                "or anything under Statistical Tests.",
+                .("Each of these applies only while you leave that control at its default \u2013 change one yourself and your choice is kept (switch Template back to Custom to turn percentage labels off). The template does not change your variables, the axis titles above (those are suggestions to type in), or anything under Statistical Tests."),
                 "</p>",
                 "</div>",
                 "</div>"
@@ -2171,7 +2134,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         df = NA_integer_,
                         p_value = NA_real_,
                         cramers_v = NA_real_,
-                        interpretation = private$.safeLabel(paste0("Exact calculation unavailable: ", ft$message), note = FALSE)
+                        interpretation = private$.safeLabel(.fmt(.("Exact calculation unavailable: {msg}"), msg = ft$message), note = FALSE)
                     ))
                 }
 
@@ -2182,17 +2145,17 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     or_val <- as.numeric(ft$estimate[[1]])
                     if (!is.null(ft$conf.int) && length(ft$conf.int) == 2L) {
                         ci_pct <- round(conf_lvl * 100)
-                        or_clause <- sprintf(
-                            "; conditional OR = %.2f (%d%% CI: %.2f-%.2f)",
+                        or_clause <- paste0("; ", sprintf(
+                            .("conditional OR = %.2f (%d%% CI: %.2f-%.2f)"),
                             or_val, ci_pct, ft$conf.int[1], ft$conf.int[2]
-                        )
+                        ))
                     }
                 }
-                prefix_lbl <- if (is.null(panel_lbl_safe)) "" else paste0("Panel ", panel_lbl_safe, ": ")
+                prefix_lbl <- if (is.null(panel_lbl_safe)) "" else paste0(.fmt(.("Panel {panel}:"), panel = panel_lbl_safe), " ")
                 f_interp <- if (f_sig) {
-                    paste0(prefix_lbl, "Exact test: significant association (p < ", alpha_lvl, ")", or_clause)
+                    paste0(prefix_lbl, .fmt(.("Exact test: significant association (p < {alpha})"), alpha = alpha_lvl), or_clause)
                 } else {
-                    paste0(prefix_lbl, "Exact test: no significant association detected (p >= ", alpha_lvl, ")", or_clause)
+                    paste0(prefix_lbl, .fmt(.("Exact test: no significant association detected (p >= {alpha})"), alpha = alpha_lvl), or_clause)
                 }
                 list(
                     test_name = t_name,
@@ -2258,11 +2221,11 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         if (!inherits(cmh_test, "error") && !is.null(cmh_test) && is.finite(cmh_test$p.value)) {
                             cmh_sig <- cmh_test$p.value < alpha
                             cmh_interp <- if (cmh_sig) {
-                                paste0("Significant conditional association between ", x_var_cell, " and ", fill_var_cell,
-                                       " stratified by ", facet_var_cell, " (p < ", alpha, ")")
+                                .fmt(.("Significant conditional association between {x} and {fill} stratified by {facet} (p < {alpha})"),
+                                     x = x_var_cell, fill = fill_var_cell, facet = facet_var_cell, alpha = alpha)
                             } else {
-                                paste0("No significant conditional association was detected between ", x_var_cell, " and ", fill_var_cell,
-                                       " stratified by ", facet_var_cell, " (p >= ", alpha, "); this does not establish conditional independence")
+                                .fmt(.("No significant conditional association was detected between {x} and {fill} stratified by {facet} (p >= {alpha}); this does not establish conditional independence"),
+                                     x = x_var_cell, fill = fill_var_cell, facet = facet_var_cell, alpha = alpha)
                             }
                             self$results$statistical_tests$addRow(
                                 rowKey = row_idx,
@@ -2325,7 +2288,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                                     df = NA_integer_,
                                     p_value = NA_real_,
                                     cramers_v = NA_real_,
-                                    interpretation = sprintf("Panel '%s' has fewer than two non-empty categories or segments.", p_lbl_cell)
+                                    interpretation = sprintf(.("Panel '%s' has fewer than two non-empty categories or segments."), p_lbl_cell)
                                 )
                             )
                             row_idx <- row_idx + 1L
@@ -2339,12 +2302,12 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
                         sig_k <- is.finite(chi_k$p.value) && chi_k$p.value < alpha
                         interp_k <- if (sig_k) {
-                            paste0("Panel ", p_lbl_cell, ": significant association (p < ", alpha, ")")
+                            .fmt(.("Panel {panel}: significant association (p < {alpha})"), panel = p_lbl_cell, alpha = alpha)
                         } else {
-                            paste0("Panel ", p_lbl_cell, ": no significant association detected (p >= ", alpha, ")")
+                            .fmt(.("Panel {panel}: no significant association detected (p >= {alpha})"), panel = p_lbl_cell, alpha = alpha)
                         }
                         if (low_k > 0) {
-                            interp_k <- paste0(interp_k, " [", low_k, "/", length(chi_k$expected), " expected cells < 5]")
+                            interp_k <- paste0(interp_k, " [", .fmt(.("{low}/{tot} expected cells < 5"), low = low_k, tot = length(chi_k$expected)), "]")
                         }
                         self$results$statistical_tests$addRow(
                             rowKey = row_idx,
@@ -2413,17 +2376,17 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 is_significant <- is.finite(chi_test$p.value) && chi_test$p.value < alpha
 
                 interpretation <- if (is_significant) {
-                    paste0("Significant association between ", x_var_cell, " and ", fill_var_cell, " (p < ", alpha, ")")
+                    .fmt(.("Significant association between {x} and {fill} (p < {alpha})"),
+                         x = x_var_cell, fill = fill_var_cell, alpha = alpha)
                 } else {
-                    paste0("No significant association was detected between ", x_var_cell, " and ", fill_var_cell,
-                           " (p >= ", alpha, "); this does not establish that the variables are independent")
+                    .fmt(.("No significant association was detected between {x} and {fill} (p >= {alpha}); this does not establish that the variables are independent"),
+                         x = x_var_cell, fill = fill_var_cell, alpha = alpha)
                 }
 
                 if (low > 0)
-                    interpretation <- paste0(interpretation,
-                        ". Chi-square approximation unreliable here (", low, " of ",
-                        length(chi_test$expected), " cells with expected count < 5) - ",
-                        "Fisher's exact test is the alternative")
+                    interpretation <- paste0(interpretation, ". ",
+                        .fmt(.("Chi-square approximation unreliable here ({low} of {tot} cells with expected count < 5) - Fisher's exact test is the alternative"),
+                             low = low, tot = length(chi_test$expected)))
 
                 next_row_key <- 1L
                 test_row <- list(
@@ -2464,17 +2427,14 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                             residual_value <- residuals[max_residual_pos[1, 1], max_residual_pos[1, 2]]
                             residual_interpretation <- if (exceeds_bonf) {
                                 if (residual_value > 0) {
-                                    paste0("Highest positive association: ", max_row, " \u2192 ", max_col)
+                                    .fmt(.("Highest positive association: {r} \u2192 {c}"), r = max_row, c = max_col)
                                 } else {
-                                    paste0("Highest negative association: ", max_row, " \u2192 ", max_col)
+                                    .fmt(.("Highest negative association: {r} \u2192 {c}"), r = max_row, c = max_col)
                                 }
                             } else {
-                                paste0(
-                                    "Largest standardized residual (below Bonferroni |z| = ",
-                                    sprintf("%.2f", z_bonf), "): ",
-                                    max_row, " \u2192 ", max_col,
-                                    if (residual_value > 0) " (+)" else " (-)"
-                                )
+                                sign_str <- if (residual_value > 0) "(+)" else "(-)"
+                                .fmt(.("Largest standardized residual (below Bonferroni |z| = {z}): {r} \u2192 {c} {sign}"),
+                                     z = sprintf("%.2f", z_bonf), r = max_row, c = max_col, sign = sign_str)
                             }
                         } else {
                             # Report all tied maximal cells (e.g. 2xK or Rx2 where +z and -z tie)
@@ -2485,12 +2445,13 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                                 rv <- residuals[max_residual_pos[ii, 1], max_residual_pos[ii, 2]]
                                 paste0(rr, " \u2192 ", cc, if (rv > 0) " (+)" else " (-)")
                             }, character(1))
-                            prefix_tie <- if (exceeds_bonf) {
-                                "Tied largest associations: "
+                            ties_str <- paste(tie_labels, collapse = "; ")
+                            residual_interpretation <- if (exceeds_bonf) {
+                                .fmt(.("Tied largest associations: {ties}"), ties = ties_str)
                             } else {
-                                paste0("Tied largest residuals (below Bonferroni |z| = ", sprintf("%.2f", z_bonf), "): ")
+                                .fmt(.("Tied largest residuals (below Bonferroni |z| = {z}): {ties}"),
+                                     z = sprintf("%.2f", z_bonf), ties = ties_str)
                             }
-                            residual_interpretation <- paste0(prefix_tie, paste(tie_labels, collapse = "; "))
                         }
 
                         residual_row <- list(

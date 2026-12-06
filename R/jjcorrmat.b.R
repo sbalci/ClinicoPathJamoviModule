@@ -48,7 +48,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .corr_cache = list(),
         .data_hash = NULL,
         .options_hash = NULL,
-        .warnings = list(),  # Collect warnings for HTML display (avoids Notice serialization errors)
+        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit warnings via shared native jmvcore::Notice helper (guide §13)
+        .warnings = list(),
 
         # Clear tabular and narrative outputs so an early error exit never leaves
         # stale results from a previous run on a reused R6 analysis instance.
@@ -60,7 +61,6 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             self$results$about$setContent("")
         },
 
-        # Helper function to add warnings without Notice objects
         .addWarning = function(type, message) {
             private$.warnings[[length(private$.warnings) + 1]] <- list(
                 type = type,
@@ -68,51 +68,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )
         },
 
-        # Display all collected warnings as HTML, ordered by severity priority
-        # (ERROR -> STRONG_WARNING -> WARNING -> INFO) while preserving insertion
-        # order within each tier.
         .displayWarnings = function() {
-            if (length(private$.warnings) == 0) {
-                self$results$warnings$setVisible(FALSE)
-                return()
-            }
-
-            severity_rank <- c(ERROR = 1L, STRONG_WARNING = 2L, WARNING = 3L, INFO = 4L)
-            ranks <- vapply(private$.warnings, function(w) {
-                r <- severity_rank[[w$type]]
-                if (is.null(r)) 5L else r
-            }, integer(1))
-            ordered_warnings <- private$.warnings[order(ranks, seq_along(ranks))]
-
-            warning_html <- "<div style='margin: 10px 0;'>"
-
-            for (warning in ordered_warnings) {
-                if (warning$type == "ERROR") {
-                    warning_html <- paste0(warning_html,
-                        "<div style='background-color: rgba(216, 33, 50, 0.18); border-left: 4px solid #dc3545; padding: 10px; margin: 5px 0; border-radius: 4px; color: inherit;'>",
-                        "<strong style='color: inherit;'> ERROR:</strong> <span style='color: inherit;'>", warning$message, "</span>",
-                        "</div>")
-                } else if (warning$type == "STRONG_WARNING") {
-                    warning_html <- paste0(warning_html,
-                        "<div style='background-color: rgba(255, 202, 33, 0.23); border-left: 4px solid #ff9800; padding: 10px; margin: 5px 0; border-radius: 4px; color: inherit;'>",
-                        "<strong style='color: inherit;'> STRONG WARNING:</strong> <span style='color: inherit;'>", warning$message, "</span>",
-                        "</div>")
-                } else if (warning$type == "WARNING") {
-                    warning_html <- paste0(warning_html,
-                        "<div style='background-color: rgba(255, 203, 33, 0.14); border-left: 4px solid #ffc107; padding: 10px; margin: 5px 0; border-radius: 4px; color: inherit;'>",
-                        "<strong style='color: inherit;'> WARNING:</strong> <span style='color: inherit;'>", warning$message, "</span>",
-                        "</div>")
-                } else if (warning$type == "INFO") {
-                    warning_html <- paste0(warning_html,
-                        "<div style='background-color: rgba(33, 163, 188, 0.21); border-left: 4px solid #0c5460; padding: 10px; margin: 5px 0; border-radius: 4px; color: inherit;'>",
-                        "<strong style='color: inherit;'> INFO:</strong> <span style='color: inherit;'>", warning$message, "</span>",
-                        "</div>")
-                }
-            }
-
-            warning_html <- paste0(warning_html, "</div>")
-            self$results$warnings$setContent(warning_html)
-            self$results$warnings$setVisible(TRUE)
+            .renderNativeNotices(self, private$.warnings)
         },
 
         # Resolve possible B64-encoded column names supplied by jamovi.
@@ -630,7 +587,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }, error = function(e) nrow(self$data))
 
             if (effective_n < 20) {
-                private$.addWarning("STRONG_WARNING", sprintf(.('Small sample size (N = %d complete cases). Correlations with N &lt; 20 may be unreliable. Consider collecting more data or interpreting results cautiously.'), effective_n))
+                private$.addWarning("STRONG_WARNING", sprintf(.('Small sample size (N = %d complete cases). Correlations with N < 20 may be unreliable. Consider collecting more data or interpreting results cautiously.'), effective_n))
             } else if (has_grp && length(dep_cols) >= 2) {
                 # Check per-group effective N when total N >= 20
                 small_grps <- tryCatch({

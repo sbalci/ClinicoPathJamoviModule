@@ -4,23 +4,40 @@
 checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     "checkdataClass",
     inherit = checkdataBase,
+    public = list(
+        initialize = function(options, data = NULL, ...) {
+            # When the public R wrapper is called with its documented default
+            # var = NULL on any non-empty data frame, jmvcore::select(data,
+            # character(0)) fails trying to copy names/row.names onto a 0x0
+            # result. Passing a 0x0 data.frame when var is unselected keeps R
+            # calls clean while leaving jamovi GUI (data = NULL) and
+            # selected-var calls untouched.
+            if (!is.null(data) && is.data.frame(data) &&
+                (nrow(data) > 0L || ncol(data) > 0L) && length(options$var) == 0L) {
+                data <- data.frame()
+            }
+            super$initialize(options = options, data = data, ...)
+        }
+    ),
     private = list(
 
         # Track the outlier-detection transform applied in the most recent
         # .populateOutlierAnalysis call, so .run's limitations text can annotate
         # the scale (the helper-local `outlier_analysis` is not visible in .run).
         .outlier_transform = "none",
+        .outlier_transform_skipped = NULL,
 
         # TRUE once outlier detection has actually been computed in the current
         # run. Distinguishes "no value was flagged" from "outlier screening was
-        # never run" (option unticked, non-numeric variable, or n < 3). The
+        # never run" (option unticked, non-numeric variable, or n < 4). The
         # quality summary and the scoring breakdown must not conflate the two:
         # .populateOutlierAnalysis returns 0 for both.
         .outliers_assessed = FALSE,
 
         # Set alongside .outliers_assessed by .populateOutlierAnalysis.
         #
-        # .outliers_informative_only is TRUE for 3 <= n_complete < 10, where
+        # .outliers_informative_only is TRUE for 4 <= n_complete < 10 (or when
+        # fewer than 2 capable methods remain), where
         # .advancedOutlierDetection relaxes consensus to a SINGLE method and
         # labels the result "not statistically robust". Those flags must not feed
         # the quality grade or the outlier-rate warnings: at n = 9 one IQR flag is
@@ -35,23 +52,47 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .outliers_informative_only = FALSE,
         .outlier_n_methods = 3,
 
-        # Generate interpretation for missing data
-        .interpretMissing = function(missing_pct) {
-            if (missing_pct == 0) {
+        # Scale-preserving display rounding: keeps fixed decimal places on normal
+        # magnitudes while preserving significant digits on sub-1e-3 scales
+        # (e.g., ultra-sensitive troponin, allele frequencies, 1e-12 assays).
+        .roundDisplay = function(val, digits = 4L) {
+            if (length(val) != 1L || !is.finite(val) || val == 0)
+                return(val)
+            if (abs(val) < 10^(-(digits - 1L))) signif(val, digits) else round(val, digits)
+        },
+
+        .fmtNum = function(val, dp = 3L) {
+            if (length(val) != 1L || !is.finite(val))
+                return("NA")
+            if (val != 0 && abs(val) < 10^(-dp))
+                return(sprintf("%.4g", val))
+            sprintf(paste0("%.", dp, "f"), val)
+        },
+
+        # Generate interpretation for missing data using UNROUNDED missing_pct
+        # and consistent <= boundaries aligned with Component 1 penalties and notices.
+        .interpretMissing = function(missing_pct, n_missing = NULL) {
+            if ((!is.null(n_missing) && n_missing == 0) ||
+                (is.null(n_missing) && missing_pct == 0)) {
                 return(.("Excellent - Complete data"))
-            } else if (missing_pct < 5) {
+            } else if (missing_pct <= 5) {
                 return(.("Good - Minimal missing data"))
-            } else if (missing_pct < 15) {
+            } else if (missing_pct <= 15) {
                 return(.("Acceptable - Some missing data"))
-            } else if (missing_pct < 30) {
+            } else if (missing_pct <= 30) {
                 return(.("Concerning - Substantial missing data"))
-            } else {
+            } else if (missing_pct <= 50) {
                 return(.("Poor - Extensive missing data"))
+            } else {
+                return(.("Poor - Severe missing data"))
             }
         },
-        
-        # Assess skewness interpretation
+
+        # Assess skewness interpretation (guards non-finite / constant values)
         .interpretSkewness = function(skewness) {
+            if (length(skewness) != 1L || !is.finite(skewness)) {
+                return(.("Not defined (constant value)"))
+            }
             abs_skew <- abs(skewness)
             if (abs_skew < 0.5) {
                 return(.("Approximately symmetric"))
@@ -63,14 +104,25 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         # Moment coefficient of skewness (g1) using consistent population
-        # moments; avoids mixing a population 3rd moment with the sample SD.
+        # moments. Standardizes deviations by scale before cubing so large finite
+        # magnitudes (>= 1e103) cannot overflow double precision, and returns
+        # NA_real_ when variance is zero (constant data: 0/0 is undefined).
         .computeSkewness = function(x) {
             n <- length(x)
-            if (n < 3) return(0)
-            mu <- mean(x)
-            m2 <- mean((x - mu)^2)
-            m3 <- mean((x - mu)^3)
-            if (m2 <= 0) return(0)
+            if (n < 2L) return(NA_real_)
+            max_abs <- max(abs(x))
+            if (!is.finite(max_abs) || max_abs == 0) return(NA_real_)
+            xs <- if (max_abs > 1e100 || max_abs < 1e-100) x / max_abs else x
+            mu <- mean(xs)
+            if (!is.finite(mu)) return(NA_real_)
+            d <- xs - mu
+            scale_d <- max(abs(d))
+            if (!is.finite(scale_d) || scale_d == 0) return(NA_real_)
+            if (n < 3L) return(0)
+            u <- d / scale_d
+            m2 <- mean(u^2)
+            m3 <- mean(u^3)
+            if (!is.finite(m2) || m2 <= 0 || !is.finite(m3)) return(NA_real_)
             m3 / m2^1.5
         },
         
@@ -164,10 +216,17 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             isTRUE(compact %in% words)
         },
 
-        # Whole words that mark a column as a derived / relative quantity rather
-        # than the raw measurement the plausibility ranges are written for.
-        .nameDisqualifiers = c("a1c", "hba1c", "clearance", "ratio", "percent",
-                               "index", "score", "change", "delta"),
+        # Whole words that mark a column as a derived / relative quantity,
+        # pathology organ/specimen measurement, or non-default unit rather than
+        # the raw adult clinical measurement the plausibility ranges expect.
+        .nameDisqualifiers = c(
+            "a1c", "hba1c", "clearance", "ratio", "percent", "index", "score",
+            "change", "delta", "placenta", "prostate", "tumor", "tumour",
+            "specimen", "organ", "spleen", "liver", "kidney", "heart", "brain",
+            "thyroid", "uterus", "ovary", "lung", "lymph", "biopsy", "birth",
+            "gestational", "fetal", "foetal", "gram", "grams", "g", "mg",
+            "lbs", "lb", "oz", "months", "month", "days", "day", "weeks", "week"
+        ),
         
         # Enhanced data validation with comprehensive error checking
         .validateData = function(variable, var_name) {
@@ -190,9 +249,25 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                          var = var_name))
                 return(validation_results)
             }
+
+            # Infinite values are counted and replaced with NA BEFORE all-missing,
+            # single-value, and small-sample checks so validation warnings agree
+            # with downstream summaries.
+            check_var <- variable
+            if (is.numeric(check_var)) {
+                n_infinite <- sum(is.infinite(check_var))
+                if (n_infinite > 0) {
+                    validation_results$warnings <- c(validation_results$warnings,
+                        .fmt(.("{n} infinite values (Inf or -Inf) detected in numeric data; they are treated as missing in every summary"),
+                             n = n_infinite))
+                    validation_results$recommendations <- c(validation_results$recommendations,
+                        .("Review data processing procedures for infinite value generation"))
+                    check_var[is.infinite(check_var)] <- NA
+                }
+            }
             
             # Check for all missing data
-            if (all(is.na(variable))) {
+            if (all(is.na(check_var))) {
                 validation_results$warnings <- c(validation_results$warnings,
                     .fmt(.("Variable {var} contains only missing values"), var = var_name))
                 validation_results$recommendations <- c(validation_results$recommendations,
@@ -200,7 +275,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             
             # Check for single value (no variability)
-            if (length(unique(na.omit(variable))) == 1) {
+            if (length(unique(na.omit(check_var))) == 1) {
                 validation_results$warnings <- c(validation_results$warnings,
                     .fmt(.("Variable {var} contains only one unique value"), var = var_name))
                 validation_results$recommendations <- c(validation_results$recommendations,
@@ -208,7 +283,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             
             # Check for very small sample size
-            complete_n <- sum(!is.na(variable))
+            complete_n <- sum(!is.na(check_var))
             if (complete_n < 10) {
                 validation_results$warnings <- c(validation_results$warnings,
                     .fmt(.("Small sample size (n = {n}) may limit reliability"), n = complete_n))
@@ -217,29 +292,23 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             
             # Numeric-specific validations
-            if (is.numeric(variable)) {
-                clean_var <- variable[!is.na(variable)]
+            if (is.numeric(check_var)) {
+                clean_var <- check_var[!is.na(check_var)]
                 
-                # Infinite values are counted here and treated as missing by
-                # every summary (.run() blanks them right after validation).
-                # They must leave THIS function's checks too: max() - min() is
-                # Inf and mean() is Inf or NaN, and `Inf > NaN` is NA, which
-                # aborted the run at the range test below.
-                n_infinite <- sum(is.infinite(clean_var))
-                if (n_infinite > 0) {
-                    validation_results$warnings <- c(validation_results$warnings,
-                        .fmt(.("{n} infinite values (Inf or -Inf) detected in numeric data; they are treated as missing in every summary"),
-                             n = n_infinite))
-                    validation_results$recommendations <- c(validation_results$recommendations,
-                        .("Review data processing procedures for infinite value generation"))
-                    clean_var <- clean_var[is.finite(clean_var)]
-                }
-                
-                # Check for extreme range (possible data entry errors)
+                # Check for extreme range (possible data entry errors) using
+                # scale-safe IQR ratio so zero-centered variables (change scores,
+                # Z-scores, logFC) do not false-alarm and +-1e308 cannot error.
                 if (length(clean_var) > 1) {
                     data_range <- max(clean_var) - min(clean_var)
+                    iqr_val <- IQR(clean_var)
                     mean_val <- mean(clean_var)
-                    if (data_range > 1000 * abs(mean_val)) {
+                    is_extreme_range <- if (is.finite(iqr_val) && iqr_val > 0) {
+                        is.finite(data_range) && data_range > 100 * iqr_val
+                    } else {
+                        is.finite(data_range) && is.finite(mean_val) &&
+                            abs(mean_val) >= 1e-6 && data_range > 1000 * abs(mean_val)
+                    }
+                    if (is_extreme_range) {
                         validation_results$warnings <- c(validation_results$warnings,
                             .("Extremely wide data range detected - possible data entry errors"))
                         validation_results$recommendations <- c(validation_results$recommendations,
@@ -258,22 +327,22 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             
             # Categorical-specific validations
-            if (is.factor(variable) || is.character(variable)) {
-                clean_var <- variable[!is.na(variable)]
+            if (is.factor(check_var) || is.character(check_var)) {
+                clean_var <- check_var[!is.na(check_var)]
                 
                 # Check for high cardinality (may indicate ID variables)
                 unique_count <- length(unique(clean_var))
-                if (unique_count > 0.8 * length(clean_var)) {
+                if (length(clean_var) > 0 && unique_count > 0.8 * length(clean_var)) {
                     validation_results$warnings <- c(validation_results$warnings,
                         .("Very high cardinality - variable may be identifier rather than categorical"))
                     validation_results$recommendations <- c(validation_results$recommendations,
                         .("Verify if variable should be treated as categorical for analysis"))
                 }
                 
-                # Check for inconsistent category encoding
-                if (is.character(variable)) {
-                    # Look for common inconsistencies
-                    unique_vals <- unique(clean_var)
+                # Check for inconsistent category encoding on BOTH factors
+                # (jamovi's nominal/ordinal delivery class) and character vectors.
+                if (length(clean_var) > 0) {
+                    unique_vals <- unique(as.character(clean_var))
                     if (any(grepl("^(male|female)$", unique_vals, ignore.case = TRUE)) &&
                         any(grepl("^(m|f)$", unique_vals, ignore.case = TRUE))) {
                         validation_results$warnings <- c(validation_results$warnings,
@@ -293,14 +362,15 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             clean_var <- variable[!is.na(variable)]
             original_var <- clean_var  # Keep original for reporting
 
-            # Small sample handling
+            # Small sample handling: at n <= 3 all three methods have zero
+            # mathematical power (Shiffler max|z| = 1.155 < 3, Type 7 IQR
+            # fences always enclose [x_(1), x_(3)], MAD requires n > 3).
             is_small_sample <- length(clean_var) < 10
-            if (is_small_sample && length(clean_var) < 3) {
-                # Too small for any outlier detection
+            if (length(clean_var) < 4) {
                 return(list(
                     outlier_indices = integer(),
                     methods_used = character(),
-                    warning = "Insufficient data (n < 3) for any outlier detection",
+                    warning = "Insufficient data (n < 4) for any outlier detection",
                     all_methods = list(),
                     is_small_sample = TRUE,
                     is_informative_only = FALSE
@@ -355,7 +425,10 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             outlier_results <- list()
 
-            # Method 1: Z-score (standard approach, sensitive to outliers themselves)
+            # Method 1: Z-score (standard approach, sensitive to outliers themselves).
+            # By Shiffler's theorem (1988), max |z| <= (n-1)/sqrt(n) <= 2.846 < 3
+            # for all n <= 10, so |z| > 3 is mathematically unreachable below n = 11.
+            zscore_reachable <- length(clean_var) >= 11L
             z_scores <- scale(clean_var)[,1]
             z_outliers <- which(abs(z_scores) > 3)
             outlier_results$zscore <- list(
@@ -363,7 +436,12 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 values = original_var[z_outliers],
                 scores = z_scores[z_outliers],
                 transformed_scores = z_scores[z_outliers],  # Same as scores for reporting
-                method_note = "Assumes normal distribution; inflated by outliers themselves"
+                reachable = zscore_reachable,
+                method_note = if (zscore_reachable) {
+                    .("Assumes normal distribution; inflated by outliers themselves")
+                } else {
+                    .("Unreachable at n<=10: Shiffler bound max |z| = (n-1)/sqrt(n) <= 2.846 < 3")
+                }
             )
 
             # Method 2: IQR method (robust to skewness and outliers)
@@ -415,6 +493,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Create detection matrix for each data point
             n_methods <- if (is.null(outlier_results$mad)) 2 else 3
+            capable_methods <- (if (zscore_reachable) 1L else 0L) + 1L +
+                (if (is.null(outlier_results$mad)) 0L else 1L)
             detection_matrix <- matrix(FALSE, nrow = length(clean_var), ncol = 3,
                                       dimnames = list(NULL, c("zscore", "iqr", "mad")))
             detection_matrix[outlier_results$zscore$indices, "zscore"] <- TRUE
@@ -426,13 +506,18 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Count detections per point
             detection_count <- rowSums(detection_matrix)
 
-            # IMPROVED: For small samples (3-9), show informative-only results (single-method OK)
-            # For larger samples, require consensus (>=2 methods)
+            # For small samples (4-9), or at n = 10 with MAD = 0 where Z-score is
+            # mathematically unreachable (leaving only 1 capable method), relax to
+            # informative-only single-method flags rather than silently failing
+            # consensus.
             if (is_small_sample) {
-                # Informative-only: show any point flagged by at least 1 method
                 consensus_outliers <- which(detection_count >= 1)
                 is_informative_only <- TRUE
                 consensus_note <- .("INFORMATIVE ONLY (n<10): Single-method flags shown, not statistically robust")
+            } else if (capable_methods < 2L) {
+                consensus_outliers <- which(detection_count >= 1)
+                is_informative_only <- TRUE
+                consensus_note <- .("INFORMATIVE ONLY (<2 capable methods: Z-score unreachable at n<=10 and MAD is zero)")
             } else {
                 # Standard consensus: require >=2 methods
                 consensus_outliers <- which(detection_count >= 2)
@@ -462,8 +547,33 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             ))
         },
         
+        # Exact discrete two-sided Wald-Wolfowitz runs p-value (Swed & Eisenhart 1943)
+        .runsExactPvalue = function(n1, n2, n_runs) {
+            r_min <- 2L
+            r_max <- min(2L * min(n1, n2) + 1L, n1 + n2)
+            r_vals <- r_min:r_max
+            l_denom <- lchoose(n1 + n2, n1)
+            probs <- vapply(r_vals, function(r) {
+                if (r %% 2L == 0L) {
+                    k <- r / 2L
+                    exp(log(2) + lchoose(n1 - 1L, k - 1L) + lchoose(n2 - 1L, k - 1L) - l_denom)
+                } else {
+                    k <- (r - 1L) / 2L
+                    p1 <- if (k <= n1 - 1L && k - 1L <= n2 - 1L)
+                        exp(lchoose(n1 - 1L, k) + lchoose(n2 - 1L, k - 1L) - l_denom) else 0
+                    p2 <- if (k - 1L <= n1 - 1L && k <= n2 - 1L)
+                        exp(lchoose(n1 - 1L, k - 1L) + lchoose(n2 - 1L, k) - l_denom) else 0
+                    p1 + p2
+                }
+            }, numeric(1))
+            expected_runs <- 2 * n1 * n2 / (n1 + n2) + 1
+            obs_dist <- abs(n_runs - expected_runs)
+            min(1, sum(probs[abs(r_vals - expected_runs) >= obs_dist - 1e-12]))
+        },
+
         # Enhanced missing data pattern analysis
-        # IMPROVED: Now labels heuristics and optionally performs MCAR test
+        # IMPROVED: Uses exact discrete runs p-value at small n, p<0.001 formatting,
+        # and exact hypergeometric dropout testing alongside the Wilson 95% CI.
         .analyzeMissingPatterns = function(variable, data_context = NULL) {
             missing_indices <- which(is.na(variable))
             complete_indices <- which(!is.na(variable))
@@ -474,22 +584,11 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             patterns <- list()
 
-            # Little's MCAR test is inherently MULTIVARIATE: it compares the
-            # observed-data means across missingness patterns using the other
-            # variables. With a single variable there is nothing to compare, so
-            # the test is undefined here - not merely unimplemented.
-            #
-            # This block used to be unreachable: it was guarded on
-            # `!is.null(data_context)`, and both call sites pass only `variable`,
-            # so data_context was always NULL. Ticking "MCAR statistical test"
-            # therefore did nothing at all, while the option's own description
-            # promised "a formal test vs. heuristic assessment". Say plainly what
-            # is and is not available instead of silently ignoring the request.
             if (isTRUE(self$options$mcarTest)) {
                 patterns$mcar_not_applicable <- .("Little's MCAR test is a multivariate test and cannot be computed for a single variable - it compares means across missingness patterns using the other variables in the dataset. The runs and dropout results below are heuristics about WHERE the missing values sit, not a test of the missingness mechanism. To test MCAR formally, run naniar::mcar_test() on the full dataset.")
             }
 
-            # Pattern 1: HEURISTIC runs test for randomness
+            # Pattern 1: HEURISTIC runs test for row-order randomness
             if (n_missing > 0 && n_complete > 0) {
                 if (n_missing >= 5 && n_complete >= 5) {
                     missing_binary <- is.na(variable)
@@ -499,34 +598,36 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # Expected runs under randomness
                     expected_runs <- 2 * n_missing * n_complete / n_total + 1
 
-                    # Approximate variance of runs (Wald-Wolfowitz)
-                    runs_var <- (2 * n_missing * n_complete * (2 * n_missing * n_complete - n_total)) /
-                                 (n_total^2 * (n_total - 1))
-                    runs_se <- sqrt(max(runs_var, 0))
-
-                    # Approximate z-score for runs test
-                    if (runs_se > 0) {
-                        z_runs <- (n_runs - expected_runs) / runs_se
-                        # Two-tailed approximate p-value
+                    # Exact Swed & Eisenhart (1943) discrete p-value at small n
+                    # (avoids Type I error inflation to 7.9% at n_miss=5, n_comp=5);
+                    # Wald-Wolfowitz asymptotic normal approximation for larger counts.
+                    use_exact_runs <- min(n_missing, n_complete) <= 20L
+                    if (use_exact_runs) {
+                        p_runs <- private$.runsExactPvalue(n_missing, n_complete, n_runs)
+                    } else {
+                        runs_var <- (2 * n_missing * n_complete * (2 * n_missing * n_complete - n_total)) /
+                                     (n_total^2 * (n_total - 1))
+                        runs_se <- sqrt(max(runs_var, 0))
+                        z_runs <- if (runs_se > 0) (n_runs - expected_runs) / runs_se else 0
                         p_runs <- 2 * pnorm(-abs(z_runs))
+                    }
+                    p_runs_txt <- if (p_runs < 0.001) "<0.001" else sprintf("=%.3f", p_runs)
+                    runs_label <- if (use_exact_runs) .("exact runs test") else .("runs test")
 
-                        if (p_runs < 0.05) {
-                            if (n_runs < expected_runs) {
-                                patterns$clustering <- .fmt(
-                                    .("HEURISTIC: Missing data appears clustered (runs test p={p}, {runs} vs {expected} expected) possible systematic cause"),
-                                    p = sprintf("%.3f", p_runs), runs = n_runs, expected = sprintf("%.1f", expected_runs))
-                            } else {
-                                patterns$alternating <- .fmt(
-                                    .("HEURISTIC: Missing data alternates (runs test p={p}, {runs} vs {expected} expected) check data collection pattern"),
-                                    p = sprintf("%.3f", p_runs), runs = n_runs, expected = sprintf("%.1f", expected_runs))
-                            }
+                    if (p_runs < 0.05) {
+                        if (n_runs < expected_runs) {
+                            patterns$clustering <- .fmt(
+                                .("HEURISTIC: Missing data appears clustered ({test} p{p}, {runs} vs {expected} expected; assumes chronological row order) - possible systematic cause"),
+                                test = runs_label, p = p_runs_txt, runs = n_runs, expected = sprintf("%.1f", expected_runs))
                         } else {
-                            patterns$random <- .fmt(
-                                .("HEURISTIC: Missing pattern consistent with randomness (runs test p={p})"),
-                                p = sprintf("%.3f", p_runs))
+                            patterns$alternating <- .fmt(
+                                .("HEURISTIC: Missing data alternates ({test} p{p}, {runs} vs {expected} expected; assumes chronological row order) - check data collection pattern"),
+                                test = runs_label, p = p_runs_txt, runs = n_runs, expected = sprintf("%.1f", expected_runs))
                         }
                     } else {
-                        patterns$random_note <- .("HEURISTIC: Runs test variance too small for reliable inference")
+                        patterns$random <- .fmt(
+                            .("HEURISTIC: Missing pattern consistent with randomness ({test} p{p}; assumes chronological row order)"),
+                            test = runs_label, p = p_runs_txt)
                     }
                 } else {
                     patterns$insufficient <- .fmt(
@@ -539,38 +640,35 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (n_missing > n_total * 0.1) {
                 # Check if missing data concentrates at end (dropout)
                 last_quarter_start <- round(n_total * 0.75)
+                q_rows <- n_total - last_quarter_start
                 missing_in_last_quarter <- sum(missing_indices > last_quarter_start)
                 dropout_prop <- missing_in_last_quarter / n_missing
+                null_prop <- q_rows / n_total
 
-                # Reference value for the comparison below: the share of ROWS
-                # that lie after last_quarter_start (0.25 for n = 120, where
-                # round(90) leaves rows 91-120). If missingness were unrelated to
-                # row position that is the expected share of missing values
-                # falling there. The previous code tested the Wilson lower bound
-                # against 0.5 - twice the null - so 45% of missing in the last
-                # quarter, an ~1.8x enrichment, fired neither branch; and the
-                # printed CI invited comparison against a 50% that was never the
-                # right reference.
-                null_prop <- (n_total - last_quarter_start) / n_total
-
-                # 95% CI for dropout proportion (Wilson score interval)
+                # 95% Wilson score CI + exact hypergeometric upper-tail test
+                # (sampling without replacement from N rows; prevents 0% power
+                # when overall missingness >= 66.7%).
                 if (n_missing > 0 && null_prop > 0 && null_prop < 1) {
                     p_hat <- dropout_prop
-                    z <- 1.96
+                    z <- qnorm(0.975)
                     denom <- 1 + z^2 / n_missing
                     center <- (p_hat + z^2 / (2 * n_missing)) / denom
                     margin <- z * sqrt(p_hat * (1 - p_hat) / n_missing + z^2 / (4 * n_missing^2)) / denom
                     ci_low <- max(0, center - margin)
                     ci_high <- min(1, center + margin)
+                    p_hyper <- stats::phyper(missing_in_last_quarter - 1L, q_rows, n_total - q_rows,
+                                             n_missing, lower.tail = FALSE)
+                    p_hyper_txt <- if (p_hyper < 0.001) "<0.001" else sprintf("=%.3f", p_hyper)
 
-                    if (ci_low > null_prop) {
+                    if (ci_low > null_prop || (dropout_prop > null_prop && p_hyper < 0.05)) {
                         patterns$dropout <- .fmt(
-                            .("HEURISTIC: Likely dropout pattern ({pct}% of missing values fall in the last quarter of rows, 95% CI: {lo}%-{hi}%; {expected}% expected if missingness were unrelated to row position)"),
+                            .("HEURISTIC: Likely dropout pattern ({pct}% of missing values fall in the last quarter of rows, 95% CI: {lo}%-{hi}%; {expected}% expected if missingness were unrelated to row position; exact hypergeometric p{ph}; assumes chronological row order)"),
                             pct = sprintf("%.1f", dropout_prop * 100), lo = sprintf("%.1f", ci_low * 100),
-                            hi = sprintf("%.1f", ci_high * 100), expected = sprintf("%.1f", null_prop * 100))
+                            hi = sprintf("%.1f", ci_high * 100), expected = sprintf("%.1f", null_prop * 100),
+                            ph = p_hyper_txt)
                     } else if (dropout_prop > 1.5 * null_prop) {
                         patterns$possible_dropout <- .fmt(
-                            .("HEURISTIC: Possible dropout pattern ({pct}% of missing values fall in the last quarter of rows, 95% CI: {lo}%-{hi}%; {expected}% expected if missingness were unrelated to row position) - the interval includes the expected share"),
+                            .("HEURISTIC: Possible dropout pattern ({pct}% of missing values fall in the last quarter of rows, 95% CI: {lo}%-{hi}%; {expected}% expected if missingness were unrelated to row position; assumes chronological row order) - the interval includes the expected share"),
                             pct = sprintf("%.1f", dropout_prop * 100), lo = sprintf("%.1f", ci_low * 100),
                             hi = sprintf("%.1f", ci_high * 100), expected = sprintf("%.1f", null_prop * 100))
                     }
@@ -645,9 +743,10 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 category_analysis$moderate_cardinality <- .("High cardinality - verify categorical nature")
             }
             
-            # Category naming consistency (for character variables)
-            if (is.character(variable)) {
-                unique_vals <- unique(clean_var)
+            # Category naming consistency (for both factor and character variables;
+            # jamovi delivers nominal and ordinal text columns as factors).
+            if (is.factor(variable) || is.character(variable)) {
+                unique_vals <- unique(as.character(clean_var))
                 
                 # Check for case inconsistencies
                 lower_vals <- tolower(unique_vals)
@@ -718,9 +817,10 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
-            # Height is centimetres or metres; the value range decides which.
+            # Height is centimetres or metres; the median decides which so a
+            # single data-entry typo cannot flip the inferred unit system.
             if (private$.nameMatches(var_name, c("height", "bodyheight"))) {
-                if (max(clean_var, na.rm = TRUE) > 10) {
+                if (median(clean_var, na.rm = TRUE) > 10) {
                     if (any(clean_var < 50) || any(clean_var > 250)) {
                         clinical_issues$implausible_height <- .("PLAUSIBILITY CHECK: Height outside 50-250 cm range (assumed cm) - verify units")
                     }
@@ -729,11 +829,12 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
-            # Laboratory value ranges (SI or conventional units, inferred from the value range)
+            # Laboratory value ranges (SI or conventional units, inferred from
+            # the median so a single typo cannot flip the assumed unit system).
             if (private$.nameMatches(var_name, c("hemoglobin", "haemoglobin", "hgb", "hb"))) {
                 # g/dL is common in US, g/L in SI (multiply by 10)
                 # Most data will be in g/dL range (3-20), g/L would be 30-200
-                if (any(clean_var > 25)) {
+                if (median(clean_var, na.rm = TRUE) > 25) {
                     # Likely g/L
                     if (any(clean_var < 30) || any(clean_var > 200)) {
                         clinical_issues$hemoglobin_range <- .("PLAUSIBILITY CHECK: Hemoglobin outside 30-200 g/L range (assumed SI units, threshold: 30-200) - verify units")
@@ -750,7 +851,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # commonly means complete response, not creatinine.
             if (private$.nameMatches(var_name, c("creatinine", "creat", "scr"))) {
                 # mg/dL (US) typically 0.3-10, umol/L (SI) typically 30-1000
-                if (any(clean_var > 20)) {
+                if (median(clean_var, na.rm = TRUE) > 20) {
                     # Likely umol/L
                     if (any(clean_var < 30) || any(clean_var > 1000)) {
                         clinical_issues$creatinine_range <- .fmt(.("PLAUSIBILITY CHECK: Creatinine outside 30-1000 {mu}mol/L range (assumed SI units, threshold: 30-1000) - verify units"), mu = "\u{B5}")
@@ -775,6 +876,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 for (key in names(table$notes)) table$setNote(key, NULL)
             }
             self$results$outliers$setTitle(.("Outlier Detection (Consensus: >=2 methods)"))
+            self$results$noOutliers$setTitle(.("Outlier Detection (Consensus: >=2 methods)"))
             self$results$outlierMethodSummary$setTitle(.("Outlier Detection Method Summary (Heuristic)"))
 
             # Fixed row structure is built here rather than in .run() so the
@@ -860,22 +962,23 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 sd_val <- sd(clean_var)
                 mad_val <- mad(clean_var, constant = 1.4826)  # Robust spread
 
-                # Skewness via consistent population moments (g1)
+                # Skewness via scale-safe population moments (g1); NA for constant
                 skewness <- private$.computeSkewness(clean_var)
 
-                # FIXED: CV calculation with stability check
+                # FIXED: CV calculation with stability check and negative-value ratio-scale check
                 cv_min_mean <- self$options$cvMinMean
                 cv_valid <- abs(mean_val) >= cv_min_mean
                 cv <- ifelse(cv_valid && mean_val != 0, abs(sd_val / mean_val) * 100, NA)
+                has_neg <- any(clean_var < 0)
 
                 self$results$distribution$setRow(rowKey="mean", values=list(
-                    value=round(mean_val, 4),
+                    value=private$.roundDisplay(mean_val, 4L),
                     interpretation=ifelse(!is.na(cv) && cv < 10, .("Stable central value"),
                                         ifelse(!is.na(cv), .("Variable central tendency"), .("Central tendency")))
                 ))
 
                 self$results$distribution$setRow(rowKey="median", values=list(
-                    value=round(median_val, 4),
+                    value=private$.roundDisplay(median_val, 4L),
                     # sd_val is 0 for a constant variable; the ratio below would
                     # be NaN and leave the cell blank.
                     interpretation=if (sd_val == 0) .("Equal to mean (constant value)")
@@ -884,36 +987,47 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ))
 
                 self$results$distribution$setRow(rowKey="std_dev", values=list(
-                    value=round(sd_val, 4),
-                    interpretation=.fmt(.("Absolute variability (see also MAD: {mad})"), mad = sprintf("%.3f", mad_val))
+                    value=private$.roundDisplay(sd_val, 4L),
+                    interpretation=.fmt(.("Absolute variability (see also MAD: {mad})"), mad = private$.fmtNum(mad_val, 3L))
                 ))
 
                 # Add MAD as a robust alternative to SD
                 self$results$distribution$setRow(rowKey="mad", values=list(
-                    value=round(mad_val, 4),
+                    value=private$.roundDisplay(mad_val, 4L),
                     interpretation=.("Robust spread measure (resistant to outliers)")
                 ))
 
-                # CV with improved context
+                # CV with improved context (ratio-scale caution on negative values;
+                # zero-mean branch avoids printing impossible "|mean| < 0.000")
                 if (!is.na(cv)) {
                     cv_interpretation <- ifelse(sd_val == 0, .("No variability (constant value)"),
                                         ifelse(cv < 10, .("Low relative variability"),
                                         ifelse(cv < 20, .("Moderate relative variability"),
                                               ifelse(cv < 50, .("High relative variability"),
                                                     .("Very high relative variability")))))
+                    cv_note <- if (has_neg) {
+                        .fmt(.("{level} - caution: negative values present; CV assumes a ratio scale with a true zero"), level = cv_interpretation)
+                    } else {
+                        .fmt(.("{level} - appropriate for ratio scale data"), level = cv_interpretation)
+                    }
                     self$results$distribution$setRow(rowKey="coeff_var", values=list(
                         value=round(cv, 2),
-                        interpretation=.fmt(.("{level} - appropriate for ratio scale data"), level = cv_interpretation)
+                        interpretation=cv_note
                     ))
                 } else {
+                    cv_sup_msg <- if (mean_val == 0) {
+                        .("Suppressed (mean is zero); use MAD or IQR for spread")
+                    } else {
+                        .fmt(.("Suppressed (|mean| < {min}); use MAD or IQR for spread"), min = sprintf("%.3f", cv_min_mean))
+                    }
                     self$results$distribution$setRow(rowKey="coeff_var", values=list(
                         value=NA,
-                        interpretation=.fmt(.("Suppressed (|mean| < {min}); use MAD or IQR for spread"), min = sprintf("%.3f", cv_min_mean))
+                        interpretation=cv_sup_msg
                     ))
                 }
 
                 self$results$distribution$setRow(rowKey="skewness", values=list(
-                    value=round(skewness, 3),
+                    value=if (is.finite(skewness)) round(skewness, 3) else NA_real_,
                     interpretation=private$.interpretSkewness(skewness)
                 ))
 
@@ -923,8 +1037,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 range_val <- max_val - min_val
 
                 self$results$distribution$setRow(rowKey="range", values=list(
-                    value=round(range_val, 4),
-                    interpretation=.fmt(.("From {min} to {max}"), min = sprintf("%.3f", min_val), max = sprintf("%.3f", max_val))
+                    value=private$.roundDisplay(range_val, 4L),
+                    interpretation=.fmt(.("From {min} to {max}"), min = private$.fmtNum(min_val, 3L), max = private$.fmtNum(max_val, 3L))
                 ))
 
                 # Add quartile information (robust percentiles)
@@ -933,8 +1047,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 iqr <- q3 - q1
 
                 self$results$distribution$setRow(rowKey="iqr", values=list(
-                    value=round(iqr, 4),
-                    interpretation=.fmt(.("Q1: {q1}, Q3: {q3} - robust spread metric"), q1 = sprintf("%.3f", q1), q3 = sprintf("%.3f", q3))
+                    value=private$.roundDisplay(iqr, 4L),
+                    interpretation=.fmt(.("Q1: {q1}, Q3: {q3} - robust spread metric"), q1 = private$.fmtNum(q1, 3L), q3 = private$.fmtNum(q3, 3L))
                 ))
 
             } else if (is_categorical && n_complete >= 1) {
@@ -946,16 +1060,21 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 freq_table <- freq_table[freq_table > 0]
                 n_categories <- length(freq_table)
 
-                # Modal category and frequency
-                modal_category <- names(which.max(freq_table))
+                # Modal category and frequency (report ties explicitly so level order
+                # never silently flips which category is declared modal)
                 modal_freq <- max(freq_table)
-                modal_pct <- round(100 * modal_freq / n_complete, 1)
+                modal_cats <- names(freq_table)[freq_table == modal_freq]
+                modal_category <- paste(modal_cats, collapse = ", ")
+                modal_pct_raw <- 100 * modal_freq / n_complete
+                modal_pct <- round(modal_pct_raw, 1)
 
-                # IMPROVED: Category balance (entropy-based) with scale context
+                # Category balance (normalized Shannon entropy). For K = 1
+                # category, max_entropy = log2(1) = 0 and 0/0 is undefined, NOT
+                # 1.000 ("well balanced").
                 props <- as.numeric(freq_table) / n_complete
                 entropy <- -sum(props * log(props, base = 2))
                 max_entropy <- log(n_categories, base = 2)
-                balance_index <- ifelse(max_entropy > 0, entropy / max_entropy, 1)
+                balance_index <- if (max_entropy > 0) entropy / max_entropy else NA_real_
 
                 # IMPROVED: Rare categories using configurable threshold
                 rare_threshold_pct <- self$options$rareCategoryThreshold
@@ -969,19 +1088,31 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                               .("Many categories - consider grouping")))
                 ))
 
+                modal_interp <- if (length(modal_cats) > 1L) {
+                    .fmt(.("Tied most frequent categories: {cat} ({freq} of {total}, {pct}% each)"),
+                         cat = modal_category, freq = modal_freq, total = n_complete,
+                         pct = sprintf("%.1f", modal_pct))
+                } else {
+                    .fmt(.("Most frequent category: {cat} ({freq} of {total}, {pct}%)"),
+                         cat = modal_category, freq = modal_freq, total = n_complete,
+                         pct = sprintf("%.1f", modal_pct))
+                }
                 self$results$distribution$setRow(rowKey="modal_category", values=list(
                     value=as.numeric(modal_freq),
-                    interpretation=.fmt(.("Most frequent category: {cat} ({freq} of {total}, {pct}%)"),
-                                        cat = modal_category, freq = modal_freq, total = n_complete,
-                                        pct = sprintf("%.1f", modal_pct))
+                    interpretation=modal_interp
                 ))
 
+                bal_interp <- if (is.na(balance_index)) {
+                    .("Not defined (single category - no variability)")
+                } else {
+                    .fmt(.("{entropy} of {max} max entropy; {balance}"),
+                         entropy = sprintf("%.2f", entropy), max = sprintf("%.2f", max_entropy),
+                         balance = ifelse(balance_index > 0.8, .("well balanced"),
+                                   ifelse(balance_index > 0.6, .("moderately balanced"), .("imbalanced"))))
+                }
                 self$results$distribution$setRow(rowKey="balance_index", values=list(
-                    value=round(balance_index, 3),
-                    interpretation=.fmt(.("{entropy} of {max} max entropy; {balance}"),
-                                        entropy = sprintf("%.2f", entropy), max = sprintf("%.2f", max_entropy),
-                                        balance = ifelse(balance_index > 0.8, .("well balanced"),
-                                                  ifelse(balance_index > 0.6, .("moderately balanced"), .("imbalanced"))))
+                    value=if (is.na(balance_index)) NA_real_ else round(balance_index, 3),
+                    interpretation=bal_interp
                 ))
 
                 if (rare_categories > 0) {
@@ -993,8 +1124,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     ))
                 }
 
-                # Dominant category concern
-                if (modal_pct > 80) {
+                # Dominant category concern (evaluated on unrounded percentage)
+                if (modal_pct_raw > 80) {
                     self$results$distribution$addRow(rowKey="dominance_warning", values=list(
                         metric=.("Dominance Warning (% in modal category)"),
                         value=as.numeric(modal_pct),
@@ -1035,31 +1166,34 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             outliers_found <- 0
 
-            if (is_numeric && n_complete >= 3) {
+            if (is_numeric && n_complete >= 4) {
                 outlier_analysis <- private$.advancedOutlierDetection(variable)
                 outliers_found <- length(outlier_analysis$outlier_indices)
                 private$.outlier_transform <- outlier_analysis$transform_applied
+                private$.outlier_transform_skipped <- outlier_analysis$transform_skipped
                 # Detection actually ran; only now may a count of 0 be reported
                 # as "nothing was flagged" rather than "nothing was looked at".
                 private$.outliers_assessed <- TRUE
                 private$.outliers_informative_only <- isTRUE(outlier_analysis$is_informative_only)
                 private$.outlier_n_methods <- outlier_analysis$n_methods
 
-                # Show informative-only warning if small sample
+                # Show informative-only warning if small sample or <2 capable methods
                 if (!is.null(outlier_analysis$is_informative_only) && outlier_analysis$is_informative_only) {
-                    # Update table title to show informative-only status
-                    self$results$outliers$setTitle(paste0(.("Outlier Detection"), " - ", outlier_analysis$consensus_note))
-                    self$results$outlierMethodSummary$setTitle(.("Method Summary (INFORMATIVE ONLY - n<10)"))
+                    # Update ALL outlier item titles (including noOutliers)
+                    info_title <- paste0(.("Outlier Detection"), " - ", outlier_analysis$consensus_note)
+                    self$results$outliers$setTitle(info_title)
+                    self$results$noOutliers$setTitle(info_title)
+                    self$results$outlierMethodSummary$setTitle(.("Method Summary (INFORMATIVE ONLY)"))
                 }
 
                 # Populate method summary table (always shown when outlier
                 # analysis runs). The rows were created in .init(); only the
-                # computed counts are set here, so the table keeps its shape
-                # across run cycles.
+                # computed counts and dynamic notes are set here.
                 self$results$outlierMethodSummary$setVisible(TRUE)
 
                 self$results$outlierMethodSummary$setRow(rowKey="zscore", values=list(
-                    outliers_detected=length(outlier_analysis$all_methods$zscore$indices)))
+                    outliers_detected=length(outlier_analysis$all_methods$zscore$indices),
+                    note=outlier_analysis$all_methods$zscore$method_note))
 
                 self$results$outlierMethodSummary$setRow(rowKey="iqr", values=list(
                     outliers_detected=length(outlier_analysis$all_methods$iqr$indices)))
@@ -1070,7 +1204,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 } else {
                     self$results$outlierMethodSummary$setRow(rowKey="mad", values=list(
                         outliers_detected=NA,
-                        note=.("Not computed: needs more than 3 complete values and a non-zero MAD; detection here rests on the other two methods")))
+                        note=.("Not computed: needs more than 3 complete values and a non-zero MAD; detection here rests on the other methods")))
                 }
 
                 # Transformation status is a table note rather than a fourth row,
@@ -1098,7 +1232,15 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     complete_indices <- which(!is.na(variable))
                     self$results$outliers$setNote("rowRef", .("Row numbers refer to the rows included in this analysis. If a row filter is active they will not match the spreadsheet row numbers."))
 
-                    for (i in seq_along(outlier_analysis$outlier_indices)) {
+                    max_display_outliers <- 200L
+                    n_display <- min(outliers_found, max_display_outliers)
+                    if (outliers_found > max_display_outliers) {
+                        self$results$outliers$setNote("truncated", .fmt(
+                            .("Showing the first {shown} of {total} flagged outliers."),
+                            shown = max_display_outliers, total = outliers_found))
+                    }
+
+                    for (i in seq_len(n_display)) {
                         outlier_idx <- outlier_analysis$outlier_indices[i]
                         original_row <- complete_indices[outlier_idx]
 
@@ -1191,8 +1333,9 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     )
                     self$results$noOutliers$setContent(no_outliers_message)
                 }
-            } else if (is_numeric && n_complete < 3) {
-                # Insufficient data for outlier detection
+            } else if (is_numeric && n_complete < 4) {
+                # Insufficient data for outlier detection (at n <= 3 all three
+                # methods have mathematically zero detection power)
                 self$results$outliers$setVisible(FALSE)
                 self$results$outlierMethodSummary$setVisible(FALSE)
                 self$results$noOutliers$setVisible(TRUE)
@@ -1200,7 +1343,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "<div style='padding: 12px 15px; background-color: rgba(255, 193, 7, 0.16); border-left: 4px solid #ffc107; color: inherit; border-radius: 4px;'>",
                     "<p style='font-weight: bold; margin-top: 0;'>", .("Insufficient data for outlier detection"), "</p>",
                     "<p style='margin-bottom: 0;'>",
-                    .fmt(.("At least 3 complete observations are required; this variable has n={n}."), n = n_complete), " ",
+                    .fmt(.("At least 4 complete observations are required; this variable has n={n}."), n = n_complete), " ",
                     .("No outlier screening was performed, so the Outliers component of the quality grade below carries no penalty and the grade says nothing about extreme values here."),
                     "</p></div>")
                 self$results$noOutliers$setContent(no_outliers_message)
@@ -1236,6 +1379,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             self$results$outlierMethodSummary$setVisible(FALSE)
 
             private$.outlier_transform <- "none"
+            private$.outlier_transform_skipped <- NULL
             private$.outliers_assessed <- FALSE
             private$.outliers_informative_only <- FALSE
             private$.outlier_n_methods <- 3
@@ -1273,6 +1417,9 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             self$results$distribution$setVisible(variable_selected && self$options$showDistribution)
             self$results$duplicates$setVisible(variable_selected && self$options$showDuplicates)
             self$results$patterns$setVisible(variable_selected && self$options$showPatterns)
+            self$results$naturalSummary$setVisible(variable_selected && self$options$showSummary)
+            self$results$aboutAnalysis$setVisible(variable_selected && self$options$showAbout)
+            self$results$caveatsAssumptions$setVisible(variable_selected && self$options$showCaveats)
 
             # Enhanced input validation with user guidance
             if (is.null(self$options$var)) {
@@ -1285,7 +1432,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "<h3>", .("ClinicoPath Data Quality Assessment"), "</h3>",
                     "<p>", .("<strong>Purpose:</strong> Comprehensive evaluation of data completeness, accuracy, and patterns for clinical research."), "</p>",
                     "<p>", .fmt(.("<strong>IMPORTANT:</strong> Outlier detection uses a <strong>consensus approach</strong> - points are only flagged if detected by {ge}2 of 3 methods (Z-score, IQR, Modified Z-score). Points flagged by only 1 method are <strong>not shown</strong>, even if they exceed |z|>3."), ge = "\u{2265}"), " ",
-                    .("Two exceptions: below n = 10 single-method flags ARE shown, labeled informative-only and excluded from the quality grade; and the Modified Z-score needs more than 3 complete values and a non-zero MAD, so only the other two methods run when it is unavailable."), "</p>",
+                    .("Two exceptions: outlier detection requires at least 4 complete values, and below n = 10 (or when fewer than 2 capable methods remain because Z-score |z|>3 is unreachable below n = 11 and MAD is zero) single-method flags ARE shown, labeled informative-only and excluded from the quality grade; the Modified Z-score is unavailable when MAD is zero."), "</p>",
                     "<h4>", .("Required Input:"), "</h4>",
                     "<ul><li>", .("<strong>Variable to Check:</strong> Select any variable for quality assessment"), "</li></ul>",
                     "<h4>", .("Analysis Options:"), "</h4>",
@@ -1353,13 +1500,17 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (n_infinite > 0)
                 variable[is.infinite(variable)] <- NA
             
-            # Basic data characteristics with enhanced calculations
+            # Basic data characteristics with enhanced calculations. Keep
+            # missing_pct_raw unrounded for every threshold comparison so
+            # display rounding never flips a severity band or penalty.
             n_total <- length(variable)
             n_missing <- sum(is.na(variable))
             n_complete <- n_total - n_missing
             n_unique <- length(unique(na.omit(variable)))
-            missing_pct <- round(100 * n_missing / n_total, 1)
-            unique_pct <- ifelse(n_complete > 0, round(100 * n_unique / n_complete, 1), 0)
+            missing_pct_raw <- 100 * n_missing / n_total
+            missing_pct <- round(missing_pct_raw, 1)
+            unique_pct_raw <- if (n_complete > 0) 100 * n_unique / n_complete else 0
+            unique_pct <- round(unique_pct_raw, 1)
             
             # Variable type detection with enhanced logic
             is_numeric <- is.numeric(variable)
@@ -1367,29 +1518,49 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             is_logical <- is.logical(variable)
             
             # Enhanced missing value analysis with clinical interpretation
+            # Sample-size adequacy reflects effective complete cases (n_complete).
+            sample_size_interp <- if (n_complete == 0) {
+                .("No complete observations")
+            } else if (n_complete >= 100) {
+                .("Adequate sample size")
+            } else if (n_complete >= 30) {
+                .("Moderate sample size")
+            } else {
+                .("Small sample size")
+            }
             self$results$missingVals$setRow(rowKey="total_obs", values=list(
                 value=as.character(n_total),
-                interpretation=ifelse(n_total >= 100, .("Adequate sample size"),
-                                    ifelse(n_total >= 30, .("Moderate sample size"), .("Small sample size")))
+                interpretation=sample_size_interp
             ))
 
             self$results$missingVals$setRow(rowKey="missing_vals", values=list(
                 value=sprintf("%d (%.1f%%)", n_missing, missing_pct),
-                interpretation=private$.interpretMissing(missing_pct)
+                interpretation=private$.interpretMissing(missing_pct_raw, n_missing)
             ))
 
             self$results$missingVals$setRow(rowKey="complete_cases", values=list(
                 value=sprintf("%d (%.1f%%)", n_complete, 100-missing_pct),
-                interpretation=ifelse(n_complete >= 0.9 * n_total, .("Excellent completeness"),
-                                    ifelse(n_complete >= 0.8 * n_total, .("Good completeness"),
-                                          ifelse(n_complete >= 0.7 * n_total, .("Acceptable completeness"), .("Poor completeness"))))
+                interpretation=ifelse(n_complete >= 0.95 * n_total, .("Excellent completeness"),
+                                    ifelse(n_complete >= 0.85 * n_total, .("Good completeness"),
+                                          ifelse(n_complete >= 0.70 * n_total, .("Acceptable completeness"), .("Poor completeness"))))
             ))
 
+            unique_interp <- if (n_complete == 0) {
+                .("No complete observations")
+            } else if (n_unique == 1) {
+                .("No variability (single unique value)")
+            } else if (unique_pct_raw > 95) {
+                .("Very high variability")
+            } else if (unique_pct_raw > 50) {
+                .("High variability")
+            } else if (unique_pct_raw > 10) {
+                .("Moderate variability")
+            } else {
+                .("Low variability")
+            }
             self$results$missingVals$setRow(rowKey="unique_vals", values=list(
                 value=sprintf("%d (%.1f%%)", n_unique, unique_pct),
-                interpretation=ifelse(unique_pct > 95, .("Very high variability"),
-                                    ifelse(unique_pct > 50, .("High variability"),
-                                          ifelse(unique_pct > 10, .("Moderate variability"), .("Low variability"))))
+                interpretation=unique_interp
             ))
 
             if (n_infinite > 0)
@@ -1423,18 +1594,17 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (self$options$showDuplicates && n_complete > 0) {
                 clean_var <- variable[!is.na(variable)]
                 freq_table <- table(clean_var)
+                # Drop zero-count unused factor levels so duplicates agrees with
+                # distribution's Number of Categories and does not inflate caps.
+                freq_table <- freq_table[freq_table > 0]
                 
                 # Enhanced duplicate detection
                 if (is_categorical) {
-                    # For categorical data this lists every category, including
-                    # those occurring once - a frequency table, not duplicates -
-                    # so the heading is corrected to match what is shown. The
-                    # numeric branch below does filter to freq > 1.
                     self$results$duplicates$setTitle(.("Value Frequencies (all categories)"))
                     freq_table_sorted <- sort(freq_table, decreasing = TRUE)
                     max_display <- min(20, length(freq_table_sorted))  # Limit display
                     
-                    for (i in 1:max_display) {
+                    for (i in seq_len(max_display)) {
                         dup_pct <- round(100 * freq_table_sorted[i] / n_complete, 1)
                         self$results$duplicates$addRow(rowKey=i, values=list(
                             value=names(freq_table_sorted)[i],
@@ -1456,7 +1626,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         duplicates <- sort(duplicates, decreasing = TRUE)
                         max_display <- min(15, length(duplicates))  # Limit display
                         
-                        for (i in 1:max_display) {
+                        for (i in seq_len(max_display)) {
                             dup_pct <- round(100 * duplicates[i] / n_complete, 1)
                             self$results$duplicates$addRow(rowKey=i, values=list(
                                 value=names(duplicates)[i],
@@ -1468,8 +1638,14 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             self$results$duplicates$setNote("truncated", .fmt(
                                 .("Showing the {max} most frequent of {total} duplicated values."),
                                 max = max_display, total = length(duplicates)))
+                    } else {
+                        self$results$duplicates$setNote("noDuplicates",
+                            .("No duplicate values found among complete observations."))
                     }
                 }
+            } else if (self$options$showDuplicates && n_complete == 0) {
+                self$results$duplicates$setNote("noDuplicates",
+                    .("No complete observations available for duplicate analysis."))
             }
 
             # Enhanced data patterns analysis with advanced detection
@@ -1479,10 +1655,15 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Advanced missing data pattern analysis
                 missing_patterns <- private$.analyzeMissingPatterns(variable)
                 for (pattern_name in names(missing_patterns)) {
+                    kind_label <- if (pattern_name == "mcar_not_applicable") {
+                        .("MCAR Not Applicable")
+                    } else {
+                        stringr::str_to_title(gsub("_", " ", pattern_name))
+                    }
                     self$results$patterns$addRow(rowKey=pattern_count, values=list(
-                        pattern=.fmt(.("Missing Data: {kind}"), kind = stringr::str_to_title(gsub("_", " ", pattern_name))),
+                        pattern=.fmt(.("Missing Data: {kind}"), kind = kind_label),
                         description=missing_patterns[[pattern_name]],
-                        recommendation=ifelse(missing_pct > 20, .("Investigate missing data mechanisms"),
+                        recommendation=ifelse(missing_pct_raw > 20, .("Investigate missing data mechanisms"),
                                             .("Document missing data pattern"))
                     ))
                     pattern_count <- pattern_count + 1
@@ -1524,8 +1705,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         paste(
                             .("<b>Clinical Validation rows are heuristic screening flags, not clinical judgements.</b>"),
                             .("Plausibility bounds come from general-population rules of thumb rather than validated reference ranges, and may not suit paediatric, ICU, oncology or athlete populations, or differing measurement methods and demographics."),
-                            .("Which checks run is decided by pattern-matching the variable NAME (for example 'age', 'glucose', 'systolic'), so non-standard naming can silently skip a check or apply the wrong one."),
-                            .fmt(.("Units are inferred from the data range (centimeters against metres, mg/dL against {mu}mol/L); a misread unit will flag correct values as implausible."), mu = "\u{B5}"),
+                            .("Which checks run is decided by whole-word pattern-matching the variable NAME for five implemented rules ('age', 'weight', 'height', 'hemoglobin', 'creatinine'), so non-standard naming can silently skip a check or apply the wrong one."),
+                            .fmt(.("Units are inferred from the data median (centimetres against metres, g/dL against g/L, mg/dL against {mu}mol/L); a misread unit will flag correct values as implausible."), mu = "\u{B5}"),
                             .("Confirm every flag against your own study protocol before excluding or correcting a value."),
                             sep = " "))
                 }
@@ -1558,15 +1739,17 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     pattern_count <- pattern_count + 1
                 }
                 
-                # High outlier rate pattern (enhanced)
+                # High outlier rate pattern (evaluated on unrounded outlier_rate
+                # so patterns agrees with Component 2 penalties and notices)
                 if (outliers_scored && outliers_found > 0.05 * n_complete) {
-                    outlier_rate_pct <- round(100 * outliers_found / n_complete, 1)
-                    severity_desc <- ifelse(outlier_rate_pct > 15, .("Very high"),
-                                          ifelse(outlier_rate_pct > 10, .("High"), .("Elevated")))
+                    outlier_rate_raw <- outliers_found / n_complete
+                    outlier_rate_pct <- round(100 * outlier_rate_raw, 1)
+                    severity_desc <- ifelse(outlier_rate_raw > 0.15, .("Very high"),
+                                          ifelse(outlier_rate_raw > 0.10, .("High"), .("Elevated")))
 
                     self$results$patterns$addRow(rowKey=pattern_count, values=list(
                         pattern=.("Outlier Pattern"),
-                        description=.fmt(.("{level} outlier rate: {n} outliers ({pct}% of data)"),
+                        description=.fmt(.("{level} outlier rate: {n} outliers ({pct}% of complete cases)"),
                                          level = severity_desc, n = outliers_found, pct = sprintf("%.1f", outlier_rate_pct)),
                         recommendation=.("Investigate measurement procedures and consider robust analysis methods")
                     ))
@@ -1581,7 +1764,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     if (length(clean_var) > 3) {
                         skewness <- private$.computeSkewness(clean_var)
 
-                        if (abs(skewness) > 1) {
+                        if (is.finite(skewness) && abs(skewness) > 1) {
                             skew_direction <- ifelse(skewness > 0, .("right-skewed"), .("left-skewed"))
                             self$results$patterns$addRow(rowKey=pattern_count, values=list(
                                 pattern=.("Distribution Shape"),
@@ -1634,17 +1817,18 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             component_scores <- list()
 
             # Component 1: Missing data assessment (max penalty: 40 points)
+            # Evaluated on unrounded missing_pct_raw.
             missing_penalty <- 0
-            if (missing_pct > 50) {
+            if (missing_pct_raw > 50) {
                 missing_penalty <- 40
                 quality_issues <- c(quality_issues, .("severe missing data (>50%)"))
-            } else if (missing_pct > 30) {
+            } else if (missing_pct_raw > 30) {
                 missing_penalty <- 25
                 quality_issues <- c(quality_issues, .("extensive missing data (30-50%)"))
-            } else if (missing_pct > 15) {
+            } else if (missing_pct_raw > 15) {
                 missing_penalty <- 15
                 quality_issues <- c(quality_issues, .("substantial missing data (15-30%)"))
-            } else if (missing_pct > 5) {
+            } else if (missing_pct_raw > 5) {
                 missing_penalty <- 5
             }
             component_scores$missing <- list(penalty = missing_penalty, max_penalty = 40,
@@ -1652,18 +1836,36 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             quality_score <- quality_score - missing_penalty
 
             # Component 2: Outlier assessment (max penalty: 30 points)
-            #
-            # .populateOutlierAnalysis returns 0 both when nothing was flagged and
-            # when nothing was looked at (checkbox unticked, non-numeric variable,
-            # or n < 3). Scoring cannot tell those apart from the count alone, so
-            # the not-assessed case is now carried explicitly: no penalty is
-            # charged for a check that never ran, and the breakdown says so rather
-            # than reporting a fabricated "Outlier rate 0.0%". Unticking a
-            # display-only checkbox used to raise the headline grade by up to 30
-            # points and assert a fact the analysis had not checked.
+            # Detect skewness-confounded raw outlier rates on strictly positive
+            # right-skewed distributions (e.g., PSA, CRP, Lognormal biomarkers):
+            # if raw consensus rate > 5% under outlierTransform="none" AND drops
+            # to <= 5% under log transform, suppress the false raw penalty and
+            # advise switching to Log transform.
             outlier_rate <- ifelse(outliers_assessed && n_complete > 0, outliers_found / n_complete, 0)
             outlier_penalty <- 0
-            if (outliers_scored) {
+            outliers_skew_confounded <- FALSE
+            log_check_rate <- NA_real_
+            raw_skew_check <- NA_real_
+            if (outliers_scored && outlier_rate > 0.05 && private$.outlier_transform == "none" && is_numeric) {
+                clean_num <- variable[!is.na(variable)]
+                raw_skew_check <- private$.computeSkewness(clean_num)
+                if (length(clean_num) >= 10 && all(clean_num > 0) &&
+                    is.finite(raw_skew_check) && raw_skew_check > 1) {
+                    log_x <- log(clean_num)
+                    z_log <- abs(scale(log_x)[, 1]) > 3
+                    q_log <- quantile(log_x, c(0.25, 0.75))
+                    iqr_log <- q_log[2] - q_log[1]
+                    i_log <- log_x < (q_log[1] - 1.5 * iqr_log) | log_x > (q_log[2] + 1.5 * iqr_log)
+                    mad_log <- mad(log_x, constant = 1.4826)
+                    m_log <- if (mad_log > 0) abs((log_x - median(log_x)) / mad_log) > 3.5 else rep(FALSE, length(log_x))
+                    log_cons <- sum((as.integer(z_log) + as.integer(i_log) + as.integer(m_log)) >= 2L)
+                    log_check_rate <- log_cons / length(log_x)
+                    if (log_check_rate <= 0.05) {
+                        outliers_skew_confounded <- TRUE
+                    }
+                }
+            }
+            if (outliers_scored && !outliers_skew_confounded) {
                 if (outlier_rate > 0.15) {
                     outlier_penalty <- 30
                     quality_issues <- c(quality_issues, .("very high outlier rate (>15%)"))
@@ -1680,50 +1882,41 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             } else if (!is_numeric) {
                 .("this is not a numeric variable")
             } else if (!outliers_assessed) {
-                .fmt(.("outlier detection needs at least 3 complete values and this variable has {n}"), n = n_complete)
+                .fmt(.("outlier detection needs at least 4 complete values and this variable has {n}"), n = n_complete)
             } else if (outliers_informative_only) {
-                .fmt(.("below n = 10 (here n = {n}) only single-method flags are available and they are not statistically robust, so they are reported but not scored"), n = n_complete)
+                .fmt(.("only single-method informative flags are available (n={n} or <2 capable methods), so they are reported but not scored"), n = n_complete)
             } else {
-                ""   # unreachable: this branch means detection ran and was scored
+                ""
             }
             component_scores$outliers <- list(
                 penalty = outlier_penalty, max_penalty = 30,
-                description = if (outliers_scored) .fmt(.("Outlier rate {pct}%"), pct = sprintf("%.1f", outlier_rate * 100))
-                              else .fmt(.("Not assessed - {reason}"), reason = outlier_skip_reason))
+                description = if (outliers_skew_confounded) {
+                    .fmt(.("Raw rate {raw}% confounded by right skew ({log}% after log transform; penalty suppressed - use Log transform)"),
+                         raw = sprintf("%.1f", outlier_rate * 100), log = sprintf("%.1f", log_check_rate * 100))
+                } else if (outliers_scored) {
+                    .fmt(.("Outlier rate {pct}%"), pct = sprintf("%.1f", outlier_rate * 100))
+                } else {
+                    .fmt(.("Not assessed - {reason}"), reason = outlier_skip_reason)
+                })
             quality_score <- quality_score - outlier_penalty
 
             # Component 3: Variability assessment (max penalty: 25 points)
-            #
-            # Scored on the NUMBER of distinct values, not on the ratio
-            # n_unique / n_complete. The ratio makes the penalty grow with sample
-            # size for any variable with a fixed set of levels: on the bundled
-            # histopathology data (n = 250) Sex, Group, LVI, PNI and Death each
-            # have 2 distinct values, ratio 0.008, and took the full 25-point
-            # penalty - Grade C, "Quality Concerns Detected", for a complete and
-            # clean binary column - while the same column at n = 125 would have
-            # scored Grade B. The headline grade was being driven by n, not by
-            # quality. A count of distinct values does not depend on n.
-            #
-            # Only a constant is penalised: one distinct value means the column
-            # carries no information at all. A small number of levels is a
-            # property of the measurement rather than a defect, and is already
-            # described, with its percentage, in the Data Patterns table and in
-            # the VARIABLE CHARACTERISTICS block. Categorical variables are not
-            # assessed at all - "few levels" is what a factor IS.
+            # Penalizes any constant variable (n_unique == 1), including constant
+            # categorical columns which carry zero information; multi-level
+            # categorical variables (n_unique >= 2) are not penalized.
             variability_penalty <- 0
-            variability_assessed <- n_complete > 0 && !is_categorical
-            if (variability_assessed && n_unique == 1) {
+            if (n_complete > 0 && n_unique == 1) {
                 variability_penalty <- 25
                 quality_issues <- c(quality_issues, .("no variability (a single distinct value)"))
             }
             component_scores$variability <- list(
                 penalty = variability_penalty, max_penalty = 25,
-                description = if (is_categorical) {
-                    .("NOT ASSESSED - categorical variable")
-                } else if (n_complete == 0) {
+                description = if (n_complete == 0) {
                     .("NOT ASSESSED - no complete observations")
                 } else if (n_unique == 1) {
                     .fmt(.("Constant: 1 distinct value across {n} complete observations"), n = n_complete)
+                } else if (is_categorical) {
+                    .("NOT ASSESSED - categorical variable")
                 } else {
                     .fmt(.("{nuniq} distinct values across {n} complete observations"), nuniq = n_unique, n = n_complete)
                 })
@@ -1732,24 +1925,10 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Component 4: Clinical validity assessment (max penalty: 20 points, if enabled)
             clinical_penalty <- 0
             clinical_issues_found <- private$.clinicalContextValidation(variable, var_name)
-            # Entries that only report "units could not be auto-detected" are not
-            # plausibility failures and carry no penalty, so the printed
-            # description has to count the SAME set the penalty counts. It used
-            # the unfiltered list, so a Weight column of undetectable units
-            # printed "-0 / 20 pts  (1 plausibility checks failed)" - a
-            # self-contradicting row in the block that exists to explain the
-            # grade. Hoisted out of the if so there is one definition for the
-            # penalty, the description and the notice below.
-            penalizable_clinical <- list()
-            if (!is.null(clinical_issues_found) && length(clinical_issues_found) > 0) {
-                penalizable_clinical <- clinical_issues_found[
-                    !grepl("auto-detect|could not auto", clinical_issues_found, ignore.case = TRUE)]
-                if (length(penalizable_clinical) > 0) {
-                    clinical_penalty <- min(20, length(penalizable_clinical) * 5)
-                    quality_issues <- c(quality_issues, .fmt(.("clinical plausibility issues ({n} checks failed)"), n = length(penalizable_clinical)))
-                } else {
-                    quality_issues <- c(quality_issues, .("clinical units unclear (not penalized)"))
-                }
+            penalizable_clinical <- if (!is.null(clinical_issues_found)) clinical_issues_found else list()
+            if (length(penalizable_clinical) > 0) {
+                clinical_penalty <- min(20, length(penalizable_clinical) * 5)
+                quality_issues <- c(quality_issues, .fmt(.("clinical plausibility issues ({n} checks failed)"), n = length(penalizable_clinical)))
             }
             component_scores$clinical <- list(penalty = clinical_penalty, max_penalty = 20,
                                               description = .fmt(.("{n} plausibility checks failed"),
@@ -1757,18 +1936,24 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             quality_score <- quality_score - clinical_penalty
 
             # Component 5: Sample size assessment (max penalty: 30 points)
+            # Evaluated on effective complete observations (n_complete).
             sample_penalty <- 0
-            if (n_total < 10) {
+            if (n_complete < 10) {
                 sample_penalty <- 30
-                quality_issues <- c(quality_issues, .("very small sample size (n<10)"))
-            } else if (n_total < 30) {
+                quality_issues <- c(quality_issues, .("very small complete sample size (n<10)"))
+            } else if (n_complete < 30) {
                 sample_penalty <- 15
-                quality_issues <- c(quality_issues, .("small sample size (n<30)"))
-            } else if (n_total < 50) {
+                quality_issues <- c(quality_issues, .("small complete sample size (n<30)"))
+            } else if (n_complete < 50) {
                 sample_penalty <- 5
             }
+            sample_desc <- if (n_missing > 0) {
+                .fmt(.("n={ncomp} complete of {ntot}"), ncomp = n_complete, ntot = n_total)
+            } else {
+                .fmt(.("n={n}"), n = n_complete)
+            }
             component_scores$sample_size <- list(penalty = sample_penalty, max_penalty = 30,
-                                                 description = .fmt(.("n={n}"), n = n_total))
+                                                 description = sample_desc)
             quality_score <- quality_score - sample_penalty
 
             # Convert score to letter grade
@@ -1784,18 +1969,9 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Collect quality threshold notices as HTML for user-facing alerts.
             # Rendered into the always-available `notices` (Important Information)
-            # Html output rather than via jmvcore::Notice$new + insert(), which is
-            # a documented protobuf serialization risk (see
-            # docs/NOTICE_TO_HTML_CONVERSION_GUIDE.md). Note: `todo` is hidden once
-            # a variable is selected, so alerts must NOT be routed there.
+            # Html output so multi-line/styled alerts stay visible once a variable
+            # is selected (see vignettes/jamovi_notices_guide.md).
             quality_notices_html <- list()
-            # STRONG_WARNING and WARNING used to share a background, a foreground
-            # and the title "Warning", differing only in a 4px border colour -
-            # so "Severe missing data: 62.0% missing" rendered indistinguishably
-            # from "Small sample size (n=25)". They now differ in tint and title.
-            # Tints are translucent with `color: inherit` so they composite over
-            # jamovi's light AND dark themes; the opaque #fff3cd / #d1ecf1 cards
-            # were the last light-mode-only panels left in this file.
             .noticeBox <- function(level, msg) {
                 cfg <- switch(level,
                     STRONG_WARNING = list(bg = "rgba(255, 152, 0, 0.20)", border = "#e65100", title = .("Important Warning")),
@@ -1807,55 +1983,47 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "; border-radius: 4px;'><strong>", cfg$title, ":</strong> ", msg, "</div>")
             }
 
-            # STRONG_WARNING: Severe missing data (>30%)
-            if (missing_pct > 30) {
+            # STRONG_WARNING: Severe missing data (>30% unrounded)
+            if (missing_pct_raw > 30) {
                 quality_notices_html$severeMissing <- .noticeBox("STRONG_WARNING", sprintf(
                     .("Severe missing data: %.1f%% missing values. Results may be unreliable; investigate missing data mechanisms (MCAR/MAR/MNAR) before analysis."),
                     missing_pct))
-            } else if (missing_pct > 15) {
+            } else if (missing_pct_raw > 15) {
                 quality_notices_html$substantialMissing <- .noticeBox("WARNING", sprintf(
                     .("Substantial missing data: %.1f%% missing values. Consider sensitivity analysis with multiple imputation methods."),
                     missing_pct))
             }
 
-            # STRONG_WARNING: Very high outlier rate (>15%)
-            # outlier_rate is the assessed-aware value computed with Component 2;
-            # recomputing it here would resurrect the not-assessed = 0% claim.
-            # Gated on outliers_scored, not merely outliers_assessed: at n = 9 a
-            # single non-robust IQR flag is an 11.1% "high outlier rate".
+            # Outlier rate notices (gated on outliers_scored; skewness-confounded
+            # right-skewed biomarkers get a targeted transform recommendation).
             if (!outliers_scored) {
-                # no outlier-rate alert; the informative-only status is stated in
-                # the table title and in the LIMITATIONS section
+                # no outlier-rate alert
+            } else if (outliers_skew_confounded) {
+                quality_notices_html$skewConfoundedOutliers <- .noticeBox("WARNING", sprintf(
+                    .("Skewness-confounded outlier rate: %.1f%% raw vs %.1f%% after log transform (skewness = %.2f). Raw-scale outlier penalty suppressed; enable Log transform under Outlier-detection transformation to screen this right-skewed variable properly."),
+                    outlier_rate * 100, log_check_rate * 100, raw_skew_check))
             } else if (outlier_rate > 0.15) {
                 quality_notices_html$veryHighOutliers <- .noticeBox("STRONG_WARNING", sprintf(
-                    .("Very high outlier rate: %.1f%% of data flagged as outliers. Verify measurement procedures and consider robust analysis methods."),
+                    .("Very high outlier rate: %.1f%% of complete cases flagged as outliers. Verify measurement procedures and consider robust analysis methods."),
                     outlier_rate * 100))
             } else if (outlier_rate > 0.10) {
                 quality_notices_html$highOutliers <- .noticeBox("WARNING", sprintf(
-                    .("High outlier rate: %.1f%% of data flagged as outliers. Review each outlier for data entry errors and clinical plausibility."),
+                    .("High outlier rate: %.1f%% of complete cases flagged as outliers. Review each outlier for data entry errors and clinical plausibility."),
                     outlier_rate * 100))
             }
 
-            # STRONG_WARNING: Very small sample (n<10)
-            if (n_total < 10) {
+            # STRONG_WARNING: Very small complete sample (n_complete < 10)
+            if (n_complete < 10) {
                 quality_notices_html$verySmallSample <- .noticeBox("STRONG_WARNING", sprintf(
-                    .("Very small sample size (n=%d). Statistical analyses unreliable; outlier detection is informative-only. Consider collecting additional data."),
-                    n_total))
-            } else if (n_total < 30) {
+                    .("Very small sample size (n=%d complete of %d rows). Statistical analyses unreliable; outlier detection is informative-only or unavailable. Consider collecting additional data."),
+                    n_complete, n_total))
+            } else if (n_complete < 30) {
                 quality_notices_html$smallSample <- .noticeBox("WARNING", sprintf(
-                    .("Small sample size (n=%d). Use appropriate methods for small samples and consider collecting additional data for robust analysis."),
-                    n_total))
+                    .("Small sample size (n=%d complete of %d rows). Use appropriate methods for small samples and consider collecting additional data for robust analysis."),
+                    n_complete, n_total))
             }
 
-            # STRONG_WARNING: constant variable.
-            #
-            # Derived from the Component 3 penalty so the notice and the grade
-            # cannot disagree. The previous version recomputed the ratio as
-            # ifelse(n_complete > 0, n_unique / n_complete, 0), and 0 < 0.01, so a
-            # column in which EVERY value was missing raised "Extremely low
-            # variability ... (0 unique out of 0)" - pointing the reader at a
-            # constant-value problem that does not exist, next to the 100%-missing
-            # report that does.
+            # STRONG_WARNING: constant variable (numeric or categorical).
             if (variability_penalty == 25) {
                 quality_notices_html$extremeLowVar <- .noticeBox("STRONG_WARNING", sprintf(
                     .("No variability: all %d complete observations hold the same value. Investigate the constant value or the data collection procedure."),
@@ -1875,16 +2043,17 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                          ifelse(quality_score >= 70, .("Fair"), .("Poor"))))
             outlier_extra <- if (outliers_scored) ""
                 else if (!outliers_assessed)
-                    .(" Outlier screening did not run for this variable, so the grade excludes it and says nothing about extreme values.")
+                    paste0(" ", .("Outlier screening did not run for this variable, so the grade excludes it and says nothing about extreme values."))
                 else
-                    .(" Outlier flags below n = 10 are informative-only, so the grade excludes them.")
+                    paste0(" ", .("Outlier flags here are informative-only, so the grade excludes them."))
             quality_notices_html$analysisComplete <- .noticeBox("INFO", sprintf(
-                .("Quality assessment completed: %d observations analyzed. Overall quality: %s (Grade %s). Note: Scoring is heuristic-based; review component breakdown for details.%s"),
-                n_total, grade_desc, quality_grade, outlier_extra))
+                .("Quality assessment completed: %d observations (%d complete). Overall quality: %s (Grade %s). Note: Scoring is heuristic-based; review component breakdown for details.%s"),
+                n_total, n_complete, grade_desc, quality_grade, outlier_extra))
 
             # Render notices in priority order: STRONG_WARNING -> WARNING -> INFO
             priority_order <- c('severeMissing', 'substantialMissing', 'veryHighOutliers', 'highOutliers',
-                               'verySmallSample', 'smallSample', 'extremeLowVar', 'clinicalIssues', 'analysisComplete')
+                               'skewConfoundedOutliers', 'verySmallSample', 'smallSample', 'extremeLowVar',
+                               'clinicalIssues', 'analysisComplete')
             rendered <- character()
             for (name in priority_order) {
                 if (!is.null(quality_notices_html[[name]])) {
@@ -1955,7 +2124,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 clinical_note <- .fmt(
                     .("This component cost {points} points. Plausibility bounds are general-population rules of thumb, not validated reference ranges, so they may not suit paediatric, ICU, oncology or athlete populations. Which checks run is decided by matching the variable NAME, so non-standard naming can skip a check or apply the wrong one, and units were {units}. Confirm each flag against your study protocol before acting on it."),
                     points = component_scores$clinical$penalty,
-                    units = .("inferred from the data range"))
+                    units = .("inferred from the data median"))
                 # Wrapping and indentation are applied here, never inside .()
                 quality_text <- paste0(quality_text,
                     "  ", .("Note on the clinical penalty"), "\n",
@@ -1978,7 +2147,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             quality_text <- paste0(quality_text, sprintf("\u{2022} Missing Data Rate: %.1f%% (%d/%d observations)\n", 
                                                         missing_pct, n_missing, n_total))
             quality_text <- paste0(quality_text, sprintf("\u{2022} Completeness Grade: %s\n", 
-                                                        private$.interpretMissing(missing_pct)))
+                                                        private$.interpretMissing(missing_pct_raw, n_missing)))
             
             # Add missing pattern information if available
             # Print each detected pattern's DESCRIPTION. This used to print
@@ -2015,34 +2184,41 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
 
                 skewness <- private$.computeSkewness(clean_var)
+                has_neg_qt <- any(clean_var < 0)
 
                 quality_text <- paste0(quality_text, "DISTRIBUTION ASSESSMENT:\n")
-                quality_text <- paste0(quality_text, sprintf("\u{2022} Central Tendency: Mean = %.3f, Median = %.3f\n",
-                                                            mean_val, median(clean_var)))
+                quality_text <- paste0(quality_text, sprintf("\u{2022} Central Tendency: Mean = %s, Median = %s\n",
+                                                            private$.fmtNum(mean_val, 3L), private$.fmtNum(median(clean_var), 3L)))
 
                 # Show CV or explain suppression
                 if (!is.na(cv)) {
-                    quality_text <- paste0(quality_text, sprintf("\u{2022} Variability: SD = %.3f, MAD = %.3f, CV = %.1f%%\n",
-                                                                sd_val, mad_val, cv))
+                    cv_caution <- if (has_neg_qt) " (caution: negative values; non-ratio scale)" else ""
+                    quality_text <- paste0(quality_text, sprintf("\u{2022} Variability: SD = %s, MAD = %s, CV = %.1f%%%s\n",
+                                                                private$.fmtNum(sd_val, 3L), private$.fmtNum(mad_val, 3L), cv, cv_caution))
                 } else {
-                    quality_text <- paste0(quality_text, sprintf("\u{2022} Variability: SD = %.3f, MAD = %.3f (CV suppressed: |mean| < %.3f)\n",
-                                                                sd_val, mad_val, cv_min_mean))
+                    cv_sup_qt <- if (mean_val == 0) "mean is zero" else sprintf("|mean| < %.3f", cv_min_mean)
+                    quality_text <- paste0(quality_text, sprintf("\u{2022} Variability: SD = %s, MAD = %s (CV suppressed: %s)\n",
+                                                                private$.fmtNum(sd_val, 3L), private$.fmtNum(mad_val, 3L), cv_sup_qt))
                 }
 
-                quality_text <- paste0(quality_text, sprintf("\u{2022} Distribution Shape: %s (skewness = %.2f)\n",
-                                                            private$.interpretSkewness(skewness), skewness))
+                if (is.finite(skewness)) {
+                    quality_text <- paste0(quality_text, sprintf("\u{2022} Distribution Shape: %s (skewness = %.2f)\n",
+                                                                private$.interpretSkewness(skewness), skewness))
+                } else {
+                    quality_text <- paste0(quality_text, sprintf("\u{2022} Distribution Shape: %s\n",
+                                                                private$.interpretSkewness(skewness)))
+                }
                 
-                # This line sits inside `is_numeric && n_complete >= 2` and used
-                # to have no showOutliers guard at all, so with the Outlier
-                # analysis checkbox unticked it printed "None detected (excellent
-                # data quality)" about a check that had never run. Even when the
-                # check DOES run, no flag is absence of evidence, not evidence of
-                # clean data.
                 if (!outliers_assessed) {
                     quality_text <- paste0(quality_text, "\u{2022} Outliers: not assessed - ", outlier_skip_reason, "\n")
                 } else if (outliers_found > 0) {
-                    quality_text <- paste0(quality_text, sprintf("\u{2022} Outliers Detected: %d (%.1f%% of data)\n",
-                                                                outliers_found, 100*outlier_rate))
+                    if (outliers_informative_only) {
+                        quality_text <- paste0(quality_text, sprintf("\u{2022} Outliers Detected: %d (%.1f%% of complete cases; informative-only, not scored)\n",
+                                                                    outliers_found, 100*outlier_rate))
+                    } else {
+                        quality_text <- paste0(quality_text, sprintf("\u{2022} Outliers Detected: %d (%.1f%% of complete cases)\n",
+                                                                    outliers_found, 100*outlier_rate))
+                    }
                 } else {
                     quality_text <- paste0(quality_text, sprintf(
                         "\u{2022} Outliers: no value flagged by %d or more of the %d methods that ran\n",
@@ -2117,7 +2293,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Specific actionable recommendations
             quality_text <- paste0(quality_text, "\nSPECIFIC ACTIONS:\n")
             
-            if (missing_pct > 15) {
+            if (missing_pct_raw > 15) {
                 quality_text <- paste0(quality_text, "\u{2022} MISSING DATA: Investigate missing data mechanisms (MCAR/MAR/MNAR)\n")
                 quality_text <- paste0(quality_text, "\u{2022} MISSING DATA: Consider multiple imputation methods for sensitivity analysis\n")
             }
@@ -2132,7 +2308,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 quality_text <- paste0(quality_text, "\u{2022} CLINICAL VALIDATION: Review data collection procedures\n")
             }
             
-            if (n_total < 30) {
+            if (n_complete < 30) {
                 quality_text <- paste0(quality_text, "\u{2022} SAMPLE SIZE: Consider collecting additional data for robust analysis\n")
                 quality_text <- paste0(quality_text, "\u{2022} SAMPLE SIZE: Use appropriate methods for small sample sizes\n")
             }
@@ -2180,22 +2356,26 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                     quality_text <- paste0(quality_text, "\u{2022} OUTLIERS: Consensus detection", outlier_transform_note, "; assumes approximate normality.\n")
 
-                    if (!is.null(skewness) && abs(skewness) > 1 && !transform_applied) {
+                    if (!is.null(skewness) && is.finite(skewness) && abs(skewness) > 1 && !transform_applied) {
                         quality_text <- paste0(quality_text, "  WARNING: Severe skewness (", round(skewness, 2), ") without transform may cause Z-score false positives.\n")
                     }
+                    limitations_added <- TRUE
+                }
+                if (!is.null(private$.outlier_transform_skipped)) {
+                    quality_text <- paste0(quality_text, "\u{2022} OUTLIER TRANSFORM: ", private$.outlier_transform_skipped, "\n")
                     limitations_added <- TRUE
                 }
             }
 
             # Missingness limitations
             if (n_missing > 0) {
-                quality_text <- paste0(quality_text, "\u{2022} MISSINGNESS: Pattern tests are HEURISTIC")
+                quality_text <- paste0(quality_text, "\u{2022} MISSINGNESS: Pattern tests are HEURISTIC (assume chronological row order)")
                 if (n_missing < 5 || n_complete < 5) {
                     quality_text <- paste0(quality_text, "; insufficient data (n_miss=", n_missing, ", n_complete=", n_complete, ") for runs test.\n")
                 } else {
                     quality_text <- paste0(quality_text, "; cannot definitively prove MCAR vs MAR vs MNAR mechanisms.\n")
                 }
-                if (missing_pct > 20) {
+                if (missing_pct_raw > 20) {
                     quality_text <- paste0(quality_text, "  WARNING: High missingness (", round(missing_pct, 1), "%) may bias complete-case analysis; consider imputation.\n")
                 }
                 limitations_added <- TRUE
@@ -2210,7 +2390,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 !is.null(clinical_issues_found) && length(clinical_issues_found) > 0) {
                 quality_text <- paste0(quality_text, "\u{2022} CLINICAL CHECKS: Hard-coded plausibility ranges may not suit all populations.\n")
                 quality_text <- paste0(quality_text, "  May over-flag: pediatric, ICU, elite athletes, or diverse ethnic populations.\n")
-                quality_text <- paste0(quality_text, "  Units are inferred from the value range; manually verify flagged values.\n")
+                quality_text <- paste0(quality_text, "  Units are inferred from the data median; manually verify flagged values.\n")
                 limitations_added <- TRUE
             }
 
@@ -2269,19 +2449,21 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 summary_html <- paste0(summary_html, "<p><strong>Variable:</strong> ", htmltools::htmlEscape(var_name), "</p>")
                 summary_html <- paste0(summary_html, "<p><strong>Overall Quality Grade:</strong> ", quality_grade, " (", max(0, min(100, quality_score)), "/100 by heuristic scoring)</p>")
 
-                # Sample characteristics
+                # Sample characteristics (3-way branch: numeric, categorical, other/date/logical)
                 if (is_numeric) {
                     summary_html <- paste0(summary_html, sprintf("<p>This numeric variable contains <strong>%d observations</strong> with <strong>%.1f%% missing data</strong> (%d/%d cases). ", n_total, missing_pct, n_missing, n_total))
+                } else if (is_categorical) {
+                    summary_html <- paste0(summary_html, sprintf("<p>This categorical variable contains <strong>%d observations</strong> across <strong>%d unique categories</strong> with <strong>%.1f%% missing data</strong> (%d/%d cases). ", n_total, n_unique, missing_pct, n_missing, n_total))
                 } else {
-                    summary_html <- paste0(summary_html, sprintf("<p>This categorical variable contains <strong>%d observations</strong> across <strong>%d unique categories</strong> with <strong>%.1f%% missing data</strong> (%d/%d cases). ", n_total, length(unique(variable[!is.na(variable)])), missing_pct, n_missing, n_total))
+                    summary_html <- paste0(summary_html, sprintf("<p>This non-numeric variable (date, date-time, or logical) contains <strong>%d observations</strong> (%d distinct values) with <strong>%.1f%% missing data</strong> (%d/%d cases). ", n_total, n_unique, missing_pct, n_missing, n_total))
                 }
 
-                # Key findings
-                # "Consensus" only below n = 10 is untrue: there the rule is a
-                # single method, and the flags are excluded from the grade.
-                if (outliers_found > 0) {
+                # Key findings (disclose explicitly when outlier screening did not run)
+                if (!outliers_assessed) {
+                    summary_html <- paste0(summary_html, sprintf("Outlier screening did not run (%s), so the quality grade excludes outliers and says nothing about extreme values. ", htmltools::htmlEscape(outlier_skip_reason)))
+                } else if (outliers_found > 0) {
                     outlier_basis <- if (outliers_informative_only)
-                        "Informative-only outlier screening (single-method flags, n<10, not scored in the grade)"
+                        "Informative-only outlier screening (single-method flags, not scored in the grade)"
                     else
                         "Consensus outlier detection"
                     summary_html <- paste0(summary_html, sprintf("%s identified <strong>%d potential outliers</strong> (%.1f%% of non-missing cases). ", outlier_basis, outliers_found, (outliers_found/n_complete)*100))
@@ -2314,10 +2496,10 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Recommendations
                 summary_html <- paste0(summary_html, "<p><strong>Recommendations:</strong> ")
                 recommendations <- c()
-                if (missing_pct > 15) recommendations <- c(recommendations, "investigate missing data mechanisms")
+                if (missing_pct_raw > 15) recommendations <- c(recommendations, "investigate missing data mechanisms")
                 if (outliers_found > 0) recommendations <- c(recommendations, "manually verify flagged outliers")
                 if (!is.null(clinical_issues_found) && length(clinical_issues_found) > 0) recommendations <- c(recommendations, "verify clinical plausibility of flagged values")
-                if (n_total < 30) recommendations <- c(recommendations, "consider collecting additional data")
+                if (n_complete < 30) recommendations <- c(recommendations, "consider collecting additional data")
 
                 if (length(recommendations) > 0) {
                     summary_html <- paste0(summary_html, paste(recommendations, collapse = ", "), ".")
@@ -2345,8 +2527,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 about_html <- paste0(about_html, "<li><strong>Missing Data Analysis:</strong> Examines completeness, missing data patterns, and heuristic assessment of potential mechanisms (MCAR/MAR/MNAR) using runs test when sample size permits</li>")
                 about_html <- paste0(about_html, "<li><strong>Outlier Detection:</strong> Uses consensus approach requiring agreement from \u{2265}2 methods (Z-score |z|>3, IQR 1.5\u{D7}rule, Modified Z-score MAD-based |z|>3.5) to minimize false positives</li>")
                 about_html <- paste0(about_html, "<li><strong>Distribution Analysis:</strong> Provides descriptive statistics, robust spread (MAD, IQR), coefficient of variation and the moment coefficient of skewness for numeric variables. No normality test is computed</li>")
-                about_html <- paste0(about_html, "<li><strong>Clinical Validation:</strong> Applies hard-coded plausibility ranges for common clinical variables (age, vital signs, lab values); units are inferred from the value range</li>")
-                about_html <- paste0(about_html, "<li><strong>Quality Scoring:</strong> Generates heuristic composite score (0-100) based on completeness, outlier prevalence, sample size, and variability</li>")
+                about_html <- paste0(about_html, "<li><strong>Clinical Validation:</strong> Applies hard-coded plausibility ranges for five implemented clinical measurements (age, weight, height, hemoglobin, creatinine); units are inferred from the data median</li>")
+                about_html <- paste0(about_html, "<li><strong>Quality Scoring:</strong> Generates heuristic composite score (0-100) based on completeness, outlier prevalence, variability, clinical plausibility checks, and complete sample size</li>")
                 about_html <- paste0(about_html, "</ul>")
 
                 about_html <- paste0(about_html, "<h4>Quality Grade Interpretation</h4>")
@@ -2387,13 +2569,13 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 caveats_html <- paste0(caveats_html, "<li><strong>Assumes approximate normality:</strong> Z-score and MAD methods work best for symmetric distributions; severely skewed data may produce false positives</li>")
                 caveats_html <- paste0(caveats_html, "<li><strong>Transformation trade-offs:</strong> Log/sqrt transforms reduce false positives in skewed data but complicate interpretation of flagged values on original scale</li>")
                 caveats_html <- paste0(caveats_html, "<li><strong>Mixed scales when a transform is applied:</strong> With a log or square-root transform, flagged <em>values</em> are shown on the original scale while the z-scores and the IQR fence are computed and reported on the transformed scale. Do not compare a reported bound directly against a reported value; the severity label states which scale it used</li>")
-                caveats_html <- paste0(caveats_html, "<li><strong>Small sample sensitivity:</strong> With n<30, outlier flags are informative only; consensus requirement is relaxed to single-method for very small samples (n<10)</li>")
+                caveats_html <- paste0(caveats_html, "<li><strong>Small sample sensitivity:</strong> Outlier screening requires at least n=4 complete values. Below n=10 (or when fewer than 2 capable methods remain because Z-score |z|>3 is unreachable below n=11 by Shiffler's bound and MAD is zero), single-method flags are shown as informative-only and excluded from the grade. For 10 \u{2264} n &lt; 30, consensus flags are scored in the grade but sample estimates remain noisy</li>")
                 caveats_html <- paste0(caveats_html, "<li><strong>True outliers vs errors:</strong> Statistical outliers may represent valid extreme values (e.g., elite athletes, rare diseases); clinical judgment required</li>")
                 caveats_html <- paste0(caveats_html, "</ul>")
 
                 caveats_html <- paste0(caveats_html, "<h4>Missing Data Assessment Limitations</h4>")
                 caveats_html <- paste0(caveats_html, "<ul>")
-                caveats_html <- paste0(caveats_html, "<li><strong>Cannot definitively prove MCAR/MAR/MNAR:</strong> Runs test provides heuristic pattern assessment but formal distinction requires specialized methods (e.g., sensitivity analyses, pattern-mixture models)</li>")
+                caveats_html <- paste0(caveats_html, "<li><strong>Cannot definitively prove MCAR/MAR/MNAR:</strong> Runs test (exact discrete Swed-Eisenhart at small n) and last-quarter dropout test (Wilson CI + exact hypergeometric test) provide heuristic pattern assessments that assume chronological/entry row order; sorting by ID or outcome can create artificial patterns, and formal distinction of MCAR/MAR/MNAR requires specialized methods</li>")
                 caveats_html <- paste0(caveats_html, "<li><strong>Single-variable limitation:</strong> Missing data mechanisms often involve relationships between variables; multivariate approaches (Little's MCAR test with multiple variables) provide stronger evidence</li>")
                 caveats_html <- paste0(caveats_html, "<li><strong>Informative missingness:</strong> Even low missing percentages can bias results if missingness is related to outcome (MNAR)</li>")
                 caveats_html <- paste0(caveats_html, "</ul>")
@@ -2401,8 +2583,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 caveats_html <- paste0(caveats_html, "<h4>Clinical Validation Limitations</h4>")
                 caveats_html <- paste0(caveats_html, "<ul>")
                 caveats_html <- paste0(caveats_html, "<li><strong>Hard-coded reference ranges:</strong> Plausibility bounds are based on general population norms and may not suit all contexts (pediatric, ICU, elite athletes, diverse ethnic populations)</li>")
-                caveats_html <- paste0(caveats_html, "<li><strong>Unit inference is heuristic:</strong> Units are inferred from the value range and may be misclassified in edge cases (e.g., height in metres vs cm, creatinine in mg/dL vs \u{B5}mol/L); verify the units of flagged values</li>")
-                caveats_html <- paste0(caveats_html, "<li><strong>Variable name matching:</strong> Clinical checks use pattern matching on variable names (e.g., 'age', 'glucose', 'systolic'); may miss or misclassify non-standard naming</li>")
+                caveats_html <- paste0(caveats_html, "<li><strong>Unit inference is heuristic:</strong> Units are inferred from the data median and may be misclassified in edge cases (e.g., height in metres vs cm, hemoglobin in g/dL vs g/L, creatinine in mg/dL vs \u{B5}mol/L); verify the units of flagged values</li>")
+                caveats_html <- paste0(caveats_html, "<li><strong>Variable name matching:</strong> Clinical checks use whole-word matching on variable names for five implemented rules ('age', 'weight', 'height', 'hemoglobin', 'creatinine'); non-standard naming may skip a check</li>")
                 caveats_html <- paste0(caveats_html, "<li><strong>Context-specific ranges:</strong> Normal ranges vary by measurement method, population demographics, and clinical context; verify against study-specific protocols</li>")
                 caveats_html <- paste0(caveats_html, "</ul>")
 

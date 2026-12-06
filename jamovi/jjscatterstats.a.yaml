@@ -158,7 +158,7 @@ options:
             Add rug plot along axes to show data distribution.
 
     - name: marginalType
-      title: 'Marginal Plot Type'
+      title: 'Marginal plot type'
       type: List
       options:
         - title: None
@@ -175,7 +175,7 @@ options:
             Add marginal distribution plots using ggExtra package.
 
     - name: smoothMethod
-      title: 'Smooth Method'
+      title: 'Smooth method'
       type: List
       options:
         - title: Linear Model (lm)
@@ -192,7 +192,7 @@ options:
 
 
     - name: typestatistics
-      title: 'Statistical Test Type'
+      title: 'Statistical test type'
       type: List
       options:
         - title: Parametric (Pearson) - for normally distributed data
@@ -235,7 +235,7 @@ options:
             Optional custom plot title. When empty, a default title is constructed from the selected variable names.
 
     - name: xtitle
-      title: X-Title
+      title: X-axis title
       type: String
       default: ''
       description:
@@ -243,7 +243,7 @@ options:
             Optional custom x-axis label. When empty, the x-axis variable name is used.
 
     - name: ytitle
-      title: Y-Title
+      title: Y-axis title
       type: String
       default: ''
       description:
@@ -273,7 +273,7 @@ options:
             Display the statistical correlation subtitle (coefficient, confidence or credible interval, p-value or Bayes factor, and sample size) on the plots.
 
     - name: conflevel
-      title: Confidence Level
+      title: Confidence level
       type: Number
       default: 0.95
       min: 0.50
@@ -299,7 +299,7 @@ options:
             because the Bayes factor already appears in the subtitle.
 
     - name: k
-      title: Decimal Places
+      title: Decimal places
       type: Integer
       default: 2
       min: 0
@@ -317,7 +317,7 @@ options:
             Whether to display marginal histogram plots on the axes using ggside.
 
     - name: xsidefill
-      title: X-axis Marginal Fill Color
+      title: X-axis marginal fill color
       type: String
       default: '#009E73'
       description:
@@ -325,7 +325,7 @@ options:
             Fill color for x-axis marginal histogram.
 
     - name: ysidefill
-      title: Y-axis Marginal Fill Color
+      title: Y-axis marginal fill color
       type: String
       default: '#D55E00'
       description:
@@ -333,7 +333,7 @@ options:
             Fill color for y-axis marginal histogram.
 
     - name: pointsize
-      title: Point Size
+      title: Point size
       type: Number
       default: 3
       min: 0.1
@@ -343,7 +343,7 @@ options:
             Size of the scatter plot points.
 
     - name: pointalpha
-      title: Point Transparency
+      title: Point transparency
       type: Number
       default: 0.4
       min: 0
@@ -353,7 +353,7 @@ options:
             Transparency level for scatter plot points.
 
     - name: smoothlinesize
-      title: Smooth Line Size
+      title: Smooth line size
       type: Number
       default: 1.5
       min: 0.1
@@ -363,7 +363,7 @@ options:
             Width of the regression/smooth line.
 
     - name: smoothlinecolor
-      title: Smooth Line Color
+      title: Smooth line color
       type: String
       default: 'blue'
       description:
@@ -371,7 +371,7 @@ options:
             Color of the regression/smooth line.
 
     - name: plotwidth
-      title: Plot Width
+      title: Plot width
       type: Integer
       default: 600
       min: 300
@@ -381,7 +381,7 @@ options:
             Width of the plot in pixels. Default is 600.
 
     - name: plotheight
-      title: Plot Height
+      title: Plot height
       type: Integer
       default: 450
       min: 300
@@ -391,7 +391,7 @@ options:
             Height of the plot in pixels. Default is 450.
 
     - name: addGGPubrPlot
-      title: Publication-ready plot (ggpubr)
+      title: Publication-ready plot
       type: Bool
       default: false
       description:
@@ -399,7 +399,7 @@ options:
             Add publication-ready scatter plot using ggpubr package.
 
     - name: ggpubrPalette
-      title: ggpubr Color Palette
+      title: Color palette
       type: List
       options:
         - title: Journal of Clinical Oncology (jco)
@@ -420,7 +420,7 @@ options:
             Color palette for ggpubr scatter plot.
 
     - name: ggpubrAddCorr
-      title: Correlation coefficient (ggpubr)
+      title: Correlation coefficient
       type: Bool
       default: false
       description:
@@ -428,7 +428,7 @@ options:
             Add correlation statistics to ggpubr scatter plot.
 
     - name: ggpubrCorrMethod
-      title: Correlation Method (ggpubr)
+      title: Correlation method
       type: List
       options:
         - title: Pearson
@@ -441,7 +441,7 @@ options:
             Method for correlation in ggpubr plot.
 
     - name: ggpubrAddSmooth
-      title: Smooth trend line (ggpubr)
+      title: Smooth trend line
       type: Bool
       default: false
       description:
@@ -471,7 +471,7 @@ options:
             Show explanations of the statistical results
 
     - name: clinicalPreset
-      title: Clinical Preset
+      title: Clinical preset
       type: List
       options:
         - title: Custom

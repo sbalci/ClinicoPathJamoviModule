@@ -158,15 +158,15 @@ options:
       options:
         - title: "jamovi (Follow Global)"
           name: jamovi
-        - title: "Default ggplot2"
+        - title: "Default"
           name: default
         - title: "Viridis"
           name: viridis
-        - title: "RColorBrewer Set1"
+        - title: "ColorBrewer Set1"
           name: set1
-        - title: "RColorBrewer Dark2"
+        - title: "ColorBrewer Dark2"
           name: dark2
-        - title: "RColorBrewer Paired"
+        - title: "ColorBrewer Paired"
           name: paired
         - title: "Clinical Research"
           name: clinical

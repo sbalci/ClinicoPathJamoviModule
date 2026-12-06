@@ -222,6 +222,7 @@ options:
           R: >
             Name for the first milestone event (e.g., Surgery, Treatment Start). Leave blank to use the variable's name.
 
+    # library-audit 2026-10-23 meddecide [MEDIUM] DONE (same class): all variable roles sit in single top VariableSupplier, not buried in CollapseBoxes (guide §12)
     - name: milestone1Date
       title: "Milestone 1 date"
       type: Variable

@@ -234,7 +234,7 @@ children:
           - type: CheckBox
             name: originaltheme
   - type: CollapseBox
-    label: Publication-Ready Plots (ggpubr)
+    label: Publication-Ready Plots
     collapsed: true
     children:
       - type: Label

@@ -231,7 +231,7 @@ children:
               - type: ComboBox
                 name: marginalType
   - type: CollapseBox
-    label: Publication Scatter Plots (ggpubr)
+    label: Publication Scatter Plots
     collapsed: true
     children:
       - type: LayoutBox

@@ -32,24 +32,7 @@ clearWith:
 
 items:
 
-    - name: notices
-      title: Important Information
-      type: Preformatted
-      clearWith:
-        - dep
-        - group
-        - grvar
-        - counts
-        - ratio
-        - typestatistics
-        - seed
-        - paired
-        - clinicalpreset
-        - messages
-        - conflevel
-        - resultssubtitle
-        - addGGPubrDonut
-
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices emit via native jmvcore::Notice instead of Preformatted
     - name: about
       title: About This Analysis
       type: Html

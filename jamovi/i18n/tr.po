@@ -51,6 +51,24 @@ msgid ""
 "statistics and visualizations."
 msgstr ""
 
+#: R/benford.b.R
+msgid ""
+"(1) MAD (Mean Absolute Deviation): Primary measure of conformity using "
+"Nigrini (2012) Table 7.1 thresholds with closed upper bounds on lower bands. "
+"(2) Chi-square goodness-of-fit test: Tests overall distribution fit (a "
+"sparsity warning fires whenever the smallest expected bin count falls below "
+"1). (3) Mantissa Arc Test (Alexander, 2009): Tests for circular uniformity "
+"of log10 mantissas. All tests are from published Benford's Law literature "
+"(Nigrini, 2012)."
+msgstr ""
+"(1) MAD (Ortalama Mutlak Sapma): Alt bantlarda kapalı üst sınırlarla "
+"Nigrini (2012) Tablo 7.1 eşiklerini kullanan birincil uyum ölçüsü. (2) "
+"Ki-kare uyum iyiliği testi: Genel dağılım uyumunu test eder (en küçük "
+"beklenen aralık sayısı 1'in altına düştüğünde seyreklik uyarısı verilir). "
+"(3) Mantis Yay Testi (Alexander, 2009): log10 mantislerinin dairesel "
+"tekdüzeliğini test eder. Tüm testler yayımlanmış Benford Yasası "
+"literatüründen alınmıştır (Nigrini, 2012)."
+
 #: R/outcomeorganizer.b.R
 msgid ""
 "- A per-patient state code (0 = disease-free, 1 = disease, 2 = death from "
@@ -593,19 +611,6 @@ msgstr ""
 "(1 × zayıf boyanma yüzdesi) + (2 × orta boyanma yüzdesi) + (3 × güçlü "
 "boyanma yüzdesi); aralık 0 ile 300 arası."
 
-#: R/benford.b.R
-msgid ""
-"(1) MAD (Mean Absolute Deviation): Primary measure of conformity with "
-"validated thresholds. (2) Chi-square goodness-of-fit test: Tests overall "
-"distribution fit. (3) Mantissa Arc Test: Tests for subtle distributional "
-"anomalies. All tests are from published Benford's Law literature (Nigrini, "
-"2012)."
-msgstr ""
-"(1) MAD (Ortalama Mutlak Sapma): Doğrulanmış eşiklerle uyumun birincil "
-"ölçüsü. (2) Ki-kare uyum iyiliği testi: Genel dağılım uyumunu test eder. (3) "
-"Mantis Yay Testi: İnce dağılımsal anomalileri test eder. Tüm testler "
-"yayımlanmış Benford Yasası literatüründen alınmıştır (Nigrini, 2012)."
-
 #: R/multisurvival.b.R
 msgid "(95% CI {lower} to {upper})"
 msgstr "(%95 GA {lower} - {upper})"
@@ -826,6 +831,21 @@ msgstr ""
 msgid "[READY] {count} rater variables selected"
 msgstr ""
 
+#: R/benford.b.R
+msgid "{label}; not applicable because range spans less than two orders of magnitude"
+msgstr ""
+"{label}; aralık iki büyüklük derecesinden azını kapsadığı için uygulanamaz"
+
+#: R/benford.b.R
+msgid "{label}; not reliable at N={n}"
+msgstr "{label}; N={n} düzeyinde güvenilir değil"
+
+#: R/benford.b.R
+msgid "{nonpos} of these are zero or negative (only {pos} are strictly positive)."
+msgstr ""
+"Bunların {nonpos} tanesi sıfır veya negatiftir (yalnızca {pos} tanesi kesin "
+"olarak pozitiftir)."
+
 #: R/nonparametric.b.R
 msgid ""
 "{} group(s) have fewer than 5 observations. Results may be unreliable for "
@@ -891,7 +911,7 @@ msgstr "{censored} sansürlenmiş, {k} yarışan"
 
 #: R/benford.b.R
 msgid "{chi} = {stat}, df = {df}"
-msgstr ""
+msgstr "{chi} = {stat}, sd = {df}"
 
 #: R/decisioncompare.b.R
 msgid ""
@@ -1842,7 +1862,7 @@ msgstr "{n} negatif zaman aralığı saptandı (bitiş tarihi başlangıç tarih
 
 #: R/benford.b.R
 msgid "{n} negative values"
-msgstr ""
+msgstr "{n} negatif değer"
 
 #: R/agepyramid.b.R
 msgid ""
@@ -2086,7 +2106,7 @@ msgstr "takip süresi eksik {n} kayıt"
 
 #: R/benford.b.R
 msgid "{n} zero values"
-msgstr ""
+msgstr "{n} sıfır değer"
 
 #: R/timeinterval.b.R
 msgid ""
@@ -2455,7 +2475,7 @@ msgstr ""
 
 #: R/benford.b.R
 msgid "{stat2nl} = {stat}, df = {df}"
-msgstr ""
+msgstr "{stat2nl} = {stat}, sd = {df}"
 
 #: R/decisioncombine.b.R
 msgid ""
@@ -18516,6 +18536,256 @@ msgstr ""
 msgid "0,0.3,0.5,0.8"
 msgstr ""
 
+#: R/benford.b.R
+msgid ""
+"Benford's Law analysis of {n} observations spanning {decades} orders of "
+"magnitude (fewer than the two orders of magnitude required for Benford's "
+"Law). Finding: {level}."
+msgstr ""
+"{decades} büyüklük derecesini kapsayan (Benford Yasası için gereken iki "
+"büyüklük derecesinden az) {n} gözlemin Benford Yasası analizi. Bulgu: "
+"{level}."
+
+#: R/benford.b.R
+msgid ""
+"Benford's Law analysis of {n} observations using {d}-digit analysis: MAD = "
+"{mad} ({conformity}), chi-square p {pval}. Finding: {level}."
+msgstr ""
+"{d} basamaklı analiz kullanılarak {n} gözlemin Benford Yasası analizi: MAD "
+"= {mad} ({conformity}), ki-kare p {pval}. Bulgu: {level}."
+
+#: R/benford.b.R
+msgid ""
+"Benford's Law analysis of {n} observations, fewer than the 100 this analysis "
+"treats as a working minimum. At this size the digit-frequency tests detect "
+"only very large departures, so this run does not establish either a "
+"departure or its absence. Finding: {level}."
+msgstr ""
+"Bu analizin çalışma minimumu olarak kabul ettiği 100'den az olan {n} "
+"gözlemin Benford Yasası analizi. Bu büyüklükte basamak frekansı testleri "
+"yalnızca çok büyük sapmaları tespit eder, bu nedenle bu çalıştırma ne bir "
+"sapmayı ne de yokluğunu kanıtlar. Bulgu: {level}."
+
+#: R/benford.b.R
+msgid ""
+"Chi-square goodness-of-fit test indicates a departure from Benford's Law (p "
+"{p}). MAD = {mad}, which is {ratio} times the deviation expected from "
+"sampling noise alone at N={n} with {digits}-digit analysis ({floor}). The "
+"'{label}' label is not informative at this sample size, so this conclusion "
+"rests on the chi-square test and the size of the deviation relative to that "
+"noise level."
+msgstr ""
+"Ki-kare uyum iyiliği testi Benford Yasasından bir sapma olduğunu "
+"göstermektedir (p {p}). MAD = {mad}, bu değer {digits} basamaklı analiz ile "
+"N={n} örnekleminde yalnızca örnekleme gürültüsünden beklenen sapmanın "
+"{ratio} katıdır ({floor}). '{label}' etiketi bu örneklem büyüklüğünde "
+"bilgilendirici değildir, bu nedenle bu sonuç ki-kare testine ve sapmanın bu "
+"gürültü düzeyine göre büyüklüğüne dayanmaktadır."
+
+#: R/benford.b.R
+msgid "Chi-square: {stat} (p {p})"
+msgstr "Ki-kare: {stat} (p {p})"
+
+#: R/benford.b.R
+msgid ""
+"Conformity: {label} - not applicable because the variable spans less than "
+"two orders of magnitude"
+msgstr ""
+"Uyum: {label} - değişken iki büyüklük derecesinden azını kapsadığı için "
+"uygulanamaz"
+
+#: R/benford.b.R
+msgid ""
+"Conformity: {label} - not reliable at N={n} for {digits}-digit analysis "
+"(sampling noise alone gives MAD ~ {floor}; needs N >= {needed})"
+msgstr ""
+"Uyum: {label} - {digits} basamaklı analiz için N={n} düzeyinde güvenilir "
+"değil (yalnızca örnekleme gürültüsü MAD ~ {floor} verir; N >= {needed} "
+"gerekir)"
+
+#: R/benford.b.R
+msgid ""
+"Data shows marginally acceptable conformity to Benford's Law (MAD={mad}). "
+"Chi-square test: p {p}. Consider reviewing data collection procedures."
+msgstr ""
+"Veriler Benford Yasasına sınırda kabul edilebilir uyum gösteriyor "
+"(MAD={mad}). Ki-kare testi: p {p}. Veri toplama prosedürlerini gözden "
+"geçirmeyi düşünün."
+
+#: R/benford.b.R
+msgid ""
+"Ensure data represents independent, naturally occurring numbers (deduplicate "
+"repeated measurements per patient; avoid bounded or artificial ranges)"
+msgstr ""
+"Verilerin bağımsız ve doğal olarak oluşan sayıları temsil ettiğinden emin "
+"olun (hasta başına tekrarlanan ölçümleri tekilleştirin; sınırlı veya yapay "
+"aralıklardan kaçının)"
+
+#: R/benford.b.R
+msgid ""
+"Example valid data: multi-decade lab biomarker levels (e.g., troponin, PSA, "
+"CRP), cell counts, gene expression counts"
+msgstr ""
+"Örnek geçerli veriler: birden fazla büyüklük derecesini kapsayan "
+"laboratuvar biyobelirteç düzeyleri (örn. troponin, PSA, CRP), hücre "
+"sayımları, gen ekspresyon sayımları"
+
+#: R/benford.b.R
+msgid ""
+"Leading-digit distribution is consistent with Benford's Law (MAD={mad}, "
+"{label}; chi-square p {p}). Neither measure detected a departure. Absence of "
+"a detected departure is not evidence that the data contain no errors - this "
+"analysis examines only leading-digit frequencies."
+msgstr ""
+"Baştaki basamak dağılımı Benford Yasası ile tutarlıdır (MAD={mad}, {label}; "
+"ki-kare p {p}). Her iki ölçüm de bir sapma tespit etmedi. Tespit edilen bir "
+"sapmanın olmaması, verilerin hiç hata içermediğinin kanıtı değildir - bu "
+"analiz yalnızca baştaki basamak frekanslarını inceler."
+
+#: R/benford.b.R
+msgid ""
+"Leading-digit statistics are computed directly from base-10 decimal digits "
+"(diagnostic plots use benford.analysis). For technical details, see {link}."
+msgstr ""
+"Baştaki basamak istatistikleri doğrudan 10 tabanlı ondalık basamaklardan "
+"hesaplanır (tanı grafikleri benford.analysis paketini kullanır). Teknik "
+"ayrıntılar için bkz. {link}."
+
+#: R/benford.b.R
+msgid ""
+"MAD = {mad} falls in the '{label}' band, but the chi-square goodness-of-fit "
+"test detects a departure from Benford's Law (p {p}). The MAD is {ratio} "
+"times the deviation expected from sampling noise alone at N={n} with "
+"{digits}-digit analysis ({floor}), so the departure is statistically "
+"detectable but small in magnitude. The two measures disagree because the MAD "
+"cut-offs are fixed while the chi-square test gains power as N grows."
+msgstr ""
+"MAD = {mad} '{label}' bandına düşüyor, ancak ki-kare uyum iyiliği testi "
+"Benford Yasasından bir sapma tespit ediyor (p {p}). MAD, {digits} basamaklı "
+"analiz ile N={n} örnekleminde yalnızca örnekleme gürültüsünden beklenen "
+"sapmanın {ratio} katıdır ({floor}), bu nedenle sapma istatistiksel olarak "
+"tespit edilebilir ancak büyüklük olarak küçüktür. İki ölçüm uyuşmamaktadır "
+"çünkü MAD kesme noktaları sabitken ki-kare testi N büyüdükçe güç kazanır."
+
+#: R/benford.b.R
+msgid ""
+"MAD = {mad}. A conformity classification is not available for this digit "
+"setting; interpret the MAD and chi-square test (p {p}) directly. Larger MAD "
+"values indicate greater deviation from Benford's Law."
+msgstr ""
+"MAD = {mad}. Bu basamak ayarı için bir uyum sınıflandırması mevcut "
+"değildir; MAD ve ki-kare testini (p {p}) doğrudan yorumlayın. Daha büyük "
+"MAD değerleri Benford Yasasından daha büyük sapmayı gösterir."
+
+#: R/benford.b.R
+msgid "MAD conformity label not reliable at this sample size"
+msgstr "MAD uyum etiketi bu örneklem büyüklüğünde güvenilir değil"
+
+#: R/benford.b.R
+msgid "Mantissa Arc Test: {l2} = {stat} (p {p})"
+msgstr "Mantis Yay Testi: {l2} = {stat} (p {p})"
+
+#: R/benford.b.R
+msgid "Nigrini (2012)"
+msgstr "Nigrini (2012)"
+
+#: R/benford.b.R
+msgid ""
+"Nigrini's MAD cut-off for {digits}-digit analysis is {cutoff}, but sampling "
+"noise alone produces a MAD of about {floor} at N={n}, so the label '{label}' "
+"cannot separate a real departure from noise. It needs at least N = {needed}. "
+"The assessment below is taken instead from the chi-square goodness-of-fit "
+"test, together with the size of the MAD relative to that noise level."
+msgstr ""
+"Nigrini'nin {digits} basamaklı analiz için MAD kesme değeri {cutoff}'dur, "
+"ancak tek başına örnekleme gürültüsü N={n} iken yaklaşık {floor} MAD "
+"üretir; bu nedenle '{label}' etiketi gerçek bir sapmayı gürültüden "
+"ayıramaz. En az N = {needed} gerekir. Aşağıdaki değerlendirme bunun yerine "
+"ki-kare uyum iyiliği testinden ve MAD'nin bu gürültü düzeyine göre "
+"büyüklüğünden alınmıştır."
+
+#: R/benford.b.R
+msgid ""
+"No evidence of departure from Benford's Law (chi-square p {p}). MAD = {mad}, "
+"which is near the expected mean from sampling noise at N={n} with "
+"{digits}-digit analysis (about {floor}), so the '{label}' label is not "
+"informative at this sample size."
+msgstr ""
+"Benford Yasasından sapma kanıtı yok (ki-kare p {p}). MAD = {mad}, bu değer "
+"{digits} basamaklı analiz ile N={n} örnekleminde örnekleme gürültüsünden "
+"beklenen ortalamaya yakındır (yaklaşık {floor}), bu nedenle '{label}' "
+"etiketi bu örneklem büyüklüğünde bilgilendirici değildir."
+
+#: R/benford.b.R
+msgid ""
+"No evidence of departure from Benford's Law on the chi-square test (p {p}). "
+"MAD = {mad} ({ratio} times the expected mean from sampling noise of {floor} "
+"at N={n} with {digits}-digit analysis); the '{label}' label is not usable "
+"below N = {needed}."
+msgstr ""
+"Ki-kare testinde Benford Yasasından sapma kanıtı yok (p {p}). MAD = {mad} "
+"({digits} basamaklı analiz ile N={n} örnekleminde {floor} örnekleme "
+"gürültüsü beklenen ortalamasının {ratio} katı); '{label}' etiketi N = "
+"{needed} altında kullanılamaz."
+
+#: R/benford.b.R
+msgid ""
+"No observations fell in the two most-deviating leading-digit bins ({bins}; "
+"expected share under Benford's Law: {pct})."
+msgstr ""
+"En çok sapan iki baştaki basamak aralığına hiçbir gözlem düşmedi ({bins}; "
+"Benford Yasasına göre beklenen pay: {pct})."
+
+#: R/benford.b.R
+msgid ""
+"Note: {nonpos} of those values are zero or negative, leaving {pos} strictly "
+"positive observations."
+msgstr ""
+"Not: Bu değerlerin {nonpos} tanesi sıfır veya negatiftir; geriye kesin "
+"olarak pozitif {pos} gözlem kalmaktadır."
+
+#: R/benford.b.R
+msgid ""
+"p-value {p}. Not used for Assessment because the variable spans less than "
+"two orders of magnitude."
+msgstr ""
+"p-değeri {p}. Değişken iki büyüklük derecesinden azını kapsadığı için "
+"Değerlendirme için kullanılmamıştır."
+
+#: R/benford.b.R
+msgid "p-value {p}. Reported for completeness; sample size is below 100."
+msgstr ""
+"p-değeri {p}. Eksiksizlik amacıyla bildirilmiştir; örneklem büyüklüğü "
+"100'ün altındadır."
+
+#: R/benford.b.R
+msgid ""
+"p-value {p}. Supplementary: this test examines the mantissa distribution "
+"rather than the leading digits, and the Assessment row is not based on it. "
+"On data that follow Benford's Law it reaches p below 0.05 about once in "
+"twenty runs, like any other test, so a small p-value here alongside a "
+"chi-square p-value that is not small is an ordinary result rather than a "
+"contradiction."
+msgstr ""
+"p-değeri {p}. Ek bilgi: bu test baştaki basamaklar yerine mantis dağılımını "
+"inceler ve Değerlendirme satırı buna dayanmaz. Benford Yasasını takip eden "
+"verilerde, diğer tüm testler gibi yirmi çalıştırmada yaklaşık bir kez p "
+"0.05'in altına düşer, bu nedenle burada küçük olmayan bir ki-kare "
+"p-değerinin yanında küçük bir p-değeri bir çelişki değil, olağan bir "
+"sonuçtur."
+
+#: R/benford.b.R
+msgid "p-value {p}. This is the test the Assessment row is based on."
+msgstr "p-değeri {p}. Değerlendirme satırının dayandığı test budur."
+
+#: R/benford.b.R
+msgid ""
+"p-value {p}. Used together with the MAD conformity classification for the "
+"Assessment row."
+msgstr ""
+"p-değeri {p}. Değerlendirme satırı için MAD uyum sınıflandırması ile "
+"birlikte kullanılmıştır."
+
 #: parallelplot/options/scaling/uniminmax.title
 msgctxt "0,1"
 msgid "Scale to"
@@ -29708,6 +29978,10 @@ msgid "Analysis step could not be completed"
 msgstr ""
 
 #: R/benford.b.R
+msgid "Analysis stopped: invalid number of digits"
+msgstr "Analiz durduruldu: geçersiz basamak sayısı"
+
+#: R/benford.b.R
 msgid "Analysis stopped: no rows to analyze"
 msgstr "Analiz durduruldu: analiz edilecek satır yok"
 
@@ -35768,29 +36042,11 @@ msgstr "Benford Yasası Analizi"
 
 #: R/benford.b.R
 msgid ""
-"Benford's Law analysis of {n} observations using {d}-digit analysis: MAD = "
-"{mad} ({conformity}), chi-square p = {pval}. Finding: {level}."
-msgstr ""
-"{d} basamaklı analiz kullanılarak {n} gözlemin Benford Yasası analizi: MAD = "
-"{mad} ({conformity}), ki-kare p = {pval}. Bulgu: {level}."
-
-#: R/benford.b.R
-msgid ""
-"Benford's Law analysis of {n} observations, fewer than the 100 this analysis "
-"treats as a working minimum. At this size the digit-frequency tests detect "
-"only very large departures, so this run does not establish either a "
-"departure or its absence."
-msgstr ""
-"Bu analizin çalışma minimumu olarak kabul ettiği 100'den az olan {n} "
-"gözlemin Benford Yasası analizi. Bu büyüklükte basamak frekansı testleri "
-"yalnızca çok büyük sapmaları tespit eder, bu nedenle bu çalıştırma bir "
-"sapmayı veya sapmanın olmadığını kanıtlamaz."
-
-#: R/benford.b.R
-msgid ""
 "Benford's Law analysis requires at least {n} valid observations for "
 "meaningful results."
 msgstr ""
+"Benford Yasası analizi anlamlı sonuçlar için en az {n} geçerli gözlem "
+"gerektirir."
 
 #: R/benford.b.R
 msgid "Benford's Law only applies to positive numbers."
@@ -44451,22 +44707,6 @@ msgstr ""
 msgid "Chi-Square Goodness of Fit"
 msgstr "Ki-kare uyum iyiliği"
 
-#: R/benford.b.R
-msgid ""
-"Chi-square goodness-of-fit test indicates a departure from Benford's Law "
-"(p={p}). MAD = {mad}, which is {ratio} times the deviation expected from "
-"sampling noise alone at N={n} with {digits}-digit analysis ({floor}). The "
-"'{label}' label is not informative at this sample size, so this conclusion "
-"rests on the chi-square test and the size of the deviation relative to that "
-"noise level."
-msgstr ""
-"Ki-kare uyum iyiliği testi Benford Yasasından bir sapma olduğunu "
-"göstermektedir (p={p}). MAD = {mad}, bu değer {digits} basamaklı analiz ile "
-"N={n} örnekleminde yalnızca örnekleme gürültüsünden beklenen sapmanın "
-"{ratio} katıdır ({floor}). '{label}' etiketi bu örneklem büyüklüğünde "
-"bilgilendirici değildir, bu nedenle bu sonuç ki-kare testine ve sapmanın bu "
-"gürültü düzeyine göre büyüklüğüne dayanmaktadır."
-
 #: R/jjpiestats.b.R
 msgid "Chi-square is unreliable here: %d of %d expected cell counts are below 5."
 msgstr ""
@@ -44568,10 +44808,6 @@ msgstr ""
 #: crosstable/options/pcat.title
 msgid "Chi-square vs Fisher's exact test"
 msgstr "Ki-kare ve Fisher kesin testi karşılaştırması"
-
-#: R/benford.b.R
-msgid "Chi-square: {stat} (p = {p})"
-msgstr "Ki-kare: {stat} (p = {p})"
 
 #: enhancedtables/options/test_type/categorical.title
 msgid "Chi-square/Fisher"
@@ -56408,15 +56644,6 @@ msgstr "Çakışan Seçenekler"
 msgid "Conformity: {label}"
 msgstr "Uyum: {label}"
 
-#: R/benford.b.R
-msgid ""
-"Conformity: {label} - not reliable at N={n} for {digits}-digit analysis "
-"(sampling noise alone gives MAD ~ {floor}; needs N > {needed})"
-msgstr ""
-"Uyum: {label} - {digits} basamaklı analiz için N={n} düzeyinde güvenilir "
-"değil (yalnızca örnekleme gürültüsü MAD ~ {floor} verir; N > {needed} "
-"gerekir)"
-
 #: rocreg/options/adjustment_purpose/confounder.title
 msgid "Confounder Control"
 msgstr ""
@@ -62487,7 +62714,7 @@ msgstr ""
 
 #: R/benford.b.R
 msgid "Current data: {n} valid observations"
-msgstr ""
+msgstr "Mevcut veri: {n} geçerli gözlem"
 
 #: timeupdatesurvival/results/dynamicPredictions.columns.title
 msgid "Current Hazard Ratio"
@@ -64685,15 +64912,6 @@ msgid ""
 "Data shows high skewness. Consider log transformation if appropriate for "
 "your clinical context."
 msgstr ""
-
-#: R/benford.b.R
-msgid ""
-"Data shows marginally acceptable conformity to Benford's Law (MAD={mad}). "
-"Chi-square test: p={p}. Consider reviewing data collection procedures."
-msgstr ""
-"Veriler Benford Yasasına sınırda kabul edilebilir uyum gösteriyor "
-"(MAD={mad}). Ki-kare testi: p={p}. Veri toplama prosedürlerini gözden "
-"geçirmeyi düşünün."
 
 #: bbcplots/options/source_text.title
 #: clinicaldataintegration/ui[1][0].label
@@ -68263,7 +68481,7 @@ msgstr ""
 #: R/benford.b.R
 #: friedmantest/results/rankAnalysis.columns.title
 msgid "Deviation"
-msgstr ""
+msgstr "Sapma"
 
 #: aalenhazard/results/constantEffectsTest.columns.title
 #: aalenhazard/results/goodnessOfFit.columns.title
@@ -69463,7 +69681,7 @@ msgstr ""
 
 #: R/benford.b.R
 msgid "Digit"
-msgstr ""
+msgstr "Basamak"
 
 #: benford/results/plot.title
 msgid "Digit Distribution Analysis"
@@ -69493,7 +69711,7 @@ msgstr ""
 
 #: R/benford.b.R
 msgid "Digits"
-msgstr ""
+msgstr "Basamaklar"
 
 #: gtsummary/options/digitsByGroup.title
 msgid "Digits for By-Group Statistics"
@@ -76927,12 +77145,6 @@ msgstr ""
 msgid "Ensure column names don't start with numbers"
 msgstr "Sütun adlarının sayıyla başlamadığından emin olun"
 
-#: R/benford.b.R
-msgid "Ensure data represents naturally occurring numbers (not artificial ranges)"
-msgstr ""
-"Verilerin (yapay aralıklar değil) doğal olarak oluşan sayıları temsil "
-"ettiğinden emin olun"
-
 #: R/multisurvival.b.R
 msgid "Ensure no variables have completely missing data"
 msgstr "Hiçbir değişkenin tamamen eksik olmadığından emin olun"
@@ -78126,6 +78338,9 @@ msgid ""
 "least 30 valid observations. Consider combining data or using a different "
 "variable."
 msgstr ""
+"Hata: Benford Yasası analizi için yetersiz veri. Bu test en az 30 geçerli "
+"gözlem gerektirir. Verileri birleştirmeyi veya farklı bir değişken "
+"kullanmayı düşünün."
 
 #: R/waterfall.b.R
 msgid "Error: Missing required columns:"
@@ -80754,12 +80969,6 @@ msgstr ""
 msgid "Example only:"
 msgstr "Yalnızca örnek:"
 
-#: R/benford.b.R
-msgid "Example valid data: lab test values, patient ages, tumor sizes, cell counts"
-msgstr ""
-"Örnek geçerli veriler: laboratuvar test değerleri, hasta yaşları, tümör "
-"boyutları, hücre sayımları"
-
 #: R/multisurvival.b.R
 msgid "Example:"
 msgstr "Örnek:"
@@ -81395,7 +81604,7 @@ msgstr ""
 
 #: R/benford.b.R
 msgid "Expected %"
-msgstr ""
+msgstr "Beklenen %"
 
 #: sigmametrics/results/defectRateAnalysis.columns.title
 msgid "Expected Annual Errors"
@@ -82118,14 +82327,12 @@ msgstr ""
 msgid "Explicit negative reference level"
 msgstr "Açıkça belirtilmiş negatif referans düzeyi"
 
-#: package/analyses/benford.menuGroup
 #: package/analyses/agepyramid.menuGroup
 #: package/analyses/alluvial.menuGroup
 #: package/analyses/categorize.menuGroup
 #: package/analyses/checkdata.menuGroup
 #: agepyramid/options.menuGroup
 #: alluvial/options.menuGroup
-#: benford/options.menuGroup
 #: categorize/options.menuGroup
 #: checkdata/options.menuGroup
 msgid "Exploration"
@@ -82257,6 +82464,8 @@ msgstr ""
 #: tableone/options.menuGroup
 #: vartree/options.menuGroup
 #: venn/options.menuGroup
+#: package/analyses/benford.menuGroup
+#: benford/options.menuGroup
 msgid "ExplorationT"
 msgstr ""
 
@@ -87493,10 +87702,6 @@ msgstr ""
 #: spikeslabpriors/options/time_variable.description
 #: spikeslabpriors/options/status_variable.description
 msgid "For survival analysis"
-msgstr ""
-
-#: R/benford.b.R
-msgid "For technical details, see {link}"
 msgstr ""
 
 #: R/survival.b.R
@@ -103237,7 +103442,7 @@ msgstr ""
 
 #: R/benford.b.R
 msgid "Invalid Values Detected"
-msgstr ""
+msgstr "Geçersiz Değerler Tespit Edildi"
 
 #: R/lassocox.b.R
 msgid "Invalid variable selection."
@@ -107200,18 +107405,6 @@ msgstr "Baştaki Basamak Aralık Üyeliği"
 msgid "Leading-digit bin membership"
 msgstr "Baştaki basamak aralık üyeliği"
 
-#: R/benford.b.R
-msgid ""
-"Leading-digit distribution is consistent with Benford's Law (MAD={mad}, "
-"{label}; chi-square p={p}). Neither measure detected a departure. Absence of "
-"a detected departure is not evidence that the data contain no errors - this "
-"analysis examines only leading-digit frequencies."
-msgstr ""
-"Baştaki basamak dağılımı Benford Yasası ile tutarlıdır (MAD={mad}, {label}; "
-"ki-kare p={p}). Her iki ölçüm de bir sapma tespit etmedi. Tespit edilen bir "
-"sapmanın olmaması, verilerin hiç hata içermediğinin kanıtı değildir - bu "
-"analiz yalnızca baştaki basamak frekanslarını inceler."
-
 #: R/checkdata.b.R
 msgid "Leading/trailing spaces detected in categories"
 msgstr ""
@@ -108210,7 +108403,7 @@ msgstr "Kısıtlılıklar"
 
 #: R/benford.b.R
 msgid "Limited Data Range"
-msgstr ""
+msgstr "Sınırlı Veri Aralığı"
 
 #: R/enhancedROC.b.R
 msgid ""
@@ -111064,32 +111257,6 @@ msgid "MAD (Median Abs. Deviation)"
 msgstr ""
 
 #: R/benford.b.R
-msgid ""
-"MAD = {mad} falls in the '{label}' band, but the chi-square goodness-of-fit "
-"test detects a departure from Benford's Law (p={p}). The MAD is {ratio} "
-"times the deviation expected from sampling noise alone at N={n} with "
-"{digits}-digit analysis ({floor}), so the departure is statistically "
-"detectable but small in magnitude. The two measures disagree because the MAD "
-"cut-offs are fixed while the chi-square test gains power as N grows."
-msgstr ""
-"MAD = {mad} '{label}' bandına düşüyor, ancak ki-kare uyum iyiliği testi "
-"Benford Yasasından bir sapma tespit ediyor (p={p}). MAD, {digits} basamaklı "
-"analiz ile N={n} örnekleminde yalnızca örnekleme gürültüsünden beklenen "
-"sapmanın {ratio} katıdır ({floor}), bu nedenle sapma istatistiksel olarak "
-"tespit edilebilir ancak büyüklük olarak küçüktür. İki ölçüm uyuşmamaktadır "
-"çünkü MAD kesme noktaları sabitken ki-kare testi N büyüdükçe güç kazanır."
-
-#: R/benford.b.R
-msgid ""
-"MAD = {mad}. A conformity classification is not available for this digit "
-"setting; interpret the MAD and chi-square test (p={p}) directly. Larger MAD "
-"values indicate greater deviation from Benford's Law."
-msgstr ""
-"MAD = {mad}. Bu basamak ayarı için bir uyum sınıflandırması mevcut değildir; "
-"MAD ve ki-kare testini (p={p}) doğrudan yorumlayın. Daha büyük MAD değerleri "
-"Benford Yasasından daha büyük sapmayı gösterir."
-
-#: R/benford.b.R
 msgid "MAD conformity label not usable at this sample size"
 msgstr "MAD uyum etiketi bu örneklem büyüklüğünde kullanılamaz"
 
@@ -111428,10 +111595,6 @@ msgstr ""
 #: R/benford.b.R
 msgid "Mantissa Arc Test"
 msgstr "Mantis Yay Testi"
-
-#: R/benford.b.R
-msgid "Mantissa Arc Test: {l2} = {stat} (p = {p})"
-msgstr ""
 
 #: nonparametricregression/options/bandwidth_method/manual.title
 #: plscox/options/component_selection/manual.title
@@ -124917,21 +125080,6 @@ msgstr "Sonraki adım:"
 msgid "NI Margin Scale"
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"Nigrini's MAD cut-off for {digits}-digit analysis is {cutoff}, but sampling "
-"noise alone produces a MAD of about {floor} at N={n}, so the label '{label}' "
-"cannot separate a real departure from noise. It needs N above {needed}. The "
-"assessment below is taken instead from the chi-square goodness-of-fit test, "
-"together with the size of the MAD relative to that noise level."
-msgstr ""
-"Nigrini'nin {digits} basamaklı analiz için MAD kesme değeri {cutoff}'dur, "
-"ancak tek başına örnekleme gürültüsü N={n} iken yaklaşık {floor} MAD üretir; "
-"bu nedenle '{label}' etiketi gerçek bir sapmayı gürültüden ayıramaz. N'in "
-"{needed} üzerinde olması gerekir. Aşağıdaki değerlendirme bunun yerine "
-"ki-kare uyum iyiliği testinden ve MAD'nin bu gürültü düzeyine göre "
-"büyüklüğünden alınmıştır."
-
 #: R/jointmodeling.b.R
 msgid "nlme package is required for longitudinal models"
 msgstr ""
@@ -126170,18 +126318,6 @@ msgstr ""
 msgid "No evidence of a difference"
 msgstr "Fark olduğuna dair kanıt yok"
 
-#: R/benford.b.R
-msgid ""
-"No evidence of departure from Benford's Law (chi-square p={p}). MAD = {mad}, "
-"which is within the range expected from sampling noise alone at N={n} with "
-"{digits}-digit analysis (about {floor}), so the '{label}' label is not "
-"informative at this sample size."
-msgstr ""
-"Benford Yasasından sapma kanıtı yok (ki-kare p={p}). MAD = {mad}, bu değer "
-"{digits} basamaklı analiz ile N={n} örnekleminde tek başına örnekleme "
-"gürültüsünden beklenen aralıktadır (yaklaşık {floor}), bu nedenle '{label}' "
-"etiketi bu örneklem büyüklüğünde bilgilendirici değildir."
-
 #: R/summarydata.b.R
 msgid "no evidence of departure from normality"
 msgstr "normallikten sapma lehine kanıt yok"
@@ -126541,16 +126677,6 @@ msgid ""
 msgstr ""
 "Belirtilen yaş sınırı aralığına düşen gözlem yok. Özel yaş sınırlarını veya "
 "aralık genişliğini veriyi kapsayacak biçimde düzenleyin."
-
-#: R/benford.b.R
-msgid ""
-"No observations fell in the two most-deviating leading-digit bins. This does "
-"not by itself establish conformity to Benford's Law; see the MAD and "
-"chi-square results in the summary table."
-msgstr ""
-"En çok sapan iki baştaki basamak aralığına hiçbir gözlem düşmedi. Bu durum "
-"tek başına Benford Yasasına uyumu kanıtlamaz; özet tablosundaki MAD ve "
-"ki-kare sonuçlarına bakın."
 
 #: R/advancedraincloud.b.R
 msgid "No observations remain after outlier exclusion."
@@ -131278,6 +131404,10 @@ msgstr ""
 msgid "Number of digits"
 msgstr "Basamak sayısı"
 
+#: R/benford.b.R
+msgid "Number of digits must be a whole number between 1 and 3."
+msgstr "Basamak sayısı 1 ile 3 arasında bir tam sayı olmalıdır."
+
 #: patientsimilarity/options/dimensions.title
 #: patientsimilarity/ui[1][1].label
 msgid "Number of Dimensions"
@@ -132713,7 +132843,7 @@ msgstr ""
 
 #: R/benford.b.R
 msgid "Observed %"
-msgstr ""
+msgstr "Gözlenen %"
 
 #: R/survival.b.R
 msgid "Observed %.3f vs predicted %.3f"
@@ -139208,26 +139338,6 @@ msgstr ""
 msgid "p-value (Upper)"
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"p-value = {p}. Supplementary: this test examines the mantissa distribution "
-"rather than the leading digits, and the Assessment row is not based on it. "
-"On data that follow Benford's Law it reaches p below 0.05 about once in "
-"twenty runs, like any other test, so a small p-value here alongside a "
-"chi-square p-value that is not small is an ordinary result rather than a "
-"contradiction."
-msgstr ""
-"p-değeri = {p}. Ek bilgi: bu test baştaki basamaklar yerine mantis "
-"dağılımını inceler ve Değerlendirme satırı buna dayanmaz. Benford Yasasını "
-"takip eden verilerde, diğer tüm testler gibi yirmi çalıştırmada yaklaşık bir "
-"kez p 0.05'in altına düşer, bu nedenle burada küçük olmayan bir ki-kare "
-"p-değerinin yanında küçük bir p-değeri bir çelişki değil, olağan bir "
-"sonuçtur."
-
-#: R/benford.b.R
-msgid "p-value = {p}. This is the test the Assessment row is based on."
-msgstr "p-değeri = {p}. Değerlendirme satırının dayandığı test budur."
-
 #: groupedbar/options/padjust.title
 #: jjridges/options/p_adjust_method.title
 #: nonparametric/options/p_adjustment.title
@@ -139678,10 +139788,6 @@ msgstr ""
 #: robustcorrelation/results/package_status.title
 msgid "Package Availability Status"
 msgstr ""
-
-#: R/benford.b.R
-msgid "Package documentation"
-msgstr "Paket belgeleri"
 
 #: advancedSurvivalPower/results/message.title
 msgid "Package Installation Required"
@@ -174942,6 +175048,91 @@ msgstr ""
 msgid "Sick %"
 msgstr ""
 
+#: R/benford.b.R
+msgid ""
+"The leading-digit distribution departs from Benford's Law (MAD={mad}, "
+"{label}; chi-square p {p}). The deviation exceeds Nigrini's nonconformity "
+"cut-off for this digit setting. Benford's Law describes how leading digits "
+"are distributed in data spanning several orders of magnitude; a departure "
+"indicates the values do not follow that pattern and does not by itself "
+"identify a cause."
+msgstr ""
+"Baştaki basamak dağılımı Benford Yasasından sapmaktadır (MAD={mad}, "
+"{label}; ki-kare p {p}). Sapma, bu basamak ayarı için Nigrini'nin "
+"uyumsuzluk kesme değerini aşmaktadır. Benford Yasası birden fazla büyüklük "
+"derecesini kapsayan verilerde baştaki basamakların nasıl dağıldığını "
+"açıklar; bir sapma, değerlerin bu deseni takip etmediğini gösterir ve tek "
+"başına bir neden belirlemez."
+
+#: R/benford.b.R
+msgid ""
+"The values span {decades} orders of magnitude. Benford's Law describes data "
+"spanning several orders of magnitude, so below two decades the leading-digit "
+"frequencies are determined by where the range starts and stops rather than "
+"by how the values were recorded. The measured MAD of {mad} and chi-square p "
+"{p} are reported above, but for this variable they carry no information "
+"about recording quality and are not interpreted here."
+msgstr ""
+"Değerler {decades} büyüklük derecesini kapsamaktadır. Benford Yasası birkaç "
+"büyüklük derecesini kapsayan verileri açıklar, bu nedenle iki dekatın "
+"altında baştaki basamak frekansları değerlerin nasıl kaydedildiğinden "
+"ziyade aralığın nerede başlayıp bittiği tarafından belirlenir. Ölçülen MAD "
+"({mad}) ve ki-kare p {p} yukarıda bildirilmiştir, ancak bu değişken için "
+"kayıt kalitesi hakkında hiçbir bilgi taşımazlar ve burada yorumlanmazlar."
+
+#: R/benford.b.R
+msgid ""
+"This does not by itself establish conformity to Benford's Law; see the MAD "
+"and chi-square results in the summary table."
+msgstr ""
+"Bu durum tek başına Benford Yasasına uyumu kanıtlamaz; özet tablosundaki "
+"MAD ve ki-kare sonuçlarına bakın."
+
+#: R/benford.b.R
+msgid ""
+"Two measures are read together. The MAD (Mean Absolute Deviation) conformity "
+"label measures the SIZE of the departure against Nigrini's "
+"digit-count-specific cutoffs, and its label is only used once the sample is "
+"large enough for those cutoffs to exceed twice the exact binomial "
+"sampling-noise floor (981 observations at 1 digit, 5204 at 2, 10203 at 3); "
+"above that threshold both Marginally acceptable conformity and Nonconformity "
+"trigger a Departure detected finding, while below it the summary table says "
+"so and the verdict comes from the chi-square test instead. The chi-square "
+"goodness-of-fit test asks whether ANY departure is detectable and gains "
+"power as N grows, so at large N it can flag a departure too small to move "
+"the MAD label - reported here as a detectable but small departure rather "
+"than as an all-clear. The flagged-observation count is bin membership, not "
+"an outlier count, and is descriptive only."
+msgstr ""
+"İki ölçüm birlikte okunur. MAD (Ortalama Mutlak Sapma) uyum etiketi, "
+"sapmanın BÜYÜKLÜĞÜNÜ Nigrini'nin basamak sayısına özgü kesme noktalarına "
+"göre ölçer ve etiketi yalnızca örneklem bu kesme noktalarının kesin binom "
+"örnekleme gürültüsü tabanının iki katını aşacak kadar büyük olduğunda "
+"kullanılır (1 basamakta 981 gözlem, 2'de 5204, 3'te 10203); bu eşiğin "
+"üzerinde hem 'Marginally acceptable conformity' hem de 'Nonconformity' "
+"'Sapma tespit edildi' bulgusunu tetikler, bunun altında ise özet tablosu "
+"bunu belirtir ve karar bunun yerine ki-kare testinden gelir. Ki-kare uyum "
+"iyiliği testi HERHANGİ bir sapmanın tespit edilip edilmediğini sorar ve N "
+"büyüdükçe güç kazanır, bu nedenle büyük N'de MAD etiketini değiştiremeyecek "
+"kadar küçük bir sapmayı işaretleyebilir - burada tamamen temiz bir durumdan "
+"ziyade tespit edilebilir ancak küçük bir sapma olarak bildirilir. "
+"İşaretlenen gözlem sayısı aralık üyeliğidir, aykırı değer sayımı değildir "
+"ve yalnızca tanımlayıcıdır."
+
+#: R/benford.b.R
+msgid ""
+"Use with naturally occurring numerical data (lab values, measurements, "
+"counts) that span multiple orders of magnitude. Requires at least 100 "
+"observations for reliable results, and assumes independent observations "
+"(deduplicate or aggregate repeated measurements per patient). Not suitable "
+"for artificial ranges, assigned IDs, or categorical data."
+msgstr ""
+"Birden fazla büyüklük derecesini kapsayan doğal olarak oluşan sayısal "
+"verilerle (laboratuvar değerleri, ölçümler, sayımlar) kullanın. Güvenilir "
+"sonuçlar için en az 100 gözlem gerektirir ve bağımsız gözlemler varsayar "
+"(hasta başına tekrarlanan ölçümleri tekilleştirin veya birleştirin). Yapay "
+"aralıklar, atanmış kimlikler veya kategorik veriler için uygun değildir."
+
 #: clinicaltrialdesign/options/multiple_comparisons/sidak.title
 msgid "Šidák Correction"
 msgstr ""
@@ -190221,6 +190412,20 @@ msgid ""
 "sample is too small for the tests to resolve anything but a very large "
 "departure."
 msgstr ""
+"Değerlendirme satırı ne kadar endişelenilmesi gerektiğini değil, testlerin "
+"ne bulduğunu bildirir - bu yargı değişkenin nasıl toplandığına bağlıdır ve "
+"size aittir. {nodeparture}, baştaki basamak frekanslarının Benford Yasası "
+"ile tutarlı olduğu anlamına gelir; bu test yalnızca baştaki basamaklara "
+"baktığı için verilerin hatasız olduğunu kanıtlamaz. {departure}, "
+"frekansların Benford Yasasından örnekleme gürültüsünün açıklayabileceğinden "
+"daha fazla farklılaştığı anlamına gelir; sistematik yuvarlama, tercih "
+"edilen veya tekrarlanan değerler, tespit sınırında kesilme ve farklı "
+"girilmiş bir kayıt alt kümesi — tıpkı basitçe Benford Yasasını takip "
+"etmeyen bir değişken gibi — bunu üretir ve test bunlar arasında ayrım "
+"yapmaz. {notassessable}, yöntemin geçerli olmadığı iki büyüklük "
+"derecesinden az bir aralığı kapsayan veriler anlamına gelir. {limited}, "
+"örneklemin testlerin çok büyük bir sapma dışındaki sapmaları ayırt "
+"edemeyeceği kadar küçük olduğu anlamına gelir."
 
 #: R/agreement.b.R
 msgid ""
@@ -194262,22 +194467,6 @@ msgstr ""
 "Farklı bir yöntem deneyin veya testlerin neredeyse tam uyum gösterip "
 "göstermediğini ya da ayrı sınıflar hakkında az bilgi sağlayıp sağlamadığını "
 "denetleyin."
-
-#: R/benford.b.R
-msgid ""
-"The leading-digit distribution departs from Benford's Law (MAD={mad}, "
-"{label}; chi-square p={p}). The deviation exceeds Nigrini's nonconformity "
-"cut-off for this digit setting. Benford's Law describes how leading digits "
-"are distributed in data spanning several orders of magnitude; a departure "
-"indicates the values do not follow that pattern and does not by itself "
-"identify a cause."
-msgstr ""
-"Baştaki basamak dağılımı Benford Yasasından sapmaktadır (MAD={mad}, {label}; "
-"ki-kare p={p}). Sapma, bu basamak ayarı için Nigrini'nin uyumsuzluk kesme "
-"değerini aşmaktadır. Benford Yasası birden fazla büyüklük derecesini "
-"kapsayan verilerde baştaki basamakların nasıl dağıldığını açıklar; bir "
-"sapma, değerlerin bu deseni takip etmediğini gösterir ve tek başına bir "
-"neden belirlemez."
 
 #: R/agepyramid.b.R
 msgid ""
@@ -199167,22 +199356,6 @@ msgstr ""
 "Değerler her grup içinde kabaca simetriktir. Test orta büyüklükteki "
 "örneklemlerde hafif çarpıklığı tolere eder ancak ağır kuyrukları veya "
 "taban/tavan etkisini tolere etmez; keman grafiklerini inceleyin."
-
-#: R/benford.b.R
-msgid ""
-"The values span {decades} orders of magnitude. Benford's Law describes data "
-"spanning several orders of magnitude, so below two decades the leading-digit "
-"frequencies are determined by where the range starts and stops rather than "
-"by how the values were recorded. The measured MAD of {mad} and chi-square p "
-"of {p} are reported above, but for this variable they carry no information "
-"about recording quality and are not interpreted here."
-msgstr ""
-"Değerler {decades} büyüklük derecesini kapsamaktadır. Benford Yasası birkaç "
-"büyüklük derecesini kapsayan verileri açıklar, bu nedenle iki dekatın "
-"altında baştaki basamak frekansları değerlerin nasıl kaydedildiğinden ziyade "
-"aralığın nerede başlayıp bittiği tarafından belirlenir. Ölçülen MAD ({mad}) "
-"ve ki-kare p ({p}) yukarıda bildirilmiştir, ancak bu değişken için kayıt "
-"kalitesi hakkında hiçbir bilgi taşımazlar ve burada yorumlanmazlar."
 
 #: eurostatmap/options/geo_var.description.jamovi
 msgid "The variable containing NUTS geographic codes (for local data)."
@@ -208129,34 +208302,6 @@ msgstr ""
 "açabileceği gibi, bağımlılık her iki hastalık grubunda da görece yüksek "
 "ayarlanmıştır."
 
-#: R/benford.b.R
-msgid ""
-"Two measures are read together. The MAD (Mean Absolute Deviation) conformity "
-"label from the benford.analysis package measures the SIZE of the departure "
-"against Nigrini's digit-count-specific cutoffs, and its label is only used "
-"once the sample is large enough for those cutoffs to exceed the deviation "
-"sampling noise alone produces (about 1000 observations at 1 digit, 5200 at "
-"2, 10200 at 3); below that the summary table says so and the verdict comes "
-"from the chi-square test instead. The chi-square goodness-of-fit test asks "
-"whether ANY departure is detectable and gains power as N grows, so at large "
-"N it can flag a departure too small to move the MAD label - reported here as "
-"a detectable but small departure rather than as an all-clear. The "
-"flagged-observation count is bin membership, not an outlier count, and is "
-"descriptive only."
-msgstr ""
-"İki ölçüm birlikte okunur. benford.analysis paketinden alınan MAD (Ortalama "
-"Mutlak Sapma) uyum etiketi, sapmanın BÜYÜKLÜĞÜNÜ Nigrini'nin basamak "
-"sayısına özgü kesme noktalarına göre ölçer ve etiketi yalnızca örneklem bu "
-"kesme noktalarının tek başına örnekleme gürültüsünün ürettiği sapmayı aşması "
-"için yeterince büyük olduğunda kullanılır (1 basamakta yaklaşık 1000 gözlem, "
-"2'de 5200, 3'te 10200); bunun altında özet tablosu bunu belirtir ve karar "
-"bunun yerine ki-kare testinden gelir. Ki-kare uyum iyiliği testi HERHANGİ "
-"bir sapmanın tespit edilip edilmediğini sorar ve N büyüdükçe güç kazanır, bu "
-"nedenle büyük N'de MAD etiketini değiştiremeyecek kadar küçük bir sapmayı "
-"işaretleyebilir - burada tamamen temiz bir durumdan ziyade tespit edilebilir "
-"ancak küçük bir sapma olarak bildirilir. İşaretlenen gözlem sayısı aralık "
-"üyeliğidir, aykırı değer sayımı değildir ve yalnızca tanımlayıcıdır."
-
 #: R/agreement.b.R
 msgid ""
 "Two pathologists classify 100 biopsies as benign/malignant. Results: 90 both "
@@ -211738,18 +211883,6 @@ msgstr ""
 "Olguları kimlikleriyle eşleştirin, bağımsız olguları koruyun; iki katsayıyı "
 "ve eşleştirilmiş farklarını raporlayın."
 
-#: R/benford.b.R
-msgid ""
-"Use with naturally occurring numerical data (lab values, measurements, "
-"counts) that span multiple orders of magnitude. Requires at least 100 "
-"observations for reliable results. Not suitable for artificial ranges, "
-"assigned IDs, or categorical data."
-msgstr ""
-"Birden fazla büyüklük derecesini kapsayan doğal olarak oluşan sayısal "
-"verilerle (laboratuvar değerleri, ölçümler, sayımlar) kullanın. Güvenilir "
-"sonuçlar için en az 100 gözlem gerektirir. Yapay aralıklar, atanmış "
-"kimlikler veya kategorik veriler için uygun değildir."
-
 #: R/decisiongraph.b.R
 msgid "Useful for chronic diseases where health status changes over time"
 msgstr ""
@@ -212941,6 +213074,16 @@ msgid ""
 "are shown for completeness, but the leading-digit finding is reported as "
 "{finding} for this variable rather than being interpreted."
 msgstr ""
+"Değerler {min} ila {max} arasında değişmektedir ({decades} büyüklük "
+"derecelik bir aralık). Benford Yasası birkaç büyüklük derecesini kapsayan "
+"verileri açıklar; bir ile iki dekat arasında baştaki basamak frekansları "
+"Benford Yasasından ziyade aralığın nerede başlayıp bittiği tarafından "
+"belirlenir, bu nedenle aşağıdaki testler kalibre değildir ve kusursuz "
+"kaydedilmiş veriler için bile büyük bir sapma bildirebilir (1.3 dekatı "
+"kapsayan simüle edilmiş uyumlu verilerde ki-kare testi nominal yüzde 5 "
+"düzeyinde çalıştırmaların yüzde 38'inde reddetmiştir). İstatistikler "
+"eksiksizlik amacıyla gösterilmiştir, ancak bu değişken için baştaki basamak "
+"bulgusu yorumlanmak yerine {finding} olarak bildirilmiştir."
 
 #: R/chisqposttest.b.R
 msgid "Values shown as: Observed"

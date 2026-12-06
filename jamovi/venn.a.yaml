@@ -17,6 +17,7 @@ options:
           jamovi: >
             The data as a data frame.
 
+    # library-audit 2026-10-23 meddecide [MEDIUM] DONE (same class): top-level VariableSupplier first, not wrapped in CollapseBox (guide §12)
     - name: var1
       title: 'Variable 1 (required)'
       type: Variable

@@ -483,7 +483,7 @@ jjhistostatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             self$add(jmvcore::Image$new(
                 options=options,
                 name="ggpubrPlot",
-                title="Publication-Ready Histogram ggpubr",
+                title="Publication-Ready Histogram",
                 width=600,
                 height=450,
                 renderFun=".plotGGPubr",
@@ -499,7 +499,7 @@ jjhistostatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             self$add(jmvcore::Image$new(
                 options=options,
                 name="ggpubrPlot2",
-                title="`Publication-Ready Histogram ggpubr by ${grvar}`",
+                title="`Publication-Ready Histogram by ${grvar}`",
                 width=1200,
                 height=450,
                 renderFun=".plotGGPubr2",
@@ -515,7 +515,7 @@ jjhistostatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             self$add(jmvcore::Image$new(
                 options=options,
                 name="densityPlot",
-                title="Density Plot ggpubr",
+                title="Density Plot",
                 width=600,
                 height=400,
                 renderFun=".plotDensity",
@@ -527,7 +527,7 @@ jjhistostatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             self$add(jmvcore::Image$new(
                 options=options,
                 name="qqPlot",
-                title="QQ Plot - Normality Assessment ggpubr",
+                title="QQ Plot - Normality Assessment",
                 width=600,
                 height=400,
                 renderFun=".plotQQ",
@@ -539,7 +539,7 @@ jjhistostatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             self$add(jmvcore::Image$new(
                 options=options,
                 name="ecdfPlot",
-                title="Empirical CDF ggpubr",
+                title="Empirical CDF",
                 width=600,
                 height=400,
                 renderFun=".plotECDF",

@@ -240,8 +240,16 @@ linechartResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `title`="Statistic", 
                         `type`="text"),
                     list(
+                        `name`="count", 
+                        `title`="Count", 
+                        `type`="integer"),
+                    list(
                         `name`="value", 
                         `title`="Value", 
+                        `type`="number"),
+                    list(
+                        `name`="details", 
+                        `title`="Details", 
                         `type`="text"))))
             self$add(jmvcore::Table$new(
                 options=options,

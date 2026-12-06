@@ -148,7 +148,6 @@ statistical methods.}
 A results object containing:
 \tabular{llllll}{
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-\code{results$notices} \tab \tab \tab \tab \tab a html \cr
 \code{results$summary} \tab \tab \tab \tab \tab a table \cr
 \code{results$weightsensitivity} \tab \tab \tab \tab \tab a table \cr
 \code{results$plot2} \tab \tab \tab \tab \tab an image \cr

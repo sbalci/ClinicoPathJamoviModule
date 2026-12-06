@@ -185,7 +185,11 @@ grep -nE '^\s*(type: *(File|Text)|mode: *vector)\s*$' jamovi/<fn>.a.yaml jamovi/
 python3 tools/release_gate.py          # requiresData, CollapseBox Title Case, refs, .() " [..]"/\u{}/padding, translation %-specifiers, notice title colours (FAIL = blocking)
 #   round-8 WARNs (2026-10-23 meddecide): html_tables, error_presentation, variables_first, level_as_string,
 #   number_list_strings, default_guidance, empty_preformatted, setnote_errors, uyaml_structure,
-#   plot_theme_option, label_notation, text_number_cells, notice_myths - read each for the analysis under review
+#   plot_theme_option, label_notation, text_number_cells, notice_myths
+#   round-10 WARNs (2026-12-05 jjstatsplot): menu_icons, notice_channels (mixed/dual/bare-prefix),
+#   i18n_splices (paste/ifelse-word), control_sentencecase (incl. inherited .a.yaml titles),
+#   extended label_notation (R package names, theme_*, Cramer's V) and multi-line text_number_cells
+#   - read each for the analysis under review; treat shipped html_tables as release-blocking
 Rscript -e 'testthat::test_file("tests/testthat/test-zzz-results-rendering-contract.R")'
 ```
 
@@ -212,8 +216,10 @@ Checklist:
       filled with `setRow()` in `.run()`.
 - [ ] `warning()` is reserved for internal diagnostics; anything the user would notice
       goes to a notice element.
-- [ ] Every `.()` wraps a complete sentence with `{}` placeholders — no `paste0()` splices,
-      no leading/trailing space, no `\n` inside the string. `jmvcore::reject()` messages
+- [ ] Every `.()` wraps a complete sentence with `{}` placeholders — no `paste()`/`paste0()`
+      splices, no single-word `ifelse(..., .("word"), ...)` (`check_i18n_splices`), no leading/trailing
+      space, no `\n` inside the string, and no bare English severity prefixes (`"ERROR: "`,
+      `"WARNING: "`) in notice renderers (`check_notice_channels`). `jmvcore::reject()` messages
       are wrapped too — but never `.()` inside a file-level (non-R6) helper (#122).
 - [ ] Every `Image` whose renderer reaches `self$data` — directly or through any `private$`
       helper (`.cleandata()`, `.getData()`, a model refit) — declares `requiresData: true`;
@@ -231,16 +237,25 @@ Checklist:
       API versions and inert `Remotes:` entries; cite that root and its commit or working-tree
       fingerprint with the result, rather than using umbrella metadata as sibling evidence (§10).
 - [ ] Checkbox labels name the thing, not the action; individual control labels are
-      sentence case; `CollapseBox` headings are Title Case; the `.u.yaml` panel title
-      matches the `.a.yaml` title.
+      sentence case in **both** `.u.yaml` `label:` and inherited `.a.yaml` `title:`
+      (`check_control_sentencecase`); `CollapseBox` and `TargetLayoutBox` headings are Title Case;
+      the `.u.yaml` panel title matches `.a.yaml`. Omit R package/theme names (`(ggpubr)`,
+      `theme_minimal`; `ggstatsplot theme` exempt) and preserve accented eponyms (`Cramér's V`,
+      written `Cram\u00e9r's V` in R; `check_label_notation`, §12).
+- [ ] Numeric summary values go to `type: number` / `type: integer` columns unformatted — never
+      pushed through `format()`/`sprintf()`/`.fmtNum()` into `type: text` (`check_text_number_cells`
+      **FAIL**, §6; write `""` — not `NA_real_` — to inapplicable cells in split typed tables so
+      ProtoBuf does not render literal `NaN`, and also check indirect `list()` loops manually). No
+      dual notice channels in one analysis (`check_notice_channels`, §13).
 - [ ] No option, result, or `ui.<name>` in `.events.js` refers to a schema entry that is
       commented out or removed.
 - [ ] **Do not add `type: Notice` to `.r.yaml`** — it is not in the compiler enum and
       `jmvtools::prepare()` fails on it. `type: Notification` compiles but breaks at runtime.
-- [ ] **A `type: File` option or `type: Text` result needs `minApp: 28.4.0` (File) / `28.11.0` (Text)** in
-      `jamovi/0000.yaml`; `python3 tools/release_gate.py` fails otherwise. minApp is
-      module-wide (jamovi 28.2 and older can no longer install any of the module), so raising
-      it is a release decision — ask first. Image `mode: vector` only on bounded-mark plots
+- [ ] **`minApp` in `jamovi/0000.yaml` is a 3-part semver string (`28.0.0`, never unquoted `28.0`)**
+      and covers CRAN-snapshot floors (`ggforce >= 0.5.0` requires `minApp >= 28.0.0`) as well as
+      any `type: File` option (`28.4.0`) or `type: Text` result (`28.11.0`); `python3 tools/release_gate.py`
+      `check_min_app` **FAILs** otherwise. `minApp` is module-wide, so raising it is a release
+      decision — ask first. Image `mode: vector` only on bounded-mark plots
       (forest, bar, flow diagram, nomogram), never scatter/QQ/jitter/large KM/heatmap. Setup
       and gating: [Installing Current jmvtools and jmvcore](../../vignettes/jamovi_module_patterns_guide.md#installing-current-jmvtools-and-jmvcore),
       [Version Gating: minApp](../../vignettes/jamovi_module_patterns_guide.md#version-gating-minapp).

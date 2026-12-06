@@ -91,7 +91,7 @@ items:
       width:  700
       height: 500
       renderFun: .plot
-      requiresData: true
+      requiresData: false
       clearWith:
           - var
           - digits
@@ -100,4 +100,6 @@ refs:
     - ClinicoPathJamoviModule
     - benford.analysis
     - graphics
+    - Nigrini2012
+    - Alexander2009
 ...

@@ -99,7 +99,7 @@ sequenceDiagram
 
 ## 6. Change Impact & Safety Guidelines
 
-- **Data Filtering**: Ensure observations with missing values are handled gracefully according to analysis options.
-- **Formula Conflicts**: Use isolated environment calls or base formula methods when interacting with `ggstatsplot` or formula parsers.
-- **Safe Deparsing**: Use `deparse(val)` in syntax generation (`asSource()`) to escape column names with spaces or special symbols.
+- **Data Filtering & Non-Finite Values**: `NA`, `NaN`, `Inf`, and `-Inf` values are excluded before analysis (non-finite exclusions emit a WARNING notice); zero or negative values halt the analysis with an ERROR notice.
+- **Base-10 Leading-Digit Engine**: Leading digits (`1..3`), MAD, Nigrini (2012) Table 7.1 closed upper-bound conformity, Pearson chi-square, Rayleigh Mantissa Arc Test, and scale-invariant second-order differences are computed directly in `R/benford.b.R`; `benford.analysis:::plot.Benford` is used only for rendering the diagnostic figure.
+- **Safe Syntax Generation**: `.sourcifyOption()` uses `encodeString(value, quote = '"')` to escape column names containing spaces, quotes, or special symbols safely in `asSource()`.
 

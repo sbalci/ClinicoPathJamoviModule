@@ -135,7 +135,7 @@ children:
                 label: Decimal places (percentages)
                 format: number
   - type: CollapseBox
-    label: Balloon Plot (ggpubr)
+    label: Balloon Plot
     collapsed: true
     children:
       - type: LayoutBox

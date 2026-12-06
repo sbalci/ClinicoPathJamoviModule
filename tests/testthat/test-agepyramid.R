@@ -423,9 +423,9 @@ test_that("agepyramid output is correct and stable", {
   # To update snapshots, run testthat::snapshot_review()
   expect_snapshot(result$pyramidTable$asDF)
   
-  # 2. Test dataInfo HTML content for a standard run
-  expect_true(grepl("Data Summary", result$dataInfo$content))
-  expect_true(grepl("Initial observations", result$dataInfo$content))
+  # 2. Test dataInfo native Table content for a standard run
+  expect_gt(result$dataInfo$rowCount, 0L)
+  expect_true("Initial observations" %in% result$dataInfo$asDF$metric)
   
   # 3. Test single-gender cohort functionality
   female_only_data <- histopathology[histopathology$Sex == "Female", ]
@@ -437,8 +437,8 @@ test_that("agepyramid output is correct and stable", {
     male = NULL
   )
   
-  # Check for single-gender message in dataInfo
-  expect_true(grepl("Single-gender", result_single_gender$dataInfo$content))
+  # Check for single-gender message in dataInfo native Table
+  expect_true(any(grepl("Single-gender", result_single_gender$dataInfo$asDF$details)))
   
   # Check that the plot is a simple bar chart (not a pyramid)
   # We can't directly test the plot object, but we can check the plot's state
@@ -588,15 +588,10 @@ test_that("REGRESSION: reported sample size matches aggregated table data", {
     bin_width = 10
   )
 
-  # Extract reported counts from data summary HTML
-  data_info <- result$dataInfo$content
-
-  # Parse n_initial and n_final from HTML (they're in table rows)
-  n_initial_match <- regmatches(data_info, regexpr("Initial observations.*?<td[^>]*>(\\d+)</td>", data_info, perl = TRUE))
-  n_final_match <- regmatches(data_info, regexpr("Final observations.*?<td[^>]*>(\\d+)</td>", data_info, perl = TRUE))
-
-  n_initial <- as.numeric(sub(".*?(\\d+)</td>", "\\1", n_initial_match))
-  n_final <- as.numeric(sub(".*?(\\d+)</td>", "\\1", n_final_match))
+  # Extract reported counts from data summary native Table
+  di <- result$dataInfo$asDF
+  n_initial <- di$count[di$metric == "Initial observations"]
+  n_final <- di$count[di$metric == "Final observations"]
 
   # Get actual counts from table (sum of Female + Male, excluding Total row)
   table_df <- result$pyramidTable$asDF
@@ -616,9 +611,9 @@ test_that("REGRESSION: reported sample size matches aggregated table data", {
   expect_equal(n_final, n_initial - 3,
                info = "Should have excluded exactly 3 non-numeric age values")
 
-  # Check that exclusion is properly reported in HTML
-  expect_true(grepl("Unusable ages", data_info) || grepl("non-numeric", data_info),
-              info = "Data quality message should mention non-numeric age exclusions")
+  # Check that exclusion is properly reported in Data Summary table
+  expect_true(any(grepl("unusable ages|non-numeric", di$metric, ignore.case = TRUE)),
+              info = "Data quality table should mention non-numeric age exclusions")
 })
 
 test_that("REGRESSION: exclusion breakdown in summary is accurate and complete", {
@@ -640,42 +635,22 @@ test_that("REGRESSION: exclusion breakdown in summary is accurate and complete",
     bin_width = 10
   )
 
-  data_info <- result$dataInfo$content
+  di <- result$dataInfo$asDF
 
   # Should report both age and gender exclusions
-  expect_true(grepl("Unusable ages|non-numeric", data_info),
-              info = "Should report age conversion failures")
-  expect_true(grepl("Missing/unrecognized gender|Gender Exclusions", data_info),
-              info = "Should report gender exclusions")
-
-  # Parse exclusion counts from HTML table
-  # Look for "- Non-numeric ages:" and "- Missing/unrecognized gender:" rows
-  age_excl_match <- regmatches(data_info,
-                                regexpr("Unusable ages.*?<td[^>]*color: #[0-9a-fA-F]{6}[^>]*>(\\d+)</td>",
-                                       data_info, perl = TRUE))
-  gender_excl_match <- regmatches(data_info,
-                                   regexpr("Missing/unrecognized gender.*?<td[^>]*color: #[0-9a-fA-F]{6}[^>]*>(\\d+)</td>",
-                                          data_info, perl = TRUE))
-
-  # Verify exclusion counts are shown in breakdown
-  if (length(age_excl_match) > 0) {
-    expect_true(grepl("\\d+", age_excl_match),
-                info = "Age exclusion count should be displayed")
-  }
-
-  if (length(gender_excl_match) > 0) {
-    expect_true(grepl("\\d+", gender_excl_match),
-                info = "Gender exclusion count should be displayed")
-  }
+  age_rows <- grepl("unusable ages|non-numeric", di$metric, ignore.case = TRUE)
+  gender_rows <- grepl("missing/unrecognized gender", di$metric, ignore.case = TRUE)
+  expect_true(any(age_rows), info = "Should report age conversion failures")
+  expect_true(any(gender_rows), info = "Should report gender exclusions")
+  expect_gt(di$count[age_rows][1], 0L)
+  expect_gt(di$count[gender_rows][1], 0L)
 
   # Verify table sum still matches reported n_final
   table_df <- result$pyramidTable$asDF
   table_data <- table_df[table_df$Pop != "Total", ]
   actual_total <- sum(table_data$Female, na.rm = TRUE) + sum(table_data$Male, na.rm = TRUE)
 
-  # Extract n_final from HTML
-  n_final_match <- regmatches(data_info, regexpr("Final observations.*?<td[^>]*>(\\d+)</td>", data_info, perl = TRUE))
-  n_final <- as.numeric(sub(".*?(\\d+)</td>", "\\1", n_final_match))
+  n_final <- di$count[di$metric == "Final observations"]
 
   expect_equal(n_final, actual_total,
                info = "Even with multiple exclusion types, reported N must match table sum")

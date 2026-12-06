@@ -59,6 +59,13 @@ children:
             name: responseCategoryVar
             maxItemCount: 1
             isTarget: true
+      - type: TargetLayoutBox
+        label: Annotation tracks
+        children:
+          - type: VariablesListBox
+            name: annotationVars
+            isTarget: true
+            enable: (showWaterfallPlot)
   - type: LayoutBox
     margin: large
     children:
@@ -90,16 +97,6 @@ children:
         children:
           - type: CheckBox
             name: showWaterfallPlot
-      - type: VariableSupplier
-        persistentItems: false
-        stretchFactor: 1
-        children:
-          - type: TargetLayoutBox
-            label: Annotation tracks
-            children:
-              - type: VariablesListBox
-                name: annotationVars
-                isTarget: true
       - type: LayoutBox
         margin: large
         children:

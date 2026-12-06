@@ -76,7 +76,7 @@ agepyramidClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .clearResults = function() {
             .deleteTableRows(self$results$pyramidTable)
             self$results$pyramidTable$setNote("pct", NULL)
-            self$results$dataInfo$setContent("<div></div>")
+            .deleteTableRows(self$results$dataInfo)
             self$results$plot$setState(NULL)
             self$results$plotGGCharts$setState(NULL)
         },
@@ -753,8 +753,8 @@ agepyramidClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .("Percentages are column percentages within each gender (Female and Male each sum to 100%). Rounded per-bin percentages may not total exactly 100.")
                 })
 
-            # Build data summary HTML ----
-            info_html <- private$.build_data_summary_html(
+            # Populate native Data Summary table ----
+            private$.populateDataSummary(
                 n_initial = n_initial,
                 n_final = n_final,
                 is_single_gender = is_single_gender,
@@ -765,7 +765,6 @@ agepyramidClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 n_missing_gender = n_missing_gender,
                 n_unbinned = n_unbinned
             )
-            self$results$dataInfo$setContent(info_html)
         },
 
         .plot = function(image, ggtheme, theme, ...) {
@@ -1187,61 +1186,58 @@ agepyramidClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(labels)
         },
 
-        .build_data_summary_html = function(n_initial, n_final, is_single_gender,
-                                           female_level, male_level, single_gender_label,
-                                           n_invalid_age = 0, n_missing_gender = 0,
-                                           n_unbinned = 0) {
-            # Build informative HTML showing data quality and gender level info
+        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Table instead of HTML <table> (guide §26)
+        .populateDataSummary = function(n_initial, n_final, is_single_gender,
+                                        female_level, male_level, single_gender_label,
+                                        n_invalid_age = 0, n_missing_gender = 0,
+                                        n_unbinned = 0) {
+            tbl <- self$results$dataInfo
+            .deleteTableRows(tbl)
+
             n_excluded <- n_initial - n_final
             # Rows removed by jmvcore::naOmit (source NA in age or gender) are not
             # captured by the age/gender/range counters; derive them so the
             # breakdown sub-items sum exactly to the total Excluded.
-            n_source_na <- max(0, n_excluded - n_invalid_age - n_missing_gender - n_unbinned)
+            n_source_na <- max(0L, as.integer(n_excluded - n_invalid_age - n_missing_gender - n_unbinned))
 
-            esc <- htmltools::htmlEscape
-            row <- function(label, value, value_style = NULL) {
-                paste0("<tr><td><strong>", esc(label), "</strong></td><td",
-                       if (is.null(value_style)) "" else paste0(" style='", value_style, "'"),
-                       ">", value, "</td></tr>")
-            }
-            subrow <- function(label, value) {
-                paste0("<tr><td style='padding-left: 20px; font-size: 13px;'>- ", esc(label),
-                       "</td><td style='color: #e05252; font-size: 13px;'>", value, "</td></tr>")
+            add <- function(key, metric, count = "", pct = "", details = "") {
+                tbl$addRow(rowKey = key, values = list(
+                    metric = metric,
+                    count = count,
+                    pct = pct,
+                    details = details
+                ))
             }
 
-            html <- "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 15px; border-radius: 8px; border-left: 4px solid #2196F3; color: inherit;'>"
-            html <- paste0(html, "<h4 style='margin: 0 0 8px 0; color: #4a9eea;'>", esc(.("Data Summary")), "</h4>")
-            html <- paste0(html, "<table style='width: 100%; font-size: 14px;'>")
-            html <- paste0(html, row(.("Initial observations:"), n_initial))
-            html <- paste0(html, row(.("Final observations:"), n_final))
+            add("initial", .("Initial observations"), count = as.integer(n_initial))
+            add("final", .("Final observations"), count = as.integer(n_final))
 
-            if (n_excluded > 0) {
-                pct_excluded <- round(n_excluded / n_initial * 100, 1)
-                html <- paste0(html, row(.("Excluded:"), paste0(n_excluded, " (", pct_excluded, "%)"),
-                                         "color: #e05252;"))
-
-                # Add breakdown (sub-items sum to the total Excluded above)
-                if (n_source_na > 0)
-                    html <- paste0(html, subrow(.("Missing age/gender (source NA):"), n_source_na))
-                if (n_invalid_age > 0)
-                    html <- paste0(html, subrow(.("Unusable ages (non-numeric, negative or infinite):"), n_invalid_age))
-                if (n_missing_gender > 0)
-                    html <- paste0(html, subrow(.("Missing/unrecognized gender:"), n_missing_gender))
-                if (n_unbinned > 0)
-                    html <- paste0(html, subrow(.("Outside age-break range:"), n_unbinned))
+            if (n_excluded > 0L) {
+                add("excluded", .("Excluded"),
+                    count = as.integer(n_excluded),
+                    pct = if (n_initial > 0L) n_excluded / n_initial else "")
+                if (n_source_na > 0L)
+                    add("source_na", .("Excluded: missing age/gender (source NA)"),
+                        count = as.integer(n_source_na))
+                if (n_invalid_age > 0L)
+                    add("invalid_age", .("Excluded: unusable ages (non-numeric, negative or infinite)"),
+                        count = as.integer(n_invalid_age))
+                if (n_missing_gender > 0L)
+                    add("missing_gender", .("Excluded: missing/unrecognized gender"),
+                        count = as.integer(n_missing_gender))
+                if (n_unbinned > 0L)
+                    add("unbinned", .("Excluded: outside age-break range"),
+                        count = as.integer(n_unbinned))
             }
 
             if (is_single_gender) {
-                html <- paste0(html, row(.("Cohort type:"),
-                    esc(.fmt(.("Single-gender ({level})"), level = single_gender_label)),
-                    "color: #ef8c2e;"))
+                add("cohort_type", .("Cohort type"),
+                    details = .fmt(.("Single-gender ({level})"), level = single_gender_label))
             } else {
-                html <- paste0(html, row(.("Female level:"), esc(female_level)))
-                html <- paste0(html, row(.("Male level:"), esc(male_level)))
+                add("female_level", .("Female level"), details = as.character(female_level))
+                add("male_level", .("Male level"), details = as.character(male_level))
             }
-
-            html <- paste0(html, "</table></div>")
-            return(html)
+            invisible(NULL)
         }
     )
 )

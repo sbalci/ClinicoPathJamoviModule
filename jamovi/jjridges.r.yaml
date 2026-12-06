@@ -4,36 +4,7 @@ title: Advanced Ridge Plot
 jrs:   '1.1'
 
 items:
-    - name: notices
-      title: Important Information
-      type: Preformatted
-      clearWith:
-        - x_var
-        - y_var
-        - fill_var
-        - facet_var
-        - plot_type
-        - bandwidth
-        - bandwidth_value
-        - add_quantiles
-        - quantiles
-        - custom_annotations
-        - test_type
-        - p_adjust_method
-        - show_stats
-        - effsize_type
-        - seed
-        - clinicalPreset
-
-    - name: warnings
-      title: Preset Overrides
-      type: Html
-      visible: false
-      clearWith:
-        - clinicalPreset
-        - x_var
-        - y_var
-
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices and preset overrides emit via native jmvcore::Notice
     - name: instructions
       title: Instructions
       type: Html

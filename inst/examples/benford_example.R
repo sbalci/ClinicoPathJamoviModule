@@ -54,11 +54,11 @@ Use cases in clinical research:
   • Quality control for genomic datasets
   • Validate epidemiological statistics
 
-MAD (Mean Absolute Deviation) - Conformity measure:
-  MAD < 0.006: Close conformity
-  MAD 0.006-0.012: Acceptable conformity
-  MAD 0.012-0.015: Marginally acceptable
-  MAD > 0.015: Non-conformity (investigate!)
+MAD (Mean Absolute Deviation) - Nigrini (2012) Table 7.1 cut-offs:
+  1-digit (usable at N >= 981):   <= 0.006 Close | <= 0.012 Acceptable | <= 0.015 Marginal | > 0.015 Nonconformity
+  2-digit (usable at N >= 5204):  <= 0.0012 Close | <= 0.0018 Acceptable | <= 0.0022 Marginal | > 0.0022 Nonconformity
+  3-digit (usable at N >= 10203): <= 0.00036 Close | <= 0.00044 Acceptable | <= 0.00050 Marginal | > 0.00050 Nonconformity
+  Below those sample sizes, the chi-square goodness-of-fit test carries the Assessment finding.
 
 ═══════════════════════════════════════════════════════════
 \n")
@@ -68,7 +68,7 @@ MAD (Mean Absolute Deviation) - Conformity measure:
 # ═══════════════════════════════════════════════════════════
 
 cat("\n=== Example 1: Population Sizes (Natural Data) ===\n")
-cat("Expected: CONFORMS to Benford's Law (MAD < 0.006)\n\n")
+cat("Expected: Consistent with Benford's Law (No departure detected on chi-square at N=500)\n\n")
 
 benford(
   data = benford_test,
@@ -81,8 +81,8 @@ benford(
 # ═══════════════════════════════════════════════════════════
 
 cat("\n=== Example 2: Uniform Random Numbers (Fabricated Data) ===\n")
-cat("Expected: VIOLATES Benford's Law (MAD > 0.015)\n")
-cat("Interpretation: All digits appear with ~equal frequency (~11%)\n\n")
+cat("Expected: Departs from Benford's Law (Departure detected; chi-square p < 0.0001)\n")
+cat("Interpretation: All digits appear with ~equal frequency instead of Benford's logarithmic decay\n\n")
 
 benford(
   data = benford_test,
@@ -95,8 +95,8 @@ benford(
 # ═══════════════════════════════════════════════════════════
 
 cat("\n=== Example 3: CA-125 Tumor Marker Levels ===\n")
-cat("Expected: CONFORMS (MAD < 0.012)\n")
-cat("Use case: Validate lab result database integrity\n\n")
+cat("Expected: Demonstrates leading-digit screen on a clinical biomarker\n")
+cat("Use case: Screen lab result databases for systematic recording artefacts\n\n")
 
 benford(
   data = benford_test,
@@ -220,7 +220,7 @@ benford(data = benford_test, var = "truncated_data", digits = 2)
 # ═══════════════════════════════════════════════════════════
 
 cat("\n=== Example 12: Narrow Range Data (45-55) ===\n")
-cat("Expected: Warning - data spans less than 1 order of magnitude\n")
+cat("Expected: Warning - data spans less than 2 orders of magnitude (Assessment: Not assessable)\n")
 cat("Benford's Law does not apply to narrow ranges\n\n")
 
 benford(
@@ -289,47 +289,35 @@ cat("\n\n═══════════════════════�
 cat("INTERPRETATION GUIDE\n")
 cat("═══════════════════════════════════════════════════════════\n\n")
 
-cat("1. CONFORMITY LEVELS (based on MAD):\n")
-cat("   • MAD < 0.006: EXCELLENT - Data follows Benford's Law closely\n")
-cat("   • MAD 0.006-0.012: GOOD - Acceptable conformity\n")
-cat("   • MAD 0.012-0.015: MARGINAL - Borderline conformity\n")
-cat("   • MAD > 0.015: POOR - Likely non-conformity\n\n")
+cat("1. CONFORMITY LEVELS (Nigrini 2012, Table 7.1 — digit-count specific):\n")
+cat("   • 1-digit (N >= 981):   <= 0.006 Close | <= 0.012 Acceptable | <= 0.015 Marginal | > 0.015 Nonconformity\n")
+cat("   • 2-digit (N >= 5204):  <= 0.0012 Close | <= 0.0018 Acceptable | <= 0.0022 Marginal | > 0.0022 Nonconformity\n")
+cat("   • 3-digit (N >= 10203): <= 0.00036 Close | <= 0.00044 Acceptable | <= 0.00050 Marginal | > 0.00050 Nonconformity\n")
+cat("   • Below the minimum N for the chosen digit setting, Nigrini's label is biased by sampling noise and the chi-square test carries the finding.\n\n")
 
-cat("2. WHAT NON-CONFORMITY MEANS:\n")
-cat("   ⚠ Potential data quality issues:\n")
-cat("     - Fabricated/made-up data\n")
-cat("     - Data entry errors\n")
-cat("     - Systematic rounding\n")
-cat("     - Copy-paste errors\n")
-cat("     - Truncation/censoring\n")
-cat("   ℹ Natural causes:\n")
-cat("     - Data doesn't span orders of magnitude\n")
-cat("     - Artificial limits (e.g., lab detection limits)\n")
-cat("     - Small sample size (<100)\n\n")
+cat("2. WHAT A DEPARTURE MEANS:\n")
+cat("   • Potential recording artefacts: systematic rounding, preferred/repeated values,\n")
+cat("     truncation at detection limits, copy-paste/entry errors, or fabricated records.\n")
+cat("   • Natural / non-Benford causes: narrow span (< 2 orders of magnitude),\n")
+cat("     bounded clinical scales, or small samples (N < 100).\n")
+cat("   • Leading-digit screening detects departures from Benford's pattern; it does NOT identify the cause.\n\n")
 
-cat("3. WHEN TO INVESTIGATE FURTHER:\n")
-cat("   🔴 HIGH PRIORITY (MAD > 0.020):\n")
-cat("      - Review data collection procedures\n")
-cat("      - Check for systematic errors\n")
-cat("      - Audit data entry logs\n")
-cat("      - Consider data exclusion\n")
-cat("   🟡 MEDIUM PRIORITY (MAD 0.015-0.020):\n")
-cat("      - Examine suspect observations\n")
-cat("      - Verify unusual patterns\n")
-cat("      - Document deviations\n")
-cat("   🟢 LOW PRIORITY (MAD < 0.015):\n")
-cat("      - Data appears reliable\n")
-cat("      - Proceed with analysis\n\n")
+cat("3. ASSESSMENT FINDINGS REPORTED BY benford():\n")
+cat("   • No departure detected: Leading-digit frequencies are consistent with Benford's Law (does not prove data are error-free).\n")
+cat("   • Departure detected: Frequencies differ from Benford's Law beyond sampling noise; inspect Leading-Digit Bin Membership.\n")
+cat("   • Not assessable: Variable spans fewer than 2 orders of magnitude (method does not apply).\n")
+cat("   • Limited evidence: Fewer than 100 valid observations (only very large departures are detectable).\n\n")
 
-cat("4. DIGITS PARAMETER:\n")
-cat("   • digits = 1: First digit only (simpler, less sensitive)\n")
-cat("   • digits = 2: First two digits (MORE sensitive, recommended)\n")
-cat("   • digits = 3-4: Very sensitive, requires large samples (>1000)\n\n")
+cat("4. DIGITS PARAMETER (1 to 3):\n")
+cat("   • digits = 1: First digit only (9 bins; MAD label usable at N >= 981)\n")
+cat("   • digits = 2: First two digits (90 bins; default; MAD label usable at N >= 5204)\n")
+cat("   • digits = 3: First three digits (900 bins; MAD label usable at N >= 10203)\n\n")
 
 cat("5. SAMPLE SIZE RECOMMENDATIONS:\n")
-cat("   • Minimum: 30 observations (will trigger warning if less)\n")
-cat("   • Adequate: 100-500 observations\n")
-cat("   • Ideal: 1000+ observations\n\n")
+cat("   • Hard minimum: 30 valid positive observations (analysis stops below 30)\n")
+cat("   • Working minimum: 100 observations (30-99 reported as Limited evidence)\n")
+cat("   • Adequate for chi-square without bin sparsity: N >= 230 (2-digit) or N >= 2302 (3-digit)\n")
+cat("   • Required for Nigrini MAD conformity labels: N >= 981 (1d), 5204 (2d), 10203 (3d)\n\n")
 
 cat("6. DATA REQUIREMENTS:\n")
 cat("   ✓ REQUIRED:\n")

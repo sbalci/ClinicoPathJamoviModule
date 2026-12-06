@@ -97,7 +97,7 @@ options:
           Optional variable for remapping point colors based on covariate values.
 
     - name: rain_side
-      title: Raincloud Position
+      title: Raincloud position
       type: List
       options:
         - title: "Left"
@@ -137,7 +137,7 @@ options:
           If TRUE, connects repeated observations using the ID variable.
 
     - name: point_size
-      title: Point Size
+      title: Point size
       type: Number
       min: 0.1
       max: 10
@@ -147,7 +147,7 @@ options:
           Size of individual data points.
 
     - name: point_alpha
-      title: Point Transparency
+      title: Point transparency
       type: Number
       min: 0
       max: 1
@@ -157,7 +157,7 @@ options:
           Transparency level for data points.
 
     - name: violin_alpha
-      title: Violin Transparency
+      title: Violin transparency
       type: Number
       min: 0
       max: 1
@@ -167,7 +167,7 @@ options:
           Transparency level for violin plots.
 
     - name: boxplot_width
-      title: Boxplot Width
+      title: Boxplot width
       type: Number
       min: 0.01
       max: 1
@@ -177,7 +177,7 @@ options:
           Width of the boxplot component.
 
     - name: jitter_seed
-      title: Jitter Seed
+      title: Jitter seed
       type: Number
       default: 42
       description:
@@ -185,7 +185,7 @@ options:
           Random seed for consistent point jittering across plot updates.
 
     - name: color_palette
-      title: Color Palette
+      title: Color palette
       type: List
       options:
         - title: "jamovi (Follow Global)"
@@ -208,7 +208,7 @@ options:
           Color palette for different groups.
 
     - name: plot_title
-      title: Plot Title
+      title: Plot title
       type: String
       default: "Advanced Raincloud Plot"
       description:
@@ -216,7 +216,7 @@ options:
           Title for the raincloud plot.
 
     - name: x_label
-      title: X-Axis Label
+      title: X-axis label
       type: String
       default: ""
       description:
@@ -224,7 +224,7 @@ options:
           Custom label for X-axis. If empty, uses variable name.
 
     - name: y_label
-      title: Y-Axis Label
+      title: Y-axis label
       type: String
       default: ""
       description:
@@ -265,7 +265,7 @@ options:
           Display horizontal line for clinical threshold or decision boundary.
 
     - name: clinical_cutoff
-      title: Clinical Cutoff Value
+      title: Clinical cutoff value
       type: Number
       default: 0
       description:
@@ -281,7 +281,7 @@ options:
           Display shaded area for normal reference range.
 
     - name: reference_range_min
-      title: Reference Range Minimum
+      title: Reference range minimum
       type: Number
       default: 0
       description:
@@ -289,7 +289,7 @@ options:
           Lower bound of normal reference range (shaded area).
           
     - name: reference_range_max
-      title: Reference Range Maximum
+      title: Reference range maximum
       type: Number
       default: 0
       description:
@@ -305,7 +305,7 @@ options:
           Display Minimal Clinically Important Difference band.
           
     - name: mcid_value
-      title: MCID Value
+      title: MCID value
       type: Number
       default: 0
       description:
@@ -322,7 +322,7 @@ options:
           Show effect size calculations between groups.
 
     - name: effect_size_type
-      title: Effect Size Type
+      title: Effect size type
       type: List
       options:
         - title: "Cohen's d"
@@ -346,7 +346,7 @@ options:
           Display change from baseline analysis for longitudinal data.
           
     - name: baseline_group
-      title: Baseline Group Identifier
+      title: Baseline group identifier
       type: String
       default: ""
       description:
@@ -354,7 +354,7 @@ options:
           Name or level of the baseline/reference group.
           
     - name: responder_threshold
-      title: Response Threshold (%)
+      title: Response threshold (%)
       type: Number
       min: -100
       max: 100
@@ -382,7 +382,7 @@ options:
 
     # Clinical Trial Features
     - name: trial_arms
-      title: Treatment Arm Labels
+      title: Treatment arm labels
       type: String
       default: ""
       description:
@@ -390,7 +390,7 @@ options:
           Custom labels for treatment arms (comma-separated).
           
     - name: time_labels
-      title: Time Point Labels
+      title: Time point labels
       type: String
       default: ""
       description:
@@ -398,7 +398,7 @@ options:
           Custom labels for time points (comma-separated).
           
     - name: population_type
-      title: Analysis Population
+      title: Analysis population
       type: List
       options:
         - title: "Intention-to-Treat"
@@ -424,7 +424,7 @@ options:
           Apply log transformation to Y-axis values.
           
     - name: outlier_method
-      title: Outlier Handling
+      title: Outlier handling
       type: List
       options:
         - title: "None"
@@ -449,7 +449,7 @@ options:
           Display coefficient of variation bands for assay variability.
           
     - name: cv_band_1
-      title: CV Band 1 Percentage
+      title: CV band 1 percentage
       type: Number
       min: 1
       max: 50
@@ -459,7 +459,7 @@ options:
           First CV band percentage (typically 15 percent for analytical variability).
           
     - name: cv_band_2
-      title: CV Band 2 Percentage
+      title: CV band 2 percentage
       type: Number
       min: 1
       max: 50
@@ -470,7 +470,7 @@ options:
 
     # Publication Options
     - name: p_value_position
-      title: P-value Display Position
+      title: P-value display position
       type: List
       options:
         - title: "Above Plot"
@@ -487,7 +487,7 @@ options:
           Where to display p-values from group comparisons.
           
     - name: journal_style
-      title: Journal Style Format
+      title: Journal style format
       type: List
       options:
         - title: "Default"

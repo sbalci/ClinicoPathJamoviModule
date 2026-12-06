@@ -4,21 +4,7 @@ title: Arc Diagram
 jrs: '1.1'
 
 items:
-    - name: notices
-      title: Important Information
-      type: Preformatted
-      clearWith:
-          - source
-          - target
-          - weight
-          - group
-          - aggregateEdges
-          - directed
-          - weightMode
-          - analysisPreset
-          - plotTitle
-          - sortNodes
-
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices emit via native jmvcore::Notice instead of Preformatted
     - name: instructions
       title: Instructions
       type: Html

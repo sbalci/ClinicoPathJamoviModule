@@ -35,9 +35,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Option overrides for presets
         overrides = list(),
 
-        # Notice collection helpers. A single Preformatted (plain-text) output item
-        # keeps multi-line, titled notices ordered by severity (jmvcore::Notice
-        # renders a single plain-text line with no separate title; review guide Section 13). ====
+        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .noticeList = list(),
         .suppressNotices = FALSE,
 
@@ -70,23 +68,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .renderNotices = function() {
-            if (length(private$.noticeList) == 0) {
-                self$results$notices$setContent("")
-                return()
-            }
-
-            # Plain text only - notices avoid HTML by project convention; the Preformatted
-            # output item renders this literally (no markup, no injection surface).
-            blocks <- vapply(private$.noticeList, function(notice) {
-                prefix <- switch(notice$type,
-                    ERROR          = paste0(.("ERROR"), ": "),
-                    STRONG_WARNING = paste0(.("WARNING"), ": "),
-                    WARNING        = paste0(.("WARNING"), ": "),
-                    "")
-                paste0(prefix, notice$title, "\n", notice$content)
-            }, character(1))
-
-            self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         .option = function(option) {
@@ -120,8 +102,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .init = function() {
-            # Apply presets first to ensure UI reflects overrides
-            private$.applyClinicalPreset()
+            # Apply presets first to ensure overrides are ready (emit notices in .run() only)
+            private$.applyClinicalPreset(emit_notices = FALSE)
 
             # Auto-enable legend when fill variable is specified
             private$.applyAutoLegendOverride()
@@ -515,74 +497,71 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Comprehensive educational guide about ridge plots
             html <- paste0(
                 "<div style='background-color: rgba(33, 159, 43, 0.1); border-left:4px solid #4caf50; padding:15px; margin:10px 0; color: inherit;'>",
-                "<h3 style='color:#2e7d32; margin-top:0;'> About Ridge Plots</h3>",
+                "<h3 style='color:#2e7d32; margin-top:0;'> ", .("About Ridge Plots"), "</h3>",
 
-                "<h4 style='color:#2e7d32;'>What are Ridge Plots?</h4>",
-                "<p>Ridge plots (also called ridgeline plots or joyplots) display the distribution of a ",
-                "continuous variable across multiple groups as partially overlapping density curves. ",
-                "Each 'ridge' shows how values are distributed within one group, making it easy to ",
-                "compare distribution shapes, central tendencies, and variability across groups.</p>",
+                "<h4 style='color:#2e7d32;'>", .("What are Ridge Plots?"), "</h4>",
+                "<p>", .("Ridge plots (also called ridgeline plots or joyplots) display the distribution of a continuous variable across multiple groups as partially overlapping density curves. Each 'ridge' shows how values are distributed within one group, making it easy to compare distribution shapes, central tendencies, and variability across groups."), "</p>",
 
-                "<h4 style='color:#2e7d32;'>Clinical Applications</h4>",
+                "<h4 style='color:#2e7d32;'>", .("Clinical Applications"), "</h4>",
                 "<ul>",
-                "<li><strong>Biomarker Analysis:</strong> Compare Ki-67 index, CD3+ counts, or receptor expression across tumor grades</li>",
-                "<li><strong>Treatment Response:</strong> Visualize tumor size reduction across different treatment arms</li>",
-                "<li><strong>Disease Staging:</strong> Show age or biomarker distributions across TNM stages</li>",
-                "<li><strong>Disease Progression Cohorts:</strong> Compare cross-sectional lab values across independent disease stages (for repeated measurements on the same patients over time, use longitudinal/mixed models)</li>",
-                "<li><strong>Pathology Scoring:</strong> Compare continuous measurements (mitotic counts, vessel density) by diagnosis</li>",
+                "<li><strong>", .("Biomarker Analysis:"), "</strong> ", .("Compare Ki-67 index, CD3+ counts, or receptor expression across tumor grades"), "</li>",
+                "<li><strong>", .("Treatment Response:"), "</strong> ", .("Visualize tumor size reduction across different treatment arms"), "</li>",
+                "<li><strong>", .("Disease Staging:"), "</strong> ", .("Show age or biomarker distributions across TNM stages"), "</li>",
+                "<li><strong>", .("Disease Progression Cohorts:"), "</strong> ", .("Compare cross-sectional lab values across independent disease stages (for repeated measurements on the same patients over time, use longitudinal/mixed models)"), "</li>",
+                "<li><strong>", .("Pathology Scoring:"), "</strong> ", .("Compare continuous measurements (mitotic counts, vessel density) by diagnosis"), "</li>",
                 "</ul>",
 
-                "<h4 style='color:#2e7d32;'>How to Interpret Ridge Plots</h4>",
+                "<h4 style='color:#2e7d32;'>", .("How to Interpret Ridge Plots"), "</h4>",
                 "<ul>",
-                "<li><strong>Ridge Width:</strong> Wide = high variability; Narrow = consistent values within group</li>",
-                "<li><strong>Ridge Position:</strong> Left-shifted = lower values; Right-shifted = higher values</li>",
-                "<li><strong>Ridge Height:</strong> Indicates probability density (taller = more observations in that range)</li>",
-                "<li><strong>Multiple Peaks:</strong> May indicate distinct subpopulations or bimodal distributions</li>",
-                "<li><strong>Overlap:</strong> Substantial overlap = similar distributions; Separation = distinct patterns</li>",
-                "<li><strong>Skewness:</strong> Asymmetric ridges indicate skewed data (common in pathology measurements)</li>",
+                "<li><strong>", .("Ridge Width:"), "</strong> ", .("Wide = high variability; Narrow = consistent values within group"), "</li>",
+                "<li><strong>", .("Ridge Position:"), "</strong> ", .("Left-shifted = lower values; Right-shifted = higher values"), "</li>",
+                "<li><strong>", .("Ridge Height:"), "</strong> ", .("Indicates probability density (taller = more observations in that range)"), "</li>",
+                "<li><strong>", .("Multiple Peaks:"), "</strong> ", .("May indicate distinct subpopulations or bimodal distributions"), "</li>",
+                "<li><strong>", .("Overlap:"), "</strong> ", .("Substantial overlap = similar distributions; Separation = distinct patterns"), "</li>",
+                "<li><strong>", .("Skewness:"), "</strong> ", .("Asymmetric ridges indicate skewed data (common in pathology measurements)"), "</li>",
                 "</ul>",
 
-                "<h4 style='color:#2e7d32;'>When to Use Ridge Plots vs. Alternatives</h4>",
-                "<p><strong>Use Ridge Plots When:</strong></p>",
+                "<h4 style='color:#2e7d32;'>", .("When to Use Ridge Plots vs. Alternatives"), "</h4>",
+                "<p><strong>", .("Use Ridge Plots When:"), "</strong></p>",
                 "<ul>",
-                "<li>You have 3+ groups to compare (works well up to ~10 groups)</li>",
-                "<li>Understanding distribution shape is important (not just mean differences)</li>",
-                "<li>You want to detect bimodality or subgroups within categories</li>",
-                "<li>Data is continuous and group sample sizes are large enough to estimate smooth densities (as a rough rule of thumb, n\u226520 per group gives smoother curves, though this depends on distribution shape)</li>",
+                "<li>", .("You have 3+ groups to compare (works well up to ~10 groups)"), "</li>",
+                "<li>", .("Understanding distribution shape is important (not just mean differences)"), "</li>",
+                "<li>", .("You want to detect bimodality or subgroups within categories"), "</li>",
+                "<li>", .("Data is continuous and group sample sizes are large enough to estimate smooth densities (as a rough rule of thumb, n\u226520 per group gives smoother curves, though this depends on distribution shape)"), "</li>",
                 "</ul>",
 
-                "<p><strong>Consider Alternatives When:</strong></p>",
+                "<p><strong>", .("Consider Alternatives When:"), "</strong></p>",
                 "<ul>",
-                "<li>Only 2 groups \u2192 Use violin plots or density plots side-by-side</li>",
-                "<li>Focus on summary statistics only \u2192 Use box plots or error bars</li>",
-                "<li>Categorical data \u2192 Use bar charts or mosaic plots</li>",
-                "<li>Very small groups (e.g., n<10 as a rough guideline) \u2192 Enable 'Add data points' or use dot/strip plots alongside densities</li>",
+                "<li>", .("Only 2 groups \u2192 Use violin plots or density plots side-by-side"), "</li>",
+                "<li>", .("Focus on summary statistics only \u2192 Use box plots or error bars"), "</li>",
+                "<li>", .("Categorical data \u2192 Use bar charts or mosaic plots"), "</li>",
+                "<li>", .("Very small groups (e.g., n<10 as a rough guideline) \u2192 Enable 'Add data points' or use dot/strip plots alongside densities"), "</li>",
                 "</ul>",
 
-                "<h4 style='color:#2e7d32;'>Plot Type Options</h4>",
+                "<h4 style='color:#2e7d32;'>", .("Plot Type Options"), "</h4>",
                 "<ul>",
-                "<li><strong>Basic Ridgeline:</strong> Classic closed ridgeline curves drawn along each group baseline</li>",
-                "<li><strong>Density Ridges:</strong> Smooth open-bottom curves showing probability density (default, best for most cases)</li>",
-                "<li><strong>Density with Gradient:</strong> Color gradient maps the continuous value of the X variable along each ridge (overrides categorical fill colors)</li>",
-                "<li><strong>Histogram Ridges:</strong> Discrete bins instead of smooth curves (good for small samples or discrete values)</li>",
-                "<li><strong>Violin Ridges:</strong> Symmetric mirrored densities (emphasizes shape comparison)</li>",
+                "<li><strong>", .("Basic Ridgeline:"), "</strong> ", .("Classic closed ridgeline curves drawn along each group baseline"), "</li>",
+                "<li><strong>", .("Density Ridges:"), "</strong> ", .("Smooth open-bottom curves showing probability density (default, best for most cases)"), "</li>",
+                "<li><strong>", .("Density with Gradient:"), "</strong> ", .("Color gradient maps the continuous value of the X variable along each ridge (overrides categorical fill colors)"), "</li>",
+                "<li><strong>", .("Histogram Ridges:"), "</strong> ", .("Discrete bins instead of smooth curves (good for small samples or discrete values)"), "</li>",
+                "<li><strong>", .("Violin Ridges:"), "</strong> ", .("Symmetric mirrored densities (emphasizes shape comparison)"), "</li>",
                 "</ul>",
 
-                "<h4 style='color:#2e7d32;'>Statistical Considerations</h4>",
+                "<h4 style='color:#2e7d32;'>", .("Statistical Considerations"), "</h4>",
                 "<ul>",
-                "<li><strong>Independence:</strong> Statistical tests assume independent observations (one per subject)</li>",
-                "<li><strong>Sample Size:</strong> At least 3 observations per group are required for effect-size CIs; larger groups (roughly 20+ as a rule of thumb) yield more stable density curves and higher statistical power</li>",
-                "<li><strong>Effect Size:</strong> Use nonparametric effect sizes (Cliff's Delta, Hodges-Lehmann) for skewed pathology data</li>",
-                "<li><strong>Multiple Testing:</strong> Apply p-value correction (Bonferroni, Holm, or FDR) when comparing many groups</li>",
+                "<li><strong>", .("Independence:"), "</strong> ", .("Statistical tests assume independent observations (one per subject)"), "</li>",
+                "<li><strong>", .("Sample Size:"), "</strong> ", .("At least 3 observations per group are required for effect-size CIs; larger groups (roughly 20+ as a rule of thumb) yield more stable density curves and higher statistical power"), "</li>",
+                "<li><strong>", .("Effect Size:"), "</strong> ", .("Use nonparametric effect sizes (Cliff's Delta, Hodges-Lehmann) for skewed pathology data"), "</li>",
+                "<li><strong>", .("Multiple Testing:"), "</strong> ", .("Apply p-value correction (Bonferroni, Holm, or FDR) when comparing many groups"), "</li>",
                 "</ul>",
 
-                "<h4 style='color:#2e7d32;'>Publication Tips</h4>",
+                "<h4 style='color:#2e7d32;'>", .("Publication Tips"), "</h4>",
                 "<ul>",
-                "<li>Export at high resolution with right-click \u2192 Save image as (jamovi sets the resolution there)</li>",
-                "<li>Use colorblind-safe palettes (Clinical or Viridis)</li>",
-                "<li>Add boxplots inside ridges to show medians and quartiles (enable 'Add data points' to inspect outliers)</li>",
-                "<li>Label axes clearly with units (e.g., 'Ki-67 Index (%)', 'Tumor Size (mm)')</li>",
-                "<li>Report statistical test choice and justification in figure legend</li>",
+                "<li>", .("Export at high resolution with right-click \u2192 Save image as (jamovi sets the resolution there)"), "</li>",
+                "<li>", .("Use colorblind-safe palettes (Clinical or Viridis)"), "</li>",
+                "<li>", .("Add boxplots inside ridges to show medians and quartiles (enable 'Add data points' to inspect outliers)"), "</li>",
+                "<li>", .("Label axes clearly with units (e.g., 'Ki-67 Index (%)', 'Tumor Size (mm)')"), "</li>",
+                "<li>", .("Report statistical test choice and justification in figure legend"), "</li>",
                 "</ul>",
 
                 "</div>"
@@ -599,8 +578,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!has_stats) {
                 html <- paste0(
                     "<div style='background-color: rgba(255, 202, 33, 0.23); border-left:4px solid #ffc107; padding:15px; margin:10px 0; color: inherit;'>",
-                    "<h4 style='color:#856404; margin-top:0;'> Statistical Testing Disabled</h4>",
-                    "<p>Enable 'Show Statistics' to view statistical assumptions and methodological notes.</p>",
+                    "<h4 style='color:#856404; margin-top:0;'> ", .("Statistical Testing Disabled"), "</h4>",
+                    "<p>", .("Enable 'Show Statistics' to view statistical assumptions and methodological notes."), "</p>",
                     "</div>"
                 )
                 return(html)
@@ -609,60 +588,56 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Build assumptions based on test type
             html <- paste0(
                 "<div style='background-color: rgba(255, 202, 33, 0.23); border-left:4px solid #ffc107; padding:15px; margin:10px 0; color: inherit;'>",
-                "<h3 style='color:#856404; margin-top:0;'> Statistical Assumptions &amp; Caveats</h3>",
-                "<p><strong>Selected Test Type:</strong> ", htmltools::htmlEscape(tools::toTitleCase(gsub("_", " ", test_type))), "</p>"
+                "<h3 style='color:#856404; margin-top:0;'> ", .("Statistical Assumptions &amp; Caveats"), "</h3>",
+                "<p><strong>", .("Selected Test Type:"), "</strong> ", htmltools::htmlEscape(tools::toTitleCase(gsub("_", " ", test_type))), "</p>"
             )
 
             if (test_type == "parametric") {
                 html <- paste0(html,
-                    "<h4 style='color:#856404;'>Parametric Test Assumptions (Welch's t-test)</h4>",
+                    "<h4 style='color:#856404;'>", .("Parametric Test Assumptions (Welch's t-test)"), "</h4>",
                     "<ul>",
-                    "<li><strong>Normality:</strong> Data within each group should be approximately normally distributed (or group sizes large enough for the sampling distribution of the mean to be approximately normal). ",
-                    "Ridge plots showing symmetric, bell-shaped curves suggest normality; strongly skewed or heavy-tailed ridges may motivate nonparametric or robust methods.</li>",
-                    "<li><strong>Independence:</strong> Each observation must be independent (one measurement per subject). ",
-                    "Repeated measures, matched pairs, or clustered data violate independence.</li>",
-                    "<li><strong>Unequal Variances Permitted:</strong> Welch's two-sample t-test does <em>not</em> assume equal variances across groups. Unpooled Cohen's d / Hedges' g (Delacre et al., 2021) and Welch one-way eta-squared / omega-squared likewise relax equal variances.</li>",
+                    "<li><strong>", .("Normality:"), "</strong> ", .("Data within each group should be approximately normally distributed (or group sizes large enough for the sampling distribution of the mean to be approximately normal). Ridge plots showing symmetric, bell-shaped curves suggest normality; strongly skewed or heavy-tailed ridges may motivate nonparametric or robust methods."), "</li>",
+                    "<li><strong>", .("Independence:"), "</strong> ", .("Each observation must be independent (one measurement per subject). Repeated measures, matched pairs, or clustered data violate independence."), "</li>",
+                    "<li><strong>", .("Unequal Variances Permitted:"), "</strong> ", .("Welch's two-sample t-test does <em>not</em> assume equal variances across groups. Unpooled Cohen's d / Hedges' g (Delacre et al., 2021) and Welch one-way eta-squared / omega-squared likewise relax equal variances."), "</li>",
                     "</ul>",
-                    "<p><strong>Tests Used:</strong> Welch's unequal-variance two-sample t-test on every pair of groups. With 3 or more groups this analysis reports PAIRWISE comparisons, not an omnibus one-way ANOVA; p-values are adjusted for multiplicity only when a P-value Adjustment method other than 'None' is selected.</p>",
-                    "<p><strong>When Violated:</strong> Consider nonparametric tests (Wilcoxon with Cliff's Delta or Hodges-Lehmann) if distributions are strongly skewed, or robust trimmed-mean tests (Yuen) if outliers distort means.</p>"
+                    "<p><strong>", .("Tests Used:"), "</strong> ", .("Welch's unequal-variance two-sample t-test on every pair of groups. With 3 or more groups this analysis reports PAIRWISE comparisons, not an omnibus one-way ANOVA; p-values are adjusted for multiplicity only when a P-value Adjustment method other than 'None' is selected."), "</p>",
+                    "<p><strong>", .("When Violated:"), "</strong> ", .("Consider nonparametric tests (Wilcoxon with Cliff's Delta or Hodges-Lehmann) if distributions are strongly skewed, or robust trimmed-mean tests (Yuen) if outliers distort means."), "</p>"
                 )
             } else if (test_type == "nonparametric") {
                 html <- paste0(html,
-                    "<h4 style='color:#856404;'>Non-parametric Test Assumptions</h4>",
+                    "<h4 style='color:#856404;'>", .("Non-parametric Test Assumptions"), "</h4>",
                     "<ul>",
-                    "<li><strong>Independence:</strong> Each observation must be independent. This is still required for non-parametric tests.</li>",
-                    "<li><strong>Ordinal or Continuous Data:</strong> Variables should be at least ordinal scale.</li>",
-                    "<li><strong>Similar Distributions:</strong> For Mann-Whitney/Wilcoxon, groups should have similar distribution shapes ",
-                    "(ridges with similar shapes but different positions) to interpret the test strictly as a difference in medians. If shapes differ, the test evaluates stochastic dominance across distributions.</li>",
+                    "<li><strong>", .("Independence:"), "</strong> ", .("Each observation must be independent. This is still required for non-parametric tests."), "</li>",
+                    "<li><strong>", .("Ordinal or Continuous Data:"), "</strong> ", .("Variables should be at least ordinal scale."), "</li>",
+                    "<li><strong>", .("Similar Distributions:"), "</strong> ", .("For Mann-Whitney/Wilcoxon, groups should have similar distribution shapes (ridges with similar shapes but different positions) to interpret the test strictly as a difference in medians. If shapes differ, the test evaluates stochastic dominance across distributions."), "</li>",
                     "</ul>",
-                    "<p><strong>Tests Used:</strong> Mann-Whitney U (Wilcoxon rank-sum) test on every pair of groups. With 3 or more groups this analysis reports PAIRWISE comparisons, not an omnibus Kruskal-Wallis test; p-values are adjusted for multiplicity only when a P-value Adjustment method other than 'None' is selected.</p>",
-                    "<p><strong>Advantages:</strong> Robust to outliers and skewed distributions common in pathology data (e.g., mitotic counts, lymph node involvement).</p>",
-                    "<p><strong>Effect Sizes:</strong> Cliff's Delta measures ordinal dominance P(X1 &gt; X2) \u2212 P(X1 &lt; X2), ranging from \u22121 to +1 (0 = no dominance); Hodges-Lehmann estimates the median pairwise difference in outcome units.</p>"
+                    "<p><strong>", .("Tests Used:"), "</strong> ", .("Mann-Whitney U (Wilcoxon rank-sum) test on every pair of groups. With 3 or more groups this analysis reports PAIRWISE comparisons, not an omnibus Kruskal-Wallis test; p-values are adjusted for multiplicity only when a P-value Adjustment method other than 'None' is selected."), "</p>",
+                    "<p><strong>", .("Advantages:"), "</strong> ", .("Robust to outliers and skewed distributions common in pathology data (e.g., mitotic counts, lymph node involvement)."), "</p>",
+                    "<p><strong>", .("Effect Sizes:"), "</strong> ", .("Cliff's Delta measures ordinal dominance P(X1 &gt; X2) \u2212 P(X1 &lt; X2), ranging from \u22121 to +1 (0 = no dominance); Hodges-Lehmann estimates the median pairwise difference in outcome units."), "</p>"
                 )
             } else if (test_type == "robust") {
                 html <- paste0(html,
-                    "<h4 style='color:#856404;'>Robust Test Assumptions</h4>",
+                    "<h4 style='color:#856404;'>", .("Robust Test Assumptions"), "</h4>",
                     "<ul>",
-                    "<li><strong>Independence:</strong> Each observation must be independent.</li>",
-                    "<li><strong>Outlier Resistance:</strong> Robust tests use trimmed means (default 20% trimming), reducing outlier influence.</li>",
-                    "<li><strong>Heterogeneity Tolerance:</strong> Does not assume equal variances across groups.</li>",
+                    "<li><strong>", .("Independence:"), "</strong> ", .("Each observation must be independent."), "</li>",
+                    "<li><strong>", .("Outlier Resistance:"), "</strong> ", .("Robust tests use trimmed means (default 20% trimming), reducing outlier influence."), "</li>",
+                    "<li><strong>", .("Heterogeneity Tolerance:"), "</strong> ", .("Does not assume equal variances across groups."), "</li>",
                     "</ul>",
-                    "<p><strong>Tests Used:</strong> Yuen's trimmed-means test (a Welch-type robust alternative to the t-test) on every pair of groups; no omnibus test is computed; p-values are adjusted for multiplicity only when a P-value Adjustment method other than 'None' is selected.</p>",
-                    "<p><strong>Best For:</strong> Data with unequal variances, mild outliers, or slight departures from normality.</p>",
-                    "<p><strong>Clinical Scenarios:</strong> Laboratory values with occasional extreme results, tumor measurements with outliers.</p>"
+                    "<p><strong>", .("Tests Used:"), "</strong> ", .("Yuen's trimmed-means test (a Welch-type robust alternative to the t-test) on every pair of groups; no omnibus test is computed; p-values are adjusted for multiplicity only when a P-value Adjustment method other than 'None' is selected."), "</p>",
+                    "<p><strong>", .("Best For:"), "</strong> ", .("Data with unequal variances, mild outliers, or slight departures from normality."), "</p>",
+                    "<p><strong>", .("Clinical Scenarios:"), "</strong> ", .("Laboratory values with occasional extreme results, tumor measurements with outliers."), "</p>"
                 )
             } else if (test_type == "bayes") {
                 html <- paste0(html,
-                    "<h4 style='color:#856404;'>Bayesian Test Notes</h4>",
+                    "<h4 style='color:#856404;'>", .("Bayesian Test Notes"), "</h4>",
                     "<ul>",
-                    "<li><strong>Bayes Factor Interpretation (Jeffreys, 1961; Lee &amp; Wagenmakers, 2013 conventions):</strong> BF10 &gt; 3 = moderate evidence for difference; BF10 &gt; 10 = strong evidence; ",
-                    "BF10 &lt; 1/3 = moderate evidence for the null (no difference). These are conventional benchmarks, not fixed decision rules.</li>",
-                    "<li><strong>Prior Assumptions:</strong> Uses default JZS Cauchy prior (scale = 0.707; Rouder et al., 2009). Results are sensitive to prior scale choice.</li>",
-                    "<li><strong>Equal-Variance Likelihood:</strong> <code>BayesFactor::ttestBF()</code> assumes equal population variances (pooled Student t likelihood) and within-group normality. When variances differ sharply across unequal group sizes, cross-check with Welch or robust tests.</li>",
-                    "<li><strong>Computational Requirements:</strong> Requires BayesFactor package. May be slow for large datasets.</li>",
+                    "<li><strong>", .("Bayes Factor Interpretation (Jeffreys, 1961; Lee &amp; Wagenmakers, 2013 conventions):"), "</strong> ", .("BF10 &gt; 3 = moderate evidence for difference; BF10 &gt; 10 = strong evidence; BF10 &lt; 1/3 = moderate evidence for the null (no difference). These are conventional benchmarks, not fixed decision rules."), "</li>",
+                    "<li><strong>", .("Prior Assumptions:"), "</strong> ", .("Uses default JZS Cauchy prior (scale = 0.707; Rouder et al., 2009). Results are sensitive to prior scale choice."), "</li>",
+                    "<li><strong>", .("Equal-Variance Likelihood:"), "</strong> ", .("<code>BayesFactor::ttestBF()</code> assumes equal population variances (pooled Student t likelihood) and within-group normality. When variances differ sharply across unequal group sizes, cross-check with Welch or robust tests."), "</li>",
+                    "<li><strong>", .("Computational Requirements:"), "</strong> ", .("Requires BayesFactor package. May be slow for large datasets."), "</li>",
                     "</ul>",
-                    "<p><strong>Advantages:</strong> Quantifies relative evidence for the null hypothesis (no difference) versus the alternative, rather than frequentist significance testing.</p>",
-                    "<p><strong>Limitations:</strong> Requires understanding of Bayesian evidence scales; sensitive to prior specification and variance heterogeneity.</p>"
+                    "<p><strong>", .("Advantages:"), "</strong> ", .("Quantifies relative evidence for the null hypothesis (no difference) versus the alternative, rather than frequentist significance testing."), "</p>",
+                    "<p><strong>", .("Limitations:"), "</strong> ", .("Requires understanding of Bayesian evidence scales; sensitive to prior specification and variance heterogeneity."), "</p>"
                 )
             }
 
@@ -672,33 +647,32 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 (test_type == "parametric" && eff_type_sel %in% c("cliff_delta", "hodges_lehmann"))
             if (isTRUE(estimand_mismatch)) {
                 html <- paste0(html,
-                    "<p><strong>Estimand Note:</strong> The selected test (<code>", htmltools::htmlEscape(test_type),
-                    "</code>) and effect size (<code>", htmltools::htmlEscape(eff_type_sel),
-                    "</code>) target different population parameters (for example, trimmed means or ranks vs untrimmed means). Interpret the test statistic and effect size according to their respective definitions.</p>"
+                    "<p><strong>", .("Estimand Note:"), "</strong> ",
+                    .fmt(.("The selected test (<code>{test}</code>) and effect size (<code>{effect}</code>) target different population parameters (for example, trimmed means or ranks vs untrimmed means). Interpret the test statistic and effect size according to their respective definitions."),
+                         test = htmltools::htmlEscape(test_type),
+                         effect = htmltools::htmlEscape(eff_type_sel)),
+                    "</p>"
                 )
             }
 
             # Universal caveats
             html <- paste0(html,
-                "<h4 style='color:#856404;'>Universal Considerations</h4>",
+                "<h4 style='color:#856404;'>", .("Universal Considerations"), "</h4>",
                 "<ul>",
-                "<li><strong>Sample Size:</strong> Small samples (e.g., n &lt; 20 per group as a rough rule of thumb, depending on effect size and variance) have limited statistical power. Non-significant results do not prove equivalence.</li>",
-                "<li><strong>Multiple Testing:</strong> Comparing many groups increases false positive risk. ",
-                "Apply p-value correction (Bonferroni, Holm, or FDR) when making multiple comparisons.</li>",
-                "<li><strong>Clinical vs. Statistical Significance:</strong> Statistically significant differences may not be clinically meaningful. ",
-                "Always report effect sizes and consider biological relevance.</li>",
-                "<li><strong>Data Quality:</strong> Measurement error, missing data patterns, and selection bias affect all statistical tests.</li>",
-                "<li><strong>Repeated Measures:</strong> Multiple observations per subject (biopsies, timepoints) violate independence. ",
-                "Aggregate to subject-level summaries or use specialized models.</li>",
+                "<li><strong>", .("Sample Size:"), "</strong> ", .("Small samples (e.g., n &lt; 20 per group as a rough rule of thumb, depending on effect size and variance) have limited statistical power. Non-significant results do not prove equivalence."), "</li>",
+                "<li><strong>", .("Multiple Testing:"), "</strong> ", .("Comparing many groups increases false positive risk. Apply p-value correction (Bonferroni, Holm, or FDR) when making multiple comparisons."), "</li>",
+                "<li><strong>", .("Clinical vs. Statistical Significance:"), "</strong> ", .("Statistically significant differences may not be clinically meaningful. Always report effect sizes and consider biological relevance."), "</li>",
+                "<li><strong>", .("Data Quality:"), "</strong> ", .("Measurement error, missing data patterns, and selection bias affect all statistical tests."), "</li>",
+                "<li><strong>", .("Repeated Measures:"), "</strong> ", .("Multiple observations per subject (biopsies, timepoints) violate independence. Aggregate to subject-level summaries or use specialized models."), "</li>",
                 "</ul>",
 
-                "<h4 style='color:#856404;'>Recommendations for Pathology Data</h4>",
+                "<h4 style='color:#856404;'>", .("Recommendations for Pathology Data"), "</h4>",
                 "<ul>",
-                "<li>Biomarker percentages (Ki-67, CD3+): Often skewed \u2192 Use nonparametric tests</li>",
-                "<li>Cell counts (mitotic index, lymphocytes): Count data with overdispersion \u2192 Consider nonparametric or robust methods</li>",
-                "<li>Tumor size measurements: May have outliers \u2192 Robust tests or nonparametric</li>",
-                "<li>Age distributions: Often normal \u2192 Parametric tests appropriate</li>",
-                "<li>Survival times: Always right-skewed and typically right-censored \u2192 Use ridge plots descriptively for uncensored durations only; use Kaplan-Meier, log-rank, or Cox survival analysis whenever censoring is present</li>",
+                "<li>", .("Biomarker percentages (Ki-67, CD3+): Often skewed \u2192 Use nonparametric tests"), "</li>",
+                "<li>", .("Cell counts (mitotic index, lymphocytes): Count data with overdispersion \u2192 Consider nonparametric or robust methods"), "</li>",
+                "<li>", .("Tumor size measurements: May have outliers \u2192 Robust tests or nonparametric"), "</li>",
+                "<li>", .("Age distributions: Often normal \u2192 Parametric tests appropriate"), "</li>",
+                "<li>", .("Survival times: Always right-skewed and typically right-censored \u2192 Use ridge plots descriptively for uncensored durations only; use Kaplan-Meier, log-rank, or Cox survival analysis whenever censoring is present"), "</li>",
                 "</ul>",
 
                 "</div>"
@@ -713,71 +687,71 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # files and fails if they ever drift apart.
         .PRESETS = list(
             biomarker_distribution = list(
-                list("plot_type",       "density_ridges",      "Plot type set to density_ridges"),
-                list("add_boxplot",     TRUE,                  "Boxplots enabled"),
-                list("add_quantiles",   TRUE,                  "Quantile lines enabled"),
-                list("quantiles",       "0.25, 0.5, 0.75",     "Quantiles 0.25, 0.5, 0.75"),
-                list("theme_style",     "theme_pubr",          "Publication theme"),
-                list("color_palette",   "clinical_colorblind", "Clinical palette"),
-                list("show_stats",      TRUE,                  "Statistics enabled"),
-                list("test_type",       "nonparametric",       "Nonparametric tests"),
-                list("effsize_type",    "cliff_delta",         "Cliff's delta effect size"),
-                list("p_adjust_method", "fdr",                 "FDR correction")),
+                list("plot_type",       "density_ridges",      function(self) .("Plot type set to density_ridges")),
+                list("add_boxplot",     TRUE,                  function(self) .("Boxplots enabled")),
+                list("add_quantiles",   TRUE,                  function(self) .("Quantile lines enabled")),
+                list("quantiles",       "0.25, 0.5, 0.75",     function(self) .("Quantiles 0.25, 0.5, 0.75")),
+                list("theme_style",     "theme_pubr",          function(self) .("Publication theme")),
+                list("color_palette",   "clinical_colorblind", function(self) .("Clinical palette")),
+                list("show_stats",      TRUE,                  function(self) .("Statistics enabled")),
+                list("test_type",       "nonparametric",       function(self) .("Nonparametric tests")),
+                list("effsize_type",    "cliff_delta",         function(self) .("Cliff's delta effect size")),
+                list("p_adjust_method", "fdr",                 function(self) .("FDR correction"))),
 
             treatment_response = list(
-                list("plot_type",       "violin_ridges",       "Plot type set to violin_ridges"),
-                list("show_stats",      TRUE,                  "Statistics enabled"),
-                list("test_type",       "nonparametric",       "Nonparametric tests"),
-                list("effsize_type",    "cliff_delta",         "Cliff's delta effect size"),
-                list("theme_style",     "theme_pubr",          "Publication theme"),
-                list("color_palette",   "clinical_colorblind", "Clinical palette"),
-                list("add_boxplot",     TRUE,                  "Boxplots enabled"),
-                list("p_adjust_method", "bonferroni",          "Bonferroni correction")),
+                list("plot_type",       "violin_ridges",       function(self) .("Plot type set to violin_ridges")),
+                list("show_stats",      TRUE,                  function(self) .("Statistics enabled")),
+                list("test_type",       "nonparametric",       function(self) .("Nonparametric tests")),
+                list("effsize_type",    "cliff_delta",         function(self) .("Cliff's delta effect size")),
+                list("theme_style",     "theme_pubr",          function(self) .("Publication theme")),
+                list("color_palette",   "clinical_colorblind", function(self) .("Clinical palette")),
+                list("add_boxplot",     TRUE,                  function(self) .("Boxplots enabled")),
+                list("p_adjust_method", "bonferroni",          function(self) .("Bonferroni correction"))),
 
             age_by_stage = list(
-                list("plot_type",       "density_ridges",      "Plot type set to density_ridges"),
-                list("add_mean",        TRUE,                  "Mean lines enabled"),
-                list("add_median",      TRUE,                  "Median lines enabled"),
-                list("theme_style",     "theme_pubr",          "Publication theme"),
-                list("color_palette",   "viridis",             "Viridis palette"),
-                list("show_stats",      TRUE,                  "Statistics enabled"),
-                list("test_type",       "parametric",          "Parametric tests"),
-                list("effsize_type",    "d",                   "Cohen's d effect size"),
-                list("p_adjust_method", "holm",                "Holm correction")),
+                list("plot_type",       "density_ridges",      function(self) .("Plot type set to density_ridges")),
+                list("add_mean",        TRUE,                  function(self) .("Mean lines enabled")),
+                list("add_median",      TRUE,                  function(self) .("Median lines enabled")),
+                list("theme_style",     "theme_pubr",          function(self) .("Publication theme")),
+                list("color_palette",   "viridis",             function(self) .("Viridis palette")),
+                list("show_stats",      TRUE,                  function(self) .("Statistics enabled")),
+                list("test_type",       "parametric",          function(self) .("Parametric tests")),
+                list("effsize_type",    "d",                   function(self) .("Cohen's d effect size")),
+                list("p_adjust_method", "holm",                function(self) .("Holm correction"))),
 
             tumor_size_comparison = list(
-                list("plot_type",       "density_ridges",      "Plot type set to density_ridges"),
-                list("add_boxplot",     TRUE,                  "Boxplots enabled"),
-                list("add_quantiles",   TRUE,                  "Quantile lines enabled"),
-                list("quantiles",       "0.25, 0.5, 0.75",     "Quantiles 0.25, 0.5, 0.75"),
-                list("theme_style",     "theme_pubr",          "Publication theme"),
-                list("color_palette",   "clinical_colorblind", "Clinical palette"),
-                list("show_stats",      TRUE,                  "Statistics enabled"),
-                list("test_type",       "nonparametric",       "Nonparametric tests"),
-                list("effsize_type",    "hodges_lehmann",      "Hodges-Lehmann shift"),
-                list("p_adjust_method", "holm",                "Holm correction")),
+                list("plot_type",       "density_ridges",      function(self) .("Plot type set to density_ridges")),
+                list("add_boxplot",     TRUE,                  function(self) .("Boxplots enabled")),
+                list("add_quantiles",   TRUE,                  function(self) .("Quantile lines enabled")),
+                list("quantiles",       "0.25, 0.5, 0.75",     function(self) .("Quantiles 0.25, 0.5, 0.75")),
+                list("theme_style",     "theme_pubr",          function(self) .("Publication theme")),
+                list("color_palette",   "clinical_colorblind", function(self) .("Clinical palette")),
+                list("show_stats",      TRUE,                  function(self) .("Statistics enabled")),
+                list("test_type",       "nonparametric",       function(self) .("Nonparametric tests")),
+                list("effsize_type",    "hodges_lehmann",      function(self) .("Hodges-Lehmann shift")),
+                list("p_adjust_method", "holm",                function(self) .("Holm correction"))),
 
             lab_values_by_group = list(
-                list("plot_type",       "density_ridges",      "Plot type set to density_ridges"),
-                list("add_boxplot",     TRUE,                  "Boxplots enabled"),
-                list("theme_style",     "theme_pubr",          "Publication theme"),
-                list("color_palette",   "clinical_colorblind", "Clinical palette"),
-                list("show_stats",      TRUE,                  "Statistics enabled"),
-                list("test_type",       "robust",              "Robust tests"),
-                list("effsize_type",    "g",                   "Hedges' g effect size"),
-                list("p_adjust_method", "fdr",                 "FDR correction")),
+                list("plot_type",       "density_ridges",      function(self) .("Plot type set to density_ridges")),
+                list("add_boxplot",     TRUE,                  function(self) .("Boxplots enabled")),
+                list("theme_style",     "theme_pubr",          function(self) .("Publication theme")),
+                list("color_palette",   "clinical_colorblind", function(self) .("Clinical palette")),
+                list("show_stats",      TRUE,                  function(self) .("Statistics enabled")),
+                list("test_type",       "robust",              function(self) .("Robust tests")),
+                list("effsize_type",    "g",                   function(self) .("Hedges' g effect size")),
+                list("p_adjust_method", "fdr",                 function(self) .("FDR correction"))),
 
             survival_time_distribution = list(
-                list("plot_type",       "density_ridges",      "Plot type set to density_ridges"),
-                list("add_median",      TRUE,                  "Median lines enabled"),
-                list("add_quantiles",   TRUE,                  "Quantile lines enabled"),
-                list("quantiles",       "0.25, 0.5, 0.75",     "Quantiles 0.25, 0.5, 0.75"),
-                list("theme_style",     "theme_pubr",          "Publication theme"),
-                list("color_palette",   "Set2",                "Set2 palette"),
-                list("show_stats",      FALSE,                 "Descriptive only (right-censoring not modeled)"))
+                list("plot_type",       "density_ridges",      function(self) .("Plot type set to density_ridges")),
+                list("add_median",      TRUE,                  function(self) .("Median lines enabled")),
+                list("add_quantiles",   TRUE,                  function(self) .("Quantile lines enabled")),
+                list("quantiles",       "0.25, 0.5, 0.75",     function(self) .("Quantiles 0.25, 0.5, 0.75")),
+                list("theme_style",     "theme_pubr",          function(self) .("Publication theme")),
+                list("color_palette",   "Set2",                function(self) .("Set2 palette")),
+                list("show_stats",      FALSE,                 function(self) .("Descriptive only (right-censoring not modeled)")))
         ),
 
-        .applyClinicalPreset = function() {
+        .applyClinicalPreset = function(emit_notices = TRUE) {
             preset <- self$options$clinicalPreset
             private$overrides <- list()
 
@@ -789,7 +763,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             for (entry in spec) {
                 name  <- entry[[1]]
                 value <- entry[[2]]
-                labels <- c(labels, entry[[3]])
+                labels <- c(labels, if (is.function(entry[[3]])) entry[[3]](self) else entry[[3]])
 
                 opt <- self$options$option(name)
                 if (is.null(opt))
@@ -811,32 +785,30 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             preset_label <- tools::toTitleCase(gsub("_", " ", preset))
-            msg <- paste0("Clinical preset \u2014 ", preset_label, ": ",
-                          paste(labels, collapse = "; "), ".")
+            preset_summary <- paste(labels, collapse = "; ")
 
             # The banner is built from the preset TABLE, not from private$overrides. It used
             # to be built from the overrides, so once the UI already carried the preset's
             # values there was nothing to record and the banner vanished - exactly the case
             # the events JS now creates for every GUI user.
-            if (length(private$overrides) > 0) {
-                msg <- paste0(msg, " These values were applied by the analysis and may not ",
-                              "be reflected in the options panel.")
+            msg <- if (length(private$overrides) > 0) {
+                .fmt(.("Clinical preset \u2014 {preset}: {summary}. These values were applied by the analysis and may not be reflected in the options panel."),
+                     preset = preset_label, summary = preset_summary)
             } else {
-                msg <- paste0(msg, " Change any of them individually in the options panel.")
+                .fmt(.("Clinical preset \u2014 {preset}: {summary}. Change any of them individually in the options panel."),
+                     preset = preset_label, summary = preset_summary)
+            }
+
+            if (!isTRUE(emit_notices)) {
+                return(invisible(NULL))
             }
 
             if (identical(preset, "survival_time_distribution")) {
-                stats_clause <- if (isTRUE(private$.option("show_stats"))) {
-                    "statistical tests were explicitly enabled by the user despite right-censoring; interpret p-values with extreme caution."
+                censor_msg <- if (isTRUE(private$.option("show_stats"))) {
+                    .("Right-censoring is NOT modeled by ridge plots. Treating censored follow-up times as observed events biases medians and group comparisons; statistical tests were explicitly enabled by the user despite right-censoring; interpret p-values with extreme caution. Use Kaplan-Meier, log-rank, or Cox regression (jsurvival) for censored survival data.")
                 } else {
-                    "statistical tests are disabled in this preset."
+                    .("Right-censoring is NOT modeled by ridge plots. Treating censored follow-up times as observed events biases medians and group comparisons; statistical tests are disabled in this preset. Use Kaplan-Meier, log-rank, or Cox regression (jsurvival) for censored survival data.")
                 }
-                censor_msg <- paste0(
-                    "Right-censoring is NOT modeled by ridge plots. Treating censored follow-up times as ",
-                    "observed events biases medians and group comparisons; ", stats_clause, " ",
-                    "Use Kaplan-Meier, log-rank, or Cox regression (jsurvival) for censored survival data."
-                )
-                msg <- paste0(msg, " CAUTION: ", censor_msg)
                 private$.addNotice(
                     type = "STRONG_WARNING",
                     title = .("Right-Censoring Not Accounted For"),
@@ -844,16 +816,11 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
             }
 
-            # Overwrite (do NOT prepend): this block is the only writer of the warnings
-            # panel and runs in both .init and .run, so prepending would duplicate the
-            # banner on every run. No background element here, so a fixed dark-brown
-            # foreground would be unreadable on jamovi's dark theme; carry the amber cue in
-            # a translucent tint and let the text colour come from the theme.
-            self$results$warnings$setContent(paste0(
-                "<p style='background-color: rgba(255, 193, 7, 0.16); ",
-                "border-left:4px solid #ffc107; padding:8px 12px; margin:10px 0; ",
-                "color: inherit;'>", msg, "</p>"))
-            self$results$warnings$setVisible(TRUE)
+            private$.addNotice(
+                type = "INFO",
+                title = .("Clinical Preset"),
+                content = msg
+            )
         },
 
         .run = function() {
@@ -861,16 +828,12 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (is.null(self$options$x_var) || is.null(self$options$y_var))
                 return()
 
-            # Reset notice list so prior-run notices don't persist across re-runs
-            # (jamovi may reuse the same R6 instance when options change)
+            # Reset notice list and hide stale native notices from any previous run
             private$.noticeList <- list()
-
-            # Reset the preset-override banner and its visibility so switching back to custom hides it
-            self$results$warnings$setContent("")
-            self$results$warnings$setVisible(FALSE)
+            private$.renderNotices()
 
             # Apply clinical preset if selected (must be done before other processing)
-            private$.applyClinicalPreset()
+            private$.applyClinicalPreset(emit_notices = TRUE)
             # Re-apply the fill-legend override wiped by .applyClinicalPreset()
             private$.applyAutoLegendOverride()
 
@@ -981,23 +944,26 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Add completion INFO notice
             n_obs <- nrow(plot_data)
             n_groups <- length(unique(plot_data$y))
-            notice_msg <- paste0(
-                "Ridge plot analysis completed successfully \u2022 ",
-                n_obs, " observations across ", n_groups, " groups \u2022 ",
-                "Plot type: ", private$.option("plot_type"),
-                # Name the requested test, and flag when the analysis did not actually use it
-                # throughout -- .performSingleTest switches a comparison to Wilcoxon whenever
-                # its normality/variance check fails, so "parametric" alone can be untrue.
-                if (private$.option("show_stats"))
-                    paste0(" \u2022 Statistical tests: ", private$.option("test_type"),
-                           if (length(private$.assumptionSwitches) > 0)
-                               paste0(" (", length(private$.assumptionSwitches),
-                                      " comparison",
-                                      if (length(private$.assumptionSwitches) == 1) "" else "s",
-                                      " flagged by normality diagnostics; Welch retained)")
-                           else "")
-                else ""
-            )
+            n_switches <- length(private$.assumptionSwitches)
+            # Name the requested test, and flag when the analysis did not actually use it
+            # throughout -- .performSingleTest switches a comparison to Wilcoxon whenever
+            # its normality/variance check fails, so "parametric" alone can be untrue.
+            notice_msg <- if (!private$.option("show_stats")) {
+                .fmt(.("Ridge plot analysis completed successfully \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType}"),
+                     nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"))
+            } else if (n_switches == 0L) {
+                .fmt(.("Ridge plot analysis completed successfully \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType} \u2022 Statistical tests: {testType}"),
+                     nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"),
+                     testType = private$.option("test_type"))
+            } else if (n_switches == 1L) {
+                .fmt(.("Ridge plot analysis completed successfully \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType} \u2022 Statistical tests: {testType} (1 comparison flagged by normality diagnostics; Welch retained)"),
+                     nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"),
+                     testType = private$.option("test_type"))
+            } else {
+                .fmt(.("Ridge plot analysis completed successfully \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType} \u2022 Statistical tests: {testType} ({nSwitches} comparisons flagged by normality diagnostics; Welch retained)"),
+                     nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"),
+                     testType = private$.option("test_type"), nSwitches = n_switches)
+            }
             private$.addNotice(
                 type = "INFO",
                 title = .("Analysis Complete"),
@@ -1164,10 +1130,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # ridges say so rather than silently ignoring the option.
             if (private$.option("add_quantiles") && plot_type == "histogram_ridges") {
                 private$.addNotice(
-                    'WARNING', 'Quantile lines not available',
-                    paste0("Quantile lines are not drawn on histogram ridges (the binned ",
-                           "histogram statistic does not compute quantiles). Choose a ",
-                           "density-based plot type to show them.")
+                    'WARNING', .("Quantile lines not available"),
+                    .("Quantile lines are not drawn on histogram ridges (the binned histogram statistic does not compute quantiles). Choose a density-based plot type to show them.")
                 )
             }
             
@@ -1381,12 +1345,17 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                 }
                 if (length(invalid_anns) > 0L) {
+                    n_inv <- length(invalid_anns)
+                    inv_list <- paste(invalid_anns, collapse = "; ")
                     private$.addNotice(
-                        'WARNING', 'Invalid custom annotations',
-                        paste0("Skipped ", length(invalid_anns), " malformed custom annotation",
-                               if (length(invalid_anns) == 1L) "" else "s",
-                               " (expected 'x,y,text' where y is a numeric index or Y group label): ",
-                               paste(invalid_anns, collapse = "; "))
+                        'WARNING', .("Invalid custom annotations"),
+                        if (n_inv == 1L) {
+                            .fmt(.("Skipped 1 malformed custom annotation (expected 'x,y,text' where y is a numeric index or Y group label): {items}"),
+                                 items = inv_list)
+                        } else {
+                            .fmt(.("Skipped {n} malformed custom annotations (expected 'x,y,text' where y is a numeric index or Y group label): {items}"),
+                                 n = n_inv, items = inv_list)
+                        }
                     )
                 }
             }
@@ -1464,21 +1433,22 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .createGradientPlot = function(data) {
-            ignored_opts <- character(0)
-            if (!is.null(self$options$fill_var)) {
-                ignored_opts <- c(ignored_opts, paste0("Fill Variable ('", self$options$fill_var, "')"))
-            }
-            if (!isTRUE(self$options$fill_ridges)) {
-                ignored_opts <- c(ignored_opts, "'Fill ridges = FALSE'")
-            }
-            if (length(ignored_opts) > 0L) {
+            has_fill_var <- !is.null(self$options$fill_var)
+            no_fill_ridges <- !isTRUE(self$options$fill_ridges)
+            if (has_fill_var || no_fill_ridges) {
+                grad_msg <- if (has_fill_var && no_fill_ridges) {
+                    .fmt(.("Plot type 'Density with Gradient' maps ridge fill color continuously to '{xVar}', so Fill Variable ('{fillVar}') and 'Fill ridges = FALSE' cannot be shown as ridge fill on the plot (descriptive and statistical tables still stratify by Fill Variable when provided). Choose 'Density Ridges', 'Basic Ridgeline', 'Histogram Ridges', or 'Violin Ridges' to display categorical fills."),
+                         xVar = self$options$x_var, fillVar = self$options$fill_var)
+                } else if (has_fill_var) {
+                    .fmt(.("Plot type 'Density with Gradient' maps ridge fill color continuously to '{xVar}', so Fill Variable ('{fillVar}') cannot be shown as ridge fill on the plot (descriptive and statistical tables still stratify by Fill Variable when provided). Choose 'Density Ridges', 'Basic Ridgeline', 'Histogram Ridges', or 'Violin Ridges' to display categorical fills."),
+                         xVar = self$options$x_var, fillVar = self$options$fill_var)
+                } else {
+                    .fmt(.("Plot type 'Density with Gradient' maps ridge fill color continuously to '{xVar}', so 'Fill ridges = FALSE' cannot be shown as ridge fill on the plot (descriptive and statistical tables still stratify by Fill Variable when provided). Choose 'Density Ridges', 'Basic Ridgeline', 'Histogram Ridges', or 'Violin Ridges' to display categorical fills."),
+                         xVar = self$options$x_var)
+                }
                 private$.addNotice(
-                    'WARNING', 'Gradient mode overrides categorical fill',
-                    paste0("Plot type 'Density with Gradient' maps ridge fill color continuously to '",
-                           self$options$x_var, "', so ", paste(ignored_opts, collapse = " and "),
-                           " cannot be shown as ridge fill on the plot (descriptive and statistical tables ",
-                           "still stratify by Fill Variable when provided). Choose 'Density Ridges', ",
-                           "'Basic Ridgeline', 'Histogram Ridges', or 'Violin Ridges' to display categorical fills.")
+                    'WARNING', .("Gradient mode overrides categorical fill"),
+                    grad_msg
                 )
             }
 
@@ -1655,10 +1625,9 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 bw_joint <- mean(valid_bws)
                 if (used_fb && isTRUE(emit_notice)) {
                     private$.addNotice(
-                        'WARNING', 'Bandwidth fallback applied',
-                        paste0("Bandwidth method '", method,
-                               "' yielded a non-positive bandwidth in one or more groups (e.g., zero IQR from tied/zero-inflated values). ",
-                               "Fell back to Silverman's nrd0 rule where needed (joint bw=", round(bw_joint, 4), ").")
+                        'WARNING', .("Bandwidth fallback applied"),
+                        .fmt(.("Bandwidth method '{method}' yielded a non-positive bandwidth in one or more groups (e.g., zero IQR from tied/zero-inflated values). Fell back to Silverman's nrd0 rule where needed (joint bw={bw})."),
+                             method = method, bw = round(bw_joint, 4))
                     )
                 }
                 return(bw_joint)
@@ -2521,14 +2490,19 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     strata_vars <- c(strata_vars, "fill")
             }
             if (length(redundant_strata) > 0) {
+                reuse_msg <- if (length(redundant_strata) == 2L) {
+                    .fmt(.("Facet and Fill is the same variable as the Y (grouping) variable '{yVar}', so there is no within-stratum comparison to make. The pairwise comparisons below ignore it and compare the Y groups directly."),
+                         yVar = y_var)
+                } else if (identical(redundant_strata, "Facet")) {
+                    .fmt(.("Facet is the same variable as the Y (grouping) variable '{yVar}', so there is no within-stratum comparison to make. The pairwise comparisons below ignore it and compare the Y groups directly."),
+                         yVar = y_var)
+                } else {
+                    .fmt(.("Fill is the same variable as the Y (grouping) variable '{yVar}', so there is no within-stratum comparison to make. The pairwise comparisons below ignore it and compare the Y groups directly."),
+                         yVar = y_var)
+                }
                 private$.addNotice(
-                    'WARNING', 'Grouping variable reused',
-                    paste0(
-                        paste(redundant_strata, collapse = " and "),
-                        " is the same variable as the Y (grouping) variable '", y_var,
-                        "', so there is no within-stratum comparison to make. The pairwise ",
-                        "comparisons below ignore it and compare the Y groups directly."
-                    )
+                    'WARNING', .("Grouping variable reused"),
+                    reuse_msg
                 )
             }
 

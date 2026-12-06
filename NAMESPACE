@@ -605,10 +605,7 @@ importFrom(TidyDensity,
 importFrom(UpSetR,upset)
 importFrom(arsenal,tableby)
 importFrom(base64enc,base64encode)
-importFrom(benford.analysis,
-  benford,
-  getSuspects
-)
+importFrom(benford.analysis,benford)
 importFrom(boot,
   boot,
   boot.ci
@@ -1236,6 +1233,7 @@ importFrom(stats,
   cor.test,
   cov,
   cutree,
+  dbinom,
   dist,
   fisher.test,
   fitted,

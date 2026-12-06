@@ -12,25 +12,7 @@ items:
           - dep
           - group
 
-    - name: notices
-      title: Notices
-      type: Html
-      clearWith:
-          - seed
-          - dep
-          - group
-          - grvar
-          - testvalue
-          - typestatistics
-          - conflevel
-          - k
-          - trimprop
-          - bfprior
-          - nboot
-          - ciresamples
-          - mapresamples
-          - resultssubtitle
-
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices emit via native jmvcore::Notice instead of Html
     - name: summary
       title: Group Summaries (one row per plotted point)
       type: Table

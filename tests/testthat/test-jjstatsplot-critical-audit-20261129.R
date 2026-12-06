@@ -225,7 +225,9 @@ test_that("raincloud: Brown-Forsythe handles zero-variance groups and >9 palette
     comparison_test = TRUE, comparison_method = "auto",
     normality_test = TRUE
   )
-  expect_match(res_zv$comparison$content, "Kruskal|Wilcoxon|Mann-Whitney", ignore.case = TRUE)
+  # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: comparison is now a native Table; read method and variance note from it
+  expect_true(inherits(res_zv$comparison, "Table"))
+  expect_match(res_zv$comparison$asDF$method, "Kruskal|Wilcoxon|Mann-Whitney", ignore.case = TRUE)
 
   # Unequal-variance 3-group ANOVA reports Brown-Forsythe variance homogeneity warning
   set.seed(702)
@@ -238,7 +240,7 @@ test_that("raincloud: Brown-Forsythe handles zero-variance groups and >9 palette
     comparison_test = TRUE, comparison_method = "anova",
     normality_test = TRUE
   )
-  expect_match(res_n3$comparison$content, "Brown-Forsythe", fixed = TRUE)
+  expect_match(res_n3$comparison$notes$variance$note, "Brown-Forsythe", fixed = TRUE)
 
   # >9 groups with ggprism palette must not warn or drop colors
   set.seed(707)
@@ -272,8 +274,8 @@ test_that("advancedraincloud: 2-level change score respects baseline regardless 
   sm <- res$summaryTable$asDF
   post_mean <- sm$mean[sm$group == "Post"]
   pre_mean <- sm$mean[sm$group == "Pre"]
-  expect_equal(post_mean, round(log(20), 3), tolerance = 1e-3)
-  expect_equal(pre_mean, round(log(10), 3), tolerance = 1e-3)
+  expect_equal(post_mean, log(20), tolerance = 1e-10)
+  expect_equal(pre_mean, log(10), tolerance = 1e-10)
 })
 
 test_that("jjridges: Brewer palette >9 levels interpolates and opt-in panels populate", {
@@ -315,8 +317,9 @@ test_that("jjsegmentedtotalbar: Most Variable Segment uses SD not rare-segment C
     data = df, x_var = "cat", y_var = "val", fill_var = "seg",
     showSummary = TRUE, show_plot = FALSE
   )
+  # library-audit 2026-12-05 jjstatsplot [LOW] DONE: detailed_stats places text entries in details column
   ds <- res$detailed_stats$asDF
-  mv <- ds$value[ds$measure == "Most Variable Segment"]
+  mv <- ds$details[ds$measure == "Most Variable Segment"]
   expect_match(mv, "Mid", fixed = TRUE)
   expect_false(grepl("Rare", mv, fixed = TRUE))
 })
@@ -372,17 +375,23 @@ test_that("lollipop: scaled tolerance on tiny biomarkers, non-positive outlier t
     data = df_tiny, dep = "y", group = "g", highlight = NULL,
     conditionalColor = TRUE, colorThreshold = 0
   )
+  # library-audit 2026-12-05 jjstatsplot [LOW] DONE: lollipop summary places text group names in details column
   sm <- res_tiny$summary$asDF
-  expect_identical(sm$value[sm$statistic == "Highest Value Group"], "C")
-  expect_identical(sm$value[sm$statistic == "Lowest Value Group"], "A")
+  expect_identical(sm$details[sm$statistic == "Highest Value Group"], "C")
+  expect_identical(sm$details[sm$statistic == "Lowest Value Group"], "A")
 
   df_neg <- data.frame(
     y = c(-5, -4, -3, -2, -1, 0, 1, 2, 100),
     g = factor(paste0("G", 1:9))
   )
+  # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: lollipop and jjarcdiagram notices now emit via native jmvcore::Notice
   res_neg <- ClinicoPath::lollipop(data = df_neg, dep = "y", group = "g", highlight = NULL)
-  expect_match(res_neg$notices$content, "Extreme Values Present", fixed = TRUE)
-  expect_false(grepl("log scale", res_neg$notices$content, fixed = TRUE))
+  neg_notices <- paste(vapply(
+    Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), res_neg$items),
+    function(it) as.character(it$content), character(1)
+  ), collapse = "\n")
+  expect_match(neg_notices, "Extreme Values Present", fixed = TRUE)
+  expect_false(grepl("log scale", neg_notices, fixed = TRUE))
 
   expect_error(
     ClinicoPath::lollipop(data = df_tiny, dep = "y", group = "g", highlight = NULL, baseline = Inf)
@@ -425,5 +434,9 @@ test_that("jjarcdiagram: settled-node guard fixes DAG cycle, all-NA group does n
   res_loop <- ClinicoPath::jjarcdiagram(
     data = d_loop, source = "from", target = "to", group = "grp"
   )
-  expect_false(grepl("Group Conflict", res_loop$notices$content, fixed = TRUE))
+  loop_notices <- paste(vapply(
+    Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), res_loop$items),
+    function(it) as.character(it$content), character(1)
+  ), collapse = "\n")
+  expect_false(grepl("Group Conflict", loop_notices, fixed = TRUE))
 })

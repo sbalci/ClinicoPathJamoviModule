@@ -164,7 +164,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # block (severity must escalate only).
         .max_severity = "",
 
-        # Notice collection rendered into the Preformatted notices result item (plain text).
+        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .noticeList = list(),
 
         .addNotice = function(type, title, content) {
@@ -175,21 +175,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .renderNotices = function() {
-            if (length(private$.noticeList) == 0) {
-                self$results$notices$setContent("")
-                return()
-            }
-            blocks <- vapply(private$.noticeList, function(notice) {
-                # STRONG_WARNING gets its own prefix: mapping it onto "WARNING: "
-                # made the most consequential message in this analysis (a category
-                # that is absent from the figure but present in the summary text)
-                # read at exactly the same weight as "your sample is small".
-                prefix <- switch(notice$type,
-                    ERROR = "ERROR: ", STRONG_WARNING = "IMPORTANT: ",
-                    WARNING = "WARNING: ", "")
-                paste0(prefix, notice$title, "\n", notice$content)
-            }, character(1))
-            self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         .optVar = function(name) {
@@ -238,76 +224,26 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.severityRank(private$.max_severity))
                 private$.max_severity <- notice_type
 
-            # LEGACY: Populate hidden HTML warnings for backward-compatible R API access
-            # without showing a second duplicated warning box alongside `notices` in jamovi.
-            if (!is.null(self$results$warnings)) {
-                self$results$warnings$setContent(paste(private$.messages, collapse = ""))
-            }
-
-            # MODERN: Also add as jmvcore::Notice for consistent UX
-            # Combine all accumulated messages into a single notice to avoid clutter
-            if (length(private$.messages) > 0) {
-                # Clean messages for notice display
-                combined_msg <- paste(private$.messages, collapse = "\n")
-                clean_msg <- gsub("<br>|<br/>|<hr>", "\n", combined_msg)
-                # Only strip real tags: a bare "<[^>]*>" starts matching at the "<" of
-                # literal text like "<5 cases" (or a factor level named "<5 cm") and runs
-                # to the next ">" - the one closing a later <br> - deleting the whole
-                # sentence in between.
-                clean_msg <- gsub("</?[A-Za-z][^>]*>", "", clean_msg)
-                # Decode HTML entities for the Preformatted plain-text notices box
-                # (warnings HTML retains the escaped entities). Decode &amp; last
-                # so double-encoded sequences are not over-decoded.
-                clean_msg <- gsub("&nbsp;", " ", clean_msg, fixed = TRUE)
-                clean_msg <- gsub("&lt;", "<", clean_msg, fixed = TRUE)
-                clean_msg <- gsub("&gt;", ">", clean_msg, fixed = TRUE)
-                clean_msg <- gsub("&quot;", "\"", clean_msg, fixed = TRUE)
-                clean_msg <- gsub("&#0?39;", "'", clean_msg)
-                clean_msg <- gsub("&amp;", "&", clean_msg, fixed = TRUE)
-                # Each message is wrapped in <br> markers, so tag-stripping leaves
-                # ragged leading spaces and runs of 3+ newlines in the Preformatted
-                # box. Normalise to exactly one blank line between messages.
-                clean_msg <- gsub("[ \t]+\n", "\n", clean_msg)
-                clean_msg <- gsub("\n[ \t]+", "\n", clean_msg)
-                clean_msg <- gsub("\n{3,}", "\n\n", clean_msg)
-                clean_msg <- trimws(clean_msg)
-
-                tryCatch({
-                    # clean_msg already holds ALL accumulated messages combined, so
-                    # reset the notice list first to avoid appending duplicate blocks.
-                    private$.noticeList <- list()
-                    private$.addNotice(private$.max_severity, "Data Quality Notes", clean_msg)
-                }, error = function(e) {
-                    # Silent fail if notice system unavailable
-                })
-            }
+            tryCatch({
+                private$.addNotice(notice_type, "", message)
+            }, error = function(e) {
+                # Silent fail if notice system unavailable
+            })
         },
-        
+
         # Reset messages for new analysis run
         .resetMessages = function() {
             private$.messages <- character()
             private$.noticeList <- list()
             private$.max_severity <- ""
-            if (!is.null(self$results$warnings)) {
-                self$results$warnings$setContent("")
-                # Hide the Messages box when empty so a stale/empty box is not shown;
-                # .accumulateMessage() re-enables it whenever a message is produced.
-                self$results$warnings$setVisible(FALSE)
-            }
-            # Clear stale data-quality notices so they do not persist into a run that
-            # produces none but whose clearWith (groups/counts/facet/rows/color_palette)
-            # has not fired (e.g. underlying data values changed without a variable
-            # selection change).
-            if (!is.null(self$results$notices)) {
-                self$results$notices$setContent("")
-            }
+            private$.renderNotices()
         },
 
         # Consolidated empty-data guard shared by .run (early + post-prep) and .plot,
         # so every entry point rejects with a single consistent message.
         .requireData = function(data) {
             if (is.null(data) || nrow(data) == 0)
-                jmvcore::reject('Data contains no (complete) rows')
+                jmvcore::reject(.("Data contains no (complete) rows"))
             invisible(data)
         },
 
@@ -542,7 +478,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .generateCaption = function(plotdata, total_cases, is_weighted = FALSE, facet_var = NULL, facet_level = NULL) {
             # Handle edge case where there's no data
             if (total_cases == 0 || is.na(total_cases) || is.null(total_cases)) {
-                return("No data available for waffle chart")
+                return(.("No data available for waffle chart"))
             }
 
             # Calculate waffle chart statistics for caption
@@ -558,43 +494,72 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # n = 437. It happened to be right only at n = 100.
             pct_per_square <- 100 / n_squares
 
-            # Choose appropriate terminology and adaptive precision so small totals
-            # (e.g. n = 2..4 or normalized weights summing to 1) never print "0.0 cases".
-            unit_label <- if (is_weighted) "weighted units" else "cases"
+            # Choose adaptive precision so small totals (e.g. n = 2..4 or
+            # normalized weights summing to 1) never print "0.0 cases".
             units_str <- if (units_per_square >= 0.1) {
                 sprintf("%.1f", units_per_square)
             } else {
                 sprintf("%.2g", units_per_square)
             }
+            pct_str <- sprintf("%.1f", pct_per_square)
+            total_str <- sprintf("%g", total_cases)
 
             # Generate base caption
             if (!is.null(facet_var) && !is.null(facet_level)) {
                 # Facet-specific caption
-                caption_text <- sprintf(
-                    "%s = %s: Each square ~ %s %s (%.1f%%) (total = %g)",
-                    facet_var, facet_level, units_str, unit_label, pct_per_square, total_cases
-                )
+                caption_text <- if (is_weighted) {
+                    .fmt(
+                        .("{facetVar} = {facetLevel}: Each square ~ {units} weighted units ({pct}%) (total = {total})"),
+                        facetVar = facet_var,
+                        facetLevel = facet_level,
+                        units = units_str,
+                        pct = pct_str,
+                        total = total_str
+                    )
+                } else {
+                    .fmt(
+                        .("{facetVar} = {facetLevel}: Each square ~ {units} cases ({pct}%) (total = {total})"),
+                        facetVar = facet_var,
+                        facetLevel = facet_level,
+                        units = units_str,
+                        pct = pct_str,
+                        total = total_str
+                    )
+                }
             } else if (!is.null(facet_var)) {
                 # General faceted caption (when not specific to a level).
                 # Exact per-panel Hamilton apportionment scales EACH panel to 100 squares,
                 # so a grand-total cases-per-square figure is wrong per panel. Report the
                 # honest per-panel proportion plus grand total; per-panel n rides on strips.
-                caption_text <- sprintf(
-                    "Each panel is scaled independently; each square ~ 1%% within that %s group (total n=%g across all panels)",
-                    facet_var, total_cases
+                caption_text <- .fmt(
+                    .("Each panel is scaled independently; each square ~ 1% within that {facetVar} group (total n={total} across all panels)"),
+                    facetVar = facet_var,
+                    total = total_str
                 )
             } else {
                 # Simple caption
-                caption_text <- sprintf(
-                    "Each square represents %s %s (approximately %.1f%%) (total n=%g)",
-                    units_str, unit_label, pct_per_square, total_cases
-                )
+                caption_text <- if (is_weighted) {
+                    .fmt(
+                        .("Each square represents {units} weighted units (approximately {pct}%) (total n={total})"),
+                        units = units_str,
+                        pct = pct_str,
+                        total = total_str
+                    )
+                } else {
+                    .fmt(
+                        .("Each square represents {units} cases (approximately {pct}%) (total n={total})"),
+                        units = units_str,
+                        pct = pct_str,
+                        total = total_str
+                    )
+                }
             }
-            
+
             if (!is.null(facet_var)) {
                 caption_text <- paste0(
-                    caption_text, 
-                    "\nNote: Squares represent proportions within the specified group."
+                    caption_text,
+                    "\n",
+                    .("Note: Squares represent proportions within the specified group.")
                 )
             }
 
@@ -608,19 +573,19 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Check if required groups variable exists
             if (is.null(groups_opt)) {
-                jmvcore::reject("Please specify a grouping variable for the waffle chart.")
+                jmvcore::reject(.("Please specify a grouping variable for the waffle chart."))
             }
 
             # Defense-in-depth backstop for rows (covers R callers using run(noThrow = TRUE))
             rows_val <- self$options$rows
             if (!is.numeric(rows_val) || length(rows_val) != 1L || !is.finite(rows_val) || rows_val < 1 || rows_val > 50) {
-                jmvcore::reject("Number of rows must be a positive integer between 1 and 50.")
+                jmvcore::reject(.("Number of rows must be a positive integer between 1 and 50."))
             }
 
             if (!groups_opt %in% names(self$data)) {
                 jmvcore::reject(
                     code = NULL,
-                    "Grouping variable '{}' not found in data. Available variables: {}",
+                    .("Grouping variable '{}' not found in data. Available variables: {}"),
                     groups_opt, paste(names(self$data), collapse = ", "))
             }
 
@@ -628,7 +593,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(counts_opt) && !counts_opt %in% names(self$data)) {
                 jmvcore::reject(
                     code = NULL,
-                    "Counts variable '{}' not found in data. Available variables: {}",
+                    .("Counts variable '{}' not found in data. Available variables: {}"),
                     counts_opt, paste(names(self$data), collapse = ", "))
             }
 
@@ -636,14 +601,14 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(facet_opt) && !facet_opt %in% names(self$data)) {
                 jmvcore::reject(
                     code = NULL,
-                    "Facet variable '{}' not found in data. Available variables: {}",
+                    .("Facet variable '{}' not found in data. Available variables: {}"),
                     facet_opt, paste(names(self$data), collapse = ", "))
             }
 
             if (!is.null(facet_opt) && identical(groups_opt, facet_opt)) {
                 jmvcore::reject(
                     code = NULL,
-                    "Grouping variable and Facet variable cannot be the same ('{}'). Please select two different variables.",
+                    .("Grouping variable and Facet variable cannot be the same ('{}'). Please select two different variables."),
                     groups_opt)
             }
 
@@ -663,7 +628,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.factor(groups_data)) {
                 jmvcore::reject(
                     code = NULL,
-                    "Grouping variable '{}' must be categorical (factor, character, or logical), not {}",
+                    .("Grouping variable '{}' must be categorical (factor, character, or logical), not {}"),
                     self$options$groups, class(groups_data)[1])
             }
             groups_data <- private$.normalizeFactorNA(groups_data)
@@ -677,27 +642,27 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (!is.numeric(counts_data)) {
                     jmvcore::reject(
                         code = NULL,
-                        "Counts variable '{}' must be numeric, not {}",
+                        .("Counts variable '{}' must be numeric, not {}"),
                         self$options$counts, class(counts_data)[1])
                 }
                 if (any(counts_data < 0, na.rm = TRUE)) {
                     n_negative <- sum(counts_data < 0, na.rm = TRUE)
                     jmvcore::reject(
                         code = NULL,
-                        "Counts variable '{}' contains {} negative value(s). All counts must be non-negative for waffle charts. Please check your data.",
+                        .("Counts variable '{}' contains {} negative value(s). All counts must be non-negative for waffle charts. Please check your data."),
                         self$options$counts, n_negative)
                 }
                 n_nonfinite <- sum(!is.finite(counts_data) & !is.na(counts_data))
                 if (n_nonfinite > 0) {
                     jmvcore::reject(
                         code = NULL,
-                        "Counts variable '{}' contains {} non-finite value(s) (Inf or -Inf). All counts must be finite numbers. Please check your data.",
+                        .("Counts variable '{}' contains {} non-finite value(s) (Inf or -Inf). All counts must be finite numbers. Please check your data."),
                         self$options$counts, n_nonfinite)
                 }
                 if (sum(counts_data, na.rm = TRUE) <= 0) {
                     jmvcore::reject(
                         code = NULL,
-                        "Counts variable '{}' sums to zero, so there is nothing to draw. Please check your data.",
+                        .("Counts variable '{}' sums to zero, so there is nothing to draw. Please check your data."),
                         self$options$counts)
                 }
             }
@@ -732,12 +697,16 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Report excluded rows before downstream diagnostics
             if (n_dropped > 0) {
-                private$.accumulateMessage(glue::glue(
-                    "<br> <strong>Missing Data:</strong> {n_dropped} of {n_rows} row(s) ",
-                    "excluded because of missing values in the analysis variables ",
-                    "({paste(htmltools::htmlEscape(miss_vars), collapse = ', ')}). ",
-                    "The chart and the summary are ",
-                    "based on {nrow(clean_df)} row(s).<br>"
+                private$.accumulateMessage(paste0(
+                    "<br> <strong>", .("Missing Data:"), "</strong> ",
+                    .fmt(
+                        .("{nDropped} of {nRows} row(s) excluded because of missing values in the analysis variables ({vars}). The chart and the summary are based on {nClean} row(s)."),
+                        nDropped = n_dropped,
+                        nRows = n_rows,
+                        vars = paste(htmltools::htmlEscape(miss_vars), collapse = ", "),
+                        nClean = nrow(clean_df)
+                    ),
+                    "<br>"
                 ))
             }
 
@@ -745,11 +714,11 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (all(is.na(groups_data))) {
                 jmvcore::reject(
                     code = NULL,
-                    "Grouping variable '{}' has no non-missing values, so there is nothing to chart.",
+                    .("Grouping variable '{}' has no non-missing values, so there is nothing to chart."),
                     self$options$groups)
             }
             if (nrow(clean_df) == 0) {
-                jmvcore::reject("Data contains no (complete) rows")
+                jmvcore::reject(.("Data contains no (complete) rows"))
             }
 
             clean_groups <- droplevels(clean_df$groups_col)
@@ -758,14 +727,14 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (n_categories == 0) {
                 jmvcore::reject(
                     code = NULL,
-                    "Grouping variable '{}' has no non-missing values, so there is nothing to chart.",
+                    .("Grouping variable '{}' has no non-missing values, so there is nothing to chart."),
                     self$options$groups)
             }
 
             if (n_categories == 1) {
                 jmvcore::reject(
                     code = NULL,
-                    "Only one category found in '{}'. Waffle charts require multiple categories to show proportions. Consider using a different visualization for single-category data.",
+                    .("Only one category found in '{}'. Waffle charts require multiple categories to show proportions. Consider using a different visualization for single-category data."),
                     self$options$groups)
             }
 
@@ -775,13 +744,13 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (!is.finite(n_total)) {
                     jmvcore::reject(
                         code = NULL,
-                        "Counts variable '{}' sum overflows to a non-finite value. Please rescale your weights and try again.",
+                        .("Counts variable '{}' sum overflows to a non-finite value. Please rescale your weights and try again."),
                         self$options$counts)
                 }
                 if (n_total <= 0) {
                     jmvcore::reject(
                         code = NULL,
-                        "Counts variable '{}' sums to zero across complete cases, so there is nothing to draw. Please check your data.",
+                        .("Counts variable '{}' sums to zero across complete cases, so there is nothing to draw. Please check your data."),
                         self$options$counts)
                 }
                 if (has_facet) {
@@ -791,14 +760,14 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     if (length(ovf_panels) > 0) {
                         jmvcore::reject(
                             code = NULL,
-                            "Counts variable '{}' sum overflows to a non-finite value in facet level(s): {}. Please rescale your weights.",
+                            .("Counts variable '{}' sum overflows to a non-finite value in facet level(s): {}. Please rescale your weights."),
                             self$options$counts, paste(ovf_panels, collapse = ", "))
                     }
                     zero_panels <- names(panel_totals)[is.na(panel_totals) | panel_totals <= 0]
                     if (length(zero_panels) > 0) {
                         jmvcore::reject(
                             code = NULL,
-                            "Counts variable '{}' sums to zero in facet level(s): {}. Each facet panel must have positive total counts.",
+                            .("Counts variable '{}' sums to zero in facet level(s): {}. Each facet panel must have positive total counts."),
                             self$options$counts, paste(zero_panels, collapse = ", "))
                     }
                 }
@@ -812,10 +781,9 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (n_positive_cats < 2L) {
                 jmvcore::reject(
                     code = NULL,
-                    "Only one category with positive counts found in '{}'. Waffle charts require at least two categories with positive counts to show proportions.",
+                    .("Only one category with positive counts found in '{}'. Waffle charts require at least two categories with positive counts to show proportions."),
                     self$options$groups)
             }
-            case_label <- if (has_counts) "weighted cases" else "cases"
 
             # Large-scale discretization notice evaluated on actual complete-case total
             # (or largest panel total when faceted) so weighted data and NA exclusions are accurate.
@@ -827,29 +795,54 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 n_total
             }
             if (is.finite(effective_large_n) && effective_large_n > 100000) {
+                n_large_str <- base::format(round(effective_large_n), big.mark = ",",
+                                            scientific = FALSE, trim = TRUE)
                 per_square <- base::format(round(effective_large_n / 100), big.mark = ",",
                                            scientific = FALSE, trim = TRUE)
-                scope_lbl <- if (has_facet) "in the largest facet panel" else "overall"
+                large_msg <- if (has_counts && has_facet) {
+                    .fmt(
+                        .("{nLarge} weighted cases in the largest facet panel. The waffle grid always holds 100 squares, so one square stands for about {perSquare} weighted cases here. Small but clinically important categories can be invisible at this scale - read the proportions from the summary text, not from the square count."),
+                        nLarge = n_large_str,
+                        perSquare = per_square
+                    )
+                } else if (has_counts) {
+                    .fmt(
+                        .("{nLarge} weighted cases overall. The waffle grid always holds 100 squares, so one square stands for about {perSquare} weighted cases here. Small but clinically important categories can be invisible at this scale - read the proportions from the summary text, not from the square count."),
+                        nLarge = n_large_str,
+                        perSquare = per_square
+                    )
+                } else if (has_facet) {
+                    .fmt(
+                        .("{nLarge} cases in the largest facet panel. The waffle grid always holds 100 squares, so one square stands for about {perSquare} cases here. Small but clinically important categories can be invisible at this scale - read the proportions from the summary text, not from the square count."),
+                        nLarge = n_large_str,
+                        perSquare = per_square
+                    )
+                } else {
+                    .fmt(
+                        .("{nLarge} cases overall. The waffle grid always holds 100 squares, so one square stands for about {perSquare} cases here. Small but clinically important categories can be invisible at this scale - read the proportions from the summary text, not from the square count."),
+                        nLarge = n_large_str,
+                        perSquare = per_square
+                    )
+                }
                 private$.accumulateMessage(
-                    paste0("<br> <strong>Large Dataset:</strong> ",
-                           base::format(round(effective_large_n), big.mark = ",",
-                                        scientific = FALSE, trim = TRUE),
-                           " ", case_label, " ", scope_lbl, ". The waffle grid always holds 100 squares, so one ",
-                           "square stands for about ", per_square, " ", case_label, " here. Small ",
-                           "but clinically important categories can be invisible at ",
-                           "this scale - read the proportions from the summary text, ",
-                           "not from the square count.<br>"),
-                    notice_type = "WARNING")
+                    paste0("<br> <strong>", .("Large Dataset:"), "</strong> ", large_msg, "<br>"),
+                    notice_type = "WARNING"
+                )
             }
 
             # User-controlled identifiers (column names, factor labels) must be HTML-escaped
-            # before flowing into glue() / setContent on Html outputs.
+            # before flowing into setContent on Html outputs.
             groups_name_safe <- htmltools::htmlEscape(self$options$groups)
 
             if (n_categories > 10) {
-                private$.accumulateMessage(glue::glue(
-                    "<br> <strong>Many Categories:</strong> {n_categories} categories detected in '{groups_name_safe}'. ",
-                    "Consider grouping rare categories as 'Other' for clearer clinical presentation.<br>"
+                private$.accumulateMessage(paste0(
+                    "<br> <strong>", .("Many Categories:"), "</strong> ",
+                    .fmt(
+                        .("{n} categories detected in '{var}'. Consider grouping rare categories as 'Other' for clearer clinical presentation."),
+                        n = n_categories,
+                        var = groups_name_safe
+                    ),
+                    "<br>"
                 ))
             }
 
@@ -872,39 +865,71 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         small_panels <- c(small_panels, sprintf("%s (n=%g)", htmltools::htmlEscape(flv), sub_tot))
                     } else if (length(sub_cnt) > 0 && min(as.numeric(sub_cnt)) < 5) {
                         rc <- names(sub_cnt)[as.numeric(sub_cnt) < 5]
-                        rare_panel_items <- c(rare_panel_items,
-                                              sprintf("%s in %s",
-                                                      paste(htmltools::htmlEscape(rc), collapse = ", "),
-                                                      htmltools::htmlEscape(flv)))
+                        rare_panel_items <- c(
+                            rare_panel_items,
+                            .fmt(
+                                .("{cats} in {panel}"),
+                                cats = paste(htmltools::htmlEscape(rc), collapse = ", "),
+                                panel = htmltools::htmlEscape(flv)
+                            )
+                        )
                     }
                 }
                 if (length(small_panels) > 0) {
-                    private$.accumulateMessage(glue::glue(
-                        "<br> <strong>Small Sample:</strong> Facet panel(s) with n < 30 {case_label}: ",
-                        "{paste(small_panels, collapse = ', ')}. ",
-                        "Proportions in small panels may be unstable.<br>"
+                    small_panel_msg <- if (has_counts) {
+                        .fmt(
+                            .("Facet panel(s) with n < 30 weighted cases: {panels}. Proportions in small panels may be unstable."),
+                            panels = paste(small_panels, collapse = ", ")
+                        )
+                    } else {
+                        .fmt(
+                            .("Facet panel(s) with n < 30 cases: {panels}. Proportions in small panels may be unstable."),
+                            panels = paste(small_panels, collapse = ", ")
+                        )
+                    }
+                    private$.accumulateMessage(paste0(
+                        "<br> <strong>", .("Small Sample:"), "</strong> ", small_panel_msg, "<br>"
                     ))
                 }
                 if (length(rare_panel_items) > 0) {
                     n_rp <- length(rare_panel_items)
                     show_rp <- min(n_rp, 8L)
-                    rp_txt <- paste0(
-                        paste(rare_panel_items[seq_len(show_rp)], collapse = "; "),
-                        if (n_rp > show_rp) paste0(" and ", n_rp - show_rp, " more") else ""
-                    )
-                    private$.accumulateMessage(glue::glue(
-                        "<br> <strong>Rare Categories:</strong> Some panel categories hold fewer than 5 ",
-                        "{case_label}: {rp_txt}. Estimates for these are unreliable - ",
-                        "consider combining them into an 'Other' group. ",
-                        "(A separate check below reports categories too small to be DRAWN at all.)<br>"
+                    rp_joined <- paste(rare_panel_items[seq_len(show_rp)], collapse = "; ")
+                    rp_txt <- if (n_rp > show_rp) {
+                        .fmt(.("{items} and {n} more"), items = rp_joined, n = n_rp - show_rp)
+                    } else {
+                        rp_joined
+                    }
+                    rare_panel_msg <- if (has_counts) {
+                        .fmt(
+                            .("Some panel categories hold fewer than 5 weighted cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate check below reports categories too small to be DRAWN at all.)"),
+                            items = rp_txt
+                        )
+                    } else {
+                        .fmt(
+                            .("Some panel categories hold fewer than 5 cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate check below reports categories too small to be DRAWN at all.)"),
+                            items = rp_txt
+                        )
+                    }
+                    private$.accumulateMessage(paste0(
+                        "<br> <strong>", .("Rare Categories:"), "</strong> ", rare_panel_msg, "<br>"
                     ))
                 }
             } else {
                 if (n_total < 30) {
-                    private$.accumulateMessage(glue::glue(
-                        "<br> <strong>Small Sample:</strong> Total n={n_total} {case_label}. ",
-                        "Proportions may be unstable. ",
-                        "Consider combining categories or collecting more data.<br>"
+                    small_msg <- if (has_counts) {
+                        .fmt(
+                            .("Total n={n} weighted cases. Proportions may be unstable. Consider combining categories or collecting more data."),
+                            n = n_total
+                        )
+                    } else {
+                        .fmt(
+                            .("Total n={n} cases. Proportions may be unstable. Consider combining categories or collecting more data."),
+                            n = n_total
+                        )
+                    }
+                    private$.accumulateMessage(paste0(
+                        "<br> <strong>", .("Small Sample:"), "</strong> ", small_msg, "<br>"
                     ))
                 }
 
@@ -915,14 +940,25 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     small_cats <- names(pos_counts)[as.numeric(pos_counts) < 5]
                     n_small <- length(small_cats)
                     show_small <- min(n_small, 8L)
-                    small_cats_safe <- paste0(
-                        paste(htmltools::htmlEscape(small_cats[seq_len(show_small)]), collapse = ', '),
-                        if (n_small > show_small) paste0(" and ", n_small - show_small, " more") else "")
-                    private$.accumulateMessage(glue::glue(
-                        "<br> <strong>Rare Categories:</strong> Some categories hold fewer than 5 ",
-                        "{case_label}: {small_cats_safe}. Estimates for these are unreliable - ",
-                        "consider combining them into an 'Other' group. ",
-                        "(A separate check below reports categories too small to be DRAWN at all.)<br>"
+                    small_joined <- paste(htmltools::htmlEscape(small_cats[seq_len(show_small)]), collapse = ", ")
+                    small_cats_safe <- if (n_small > show_small) {
+                        .fmt(.("{items} and {n} more"), items = small_joined, n = n_small - show_small)
+                    } else {
+                        small_joined
+                    }
+                    rare_msg <- if (has_counts) {
+                        .fmt(
+                            .("Some categories hold fewer than 5 weighted cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate check below reports categories too small to be DRAWN at all.)"),
+                            items = small_cats_safe
+                        )
+                    } else {
+                        .fmt(
+                            .("Some categories hold fewer than 5 cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate check below reports categories too small to be DRAWN at all.)"),
+                            items = small_cats_safe
+                        )
+                    }
+                    private$.accumulateMessage(paste0(
+                        "<br> <strong>", .("Rare Categories:"), "</strong> ", rare_msg, "<br>"
                     ))
                 }
             }
@@ -953,8 +989,10 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 cat_nm <- htmltools::htmlEscape(names(sub_cnt)[van_idx[j]])
                                 fac_nm <- htmltools::htmlEscape(flv)
                                 pct_s  <- paste0(formatC(100 * sub_shares[j], format = "f", digits = 2), "%")
-                                vanished_items <- c(vanished_items,
-                                                    sprintf("%s (%s in %s)", cat_nm, pct_s, fac_nm))
+                                vanished_items <- c(
+                                    vanished_items,
+                                    .fmt(.("{cat} ({pct} in {panel})"), cat = cat_nm, pct = pct_s, panel = fac_nm)
+                                )
                             }
                         }
                     }
@@ -978,20 +1016,27 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (length(vanished_items) > 0) {
                 n_vanished <- length(vanished_items)
                 show_n <- min(n_vanished, 8L)
-                vanished_safe <- paste0(
-                    paste(vanished_items[seq_len(show_n)], collapse = ", "),
-                    if (n_vanished > show_n)
-                        paste0(" and ", n_vanished - show_n, " more") else "")
-                scope_txt <- if (has_facet) "in that panel" else "of the total"
-                private$.accumulateMessage(glue::glue(
-                    "<br> <strong>Categories missing from the chart:</strong> ",
-                    "{vanished_safe}. ",
-                    "Each waffle grid holds 100 squares (one per percentage point via largest-remainder rounding), ",
-                    "so categories with very small shares {scope_txt} round to zero squares and are not ",
-                    "drawn - even though they still appear in the summary text and ",
-                    "in your data. Report those categories in the text, or combine them ",
-                    "into an 'Other' group so the figure and the numbers agree.<br>"
-                ), notice_type = "STRONG_WARNING")
+                vanished_joined <- paste(vanished_items[seq_len(show_n)], collapse = ", ")
+                vanished_safe <- if (n_vanished > show_n) {
+                    .fmt(.("{items} and {n} more"), items = vanished_joined, n = n_vanished - show_n)
+                } else {
+                    vanished_joined
+                }
+                vanished_msg <- if (has_facet) {
+                    .fmt(
+                        .("{items}. Each waffle grid holds 100 squares (one per percentage point via largest-remainder rounding), so categories with very small shares in that panel round to zero squares and are not drawn - even though they still appear in the summary text and in your data. Report those categories in the text, or combine them into an 'Other' group so the figure and the numbers agree."),
+                        items = vanished_safe
+                    )
+                } else {
+                    .fmt(
+                        .("{items}. Each waffle grid holds 100 squares (one per percentage point via largest-remainder rounding), so categories with very small shares of the total round to zero squares and are not drawn - even though they still appear in the summary text and in your data. Report those categories in the text, or combine them into an 'Other' group so the figure and the numbers agree."),
+                        items = vanished_safe
+                    )
+                }
+                private$.accumulateMessage(
+                    paste0("<br> <strong>", .("Categories missing from the chart:"), "</strong> ", vanished_msg, "<br>"),
+                    notice_type = "STRONG_WARNING"
+                )
             }
 
 
@@ -1011,7 +1056,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             count_col <- private$.countColumn(groups_var, facet_var)
             # Pre-check for empty data
             if (is.null(data) || nrow(data) == 0) {
-                jmvcore::reject("Cannot aggregate empty dataset. Please ensure your data contains valid rows.")
+                jmvcore::reject(.("Cannot aggregate empty dataset. Please ensure your data contains valid rows."))
             }
             
             # Build grouping variables
@@ -1047,7 +1092,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }, error = function(e) {
                 jmvcore::reject(
                     code = NULL,
-                    "Error aggregating data: {}. Please check that your variables are properly formatted.",
+                    .("Error aggregating data: {}. Please check that your variables are properly formatted."),
                     e$message)
             })
         },
@@ -1086,7 +1131,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .generateSummary = function(plotdata, groups_var, facet_var = NULL, total_cases, is_weighted = FALSE) {
             # Generate natural language summary of waffle chart results
             if (is.null(plotdata) || nrow(plotdata) == 0 || total_cases == 0) {
-                return("<b>No data available for analysis summary.</b>")
+                return(paste0("<b>", .("No data available for analysis summary."), "</b>"))
             }
 
             # HTML-escape every user-controlled identifier (column names + factor labels)
@@ -1108,9 +1153,6 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 plotdata[[facet_var]] <- htmltools::htmlEscape(as.character(plotdata[[facet_var]]))
             }
 
-            # Choose appropriate terminology
-            unit_label <- if (is_weighted) "weighted units" else "cases"
-
             if (!is.null(facet_var) && facet_var != "" && facet_var %in% names(plotdata)) {
                 # Faceted summary in factor-level order
                 summary_parts <- list()
@@ -1119,9 +1161,10 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     facet_data <- plotdata[plotdata[[facet_var]] == facet_level, ]
                     facet_total <- sum(private$.countVec(facet_data))
                     if (!is.finite(facet_total) || facet_total <= 0) {
-                        summary_parts[[facet_level]] <- sprintf(
-                            "<b>Among %s %s</b> (n=0): No positive counts available.",
-                            facet_var_safe, facet_level
+                        summary_parts[[facet_level]] <- .fmt(
+                            .("<b>Among {facetVar} {facetLevel}</b> (n=0): No positive counts available."),
+                            facetVar = facet_var_safe,
+                            facetLevel = facet_level
                         )
                         next
                     }
@@ -1150,22 +1193,68 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # Find the dominant category within this facet
                     dom <- private$.dominantPhrase(facet_data[[groups_var]], proportions)
 
-                    summary_parts[[facet_level]] <- sprintf(
-                        "<b>Among %s %s</b> (n=%g): %s \u2192 <i>%s %s %s (%.1f%%)</i>",
-                        facet_var_safe, facet_level, facet_total, category_breakdown,
-                        groups_var_safe, dom$label,
-                        if (dom$tied) "are tied for the largest share" else "predominates",
-                        dom$value
+                    summary_parts[[facet_level]] <- if (dom$tied) {
+                        .fmt(
+                            .("<b>Among {facetVar} {facetLevel}</b> (n={n}): {breakdown} \u2192 <i>{groupsVar} {domLabel} are tied for the largest share ({pct}%)</i>"),
+                            facetVar = facet_var_safe,
+                            facetLevel = facet_level,
+                            n = sprintf("%g", facet_total),
+                            breakdown = category_breakdown,
+                            groupsVar = groups_var_safe,
+                            domLabel = dom$label,
+                            pct = sprintf("%.1f", dom$value)
+                        )
+                    } else {
+                        .fmt(
+                            .("<b>Among {facetVar} {facetLevel}</b> (n={n}): {breakdown} \u2192 <i>{groupsVar} {domLabel} predominates ({pct}%)</i>"),
+                            facetVar = facet_var_safe,
+                            facetLevel = facet_level,
+                            n = sprintf("%g", facet_total),
+                            breakdown = category_breakdown,
+                            groupsVar = groups_var_safe,
+                            domLabel = dom$label,
+                            pct = sprintf("%.1f", dom$value)
+                        )
+                    }
+                }
+
+                n_facet_groups <- length(unique(plotdata[[facet_var]]))
+                overall_sample_txt <- if (is_weighted) {
+                    .fmt(
+                        .("{total} weighted units showing {groupsVar} distribution across {nFacets} {facetVar} groups."),
+                        total = total_cases,
+                        groupsVar = groups_var_safe,
+                        nFacets = n_facet_groups,
+                        facetVar = facet_var_safe
+                    )
+                } else {
+                    .fmt(
+                        .("{total} cases showing {groupsVar} distribution across {nFacets} {facetVar} groups."),
+                        total = total_cases,
+                        groupsVar = groups_var_safe,
+                        nFacets = n_facet_groups,
+                        facetVar = facet_var_safe
+                    )
+                }
+                clinical_note_txt <- if (is_weighted) {
+                    .fmt(
+                        .("Compare how {groupsVar} patterns differ between {facetVar} groups. Each square represents a fixed proportion of weighted units."),
+                        groupsVar = groups_var_safe,
+                        facetVar = facet_var_safe
+                    )
+                } else {
+                    .fmt(
+                        .("Compare how {groupsVar} patterns differ between {facetVar} groups. Each square represents a fixed proportion of cases."),
+                        groupsVar = groups_var_safe,
+                        facetVar = facet_var_safe
                     )
                 }
 
                 summary_text <- paste0(
-                    "<b> Waffle Chart Summary by ", facet_var_safe, ":</b><br><br>",
+                    "<b> ", .fmt(.("Waffle Chart Summary by {facetVar}:"), facetVar = facet_var_safe), "</b><br><br>",
                     paste(summary_parts, collapse = "<br><br>"),
-                    "<br><br><b> Overall Sample:</b> ", total_cases, " ", unit_label, " showing ", groups_var_safe,
-                    " distribution across ", length(unique(plotdata[[facet_var]])), " ", facet_var_safe, " groups.",
-                    "<br><br><b> Clinical Note:</b> Compare how ", groups_var_safe,
-                    " patterns differ between ", facet_var_safe, " groups. Each square represents a fixed proportion of ", unit_label, "."
+                    "<br><br><b> ", .("Overall Sample:"), "</b> ", overall_sample_txt,
+                    "<br><br><b> ", .("Clinical Note:"), "</b> ", clinical_note_txt
                 )
 
             } else {
@@ -1175,11 +1264,6 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 max_prop_idx <- which.max(proportions)
                 dominant_category <- dom$label
                 max_proportion <- dom$value
-                largest_phrase <- if (dom$tied)
-                    "are tied for the largest proportion" else "represents the largest proportion"
-                frequent_phrase <- if (dom$tied)
-                    "as the most frequent categories, tied" else "as the most frequent category"
-                each_suffix <- if (dom$tied) " each" else ""
 
                 # Create simple breakdown (counts are doubles for weighted data, so
                 # format with %g rather than %d to avoid a sprintf crash).
@@ -1191,16 +1275,90 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     collapse = ", "
                 )
 
-                summary_text <- sprintf(
-                    "<b> Waffle Chart Summary:</b><br><br>
-                    The sample contains %g %s distributed as: %s.<br><br>
-                    <b>Key Finding:</b> %s %s (%.1f%% of %s).<br><br>
-                    <b> Report Template:</b><br>
-                    <i>\"Distribution analysis revealed %s %s (%.1f%%, n=%g%s) in our sample of %g %s.\"</i>",
-                    total_cases, unit_label, breakdown_list, dominant_category, largest_phrase,
-                    max_proportion, unit_label,
-                    dominant_category, frequent_phrase, max_proportion,
-                    private$.countVec(plotdata)[max_prop_idx], each_suffix, total_cases, unit_label
+                total_str <- sprintf("%g", total_cases)
+                max_prop_str <- sprintf("%.1f", max_proportion)
+                max_n_str <- sprintf("%g", private$.countVec(plotdata)[max_prop_idx])
+
+                sample_line <- if (is_weighted) {
+                    .fmt(
+                        .("The sample contains {total} weighted units distributed as: {breakdown}."),
+                        total = total_str,
+                        breakdown = breakdown_list
+                    )
+                } else {
+                    .fmt(
+                        .("The sample contains {total} cases distributed as: {breakdown}."),
+                        total = total_str,
+                        breakdown = breakdown_list
+                    )
+                }
+
+                key_finding_line <- if (dom$tied && is_weighted) {
+                    .fmt(
+                        .("{cat} are tied for the largest proportion ({pct}% of weighted units)."),
+                        cat = dominant_category,
+                        pct = max_prop_str
+                    )
+                } else if (dom$tied) {
+                    .fmt(
+                        .("{cat} are tied for the largest proportion ({pct}% of cases)."),
+                        cat = dominant_category,
+                        pct = max_prop_str
+                    )
+                } else if (is_weighted) {
+                    .fmt(
+                        .("{cat} represents the largest proportion ({pct}% of weighted units)."),
+                        cat = dominant_category,
+                        pct = max_prop_str
+                    )
+                } else {
+                    .fmt(
+                        .("{cat} represents the largest proportion ({pct}% of cases)."),
+                        cat = dominant_category,
+                        pct = max_prop_str
+                    )
+                }
+
+                report_sentence <- if (dom$tied && is_weighted) {
+                    .fmt(
+                        .("Distribution analysis revealed {cat} as the most frequent categories, tied ({pct}%, n={n} each) in our sample of {total} weighted units."),
+                        cat = dominant_category,
+                        pct = max_prop_str,
+                        n = max_n_str,
+                        total = total_str
+                    )
+                } else if (dom$tied) {
+                    .fmt(
+                        .("Distribution analysis revealed {cat} as the most frequent categories, tied ({pct}%, n={n} each) in our sample of {total} cases."),
+                        cat = dominant_category,
+                        pct = max_prop_str,
+                        n = max_n_str,
+                        total = total_str
+                    )
+                } else if (is_weighted) {
+                    .fmt(
+                        .("Distribution analysis revealed {cat} as the most frequent category ({pct}%, n={n}) in our sample of {total} weighted units."),
+                        cat = dominant_category,
+                        pct = max_prop_str,
+                        n = max_n_str,
+                        total = total_str
+                    )
+                } else {
+                    .fmt(
+                        .("Distribution analysis revealed {cat} as the most frequent category ({pct}%, n={n}) in our sample of {total} cases."),
+                        cat = dominant_category,
+                        pct = max_prop_str,
+                        n = max_n_str,
+                        total = total_str
+                    )
+                }
+
+                summary_text <- paste0(
+                    "<b> ", .("Waffle Chart Summary:"), "</b><br><br>\n",
+                    sample_line, "<br><br>\n",
+                    "<b>", .("Key Finding:"), "</b> ", key_finding_line, "<br><br>\n",
+                    "<b> ", .("Report Template:"), "</b><br>\n",
+                    "<i>\"", report_sentence, "\"</i>"
                 )
             }
 
@@ -1210,45 +1368,44 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .generateExplanation = function() {
             # Generate detailed methodology explanation for waffle charts
             explanation <- paste0(
-                "<b>Waffle Chart Methodology</b><br><br>",
-                
-                "<b>What is a Waffle Chart?</b><br>",
-                "A waffle chart is a visual representation of categorical data using a grid of colored squares, ",
-                "where each square represents a fixed proportion of the total sample. The chart typically uses ",
-                "a 10\u00d710 grid (100 squares) to represent percentages intuitively.<br><br>",
-                
-                "<b>Clinical Applications:</b><br>",
-                "\u2022 <b>Disease Classification:</b> Show distribution of tumor grades, cancer stages, or pathological subtypes<br>",
-                "\u2022 <b>Treatment Outcomes:</b> Display response rates (complete/partial/no response) across patient cohorts<br>",
-                "\u2022 <b>Demographic Analysis:</b> Present patient characteristics, risk factors, or comorbidity patterns<br>",
-                "\u2022 <b>Quality Metrics:</b> Visualize compliance rates, diagnostic accuracy, or safety outcomes<br><br>",
-                
-                "<b>Advantages and Trade-offs vs. Other Charts:</b><br>",
-                "\u2022 <b>Intuitive Interpretation:</b> Each square = 1% (exact Hamilton largest-remainder apportionment to 100 squares per panel) makes proportions easy to count<br>",
-                "\u2022 <b>Part-to-Whole Clarity:</b> Often easier to read than circular pie charts for estimating percentages<br>",
-                "\u2022 <b>Category Count Trade-off:</b> Best suited to 2\u20135 categories; prefer a horizontal bar chart when there are many categories or when fine quantitative comparisons are required<br>",
-                "\u2022 <b>Visual Impact:</b> Effective for presentations and publications<br><br>",
-                
-                "<b>Statistical Considerations:</b><br>",
-                "\u2022 <b>Sample Size (rule of thumb):</b> Proportions are more stable at n\u226530; when n<100 each case spans multiple squares, so always report exact counts alongside the 100-square grid. When using the Counts option, sample-size notices assume frequency counts rather than normalized weights<br>",
-                "\u2022 <b>Category Balance (convention):</b> Visual separation is clearest when no single category exceeds ~80%<br>",
-                "\u2022 <b>Precision:</b> Each square represents 1% of its panel (rounded via largest-remainder apportionment so every panel totals exactly 100 squares)<br>",
-                "\u2022 <b>Statistical Testing:</b> Chi-square or Fisher's exact tests (outside this chart) can formally evaluate proportion differences<br><br>",
-                
-                "<b>Interpretation Conventions (informal rules of thumb):</b><br>",
-                "\u2022 <b>Dominant Patterns:</b> As a descriptive convention, a category >60% suggests predominance<br>",
-                "\u2022 <b>Balanced Distributions:</b> For 3 or more categories (k\u22653), no category >40% indicates a relatively spread distribution (not applicable to binary variables, where the larger category is always \u226550%)<br>",
-                "\u2022 <b>Rare Categories:</b> Three distinct floors apply \u2014 a category whose share within its panel rounds to zero squares under Hamilton largest-remainder apportionment (typically <0.5%, and occasionally up to ~0.9% when several other categories have larger remainders) is NOT DRAWN in that panel; a category with fewer than 5 cases has high sampling uncertainty; and a category under 5% is drawn but may still represent a clinically important subgroup worth reporting explicitly in text<br>",
-                "\u2022 <b>Comparative Analysis:</b> Use faceting to compare across patient groups or time periods (each panel is scaled independently to 100 squares, with per-panel n shown on each strip)<br><br>",
-                
-                "<b>Best Practices for Clinical Research:</b><br>",
-                "\u2022 Use clear, standardized category labels (e.g., 'Grade 1', 'Grade 2', 'Grade 3')<br>",
-                "\u2022 Choose colorblind-friendly palettes for accessibility<br>",
-                "\u2022 Include sample sizes and confidence intervals when reporting<br>",
-                "\u2022 Consider combining rare categories (<5 cases) for statistical stability<br>",
-                "\u2022 Always report exact percentages and counts alongside visual representation"
+                "<b>", .("Waffle Chart Methodology"), "</b><br><br>",
+
+                "<b>", .("What is a Waffle Chart?"), "</b><br>",
+                .("A waffle chart is a visual representation of categorical data using a grid of colored squares, where each square represents a fixed proportion of the total sample. The chart typically uses a 10\u00d710 grid (100 squares) to represent percentages intuitively."),
+                "<br><br>",
+
+                "<b>", .("Clinical Applications:"), "</b><br>",
+                "\u2022 <b>", .("Disease Classification:"), "</b> ", .("Show distribution of tumor grades, cancer stages, or pathological subtypes"), "<br>",
+                "\u2022 <b>", .("Treatment Outcomes:"), "</b> ", .("Display response rates (complete/partial/no response) across patient cohorts"), "<br>",
+                "\u2022 <b>", .("Demographic Analysis:"), "</b> ", .("Present patient characteristics, risk factors, or comorbidity patterns"), "<br>",
+                "\u2022 <b>", .("Quality Metrics:"), "</b> ", .("Visualize compliance rates, diagnostic accuracy, or safety outcomes"), "<br><br>",
+
+                "<b>", .("Advantages and Trade-offs vs. Other Charts:"), "</b><br>",
+                "\u2022 <b>", .("Intuitive Interpretation:"), "</b> ", .("Each square = 1% (exact Hamilton largest-remainder apportionment to 100 squares per panel) makes proportions easy to count"), "<br>",
+                "\u2022 <b>", .("Part-to-Whole Clarity:"), "</b> ", .("Often easier to read than circular pie charts for estimating percentages"), "<br>",
+                "\u2022 <b>", .("Category Count Trade-off:"), "</b> ", .("Best suited to 2\u20135 categories; prefer a horizontal bar chart when there are many categories or when fine quantitative comparisons are required"), "<br>",
+                "\u2022 <b>", .("Visual Impact:"), "</b> ", .("Effective for presentations and publications"), "<br><br>",
+
+                "<b>", .("Statistical Considerations:"), "</b><br>",
+                "\u2022 <b>", .("Sample Size (rule of thumb):"), "</b> ", .("Proportions are more stable at n\u226530; when n<100 each case spans multiple squares, so always report exact counts alongside the 100-square grid. When using the Counts option, sample-size notices assume frequency counts rather than normalized weights"), "<br>",
+                "\u2022 <b>", .("Category Balance (convention):"), "</b> ", .("Visual separation is clearest when no single category exceeds ~80%"), "<br>",
+                "\u2022 <b>", .("Precision:"), "</b> ", .("Each square represents 1% of its panel (rounded via largest-remainder apportionment so every panel totals exactly 100 squares)"), "<br>",
+                "\u2022 <b>", .("Statistical Testing:"), "</b> ", .("Chi-square or Fisher's exact tests (outside this chart) can formally evaluate proportion differences"), "<br><br>",
+
+                "<b>", .("Interpretation Conventions (informal rules of thumb):"), "</b><br>",
+                "\u2022 <b>", .("Dominant Patterns:"), "</b> ", .("As a descriptive convention, a category >60% suggests predominance"), "<br>",
+                "\u2022 <b>", .("Balanced Distributions:"), "</b> ", .("For 3 or more categories (k\u22653), no category >40% indicates a relatively spread distribution (not applicable to binary variables, where the larger category is always \u226550%)"), "<br>",
+                "\u2022 <b>", .("Rare Categories:"), "</b> ", .("Three distinct floors apply \u2014 a category whose share within its panel rounds to zero squares under Hamilton largest-remainder apportionment (typically <0.5%, and occasionally up to ~0.9% when several other categories have larger remainders) is NOT DRAWN in that panel; a category with fewer than 5 cases has high sampling uncertainty; and a category under 5% is drawn but may still represent a clinically important subgroup worth reporting explicitly in text"), "<br>",
+                "\u2022 <b>", .("Comparative Analysis:"), "</b> ", .("Use faceting to compare across patient groups or time periods (each panel is scaled independently to 100 squares, with per-panel n shown on each strip)"), "<br><br>",
+
+                "<b>", .("Best Practices for Clinical Research:"), "</b><br>",
+                "\u2022 ", .("Use clear, standardized category labels (e.g., 'Grade 1', 'Grade 2', 'Grade 3')"), "<br>",
+                "\u2022 ", .("Choose colorblind-friendly palettes for accessibility"), "<br>",
+                "\u2022 ", .("Include sample sizes and confidence intervals when reporting"), "<br>",
+                "\u2022 ", .("Consider combining rare categories (<5 cases) for statistical stability"), "<br>",
+                "\u2022 ", .("Always report exact percentages and counts alongside visual representation")
             )
-            
+
             return(explanation)
         },
         
@@ -1261,33 +1418,34 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "padding: 30px; border-radius: 8px; border: 1px solid rgba(138, 155, 172, 0.35); ",
                     "margin: 20px 0; '>",
 
-                    "<h2 style='margin-top: 0; font-size: 24px; font-weight: bold; color: inherit;'>",
-                    " Welcome to Waffle Charts</h2>",
+                    "<h2 style='margin-top: 0; font-size: 24px; font-weight: bold; color: inherit;'> ",
+                    .("Welcome to Waffle Charts"), "</h2>",
 
                     "<p style='font-size: 15px; line-height: 1.6; margin: 15px 0; color: inherit;'>",
-                    "Create professional waffle charts to visualize categorical distributions ",
-                    "using colored squares in a grid format.</p>",
+                    .("Create professional waffle charts to visualize categorical distributions using colored squares in a grid format."),
+                    "</p>",
 
-                    "<h3 style='font-size: 18px; margin-top: 20px; margin-bottom: 10px; color: inherit;'>",
-                    " Getting Started:</h3>",
+                    "<h3 style='font-size: 18px; margin-top: 20px; margin-bottom: 10px; color: inherit;'> ",
+                    .("Getting Started:"), "</h3>",
                     "<ol style='font-size: 14px; line-height: 1.8; margin-left: 20px; color: inherit;'>",
-                    "<li><strong>Required:</strong> Select a <strong>Groups</strong> variable (categorical)</li>",
-                    "<li><strong>Optional:</strong> Add <strong>Counts</strong> variable for weighted data</li>",
-                    "<li><strong>Optional:</strong> Use <strong>Facet By</strong> to compare across subgroups</li>",
+                    "<li><strong>", .("Required:"), "</strong> ", .("Select a <strong>Groups</strong> variable (categorical)"), "</li>",
+                    "<li><strong>", .("Optional:"), "</strong> ", .("Add <strong>Counts</strong> variable for weighted data"), "</li>",
+                    "<li><strong>", .("Optional:"), "</strong> ", .("Use <strong>Facet By</strong> to compare across subgroups"), "</li>",
                     "</ol>",
 
-                    "<h3 style='font-size: 18px; margin-top: 20px; margin-bottom: 10px; color: inherit;'>",
-                    " Clinical Examples:</h3>",
+                    "<h3 style='font-size: 18px; margin-top: 20px; margin-bottom: 10px; color: inherit;'> ",
+                    .("Clinical Examples:"), "</h3>",
                     "<ul style='font-size: 14px; line-height: 1.8; margin-left: 20px; color: inherit;'>",
-                    "<li>Tumor grade distribution (G1/G2/G3)</li>",
-                    "<li>Treatment response rates (Complete/Partial/None)</li>",
-                    "<li>Risk category proportions (Low/Medium/High)</li>",
+                    "<li>", .("Tumor grade distribution (G1/G2/G3)"), "</li>",
+                    "<li>", .("Treatment response rates (Complete/Partial/None)"), "</li>",
+                    "<li>", .("Risk category proportions (Low/Medium/High)"), "</li>",
                     "</ul>",
 
                     "<p style='font-size: 14px; margin-top: 20px; padding: 10px; ",
                     "background: rgba(33, 144, 255, 0.11); color: inherit; border-left: 3px solid #0066cc; '>",
-                    "<strong> Tip:</strong> Each square represents 1% of your sample, ",
-                    "making percentages immediately clear.</p>",
+                    "<strong> ", .("Tip:"), "</strong> ",
+                    .("Each square represents 1% of your sample, making percentages immediately clear."),
+                    "</p>",
                     "</div>"
                 )
                 self$results$todo$setContent(todo)
@@ -1350,7 +1508,11 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
             
-            todo <- glue::glue("<br> Waffle chart created successfully. Enable 'Analysis summary' or 'Explanations' in Output Options for detailed interpretations.<br><hr>")
+            todo <- paste0(
+                "<br> ",
+                .("Waffle chart created successfully. Enable 'Analysis summary' or 'Explanations' in Output Options for detailed interpretations."),
+                "<br><hr>"
+            )
             self$results$todo$setContent(todo)
         },
 
@@ -1384,6 +1546,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Use consolidated data aggregation helper (memoized: .run() already
             # built this aggregate when the summary panel is on)
+            private$.checkpoint(flush = FALSE)
             plotdata <- private$.getAggregate(mydata, groups_var, facet_var, counts_var)
 
             # Calculate values for caption using helper method

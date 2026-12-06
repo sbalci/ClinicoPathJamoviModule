@@ -85,7 +85,7 @@ options:
 
 
     - name: typestatistics
-      title: 'Type of Statistic'
+      title: 'Type of statistic'
       type: List
       options:
         - title: Parametric
@@ -119,7 +119,7 @@ options:
             result is stable across draws.
 
     - name: matrixtype
-      title: Matrix Type
+      title: Matrix type
       type: List
       options:
         - title: Upper Triangle
@@ -134,7 +134,7 @@ options:
             Display upper triangular, lower triangular or full matrix.
 
     - name: matrixmethod
-      title: Matrix Method
+      title: Matrix method
       type: List
       options:
         - title: Square
@@ -147,7 +147,7 @@ options:
             The visualization method of correlation matrix to be used.
 
     - name: siglevel
-      title: Significance Level
+      title: Significance level
       type: Number
       default: 0.05
       min: 0
@@ -169,7 +169,7 @@ options:
             method it is a credible interval drawn from the posterior.
 
     - name: padjustmethod
-      title: P-value Adjustment Method
+      title: P-value adjustment method
       type: List
       options:
         - title: Holm
@@ -192,7 +192,7 @@ options:
             Adjustment method for multiple comparisons.
 
     - name: k
-      title: Decimal Places
+      title: Decimal places
       type: Integer
       default: 2
       min: 0
@@ -227,7 +227,7 @@ options:
             values in selected variables; pairwise uses available data for each pair.
 
     - name: lowcolor
-      title: Low Correlation Color
+      title: Low correlation color
       type: String
       default: '#E69F00'
       description:
@@ -235,7 +235,7 @@ options:
             Color for low (negative) correlation values.
 
     - name: midcolor
-      title: Mid Correlation Color
+      title: Mid correlation color
       type: String
       default: 'white'
       description:
@@ -243,7 +243,7 @@ options:
             Color for mid (zero) correlation values.
 
     - name: highcolor
-      title: High Correlation Color
+      title: High correlation color
       type: String
       default: '#009E73'
       description:
@@ -259,7 +259,7 @@ options:
             Use the original ggstatsplot theme rather than jamovi's default.
 
     - name: title
-      title: Plot Title
+      title: Plot title
       type: String
       default: ''
       description:
@@ -267,7 +267,7 @@ options:
             Title for the correlation matrix plot.
 
     - name: subtitle
-      title: Plot Subtitle
+      title: Plot subtitle
       type: String
       default: ''
       description:
@@ -275,7 +275,7 @@ options:
             Subtitle for the correlation matrix plot.
 
     - name: caption
-      title: Plot Caption
+      title: Plot caption
       type: String
       default: ''
       description:
@@ -291,7 +291,7 @@ options:
             Show detailed explanations of the analysis, including assumptions,
             interpretation, and a copy-ready report.
     - name: plotwidth
-      title: Plot Width
+      title: Plot width
       type: Integer
       default: 600
       min: 300
@@ -301,7 +301,7 @@ options:
             Width of the correlation matrix plot in pixels. Default is 600.
 
     - name: plotheight
-      title: Plot Height
+      title: Plot height
       type: Integer
       default: 450
       min: 300

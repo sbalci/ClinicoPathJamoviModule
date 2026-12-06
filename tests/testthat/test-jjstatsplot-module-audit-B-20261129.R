@@ -37,7 +37,8 @@ jjb_output <- function() {
 }
 
 jjb_model <- function(name, data = data.frame(), options = list(), translate = identity) {
-  env <- new.env(parent = asNamespace("stats"))
+  ns <- if (nzchar(jjb_source_root)) NULL else asNamespace(jjb_package)
+  env <- new.env(parent = if (!is.null(ns)) ns else asNamespace("stats"))
   env$. <- translate
   env$.fmt <- function(text, ...) as.character(glue::glue(text, ..., .envir = parent.frame()))
   env$`%||%` <- function(x, y) if (is.null(x)) y else x
@@ -50,7 +51,6 @@ jjb_model <- function(name, data = data.frame(), options = list(), translate = i
                                vapply(schema$options, `[[`, "", "name"))
     for (nm in names(entries)) env$private[[nm]] <- eval(entries[[nm]], env)
   } else {
-    ns <- asNamespace(jjb_package)
     generator <- get(paste0(name, "Class"), ns, inherits = FALSE)
     defaults_object <- get(paste0(name, "Options"), ns, inherits = FALSE)$new()
     defaults <- stats::setNames(lapply(defaults_object$options, function(x) x$default),

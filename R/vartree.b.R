@@ -113,12 +113,72 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             ))
         },
 
+        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Table for vtree ptable instead of print() (guide §26)
+        .populatePatternTable = function(ptable_df) {
+            tbl <- self$results$text2
+            .deleteTableRows(tbl)
+            if (!is.data.frame(ptable_df) || ncol(ptable_df) == 0L)
+                return(invisible(NULL))
+
+            orig_names <- names(ptable_df)
+            col_keys <- make.names(orig_names, unique = TRUE)
+            existing <- names(tbl$columns)
+
+            for (cn in setdiff(existing, col_keys)) {
+                tbl$getColumn(cn)$setVisible(FALSE)
+            }
+
+            for (ci in seq_along(col_keys)) {
+                ck <- col_keys[ci]
+                raw_name <- orig_names[ci]
+                vec <- ptable_df[[ci]]
+                is_count <- identical(raw_name, "n") || is.integer(vec) ||
+                    (is.numeric(vec) && all(is.na(vec) | (is.finite(vec) & vec == round(vec))) &&
+                     !identical(raw_name, "pct"))
+                col_type <- if (is_count) "integer" else if (is.numeric(vec)) "number" else "text"
+                col_title <- if (identical(raw_name, "n")) {
+                    .("N")
+                } else if (identical(raw_name, "pct")) {
+                    .("Percent")
+                } else {
+                    htmltools::htmlEscape(raw_name)
+                }
+                if (ck %in% existing) {
+                    col_obj <- tbl$getColumn(ck)
+                    col_obj$setTitle(col_title)
+                    col_obj$setVisible(TRUE)
+                } else {
+                    tbl$addColumn(name = ck, title = col_title, type = col_type)
+                }
+            }
+
+            for (ri in seq_len(nrow(ptable_df))) {
+                vals <- list()
+                for (ci in seq_along(col_keys)) {
+                    ck <- col_keys[ci]
+                    raw_name <- orig_names[ci]
+                    v <- ptable_df[[ci]][ri]
+                    if (is.null(v) || length(v) == 0L || is.na(v)) {
+                        vals[[ck]] <- ""
+                    } else if (identical(raw_name, "n") || is.integer(v)) {
+                        vals[[ck]] <- as.integer(v)
+                    } else if (is.numeric(v)) {
+                        vals[[ck]] <- if (is.finite(v)) as.numeric(v) else ""
+                    } else {
+                        vals[[ck]] <- htmltools::htmlEscape(as.character(v))
+                    }
+                }
+                tbl$addRow(rowKey = as.character(ri), values = vals)
+            }
+            invisible(NULL)
+        },
+
         .run = function() {
             private$.noticeList <- list()
             private$.renderNotices()
             # Clear the previous cohort before any validation can return early.
             self$results$text1$setContent(" ")
-            self$results$text2$setContent("")
+            .deleteTableRows(self$results$text2)
             self$results$reportSentence$setContent("")
             self$results$interpretation$setContent(" ")
             # NOTE: the previously commented-out `jmvcore::Notice$new(...) +
@@ -754,13 +814,12 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     onError = function(e) e)
 
                 if (inherits(ptable_df, "error")) {
-                    self$results$text2$setContent("")
+                    .deleteTableRows(self$results$text2)
                     private$.addNotice('WARNING', .('Pattern Table Not Available'), .fmt(
                         .("The pattern table could not be built for this combination of variables and options ({reason}). The tree above is unaffected. Try fewer variables, or switch the pattern table off."),
                         reason = conditionMessage(ptable_df)))
                 } else {
-                    self$results$text2$setContent(
-                        paste(capture.output(print(ptable_df)), collapse = "\n"))
+                    private$.populatePatternTable(ptable_df)
                 }
             }
 

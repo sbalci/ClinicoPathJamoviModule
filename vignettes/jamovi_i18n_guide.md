@@ -670,6 +670,32 @@ if (std) {
 }
 ```
 
+**❌ Bad - `paste()` and single-word `ifelse()` splices (invisible to padding checks):**
+```r
+# No leading/trailing space inside .() because paste() supplies spaces —
+# check_i18n_padding reads 0, yet translators still get broken fragments!
+paste(.('Sample size:'), n_eff, .('weighted observations (from'), nrow(df), .('tabulated rows)'))
+paste(.("Lollipop Chart:"), dep_var, .("by"), group_var)
+density_interp <- ifelse(d > 0.5, .("highly"), ifelse(d > 0.2, .("moderately"), .("sparsely")))
+sprintf(.("(%s connected)"), density_interp)
+```
+
+**✅ Good - Whole-sentence templates and whole-phrase branches:**
+```r
+jmvcore::format(
+    .("Sample size: {n} weighted observations (from {rows} tabulated rows)"),
+    n = n_eff, rows = nrow(df))
+jmvcore::format(.("Lollipop Chart: {dep} by {group}"), dep = dep_var, group = group_var)
+density_phrase <- if (d > 0.5) .("highly connected") else if (d > 0.2) .("moderately connected") else .("sparsely connected")
+```
+
+`tools/release_gate.py` `check_i18n_splices` (WARN, added 2026-12-05 after `jjstatsplot` 1.1.9)
+catches `paste()`/`paste0()` splicing two `.()` literals around a non-literal expression,
+single-word lowercase `.()` inside `ifelse()`, and `paste(.("..."), val, sprintf(.("...")))`.
+When writing accented eponyms in `.R` files (e.g. `Cramér's V`), use the unbraced escape
+`Cram\u00e9r's V` — never braced `\u{00e9}` inside `.()` (the extractor does not decode braced
+escapes; `check_i18n_braced_escape`, `check_label_notation`).
+
 ### 5.3 Context and Clarity
 
 **Provide enough context for translators:**
@@ -757,6 +783,13 @@ call `.()` only where the text is displayed.
 
 **Write symbols as `\uXXXX`, never `\u{XXXX}`, inside `.()`.** The extractor decodes only the
 four-digit form; a braced escape reaches the catalog literally and never matches at run time
+
+**Pseudo-translator test (`«…»`) in `testthat`:** `testthat::with_mocked_bindings(. = ..., .package = "jmvcore")`
+does **not** intercept bare `.()` calls inside a loaded jamovi package because the package's imports
+environment holds a copied binding of `jmvcore::.`. Patch `.` in `parent.env(get("<fn>Class")$parent_env)`
+(with `on.exit()` restoration) to return `paste0("\u00ab", s, "\u00bb")`: any spliced fragment
+renders multiple `«...»` pairs instead of one frame around the complete sentence (worked example:
+`tests/testthat/test-jjstatsplot-library-audit.R`).
 (`check_i18n_braced_escape`).
 
 ---

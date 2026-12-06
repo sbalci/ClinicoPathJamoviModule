@@ -248,7 +248,6 @@ hullplotResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "hullplotResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
         todo = function() private$.items[["todo"]],
         plot = function() private$.items[["plot"]],
         statistics = function() private$.items[["statistics"]],
@@ -268,17 +267,6 @@ hullplotResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "ggforce",
                     "digest",
                     "viridis"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "x_var",
-                    "y_var",
-                    "group_var",
-                    "color_var",
-                    "size_var",
-                    "confidence_ellipses")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
@@ -515,7 +503,6 @@ hullplotBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   and their applications.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$statistics} \tab \tab \tab \tab \tab a table \cr

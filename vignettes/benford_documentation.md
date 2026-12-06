@@ -7,7 +7,7 @@
 
 | Feature / Option | UI Binding | Backend Handler | Target Result Item |
 | :--- | :--- | :--- | :--- |
-| `data` | UI Control `data` | `self$options$data` | Output item / Table |
+| `data` | Dataset input (not a UI control) | `self$data` | All computed results |
 | `var` | UI Control `var` | `self$options$var` | Output item / Table |
 | `digits` | UI Control `digits` | `self$options$digits` | Output item / Table |
 

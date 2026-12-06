@@ -149,6 +149,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                 self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
             },
 
+            # library-audit 2026-09-16 ClinicoPathDescriptives [MEDIUM] DONE: summary has a fixed row set,
+            #   so .init() scaffolds the rows, .run() fills them with setRow() (no deleteRows()), and
+            #   blanked cells write "" rather than NA_real_ so jamovi renders blanks instead of NaN.
             # library-audit 2026-09-16 meddecide [LOW] DONE (same class): summary has a fixed row set, so .init()
             # scaffolds the rows and .run() fills them with setRow()
             # One summary row per selected variable slot, named by the SLOT ("var1" ..
@@ -314,8 +317,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                 # .init() scaffold and setRow() then fails with "rowKey not found".
                 for (slot in names(private$.summaryRowVars()))
                     self$results$summary$setRow(rowKey = slot, values = list(
-                        trueCount = NA_integer_, falseCount = NA_integer_,
-                        totalCount = NA_integer_, truePercentage = NA_real_))
+                        trueCount = "", falseCount = "",
+                        totalCount = "", truePercentage = ""))
 
                 # Invalidate computed output before any validation return, including
                 # reused-object runs where the client has not applied clearWith.
@@ -329,8 +332,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                 # Clear every existing scaffold row even when a required slot is unset.
                 for (i in seq_len(self$results$summary$rowCount))
                     self$results$summary$setRow(rowNo = i, values = list(
-                        trueCount = NA_integer_, falseCount = NA_integer_,
-                        totalCount = NA_integer_, truePercentage = NA_real_))
+                        trueCount = "", falseCount = "",
+                        totalCount = "", truePercentage = ""))
 
                 # Validate required variables and their true levels
                 if (!private$.validateVariables()) {
@@ -396,9 +399,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                     welcome_content <- paste0(welcome_content,
                         "</div>",
 
-                        "<table style='width: 100%; border-collapse: collapse; margin-bottom: 20px;'>",
-                        "<tr>",
-                        "<td style='width: 50%; border: 1px solid #ccc; padding: 15px; vertical-align: top;'>",
+                        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): flex div instead of layout <table> (guide §26)
+                        "<div style='display: flex; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;'>",
+                        "<div style='flex: 1 1 260px; border: 1px solid #ccc; padding: 15px;'>",
                         "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>Quick Start Guide</h4>",
                         "<ol style='margin: 0; padding-left: 20px; font-size: 14px;'>",
                         "<li>Select your <strong>Primary Variable</strong> (Variable 1)</li>",
@@ -407,9 +410,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                         "<li>Select its <strong>'true' level</strong></li>",
                         "<li>Optionally add Variables 3-7 for complex analysis</li>",
                         "<li>Configure plot options and styling</li>",
-                        "</ol></td>",
+                        "</ol></div>",
 
-                        "<td style='width: 50%; border: 1px solid #ccc; padding: 15px; vertical-align: top;'>",
+                        "<div style='flex: 1 1 260px; border: 1px solid #ccc; padding: 15px;'>",
                         "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>Visualization Options</h4>",
                         "<ul style='margin: 0; padding-left: 20px; font-size: 14px;'>",
                         "<li><strong>ggvenn:</strong> Classic 2-3 variable Venn diagrams</li>",
@@ -417,7 +420,7 @@ vennClass <- if (requireNamespace('jmvcore'))
                         "<li><strong>UpSetR:</strong> Matrix-style intersection plots for 3+ variables</li>",
                         "<li><strong>ComplexUpset:</strong> Enhanced UpSet with annotations</li>",
                         "<li><strong>Set calculations:</strong> Detailed overlap statistics</li>",
-                        "</ul></td></tr></table>",
+                        "</ul></div></div>",
 
                         "<div style='background-color: rgba(155, 155, 155, 0.06); border: 1px solid #ccc; padding: 15px; color: inherit;'>",
                         "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>Clinical Applications</h4>",

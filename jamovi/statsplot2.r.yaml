@@ -5,24 +5,7 @@ jrs:   '1.1'
 
 items:
 
-    - name:  notices
-      title: Important Information
-      type:  Preformatted
-      clearWith:
-          - dep
-          - group
-          - direction
-          - subjectID
-          - distribution
-          - forceContinuous
-          - alluvsty
-          - excl
-          - grvar
-          - sampleLarge
-          - sampleThreshold
-          - sampleSize
-          - seed
-
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices emit via native jmvcore::Notice instead of Preformatted
     - name:  summary
       title: Result sentence
       type:  Html

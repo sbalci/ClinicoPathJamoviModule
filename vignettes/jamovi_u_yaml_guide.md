@@ -402,18 +402,24 @@ individually and visible on every panel collectively.
 | Element | Convention | Wrong | Right |
 |---|---|---|---|
 | CheckBox label | name the **thing**, not the action | `Show residual plot`, `Perform chi-square test`, `Apply LOESS smoothing`, `Calculate partial AUC` | `Residual plot`, `Chi-square test`, `LOESS smoothing`, `Partial AUC` |
-| Individual controls (TextBox, ComboBox, CheckBox) | **sentence case** | `Ridge Height Scale`, `X-axis Title` | `Ridge height scale`, `X-axis title` |
+| Individual controls (TextBox, ComboBox, CheckBox) | **sentence case** (including `.a.yaml` `title:` inherited when `.u.yaml` omits `label:`) | `Ridge Height Scale`, `X-axis Title`, `Point Transparency` | `Ridge height scale`, `X-axis title`, `Point transparency` |
 | `CollapseBox` / `TargetLayoutBox` headings | **Title Case** | — | `Statistical Options` |
 | `List` option titles (the choices, in `.a.yaml`) | **sentence case**, as jmv does | `Duration (Longest First)`, `Raw Values (numeric)` | `Duration (longest first)`, `Raw values (numeric)` |
+| No R package or ggplot theme names in labels | name the clinician's decision (`ggstatsplot theme` is the one named visual-style exception) | `ggpubr color palette`, `Balloon Plot (ggpubr)`, `Default (theme_minimal)` | `Color palette`, `Balloon plot`, `Default (minimal)` |
+| Accented eponyms | keep diacritics consistently (literal UTF-8 in YAML; `\u00e9` in R) | `Cramer's V` | `Cramér's V` |
 | Panel title (`.u.yaml` line 1) | must **match** the `.a.yaml` `title:` | panel says `Treatment Response Analysis`, menu says `Treatment Response: Patient-Level Burden` | identical in both |
 
 Title-cased *individual* controls read as headings, which is why the convention
-reserves title case for group headings and variable-box labels.
+reserves title case for group headings and variable-box labels. Because jamovi
+falls back to the `.a.yaml` option's `title:` whenever a `.u.yaml` control omits
+`label:`, check **both** files — a `.u.yaml`-only sweep missed ~90 Title Case
+controls in `jjstatsplot` (2026-12-05 [LOW]).
 
-**Enforced by `python3 tools/release_gate.py`** (`CollapseBox` headings, shipped
-analyses). This rule was already written when `lassocox` was built, and it still
-shipped four sentence-case headings (`Model options`, `Output options`…) because
-nothing checked it — the 2026-09-15 library report caught them.
+**Enforced by `python3 tools/release_gate.py`** (`check_collapsebox_titlecase`,
+`check_control_sentencecase`, and `check_label_notation`, shipped analyses). This
+rule was already written when `lassocox` was built, and it still shipped four
+sentence-case headings (`Model options`, `Output options`…) because nothing
+checked it — the 2026-09-15 library report caught them.
 
 **The one exception:** a leading verb is correct when the checkbox really performs
 an action on the dataset. `Add test pattern to data` is accurate and should stay.

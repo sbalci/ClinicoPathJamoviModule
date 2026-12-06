@@ -47,8 +47,8 @@
 # ==============================================
 
 
-new_version: "1.1.9"
-new_date: "2026-12-02"
+new_version: "1.2.0"
+new_date: "2026-12-05"
 quick: false
 TEST: false
 jjstatsplot: false
@@ -144,7 +144,8 @@ modules:
     # ggforce >= 0.5.0 draws concave hulls with its own C++ concaveman, so the probe is gone
     # (2026-09-30; PNG-identical renders with both packages blocked). Dropping concaveman
     # also drops its sf/s2/units closure (~75 MB) from the jmo. Needs ggforce (>= 0.5.0)
-    # in this module's DESCRIPTION, which is hand-maintained.
+    # in this module's DESCRIPTION and minApp: 28.0.0 in jamovi/0000.yaml (both hand-maintained;
+    # jamovi 2.7 only ships ggforce 0.4.2, so 2.7 builds fail lazy-loading).
     prune_imports:
       - "concaveman"
       - "V8"

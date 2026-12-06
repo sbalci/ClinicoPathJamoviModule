@@ -279,10 +279,29 @@ agepyramidResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 name="welcome",
                 title="Getting Started",
                 visible=FALSE))
-            self$add(jmvcore::Html$new(
+            self$add(jmvcore::Table$new(
                 options=options,
                 name="dataInfo",
                 title="Data Summary",
+                rows=0,
+                columns=list(
+                    list(
+                        `name`="metric", 
+                        `title`="Metric", 
+                        `type`="text"),
+                    list(
+                        `name`="count", 
+                        `title`="Count", 
+                        `type`="integer"),
+                    list(
+                        `name`="pct", 
+                        `title`="Percent", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="details", 
+                        `title`="Details", 
+                        `type`="text")),
                 clearWith=list(
                     "age",
                     "gender",
@@ -502,7 +521,7 @@ agepyramidBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' \tabular{llllll}{
 #'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$dataInfo} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$dataInfo} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$pyramidTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$plotGGCharts} \tab \tab \tab \tab \tab an image \cr
@@ -510,9 +529,9 @@ agepyramidBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'
 #' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
 #'
-#' \code{results$pyramidTable$asDF}
+#' \code{results$dataInfo$asDF}
 #'
-#' \code{as.data.frame(results$pyramidTable)}
+#' \code{as.data.frame(results$dataInfo)}
 #'
 #' @export
 agepyramid <- function(

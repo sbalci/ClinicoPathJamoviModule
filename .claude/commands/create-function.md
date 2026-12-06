@@ -263,8 +263,12 @@ Checklist:
       pin the minimum version required by each version-specific API and remove inert `Remotes:`
       entries. An umbrella metadata check cannot establish the sibling's dependency contract (§10).
 - [ ] Checkbox labels name the thing, not the action; individual control labels are
-      sentence case; `CollapseBox` headings are Title Case; the `.u.yaml` panel title
-      matches the `.a.yaml` title.
+      sentence case **in `.a.yaml` `title:` as well as `.u.yaml` `label:`** (jamovi falls back
+      to `.a.yaml` whenever `.u.yaml` omits `label:`; `check_control_sentencecase`); `CollapseBox`
+      and `TargetLayoutBox` headings are Title Case; the `.u.yaml` panel title matches `.a.yaml`.
+      Omit R package and ggplot helper names (`(ggpubr)`, `theme_minimal`; `ggstatsplot theme`
+      exempt) and keep eponym diacritics (`Cramér's V`, written `Cram\u00e9r's V` in R;
+      `check_label_notation`, §12).
 - [ ] No option, result, or `ui.<name>` in `.events.js` refers to a schema entry that is
       commented out or removed.
 - [ ] Every `.r.yaml` column `format:` is comma-separated tokens from `zto | pvalue | pc |
@@ -295,8 +299,15 @@ Checklist:
       (`setContent(paste(capture.output(print(fit)), ...))`): read its fields into `number` columns.
       A method named `...Guide` or `...Explanation` is not exempt when its cells carry values.
 - [ ] **Every sentence a user reads is the argument of `.()`** — explanation panels, summaries and
-      headings included, one sentence per call, values through `{}` placeholders. In a file-level
-      helper, shadow `.` with the caller's translator (`.callerTranslator(parent.frame())`, §9).
+      headings included, one sentence per call, values through `{}` placeholders. No `paste()` or
+      single-word `ifelse()` splicing across `.()` boundaries (`check_i18n_splices`), and no bare
+      English severity prefixes (`"ERROR: "`, `"WARNING: "`) in notice renderers
+      (`check_notice_channels`). In a file-level helper, shadow `.` with the caller's translator
+      (`.callerTranslator(parent.frame())`, §9).
+- [ ] **One notice presentation per module** — prefer native `jmvcore::Notice` (putting
+      `{title}: {detail}` via `jmvcore::format()` when concise), never populate two notice
+      channels in one analysis (e.g. `notices` Preformatted + hidden `warnings` Html), and check
+      `check_notice_channels` (§13).
 - [ ] **One route per plot** — what is drawn is in `image$state` (labels and titles too), or the
       image has `requiresData: true` and the renderer reads the data; never both (§17).
 - [ ] **`jmvcore::reject()` takes values after `code =`** — `reject("Unknown type: ", x)` passes
@@ -315,7 +326,9 @@ Checklist:
       across `DESCRIPTION`, `jamovi/0000.yaml`, and `README.md`; example datasets must have distinct
       descriptions (§27). A new example dataset is a small, PII-free `.omv` (or `.csv`) in `data/`
       with a `0000.yaml` `datasets:` entry carrying a unique `name`, a `path` and a `description`
-      (§30; `check_dataset_descriptions`).
+      (§30; `check_dataset_descriptions`). If the module has `jamovi/icon.svg`, declare it under
+      `menuIcons:` in `jamovi/0000.yaml` keyed by exact `menuGroup` and keep no duplicate
+      `inst/jamovi/icon.svg` (`check_menu_icons`, §30).
 
 ## Response Format
 
@@ -358,7 +371,7 @@ options:
     
     # Explanatory options
     - name: showExplanations
-      title: Show Method Explanations
+      title: Method explanations
       type: Bool
       default: false
       description:

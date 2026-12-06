@@ -38,7 +38,13 @@ rc_text <- function(html) {
     trimws(gsub("\\s+", " ", t))
 }
 
-rc_comparison <- function(a) rc_text(a$results$comparison$content)
+# library-audit 2026-12-05 jjstatsplot [HIGH] DONE: statistics, normality, comparison, and pairwise are now native Tables; copy-ready prose lives in comparisonReport and untestable messages in native Notice
+rc_report <- function(a) rc_text(a$results$comparisonReport$content)
+rc_notes <- function(tbl) paste(vapply(tbl$notes, function(n) n$note, character(1)), collapse = " ")
+rc_notice <- function(a, name = ".comparisonNotice") {
+    it <- a$results$items[[name]]
+    if (is.null(it)) "" else it$content
+}
 
 # stats::oneway.test is broken session-wide by formula.tools (loaded via logistf):
 # its as.character.formula returns one string where base R returns three, so
@@ -77,18 +83,20 @@ test_that("1a. AUTO runs Welch's ANOVA, not aov, when Bartlett rejects equal var
     expect_lt(aov_p, 0.05)          # ordinary ANOVA calls null data significant
     expect_gt(welch$p.value, 0.05)  # Welch does not
 
-    txt <- rc_comparison(rc_run(d, comparison_test = TRUE, comparison_method = "auto"))
+    a <- rc_run(d, comparison_test = TRUE, comparison_method = "auto")
+    ct <- a$results$comparison$asDF
+    txt <- rc_report(a)
 
+    expect_equal(ct$method, "Welch's ANOVA")
+    expect_gt(ct$p, 0.05)
+    # Independently verifiable: reported F, df and p are oneway.test's.
+    expect_equal(ct$df1, unname(welch$parameter[1]), tolerance = 1e-10)
+    expect_equal(ct$df2, unname(welch$parameter[2]), tolerance = 1e-10)
+    expect_equal(ct$statistic, unname(welch$statistic), tolerance = 1e-10)
+    expect_equal(ct$p, unname(welch$p.value), tolerance = 1e-10)
+    # The copy-ready sentence must agree with the test that was actually run.
     expect_match(txt, "Welch's ANOVA", fixed = TRUE)
     expect_false(grepl("one-way ANOVA", txt, fixed = TRUE))
-    expect_match(txt, "not significant at the 0.05 level", fixed = TRUE)
-    # Independently verifiable: reported F, df and p are oneway.test's.
-    expect_match(txt, sprintf("F(%g,%s) = %s", round(welch$parameter[1]),
-                              format(round(welch$parameter[2], 2)),
-                              format(round(welch$statistic, 4))), fixed = TRUE)
-    expect_match(txt, sprintf("P-value: %s", formatC(welch$p.value, format = "f", digits = 3)),
-                 fixed = TRUE)
-    # The copy-ready sentence must agree with the test that was actually run.
     expect_match(txt, "did not find a statistically significant difference", fixed = TRUE)
 })
 
@@ -96,14 +104,16 @@ test_that("1b. forcing ANOVA still runs aov but warns that equal variances are d
     d <- rc_null_unequal_var()
     aov_p <- summary(stats::aov(y ~ g, data = d))[[1]][["Pr(>F)"]][1]
 
-    txt <- rc_comparison(rc_run(d, comparison_test = TRUE, comparison_method = "anova"))
+    a <- rc_run(d, comparison_test = TRUE, comparison_method = "anova")
+    ct <- a$results$comparison$asDF
+    vnote <- a$results$comparison$notes$variance$note
 
-    expect_match(txt, "one-way ANOVA", fixed = TRUE)
-    expect_match(txt, "Equal variances are doubtful", fixed = TRUE)
-    expect_match(txt, "Brown-Forsythe p", fixed = TRUE)
-    expect_match(txt, "Use Welch's ANOVA", fixed = TRUE)
-    expect_match(txt, sprintf("P-value: %s", formatC(aov_p, format = "f", digits = 3)),
-                 fixed = TRUE)
+    expect_equal(ct$method, "one-way ANOVA")
+    expect_equal(ct$p, aov_p, tolerance = 1e-10)
+    expect_match(vnote, "Equal variances are doubtful", fixed = TRUE)
+    expect_match(vnote, "Brown-Forsythe p", fixed = TRUE)
+    expect_match(vnote, "Use Welch's ANOVA", fixed = TRUE)
+    expect_match(rc_notice(a, ".varianceNotice"), "Equal variances are doubtful", fixed = TRUE)
 })
 
 test_that("1c. AUTO still picks ordinary ANOVA when variances ARE equal", {
@@ -112,30 +122,30 @@ test_that("1c. AUTO still picks ordinary ANOVA when variances ARE equal", {
                     g = factor(rep(c("A", "B", "C"), each = 25)))
     skip_if(stats::bartlett.test(d$y, d$g)$p.value < 0.05, "seed produced unequal variances")
 
-    txt <- rc_comparison(rc_run(d, comparison_test = TRUE, comparison_method = "auto"))
-    expect_match(txt, "one-way ANOVA", fixed = TRUE)
-    expect_false(grepl("Welch's ANOVA", txt, fixed = TRUE))
-    expect_false(grepl("Equal variances are doubtful", txt, fixed = TRUE))
+    a <- rc_run(d, comparison_test = TRUE, comparison_method = "auto")
+    ct <- a$results$comparison$asDF
+    expect_equal(ct$method, "one-way ANOVA")
+    expect_null(a$results$comparison$notes$variance)
 
     fit <- summary(stats::aov(y ~ g, data = d))[[1]]
-    expect_match(txt, sprintf("F(%d,%d) = %s", fit$Df[1], fit$Df[2],
-                              format(round(fit[["F value"]][1], 4))), fixed = TRUE)
+    expect_equal(ct$df1, fit$Df[1])
+    expect_equal(ct$df2, fit$Df[2])
+    expect_equal(ct$statistic, unname(fit[["F value"]][1]), tolerance = 1e-10)
 })
 
 test_that("1d. non-normal groups still route to Kruskal-Wallis, verified against kruskal.test", {
     set.seed(6)
     d <- data.frame(y = c(stats::rexp(30, 1), stats::rexp(30, 0.5), stats::rexp(30, 0.25)),
                     g = factor(rep(c("A", "B", "C"), each = 30)))
-    txt <- rc_comparison(rc_run(d, comparison_test = TRUE, comparison_method = "auto"))
+    a <- rc_run(d, comparison_test = TRUE, comparison_method = "auto")
+    ct <- a$results$comparison$asDF
 
-    expect_match(txt, "Kruskal-Wallis test", fixed = TRUE)
+    expect_equal(ct$method, "Kruskal-Wallis test")
     kw <- stats::kruskal.test(y ~ g, data = d)
-    # base:: qualified - with the package loaded, bare format() resolves to
-    # jmvcore::format, which passes a numeric through unchanged and breaks
-    # expect_match ("regexp must be a single string").
-    expect_match(txt, base::format(round(unname(kw$statistic), 4)), fixed = TRUE)
+    expect_equal(ct$statistic, unname(kw$statistic), tolerance = 1e-10)
+    expect_equal(ct$df1, unname(kw$parameter), tolerance = 1e-10)
     # Kruskal-Wallis speaks to distributions, not means.
-    expect_match(txt, "difference in distributions", fixed = TRUE)
+    expect_match(rc_report(a), "difference in distributions", fixed = TRUE)
 })
 
 
@@ -145,25 +155,19 @@ test_that("2a. >2 groups: adjustment produces a pairwise table matching pairwise
     d <- rc_3group()
     a <- rc_run(d, comparison_test = TRUE, comparison_method = "anova",
                 adjust_method = "bonferroni")
-    txt <- rc_comparison(a)
+    pw <- a$results$pairwise$asDF
 
-    expect_match(txt, "Pairwise comparisons (bonferroni-adjusted)", fixed = TRUE)
-    expect_match(txt, "B vs A", fixed = TRUE)
-    expect_match(txt, "C vs A", fixed = TRUE)
-    expect_match(txt, "C vs B", fixed = TRUE)
-    # The old no-op row must be gone.
-    expect_false(grepl("Adjusted (bonferroni):", txt, fixed = TRUE))
+    expect_true(isTRUE(a$results$pairwise$visible))
+    expect_setequal(pw$comparison, c("B vs A", "C vs A", "C vs B"))
+    expect_match(a$results$pairwise$notes$adjust$note, "Bonferroni", fixed = TRUE)
 
     ref <- stats::pairwise.t.test(d$y, d$g, p.adjust.method = "bonferroni",
                                   pool.sd = TRUE)$p.value
-    expect_true(all(ref[!is.na(ref)] < 0.001))    # all three are "&lt; 0.001" here
-    # 3 pairwise cells + the omnibus P-value cell + the "Result:" row + the
-    # copy-ready sentence. This was 5 while the "Result:" row still emitted a
-    # BARE "p < 0.001"; that row now uses the entity like every other p in the
-    # block, so it is counted here too.
-    expect_equal(lengths(regmatches(a$results$comparison$content,
-                                    gregexpr("&lt; 0\\.001", a$results$comparison$content)))[[1]],
-                 6L)
+    expect_true(all(ref[!is.na(ref)] < 0.001))
+    expect_equal(pw$p[pw$comparison == "B vs A"], unname(ref["B", "A"]), tolerance = 1e-10)
+    expect_equal(pw$p[pw$comparison == "C vs A"], unname(ref["C", "A"]), tolerance = 1e-10)
+    expect_equal(pw$p[pw$comparison == "C vs B"], unname(ref["C", "B"]), tolerance = 1e-10)
+    expect_match(a$results$comparisonReport$content, "(p &lt; 0.001)", fixed = TRUE)
 })
 
 test_that("2b. adjusted pairwise p really differs from the unadjusted one", {
@@ -177,12 +181,12 @@ test_that("2b. adjusted pairwise p really differs from the unadjusted one", {
     skip_if(all(is.na(raw)) || min(adj, na.rm = TRUE) < 0.001,
             "seed gave no adjusted p in printable range")
 
-    txt <- rc_comparison(rc_run(d, comparison_test = TRUE, comparison_method = "anova",
-                                adjust_method = "bonferroni"))
-    # Each printed cell is the ADJUSTED value, and at least one of them is
-    # genuinely larger than its raw counterpart (i.e. a correction happened).
-    printed <- formatC(adj[!is.na(adj)], format = "f", digits = 3)
-    for (p in printed) expect_match(txt, p, fixed = TRUE)
+    a <- rc_run(d, comparison_test = TRUE, comparison_method = "anova",
+                adjust_method = "bonferroni")
+    pw <- a$results$pairwise$asDF
+    expect_equal(pw$p[pw$comparison == "B vs A"], unname(adj["B", "A"]), tolerance = 1e-10)
+    expect_equal(pw$p[pw$comparison == "C vs A"], unname(adj["C", "A"]), tolerance = 1e-10)
+    expect_equal(pw$p[pw$comparison == "C vs B"], unname(adj["C", "B"]), tolerance = 1e-10)
     expect_true(any(adj[!is.na(adj)] > raw[!is.na(raw)]))
 })
 
@@ -190,40 +194,38 @@ test_that("2c. Kruskal route uses pairwise.wilcox.test", {
     set.seed(13)
     d <- data.frame(y = c(stats::rexp(25, 1), stats::rexp(25, 0.4), stats::rexp(25, 0.2)),
                     g = factor(rep(c("A", "B", "C"), each = 25)))
-    html <- rc_run(d, comparison_test = TRUE, comparison_method = "kruskal",
-                   adjust_method = "holm")$results$comparison$content
-    expect_match(rc_text(html), "Pairwise comparisons (holm-adjusted)", fixed = TRUE)
+    a <- rc_run(d, comparison_test = TRUE, comparison_method = "kruskal",
+                adjust_method = "holm")
+    pw <- a$results$pairwise$asDF
+    expect_match(a$results$pairwise$notes$adjust$note, "Holm", fixed = TRUE)
+    expect_match(a$results$pairwise$notes$adjust$note, "Wilcoxon", fixed = TRUE)
 
-    # Every cell of the printed table is pairwise.wilcox.test's holm-adjusted p,
-    # formatted the way the module formats p-values.
     ref <- suppressWarnings(stats::pairwise.wilcox.test(
         d$y, d$g, p.adjust.method = "holm", exact = FALSE)$p.value)
-    ref <- ref[!is.na(ref)]
-    expect_gt(length(ref), 0)
-    for (p in ref) {
-        shown <- if (p < 0.001) "&lt; 0.001" else formatC(p, format = "f", digits = 3)
-        expect_match(html, shown, fixed = TRUE)
-    }
+    expect_equal(pw$p[pw$comparison == "B vs A"], unname(ref["B", "A"]), tolerance = 1e-10)
+    expect_equal(pw$p[pw$comparison == "C vs A"], unname(ref["C", "A"]), tolerance = 1e-10)
+    expect_equal(pw$p[pw$comparison == "C vs B"], unname(ref["C", "B"]), tolerance = 1e-10)
 })
 
 test_that("2d. exactly 2 groups: says there is nothing to adjust, prints no fake adjusted row", {
     set.seed(15)
     d <- data.frame(y = c(stats::rnorm(20, 0), stats::rnorm(20, 1)),
                     g = factor(rep(c("A", "B"), each = 20)))
-    txt <- rc_comparison(rc_run(d, comparison_test = TRUE, comparison_method = "ttest",
-                                adjust_method = "holm"))
+    a <- rc_run(d, comparison_test = TRUE, comparison_method = "ttest",
+                adjust_method = "holm")
 
-    expect_match(txt, "only one comparison is being made, so there is nothing to adjust",
+    expect_match(a$results$comparison$notes$adjust_info$note,
+                 "only one comparison is being made, so there is nothing to adjust",
                  fixed = TRUE)
-    expect_false(grepl("Adjusted (holm):", txt, fixed = TRUE))
-    expect_false(grepl("Pairwise comparisons", txt, fixed = TRUE))
+    expect_false(isTRUE(a$results$pairwise$visible))
+    expect_equal(a$results$pairwise$rowCount, 0)
 })
 
 test_that("2e. adjust_method = none prints neither a pairwise table nor an adjustment note", {
-    txt <- rc_comparison(rc_run(rc_3group(), comparison_test = TRUE,
-                                comparison_method = "anova", adjust_method = "none"))
-    expect_false(grepl("Pairwise comparisons", txt, fixed = TRUE))
-    expect_false(grepl("nothing to adjust", txt, fixed = TRUE))
+    a <- rc_run(rc_3group(), comparison_test = TRUE,
+                comparison_method = "anova", adjust_method = "none")
+    expect_false(isTRUE(a$results$pairwise$visible))
+    expect_null(a$results$comparison$notes$adjust_info)
 })
 
 
@@ -232,11 +234,12 @@ test_that("2e. adjust_method = none prints neither a pairwise table nor an adjus
 test_that("3a. a singleton group yields a named message instead of a t.test error", {
     d <- data.frame(y = c(1, 2, 3, 4, 5, 9), g = factor(c("A", "A", "A", "B", "B", "C")))
     a <- expect_error(rc_run(d, comparison_test = TRUE), NA)   # must not throw
-    txt <- rc_comparison(a)
+    msg <- rc_notice(a)
 
-    expect_match(txt, "needs at least two observations in every group", fixed = TRUE)
-    expect_match(txt, "C (n=1)", fixed = TRUE)
-    expect_false(grepl("not enough", txt, fixed = TRUE))
+    expect_match(msg, "needs at least two observations in every group", fixed = TRUE)
+    expect_match(msg, "C (n=1)", fixed = TRUE)
+    expect_false(grepl("not enough", msg, fixed = TRUE))
+    expect_true(is.na(a$results$comparison$asDF$p))
     # The rest of the output survives.
     expect_match(rc_text(a$results$interpretation$content),
                  "Raincloud Plot Interpretation Guide", fixed = TRUE)
@@ -245,40 +248,39 @@ test_that("3a. a singleton group yields a named message instead of a t.test erro
 test_that("3b. every offending group is named, not just the first", {
     d <- data.frame(y = c(1, 2, 3, 4, 7, 9),
                     g = factor(c("A", "A", "A", "B", "C", "D")))
-    txt <- rc_comparison(rc_run(d, comparison_test = TRUE, comparison_method = "kruskal"))
-    for (g in c("B (n=1)", "C (n=1)", "D (n=1)")) expect_match(txt, g, fixed = TRUE)
+    msg <- rc_notice(rc_run(d, comparison_test = TRUE, comparison_method = "kruskal"))
+    for (g in c("B (n=1)", "C (n=1)", "D (n=1)")) expect_match(msg, g, fixed = TRUE)
 })
 
 
-# == 4. p-values print as the entity "&lt; 0.001", never "0.0000" ==============
+# == 4. p-values print as the entity "&lt; 0.001" in Copy-Ready HTML, raw in Table ==
 
-test_that("4a. a vanishing p renders as the HTML entity, not 0.0000 and not p = 0.000", {
+test_that("4a. a vanishing p renders as the HTML entity in Copy-Ready Result, never 0.0000", {
     set.seed(5)
     d <- data.frame(y = c(stats::rnorm(30, 0, 1), stats::rnorm(30, 10, 1)),
                     g = factor(rep(c("A", "B"), each = 30)))
-    html <- rc_run(d, comparison_test = TRUE, comparison_method = "ttest"
-                   )$results$comparison$content
+    a <- rc_run(d, comparison_test = TRUE, comparison_method = "ttest")
+    html <- a$results$comparisonReport$content
 
     expect_lt(stats::t.test(d$y[d$g == "A"], d$y[d$g == "B"])$p.value, 1e-30)
+    expect_lt(a$results$comparison$asDF$p, 1e-30)
 
     expect_match(html, "&lt; 0.001", fixed = TRUE)     # entity, not a bare "<"
     expect_false(grepl("0.0000", html, fixed = TRUE))
     expect_false(grepl("p = 0.000", html, fixed = TRUE))
-    # In the copy-ready sentence too.
     expect_match(html, "(p &lt; 0.001)", fixed = TRUE)
 })
 
-test_that("4b. an ordinary p prints to three decimals", {
+test_that("4b. an ordinary p prints to three decimals in Copy-Ready Result and raw in Table", {
     set.seed(6)   # gives p ~ 0.123, comfortably inside the printable range
     d <- data.frame(y = c(stats::rnorm(20, 0), stats::rnorm(20, 0.7)),
                     g = factor(rep(c("A", "B"), each = 20)))
     tt <- stats::t.test(d$y[d$g == "A"], d$y[d$g == "B"])
     expect_gt(tt$p.value, 0.001)
-    txt <- rc_comparison(rc_run(d, comparison_test = TRUE, comparison_method = "ttest"))
+    a <- rc_run(d, comparison_test = TRUE, comparison_method = "ttest")
 
-    expect_match(txt, sprintf("P-value: %s", formatC(tt$p.value, format = "f", digits = 3)),
-                 fixed = TRUE)
-    expect_match(txt, sprintf("(p = %s)", formatC(tt$p.value, format = "f", digits = 3)),
+    expect_equal(a$results$comparison$asDF$p, tt$p.value, tolerance = 1e-10)
+    expect_match(rc_report(a), sprintf("(p = %s)", formatC(tt$p.value, format = "f", digits = 3)),
                  fixed = TRUE)
 })
 
@@ -286,9 +288,8 @@ test_that("4c. stripping real tags leaves the decoded p-value visible to a reade
     set.seed(5)
     d <- data.frame(y = c(stats::rnorm(30, 0, 1), stats::rnorm(30, 10, 1)),
                     g = factor(rep(c("A", "B"), each = 30)))
-    # The entity survives tag removal and decodes to a readable "< 0.001".
-    expect_match(rc_comparison(rc_run(d, comparison_test = TRUE, comparison_method = "ttest")),
-                 "P-value: < 0.001", fixed = TRUE)
+    expect_match(rc_report(rc_run(d, comparison_test = TRUE, comparison_method = "ttest")),
+                 "(p < 0.001)", fixed = TRUE)
 })
 
 
@@ -308,33 +309,38 @@ test_that("5a. Cohen's d equals the unpooled-SD estimate, and is labelled as suc
     d_pooled   <- (mean(x1) - mean(x2)) / pooled
     expect_gt(abs(d_unpooled - d_pooled), 0.05)   # the two really do differ here
 
-    txt <- rc_comparison(rc_run(d, comparison_test = TRUE, comparison_method = "ttest",
-                                effect_size = TRUE))
-    expect_match(txt, "Cohen's d (unpooled SD, matching Welch's t)", fixed = TRUE)
-    expect_match(txt, sprintf("%.3f", d_unpooled), fixed = TRUE)
-    expect_false(grepl(sprintf("%.3f", d_pooled), txt, fixed = TRUE))
+    a <- rc_run(d, comparison_test = TRUE, comparison_method = "ttest",
+                effect_size = TRUE)
+    ct <- a$results$comparison$asDF
+    es_fn <- paste(a$results$comparison$getCell(rowKey = "test", col = "effect_size")$footnotes, collapse = " ")
+    expect_match(es_fn, "unpooled SD matching Welch's t", fixed = TRUE)
+    expect_equal(ct$effect_size, d_unpooled, tolerance = 1e-10)
+    expect_gt(abs(ct$effect_size - d_pooled), 0.05)
 
     # And the t it is paired with is Welch's (fractional df), as reported.
     tt <- stats::t.test(x1, x2)
-    expect_match(txt, sprintf("t = %s, df = %s", format(round(unname(tt$statistic), 4)),
-                              format(round(unname(tt$parameter), 1))), fixed = TRUE)
+    expect_equal(ct$statistic, unname(tt$statistic), tolerance = 1e-10)
+    expect_equal(ct$df1, unname(tt$parameter), tolerance = 1e-10)
 })
 
-test_that("5b. zero-variance groups report d as not estimable rather than Inf/NaN", {
+test_that("5b. zero-variance groups report d as NA with footnote rather than Inf/NaN", {
     d <- data.frame(y = c(rep(2, 6), rep(5, 6)), g = factor(rep(c("A", "B"), each = 6)))
-    txt <- rc_comparison(rc_run(d, comparison_test = TRUE, comparison_method = "ttest",
-                                effect_size = TRUE))
-    expect_false(grepl("NaN", txt, fixed = TRUE))
-    expect_false(grepl("Inf", txt, fixed = TRUE))
+    a <- rc_run(d, comparison_test = TRUE, comparison_method = "ttest",
+                effect_size = TRUE)
+    es <- a$results$comparison$asDF$effect_size
+    expect_true(is.na(es) && !is.nan(es))
+    expect_false(is.infinite(es))
 })
 
 test_that("5c. Wilcoxon refuses to report Cohen's d", {
     set.seed(17)
     d <- data.frame(y = c(stats::rexp(20, 1), stats::rexp(20, 0.3)),
                     g = factor(rep(c("A", "B"), each = 20)))
-    txt <- rc_comparison(rc_run(d, comparison_test = TRUE, comparison_method = "wilcoxon",
-                                effect_size = TRUE))
-    expect_match(txt, "standardized mean differences only with the t-test", fixed = TRUE)
+    a <- rc_run(d, comparison_test = TRUE, comparison_method = "wilcoxon",
+                effect_size = TRUE)
+    es_fn <- paste(a$results$comparison$getCell(rowKey = "test", col = "effect_size")$footnotes, collapse = " ")
+    expect_true(is.na(a$results$comparison$asDF$effect_size))
+    expect_match(es_fn, "standardized mean differences only with the t-test", fixed = TRUE)
 })
 
 
@@ -351,12 +357,11 @@ test_that("6a. a jamovi-style numeric-labelled factor is read by its labels, not
     d <- data.frame(g = factor(rep(c("A", "B"), each = 4)))
     d$y <- y
 
-    txt <- rc_text(rc_run(d, show_statistics = TRUE)$results$statistics$content)
+    st <- rc_run(d, show_statistics = TRUE)$results$statistics$asDF
 
-    expect_match(txt, "25", fixed = TRUE)          # true mean of both groups
-    expect_match(txt, "10 - 40", fixed = TRUE)     # true range
-    expect_false(grepl("2.5 2.5", txt, fixed = TRUE))   # the old index-coded mean
-    expect_false(grepl("1 - 4", txt, fixed = TRUE))     # the old index-coded range
+    expect_equal(st$mean, c(25, 25))
+    expect_equal(st$min, c(10, 10))
+    expect_equal(st$max, c(40, 40))
 })
 
 test_that("6b. label values drive the group comparison too", {
@@ -364,10 +369,10 @@ test_that("6b. label values drive the group comparison too", {
     attr(y, "values") <- c(100L, 200L, 300L, 400L)
     d <- data.frame(g = factor(rep(c("A", "B"), each = 8)))
     d$y <- y
-    a <- rc_run(d, show_statistics = TRUE)
-    txt <- rc_text(a$results$statistics$content)
-    expect_match(txt, "250", fixed = TRUE)          # mean of 100..400
-    expect_match(txt, "100 - 400", fixed = TRUE)
+    st <- rc_run(d, show_statistics = TRUE)$results$statistics$asDF
+    expect_equal(st$mean, c(250, 250))
+    expect_equal(st$min, c(100, 100))
+    expect_equal(st$max, c(400, 400))
 })
 
 
@@ -385,10 +390,12 @@ test_that("7a. an infinite value is dropped and counted in the data-summary pane
     expect_match(todo, "A (n=5)", fixed = TRUE)
 
     # And no Inf reached the statistics.
-    stats_txt <- rc_text(a$results$statistics$content)
-    expect_false(grepl("Inf", stats_txt, fixed = TRUE))
-    expect_false(grepl("NaN", stats_txt, fixed = TRUE))
-    expect_match(stats_txt, "1 - 5", fixed = TRUE)   # group A range, Inf excluded
+    st <- a$results$statistics$asDF
+    num_vals <- unlist(st[vapply(st, is.numeric, logical(1))])
+    expect_false(any(is.infinite(num_vals)))
+    expect_false(any(is.nan(num_vals)))
+    expect_equal(st$min[st$group == "A"], 1)
+    expect_equal(st$max[st$group == "A"], 5)
 })
 
 test_that("7b. -Inf is filtered the same way", {
@@ -396,7 +403,9 @@ test_that("7b. -Inf is filtered the same way", {
                     g = factor(rep(c("A", "B"), each = 5)))
     a <- rc_run(d, show_statistics = TRUE)
     expect_match(rc_text(a$results$todo$content), "1 further row(s) removed", fixed = TRUE)
-    expect_false(grepl("-Inf", rc_text(a$results$statistics$content), fixed = TRUE))
+    st <- a$results$statistics$asDF
+    expect_false(any(is.infinite(unlist(st[vapply(st, is.numeric, logical(1))]))))
+    expect_equal(st$min[st$group == "A"], 2)
 })
 
 test_that("7c. no removal note appears when the data are clean", {
@@ -416,34 +425,36 @@ test_that("8a. a non-significant Shapiro-Wilk reads as an absence of evidence", 
     set.seed(9)
     d <- data.frame(y = c(stats::rnorm(30), stats::rnorm(30)),
                     g = factor(rep(c("A", "B"), each = 30)))
-    txt <- rc_text(rc_run(d, normality_test = TRUE)$results$normality$content)
+    a <- rc_run(d, normality_test = TRUE)
+    nf <- a$results$normality$asDF
+    nnote <- a$results$normality$notes$shapiro$note
 
-    expect_match(txt, "No evidence against normality", fixed = TRUE)
-    # The old verdict claimed the null.
-    expect_false(grepl(">Normal<", rc_run(d, normality_test = TRUE)$results$normality$content,
-                       fixed = TRUE))
+    expect_true(all(nf$interpretation == "No evidence against normality"))
+    expect_false(any(nf$interpretation == "Normal"))
     # The footnote must say the same thing.
-    expect_match(txt, "does not establish that the data ARE normal", fixed = TRUE)
-    expect_match(txt, "little power at small n", fixed = TRUE)
+    expect_match(nnote, "does not establish that the data ARE normal", fixed = TRUE)
+    expect_match(nnote, "little power at small n", fixed = TRUE)
 })
 
 test_that("8b. a significant Shapiro-Wilk reads as a departure, and matches shapiro.test", {
     set.seed(2)
     d <- data.frame(y = c(stats::rexp(40, 1) * 10, stats::rnorm(40)),
                     g = factor(rep(c("A", "B"), each = 40)))
-    txt <- rc_text(rc_run(d, normality_test = TRUE)$results$normality$content)
+    nf <- rc_run(d, normality_test = TRUE)$results$normality$asDF
 
-    expect_match(txt, "Departs from normality", fixed = TRUE)
-    expect_false(grepl("Non-normal", txt, fixed = TRUE))
+    expect_equal(nf$interpretation[nf$group == "A"], "Departs from normality")
+    expect_false(any(grepl("Non-normal", nf$interpretation, fixed = TRUE)))
     sw <- stats::shapiro.test(d$y[d$g == "A"])
-    # base:: qualified (see 1d above: bare format() is jmvcore::format here)
-    expect_match(txt, base::format(round(unname(sw$statistic), 4)), fixed = TRUE)
+    expect_equal(nf$statistic[nf$group == "A"], unname(sw$statistic), tolerance = 1e-10)
+    expect_equal(nf$p[nf$group == "A"], unname(sw$p.value), tolerance = 1e-10)
 })
 
 test_that("8c. an untestable group says so", {
     d <- data.frame(y = c(rep(3, 8), 1:8), g = factor(rep(c("A", "B"), each = 8)))
-    txt <- rc_text(rc_run(d, normality_test = TRUE)$results$normality$content)
-    expect_match(txt, "Not testable (constant values)", fixed = TRUE)
+    nf <- rc_run(d, normality_test = TRUE)$results$normality$asDF
+    expect_equal(nf$interpretation[nf$group == "A"], "Not testable (constant values)")
+    expect_true(is.na(nf$statistic[nf$group == "A"]))
+    expect_true(is.na(nf$p[nf$group == "A"]))
 })
 
 

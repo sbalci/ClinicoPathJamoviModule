@@ -40,10 +40,7 @@ items:
       title: To Do
       type:  Html
 
-    - name: notices
-      title: Notices
-      type: Html
-
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices emit via native jmvcore::Notice instead of Html
     - name: explanation
       title: Assumptions and Interpretation
       type: Html

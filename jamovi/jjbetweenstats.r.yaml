@@ -91,7 +91,7 @@ items:
       requiresData: true
 
     - name: ggpubrPlot
-      title: 'Publication-Ready Plot (ggpubr)'
+      title: 'Publication-Ready Plot'
       type: Image
       width: 650
       height: 450
@@ -118,7 +118,7 @@ items:
         - ggpubrAddPoints
 
     - name: ggpubrPlot2
-      title: '`Publication-Ready Plot by ${grvar} (ggpubr)`'
+      title: '`Publication-Ready Plot by ${grvar}`'
       type: Image
       width:  650
       height: 450

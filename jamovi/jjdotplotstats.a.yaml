@@ -117,7 +117,7 @@ options:
 
 
     - name: typestatistics
-      title: 'Statistical Test Type'
+      title: 'Statistical test type'
       type: List
       options:
         - title: Parametric (Welch t-test or Welch ANOVA)
@@ -142,7 +142,7 @@ options:
             Bayes factors and posterior effect estimates.
 
     - name: effsizetype
-      title: 'Effect Size Measure'
+      title: 'Effect size measure'
       type: List
       options:
         - title: Uncorrected - Cohen's d with 2 groups, eta-squared with 3+
@@ -172,7 +172,7 @@ options:
 
 
     - name: pairwisedisplay
-      title: 'Pairwise Comparisons'
+      title: 'Pairwise comparisons'
       type: List
       options:
         - title: Significant pairs only
@@ -196,7 +196,7 @@ options:
             JZS Bayes factors across all pairs.
 
     - name: padjustmethod
-      title: 'Multiple Comparison Adjustment'
+      title: 'Multiple comparison adjustment'
       type: List
       options:
         - title: Holm (recommended)
@@ -232,7 +232,7 @@ options:
             for each group. Helps visualize group differences at a glance.
 
     - name: centralitytype
-      title: 'Central Tendency Measure'
+      title: 'Central tendency measure'
       type: List
       options:
         - title: Mean (average value, sensitive to outliers)
@@ -251,7 +251,7 @@ options:
             mean excludes extreme values; Bayesian provides probabilistic estimate.
 
     - name: mytitle
-      title: Plot Title
+      title: Plot title
       type: String
       default: ''
       description:
@@ -260,7 +260,7 @@ options:
             based on your variables.
 
     - name: xtitle
-      title: X-axis Label (Values)
+      title: X-axis label (values)
       type: String
       default: ''
       description:
@@ -269,7 +269,7 @@ options:
             Leave blank to use variable name.
 
     - name: ytitle
-      title: Y-axis Label (Groups)
+      title: Y-axis label (groups)
       type: String
       default: ''
       description:
@@ -317,7 +317,7 @@ options:
             as a subtitle below the plot. Recommended for most analyses.
 
     - name: testvalue
-      title: Reference Line Value
+      title: Reference line value
       type: Number
       default: 0
       description:
@@ -347,7 +347,7 @@ options:
             groups are compared.
 
     - name: conflevel
-      title: Confidence Level
+      title: Confidence level
       type: Number
       default: 0.95
       min: 0.5
@@ -359,7 +359,7 @@ options:
             lies within the calculated interval. 95 percent is standard for most analyses.
 
     - name: k
-      title: Statistical Precision (Decimal Places)
+      title: Statistical precision (decimal places)
       type: Integer
       default: 2
       min: 0
@@ -380,7 +380,7 @@ options:
             visual annotation only.
 
     - name: centralityparameter
-      title: Central Tendency Display
+      title: Central tendency display
       type: List
       options:
         - title: Show line (measure taken from Central Tendency Measure)
@@ -442,7 +442,7 @@ options:
             copy-ready methods line for a report.
 
     - name: plotwidth
-      title: Plot Width (pixels)
+      title: Plot width (pixels)
       type: Integer
       default: 650
       min: 300
@@ -453,7 +453,7 @@ options:
             may not fit well in reports. Default: 650 pixels.
 
     - name: plotheight
-      title: Plot Height (pixels)
+      title: Plot height (pixels)
       type: Integer
       default: 450
       min: 300

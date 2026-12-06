@@ -166,7 +166,6 @@ statsplot2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "statsplot2Results",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
         summary = function() private$.items[["summary"]],
         todo = function() private$.items[["todo"]],
         ExplanationMessage = function() private$.items[["ExplanationMessage"]],
@@ -191,24 +190,6 @@ statsplot2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "patchwork",
                     "cowplot",
                     "performance"))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "dep",
-                    "group",
-                    "direction",
-                    "subjectID",
-                    "distribution",
-                    "forceContinuous",
-                    "alluvsty",
-                    "excl",
-                    "grvar",
-                    "sampleLarge",
-                    "sampleThreshold",
-                    "sampleSize",
-                    "seed")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="summary",
@@ -393,7 +374,6 @@ statsplot2Base <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   jamovi's default.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$ExplanationMessage} \tab \tab \tab \tab \tab a html \cr

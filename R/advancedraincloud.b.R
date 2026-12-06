@@ -197,25 +197,9 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 }
                 plot + ggplot2::labs(caption = caption)
             },
+            # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit analysis notes via shared native jmvcore::Notice helper (guide §13)
             .renderAnalysisNotes = function() {
-                notes <- private$.analysis_notes
-                if (is.null(notes) || length(notes) == 0) {
-                    # "" is skipped by the jamovi client and would leave the previous
-                    # run's notes on screen; send blank markup instead.
-                    self$results$analysisNotes$setContent("<div></div>")
-                    return()
-                }
-                items <- paste0(
-                    "<li>", vapply(notes, htmltools::htmlEscape, character(1)), "</li>",
-                    collapse = ""
-                )
-                html <- paste0(
-                    "<div style='background-color: rgba(255, 202, 33, 0.23); border-left: 4px solid #ffc107; padding: 15px; border-radius: 5px; margin-bottom: 15px; color: inherit;'>",
-                    "<h4 style='color: #856404; margin-top: 0;'>", .("Analysis Notes"), "</h4>",
-                    "<ul style='margin-bottom: 0;'>", items, "</ul>",
-                    "</div>"
-                )
-                self$results$analysisNotes$setContent(html)
+                .renderNativeNotices(self, private$.analysis_notes, default_type = "WARNING")
             },
 
             # Fixed inferential/change row structures exist before computation. Group and
@@ -308,54 +292,49 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 private$.n_outliers_removed <- 0L
                 private$.n_outliers_winsorized <- 0L
                 private$.log_offset <- 0
-                self$results$analysisNotes$setContent("<div></div>")
+                private$.renderAnalysisNotes()
 
                 # Check if required variables have been selected
                 if (is.null(self$options$y_var) || is.null(self$options$x_var) ||
                     self$options$y_var == "" || self$options$x_var == "" ||
                     length(self$options$y_var) == 0 || length(self$options$x_var) == 0) {
-                    intro_msg <- "
-                <div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>
-                <h3 style='color: #1976d2; margin-top: 0;'> Welcome to Advanced Raincloud Plots!</h3>
-                <p><strong>Enhanced distribution visualization with longitudinal connections</strong> using ggrain</p>
-                <p>Complements the existing Raincloud Plot module with advanced features and customization</p>
-
-                <h4 style='color: #1976d2;'>Required Variables:</h4>
-                <ol>
-                <li><strong>Y-Axis Variable:</strong> Continuous variable for distribution analysis</li>
-                <li><strong>X-Axis Variable:</strong> Grouping variable for categories</li>
-                </ol>
-
-                <h4 style='color: #1976d2;'>Advanced Features:</h4>
-                <ul>
-                <li><strong>Longitudinal Connections:</strong> Connect repeated observations with ID variable</li>
-                <li><strong>Likert Scale Support:</strong> Specialized handling for ordinal survey data</li>
-                <li><strong>Flexible Positioning:</strong> Left, right, or flanking raincloud placement</li>
-                <li><strong>Covariate Mapping:</strong> Remap point colors based on additional variables</li>
-                <li><strong>Enhanced Customization:</strong> Advanced styling and appearance options</li>
-                </ul>
-
-                <h4 style='color: #1976d2;'>Perfect For:</h4>
-                <ul>
-                <li><strong>Longitudinal Studies:</strong> Repeated measures with connected observations</li>
-                <li><strong>Survey Analysis:</strong> Likert scales and ordinal response data</li>
-                <li><strong>Clinical Trials:</strong> Before/after treatment comparisons with connections</li>
-                <li><strong>Complex Distributions:</strong> Multi-group comparisons with covariates</li>
-                <li><strong>Publication Graphics:</strong> Highly customizable professional plots</li>
-                </ul>
-
-                <h4 style='color: #1976d2;'>Comparison with Standard Raincloud Plot:</h4>
-                <ul>
-                <li><strong>Standard Raincloud (ggdist):</strong> Basic distribution visualization</li>
-                <li><strong>Advanced Raincloud (ggrain):</strong> Longitudinal connections + Likert support</li>
-                <li><strong>Use Advanced for:</strong> Repeated measures, survey data, complex connections</li>
-                <li><strong>Use Standard for:</strong> Simple distribution comparisons</li>
-                </ul>
-
-                <p style='font-size: 12px; color: #555; margin-top: 20px;'>
-                 <em>Advanced raincloud plots for complex research designs and longitudinal data analysis</em>
-                </p>
-                </div>"
+                    intro_msg <- paste0(
+                        "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>",
+                        "<h3 style='color: #1976d2; margin-top: 0;'> ", .("Welcome to Advanced Raincloud Plots!"), "</h3>",
+                        "<p><strong>", .("Enhanced distribution visualization with longitudinal connections"), "</strong> ", .("using ggrain"), "</p>",
+                        "<p>", .("Complements the existing Raincloud Plot module with advanced features and customization"), "</p>",
+                        "<h4 style='color: #1976d2;'>", .("Required Variables:"), "</h4>",
+                        "<ol>",
+                        "<li><strong>", .("Y-Axis Variable:"), "</strong> ", .("Continuous variable for distribution analysis"), "</li>",
+                        "<li><strong>", .("X-Axis Variable:"), "</strong> ", .("Grouping variable for categories"), "</li>",
+                        "</ol>",
+                        "<h4 style='color: #1976d2;'>", .("Advanced Features:"), "</h4>",
+                        "<ul>",
+                        "<li><strong>", .("Longitudinal Connections:"), "</strong> ", .("Connect repeated observations with ID variable"), "</li>",
+                        "<li><strong>", .("Likert Scale Support:"), "</strong> ", .("Specialized handling for ordinal survey data"), "</li>",
+                        "<li><strong>", .("Flexible Positioning:"), "</strong> ", .("Left, right, or flanking raincloud placement"), "</li>",
+                        "<li><strong>", .("Covariate Mapping:"), "</strong> ", .("Remap point colors based on additional variables"), "</li>",
+                        "<li><strong>", .("Enhanced Customization:"), "</strong> ", .("Advanced styling and appearance options"), "</li>",
+                        "</ul>",
+                        "<h4 style='color: #1976d2;'>", .("Perfect For:"), "</h4>",
+                        "<ul>",
+                        "<li><strong>", .("Longitudinal Studies:"), "</strong> ", .("Repeated measures with connected observations"), "</li>",
+                        "<li><strong>", .("Survey Analysis:"), "</strong> ", .("Likert scales and ordinal response data"), "</li>",
+                        "<li><strong>", .("Clinical Trials:"), "</strong> ", .("Before/after treatment comparisons with connections"), "</li>",
+                        "<li><strong>", .("Complex Distributions:"), "</strong> ", .("Multi-group comparisons with covariates"), "</li>",
+                        "<li><strong>", .("Publication Graphics:"), "</strong> ", .("Highly customizable professional plots"), "</li>",
+                        "</ul>",
+                        "<h4 style='color: #1976d2;'>", .("Comparison with Standard Raincloud Plot:"), "</h4>",
+                        "<ul>",
+                        "<li><strong>", .("Standard Raincloud (ggdist):"), "</strong> ", .("Basic distribution visualization"), "</li>",
+                        "<li><strong>", .("Advanced Raincloud (ggrain):"), "</strong> ", .("Longitudinal connections + Likert support"), "</li>",
+                        "<li><strong>", .("Use Advanced for:"), "</strong> ", .("Repeated measures, survey data, complex connections"), "</li>",
+                        "<li><strong>", .("Use Standard for:"), "</strong> ", .("Simple distribution comparisons"), "</li>",
+                        "</ul>",
+                        "<p style='font-size: 12px; color: #555; margin-top: 20px;'>",
+                        "<em>", .("Advanced raincloud plots for complex research designs and longitudinal data analysis"), "</em>",
+                        "</p></div>"
+                    )
 
                     tryCatch(self$results$plot$setState(NULL), error = function(e) NULL)
                     self$results$todo$setContent(intro_msg)
@@ -372,18 +351,15 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     jmvcore::reject(.("Error: The provided dataset contains no complete rows. Please check your data and try again."))
                 }
 
-                # Safely require ggrain. Write the hard dependency error to the always-visible
-                # analysisNotes item (NOT the visibility-gated interpretation item) so it can
-                # never be hidden by unchecking the 'Usage guide' option.
+                # Safely require ggrain. Surface hard-dependency error via native jmvcore::Notice
+                # so it is always visible regardless of optional panel toggles.
                 if (!requireNamespace("ggrain", quietly = TRUE)) {
-                    error_msg <- "
-                <div style='color: red; background-color: rgba(255, 33, 67, 0.09); padding: 20px; border-radius: 8px;'>
-                <h4>ggrain Package Required</h4>
-                <p>The ggrain package is required for advanced raincloud plot functionality.</p>
-                <p>Please install it using: <code>install.packages('ggrain')</code></p>
-                </div>"
                     tryCatch(self$results$plot$setState(NULL), error = function(e) NULL)
-                    self$results$analysisNotes$setContent(error_msg)
+                    .renderNativeNotices(self, list(list(
+                        type = "ERROR",
+                        title = .("ggrain Package Required"),
+                        content = .("The ggrain package is required for advanced raincloud plot functionality. Install it using install.packages('ggrain') or use the standard Raincloud Plot analysis.")
+                    )))
                     return()
                 }
 
@@ -942,7 +918,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         ))
                     },
                     error = function(e) {
-                        stop(.fmt(
+                        jmvcore::reject(.fmt(
                             .("Failed to create the base plot: {error}. Please check your variable selections."),
                             error = conditionMessage(e)))
                     }
@@ -1169,12 +1145,11 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                                 ncol(analysis_data), " cols, ",
                                 length(unique(analysis_data[[x_var]])), " groups"
                             )
-                            stop(
-                                "Both ggrain and fallback plotting failed. ",
-                                "Fallback error: ", htmltools::htmlEscape(e2$message), ". ",
-                                data_info, ". ",
-                                "Please check your data structure and variable types."
-                            )
+                            jmvcore::reject(.fmt(
+                                .("Both ggrain and fallback plotting failed. Fallback error: {error}. {dataInfo}. Please check your data structure and variable types."),
+                                error = conditionMessage(e2),
+                                dataInfo = data_info
+                            ))
                         }
                     )
                 }
@@ -1602,11 +1577,11 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 stats_summary <- dplyr::summarise(
                     dplyr::group_by(summary_input, .data$.grp),
                     n = dplyr::n(),
-                    mean = round(mean(.data$.y, na.rm = TRUE), 3),
-                    median = round(stats::median(.data$.y, na.rm = TRUE), 3),
-                    sd = round(stats::sd(.data$.y, na.rm = TRUE), 3),
-                    min_val = round(min(.data$.y, na.rm = TRUE), 3),
-                    max_val = round(max(.data$.y, na.rm = TRUE), 3),
+                    mean = mean(.data$.y, na.rm = TRUE),
+                    median = stats::median(.data$.y, na.rm = TRUE),
+                    sd = stats::sd(.data$.y, na.rm = TRUE),
+                    min_val = min(.data$.y, na.rm = TRUE),
+                    max_val = max(.data$.y, na.rm = TRUE),
                     .groups = "drop"
                 )
 
@@ -1652,7 +1627,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .generate_comparisons = function(data, y_var, x_var, fill_var) {
                 private$.resetNativeTable("comparisonTable")
                 if (private$.hasRepeatedSubjects(data))
-                    return(list(html = "<p>Repeated subject IDs detected. Independent-group tests are not appropriate. Use jjwithinstats or a repeated-measures model for inference; the descriptive plot and change scores remain available.</p>", stats = NULL))
+                    return(list(html = paste0("<p>", .("Repeated subject IDs detected. Independent-group tests are not appropriate. Use jjwithinstats or a repeated-measures model for inference; the descriptive plot and change scores remain available."), "</p>"), stats = NULL))
 
                 group_var <- if (!is.null(fill_var) && fill_var != "") fill_var else x_var
                 groups <- levels(droplevels(as.factor(data[[group_var]])))
@@ -1660,7 +1635,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 if (n_groups < 2) {
                     return(list(
-                        html = "<div style='padding: 20px;'><p>Group comparisons require at least 2 groups.</p></div>",
+                        html = paste0("<div style='padding: 20px;'><p>", .("Group comparisons require at least 2 groups."), "</p></div>"),
                         stats = NULL
                     ))
                 }
@@ -1694,7 +1669,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     formula_str <- jmvcore::constructFormula(terms = group_var, dep = y_var)
                     kw_result <- stats::kruskal.test(jmvcore::asFormula(formula_str), data = data)
 
-                    test_name <- "Kruskal-Wallis test (omnibus only)"
+                    test_name <- .("Kruskal-Wallis test (omnibus only)")
                     test_stat <- round(kw_result$statistic, 4)
                     raw_p <- kw_result$p.value
                     p_value <- private$.format_p_value(raw_p)
@@ -1703,17 +1678,16 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 # Format results
-                significance <- if (!is.finite(raw_p)) "Not estimable" else if (raw_p < 0.05) "Evidence against the null at 0.05" else "No evidence against the null at 0.05"
+                significance <- if (!is.finite(raw_p)) .("Not estimable") else if (raw_p < 0.05) .("Evidence against the null at 0.05") else .("No evidence against the null at 0.05")
 
                 # Add warning for Kruskal-Wallis about missing post-hoc tests
                 post_hoc_warning <- ""
                 if (n_groups > 2) {
                     post_hoc_warning <- paste0(
                         "<div style='background-color: rgba(255, 202, 33, 0.23); border-left: 4px solid #ffc107; padding: 10px; margin-top: 10px; color: inherit;'>",
-                        "<p style='margin: 0;'><strong> IMPORTANT:</strong> This is an <strong>omnibus test only</strong>. ",
-                        "A significant result indicates <em>at least one</em> group differs, but does NOT identify which specific groups differ. ",
-                        "For pairwise comparisons, use post-hoc tests with multiplicity adjustment (e.g., Dunn's test with Holm or Bonferroni correction) ",
-                        "in dedicated statistical software.</p>",
+                        "<p style='margin: 0;'><strong> ", .("IMPORTANT:"), "</strong> ",
+                        .("This is an omnibus test only. A significant result indicates at least one group differs, but does NOT identify which specific groups differ. For pairwise comparisons, use post-hoc tests with multiplicity adjustment (e.g., Dunn's test with Holm or Bonferroni correction) in dedicated statistical software."),
+                        "</p>",
                         "</div>"
                     )
                 }
@@ -1747,56 +1721,56 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 interpretation_html <- paste0(
                     "<div style='background-color: rgba(33, 159, 33, 0.1); padding: 20px; border-radius: 8px; color: inherit;'>",
-                    "<h3 style='color: #2e7d32; margin-top: 0;'> Advanced Raincloud Plot Guide</h3>",
-                    "<h4 style='color: #2e7d32;'>Current Configuration:</h4>",
+                    "<h3 style='color: #2e7d32; margin-top: 0;'> ", .("Advanced Raincloud Plot Guide"), "</h3>",
+                    "<h4 style='color: #2e7d32;'>", .("Current Configuration:"), "</h4>",
                     "<ul>",
-                    "<li><strong>Variable:</strong> ", htmltools::htmlEscape(y_var), " distributed across ", n_groups, " groups</li>",
-                    "<li><strong>Observations:</strong> ", n_total, " data points</li>",
-                    "<li><strong>Raincloud Position:</strong> ", switch(rain_side,
-                        "l" = "Left side",
-                        "r" = "Right side",
-                        "f" = "Flanking (both sides)",
-                        "f1x1" = "Flanking 1x1 (paired)",
-                        "f2x2" = "Flanking 2x2 (grouped)",
+                    "<li><strong>", .("Variable:"), "</strong> ", .fmt(.("{var} distributed across {n} groups"), var = htmltools::htmlEscape(y_var), n = n_groups), "</li>",
+                    "<li><strong>", .("Observations:"), "</strong> ", .fmt(.("{n} data points"), n = n_total), "</li>",
+                    "<li><strong>", .("Raincloud Position:"), "</strong> ", switch(rain_side,
+                        "l" = .("Left side"),
+                        "r" = .("Right side"),
+                        "f" = .("Flanking (both sides)"),
+                        "f1x1" = .("Flanking 1x1 (paired)"),
+                        "f2x2" = .("Flanking 2x2 (grouped)"),
                         htmltools::htmlEscape(as.character(rain_side))
                     ), "</li>",
-                    if (has_longitudinal) paste0("<li><strong>Longitudinal Connections:</strong> Connected by ", htmltools::htmlEscape(id_var), "</li>") else "",
-                    if (has_likert) "<li><strong>Likert Mode:</strong> Y-axis jittering enabled for ordinal data</li>" else "",
+                    if (has_longitudinal) paste0("<li><strong>", .("Longitudinal Connections:"), "</strong> ", .fmt(.("Connected by {id}"), id = htmltools::htmlEscape(id_var)), "</li>") else "",
+                    if (has_likert) paste0("<li><strong>", .("Likert Mode:"), "</strong> ", .("Y-axis jittering enabled for ordinal data"), "</li>") else "",
                     "</ul>",
-                    "<h4 style='color: #2e7d32;'>Advanced Features in Use:</h4>",
+                    "<h4 style='color: #2e7d32;'>", .("Advanced Features in Use:"), "</h4>",
                     "<ul>",
                     if (has_longitudinal) {
-                        "<li><strong>Longitudinal Connections:</strong> Lines connect repeated observations from the same subjects across groups - perfect for before/after or repeated measures designs.</li>"
+                        paste0("<li><strong>", .("Longitudinal Connections:"), "</strong> ", .("Lines connect repeated observations from the same subjects across groups - perfect for before/after or repeated measures designs."), "</li>")
                     } else {
-                        "<li><strong>Longitudinal Connections:</strong> Not enabled. Add an ID variable to connect repeated observations.</li>"
+                        paste0("<li><strong>", .("Longitudinal Connections:"), "</strong> ", .("Not enabled. Add an ID variable to connect repeated observations."), "</li>")
                     },
                     if (has_likert) {
-                        "<li><strong>Likert Scale Mode:</strong> Y-axis jittering applied to better visualize discrete ordinal responses.</li>"
+                        paste0("<li><strong>", .("Likert Scale Mode:"), "</strong> ", .("Y-axis jittering applied to better visualize discrete ordinal responses."), "</li>")
                     } else {
-                        "<li><strong>Likert Scale Mode:</strong> Not enabled. Enable for survey or ordinal data visualization.</li>"
+                        paste0("<li><strong>", .("Likert Scale Mode:"), "</strong> ", .("Not enabled. Enable for survey or ordinal data visualization."), "</li>")
                     },
                     "</ul>",
-                    "<h4 style='color: #2e7d32;'>ggrain vs. Standard Raincloud:</h4>",
+                    "<h4 style='color: #2e7d32;'>", .("ggrain vs. Standard Raincloud:"), "</h4>",
                     "<ul>",
-                    "<li><strong>Standard Raincloud (ggdist):</strong> Basic three-layer visualization (violin + box + points)</li>",
-                    "<li><strong>Advanced Raincloud (ggrain):</strong> Enhanced with connections, positioning, and specialized data support</li>",
-                    "<li><strong>Key Advantages:</strong> Longitudinal connections, Likert support, flexible positioning, covariate mapping</li>",
+                    "<li><strong>", .("Standard Raincloud (ggdist):"), "</strong> ", .("Basic three-layer visualization (violin + box + points)"), "</li>",
+                    "<li><strong>", .("Advanced Raincloud (ggrain):"), "</strong> ", .("Enhanced with connections, positioning, and specialized data support"), "</li>",
+                    "<li><strong>", .("Key Advantages:"), "</strong> ", .("Longitudinal connections, Likert support, flexible positioning, covariate mapping"), "</li>",
                     "</ul>",
-                    "<h4 style='color: #2e7d32;'>Clinical Research Applications:</h4>",
+                    "<h4 style='color: #2e7d32;'>", .("Clinical Research Applications:"), "</h4>",
                     "<ul>",
-                    "<li><strong>Repeated Measures:</strong> Connect pre/post treatment measurements for same patients</li>",
-                    "<li><strong>Survey Analysis:</strong> Handle Likert scale responses with appropriate jittering</li>",
-                    "<li><strong>Longitudinal Studies:</strong> Track individual participants across multiple time points</li>",
-                    "<li><strong>Complex Comparisons:</strong> Multi-group analysis with covariate mapping</li>",
+                    "<li><strong>", .("Repeated Measures:"), "</strong> ", .("Connect pre/post treatment measurements for same patients"), "</li>",
+                    "<li><strong>", .("Survey Analysis:"), "</strong> ", .("Handle Likert scale responses with appropriate jittering"), "</li>",
+                    "<li><strong>", .("Longitudinal Studies:"), "</strong> ", .("Track individual participants across multiple time points"), "</li>",
+                    "<li><strong>", .("Complex Comparisons:"), "</strong> ", .("Multi-group analysis with covariate mapping"), "</li>",
                     "</ul>",
-                    "<h4 style='color: #2e7d32;'>Raincloud Position Options:</h4>",
+                    "<h4 style='color: #2e7d32;'>", .("Raincloud Position Options:"), "</h4>",
                     "<ul>",
-                    "<li><strong>Left ('l'):</strong> Traditional raincloud with density on left, data on right</li>",
-                    "<li><strong>Right ('r'):</strong> Mirrored version with density on right, data on left</li>",
-                    "<li><strong>Flanking ('f'):</strong> Density distributions on both sides for comparison</li>",
+                    "<li><strong>", .("Left ('l'):"), "</strong> ", .("Traditional raincloud with density on left, data on right"), "</li>",
+                    "<li><strong>", .("Right ('r'):"), "</strong> ", .("Mirrored version with density on right, data on left"), "</li>",
+                    "<li><strong>", .("Flanking ('f'):"), "</strong> ", .("Density distributions on both sides for comparison"), "</li>",
                     "</ul>",
                     "<p style='font-size: 12px; color: #2e7d32; margin-top: 15px;'>",
-                    "<em> Advanced raincloud plots provide enhanced visualization capabilities for complex research designs</em>",
+                    "<em> ", .("Advanced raincloud plots provide enhanced visualization capabilities for complex research designs"), "</em>",
                     "</p></div>"
                 )
 
@@ -1953,7 +1927,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                             effect_size = NA,
                             ci_lower = NA,
                             ci_upper = NA,
-                            error = "Zero or invalid pooled standard deviation - groups may have no variation"
+                            error = .("Zero or invalid pooled standard deviation - groups may have no variation")
                         ))
                     }
 
@@ -1969,7 +1943,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                             effect_size = NA,
                             ci_lower = NA,
                             ci_upper = NA,
-                            error = "Zero or invalid pooled standard deviation - groups may have no variation"
+                            error = .("Zero or invalid pooled standard deviation - groups may have no variation")
                         ))
                     }
 
@@ -1986,7 +1960,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                             effect_size = NA,
                             ci_lower = NA,
                             ci_upper = NA,
-                            error = "Zero or invalid control group standard deviation - control group may have no variation"
+                            error = .("Zero or invalid control group standard deviation - control group may have no variation")
                         ))
                     }
 
@@ -2002,7 +1976,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                             effect_size = NA,
                             ci_lower = NA,
                             ci_upper = NA,
-                            error = "Zero or invalid control group standard deviation - control group may have no variation"
+                            error = .("Zero or invalid control group standard deviation - control group may have no variation")
                         ))
                     }
 
@@ -2021,7 +1995,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         effect_size = effect_size,
                         ci_lower = NA,
                         ci_upper = NA,
-                        error = "Invalid standard error calculation"
+                        error = .("Invalid standard error calculation")
                     ))
                 }
 
@@ -2391,51 +2365,48 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .generate_methods_text = function(options, data = NULL) {
                 html <- paste0(
                     "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                    "<h3 style='color: #495057; margin-top: 0;'> Methods Section</h3>",
+                    "<h3 style='color: #495057; margin-top: 0;'> ", .("Methods Section"), "</h3>",
                     "<p style='text-align: justify;'>",
-                    "Data were visualized using advanced raincloud plots, which combine ",
-                    "violin plots, boxplots, and individual data points to provide a comprehensive ",
-                    "view of data distributions. "
+                    .("Data were visualized using advanced raincloud plots, which combine violin plots, boxplots, and individual data points to provide a comprehensive view of data distributions."),
+                    " "
                 )
 
                 # Add specific methods based on options
                 if (options$log_transform) {
                     log_off <- if (!is.null(private$.log_offset)) private$.log_offset else 0
                     if (log_off > 0) {
-                        html <- paste0(html, "Values were natural-log transformed prior to analysis using log(y + ", log_off, "). ")
+                        html <- paste0(html, .fmt(.("Values were natural-log transformed prior to analysis using log(y + {offset})."), offset = log_off), " ")
                     } else {
-                        html <- paste0(html, "Values were natural-log transformed prior to analysis using log(y). ")
+                        html <- paste0(html, .("Values were natural-log transformed prior to analysis using log(y)."), " ")
                     }
                 }
 
                 if (options$outlier_method != "none") {
                     outlier_label <- switch(options$outlier_method,
-                        "winsorize" = "5th/95th percentile Winsorization across the pooled sample",
-                        "trim" = "5th/95th percentile trimming across the pooled sample",
-                        "iqr" = "1.5 x IQR filtering across the pooled sample",
+                        "winsorize" = .("5th/95th percentile Winsorization across the pooled sample"),
+                        "trim" = .("5th/95th percentile trimming across the pooled sample"),
+                        "iqr" = .("1.5 x IQR filtering across the pooled sample"),
                         options$outlier_method
                     )
                     html <- paste0(
-                        html, "Outliers were handled using ",
-                        htmltools::htmlEscape(as.character(outlier_label)), ". "
+                        html, .fmt(.("Outliers were handled using {method}."), method = htmltools::htmlEscape(as.character(outlier_label))), " "
                     )
                 }
 
                 omitted_reason <- if (!is.null(data) && private$.hasRepeatedSubjects(data)) {
-                    "subject IDs repeat and independent-group inference is inappropriate"
+                    .("subject IDs repeat and independent-group inference is inappropriate")
                 } else if (!is.null(data)) {
                     group_var <- if (!is.null(options$fill_var) && nzchar(options$fill_var)) options$fill_var else options$x_var
-                    if (length(unique(data[[group_var]])) < 2L) "fewer than two groups are available" else "the requested estimate was not estimable"
+                    if (length(unique(data[[group_var]])) < 2L) .("fewer than two groups are available") else .("the requested estimate was not estimable")
                 } else {
-                    "no completed inferential result is available"
+                    .("no completed inferential result is available")
                 }
                 if (isTRUE(options$show_comparisons)) {
                     comparison <- private$.comparison_results
                     if (!is.null(comparison) && is.finite(comparison$p_value)) {
-                        html <- paste0(html, "Between-group comparisons were evaluated using the ",
-                                       htmltools::htmlEscape(comparison$method), ". ")
+                        html <- paste0(html, .fmt(.("Between-group comparisons were evaluated using the {method}."), method = htmltools::htmlEscape(comparison$method)), " ")
                     } else {
-                        html <- paste0(html, "Between-group comparisons were not computed because ", omitted_reason, ". ")
+                        html <- paste0(html, .fmt(.("Between-group comparisons were not computed because {reason}."), reason = omitted_reason), " ")
                     }
                 }
 
@@ -2448,21 +2419,23 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     )
                     completed <- private$.effect_size_summary
                     if (!is.null(completed) && completed$n > 0L) {
-                        html <- paste0(html, completed$n, " standardized pairwise effect-size estimate(s) were calculated using ",
-                                       htmltools::htmlEscape(as.character(es_label)))
-                        html <- paste0(html, if (completed$n_ci == completed$n)
-                            " with large-sample normal 95% confidence intervals. "
-                            else paste0("; a large-sample normal 95% confidence interval was estimable for ", completed$n_ci, " estimate(s). "))
+                        es_safe <- htmltools::htmlEscape(as.character(es_label))
+                        html <- paste0(html, if (completed$n_ci == completed$n) {
+                            .fmt(.("{n} standardized pairwise effect-size estimate(s) were calculated using {method} with large-sample normal 95% confidence intervals."),
+                                 n = completed$n, method = es_safe)
+                        } else {
+                            .fmt(.("{n} standardized pairwise effect-size estimate(s) were calculated using {method}; a large-sample normal 95% confidence interval was estimable for {nCi} estimate(s)."),
+                                 n = completed$n, method = es_safe, nCi = completed$n_ci)
+                        }, " ")
                     } else {
-                        html <- paste0(html, "Independent-group effect sizes were not computed because ", omitted_reason, ". ")
+                        html <- paste0(html, .fmt(.("Independent-group effect sizes were not computed because {reason}."), reason = omitted_reason), " ")
                     }
                 }
 
                 html <- paste0(
                     html,
-                    "Statistical analyses were performed using R version ",
-                    R.version$major, ".", R.version$minor,
-                    " with the jamovi jjstatsplot module.",
+                    .fmt(.("Statistical analyses were performed using R version {major}.{minor} with the jamovi jjstatsplot module."),
+                         major = R.version$major, minor = R.version$minor),
                     "</p></div>"
                 )
 

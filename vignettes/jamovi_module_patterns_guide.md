@@ -89,6 +89,12 @@ analyses:
 - `menuGroup` / `menuSubgroup`: Menu organization
 - `minApp`: minimum jamovi version, **module-wide**. `File` options and `Text` results
   need `28.4.0` and `28.11.0` respectively (`Svg` results and `mode: vector` images need 28.3.0 or nothing); see [Version Gating: minApp](#version-gating-minapp) before raising it.
+- `menuIcons`: maps each shipped `menuGroup` **verbatim** to an SVG icon inside `jamovi/` (e.g.
+  `JJStatsPlot: icon.svg`; `viewBox="0 0 74 44"`, no `<script>` or external references). Without
+  `menuIcons:`, jamovi displays the default ribbon icon even when `jamovi/icon.svg` is present.
+  Keep only `jamovi/icon.svg` and delete any duplicate `inst/jamovi/icon.svg`. Older jamovi
+  versions safely ignore `menuIcons:`, so `minApp` does not need to change (2026-12-05 jjstatsplot
+  [LOW]; enforced by `tools/release_gate.py` `check_menu_icons`, review guide §30).
 
 ### DESCRIPTION: Dependencies (`Imports` vs `Remotes`)
 
@@ -311,8 +317,17 @@ ignore `mode`, and render the image as raster". (Earlier snapshots of these page
 - **`prepare()` needs a new enough app.** It refuses when `minApp` exceeds the installed
   jamovi: `This module requires a newer version of jamovi (minApp: 28.3.0 > 28.2.0)`.
   Install jamovi 28.3 first.
-- **Gate:** `python3 tools/release_gate.py` (`check_min_app()`) FAILs when any
-  `jamovi/*.a.yaml` declares `type: File` or any `*.r.yaml` declares a `type: Text` result
+- **Always write 3-part semver (`minApp: 28.0.0`), never unquoted `minApp: 28.0`.** `js-yaml`
+  parses unquoted `28.0` as a JavaScript number (`28`), crashing `jamovi-compiler/index.js:323`
+  with `TypeError: packageInfo.minApp.split is not a function`. Three-part `28.0.0` always parses
+  as a string across JS, Python, and R YAML loaders and computes the same version integer (`280000`).
+- **CRAN-snapshot dependency floors also gate `minApp`.** jamovi 2.7 bundles `ggforce 0.4.2`, so a
+  shipped module requiring `ggforce (>= 0.5.0)` (e.g. `jjstatsplot` for built-in C++ concave hulls)
+  fails lazy-loading on jamovi 2.7 library builders and requires `minApp: 28.0.0` (2026-12-05
+  jamovi maintainer feedback).
+- **Gate:** `python3 tools/release_gate.py` (`check_min_app()`) FAILs when `minApp` is not a
+  3-part string, when a shipped module declares `ggforce (>= 0.5.0)` under `minApp < 28.0.0`, or
+  when any `jamovi/*.a.yaml` declares `type: File` or any `*.r.yaml` declares a `type: Text` result
   (table columns of `type: Text` are skipped) while `minApp` < 28.3.0 (**script is stale**: the
   docs now say 28.4.0 for File and 28.11.0 for Text; see the 2026-11 sync report). It only WARNs on an
   Image with `mode: vector` under `minApp` < 28.3.0, because its behaviour in an older app

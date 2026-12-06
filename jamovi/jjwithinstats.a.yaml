@@ -428,7 +428,7 @@ options:
             Height of the plot in pixels. Default is 450.
 
     - name: addGGPubrPlot
-      title: Publication plot (ggpubr)
+      title: Publication plot
       type: Bool
       default: false
       description:
@@ -436,7 +436,7 @@ options:
             Add publication-ready plot using ggpubr package for within-subjects/paired data.
 
     - name: ggpubrPlotType
-      title: ggpubr plot type
+      title: Plot type
       type: List
       options:
         - title: Box Plot
@@ -453,7 +453,7 @@ options:
             Type of ggpubr plot for within-subjects data. Paired plot shows individual trajectories.
 
     - name: ggpubrPalette
-      title: ggpubr color palette
+      title: Color palette
       type: List
       options:
         - title: Journal of Clinical Oncology (jco)

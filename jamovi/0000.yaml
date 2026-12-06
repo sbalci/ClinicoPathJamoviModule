@@ -59,7 +59,7 @@ analyses:
   - title: Benford Analysis
     name: benford
     ns: ClinicoPath
-    menuGroup: Exploration
+    menuGroup: ExplorationT
     menuSubgroup: ClinicoPath Data Quality
     menuTitle: Benford Analysis
     ribbon: analyses
@@ -836,7 +836,7 @@ analyses:
   - title: Single Variable Quality Check
     name: checkdata
     ns: ClinicoPath
-    menuGroup: Exploration
+    menuGroup: ExplorationT
     menuTitle: Single Variable Quality Check
     menuSubgroup: ClinicoPath Data Quality
     ribbon: analyses
@@ -844,13 +844,15 @@ analyses:
     description: >
       Screens a single variable for data-quality problems before it is used in
       analysis: completeness and the shape of its missingness, consensus outlier
-      detection (at n = 10 or more a point is flagged only when at least 2
-      methods agree; below n = 10 single-method flags are shown, labeled
-      informative-only and excluded from the grade; the MAD-based method is
-      unavailable when there are 3 or fewer complete values or the MAD is zero,
-      leaving 2 methods), distribution summaries, duplicate or repeated values,
-      and optional plausibility checks for common clinical measurements. Reports
-      a heuristic letter grade with a transparent component-by-component penalty
+      detection (requires at least 4 complete values; at n = 10 or more a point
+      is flagged only when at least 2 capable methods agree; below n = 10, or
+      when fewer than 2 capable methods remain because Z-score |z| > 3 is
+      unreachable below n = 11 and MAD is zero, single-method flags are shown,
+      labeled informative-only and excluded from the grade; the MAD-based method
+      is unavailable when the MAD is zero), distribution summaries, duplicate or
+      repeated values, and optional plausibility checks for common clinical
+      measurements (age, weight, height, hemoglobin, creatinine). Reports a
+      heuristic letter grade with a transparent component-by-component penalty
       breakdown. The grade uses rule-of-thumb thresholds and is not an
       externally validated quality metric; treat it as a screening aid, not a
       verdict.

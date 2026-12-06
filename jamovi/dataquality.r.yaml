@@ -25,6 +25,77 @@ items:
     # variables and the enabled checks, so all of them must be discarded when any
     # of those change - otherwise a stale report (stale counts, stale variable
     # names, stale verdict) stays on screen under the new welcome/error panel.
+    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Tables for Variable Quality Summary and Visual Overview (guide §26)
+    - name: qualitySummary
+      title: Variable Quality Summary
+      type: Table
+      rows: 0
+      columns:
+        - name: variable
+          title: Variable
+          type: text
+        - name: type
+          title: Type
+          type: text
+        - name: n
+          title: N
+          type: integer
+        - name: missing
+          title: Missing
+          type: integer
+        - name: missing_pct
+          title: "%Missing"
+          type: number
+          format: pc
+        - name: unique
+          title: Unique
+          type: integer
+        - name: dup_pct
+          title: "%Duplicates"
+          type: number
+          format: pc
+        - name: constant
+          title: Constant
+          type: text
+        - name: high_card
+          title: High card
+          type: text
+        - name: outliers
+          title: Outliers
+          type: integer
+        - name: outlier_pct
+          title: "%Outliers"
+          type: number
+          format: pc
+      clearWith:
+          - vars
+          - check_duplicates
+          - check_missing
+          - row_level_duplicates
+          - missing_threshold_visual
+
+    - name: visualOverview
+      title: Visual Analysis Overview
+      type: Table
+      rows: 0
+      visible: (plot_data_overview || plot_missing_patterns || plot_data_types)
+      columns:
+        - name: metric
+          title: Metric
+          type: text
+        - name: count
+          title: Count
+          type: integer
+        - name: details
+          title: Details
+          type: text
+      clearWith:
+          - vars
+          - missing_threshold_visual
+          - plot_data_overview
+          - plot_missing_patterns
+          - plot_data_types
+
     - name: text
       title: Data Quality Summary
       type: Html

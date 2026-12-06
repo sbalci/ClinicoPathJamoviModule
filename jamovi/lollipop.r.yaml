@@ -4,19 +4,14 @@ title: Lollipop Chart
 jrs: '1.1'
 
 items:
-    - name: notices
-      title: Important Information
-      type: Preformatted
-      # No clearWith needed: .run() calls private$.renderNotices() unconditionally at
-      # the end of every run (and in the error handler), which sets the content to ""
-      # whenever the current run emits no notices, so stale notices cannot persist.
-
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices emit via native jmvcore::Notice instead of Preformatted
     - name: todo
       title: Instructions
       type: Html
       visible: true
 
     # library-audit 2026-09-16 jjstatsplot [LOW] DONE: clearWith omits display-only toggles so the table does not blink
+    # library-audit 2026-12-05 jjstatsplot [LOW] DONE: split summary into typed integer count, numeric value, and text details columns
     - name: summary
       title: Data Summary
       type: Table
@@ -34,8 +29,14 @@ items:
         - name: statistic
           title: Statistic
           type: text
+        - name: count
+          title: Count
+          type: integer
         - name: value
           title: Value
+          type: number
+        - name: details
+          title: Details
           type: text
 
     - name: plot

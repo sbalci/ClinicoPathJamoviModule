@@ -49,7 +49,7 @@ This directory contains comprehensive guides for jamovi module development in th
 
 **Created:** 2026-08-20
 **Source:** The real audit reports in `jamovi-library-audit/` (ClinicoPathDescriptives,
-jsurvival, meddecide, OncoPath, jjstatsplot — rounds 2026-07-13, 2026-08-17/18, 2026-09-15, 2026-09-16, 2026-09-22, 2026-10-23 and 2026-11-20),
+jsurvival, meddecide, OncoPath, jjstatsplot — rounds 2026-07-13, 2026-08-17/18, 2026-09-15, 2026-09-16, 2026-09-22, 2026-10-23, 2026-11-20 and 2026-12-05),
 plus the same reviewer's audits of four OTHER modules — MetaJam, snowRMM, CompositeSEM and jYS
 (2026-09-15 to 2026-09-21) — which is where §20–§23 come from. Reading an audit of someone else's
 module is the cheapest way to find a class of defect before it is found in ours.
@@ -113,8 +113,13 @@ in §31 and the [external audit learning guide](jamovi_external_audit_learning_g
   release workflow's own version cascade rather than warning on dev builds it never publishes
 - `tools/test_release_gate.py` — self-check that the §30 gate rules fire on a module breaking each one
 - `tools/release_gate.py` — implemented static checks; FAILs on a shipped hit and prints
-  the rest as `promotion debt`. New: `check_column_formats` (§21), `check_fabricated_stats` (§20),
-  `check_state_payload` (§17, with a measured `# state-payload:` waiver)
+  the rest as `promotion debt`. Includes `check_column_formats` (§21), `check_fabricated_stats` (§20),
+  `check_state_payload` (§17, with a measured `# state-payload:` waiver), `check_text_number_cells`
+  (**FAIL** since 2026-12-05, §6), `check_min_app` (**FAIL** on non-3-part semver `minApp` floats,
+  `ggforce >= 0.5.0` under `minApp < 28.0.0`, and File/Text below floor, §30), `check_menu_icons`
+  (§30), `check_notice_channels` (§13, recognises `.renderNativeNotices()`), `check_i18n_splices`
+  (§9), `check_control_sentencecase` (§12), and extended `check_label_notation` (R package names
+  incl. `easyalluvial`/`RColorBrewer`, `theme_*`, unaccented `Cramer's V`, §12)
 - `jamovi_external_audit_learning_guide.md` — per-finding coverage map and test recipes;
   explicitly records what the generic gates cannot prove, including `clearWith` completeness,
   numerical encodings, row mapping and saved-file/export behaviour

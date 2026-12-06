@@ -39,6 +39,45 @@ children:
             maxItemCount: 1
             isTarget: true
             enable: (readerWorkflow:off && (agreementTrendAnalysis))
+      - type: TargetLayoutBox
+        label: Numeric reader scores
+        children:
+          - type: VariablesListBox
+            name: readerScores
+            isTarget: true
+            enable: (readerWorkflow:numeric_cutoff)
+      - type: TargetLayoutBox
+        label: Patient/cluster ID (optional)
+        children:
+          - type: VariablesListBox
+            name: readerCluster
+            isTarget: true
+            enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+            maxItemCount: 1
+      - type: TargetLayoutBox
+        label: Reader ID (long input)
+        children:
+          - type: VariablesListBox
+            name: readerID
+            maxItemCount: 1
+            isTarget: true
+            enable: (readerFormat:long && !readerWorkflow:off)
+      - type: TargetLayoutBox
+        label: Modality (long input)
+        children:
+          - type: VariablesListBox
+            name: modality
+            maxItemCount: 1
+            isTarget: true
+            enable: (readerFormat:long && !readerWorkflow:off)
+      - type: TargetLayoutBox
+        label: Rating (long input)
+        children:
+          - type: VariablesListBox
+            name: rating
+            maxItemCount: 1
+            isTarget: true
+            enable: (readerFormat:long && !readerWorkflow:off)
   - type: ComboBox
     name: readerWorkflow
   - type: CollapseBox
@@ -56,34 +95,6 @@ children:
     - type: TextBox
       name: targetDefinition
       format: string
-    - type: VariableSupplier
-      persistentItems: false
-      stretchFactor: 1
-      children:
-      - type: TargetLayoutBox
-        label: Reader ID (long input)
-        children:
-        - type: VariablesListBox
-          name: readerID
-          maxItemCount: 1
-          isTarget: true
-          enable: (readerFormat:long && !readerWorkflow:off)
-      - type: TargetLayoutBox
-        label: Modality (long input)
-        children:
-        - type: VariablesListBox
-          name: modality
-          maxItemCount: 1
-          isTarget: true
-          enable: (readerFormat:long && !readerWorkflow:off)
-      - type: TargetLayoutBox
-        label: Rating (long input)
-        children:
-        - type: VariablesListBox
-          name: rating
-          maxItemCount: 1
-          isTarget: true
-          enable: (readerFormat:long && !readerWorkflow:off)
     - type: TextBox
       name: baselineModality
       format: string
@@ -119,25 +130,6 @@ children:
       name: transitionComparison
       format: string
       enable: (readerTransitions && readerFormat:wide)
-  - type: VariableSupplier
-    persistentItems: false
-    stretchFactor: 1
-    children:
-    - type: TargetLayoutBox
-      label: Numeric reader scores
-      children:
-      - type: VariablesListBox
-        name: readerScores
-        isTarget: true
-        enable: (readerWorkflow:numeric_cutoff)
-    - type: TargetLayoutBox
-      label: Patient/cluster ID (optional)
-      children:
-      - type: VariablesListBox
-        name: readerCluster
-        isTarget: true
-        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
-        maxItemCount: 1
   - type: CollapseBox
     label: Reader Accuracy and Cutoff Agreement
     collapsed: true

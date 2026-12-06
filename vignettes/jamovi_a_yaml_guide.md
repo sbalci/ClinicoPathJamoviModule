@@ -193,12 +193,12 @@ options:
       type: Data
       
     - name: parameter1    # First analysis parameter
-      title: User Label
+      title: First parameter
       type: OptionType
       # ... type-specific properties
       
     - name: parameter2    # Second analysis parameter  
-      title: Another Label
+      title: Second parameter
       type: AnotherType
       # ... more properties
 ```
@@ -222,9 +222,11 @@ the third-party `test.value` argument inside `.b.R`, leaving dotted names out of
 #### `title` (Recommended)
 
 - **Type**: String  
-- **Purpose**: Label displayed to users in the jamovi interface
-- **Guidelines**: Should be clear and descriptive
-- **Example**: `title: Survival Time Variable`
+- **Purpose**: Label displayed to users in the jamovi interface whenever `.u.yaml` omits an explicit `label:`
+- **Guidelines**:
+  - Use **sentence case** for individual control options (`Bool`, `Number`, `Integer`, `String`, `List`, and `List` choice titles) — e.g. `title: Point transparency`, not `Point Transparency` (2026-12-05 jjstatsplot [LOW]: ~90 controls stayed Title Case because `.u.yaml` inherited `.a.yaml` `title:`; enforced by `check_control_sentencecase`). Reserve Title Case for `Variable`/`Variables` target-box headings and `CollapseBox` headings.
+  - Omit R package and ggplot helper names (`(ggpubr)`, `Default (theme_minimal)` → `Publication plot`, `Default (minimal)`; `"ggstatsplot theme"` is the one named visual-style exception) and keep eponym diacritics (`Cramér's V`, literal UTF-8 in YAML; enforced by `check_label_notation`).
+- **Example**: `title: Confidence level` (control) / `title: Survival Time` (variable box)
 
 #### `description` (Optional)
 

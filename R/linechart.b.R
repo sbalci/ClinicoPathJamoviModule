@@ -626,36 +626,59 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             return(correlation_stats)
         },
 
-        # Populate summary table. Rows are created in .init(); only the `value`
-        # cells are written here.
+        # library-audit 2026-12-05 jjstatsplot [LOW] DONE: pass raw numeric statistics to type: number,
+        #   counts to type: integer, and non-numeric entries (Group Names, Y Range) to type: text details.
+        # Populate summary table. Rows are created in .init(); cells are filled here.
         .populateSummary = function(summary_stats) {
             table <- self$results$summary
+            num_or_blank <- function(x) {
+                if (length(x) == 1L && is.numeric(x) && is.finite(x)) as.numeric(x) else ""
+            }
+            int_or_blank <- function(x) {
+                if (length(x) == 1L && is.numeric(x) && is.finite(x)) as.integer(x) else ""
+            }
 
             table$setRow(rowKey = "n_obs", values = list(
-                value = as.character(summary_stats$n_observations)))
+                count = int_or_blank(summary_stats$n_observations),
+                value = "",
+                details = ""))
 
             table$setRow(rowKey = "n_x", values = list(
-                value = as.character(summary_stats$n_x_points)))
+                count = int_or_blank(summary_stats$n_x_points),
+                value = "",
+                details = ""))
 
             table$setRow(rowKey = "n_groups", values = list(
-                value = as.character(summary_stats$n_groups)))
+                count = int_or_blank(summary_stats$n_groups),
+                value = "",
+                details = ""))
 
             if (!is.null(self$options$groupby))
                 table$setRow(rowKey = "group_names", values = list(
-                    value = summary_stats$group_names))
+                    count = "",
+                    value = "",
+                    details = as.character(summary_stats$group_names)))
 
             table$setRow(rowKey = "y_mean", values = list(
-                value = private$.fmtNum(summary_stats$y_mean)))
+                count = "",
+                value = num_or_blank(summary_stats$y_mean),
+                details = ""))
 
             table$setRow(rowKey = "y_median", values = list(
-                value = private$.fmtNum(summary_stats$y_median)))
+                count = "",
+                value = num_or_blank(summary_stats$y_median),
+                details = ""))
 
             table$setRow(rowKey = "y_sd", values = list(
-                value = private$.fmtNum(summary_stats$y_sd)))
+                count = "",
+                value = num_or_blank(summary_stats$y_sd),
+                details = ""))
 
             table$setRow(rowKey = "y_range", values = list(
-                value = paste(private$.fmtNum(summary_stats$y_min), "-",
-                              private$.fmtNum(summary_stats$y_max))))
+                count = "",
+                value = "",
+                details = paste(private$.fmtNum(summary_stats$y_min), "-",
+                                private$.fmtNum(summary_stats$y_max))))
         },
 
         # Enhanced correlation table with copy-ready interpretations

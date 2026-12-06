@@ -165,10 +165,10 @@ options:
     assert 'method options:' in warns and '"Plot Style"' in warns, warns
     assert 'bad::plotTheme' in warns and 'bad::lookTheme' not in warns, warns  # follows jamovi by default
     assert 'bad.u.yaml:15' in warns and 'bad.b.R:' in warns, warns    # "Explain ..." label; bare eponym
-    assert '1 shipped cells receive R-formatted numbers' in warns, warns
     assert '1 shipped comments repeat' in warns, warns                # the corrected comment is not a hit
     assert 'bad: Patient identifier' in warns and 'Outcome Variable' not in warns, warns  # variable boxes too
     fails = '\n'.join(rg.FAIL)
+    assert '1 shipped cells receive R-formatted numbers' in fails, fails
     assert 'equalis' in fails and 'optimis' not in fails, fails        # "optimism" is not British
 
 print('round-8 checks: ok')
@@ -493,3 +493,177 @@ with tempfile.TemporaryDirectory() as m:
     assert '(.clean)' not in out, out                                 # cached, called unguarded: not listed
     assert '(.other)' in out, out                                     # cached, only ever guarded: listed
 print('reject_swallowed cache-wrapper rule: ok')
+
+# Round 10 (library-audit 2026-12-05 jjstatsplot 1.1.9): six new/upgraded checks covering
+# menuIcons + duplicate inst/jamovi/icon.svg, mixed/dual notice channels & bare English severity
+# prefixes, multi-line/custom-formatter text-number cells (skipping type: number columns),
+# paste()/ifelse-word .() splices, inherited .a.yaml Title Case controls, and R package names /
+# theme_* / unaccented Cramer's V (exempting ggstatsplot).
+with tempfile.TemporaryDirectory() as m:
+    write(m, 'jamovi/icon.svg', '<svg viewBox="0 0 74 44"></svg>\n')
+    write(m, 'inst/jamovi/icon.svg', '<svg viewBox="0 0 74 44"></svg>\n')
+    write(m, 'jamovi/0000.yaml', 'name: fake\nversion: 1.1.9\n')
+    write(m, 'jamovi/bad.a.yaml', '''name: bad
+menuGroup: JJStatsPlot
+options:
+  - name: alpha
+    title: Point Transparency
+    type: Number
+    default: 0.5
+  - name: goodOpt
+    title: Point size
+    type: Number
+    default: 2
+  - name: ggpubrPalette
+    title: ggpubr color palette
+    type: List
+    options:
+      - title: Default (theme_minimal)
+        name: minimal
+      - title: ggstatsplot theme
+        name: ggstatsplot
+    default: minimal
+''')
+    write(m, 'jamovi/bad.u.yaml', '''compilerMode: tame
+children:
+  - type: CollapseBox
+    label: Publication-Ready Plots (ggpubr)
+    children:
+      - type: TextBox
+        name: alpha
+      - type: TextBox
+        name: goodOpt
+      - type: ComboBox
+        name: ggpubrPalette
+''')
+    write(m, 'jamovi/bad.r.yaml', '''items:
+  - name: notices
+    type: Preformatted
+  - name: warnings
+    type: Html
+    visible: false
+  - name: summary
+    type: Table
+    columns:
+      - name: statistic
+        type: text
+      - name: value
+        type: text
+  - name: numericTbl
+    type: Table
+    columns:
+      - name: metric
+        type: text
+      - name: value
+        type: number
+  - name: tests
+    type: Table
+    columns:
+      - name: cramers_v
+        title: "Cramer's V"
+        type: number
+''')
+    write(m, 'R/bad.b.R', r'''badClass <- R6::R6Class("badClass", private = list(
+    .renderNotices = function() {
+        prefix <- switch(notice$type, ERROR = "ERROR: ", WARNING = "WARNING: ", "")
+        self$results$notices$setContent(prefix)
+        self$results$warnings$setContent("<div>warn</div>")
+    },
+    .run = function() {
+        table <- self$results$summary
+        table$setRow(rowKey = "mean", values = list(
+            value = private$.fmtNum(x_mean)))
+        table$setRow(rowKey = "sd", values = list(
+            value = base::format(x_sd, digits = 3)))
+        self$results$numericTbl$setRow(rowKey = "mean", values = list(
+            value = round(x_mean, 4)))
+        s1 <- paste(.('Sample size:'), n_eff, .('weighted observations (from'), nrow(df), .('tabulated rows)'))
+        s2 <- paste(.("Lollipop Chart:"), dep_var, .("by"), group_var)
+        s3 <- ifelse(d > 0.5, .("highly"), .("sparsely"))
+        s4 <- paste(.("<li><strong>Density:</strong>"), round(d, 4), sprintf(.("(%s connected)"), s3), "</li>")
+        ok_html <- paste0("<strong>", .("Clinical Application:"), "</strong> ", .("Compare proportions."))
+        note <- "<p>Bayesian approach computes posterior Cramer's V.</p>"
+        note_ok <- "<p>Posterior Cram\u00e9r's V.</p>"
+    }
+))
+''')
+    # Second analysis using native Notice so single-module tree mixes channels
+    write(m, 'jamovi/nat.a.yaml', 'name: nat\nmenuGroup: JJStatsPlot\noptions: []\n')
+    write(m, 'jamovi/nat.r.yaml', 'items: []\n')
+    write(m, 'R/nat.b.R', '''natClass <- R6::R6Class("natClass", private = list(
+    .run = function() {
+        n <- jmvcore::Notice$new(self$options, name = "ok", type = jmvcore::NoticeType$INFO)
+        self$results$insert(1, n)
+    }
+))
+''')
+    # Parked draft should count as promotion debt, not shipped warning
+    write(m, 'jamovi/draft.a.yaml', '''name: draft
+menuGroup: JJStatsPlotD
+options:
+  - name: x
+    title: Title Case Control
+    type: Number
+''')
+    write(m, 'jamovi/draft.u.yaml', '''compilerMode: tame
+children:
+  - type: TextBox
+    name: x
+''')
+    sys.argv = ['release_gate.py', '--root', m]
+    spec = importlib.util.spec_from_file_location('release_gate', GATE)
+    rg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rg)
+    for fn in (rg.check_menu_icons, rg.check_notice_channels, rg.check_text_number_cells,
+               rg.check_i18n_splices, rg.check_control_sentencecase, rg.check_label_notation):
+        fn()
+    warns = '\n'.join(rg.WARN)
+    fails = '\n'.join(rg.FAIL)
+    assert 'no menuIcons: mapping' in warns and 'duplicate icon in inst/jamovi/icon.svg' in warns, warns
+    assert '1 shipped analyses write notices to two separate channels (standardise on one): bad' in warns, warns
+    assert '2 shipped notice severity prefixes bypass .()' in warns, warns
+    assert 'module mixes 3 notice presentations' in warns, warns
+    assert '2 shipped cells receive R-formatted numbers: bad:9, bad:11' in fails, fails  # promoted to FAIL; skips numericTbl round()
+    assert 'bad.b.R:15' in warns and 'bad.b.R:16' in warns and 'bad.b.R:17' in warns and 'bad.b.R:18' in warns, warns
+    assert 'bad.b.R:19' not in warns, warns                           # bold label + full sentence is not a splice
+    assert 'bad (1)' in warns and 'draft' not in warns, warns         # inherited .a.yaml Title Case; draft is debt
+    assert rg.UNSHIPPED['control_sentencecase'] == 1, rg.UNSHIPPED
+    assert 'bad.a.yaml:13' in warns and 'bad.a.yaml:16' in warns, warns  # ggpubr + theme_minimal
+    assert 'bad.a.yaml:18' not in warns, warns                        # ggstatsplot theme is exempt
+    assert 'bad.u.yaml:4' in warns, warns                             # CollapseBox (ggpubr)
+    assert 'bad.r.yaml:25' in warns and 'bad.b.R:20' in warns, warns  # Cramer's V in YAML and R string
+    assert 'bad.b.R:21' not in warns, warns                           # accented Cram\u00e9r's V is clean
+    # Clean menuIcons passes
+    rg.WARN.clear()
+    os.remove(os.path.join(m, 'inst/jamovi/icon.svg'))
+    write(m, 'jamovi/0000.yaml', 'name: fake\nversion: 1.1.9\nminApp: 28.0.0\nmenuIcons:\n  JJStatsPlot: icon.svg\n')
+    rg.check_menu_icons()
+    assert not rg.WARN, rg.WARN
+    # Round-10 post-implement refinements: .renderNativeNotices(), easyalluvial/RColorBrewer, minApp float & ggforce floor
+    write(m, 'jamovi/nat.a.yaml', 'name: nat\nmenuGroup: JJStatsPlot\noptions:\n  - name: p\n    type: List\n    options:\n      - title: RColorBrewer Set1\n        name: set1\n      - title: easyalluvial (simplified flow)\n        name: t2\n')
+    write(m, 'R/nat.b.R', 'natClass <- R6::R6Class("natClass", private = list(.run = function() .renderNativeNotices(self, list())))\n')
+    rg.WARN.clear(); rg.FAIL.clear()
+    rg.check_label_notation()
+    w_pkg = '\n'.join(rg.WARN)
+    assert 'nat.a.yaml:7' in w_pkg and 'nat.a.yaml:9' in w_pkg, w_pkg
+    rg.WARN.clear(); rg.FAIL.clear()
+    os.remove(os.path.join(m, 'jamovi/bad.a.yaml'))
+    os.remove(os.path.join(m, 'jamovi/bad.r.yaml'))
+    os.remove(os.path.join(m, 'R/bad.b.R'))
+    rg.check_notice_channels()
+    assert not rg.WARN, rg.WARN  # single native channel via .renderNativeNotices()
+    # minApp float trap (unquoted 28.0) and ggforce >= 0.5.0 under 2.7.27
+    write(m, 'DESCRIPTION', 'Package: fake\nVersion: 1.1.9\nImports: ggforce (>= 0.5.0)\n')
+    write(m, 'jamovi/0000.yaml', 'name: fake\nversion: 1.1.9\nminApp: 28.0\n')
+    rg.FAIL.clear()
+    rg.check_min_app()
+    assert any('3-part semver string' in f for f in rg.FAIL), rg.FAIL
+    write(m, 'jamovi/0000.yaml', 'name: fake\nversion: 1.1.9\nminApp: 2.7.27\n')
+    rg.FAIL.clear()
+    rg.check_min_app()
+    assert any('ggforce (>= 0.5.0)' in f for f in rg.FAIL), rg.FAIL
+    write(m, 'jamovi/0000.yaml', 'name: fake\nversion: 1.1.9\nminApp: 28.0.0\n')
+    rg.FAIL.clear()
+    rg.check_min_app()
+    assert not rg.FAIL, rg.FAIL
+print('round-10 jjstatsplot checks: ok')

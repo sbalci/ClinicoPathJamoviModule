@@ -439,6 +439,26 @@ test_that("jjstatsplot DESCRIPTION supports the ggstatsplot palette and subject-
   expect_false(grepl("arcdiagram", remotes, fixed = TRUE))
 })
 
+test_that("jjstatsplot minApp is compatible with its ggforce (>= 0.5.0) requirement", {
+  root <- testthat::test_path("..", "..")
+  desc_path <- file.path(root, "DESCRIPTION")
+  zero_path <- file.path(root, "jamovi", "0000.yaml")
+  skip_if_not(file.exists(desc_path) && file.exists(zero_path))
+  dcf <- read.dcf(desc_path)
+  pkg <- unname(dcf[, "Package"])
+  skip_if_not(identical(pkg, "jjstatsplot"), "module-specific minApp check applies to jjstatsplot")
+  imports <- unname(dcf[, "Imports"])
+  if (grepl("ggforce\\s*\\(>=\\s*0\\.5", imports)) {
+    z <- yaml::read_yaml(zero_path)
+    expect_true(
+      is.character(z$minApp) && length(z$minApp) == 1L,
+      info = "minApp must parse as a string (unquoted 28.0 parses as numeric and breaks jamovi-compiler)"
+    )
+    expect_match(z$minApp, "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    expect_gte(utils::compareVersion(z$minApp, "28.0.0"), 0L)
+  }
+})
+
 # library-audit 2026-09-16 jjstatsplot [INFO] DONE: the reviewer counts the TODO/FIXME keyword in shipped
 # code as open work. The two left were comments about the `todo` welcome-panel results item, not debt, so
 # they are worded without the keyword; a real deferral is written as a decision with its trigger.
@@ -456,4 +476,775 @@ test_that("shipped jjstatsplot analysis files carry no TODO/FIXME markers", {
     if (length(at)) paste0(basename(f), ":", at) else character()
   }))
   expect_identical(hits, character())
+})
+
+# library-audit 2026-12-05 jjstatsplot [HIGH] DONE: raincloud statistics, normality, omnibus
+#   comparison, and post-hoc pairwise comparisons render as native jamovi Tables with unrounded
+#   numeric columns and zto,pvalue formatting; no shipped jjstatsplot analysis draws HTML <table>
+#   data tables outside welcome/help panels.
+test_that("shipped jjstatsplot analyses use native Tables rather than hand-built HTML tables", {
+  root <- testthat::test_path("..", "..")
+  if (dir.exists(file.path(root, "jamovi"))) {
+    yamls <- Sys.glob(file.path(root, "jamovi", "*.a.yaml"))
+    expect_gt(length(yamls), 0L)
+    shipped <- Filter(function(y) any(readLines(y, warn = FALSE) == "menuGroup: JJStatsPlot"), yamls)
+    expect_gte(length(shipped), 19L)
+
+    # 1. Static class guard: no non-help method in any shipped jjstatsplot .b.R emits <table markup.
+    help_rx <- "(?:welcome|intro|instruct|help|about|todo|guide)"
+    html_table_hits <- character()
+    for (y in shipped) {
+      f <- file.path(root, "R", sub("\\.a\\.yaml$", ".b.R", basename(y)))
+      if (!file.exists(f)) next
+      lines <- readLines(f, warn = FALSE)
+      code <- sub("#.*$", "", lines)
+      cur_method <- "<top>"
+      for (i in seq_along(code)) {
+        m <- regexec("^\\s*([.A-Za-z][A-Za-z0-9_.]*)\\s*=\\s*function\\s*\\(", code[i])
+        if (m[[1]][1] != -1L) {
+          cur_method <- regmatches(code[i], m)[[1]][2]
+        }
+        if (grepl("<table\\b", code[i], ignore.case = TRUE) &&
+            !grepl(help_rx, cur_method, ignore.case = TRUE)) {
+          html_table_hits <- c(html_table_hits, paste0(basename(f), ":", i, "::", cur_method))
+        }
+      }
+    }
+    expect_identical(html_table_hits, character())
+  }
+
+  # 2. Runtime native Table contract for raincloud (schema, unrounded numeric storage, formatting,
+  #    init() scaffolding on 0-row data, NaN-free edge cases, and adjustment footnotes).
+  expect_true(exists("raincloudClass") && exists("raincloudOptions"))
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  run_rc <- function(data, ...) {
+    a <- get("raincloudClass")$new(
+      options = get("raincloudOptions")$new(...),
+      data = data
+    )
+    quiet({ a$init(); a$run() })
+    a
+  }
+
+  # Zero-row init() must succeed and scaffold the single comparison row without touching data.
+  d0 <- data.frame(y = numeric(0), g = factor(character(0)))
+  a0 <- get("raincloudClass")$new(
+    options = get("raincloudOptions")$new(dep_var = "y", group_var = "g", comparison_test = TRUE),
+    data = d0
+  )
+  quiet(a0$init())
+  expect_true(inherits(a0$results$statistics, "Table"))
+  expect_true(inherits(a0$results$normality, "Table"))
+  expect_true(inherits(a0$results$comparison, "Table"))
+  expect_true("pairwise" %in% names(a0$results$items))
+  expect_true(inherits(a0$results$pairwise, "Table"))
+  expect_equal(a0$results$comparison$rowCount, 1)
+
+  # 3-group ANOVA + Holm pairwise comparisons: raw unrounded numeric parity against base R oracles.
+  set.seed(1205)
+  d3 <- data.frame(
+    y = c(stats::rnorm(15, 10.12345, 1.37),
+          stats::rnorm(15, 12.67891, 1.41),
+          stats::rnorm(15, 15.23456, 1.39)),
+    g = factor(rep(c("Alpha", "Beta", "Gamma"), each = 15), levels = c("Alpha", "Beta", "Gamma"))
+  )
+  a3 <- run_rc(
+    d3, dep_var = "y", group_var = "g",
+    show_statistics = TRUE, normality_test = TRUE,
+    comparison_test = TRUE, comparison_method = "anova", adjust_method = "holm"
+  )
+
+  st_df <- a3$results$statistics$asDF
+  expect_identical(st_df$group, c("Alpha", "Beta", "Gamma"))
+  expect_true(is.integer(st_df$n))
+  expect_true(is.numeric(st_df$mean) && is.numeric(st_df$sd) && is.numeric(st_df$median))
+  expect_true(is.numeric(st_df$min) && is.numeric(st_df$max))
+  expect_equal(st_df$mean[1], mean(d3$y[d3$g == "Alpha"]), tolerance = 1e-10)
+  expect_equal(st_df$sd[1], stats::sd(d3$y[d3$g == "Alpha"]), tolerance = 1e-10)
+  expect_equal(st_df$iqr[1], stats::IQR(d3$y[d3$g == "Alpha"]), tolerance = 1e-10)
+  expect_equal(st_df$min[1], min(d3$y[d3$g == "Alpha"]), tolerance = 1e-10)
+  expect_equal(st_df$max[1], max(d3$y[d3$g == "Alpha"]), tolerance = 1e-10)
+
+  norm_df <- a3$results$normality$asDF
+  sw_a <- stats::shapiro.test(d3$y[d3$g == "Alpha"])
+  expect_equal(norm_df$statistic[1], unname(sw_a$statistic), tolerance = 1e-10)
+  expect_equal(norm_df$p[1], unname(sw_a$p.value), tolerance = 1e-10)
+  norm_p_fmt <- a3$results$normality$getColumn("p")$.__enclos_env__$private$.format
+  expect_true(all(c("zto", "pvalue") %in% norm_p_fmt))
+
+  comp_df <- a3$results$comparison$asDF
+  aov_ref <- summary(stats::aov(y ~ g, data = d3))[[1]]
+  expect_equal(comp_df$statistic[1], unname(aov_ref[["F value"]][1]), tolerance = 1e-10)
+  expect_equal(comp_df$df1[1], unname(aov_ref$Df[1]), tolerance = 1e-10)
+  expect_equal(comp_df$df2[1], unname(aov_ref$Df[2]), tolerance = 1e-10)
+  expect_equal(comp_df$p[1], unname(aov_ref[["Pr(>F)"]][1]), tolerance = 1e-10)
+  comp_p_fmt <- a3$results$comparison$getColumn("p")$.__enclos_env__$private$.format
+  expect_true(all(c("zto", "pvalue") %in% comp_p_fmt))
+
+  pw_df <- a3$results$pairwise$asDF
+  pw_ref <- stats::pairwise.t.test(d3$y, d3$g, p.adjust.method = "holm", pool.sd = TRUE)$p.value
+  expect_identical(nrow(pw_df), 3L)
+  expect_equal(
+    pw_df$p[pw_df$comparison == "Beta vs Alpha"],
+    unname(pw_ref["Beta", "Alpha"]),
+    tolerance = 1e-10
+  )
+  pw_p_fmt <- a3$results$pairwise$getColumn("p")$.__enclos_env__$private$.format
+  expect_true(all(c("zto", "pvalue") %in% pw_p_fmt))
+  expect_match(a3$results$pairwise$notes$adjust$note, "Holm", ignore.case = TRUE)
+
+  # 2-group Welch t-test with Cohen's d: unrounded numeric parity, df2 hidden.
+  d2 <- droplevels(d3[d3$g != "Gamma", ])
+  a2 <- run_rc(
+    d2, dep_var = "y", group_var = "g",
+    comparison_test = TRUE, comparison_method = "ttest", effect_size = TRUE
+  )
+  tt_ref <- stats::t.test(d2$y[d2$g == "Alpha"], d2$y[d2$g == "Beta"])
+  d_ref <- (mean(d2$y[d2$g == "Alpha"]) - mean(d2$y[d2$g == "Beta"])) /
+    sqrt((stats::var(d2$y[d2$g == "Alpha"]) + stats::var(d2$y[d2$g == "Beta"])) / 2)
+  c2_df <- a2$results$comparison$asDF
+  expect_equal(c2_df$statistic[1], unname(tt_ref$statistic), tolerance = 1e-10)
+  expect_equal(c2_df$df1[1], unname(tt_ref$parameter), tolerance = 1e-10)
+  expect_equal(c2_df$p[1], unname(tt_ref$p.value), tolerance = 1e-10)
+  expect_equal(c2_df$effect_size[1], d_ref, tolerance = 1e-10)
+  expect_false(isTRUE(a2$results$comparison$getColumn("df2")$visible))
+
+  # Edge case: identical constant groups yield NA_real_ (never NaN) in numeric cells.
+  d_const <- data.frame(
+    y = c(rep(5, 5), rep(5, 5), 1, 2, 3, 4, 5),
+    g = factor(rep(c("C1", "C2", "Var"), each = 5), levels = c("C1", "C2", "Var"))
+  )
+  ac <- run_rc(
+    d_const, dep_var = "y", group_var = "g",
+    show_statistics = TRUE, normality_test = TRUE,
+    comparison_test = TRUE, comparison_method = "kruskal", adjust_method = "bonferroni"
+  )
+  expect_false(any(is.nan(unlist(ac$results$statistics$asDF[vapply(ac$results$statistics$asDF, is.numeric, logical(1))]))))
+  expect_false(any(is.nan(unlist(ac$results$normality$asDF[vapply(ac$results$normality$asDF, is.numeric, logical(1))]))))
+  expect_false(any(is.nan(ac$results$pairwise$asDF$p)))
+  expect_true(is.na(ac$results$pairwise$asDF$p[ac$results$pairwise$asDF$comparison == "C2 vs C1"]))
+  expect_gt(length(ac$results$pairwise$getCell(rowKey = "C2 vs C1", col = "p")$footnotes), 0L)
+
+  # ProtoBuf serialization check on all four native Tables and prose report (runs when RProtoBuf is installed).
+  if (requireNamespace("RProtoBuf", quietly = TRUE) && exists("local_jamovi_protobuf")) {
+    local_jamovi_protobuf()
+    for (nm in c("statistics", "normality", "comparison", "pairwise", "comparisonReport")) {
+      expect_gt(length(RProtoBuf::serialize(a3$results[[nm]]$asProtoBuf(), NULL)), 0L)
+      expect_gt(length(RProtoBuf::serialize(ac$results[[nm]]$asProtoBuf(), NULL)), 0L)
+    }
+  }
+})
+
+# library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: all shipped jjstatsplot analyses deliver
+#   notices exclusively through native jmvcore::Notice (via shared .renderNativeNotices() or
+#   direct jmvcore::Notice$new), with no Preformatted/Html notices, warnings, or analysisNotes
+#   elements and no bare English severity prefixes.
+test_that("shipped jjstatsplot analyses deliver notices exclusively via native jmvcore::Notice", {
+  root <- testthat::test_path("..", "..")
+  if (dir.exists(file.path(root, "jamovi"))) {
+    yamls <- Sys.glob(file.path(root, "jamovi", "*.a.yaml"))
+    expect_gt(length(yamls), 0L)
+    shipped <- Filter(function(y) any(readLines(y, warn = FALSE) == "menuGroup: JJStatsPlot"), yamls)
+    expect_gte(length(shipped), 19L)
+
+    # 1. Static class guard across every shipped JJStatsPlot analysis:
+    #    - No notices/warnings/analysisNotes result items in .r.yaml
+    #    - No $notices$setContent / $warnings$setContent / $analysisNotes$setContent in .b.R
+    #    - No bare English severity prefixes in notice renderers
+    legacy_ryaml <- character()
+    legacy_writes <- character()
+    bare_prefixes <- character()
+    for (y in shipped) {
+      nm <- sub("\\.a\\.yaml$", "", basename(y))
+      ry <- file.path(root, "jamovi", paste0(nm, ".r.yaml"))
+      br <- file.path(root, "R", paste0(nm, ".b.R"))
+      if (file.exists(ry)) {
+        rlines <- readLines(ry, warn = FALSE)
+        if (any(grepl("^\\s*-\\s*name:\\s*(notices|warnings|analysisNotes)\\s*$", rlines))) {
+          legacy_ryaml <- c(legacy_ryaml, basename(ry))
+        }
+      }
+      if (file.exists(br)) {
+        blines <- sub("#.*$", "", readLines(br, warn = FALSE))
+        if (any(grepl("\\$(notices|warnings|analysisNotes)\\$setContent\\s*\\(", blines))) {
+          legacy_writes <- c(legacy_writes, basename(br))
+        }
+        pref_hits <- grep(
+          paste0(
+            '(ERROR|STRONG_WARNING|WARNING)\\s*=\\s*["\'](ERROR|IMPORTANT|WARNING|STRONG WARNING)',
+            '|<strong[^>]*>\\s*(ERROR|STRONG WARNING|WARNING):'
+          ),
+          blines
+        )
+        if (length(pref_hits) > 0L) {
+          bare_prefixes <- c(bare_prefixes, paste0(basename(br), ":", pref_hits))
+        }
+      }
+    }
+    expect_identical(legacy_ryaml, character())
+    expect_identical(legacy_writes, character())
+    expect_identical(bare_prefixes, character())
+  }
+
+  # 2. Runtime native jmvcore::Notice contract across former Preformatted, Html, and dual-channel analyses.
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  visible_notices <- function(results) {
+    Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), results$items)
+  }
+  notice_texts <- function(results) {
+    vapply(visible_notices(results), function(it) as.character(it$content), character(1))
+  }
+  run_cls <- function(name, data, ...) {
+    a <- get(paste0(name, "Class"))$new(
+      options = get(paste0(name, "Options"))$new(...),
+      data = data
+    )
+    quiet({ a$init(); a$run() })
+    a
+  }
+
+  # Former Html: jjcorrmat (small sample -> STRONG_WARNING native Notice, no HTML markup or &lt;)
+  set.seed(2026)
+  d_small <- data.frame(x = stats::rnorm(12), y = stats::rnorm(12), z = stats::rnorm(12))
+  cm <- run_cls("jjcorrmat", d_small, dep = c("x", "y", "z"))
+  expect_false("warnings" %in% names(cm$results$items))
+  cm_ns <- visible_notices(cm$results)
+  expect_gt(length(cm_ns), 0L)
+  cm_txt <- paste(notice_texts(cm$results), collapse = "\n")
+  expect_match(cm_txt, "Small sample size", fixed = TRUE)
+  expect_false(grepl("<div|&lt;", cm_txt))
+
+  # Former Html: advancedraincloud (longitudinal without ID -> native Notice, no analysisNotes item)
+  d_rc <- data.frame(y = stats::rnorm(20), g = factor(rep(c("A", "B"), each = 10)))
+  if (requireNamespace("ggrain", quietly = TRUE)) {
+    arc <- run_cls("advancedraincloud", d_rc, y_var = "y", x_var = "g", show_longitudinal = TRUE)
+    expect_false("analysisNotes" %in% names(arc$results$items))
+    expect_match(paste(notice_texts(arc$results), collapse = "\n"), "no ID variable is set", fixed = TRUE)
+  }
+
+  # Former Html: jjsegmentedtotalbar (small sample -> native Notice, no warnings item)
+  d_seg <- data.frame(
+    cat = factor(c("A", "A", "B", "B")),
+    seg = factor(c("Yes", "No", "Yes", "No")),
+    cnt = c(1, 1, 1, 1)
+  )
+  stb <- run_cls("jjsegmentedtotalbar", d_seg, x_var = "cat", y_var = "cnt", fill_var = "seg", y_is_count = TRUE)
+  expect_false("warnings" %in% names(stb$results$items))
+  expect_gt(length(visible_notices(stb$results)), 0L)
+
+  # Former Preformatted + Html dual-channel: jjridges (survival preset -> native Notices, no warnings/notices items)
+  d_rdg <- data.frame(x = stats::rnorm(20, 10, 2), g = factor(rep(c("A", "B"), each = 10)))
+  rdg <- run_cls("jjridges", d_rdg, x_var = "x", y_var = "g", clinicalPreset = "survival_time_distribution")
+  expect_false("notices" %in% names(rdg$results$items))
+  expect_false("warnings" %in% names(rdg$results$items))
+  rdg_txt <- paste(notice_texts(rdg$results), collapse = "\n")
+  expect_match(rdg_txt, "Right-censoring", ignore.case = TRUE)
+
+  # Former native + Html dual-channel: jjscatterstats (constant variable -> native Notice with actual text)
+  d_sc <- data.frame(x = rep(5, 10), y = seq_len(10))
+  sc <- run_cls("jjscatterstats", d_sc, dep = "x", group = "y")
+  expect_false("warnings" %in% names(sc$results$items))
+  sc_txt <- paste(notice_texts(sc$results), collapse = "\n")
+  expect_match(sc_txt, "same value in every row", fixed = TRUE)
+  expect_false(grepl("review the Warnings section", sc_txt, fixed = TRUE))
+
+  # Former todo-HTML warning box: jjhistostats (skewed small-sample + subtitle -> native Notice, todo hidden)
+  d_hist <- data.frame(v = c(rep(1, 8), 2, 50, 100, 200))
+  hs <- run_cls("jjhistostats", d_hist, dep = "v", resultssubtitle = TRUE)
+  hs_ns <- visible_notices(hs$results)
+  expect_gt(length(hs_ns), 0L)
+  hs_txt <- paste(notice_texts(hs$results), collapse = "\n")
+  expect_match(hs_txt, "not normally distributed", fixed = TRUE)
+  expect_false(grepl("<div|<strong|&lt;", hs_txt))
+  expect_false(isTRUE(hs$results$todo$visible))
+  expect_identical(as.character(hs$results$todo$content), "")
+
+  # Rerun clearing: switching jjcorrmat from small N (warning) to larger clean data clears stale notices
+  set.seed(2027)
+  d_big <- data.frame(x = stats::rnorm(35), y = stats::rnorm(35), z = stats::rnorm(35))
+  cm2 <- get("jjcorrmatClass")$new(
+    options = get("jjcorrmatOptions")$new(dep = c("x", "y", "z")),
+    data = d_small
+  )
+  quiet({ cm2$init(); cm2$run() })
+  expect_gt(length(visible_notices(cm2$results)), 0L)
+  cm2$.__enclos_env__$private$.warnings <- list()
+  cm2$.__enclos_env__$private$.displayWarnings()
+  expect_identical(length(visible_notices(cm2$results)), 0L)
+
+  # ProtoBuf serialization check on native Notices (when RProtoBuf is available)
+  if (requireNamespace("RProtoBuf", quietly = TRUE) && exists("local_jamovi_protobuf")) {
+    local_jamovi_protobuf()
+    for (n_it in visible_notices(cm$results)) {
+      expect_gt(length(RProtoBuf::serialize(n_it$asProtoBuf(), NULL)), 0L)
+    }
+  }
+})
+
+# library-audit 2026-12-05 jjstatsplot [LOW] DONE: jamovi/icon.svg is declared under menuIcons:
+#   in jamovi/0000.yaml keyed by the exact shipped menuGroup, with no duplicate inst/jamovi/icon.svg.
+test_that("jjstatsplot declares its ribbon icon via menuIcons with no duplicate copy", {
+  root <- testthat::test_path("..", "..")
+  zero_path <- file.path(root, "jamovi", "0000.yaml")
+  desc_path <- file.path(root, "DESCRIPTION")
+  skip_if_not(file.exists(zero_path) && file.exists(desc_path))
+  pkg <- unname(read.dcf(desc_path)[, "Package"])
+  skip_if_not(identical(pkg, "jjstatsplot"), "module-specific ribbon icon check applies to jjstatsplot")
+
+  z <- yaml::read_yaml(zero_path)
+  expect_true(is.list(z$menuIcons) && length(z$menuIcons) >= 1L)
+  expect_identical(z$menuIcons[["JJStatsPlot"]], "icon.svg")
+
+  icon_path <- file.path(root, "jamovi", "icon.svg")
+  expect_true(file.exists(icon_path))
+  svg_txt <- paste(readLines(icon_path, warn = FALSE), collapse = "\n")
+  expect_match(svg_txt, 'viewBox="0 0 74 44"', fixed = TRUE)
+  expect_false(grepl("<script\\b|href\\s*=\\s*[\"']https?://", svg_txt, ignore.case = TRUE))
+
+  a_yamls <- Sys.glob(file.path(root, "jamovi", "*.a.yaml"))
+  groups <- unique(vapply(a_yamls, function(f) {
+    mg <- yaml::read_yaml(f)$menuGroup
+    if (is.character(mg) && length(mg) == 1L) trimws(mg) else ""
+  }, ""))
+  groups <- groups[nzchar(groups)]
+  expect_true(length(groups) >= 1L)
+  expect_true(all(names(z$menuIcons) %in% groups))
+
+  expect_false(file.exists(file.path(root, "inst", "jamovi", "icon.svg")))
+})
+
+# library-audit 2026-12-05 jjstatsplot [LOW] DONE: summary tables pass raw numeric statistics
+#   to type: number (or format: pc) columns and integer counts to type: integer columns, reserving
+#   a text details column for non-numeric entries (linechart, lollipop, jjsegmentedtotalbar).
+test_that("shipped jjstatsplot summary tables send numeric values in typed numeric/integer columns", {
+  root <- testthat::test_path("..", "..")
+  if (dir.exists(file.path(root, "jamovi"))) {
+    a_yamls <- Sys.glob(file.path(root, "jamovi", "*.a.yaml"))
+    shipped <- Filter(function(y) any(readLines(y, warn = FALSE) == "menuGroup: JJStatsPlot"), a_yamls)
+    expect_gte(length(shipped), 19L)
+
+    # Schema guard: no shipped jjstatsplot Table declares a `value` column as type: text
+    bad_value_cols <- character()
+    for (ay in shipped) {
+      fn <- sub("\\.a\\.yaml$", "", basename(ay))
+      ry <- file.path(root, "jamovi", paste0(fn, ".r.yaml"))
+      if (!file.exists(ry)) next
+      spec <- yaml::read_yaml(ry)
+      for (it in (spec$items %||% list())) {
+        if (!identical(it$type, "Table")) next
+        for (col in (it$columns %||% list())) {
+          if (identical(col$name, "value") && identical(col$type, "text")) {
+            bad_value_cols <- c(bad_value_cols, paste0(fn, "::", it$name, "$value"))
+          }
+        }
+      }
+    }
+    expect_identical(bad_value_cols, character())
+  }
+
+  # Helper to run an analysis class cleanly
+  run_cls <- function(name, data, ...) {
+    a <- get(paste0(name, "Class"))$new(options = get(paste0(name, "Options"))$new(...), data = data)
+    suppressWarnings(suppressMessages({ a$init(); a$run() }))
+    a
+  }
+  row_by_key <- function(df, key) df[gsub('^"|"$', "", rownames(df)) == key, , drop = FALSE]
+
+  # 1. linechart::summary — unrounded numeric mean/median/SD, integer counts, text details
+  d_lc <- data.frame(
+    t = c(1, 2, 3, 4, 1, 2, 3, 4),
+    y = c(1.123456, 2.234567, 3.345678, 7.890123, 1.987654, 4.567891, 6.111111, 9.222222),
+    g = factor(rep(c("Alpha", "Beta"), each = 4))
+  )
+  lc <- run_cls("linechart", d_lc, xvar = "t", yvar = "y", groupby = "g")
+  lc_df <- lc$results$summary$asDF
+  expect_true(is.integer(lc_df$count))
+  expect_true(is.numeric(lc_df$value))
+  expect_true(is.character(lc_df$details))
+  expect_identical(row_by_key(lc_df, "n_obs")$count, 8L)
+  expect_identical(row_by_key(lc_df, "n_x")$count, 4L)
+  expect_identical(row_by_key(lc_df, "n_groups")$count, 2L)
+  expect_equal(row_by_key(lc_df, "y_mean")$value, mean(d_lc$y), tolerance = 1e-10)
+  expect_equal(row_by_key(lc_df, "y_median")$value, stats::median(d_lc$y), tolerance = 1e-10)
+  expect_equal(row_by_key(lc_df, "y_sd")$value, stats::sd(d_lc$y), tolerance = 1e-10)
+  expect_match(row_by_key(lc_df, "group_names")$details, "Alpha")
+  expect_true(nzchar(row_by_key(lc_df, "y_range")$details))
+
+  # 2. lollipop::summary — unrounded numeric mean/median/SD, integer counts, text details
+  d_lol <- data.frame(
+    g = factor(c("G1", "G2", "G3", "G4")),
+    y = c(1.123456, 2.234567, 3.345678, 7.890123)
+  )
+  lol <- run_cls("lollipop", d_lol, dep = "y", group = "g", aggregation = "none")
+  lol_df <- lol$results$summary$asDF
+  expect_true(is.integer(lol_df$count))
+  expect_true(is.numeric(lol_df$value))
+  expect_true(is.character(lol_df$details))
+  expect_identical(row_by_key(lol_df, "n_obs")$count, 4L)
+  expect_identical(row_by_key(lol_df, "n_groups")$count, 4L)
+  expect_equal(row_by_key(lol_df, "mean")$value, mean(d_lol$y), tolerance = 1e-10)
+  expect_equal(row_by_key(lol_df, "median")$value, stats::median(d_lol$y), tolerance = 1e-10)
+  expect_equal(row_by_key(lol_df, "sd")$value, stats::sd(d_lol$y), tolerance = 1e-10)
+  expect_identical(row_by_key(lol_df, "highest")$details, "G4")
+  expect_identical(row_by_key(lol_df, "lowest")$details, "G1")
+  expect_true(nzchar(row_by_key(lol_df, "range")$details))
+
+  # 3. jjsegmentedtotalbar::detailed_stats — unrounded total & proportions (format: pc), integer counts, text details
+  d_stb <- data.frame(
+    cat = factor(c("A", "A", "A", "B", "B", "B")),
+    seg = factor(c("S1", "S2", "S3", "S1", "S2", "S3")),
+    val = c(10.1234, 20.2468, 30.3702, 5.5, 15.5, 40.0)
+  )
+  stb <- run_cls("jjsegmentedtotalbar", d_stb, x_var = "cat", y_var = "val", fill_var = "seg", show_plot = FALSE)
+  stb_df <- stb$results$detailed_stats$asDF
+  expect_true(is.integer(stb_df$count))
+  expect_true(is.numeric(stb_df$value))
+  expect_true(is.numeric(stb_df$percentage))
+  expect_true(is.character(stb_df$details))
+  expect_identical(row_by_key(stb_df, "categories")$count, 2L)
+  expect_identical(row_by_key(stb_df, "segments")$count, 3L)
+  expect_equal(row_by_key(stb_df, "total")$value, sum(d_stb$val), tolerance = 1e-10)
+  cat_totals <- tapply(d_stb$val, d_stb$cat, sum)
+  props <- d_stb$val / unname(cat_totals[as.character(d_stb$cat)])
+  expect_equal(row_by_key(stb_df, "min_pct")$percentage, min(props), tolerance = 1e-10)
+  expect_equal(row_by_key(stb_df, "max_pct")$percentage, max(props), tolerance = 1e-10)
+  expect_equal(row_by_key(stb_df, "mean_pct")$percentage, mean(props), tolerance = 1e-10)
+  expect_true(nzchar(row_by_key(stb_df, "most_variable")$details))
+
+  # ProtoBuf serialization check (no NaN injected into inapplicable blank cells)
+  if (requireNamespace("RProtoBuf", quietly = TRUE) && exists("local_jamovi_protobuf")) {
+    local_jamovi_protobuf()
+    for (tbl in list(lc$results$summary, lol$results$summary, stb$results$detailed_stats)) {
+      pb <- tbl$asProtoBuf()
+      expect_gt(length(RProtoBuf::serialize(pb, NULL)), 0L)
+      expect_false(grepl("d: nan", as.character(pb), fixed = TRUE))
+    }
+  }
+})
+
+# library-audit 2026-12-05 jjstatsplot [LOW] DONE: translatable sentences use whole-sentence
+#   templates with {} placeholders rather than paste()/ifelse() fragment splices, and statsplot2
+#   explanation notes are wrapped in .() (verified in English and under a pseudo-translator).
+test_that("shipped jjstatsplot analyses translate whole sentences without fragment splices", {
+  root <- testthat::test_path("..", "..")
+  if (dir.exists(file.path(root, "jamovi"))) {
+    a_yamls <- Sys.glob(file.path(root, "jamovi", "*.a.yaml"))
+    shipped <- Filter(function(y) any(readLines(y, warn = FALSE) == "menuGroup: JJStatsPlot"), a_yamls)
+    expect_gte(length(shipped), 19L)
+
+    # 1. Static class sweep across all 19 shipped .b.R files
+    paste_splice <- "\\bpaste0?\\s*\\([^#\\n]*\\.\\(\\s*[\"'][^\"']+[\"']\\s*\\)\\s*,\\s*(?![\"'\\s]*[\"'])[^,()\\n]+(?:\\([^()\\n]*\\))?\\s*,\\s*\\.\\(\\s*[\"'][^\"']+[\"']\\s*\\)"
+    word_ifelse <- "\\bifelse\\s*\\([^#\\n]*\\.\\(\\s*[\"'][a-z]+[\"']\\s*\\)"
+    paste_sprintf <- "\\bpaste\\s*\\(\\s*\\.\\(\\s*[\"'][^\"']+[\"']\\s*\\)\\s*,[^#\\n]*sprintf\\s*\\(\\s*\\.\\("
+    splices <- character()
+    for (ay in shipped) {
+      fn <- sub("\\.a\\.yaml$", "", basename(ay))
+      bp <- file.path(root, "R", paste0(fn, ".b.R"))
+      if (!file.exists(bp)) next
+      lines <- readLines(bp, warn = FALSE)
+      for (i in seq_along(lines)) {
+        code <- sub("#.*$", "", lines[i])
+        if (!nzchar(trimws(code))) next
+        if (grepl(paste_splice, code, perl = TRUE) ||
+            grepl(word_ifelse, code, perl = TRUE) ||
+            grepl(paste_sprintf, code, perl = TRUE)) {
+          splices <- c(splices, paste0(fn, ".b.R:", i))
+        }
+      }
+    }
+    expect_identical(splices, character())
+  }
+
+  # Helper: run expr with jmvcore::. in the package's imports env wrapped in guillemets «...»
+  with_pseudo_i18n <- function(expr) {
+    ns <- get("jjpiestatsClass")$parent_env
+    imp <- parent.env(ns)
+    orig <- get(".", envir = imp, inherits = FALSE)
+    unlockBinding(".", imp)
+    assign(".", function(s, ...) paste0("\u00ab", s, "\u00bb"), envir = imp)
+    on.exit({
+      assign(".", orig, envir = imp)
+      lockBinding(".", imp)
+    }, add = TRUE)
+    force(expr)
+  }
+
+  # 2. jjpiestats::.generateSummaryContent() — English + pseudo-translator
+  d_pie <- data.frame(
+    a = factor(c("X", "Y", "X", "Y")),
+    b = factor(c("G1", "G1", "G2", "G2")),
+    w = c(5, 5, 6, 4)
+  )
+  pie_w <- get("jjpiestatsClass")$new(
+    options = get("jjpiestatsOptions")$new(dep = "a", group = "b", counts = "w"),
+    data = d_pie
+  )
+  pie_raw <- get("jjpiestatsClass")$new(
+    options = get("jjpiestatsOptions")$new(dep = "a", group = "b"),
+    data = d_pie
+  )
+  expect_match(pie_w$.__enclos_env__$private$.generateSummaryContent(d_pie),
+               "Sample size: 20 weighted observations (from 4 tabulated rows)", fixed = TRUE)
+  expect_match(pie_raw$.__enclos_env__$private$.generateSummaryContent(d_pie),
+               "Sample size: 4 complete observations", fixed = TRUE)
+  expect_match(pie_raw$.__enclos_env__$private$.generateSummaryContent(NULL),
+               "Sample size: 4 input rows (before exclusions; frequencies may differ)", fixed = TRUE)
+
+  pseudo_w <- with_pseudo_i18n(pie_w$.__enclos_env__$private$.generateSummaryContent(d_pie))
+  pseudo_c <- with_pseudo_i18n(pie_raw$.__enclos_env__$private$.generateSummaryContent(d_pie))
+  pseudo_n <- with_pseudo_i18n(pie_raw$.__enclos_env__$private$.generateSummaryContent(NULL))
+  expect_match(pseudo_w, "\u00abSample size: 20 weighted observations (from 4 tabulated rows)\u00bb", fixed = TRUE)
+  expect_match(pseudo_c, "\u00abSample size: 4 complete observations\u00bb", fixed = TRUE)
+  expect_match(pseudo_n, "\u00abSample size: 4 input rows (before exclusions; frequencies may differ)\u00bb", fixed = TRUE)
+
+  # 3. lollipop default plot title — English + pseudo-translator
+  d_lol <- data.frame(g = factor(c("A", "B", "C")), y = c(10, 20, 30))
+  lol_title <- function(pseudo = FALSE) {
+    an <- get("lollipopClass")$new(
+      options = get("lollipopOptions")$new(dep = "y", group = "g", aggregation = "none"),
+      data = d_lol
+    )
+    suppressWarnings(suppressMessages({ an$init(); an$run() }))
+    seen <- character()
+    suppressMessages(trace("ggplot_build", where = asNamespace("ggplot2"), print = FALSE,
+                           tracer = bquote(assign("seen", c(get("seen", envir = .(environment())),
+                                                            as.character(plot$labels$title)),
+                                                  envir = .(environment())))))
+    on.exit(suppressMessages(untrace("ggplot_build", where = asNamespace("ggplot2"))), add = TRUE)
+    grDevices::pdf(NULL)
+    on.exit(grDevices::dev.off(), add = TRUE)
+    call_plot <- function() suppressWarnings(suppressMessages(
+      an$.__enclos_env__$private$.plot(an$results$plot, ggplot2::theme_grey(), list())
+    ))
+    if (pseudo) with_pseudo_i18n(call_plot()) else call_plot()
+    seen[1]
+  }
+  expect_identical(lol_title(FALSE), "Lollipop Chart: y by g")
+  expect_identical(lol_title(TRUE), "\u00abLollipop Chart: y by g\u00bb")
+
+  # 4. jjarcdiagram::.generateNetworkStats() — whole density phrases & connectivity status
+  ed_arc <- data.frame(s = c("A", "B", "A"), t = c("B", "C", "C"))
+  arc_an <- get("jjarcdiagramClass")$new(
+    options = get("jjarcdiagramOptions")$new(source = "s", target = "t", showStats = TRUE),
+    data = ed_arc
+  )
+  suppressWarnings(suppressMessages({ arc_an$init(); arc_an$run() }))
+  net_html_en <- arc_an$results$networkStats$content
+  expect_match(net_html_en, "highly connected", fixed = TRUE)
+  expect_match(net_html_en, "Yes (connected network)", fixed = TRUE)
+
+  arc_an_pseudo <- get("jjarcdiagramClass")$new(
+    options = get("jjarcdiagramOptions")$new(source = "s", target = "t", showStats = TRUE),
+    data = ed_arc
+  )
+  with_pseudo_i18n(suppressWarnings(suppressMessages({ arc_an_pseudo$init(); arc_an_pseudo$run() })))
+  net_html_pseudo <- arc_an_pseudo$results$networkStats$content
+  expect_match(net_html_pseudo, "\u00abhighly connected\u00bb", fixed = TRUE)
+  expect_false(grepl("\u00abhighly\u00bb connected", net_html_pseudo, fixed = TRUE))
+  expect_match(net_html_pseudo, "\u00abYes (connected network)\u00bb", fixed = TRUE)
+  expect_false(grepl("\u00abYes\u00bb", net_html_pseudo, fixed = TRUE))
+
+  # 5. statsplot2::.generateExplanationMessage() — explanation notes wrapped in .()
+  d_sp2 <- data.frame(
+    f1 = factor(c("A", "B", "A", "B", "A", "B")),
+    f2 = factor(c("X", "X", "Y", "Y", "X", "Y"))
+  )
+  sp2_an <- get("statsplot2Class")$new(
+    options = get("statsplot2Options")$new(dep = "f1", group = "f2", direction = "independent"),
+    data = d_sp2
+  )
+  gen_sp2 <- function(plot_type, direction, distribution) {
+    info <- list(
+      plot_type = plot_type, direction = direction, distribution = distribution,
+      dep_var = "f1", group_var = "f2", dep_type = "factor", group_type = "factor"
+    )
+    sp2_an$.__enclos_env__$private$.generateExplanationMessage(info)
+  }
+  sp2_rep_pseudo <- with_pseudo_i18n(gen_sp2("repeated_factor_factor", "repeated", "p"))
+  sp2_bf_pseudo  <- with_pseudo_i18n(gen_sp2("independent_factor_factor", "independent", "bf"))
+  sp2_p_pseudo   <- with_pseudo_i18n(gen_sp2("independent_factor_factor", "independent", "p"))
+  expect_match(sp2_rep_pseudo, "\u00ab<strong>Note:</strong> Statistical approach option does not apply to descriptive alluvial diagrams.\u00bb", fixed = TRUE)
+  expect_match(sp2_rep_pseudo, "\u00ab<strong>Alluvial style option is available</strong> for this repeated categorical comparison.\u00bb", fixed = TRUE)
+  expect_match(sp2_bf_pseudo, "\u00ab<strong>Note:</strong> Bayesian statistical approach computes a Gunel-Dickey contingency-table Bayes factor", fixed = TRUE)
+  expect_match(sp2_p_pseudo, "\u00ab<strong>Note:</strong> Frequentist and robust approaches use Pearson's Chi-square test", fixed = TRUE)
+})
+
+# library-audit 2026-12-05 jjstatsplot [LOW] DONE: individual TextBox/ComboBox/CheckBox labels
+#   use sentence case (while CollapseBox/TargetLayoutBox headings keep Title Case), and no shipped
+#   jjstatsplot YAML label exposes R implementation package or function names (ggstatsplot exempt).
+test_that("shipped jjstatsplot control labels use sentence case and omit R package or function names", {
+  root <- testthat::test_path("..", "..")
+  skip_if_not(dir.exists(file.path(root, "jamovi")), "requires source tree")
+  a_yamls <- Sys.glob(file.path(root, "jamovi", "*.a.yaml"))
+  shipped <- Filter(function(y) any(readLines(y, warn = FALSE) == "menuGroup: JJStatsPlot"), a_yamls)
+  expect_gte(length(shipped), 19L)
+
+  small_words <- c("a", "an", "the", "of", "in", "on", "to", "for", "with", "by", "at", "from", "and", "or", "vs", "per", "as")
+  proper_words <- c(
+    "X", "Y", "Z", "P", "F", "N", "V", "W", "U", "H", "T", "R", "K", "D", "C", "B", "A", "I", "II", "III", "IV",
+    "SD", "SE", "CI", "IQR", "DPI", "URL", "ID", "IDs", "CSV", "HTML", "PDF", "SVG", "PNG", "AIC", "BIC",
+    "OR", "HR", "RR", "PPV", "NPV", "LR", "DOR", "ROC", "AUC", "PR", "PRC", "NRI", "IDI", "ICC", "CV", "MCID",
+    "VIF", "PH", "KM", "RMST", "CIF", "GEE", "GLMM", "LMM", "LCA", "PCA", "UMAP", "TSNE", "LOESS", "LOWESS",
+    "KDE", "BF", "MAD", "ANOVA", "ANCOVA", "MANOVA", "QQ", "Q-Q", "APA", "JCO", "NPG", "AAAS", "JAMA", "NEJM",
+    "WHO", "RECIST", "AJCC", "TNM", "IHC", "HER2", "TIL", "DNA", "RNA", "SNP", "NA", "NAs", "NaN", "Inf",
+    "Tukey", "Welch", "Games", "Howell", "Bonferroni", "Holm", "Hochberg", "Hommel", "Benjamini", "Yekutieli",
+    "Sidak", "Dunn", "Dunnett", "Scheffe", "Student", "Cohen", "Hedges", "Glass", "Cramer", "Pearson", "Spearman",
+    "Kendall", "Fisher", "McNemar", "Kruskal", "Wallis", "Mann", "Whitney", "Wilcoxon", "Shapiro", "Wilk",
+    "Yuen", "Bayes", "Bayesian", "Gaussian", "Okabe", "Ito", "Viridis", "Brewer", "ColorBrewer", "Lancet",
+    "Nature", "Science", "Tableau", "Lollipop", "Raincloud", "Waffle", "Alluvial", "ggstatsplot"
+  )
+
+  is_title_case_ctrl <- function(label) {
+    if (!is.character(label) || length(label) != 1L || !nzchar(trimws(label))) return(FALSE)
+    outside <- trimws(gsub("\\([^)]*\\)", "", label))
+    m <- gregexpr("[A-Za-z][A-Za-z0-9'-]*", outside, perl = TRUE)
+    words <- regmatches(outside, m)[[1L]]
+    if (!length(words)) return(FALSE)
+    first_sub_caps <- character()
+    if (grepl("-", words[1L], fixed = TRUE)) {
+      parts <- strsplit(words[1L], "-", fixed = TRUE)[[1L]][-1L]
+      first_sub_caps <- parts[nzchar(parts) & grepl("^[A-Z]", parts) & parts != toupper(parts) & !(parts %in% proper_words)]
+    }
+    non_first <- unlist(lapply(words[-1L], function(w) {
+      parts <- strsplit(w, "-", fixed = TRUE)[[1L]]
+      parts[nzchar(parts) & grepl("^[A-Za-z]", parts)]
+    }))
+    cap_nonproper <- c(first_sub_caps, non_first[
+      grepl("^[A-Z]", non_first) & non_first != toupper(non_first) &
+        !(non_first %in% proper_words) & !(sub("'s$", "", non_first) %in% proper_words)
+    ])
+    low_content <- non_first[
+      grepl("^[a-z]", non_first) & !(tolower(non_first) %in% small_words) & !(non_first %in% proper_words)
+    ]
+    length(cap_nonproper) >= 1L && length(low_content) == 0L
+  }
+
+  walk_nodes <- function(node, acc) {
+    if (is.list(node)) {
+      if (!is.null(node$type) && node$type %in% c("TextBox", "ComboBox", "CheckBox")) {
+        acc[[length(acc) + 1L]] <- list(name = node$name, label = node$label)
+      }
+      for (el in node) acc <- walk_nodes(el, acc)
+    }
+    acc
+  }
+
+  pkg_or_fn_re <- paste0(
+    "\\b(ggpubr|ggalluvial|easyalluvial|RColorBrewer|visdat|ggdist|ggrain|ggforce|ggridges|ggplot2|cowplot|patchwork)\\b|",
+    "\\b(theme|geom|scale)_[a-z0-9_]+\\b|",
+    "\\b[a-z][A-Za-z0-9_.]*::[a-z][A-Za-z0-9_.]*"
+  )
+
+  title_case_hits <- character()
+  pkg_hits <- character()
+
+  for (ay in shipped) {
+    fn <- sub("\\.a\\.yaml$", "", basename(ay))
+    a_spec <- yaml::read_yaml(ay)
+    opt_titles <- setNames(
+      vapply(a_spec$options %||% list(), function(o) as.character(o$title %||% ""), ""),
+      vapply(a_spec$options %||% list(), function(o) as.character(o$name %||% ""), "")
+    )
+    uy <- file.path(root, "jamovi", paste0(fn, ".u.yaml"))
+    if (file.exists(uy)) {
+      u_spec <- yaml::read_yaml(uy)
+      ctrls <- walk_nodes(u_spec, list())
+      for (c_it in ctrls) {
+        eff <- if (!is.null(c_it$label)) as.character(c_it$label) else unname(opt_titles[c_it$name %||% ""])
+        if (is_title_case_ctrl(eff)) {
+          title_case_hits <- c(title_case_hits, paste0(fn, "::", c_it$name, " (", eff, ")"))
+        }
+      }
+    }
+    for (ext in c(".a.yaml", ".u.yaml", ".r.yaml")) {
+      yp <- file.path(root, "jamovi", paste0(fn, ext))
+      if (!file.exists(yp)) next
+      lines <- readLines(yp, warn = FALSE)
+      for (i in seq_along(lines)) {
+        if (grepl("^\\s*-?\\s*(title|label|superTitle):\\s*", lines[i])) {
+          val <- sub("^\\s*-?\\s*(title|label|superTitle):\\s*", "", lines[i])
+          if (grepl(pkg_or_fn_re, val, perl = TRUE)) {
+            pkg_hits <- c(pkg_hits, paste0(fn, ext, ":", i, " -> ", trimws(val)))
+          }
+        }
+      }
+    }
+  }
+
+  expect_identical(title_case_hits, character())
+  expect_identical(pkg_hits, character())
+})
+
+# library-audit 2026-12-05 jjstatsplot [LOW] DONE: spell Cramér's V with its acute accent
+#   consistently across all shipped jjstatsplot YAML labels and R user-facing strings
+#   (ASCII-safe \u00e9 in .R source, literal UTF-8 in .yaml).
+test_that("shipped jjstatsplot user-facing labels spell Cram\u00e9r's V with its accent", {
+  root <- testthat::test_path("..", "..")
+  skip_if_not(dir.exists(file.path(root, "jamovi")), "requires source tree")
+  a_yamls <- Sys.glob(file.path(root, "jamovi", "*.a.yaml"))
+  shipped <- Filter(function(y) any(readLines(y, warn = FALSE) == "menuGroup: JJStatsPlot"), a_yamls)
+  expect_gte(length(shipped), 19L)
+
+  unaccented_re <- "\\bCramer'?s\\s+V\\b"
+  bad_hits <- character()
+  for (ay in shipped) {
+    fn <- sub("\\.a\\.yaml$", "", basename(ay))
+    for (ext in c(".a.yaml", ".u.yaml", ".r.yaml")) {
+      yp <- file.path(root, "jamovi", paste0(fn, ext))
+      if (!file.exists(yp)) next
+      lines <- readLines(yp, warn = FALSE)
+      for (i in seq_along(lines)) {
+        if (grepl("^\\s*-?\\s*(title|label|superTitle|content):\\s*", lines[i]) &&
+            grepl(unaccented_re, lines[i], perl = TRUE)) {
+          bad_hits <- c(bad_hits, paste0(fn, ext, ":", i))
+        }
+      }
+    }
+    bp <- file.path(root, "R", paste0(fn, ".b.R"))
+    if (file.exists(bp)) {
+      lines <- readLines(bp, warn = FALSE)
+      for (i in seq_along(lines)) {
+        # Strip R comments outside quotes heuristically (skip pure comment lines)
+        if (grepl("^\\s*#", lines[i])) next
+        if (grepl("[\"'][^\"']*\\bCramer'?s\\s+V\\b", lines[i], perl = TRUE)) {
+          bad_hits <- c(bad_hits, paste0(fn, ".b.R:", i))
+        }
+      }
+    }
+  }
+  expect_identical(bad_hits, character())
+
+  # Runtime check 1: jjsegmentedtotalbar statistical_tests column heading
+  d_stb <- data.frame(
+    cat = factor(c("A", "A", "B", "B")),
+    seg = factor(c("S1", "S2", "S1", "S2")),
+    cnt = c(10, 20, 15, 5)
+  )
+  stb <- get("jjsegmentedtotalbarClass")$new(
+    options = get("jjsegmentedtotalbarOptions")$new(
+      x_var = "cat", y_var = "cnt", fill_var = "seg",
+      show_statistical_tests = TRUE, y_is_count = TRUE, show_plot = FALSE
+    ),
+    data = d_stb
+  )
+  suppressWarnings(suppressMessages(stb$init()))
+  expect_identical(stb$results$statistical_tests$getColumn("cramers_v")$title, "Cram\u00e9r's V")
+
+  # Runtime check 2: statsplot2 explanation notes (Bayesian and frequentist/robust)
+  d_sp2 <- data.frame(
+    f1 = factor(c("A", "B", "A", "B")),
+    f2 = factor(c("X", "X", "Y", "Y"))
+  )
+  sp2 <- get("statsplot2Class")$new(
+    options = get("statsplot2Options")$new(dep = "f1", group = "f2", direction = "independent"),
+    data = d_sp2
+  )
+  for (dist in c("bf", "p")) {
+    msg <- sp2$.__enclos_env__$private$.generateExplanationMessage(list(
+      plot_type = "independent_factor_factor", direction = "independent", distribution = dist,
+      dep_var = "f1", group_var = "f2", dep_type = "factor", group_type = "factor"
+    ))
+    expect_match(msg, "Cram\u00e9r's V", fixed = TRUE)
+    expect_false(grepl("Cramer's V", msg, fixed = TRUE))
+  }
 })

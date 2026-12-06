@@ -432,7 +432,6 @@ jjsegmentedtotalbarResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6:
     inherit = jmvcore::Group,
     active = list(
         instructions = function() private$.items[["instructions"]],
-        warnings = function() private$.items[["warnings"]],
         plot = function() private$.items[["plot"]],
         summary = function() private$.items[["summary"]],
         composition_table = function() private$.items[["composition_table"]],
@@ -457,22 +456,6 @@ jjsegmentedtotalbarResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6:
                 name="instructions",
                 title="Instructions",
                 visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="warnings",
-                title="Analysis Notices",
-                visible=FALSE,
-                clearWith=list(
-                    "x_var",
-                    "y_var",
-                    "fill_var",
-                    "facet_var",
-                    "analysis_preset",
-                    "exclude_missing",
-                    "y_is_count",
-                    "show_statistical_tests",
-                    "fisher_exact",
-                    "confidence_level")))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot",
@@ -607,8 +590,21 @@ jjsegmentedtotalbarResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6:
                         `title`="Measure", 
                         `type`="text"),
                     list(
+                        `name`="count", 
+                        `title`="Count", 
+                        `type`="integer"),
+                    list(
                         `name`="value", 
                         `title`="Value", 
+                        `type`="number"),
+                    list(
+                        `name`="percentage", 
+                        `title`="Percentage", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="details", 
+                        `title`="Details", 
                         `type`="text"))))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -674,7 +670,7 @@ jjsegmentedtotalbarResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6:
                         `format`="zto,pvalue"),
                     list(
                         `name`="cramers_v", 
-                        `title`="Cramer's V", 
+                        `title`="Cram\u00E9r's V", 
                         `type`="number", 
                         `format`="zto"),
                     list(
@@ -805,7 +801,6 @@ jjsegmentedtotalbarBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$instructions} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$composition_table} \tab \tab \tab \tab \tab a table \cr

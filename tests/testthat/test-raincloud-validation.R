@@ -56,6 +56,7 @@ val_outliers_list <- function(html) {
 
 # ---- LIVE TESTS: Verified PASS claims ----------------------------------------
 
+# library-audit 2026-12-05 jjstatsplot [HIGH] DONE: raincloud statistics, normality, comparison, and pairwise outputs are now native Tables with unrounded numeric values
 test_that("C05-C13: Known-answer summary statistics match hand calculations", {
   # Oracle: exact hand arithmetic on A=c(2,4,4,6,9) and B=c(10,12,12,14,16,20) with 1 NA
   d <- data.frame(
@@ -65,26 +66,28 @@ test_that("C05-C13: Known-answer summary statistics match hand calculations", {
   res <- suppressWarnings(ClinicoPath::raincloud(
     data = d, dep_var = "y", group_var = "g", show_statistics = TRUE
   ))
-  tb <- val_parse_table(res$statistics$content)
-  rowA <- tb[tb$Group == "A", , drop = FALSE]
-  rowB <- tb[tb$Group == "B", , drop = FALSE]
+  tb <- res$statistics$asDF
+  rowA <- tb[tb$group == "A", , drop = FALSE]
+  rowB <- tb[tb$group == "B", , drop = FALSE]
 
-  expect_equal(as.numeric(rowA$N), 5)
-  expect_equal(as.numeric(rowA$Mean), 5, tolerance = 1e-8)
-  expect_equal(as.numeric(rowA$Median), 4, tolerance = 1e-8)
-  expect_equal(as.numeric(rowA$SD), round(sqrt(7), 3), tolerance = 1e-8)
-  expect_equal(as.numeric(rowA$MAD), round(2 * 1.4826, 3), tolerance = 1e-8)
-  expect_equal(as.numeric(rowA$IQR), 2, tolerance = 1e-8)
-  expect_equal(rowA$Range, "2 - 9")
-  expect_equal(as.numeric(rowA$Skewness), round(7.2 / 5.6^1.5, 3), tolerance = 1e-8)
-  expect_equal(as.numeric(rowA$Kurtosis), round(68 / 5.6^2, 3), tolerance = 1e-8)
+  expect_equal(rowA$n, 5L)
+  expect_equal(rowA$mean, 5, tolerance = 1e-8)
+  expect_equal(rowA$median, 4, tolerance = 1e-8)
+  expect_equal(rowA$sd, sqrt(7), tolerance = 1e-8)
+  expect_equal(rowA$mad, 2 * 1.4826, tolerance = 1e-8)
+  expect_equal(rowA$iqr, 2, tolerance = 1e-8)
+  expect_equal(rowA$min, 2, tolerance = 1e-8)
+  expect_equal(rowA$max, 9, tolerance = 1e-8)
+  expect_equal(rowA$skewness, 7.2 / 5.6^1.5, tolerance = 1e-8)
+  expect_equal(rowA$kurtosis, 68 / 5.6^2, tolerance = 1e-8)
 
-  expect_equal(as.numeric(rowB$N), 6)
-  expect_equal(as.numeric(rowB$Mean), 14, tolerance = 1e-8)
-  expect_equal(as.numeric(rowB$Median), 13, tolerance = 1e-8)
-  expect_equal(as.numeric(rowB$SD), round(sqrt(12.8), 3), tolerance = 1e-8)
-  expect_equal(as.numeric(rowB$IQR), 3.5, tolerance = 1e-8)
-  expect_equal(rowB$Range, "10 - 20")
+  expect_equal(rowB$n, 6L)
+  expect_equal(rowB$mean, 14, tolerance = 1e-8)
+  expect_equal(rowB$median, 13, tolerance = 1e-8)
+  expect_equal(rowB$sd, sqrt(12.8), tolerance = 1e-8)
+  expect_equal(rowB$iqr, 3.5, tolerance = 1e-8)
+  expect_equal(rowB$min, 10, tolerance = 1e-8)
+  expect_equal(rowB$max, 20, tolerance = 1e-8)
 })
 
 test_that("C14-C16: Outlier detection exact boundaries for IQR, Z-score, and Modified Z-score", {
@@ -124,15 +127,19 @@ test_that("C19-C21: Welch t-test, unpooled Cohen's d, and Wilcoxon match closed-
 
   r_t <- ClinicoPath::raincloud(data = d, dep_var = "y", group_var = "g",
                                 comparison_test = TRUE, comparison_method = "ttest", effect_size = TRUE)
-  kv <- val_comp_kv(r_t$comparison$content)
-  expect_equal(kv[["Test Method"]], "Welch's t-test")
-  expect_equal(kv[["Test Statistic"]], paste0("t = ", round(t_exp, 4), ", df = ", round(df_exp, 1)))
-  expect_equal(kv[["P-value"]], formatC(p_exp, format = "f", digits = 3))
-  expect_equal(kv[["Cohen's d (unpooled SD, matching Welch's t) [A - B]"]], sprintf("%.3f", d_exp))
+  ct_t <- r_t$comparison$asDF
+  expect_equal(ct_t$method, "Welch's t-test")
+  expect_equal(ct_t$statistic, t_exp, tolerance = 1e-8)
+  expect_equal(ct_t$df1, df_exp, tolerance = 1e-8)
+  expect_equal(ct_t$p, p_exp, tolerance = 1e-8)
+  expect_equal(ct_t$effect_size, d_exp, tolerance = 1e-8)
+  expect_match(paste(r_t$comparison$getCell(rowKey = "test", col = "effect_size")$footnotes, collapse = " "),
+               "unpooled SD matching Welch's t (A - B)", fixed = TRUE)
 
   r_w <- suppressWarnings(ClinicoPath::raincloud(data = d, dep_var = "y", group_var = "g",
                                                  comparison_test = TRUE, comparison_method = "wilcoxon"))
-  expect_match(val_comp_kv(r_w$comparison$content)[["Test Statistic"]], "^W = 0 \\(")
+  expect_equal(r_w$comparison$asDF$statistic, 0, tolerance = 1e-8)
+  expect_equal(r_w$comparison$getColumn("statistic")$title, "W")
 })
 
 test_that("C22-C24, C26: ANOVA, Welch's ANOVA, Kruskal-Wallis, and pairwise adjustments match independent oracles", {
@@ -140,10 +147,13 @@ test_that("C22-C24, C26: ANOVA, Welch's ANOVA, Kruskal-Wallis, and pairwise adju
   d_aov <- datasets::PlantGrowth
   r_pg <- ClinicoPath::raincloud(data = d_aov, dep_var = "weight", group_var = "group",
                                  comparison_test = TRUE, comparison_method = "auto")
-  kv_pg <- val_comp_kv(r_pg$comparison$content)
-  expect_equal(kv_pg[["Test Method"]], "one-way ANOVA")
-  expect_equal(kv_pg[["Test Statistic"]], "F(2,27) = 4.8461")
-  expect_equal(kv_pg[["P-value"]], "0.016")
+  ct_pg <- r_pg$comparison$asDF
+  aov_ref <- summary(stats::aov(weight ~ group, data = d_aov))[[1]]
+  expect_equal(ct_pg$method, "one-way ANOVA")
+  expect_equal(ct_pg$df1, 2)
+  expect_equal(ct_pg$df2, 27)
+  expect_equal(ct_pg$statistic, unname(aov_ref[["F value"]][1]), tolerance = 1e-8)
+  expect_equal(ct_pg$p, unname(aov_ref[["Pr(>F)"]][1]), tolerance = 1e-8)
 
   set.seed(25)
   d_w <- data.frame(
@@ -152,17 +162,22 @@ test_that("C22-C24, C26: ANOVA, Welch's ANOVA, Kruskal-Wallis, and pairwise adju
   )
   r_w <- ClinicoPath::raincloud(data = d_w, dep_var = "y", group_var = "g",
                                 comparison_test = TRUE, comparison_method = "auto", adjust_method = "holm")
-  kv_w <- val_comp_kv(r_w$comparison$content)
-  expect_equal(kv_w[["Test Method"]], "Welch's ANOVA")
-  expect_equal(kv_w[["Test Statistic"]], "F(2,6.7) = 2.5101")
-  expect_equal(kv_w[["P-value"]], "0.154")
+  ct_w <- r_w$comparison$asDF
+  w_ref <- ClinicoPath:::withBaseFormulaChar(stats::oneway.test(y ~ g, data = d_w, var.equal = FALSE))
+  expect_equal(ct_w$method, "Welch's ANOVA")
+  expect_equal(ct_w$df1, unname(w_ref$parameter[1]), tolerance = 1e-8)
+  expect_equal(ct_w$df2, unname(w_ref$parameter[2]), tolerance = 1e-8)
+  expect_equal(ct_w$statistic, unname(w_ref$statistic), tolerance = 1e-8)
+  expect_equal(ct_w$p, unname(w_ref$p.value), tolerance = 1e-8)
 
   r_bio <- ClinicoPath::raincloud(data = ClinicoPath::raincloud_biomarker,
                                   dep_var = "ki67_index", group_var = "cancer_type",
                                   comparison_test = TRUE, comparison_method = "kruskal")
-  kv_bio <- val_comp_kv(r_bio$comparison$content)
-  expect_equal(kv_bio[["Test Statistic"]], "\u03c7\u00b2 = 1.6112, df = 3")
-  expect_equal(kv_bio[["P-value"]], "0.657")
+  ct_bio <- r_bio$comparison$asDF
+  kw_ref <- stats::kruskal.test(ki67_index ~ cancer_type, data = ClinicoPath::raincloud_biomarker)
+  expect_equal(ct_bio$statistic, unname(kw_ref$statistic), tolerance = 1e-8)
+  expect_equal(ct_bio$df1, unname(kw_ref$parameter), tolerance = 1e-8)
+  expect_equal(ct_bio$p, unname(kw_ref$p.value), tolerance = 1e-8)
 })
 
 test_that("C06, C19, C20, C24: Metamorphic invariants (permutation, level swap, affine/monotone transform)", {
@@ -179,22 +194,20 @@ test_that("C06, C19, C20, C24: Metamorphic invariants (permutation, level swap, 
   r_perm <- ClinicoPath::raincloud(data = d[sample(nrow(d)), ], dep_var = "y", group_var = "g",
                                    show_statistics = TRUE, comparison_test = TRUE,
                                    comparison_method = "ttest", effect_size = TRUE)
-  expect_identical(r_perm$statistics$content, r0$statistics$content)
-  expect_identical(r_perm$comparison$content, r0$comparison$content)
+  expect_equal(r_perm$statistics$asDF, r0$statistics$asDF)
+  expect_equal(r_perm$comparison$asDF, r0$comparison$asDF)
 
   d_swap <- d; d_swap$g <- factor(d_swap$g, levels = c("B", "A"))
   r_swap <- ClinicoPath::raincloud(data = d_swap, dep_var = "y", group_var = "g",
                                    comparison_test = TRUE, comparison_method = "ttest", effect_size = TRUE)
-  kv0 <- val_comp_kv(r0$comparison$content)
-  kvs <- val_comp_kv(r_swap$comparison$content)
-  expect_equal(kvs[["P-value"]], kv0[["P-value"]])
-  expect_equal(as.numeric(kvs[["Cohen's d (unpooled SD, matching Welch's t) [B - A]"]]),
-               -as.numeric(kv0[["Cohen's d (unpooled SD, matching Welch's t) [A - B]"]]))
+  expect_equal(r_swap$comparison$asDF$p, r0$comparison$asDF$p, tolerance = 1e-10)
+  expect_equal(r_swap$comparison$asDF$effect_size, -r0$comparison$asDF$effect_size, tolerance = 1e-10)
 
   d_aff <- d; d_aff$y <- 10 * d_aff$y + 100
   r_aff <- ClinicoPath::raincloud(data = d_aff, dep_var = "y", group_var = "g",
                                   comparison_test = TRUE, comparison_method = "ttest", effect_size = TRUE)
-  expect_equal(val_comp_kv(r_aff$comparison$content)[["Test Statistic"]], kv0[["Test Statistic"]])
+  expect_equal(r_aff$comparison$asDF$statistic, r0$comparison$asDF$statistic, tolerance = 1e-10)
+  expect_equal(r_aff$comparison$asDF$df1, r0$comparison$asDF$df1, tolerance = 1e-10)
 })
 
 test_that("C22, C31: Non-ASCII/space column names and jamovi redraw (private$.data = NULL) succeed", {
@@ -206,7 +219,9 @@ test_that("C22, C31: Non-ASCII/space column names and jamovi redraw (private$.da
   )
   r <- ClinicoPath::raincloud(data = d_na, dep_var = "Biomarker (µg/L)", group_var = "Gréade sc",
                               comparison_test = TRUE, comparison_method = "anova")
-  expect_equal(val_comp_kv(r$comparison$content)[["Test Statistic"]], "F(1,8) = 46.498")
+  expect_equal(r$comparison$asDF$df1, 1)
+  expect_equal(r$comparison$asDF$df2, 8)
+  expect_equal(round(r$comparison$asDF$statistic, 3), 46.498)
 
   # Fresh-instance jamovi redraw under requiresData: true without calling .run() on a2
   opts <- ClinicoPath:::raincloudOptions$new(dep_var = "Biomarker (µg/L)", group_var = "Gréade sc")
@@ -266,7 +281,7 @@ test_that("C25: Auto 3-group unequal-variance/n Type I error stays within nomina
                     g = factor(rep(c("A", "B", "C"), times = c(6, 6, 60))))
     res <- suppressWarnings(ClinicoPath::raincloud(data = d, dep_var = "y", group_var = "g",
                                                    comparison_test = TRUE, comparison_method = "auto"))
-    val_comp_kv(res$comparison$content)[["Result"]] != "not significant at the 0.05 level"
+    is.finite(res$comparison$asDF$p[1]) && res$comparison$asDF$p[1] < 0.05
   }, logical(1)))
   expect_lt(sig / R, 0.05 + 3 * sqrt(0.05 * 0.95 / R))
 })
@@ -275,9 +290,9 @@ test_that("C02: Explicit NA factor level (addNA) is excluded rather than analyse
   # VAL-raincloud-03: addNA() factor NA level stripped before complete.cases()
   d <- data.frame(y = c(1, 2, 3, 4, 5, 6), g = addNA(factor(c("A", "A", "B", "B", NA, NA))))
   res <- ClinicoPath::raincloud(data = d, dep_var = "y", group_var = "g", show_statistics = TRUE)
-  tb <- val_parse_table(res$statistics$content)
-  expect_equal(sum(as.numeric(tb$N)), 4)
-  expect_equal(tb$Group, c("A", "B"))
+  tb <- res$statistics$asDF
+  expect_equal(sum(tb$n), 4L)
+  expect_equal(tb$group, c("A", "B"))
 })
 
 test_that("C32: Adding visual facet_var with NAs does not silently drop rows from unstratified statistics", {
@@ -289,8 +304,7 @@ test_that("C32: Adding visual facet_var with NAs does not silently drop rows fro
   )
   r0 <- ClinicoPath::raincloud(data = d, dep_var = "y", group_var = "g", show_statistics = TRUE)
   r1 <- ClinicoPath::raincloud(data = d, dep_var = "y", group_var = "g", facet_var = "f", show_statistics = TRUE)
-  expect_equal(sum(as.numeric(val_parse_table(r1$statistics$content)$N)),
-               sum(as.numeric(val_parse_table(r0$statistics$content)$N)))
+  expect_equal(sum(r1$statistics$asDF$n), sum(r0$statistics$asDF$n))
 })
 
 test_that("C02: Data summary does not double-count non-finite values in removed-row totals", {
@@ -304,45 +318,51 @@ test_that("C02: Data summary does not double-count non-finite values in removed-
 })
 
 test_that("C27: No rounding contradiction at p = 0.0497 (displayed p vs 'p < 0.05')", {
-  # VAL-raincloud-06: 4-decimal formatting in [0.0095, 0.01) and [0.0495, 0.05)
+  # VAL-raincloud-06: unrounded native p column and 4-decimal Copy-Ready formatting in [0.0495, 0.05)
   z0 <- scale(1:10)[, 1]
   delta <- stats::qt(1 - 0.0497 / 2, df = 18) * sqrt(2 / 10)
   d <- data.frame(y = c(z0 + delta, z0), g = factor(rep(c("A", "B"), each = 10)))
   res <- ClinicoPath::raincloud(data = d, dep_var = "y", group_var = "g",
                                 comparison_test = TRUE, comparison_method = "ttest")
-  kv <- val_comp_kv(res$comparison$content)
-  expect_equal(kv[["P-value"]], "0.0497")
-  expect_false(kv[["P-value"]] == "0.050" && kv[["Result"]] == "p < 0.05")
+  expect_equal(res$comparison$asDF$p[1], 0.0497, tolerance = 1e-6)
+  expect_match(val_strip_html(res$comparisonReport$content), "p = 0.0497", fixed = TRUE)
+  expect_false(grepl("p = 0.050", val_strip_html(res$comparisonReport$content), fixed = TRUE))
 })
 
 test_that("C26: Pairwise table retains all k*(k-1)/2 pairs even when one pair is NaN", {
-  # VAL-raincloud-07: lower-triangle iteration retains NaN pair as 'not estimable'
+  # VAL-raincloud-07: lower-triangle iteration retains NaN pair as NA_real_ with footnote
   d <- data.frame(y = c(rep(5, 5), rep(5, 5), 1, 2, 3, 4, 5),
                   g = factor(rep(c("C1", "C2", "Var"), each = 5), levels = c("C1", "C2", "Var")))
   res <- suppressWarnings(ClinicoPath::raincloud(data = d, dep_var = "y", group_var = "g",
                                                  comparison_test = TRUE, comparison_method = "kruskal",
                                                  adjust_method = "bonferroni"))
-  pw <- val_pairwise_tbl(res$comparison$content)
+  pw <- res$pairwise$asDF
   expect_equal(nrow(pw), 3L)
-  expect_equal(pw$`Adjusted p`[pw$Comparison == "C2 vs C1"], "not estimable")
+  p_c <- pw$p[pw$comparison == "C2 vs C1"]
+  expect_true(is.na(p_c) && !is.nan(p_c))
+  expect_match(paste(res$pairwise$getCell(rowKey = "C2 vs C1", col = "p")$footnotes, collapse = " "),
+               "Not estimable", ignore.case = TRUE)
 })
 
 test_that("C20: 2-group anova with effect_size = TRUE reports or discloses effect size", {
-  # VAL-raincloud-08: explicit disclosure row when effect_size=TRUE under anova/kruskal on 2 groups
+  # VAL-raincloud-08: explicit cell footnote when effect_size=TRUE under anova/kruskal on 2 groups
   d <- data.frame(y = c(2, 4, 4, 6, 9, 10, 12, 12, 14, 16, 20),
                   g = factor(c(rep("A", 5), rep("B", 6)), levels = c("A", "B")))
   res <- ClinicoPath::raincloud(data = d, dep_var = "y", group_var = "g",
                                 comparison_test = TRUE, comparison_method = "anova", effect_size = TRUE)
-  expect_match(val_strip_html(res$comparison$content), "Effect size|Cohen")
+  expect_match(paste(res$comparison$getCell(rowKey = "test", col = "effect_size")$footnotes, collapse = " "),
+               "Cohen")
 })
 
 test_that("C12: Constant group skewness/kurtosis does not emit raw NaN", {
   # VAL-raincloud-09: n<3 / n<4 / sd==0 guards applied before moments::skewness/kurtosis
   d <- data.frame(y = c(5, 5, 5, 5, 5, 1, 2, 3, 4, 5), g = factor(rep(c("Const", "Var"), each = 5)))
   res <- ClinicoPath::raincloud(data = d, dep_var = "y", group_var = "g", show_statistics = TRUE)
-  tb <- val_parse_table(res$statistics$content)
-  expect_equal(tb$Skewness[tb$Group == "Const"], "N/A")
-  expect_equal(tb$Kurtosis[tb$Group == "Const"], "N/A")
+  tb <- res$statistics$asDF
+  sk <- tb$skewness[tb$group == "Const"]
+  ku <- tb$kurtosis[tb$group == "Const"]
+  expect_true(is.na(sk) && !is.nan(sk))
+  expect_true(is.na(ku) && !is.nan(ku))
 })
 
 test_that("AUD-raincloud-02: Comparison panel discloses independence assumption and interpretation qualifies before/after", {
@@ -350,7 +370,7 @@ test_that("AUD-raincloud-02: Comparison panel discloses independence assumption 
   res <- ClinicoPath::raincloud(data = d, dep_var = "y", group_var = "g",
                                 comparison_test = TRUE, comparison_method = "ttest",
                                 log_transform = TRUE)
-  expect_match(val_strip_html(res$comparison$content), "assume independent observations", fixed = TRUE)
+  expect_match(res$comparison$notes$independence$note, "assume independent observations", fixed = TRUE)
   expect_match(val_strip_html(res$interpretation$content), "use a paired analysis", fixed = TRUE)
   expect_match(val_strip_html(res$interpretation$content), "computed on the original (untransformed) scale", fixed = TRUE)
 })

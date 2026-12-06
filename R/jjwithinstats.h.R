@@ -428,7 +428,6 @@ jjwithinstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        warnings = function() private$.items[["warnings"]],
         interpretation = function() private$.items[["interpretation"]],
         explanations = function() private$.items[["explanations"]],
         plot = function() private$.items[["plot"]],
@@ -489,24 +488,6 @@ jjwithinstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="todo",
                 title="Analysis Guide"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="warnings",
-                title="Messages",
-                visible=TRUE,
-                clearWith=list(
-                    "dep1",
-                    "dep2",
-                    "dep3",
-                    "dep4",
-                    "typestatistics",
-                    "seed",
-                    "clinicalpreset",
-                    "bfmessage",
-                    "resultssubtitle",
-                    "effsizetype",
-                    "pairwisecomparisons",
-                    "centralityplotting")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="interpretation",
@@ -650,7 +631,7 @@ jjwithinstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Image$new(
                 options=options,
                 name="ggpubrPlot",
-                title="Publication-Ready Within-Subjects Plot (ggpubr)",
+                title="Publication-Ready Within-Subjects Plot",
                 width=650,
                 height=450,
                 renderFun=".plotGGPubr",
@@ -785,7 +766,6 @@ jjwithinstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$interpretation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$explanations} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr

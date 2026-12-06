@@ -22,6 +22,7 @@ items:
         - groupby
         - trendline
 
+    # library-audit 2026-12-05 jjstatsplot [LOW] DONE: split summary into typed integer count, numeric value, and text details columns
     - name: summary
       title: Data Summary
       type: Table
@@ -34,8 +35,14 @@ items:
         - name: statistic
           title: Statistic
           type: text
+        - name: count
+          title: Count
+          type: integer
         - name: value
           title: Value
+          type: number
+        - name: details
+          title: Details
           type: text
 
     - name: correlation

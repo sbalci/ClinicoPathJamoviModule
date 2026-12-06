@@ -14,6 +14,9 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # re-render - a credible interval that moves when nothing changed.
 
 
+        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: collect warnings and render directly via native jmvcore::Notice (guide §13)
+        .warningList = list(),
+
         # Pure option overrides for clinical presets (jamovi options are read-only at
         # runtime; computing overrides directly from self$options$clinicalPreset ensures
         # they persist across jamovi redraws / resize / .omv reopen when .run() is not
@@ -84,12 +87,12 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         .run = function() {
 
-            # Reset the (append-style) warnings output at the top of every run so
-            # stale method-substitution / degenerate-data notices from a previous
-            # run cycle do not linger when the current run no longer triggers them.
-            if ("warnings" %in% self$results$itemNames) {
-                self$results$warnings$setContent("")
-                self$results$warnings$setVisible(FALSE)
+            # Reset collected warnings and hide stale native notices from any previous run.
+            private$.warningList <- list()
+            .renderNativeNotices(self, list())
+            for (nm in c("statisticalCaveat", "methodologicalNote", "analysisComplete")) {
+                ex <- self$results$items[[nm]]
+                if (!is.null(ex) && inherits(ex, "Notice")) ex$setVisible(FALSE)
             }
 
             # Initial Message ----
@@ -132,7 +135,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             same_var <- identical(self$options$dep, self$options$group)
             if (same_var) {
                 private$.appendWarning(.fmt(.("<b>Same variable on both axes:</b> '{var}' is selected for both x-axis and y-axis. Correlating a variable with itself is trivially 1 and uninformative; choose two distinct variables."),
-                    var = htmltools::htmlEscape(self$options$dep)))
+                    var = self$options$dep), type = "STRONG_WARNING")
             }
 
             # Degenerate-data check. The same test already existed in .plot3, but .plot3 only
@@ -178,7 +181,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         .fmt(.("'{var}' takes the same value in every row"),
                              var = htmltools::htmlEscape(self$options$group))
                     private$.appendWarning(.fmt(.("<b>Correlation not computed:</b> {reason}. A correlation needs at least 3 complete pairs and variation in both variables; the plot below shows the points but no coefficient is meaningful."),
-                        reason = reason))
+                        reason = reason), type = "STRONG_WARNING")
                 }
             }
 
@@ -203,8 +206,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     bad_w <- c(if (!xw_ok) self$options$dep, if (!yw_ok) self$options$group)
                     private$.appendWarning(.fmt(
                         .("<b>Robust correlation not computed:</b> 20% Winsorization collapsed {vars} to zero variance (common when at least 80% of values are tied). Switch Statistical Approach to Nonparametric (Spearman) instead."),
-                        vars = htmltools::htmlEscape(paste(bad_w, collapse = ", "))
-                    ))
+                        vars = paste(bad_w, collapse = ", ")
+                    ), type = "STRONG_WARNING")
                 }
             }
 
@@ -238,36 +241,17 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (length(degen_grps) > 0L) {
                     has_subgroup_strong <- TRUE
                     private$.appendWarning(.fmt(.("<b>Correlation not computed in subgroup(s):</b> {groups}. A correlation needs at least 3 complete pairs and variation in both variables within each group."),
-                        groups = paste(degen_grps, collapse = ", ")))
+                        groups = paste(degen_grps, collapse = ", ")), type = "STRONG_WARNING")
                 }
                 if (length(tiny_grps) > 0L) {
                     has_subgroup_strong <- TRUE
                     private$.appendWarning(.fmt(.("<b>Very small sample in subgroup(s):</b> {groups}. Correlations from fewer than 10 pairs have very wide confidence intervals and should be treated as descriptive only."),
-                        groups = paste(tiny_grps, collapse = ", ")))
+                        groups = paste(tiny_grps, collapse = ", ")), type = "STRONG_WARNING")
                 }
             }
 
-            has_caveat_strong <- isTRUE(private$.warnStatisticalCaveats(checkData))
-
-            # Native single-line jamovi Notice banners (STRONG_WARNING / WARNING at top,
-            # INFO completion summary appended at bottom via $add()). Fatal input errors
-            # remain exclusively jmvcore::reject() so each error is reported once.
-            has_warnings <- isTRUE(self$results$warnings$visible)
-            if (degenerate || winsor_collapsed || same_var || has_subgroup_strong || has_caveat_strong) {
-                private$.setNativeNotice(
-                    name = "statisticalCaveat",
-                    msg = .("Important data or statistical assumption cautions were detected for this correlation; review the Warnings section below before interpreting the coefficient."),
-                    type = jmvcore::NoticeType$STRONG_WARNING,
-                    position = 1L
-                )
-            } else if (has_warnings) {
-                private$.setNativeNotice(
-                    name = "methodologicalNote",
-                    msg = .("Methodological notes apply to this scatter plot; review the Warnings section below for details."),
-                    type = jmvcore::NoticeType$WARNING,
-                    position = 1L
-                )
-            }
+            private$.warnStatisticalCaveats(checkData)
+            .renderNativeNotices(self, private$.warningList)
 
             if (isTRUE(self$options$showSummary) && (degenerate || winsor_collapsed || same_var || n_complete < 3L)) {
                 msg_unavail <- if (winsor_collapsed) {
@@ -374,7 +358,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (n < 10) {
                 strong_triggered <- TRUE
                 private$.appendWarning(.fmt(.("<b>Very small sample (n = {n}):</b> a correlation estimated from fewer than 10 pairs is extremely unstable - its confidence interval typically spans most of the range from -1 to 1, so a large coefficient here is not evidence of a large association. Treat this as descriptive only."),
-                    n = n))
+                    n = n), type = "STRONG_WARNING")
             } else if (n < 30) {
                 private$.appendWarning(.fmt(.("<b>Small sample (n = {n}):</b> an interval may be wide or unavailable, and a single unusual observation can move the estimate substantially. Report the interval when available."),
                     n = n))
@@ -413,7 +397,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (any(zero_var_drop)) {
                     strong_triggered <- TRUE
                     private$.appendWarning(.fmt(.("<b>One observation is driving this result:</b> dropping a single point removes all variation in one of the variables, making the correlation (currently {full}) undefined. A coefficient that depends this heavily on one patient should not be reported on its own - inspect that point on the plot, and consider the 'Robust (Winsorized Pearson)' or 'Nonparametric (Spearman)' test type, which are far less sensitive to it."),
-                        full = sprintf("%.2f", r_full)))
+                        full = sprintf("%.2f", r_full)), type = "STRONG_WARNING")
                 } else {
                     r_loo <- pmax(-1, pmin(1, (m * sxy - sx * sy) / den))
                     delta <- suppressWarnings(max(abs(r_full - r_loo), na.rm = TRUE))
@@ -423,7 +407,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         private$.appendWarning(.fmt(.("<b>One observation is driving this result:</b> dropping a single point changes the correlation from {full} to {dropped} (a shift of {delta}). A coefficient that depends this heavily on one patient should not be reported on its own - inspect that point on the plot, and consider the 'Robust (Winsorized Pearson)' or 'Nonparametric (Spearman)' test type, which are far less sensitive to it."),
                             full = sprintf("%.2f", r_full),
                             dropped = sprintf("%.2f", r_loo[worst]),
-                            delta = sprintf("%.2f", delta)))
+                            delta = sprintf("%.2f", delta)), type = "STRONG_WARNING")
                     }
                 }
             }
@@ -1649,16 +1633,12 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (ok) val else default
         },
 
-        .appendWarning = function(html) {
-            if (!("warnings" %in% self$results$itemNames)) return(invisible(NULL))
-            current <- self$results$warnings$content
-            if (is.null(current)) current <- ""
-            if (grepl(substr(html, 1, 40), current, fixed = TRUE)) return(invisible(NULL))
-            self$results$warnings$setContent(
-                paste0(current, "<p style='background-color: rgba(255, 193, 7, 0.14); ",
-                       "border-left: 4px solid #ffc107; padding: 8px 12px; margin: 6px 0; ",
-                       "color: inherit;'>", html, "</p>"))
-            self$results$warnings$setVisible(TRUE)
+        .appendWarning = function(html, type = "WARNING") {
+            private$.warningList[[length(private$.warningList) + 1L]] <- list(
+                type = type,
+                content = html
+            )
+            .renderNativeNotices(self, private$.warningList)
             invisible(NULL)
         },
 

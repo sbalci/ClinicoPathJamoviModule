@@ -410,7 +410,6 @@ jjscatterstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
         presetInfo = function() private$.items[["presetInfo"]],
         summary = function() private$.items[["summary"]],
         explanations = function() private$.items[["explanations"]],
-        warnings = function() private$.items[["warnings"]],
         plot2 = function() private$.items[["plot2"]],
         plot = function() private$.items[["plot"]],
         plot3 = function() private$.items[["plot3"]],
@@ -494,11 +493,6 @@ jjscatterstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                 name="explanations",
                 title="Explanations",
                 visible="(showExplanations)"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="warnings",
-                title="Warnings",
-                visible=FALSE))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot2",
@@ -528,7 +522,7 @@ jjscatterstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             self$add(jmvcore::Image$new(
                 options=options,
                 name="ggpubrPlot",
-                title="Publication-Ready Scatter Plot (ggpubr)",
+                title="Publication-Ready Scatter Plot",
                 width=600,
                 height=450,
                 renderFun=".plotGGPubr",
@@ -552,7 +546,7 @@ jjscatterstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             self$add(jmvcore::Image$new(
                 options=options,
                 name="ggpubrPlot2",
-                title="`Publication-Ready Scatter Plot by {grvar} (ggpubr)`",
+                title="`Publication-Ready Scatter Plot by {grvar}`",
                 width=1200,
                 height=450,
                 renderFun=".plotGGPubr2",
@@ -744,7 +738,6 @@ jjscatterstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   \code{results$presetInfo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$explanations} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot2} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$plot3} \tab \tab \tab \tab \tab an image \cr

@@ -48,9 +48,29 @@ items:
         - sampleThreshold
         - sampleSize
 
+    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Tables for outlier_table, method_comparison, exclusion_summary (guide §26)
+    - name: outlier_summary
+      title: Outlier Detection Summary
+      type: Html
+      visible: (show_outlier_table)
+      clearWith:
+        - vars
+        - method_category
+        - univariate_methods
+        - multivariate_methods
+        - composite_threshold
+        - zscore_threshold
+        - iqr_multiplier
+        - confidence_level
+        - seed
+        - sampleThreshold
+        - sampleSize
+
     - name: outlier_table
       title: Outlier Detection Results
-      type: Html
+      type: Table
+      rows: 0
+      columns: []
       visible: (show_outlier_table)
       clearWith:
         - vars
@@ -67,8 +87,20 @@ items:
 
     - name: method_comparison
       title: Method Comparison
-      type: Html
+      type: Table
+      rows: 0
       visible: (show_method_comparison)
+      columns:
+        - name: method
+          title: Method
+          type: text
+        - name: outliers
+          title: Outliers Detected
+          type: integer
+        - name: pct_flagged
+          title: "% of Observations Flagged"
+          type: number
+          format: pc
       clearWith:
         - vars
         - method_category
@@ -83,6 +115,38 @@ items:
         - sampleSize
 
     - name: exclusion_summary
+      title: Exclusion Summary
+      type: Table
+      rows: 0
+      visible: (show_exclusion_summary)
+      columns:
+        - name: metric
+          title: Metric
+          type: text
+        - name: count
+          title: Count
+          type: integer
+        - name: pct
+          title: Percent
+          type: number
+          format: pc
+        - name: details
+          title: Details
+          type: text
+      clearWith:
+        - vars
+        - method_category
+        - univariate_methods
+        - multivariate_methods
+        - composite_threshold
+        - zscore_threshold
+        - iqr_multiplier
+        - confidence_level
+        - seed
+        - sampleThreshold
+        - sampleSize
+
+    - name: exclusion_recommendations
       title: Exclusion Recommendations
       type: Html
       visible: (show_exclusion_summary)

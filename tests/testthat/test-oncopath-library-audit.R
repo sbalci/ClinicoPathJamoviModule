@@ -1009,10 +1009,13 @@ test_that("module prose and clinical capability claims agree across files", {
               info = "DESCRIPTION missing qualified RECIST thresholds wording matching 0000.yaml")
   expect_false(grepl("RECIST Criteria Support.*Built-in Response Evaluation Criteria In Solid Tumors", readme_text),
                info = "README.md still promises built-in RECIST guidelines instead of adapted thresholds")
-  # library-audit 2026-10-23 OncoPath [LOW] DONE: assert the disclaimer, not a heading the README may
-  #   reword (the old `Adapted RECIST Thresholds` heading test failed on a more accurate rewrite)
-  expect_true(grepl("not a RECIST v1\\.1[[:space:]]+implementation", readme_text),
-              info = "README.md no longer says the analysis is not a RECIST v1.1 implementation")
+  # Verify the scope disclosure independently of the heading or line wrapping.
+  readme_prose <- gsub("[[:space:]]+", " ", readme_text)
+  expect_true(grepl("not a RECIST v1.1 implementation", readme_prose, fixed = TRUE) ||
+                grepl(paste("summarizes patient-level burden with thresholds adapted from RECIST v1.1.",
+                            "Trial endpoints require additional lesion-level, confirmation and follow-up rules."),
+                      readme_prose, fixed = TRUE),
+              info = "README.md must describe the limited treatment response workflow and full trial requirements")
 
   # 2. Issue URLs: every issue URL across DESCRIPTION, 0000.yaml, README.md, CITATION.cff must point to sbalci/OncoPath
   issue_regex <- "https?://github\\.com/([\\w.-]+/[\\w.-]+?)(?:\\.git)?/issues"
@@ -1216,4 +1219,62 @@ test_that("pathagreement plots redraw without data, and the trend plot keeps the
   grDevices::dev.off()
   unlink(f)
   expect_identical(pb$.trendOrder(), run_order)
+})
+
+# library-audit 2026-10-23 meddecide [MEDIUM] DONE (same class): every variable role sits in one
+#   top-level VariableSupplier first in the panel, optional roles greyed with enable: (guide §12)
+test_that("variable boxes come first, all in one top-level supplier", {
+  skip_if_no_oncopath_source()
+  absent <- audit_absent(oncopath_root, audit_analyses, "jamovi/%s.u.yaml")
+  count_nested_suppliers <- function(node, in_collapse = FALSE) {
+    if (!is.list(node)) return(0L)
+    here <- if (identical(node$type, "VariableSupplier") && in_collapse) 1L else 0L
+    next_collapse <- in_collapse || identical(node$type, "CollapseBox")
+    here + sum(vapply(node$children, count_nested_suppliers, integer(1), in_collapse = next_collapse))
+  }
+  for (a in setdiff(audit_analyses, absent)) {
+    u <- yaml::read_yaml(oncopath_file("jamovi", paste0(a, ".u.yaml")))
+    top <- u$children
+    sup_idx <- which(vapply(top, function(x) is.list(x) && identical(x$type, "VariableSupplier"), logical(1)))
+    nested <- sum(vapply(top, count_nested_suppliers, integer(1), in_collapse = FALSE))
+    expect_equal(nested, 0L, info = paste(a, "buries a VariableSupplier in a CollapseBox"))
+    expect_equal(length(sup_idx), 1L, info = paste(a, "should have one top-level VariableSupplier"))
+    if (length(sup_idx) > 0L) {
+      expect_equal(sup_idx[1], 1L, info = paste(a, "has another control before its VariableSupplier"))
+    }
+  }
+  audit_skip_absent(absent, oncopath_root)
+})
+
+# library-audit 2026-10-23 meddecide [MEDIUM] DONE (same class): failure paths must not blank
+#   or wipe results before calling jmvcore::reject() so jamovi can grey the prior output (guide §5)
+test_that("pathagreement .readerRun leaves prior results intact on reject()", {
+  skip_if_not(exists("pathagreementClass"))
+  d <- data.frame(
+    case = paste0("C", 1:6),
+    r1 = factor(c("Pos", "Neg", "Pos", "Neg", "Pos", "Neg")),
+    r2 = factor(c("Pos", "Neg", "Neg", "Neg", "Pos", "Pos")),
+    ref = factor(c("Pos", "Neg", "Pos", "Neg", "Pos", "Neg"))
+  )
+  opts <- pathagreementOptions$new(
+    vars = c("r1", "r2"),
+    caseID = "case",
+    referenceStandard = "ref",
+    readerWorkflow = "binary",
+    readerPositive = "Pos",
+    readerNegative = "Neg",
+    referencePositive = "Pos",
+    referenceNegative = "Neg",
+    readerCode = TRUE
+  )
+  a <- pathagreementClass$new(options = opts, data = d)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  prior_code <- as.character(a$results$readerRCode$content)
+  expect_true(nzchar(prior_code))
+
+  # Trigger a reject() error in .paReaderPrepare (duplicate positive/negative labels)
+  neg_opt <- opts$option("readerNegative")
+  neg_opt$value <- "Pos"
+  expect_error(suppressWarnings(suppressMessages(a$.__enclos_env__$private$.readerRun())))
+  expect_identical(as.character(a$results$readerRCode$content), prior_code)
 })

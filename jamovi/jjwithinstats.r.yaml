@@ -47,25 +47,7 @@ items:
       title: Analysis Guide
       type:  Html
 
-
-    - name: warnings
-      title: Messages
-      type: Html
-      visible: true
-      clearWith:
-        - dep1
-        - dep2
-        - dep3
-        - dep4
-        - typestatistics
-        - seed
-        - clinicalpreset
-        - bfmessage
-        - resultssubtitle
-        - effsizetype
-        - pairwisecomparisons
-        - centralityplotting
-
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: messages emit via native jmvcore::Notice instead of Html warnings
     - name: interpretation
       title: Clinical Interpretation
       type: Html
@@ -196,7 +178,7 @@ items:
         - pointpath
 
     - name: ggpubrPlot
-      title: 'Publication-Ready Within-Subjects Plot (ggpubr)'
+      title: 'Publication-Ready Within-Subjects Plot'
       type: Image
       width: 650
       height: 450

@@ -72,9 +72,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
     inherit = lollipopBase,
     private = list(
 
-        # Notice collection helpers. A single Preformatted (plain-text) output item
-        # keeps multi-line, titled notices ordered by severity (jmvcore::Notice
-        # renders a single plain-text line with no separate title; review guide section 13). ====
+        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .noticeList = list(),
 
         .addNotice = function(type, title, content) {
@@ -88,23 +86,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         },
 
         .renderNotices = function() {
-            if (length(private$.noticeList) == 0) {
-                self$results$notices$setContent("")
-                return()
-            }
-
-            # Plain text only - notices avoid HTML by project convention; the Preformatted
-            # output item renders this literally (no markup, no injection surface).
-            blocks <- vapply(private$.noticeList, function(notice) {
-                prefix <- switch(notice$type,
-                    ERROR          = "ERROR: ",
-                    STRONG_WARNING = "IMPORTANT WARNING: ",
-                    WARNING        = "WARNING: ",
-                    "")
-                paste0(prefix, notice$title, "\n", notice$content)
-            }, character(1))
-
-            self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         # Initialize results and validate dependencies
@@ -861,10 +843,17 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             }
         },
         
-        # Populate summary table. Rows are created in .init(); only the `value`
-        # cells are written here.
+        # library-audit 2026-12-05 jjstatsplot [LOW] DONE: pass raw numeric statistics to type: number,
+        #   counts to type: integer, and non-numeric entries (range, group names) to type: text details.
+        # Populate summary table. Rows are created in .init(); cells are filled here.
         .populateSummary = function(summary_stats) {
             table <- self$results$summary
+            num_or_blank <- function(x) {
+                if (length(x) == 1L && is.numeric(x) && is.finite(x)) as.numeric(x) else ""
+            }
+            int_or_blank <- function(x) {
+                if (length(x) == 1L && is.numeric(x) && is.finite(x)) as.integer(x) else ""
+            }
 
             # When aggregation is active, the statistics below describe the plotted
             # per-group aggregated values (e.g. mean of sums when aggregation = sum),
@@ -886,31 +875,47 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
             # Data characteristics
             table$setRow(rowKey = "n_obs", values = list(
-                value = as.character(summary_stats$n_observations)))
+                count = int_or_blank(summary_stats$n_observations),
+                value = "",
+                details = ""))
 
             table$setRow(rowKey = "n_groups", values = list(
-                value = as.character(summary_stats$n_groups)))
+                count = int_or_blank(summary_stats$n_groups),
+                value = "",
+                details = ""))
 
             # Dependent variable statistics
             table$setRow(rowKey = "mean", values = list(
-                value = base::format(summary_stats$dep_mean, digits = 3)))
+                count = "",
+                value = num_or_blank(summary_stats$dep_mean),
+                details = ""))
 
             table$setRow(rowKey = "median", values = list(
-                value = base::format(summary_stats$dep_median, digits = 3)))
+                count = "",
+                value = num_or_blank(summary_stats$dep_median),
+                details = ""))
 
             table$setRow(rowKey = "sd", values = list(
-                value = base::format(summary_stats$dep_sd, digits = 3)))
+                count = "",
+                value = num_or_blank(summary_stats$dep_sd),
+                details = ""))
 
             table$setRow(rowKey = "range", values = list(
-                value = paste(base::format(summary_stats$dep_min, digits = 3), "-",
-                              base::format(summary_stats$dep_max, digits = 3))))
+                count = "",
+                value = "",
+                details = paste(base::format(summary_stats$dep_min, digits = 3), "-",
+                                base::format(summary_stats$dep_max, digits = 3))))
 
             # Group information
             table$setRow(rowKey = "highest", values = list(
-                value = as.character(summary_stats$groups_with_highest)))
+                count = "",
+                value = "",
+                details = as.character(summary_stats$groups_with_highest)))
 
             table$setRow(rowKey = "lowest", values = list(
-                value = as.character(summary_stats$groups_with_lowest)))
+                count = "",
+                value = "",
+                details = as.character(summary_stats$groups_with_lowest)))
         },
         
         # Get color scheme
@@ -1194,10 +1199,11 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 if (orientation == "horizontal") group_var else dep_var
             }
             
+            # library-audit 2026-12-05 jjstatsplot [LOW] DONE: translate default plot title as one whole-sentence template
             plot_title <- if (!is.null(self$options$title) && nchar(self$options$title) > 0) {
                 self$options$title
             } else {
-                paste(.("Lollipop Chart:"), dep_var, .("by"), group_var)
+                .fmt(.("Lollipop Chart: {dep} by {group}"), dep = dep_var, group = group_var)
             }
             
             p <- p + ggplot2::labs(

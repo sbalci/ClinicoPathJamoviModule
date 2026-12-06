@@ -17,35 +17,10 @@ clearWith:
     - showExplanations
 
 items:
-    - name: notices
-      title: Important Information
-      type: Preformatted
-      clearWith:
-        - groups
-        - counts
-        - facet
-        - rows
-        - color_palette
-
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices emit via native jmvcore::Notice instead of Preformatted + hidden Html warnings
     - name: todo
       title: To Do
       type: Html
-    - name: warnings
-      title: Messages
-      type: Html
-      visible: false
-      clearWith:
-        - counts
-        - groups
-        - facet
-        - rows
-        - flip
-        - color_palette
-        - show_legend
-        - mytitle
-        - legendtitle
-        - showSummaries
-        - showExplanations
 
     - name: analysisSummary
       title: Analysis Summary

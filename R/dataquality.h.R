@@ -115,6 +115,8 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
     active = list(
         notices = function() private$.items[["notices"]],
         todo = function() private$.items[["todo"]],
+        qualitySummary = function() private$.items[["qualitySummary"]],
+        visualOverview = function() private$.items[["visualOverview"]],
         text = function() private$.items[["text"]],
         summary = function() private$.items[["summary"]],
         recommendations = function() private$.items[["recommendations"]],
@@ -154,6 +156,90 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 options=options,
                 name="todo",
                 visible=TRUE))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="qualitySummary",
+                title="Variable Quality Summary",
+                rows=0,
+                columns=list(
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text"),
+                    list(
+                        `name`="type", 
+                        `title`="Type", 
+                        `type`="text"),
+                    list(
+                        `name`="n", 
+                        `title`="N", 
+                        `type`="integer"),
+                    list(
+                        `name`="missing", 
+                        `title`="Missing", 
+                        `type`="integer"),
+                    list(
+                        `name`="missing_pct", 
+                        `title`="%Missing", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="unique", 
+                        `title`="Unique", 
+                        `type`="integer"),
+                    list(
+                        `name`="dup_pct", 
+                        `title`="%Duplicates", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="constant", 
+                        `title`="Constant", 
+                        `type`="text"),
+                    list(
+                        `name`="high_card", 
+                        `title`="High card", 
+                        `type`="text"),
+                    list(
+                        `name`="outliers", 
+                        `title`="Outliers", 
+                        `type`="integer"),
+                    list(
+                        `name`="outlier_pct", 
+                        `title`="%Outliers", 
+                        `type`="number", 
+                        `format`="pc")),
+                clearWith=list(
+                    "vars",
+                    "check_duplicates",
+                    "check_missing",
+                    "row_level_duplicates",
+                    "missing_threshold_visual")))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="visualOverview",
+                title="Visual Analysis Overview",
+                rows=0,
+                visible="(plot_data_overview || plot_missing_patterns || plot_data_types)",
+                columns=list(
+                    list(
+                        `name`="metric", 
+                        `title`="Metric", 
+                        `type`="text"),
+                    list(
+                        `name`="count", 
+                        `title`="Count", 
+                        `type`="integer"),
+                    list(
+                        `name`="details", 
+                        `title`="Details", 
+                        `type`="text")),
+                clearWith=list(
+                    "vars",
+                    "missing_threshold_visual",
+                    "plot_data_overview",
+                    "plot_missing_patterns",
+                    "plot_data_types")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="text",
@@ -304,6 +390,8 @@ dataqualityBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' \tabular{llllll}{
 #'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$qualitySummary} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$visualOverview} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$text} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$recommendations} \tab \tab \tab \tab \tab a html \cr
@@ -312,6 +400,12 @@ dataqualityBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$plotMissingPatterns} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$plotDataTypes} \tab \tab \tab \tab \tab an image \cr
 #' }
+#'
+#' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+#'
+#' \code{results$qualitySummary$asDF}
+#'
+#' \code{as.data.frame(results$qualitySummary)}
 #'
 #' @export
 dataquality <- function(

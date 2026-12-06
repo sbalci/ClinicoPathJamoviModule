@@ -20,11 +20,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
         .prepared_data = NULL,
         .data_cache_key = NULL,
 
-        # Collected user-facing notices for the current run. Rendered into the
-        # `notices` result item, which is declared FIRST in hullplot.r.yaml so
-        # data-quality warnings appear ABOVE the figure they qualify. Previously
-        # they were buried in the interpretation guide, below the plot and below
-        # two optional tables.
+        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .noticeList = list(),
 
         .addNotice = function(type, title, content) {
@@ -33,46 +29,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
         },
 
         .renderNotices = function() {
-            if (length(private$.noticeList) == 0) {
-                # Clear a panel left over from a previous run. "" is skipped by the
-                # jamovi client and would leave the old notices on screen.
-                self$results$notices$setContent("<div></div>")
-                return()
-            }
-
-            # Backgrounds are translucent rgba tints and both title and body text
-            # use `color: inherit`, so the panel composites cleanly over either
-            # jamovi light or dark theme; severity is carried by the left accent
-            # border and tint.
-            typeStyles <- list(
-                ERROR          = list(bg = "rgba(220, 38, 38, 0.10)", border = "#fca5a5"),
-                STRONG_WARNING = list(bg = "rgba(234, 88, 12, 0.10)", border = "#fdba74"),
-                WARNING        = list(bg = "rgba(202, 138, 4, 0.12)", border = "#fde047"),
-                INFO           = list(bg = "rgba(37, 99, 235, 0.08)", border = "#93c5fd")
-            )
-
-            # Most severe first, regardless of the order they were added in.
-            priority <- c(ERROR = 1, STRONG_WARNING = 2, WARNING = 3, INFO = 4)
-            types <- vapply(private$.noticeList, function(n) n$type, character(1))
-            ordered <- private$.noticeList[order(priority[types])]
-
-            html <- "<div style='margin: 10px 0;'>"
-            for (notice in ordered) {
-                style <- typeStyles[[notice$type]]
-                if (is.null(style)) style <- typeStyles$INFO
-                html <- paste0(html,
-                    "<div style='background-color: ", style$bg, "; ",
-                    "border-left: 4px solid ", style$border, "; ",
-                    "padding: 12px; margin: 8px 0; border-radius: 4px; color: inherit;'>",
-                    "<strong style='color: inherit;'>",
-                    htmltools::htmlEscape(notice$title), "</strong><br>",
-                    "<span style='color: inherit;'>",
-                    htmltools::htmlEscape(notice$content), "</span>",
-                    "</div>")
-            }
-            html <- paste0(html, "</div>")
-
-            self$results$notices$setContent(html)
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         .validate_numeric_options = function() {
@@ -85,11 +42,11 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                     )
                 }
             }
-            check_range(self$options$hull_concavity, "Hull concavity", 0, 10)
-            check_range(self$options$hull_alpha, "Hull transparency", 0, 1)
-            check_range(self$options$hull_expand, "Hull boundary expansion", 0, 1)
-            check_range(self$options$point_size, "Point size", 0.5, 10)
-            check_range(self$options$point_alpha, "Point transparency", 0, 1)
+            check_range(self$options$hull_concavity, .("Hull concavity"), 0, 10)
+            check_range(self$options$hull_alpha, .("Hull transparency"), 0, 1)
+            check_range(self$options$hull_expand, .("Hull boundary expansion"), 0, 1)
+            check_range(self$options$point_size, .("Point size"), 0.5, 10)
+            check_range(self$options$point_alpha, .("Point transparency"), 0, 1)
         },
 
         .ellipse_eligibility = function(plot_data, x_var, y_var, group_var) {
@@ -335,33 +292,50 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             # panel reported the surviving N with no indication that anything
             # had been removed.
             if (n_excluded > 0) {
+                pct_excluded <- base::format(round(100 * n_excluded / n_before, 1))
+                excluded_msg <- if (n_nonfinite > 0) {
+                    .fmt(
+                        .("{nExcluded} of {nBefore} rows ({pct}%) were excluded because a selected variable was missing or not a finite number ({nNonfinite} infinite/undefined value(s) found). {nPlotted} rows were plotted."),
+                        nExcluded = n_excluded,
+                        nBefore = n_before,
+                        pct = pct_excluded,
+                        nNonfinite = n_nonfinite,
+                        nPlotted = nrow(plot_data)
+                    )
+                } else {
+                    .fmt(
+                        .("{nExcluded} of {nBefore} rows ({pct}%) were excluded because a selected variable was missing. {nPlotted} rows were plotted."),
+                        nExcluded = n_excluded,
+                        nBefore = n_before,
+                        pct = pct_excluded,
+                        nPlotted = nrow(plot_data)
+                    )
+                }
                 validation_warnings$excluded <- list(
                     type = "STRONG_WARNING",
-                    title = "Rows excluded from the plot",
-                    content = sprintf(
-                        "%d of %d rows (%s%%) were excluded because a selected variable was missing%s. %d rows were plotted.",
-                        n_excluded, n_before,
-                        base::format(round(100 * n_excluded / n_before, 1)),
-                        if (n_nonfinite > 0)
-                            sprintf(" or not a finite number (%d infinite/undefined value(s) found)", n_nonfinite)
-                        else "",
-                        nrow(plot_data)))
+                    title = .("Rows excluded from the plot"),
+                    content = excluded_msg
+                )
             }
 
             if (length(small_groups) > 0) {
                 validation_warnings$small_groups <- list(
                     type = "WARNING",
-                    title = "Groups too small for a meaningful hull",
-                    content = sprintf(
-                        "Groups with fewer than %d points: %s. Hull boundaries may not be meaningful for these groups.",
-                        min_group_size, paste(small_groups, collapse = ", ")))
+                    title = .("Groups too small for a meaningful hull"),
+                    content = .fmt(
+                        .("Groups with fewer than {minN} points: {groups}. Hull boundaries may not be meaningful for these groups."),
+                        minN = min_group_size,
+                        groups = paste(small_groups, collapse = ", ")
+                    )
+                )
             }
 
             if (length(levels(plot_data[[group_var]])) > 10) {
                 validation_warnings$many_groups <- list(
                     type = "WARNING",
-                    title = "Many groups",
-                    content = "More than 10 groups detected. Consider grouping similar categories for clearer visualization.")
+                    title = .("Many groups"),
+                    content = .("More than 10 groups detected. Consider grouping similar categories for clearer visualization.")
+                )
             }
 
             # The colour variable is cast to a factor and drawn with a discrete
@@ -372,10 +346,13 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 if (n_color_levels > 10) {
                     validation_warnings$many_colors <- list(
                         type = "WARNING",
-                        title = "Colour variable has many distinct values",
-                        content = sprintf(
-                            "The colour variable '%s' has %d distinct values, each drawn as a separate legend entry. Colour is treated as categorical here; choose a categorical variable, or leave it empty to colour by the grouping variable.",
-                            color_var, n_color_levels))
+                        title = .("Color variable has many distinct values"),
+                        content = .fmt(
+                            .("The color variable '{var}' has {n} distinct values, each drawn as a separate legend entry. Color is treated as categorical here; choose a categorical variable, or leave it empty to color by the grouping variable."),
+                            var = color_var,
+                            n = n_color_levels
+                        )
+                    )
                 }
             }
 
@@ -410,33 +387,31 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             # Check if required variables have been selected
             if (is.null(self$options$x_var) || is.null(self$options$y_var) || is.null(self$options$group_var) ||
                 self$options$x_var == "" || self$options$y_var == "" || self$options$group_var == "") {
-                intro_msg <- "
-                <div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>
-                <h3 style='color: inherit; margin-top: 0;'> Welcome to Hull Plot Visualization!</h3>
-                <p><strong>Create stunning cluster visualizations</strong> using ggforce hull polygons</p>
-                <p>Based on R-Bloggers tutorial: 'Make a Hull Plot to Visualize Clusters in ggplot2'</p>
-
-                <h4 style='color: inherit;'>Quick Start:</h4>
-                <ol>
-                <li><strong>X-Axis Variable:</strong> Select a continuous variable for horizontal axis</li>
-                <li><strong>Y-Axis Variable:</strong> Select a continuous variable for vertical axis</li>
-                <li><strong>Grouping Variable:</strong> Choose categorical variable to define hull boundaries</li>
-                <li><strong>Optional:</strong> Add color and size variables for enhanced visualization</li>
-                <li><strong>Customize:</strong> Adjust hull appearance, colors, and themes</li>
-                </ol>
-
-                <h4 style='color: inherit;'>Perfect For:</h4>
-                <ul>
-                <li><strong>Customer Segmentation:</strong> Visualize customer groups and segments</li>
-                <li><strong>Clinical Clusters:</strong> Show patient subgroups in clinical research</li>
-                <li><strong>Data Exploration:</strong> Identify natural groupings in your data</li>
-                <li><strong>Research Presentation:</strong> Professional publication-ready plots</li>
-                </ul>
-
-                <p style='font-size: 12px; color: inherit; opacity: 0.75; margin-top: 20px;'>
-                 <em>Hull plots use ggforce::geom_mark_hull() to create polygonal boundaries around grouped data points</em>
-                </p>
-                </div>"
+                intro_msg <- paste0(
+                    "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>",
+                    "<h3 style='color: inherit; margin-top: 0;'> ", .("Welcome to Hull Plot Visualization!"), "</h3>",
+                    "<p>", .("<strong>Create stunning cluster visualizations</strong> using ggforce hull polygons"), "</p>",
+                    "<p>", .("Based on R-Bloggers tutorial: 'Make a Hull Plot to Visualize Clusters in ggplot2'"), "</p>",
+                    "<h4 style='color: inherit;'>", .("Quick Start:"), "</h4>",
+                    "<ol>",
+                    "<li><strong>", .("X-Axis Variable:"), "</strong> ", .("Select a continuous variable for horizontal axis"), "</li>",
+                    "<li><strong>", .("Y-Axis Variable:"), "</strong> ", .("Select a continuous variable for vertical axis"), "</li>",
+                    "<li><strong>", .("Grouping Variable:"), "</strong> ", .("Choose categorical variable to define hull boundaries"), "</li>",
+                    "<li><strong>", .("Optional:"), "</strong> ", .("Add color and size variables for enhanced visualization"), "</li>",
+                    "<li><strong>", .("Customize:"), "</strong> ", .("Adjust hull appearance, colors, and themes"), "</li>",
+                    "</ol>",
+                    "<h4 style='color: inherit;'>", .("Perfect For:"), "</h4>",
+                    "<ul>",
+                    "<li><strong>", .("Customer Segmentation:"), "</strong> ", .("Visualize customer groups and segments"), "</li>",
+                    "<li><strong>", .("Clinical Clusters:"), "</strong> ", .("Show patient subgroups in clinical research"), "</li>",
+                    "<li><strong>", .("Data Exploration:"), "</strong> ", .("Identify natural groupings in your data"), "</li>",
+                    "<li><strong>", .("Research Presentation:"), "</strong> ", .("Professional publication-ready plots"), "</li>",
+                    "</ul>",
+                    "<p style='font-size: 12px; color: inherit; opacity: 0.75; margin-top: 20px;'>",
+                    " <em>", .("Hull plots use ggforce::geom_mark_hull() to create polygonal boundaries around grouped data points"), "</em>",
+                    "</p>",
+                    "</div>"
+                )
 
                 self$results$todo$setContent(intro_msg)
                 return()
@@ -448,7 +423,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             # carries its own C++ port of concaveman, so neither the concaveman
             # package nor V8 is needed and there is no convex fallback.
             if (!requireNamespace("ggforce", quietly = TRUE))
-                jmvcore::reject("Hull plots are drawn with ggforce::geom_mark_hull(). Install it with install.packages('ggforce') and re-run the analysis.")
+                jmvcore::reject(.("Hull plots are drawn with ggforce::geom_mark_hull(). Install it with install.packages('ggforce') and re-run the analysis."))
 
             # Validate numeric plot options before data prep/rendering
             private$.validate_numeric_options()
@@ -459,7 +434,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 # All three variables are selected (checked above), so reaching
                 # here means the dataset is empty or absent. Previously every
                 # panel was simply left blank with no explanation.
-                jmvcore::reject("No data to plot: the dataset contains no rows. Check any row filters that are active, and confirm the data has been loaded.")
+                jmvcore::reject(.("No data to plot: the dataset contains no rows. Check any row filters that are active, and confirm the data has been loaded."))
             }
 
             plot_data <- prepared$data
@@ -475,10 +450,10 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             if (is.numeric(self$options$hull_expand) && self$options$hull_expand > 0.25) {
                 private$.addNotice(
                     "INFO",
-                    "Large hull expansion margin",
-                    sprintf(
-                        "Hull boundary expansion is set to %.2f (above 0.25), so wide plot margins are used to keep expanded hulls inside the frame. Values between 0.02 and 0.15 are typical.",
-                        self$options$hull_expand
+                    .("Large hull expansion margin"),
+                    .fmt(
+                        .("Hull boundary expansion is set to {expand} (above 0.25), so wide plot margins are used to keep expanded hulls inside the frame. Values between 0.02 and 0.15 are typical."),
+                        expand = sprintf("%.2f", self$options$hull_expand)
                     )
                 )
             }
@@ -492,18 +467,22 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 if (length(el_info$too_small) > 0L) {
                     private$.addNotice(
                         "WARNING",
-                        "Some groups have no data ellipse",
-                        sprintf(
-                            "A 95 percent data ellipse needs at least 4 points, so no ellipse is drawn for: %s. The hull and the points for these groups are unaffected.",
-                            paste(el_info$too_small, collapse = ", ")))
+                        .("Some groups have no data ellipse"),
+                        .fmt(
+                            .("A 95 percent data ellipse needs at least 4 points, so no ellipse is drawn for: {groups}. The hull and the points for these groups are unaffected."),
+                            groups = paste(el_info$too_small, collapse = ", ")
+                        )
+                    )
                 }
                 if (length(el_info$degenerate) > 0L) {
                     private$.addNotice(
                         "WARNING",
-                        "Data ellipse omitted for collinear or constant group(s)",
-                        sprintf(
-                            "Group(s) %s have zero variance on an axis or strictly collinear points (singular 2D covariance), so no 95 percent data ellipse can be computed for them. Their hulls and points remain shown.",
-                            paste(el_info$degenerate, collapse = ", ")))
+                        .("Data ellipse omitted for collinear or constant group(s)"),
+                        .fmt(
+                            .("Group(s) {groups} have zero variance on an axis or strictly collinear points (singular 2D covariance), so no 95 percent data ellipse can be computed for them. Their hulls and points remain shown."),
+                            groups = paste(el_info$degenerate, collapse = ", ")
+                        )
+                    )
                 }
             }
 
@@ -574,6 +553,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
 
             # geom_mark_hull() computes the concave hull with ggforce's own C++
             # concaveman (ggforce >= 0.5.0), so this always takes effect.
+            private$.checkpoint(flush = FALSE)
             hull_concavity <- self$options$hull_concavity
 
             # Hull padding as a FRACTION OF THE PANEL ("npc"), not millimetres.
@@ -709,7 +689,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             # Add labels
             x_label <- if (self$options$x_label != "") self$options$x_label else x_var
             y_label <- if (self$options$y_label != "") self$options$y_label else y_var
-            plot_title <- if (self$options$plot_title != "") self$options$plot_title else "Hull Plot - Group Visualization"
+            plot_title <- if (self$options$plot_title != "") self$options$plot_title else .("Hull Plot - Group Visualization")
             
             # Legend titles are set by scale_fill_manual()/scale_colour_manual()
             # above (they name the variable). Setting fill=/color= here would
@@ -858,12 +838,21 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
 
             table$setNote(
                 "summary",
-                sprintf("Statistics calculated for %d complete observations across %d %s.",
-                        nrow(data), nrow(group_stats),
-                        if (nrow(group_stats) == 1L) "group" else "groups")
+                if (nrow(group_stats) == 1L) {
+                    .fmt(
+                        .("Statistics calculated for {n} complete observations across 1 group."),
+                        n = nrow(data)
+                    )
+                } else {
+                    .fmt(
+                        .("Statistics calculated for {n} complete observations across {k} groups."),
+                        n = nrow(data),
+                        k = nrow(group_stats)
+                    )
+                }
             )
             if (any(group_stats$n < 2L)) {
-                table$setNote("n1_sd", "SD is not estimable for groups with n = 1 (left blank).")
+                table$setNote("n1_sd", .("SD is not estimable for groups with n = 1 (left blank)."))
             } else {
                 table$setNote("n1_sd", NULL)
             }
@@ -908,7 +897,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             
             outlier_html <- paste0(
                 "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                "<h3 style='color: inherit; margin-top: 0;'> Outlier Detection (IQR Method)</h3>",
+                "<h3 style='color: inherit; margin-top: 0;'> ", .("Outlier Detection (IQR Method)"), "</h3>",
                 "<ul>"
             )
             
@@ -916,41 +905,52 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             for (group in names(outliers_list)) {
                 count <- outliers_list[[group]]
                 if (is.na(count)) {
-                    outlier_html <- paste0(outlier_html,
-                        "<li><strong>", htmltools::htmlEscape(group), ":</strong> n too small for reliable outlier detection (n &lt; ", min_group_n, ")</li>"
+                    outlier_html <- paste0(
+                        outlier_html,
+                        "<li><strong>", htmltools::htmlEscape(group), ":</strong> ",
+                        .fmt(.("n too small for reliable outlier detection (n &lt; {minN})"), minN = min_group_n),
+                        "</li>"
                     )
                 } else {
                     total_outliers <- total_outliers + count
-                    outlier_label <- if (count == 1L) " potential outlier detected" else " potential outliers detected"
-                    outlier_html <- paste0(outlier_html,
-                        "<li><strong>", htmltools::htmlEscape(group), ":</strong> ", count, outlier_label, "</li>"
+                    outlier_item <- if (count == 1L) {
+                        .fmt(.("{count} potential outlier detected"), count = count)
+                    } else {
+                        .fmt(.("{count} potential outliers detected"), count = count)
+                    }
+                    outlier_html <- paste0(
+                        outlier_html,
+                        "<li><strong>", htmltools::htmlEscape(group), ":</strong> ", outlier_item, "</li>"
                     )
                 }
             }
             
             zero_iqr_note <- if (length(zero_iqr_groups) > 0L) {
                 paste0(
-                    "<p style='font-size: 12px; color: inherit; margin-top: 8px;'><em>Note: ",
-                    htmltools::htmlEscape(paste(zero_iqr_groups, collapse = ", ")),
-                    " had zero IQR on at least one axis (over half the values are identical); under IQR = 0, any observation differing from the median is flagged as an outlier.</em></p>"
+                    "<p style='font-size: 12px; color: inherit; margin-top: 8px;'><em>",
+                    .fmt(
+                        .("Note: {groups} had zero IQR on at least one axis (over half the values are identical); under IQR = 0, any observation differing from the median is flagged as an outlier."),
+                        groups = htmltools::htmlEscape(paste(zero_iqr_groups, collapse = ", "))
+                    ),
+                    "</em></p>"
                 )
             } else {
                 ""
             }
 
-            outlier_html <- paste0(outlier_html,
+            outlier_html <- paste0(
+                outlier_html,
                 "</ul>",
-                "<p><strong>Total potential outliers in assessed groups:</strong> ", total_outliers, "</p>",
+                "<p><strong>", .("Total potential outliers in assessed groups:"), "</strong> ", total_outliers, "</p>",
                 zero_iqr_note,
                 "<p style='font-size: 12px; color: inherit; margin-top: 15px;'>",
-                "<em>Outliers are points beyond 1.5 \u00d7 IQR from Q1/Q3 (R type-7 quartiles). The rule is applied to ",
-                "<strong>each axis separately</strong> and the two results are combined, so it finds points with an ",
-                "extreme X value or an extreme Y value. It does <strong>not</strong> test the X-Y combination: a point ",
-                "that sits far off the pattern the other points follow - visibly outside its hull - is not flagged if ",
-                "both of its coordinates are individually unremarkable. Note also that under normality, combining two ",
-                "marginal 1.5 \u00d7 IQR rules routinely flags roughly 1-2% of observations by chance (so 1-2 flagged points ",
-                "in a 50-observation group is common even without true outliers). Read the plot alongside these counts, ",
-                "and consider investigating flagged points for data quality or interesting patterns.</em>",
+                "<em>",
+                .("Outliers are points beyond 1.5 \u00d7 IQR from Q1/Q3 (R type-7 quartiles)."), " ",
+                .("The rule is applied to <strong>each axis separately</strong> and the two results are combined, so it finds points with an extreme X value or an extreme Y value."), " ",
+                .("It does <strong>not</strong> test the X-Y combination: a point that sits far off the pattern the other points follow - visibly outside its hull - is not flagged if both of its coordinates are individually unremarkable."), " ",
+                .("Note also that under normality, combining two marginal 1.5 \u00d7 IQR rules routinely flags roughly 1-2% of observations by chance (so 1-2 flagged points in a 50-observation group is common even without true outliers)."), " ",
+                .("Read the plot alongside these counts, and consider investigating flagged points for data quality or interesting patterns."),
+                "</em>",
                 "</p></div>"
             )
             
@@ -961,35 +961,57 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             n_groups <- length(levels(data[[group_var]]))
             n_total <- nrow(data)
 
+            groups_item <- if (n_groups == 1L) {
+                .fmt(.("1 group defined by {groupVar}"), groupVar = htmltools::htmlEscape(group_var))
+            } else {
+                .fmt(.("{n} groups defined by {groupVar}"), n = n_groups, groupVar = htmltools::htmlEscape(group_var))
+            }
+
             interpretation_html <- paste0(
                 "<div style='background-color: rgba(33, 163, 188, 0.21); padding: 20px; border-radius: 8px; color: inherit;'>",
-                "<h3 style='color: inherit; margin-top: 0;'> Hull Plot Interpretation Guide</h3>",
+                "<h3 style='color: inherit; margin-top: 0;'> ", .("Hull Plot Interpretation Guide"), "</h3>",
 
-                "<h4 style='color: inherit;'>Plot Summary:</h4>",
+                "<h4 style='color: inherit;'>", .("Plot Summary:"), "</h4>",
                 "<ul>",
-                "<li><strong>Variables:</strong> ", htmltools::htmlEscape(x_var), " (X-axis) vs ", htmltools::htmlEscape(y_var), " (Y-axis)</li>",
-                "<li><strong>Groups:</strong> ", n_groups, if (n_groups == 1) " group" else " groups", " defined by ", htmltools::htmlEscape(group_var), "</li>",
-                "<li><strong>Observations:</strong> ", n_total, " data points</li>",
+                "<li><strong>", .("Variables:"), "</strong> ",
+                .fmt(
+                    .("{xVar} (X-axis) vs {yVar} (Y-axis)"),
+                    xVar = htmltools::htmlEscape(x_var),
+                    yVar = htmltools::htmlEscape(y_var)
+                ),
+                "</li>",
+                "<li><strong>", .("Groups:"), "</strong> ", groups_item, "</li>",
+                "<li><strong>", .("Observations:"), "</strong> ",
+                .fmt(.("{n} data points"), n = n_total),
+                "</li>",
                 "</ul>",
 
-                "<h4 style='color: inherit;'>How to Read Hull Plots:</h4>",
+                "<h4 style='color: inherit;'>", .("How to Read Hull Plots:"), "</h4>",
                 "<ul>",
-                "<li><strong>Data ellipses:</strong> Optional 95% ellipses describe model-based data dispersion, not confidence regions for the group means.</li>",
-                "<li><strong>Hull Boundaries:</strong> Each polygon is drawn through the outermost points of a group, padded by the Hull Boundary Expansion margin</li>",
-                "<li><strong>Overlap and separation:</strong> Because a hull is set by its most extreme points, one outlying observation can create overlap, or apparent separation, on its own. Overlapping hulls do not show that groups are similar, and separate hulls do not show that they differ: compare the centres and spread (for example with the data ellipses) instead.</li>",
-                "<li><strong>Point Density:</strong> Clustered points within hulls show group cohesion</li>",
+                "<li><strong>", .("Data ellipses:"), "</strong> ",
+                .("Optional 95% ellipses describe model-based data dispersion, not confidence regions for the group means."),
+                "</li>",
+                "<li><strong>", .("Hull Boundaries:"), "</strong> ",
+                .("Each polygon is drawn through the outermost points of a group, padded by the Hull Boundary Expansion margin"),
+                "</li>",
+                "<li><strong>", .("Overlap and separation:"), "</strong> ",
+                .("Because a hull is set by its most extreme points, one outlying observation can create overlap, or apparent separation, on its own. Overlapping hulls do not show that groups are similar, and separate hulls do not show that they differ: compare the centers and spread (for example with the data ellipses) instead."),
+                "</li>",
+                "<li><strong>", .("Point Density:"), "</strong> ",
+                .("Clustered points within hulls show group cohesion"),
+                "</li>",
                 "</ul>",
 
-                "<h4 style='color: inherit;'>Clinical/Research Applications:</h4>",
+                "<h4 style='color: inherit;'>", .("Clinical/Research Applications:"), "</h4>",
                 "<ul>",
-                "<li><strong>Patient Segmentation:</strong> Identify distinct patient subgroups</li>",
-                "<li><strong>Treatment Response:</strong> Visualize how different treatments cluster</li>",
-                "<li><strong>Biomarker Analysis:</strong> Show relationships between biomarkers and outcomes</li>",
-                "<li><strong>Quality Control:</strong> Detect unusual patterns or outliers</li>",
+                "<li><strong>", .("Patient Segmentation:"), "</strong> ", .("Identify distinct patient subgroups"), "</li>",
+                "<li><strong>", .("Treatment Response:"), "</strong> ", .("Visualize how different treatments cluster"), "</li>",
+                "<li><strong>", .("Biomarker Analysis:"), "</strong> ", .("Show relationships between biomarkers and outcomes"), "</li>",
+                "<li><strong>", .("Quality Control:"), "</strong> ", .("Detect unusual patterns or outliers"), "</li>",
                 "</ul>",
 
                 "<p style='font-size: 12px; color: inherit; margin-top: 15px;'>",
-                "<em> Hull plots are excellent for presentations and publications as they clearly show group boundaries and relationships.</em>",
+                "<em> ", .("Hull plots are excellent for presentations and publications as they clearly show group boundaries and relationships."), "</em>",
                 "</p></div>"
             )
 
@@ -1022,7 +1044,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
 
             if (n_groups < 2) {
                 # Single group - no inter-group distances to calculate
-                separation_quality <- "single cohort (no comparison available)"
+                separation_quality <- .("single cohort (no comparison available)")
             } else {
                 # Standardize each axis separately using degrees-of-freedom-weighted
                 # pooled within-group SD across groups with n >= 2.
@@ -1046,44 +1068,75 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 # Determine separation based on discriminability index
                 # IMPORTANT: These thresholds are DESCRIPTIVE RULES OF THUMB, not validated cutoffs
                 separation_quality <- if (is.na(discrim_index)) {
-                    "unable to calculate"
+                    .("unable to calculate")
                 } else if (discrim_index > 3) {
-                    "well-separated"
+                    .("well-separated")
                 } else if (discrim_index > 1.5) {
-                    "moderately separated"
+                    .("moderately separated")
                 } else {
-                    "overlapping"
+                    .("overlapping")
                 }
+            }
+
+            copy_ready_text <- if (n_groups < 2) {
+                .fmt(
+                    .("Hull plot analysis described a single group defined by {groupVar}. The visualization shows the relationship between {xVar} and {yVar} across {nTotal} observations, with a hull drawn through that group's outermost points. No between-group comparison is possible from a single group."),
+                    groupVar = htmltools::htmlEscape(group_var),
+                    xVar = htmltools::htmlEscape(x_var),
+                    yVar = htmltools::htmlEscape(y_var),
+                    nTotal = n_total
+                )
+            } else if (is.na(discrim_index)) {
+                .fmt(
+                    .("Hull plot analysis visualized {nGroups} groups defined by {groupVar}. The visualization shows the relationship between {xVar} and {yVar} across {nTotal} observations. Standardized centroid separation could not be calculated because within-group variability was zero or not estimable on at least one axis; each hull is drawn through its group's outermost points."),
+                    nGroups = n_groups,
+                    groupVar = htmltools::htmlEscape(group_var),
+                    xVar = htmltools::htmlEscape(x_var),
+                    yVar = htmltools::htmlEscape(y_var),
+                    nTotal = n_total
+                )
+            } else {
+                .fmt(
+                    .("Hull plot analysis visualized {nGroups} groups defined by {groupVar}. The visualization shows the relationship between {xVar} and {yVar} across {nTotal} observations. The closest pair of group centroids, measured in within-group SD units (index = {index}), is described as {descriptor}; this describes centroid distance, not hull overlap, with each hull drawn through its group's outermost points."),
+                    nGroups = n_groups,
+                    groupVar = htmltools::htmlEscape(group_var),
+                    xVar = htmltools::htmlEscape(x_var),
+                    yVar = htmltools::htmlEscape(y_var),
+                    nTotal = n_total,
+                    index = sprintf("%.2f", discrim_index),
+                    descriptor = separation_quality
+                )
             }
 
             # Generate copy-ready summary
             summary_html <- paste0(
                 "<div style='background-color: rgba(33, 159, 33, 0.1); border-left: 4px solid #28a745; padding: 20px; margin-bottom: 20px; border-radius: 4px; color: inherit;'>",
-                "<h3 style='color: inherit; margin-top: 0;'> Natural Language Summary</h3>",
+                "<h3 style='color: inherit; margin-top: 0;'> ", .("Natural Language Summary"), "</h3>",
 
                 # Add disclaimer about descriptive nature
                 if (n_groups >= 2) {
                     if (is.na(discrim_index)) {
                         paste0(
                             "<div style='background-color: rgba(255, 202, 33, 0.23); border-left: 3px solid #ffc107; padding: 10px; margin: 10px 0; color: inherit;'>",
-                            "<p style='margin: 0; font-size: 13px;'><strong> Note on 'Separation' Assessment:</strong> ",
-                            "The standardized centroid separation index could not be calculated because within-group SD was zero or not estimable on at least one axis. ",
-                            "<strong>This is NOT a formal statistical test.</strong> ",
-                            "For formal inference about group differences, use appropriate statistical tests (MANOVA, discriminant analysis, etc.).</p>",
+                            "<p style='margin: 0; font-size: 13px;'><strong> ", .("Note on 'Separation' Assessment:"), "</strong> ",
+                            .("The standardized centroid separation index could not be calculated because within-group SD was zero or not estimable on at least one axis."), " ",
+                            "<strong>", .("This is NOT a formal statistical test."), "</strong> ",
+                            .("For formal inference about group differences, use appropriate statistical tests (MANOVA, discriminant analysis, etc.)."), "</p>",
                             "</div>"
                         )
                     } else {
                         paste0(
                             "<div style='background-color: rgba(255, 202, 33, 0.23); border-left: 3px solid #ffc107; padding: 10px; margin: 10px 0; color: inherit;'>",
-                            "<p style='margin: 0; font-size: 13px;'><strong> Note on 'Separation' Assessment:</strong> ",
-                            "The descriptor '", separation_quality, "' is based on a descriptive heuristic (discriminability index = ",
-                            sprintf("%.2f", discrim_index),
-                            "; cutoffs: \u2264 1.5 overlapping, > 1.5 to 3.0 moderately separated, > 3.0 well-separated), ",
-                            "defined as the smallest centroid distance between any two groups, after dividing each axis by its pooled (degrees-of-freedom-weighted) within-group SD; groups with fewer than 2 observations are excluded.",
-                            "It therefore describes the worst-separated pair, not the average pair, and ignores X-Y correlation. ",
-                            "<strong>This is NOT a formal statistical test.</strong> ",
-                            "Thresholds are arbitrary descriptive categories, not validated clinical cutoffs. ",
-                            "For formal inference about group differences, use appropriate statistical tests (MANOVA, discriminant analysis, etc.).</p>",
+                            "<p style='margin: 0; font-size: 13px;'><strong> ", .("Note on 'Separation' Assessment:"), "</strong> ",
+                            .fmt(
+                                .("The descriptor '{descriptor}' is based on a descriptive heuristic (discriminability index = {index}; cutoffs: \u2264 1.5 overlapping, > 1.5 to 3.0 moderately separated, > 3.0 well-separated), defined as the smallest centroid distance between any two groups, after dividing each axis by its pooled (degrees-of-freedom-weighted) within-group SD; groups with fewer than 2 observations are excluded."),
+                                descriptor = separation_quality,
+                                index = sprintf("%.2f", discrim_index)
+                            ),
+                            .("It therefore describes the worst-separated pair, not the average pair, and ignores X-Y correlation."), " ",
+                            "<strong>", .("This is NOT a formal statistical test."), "</strong> ",
+                            .("Thresholds are arbitrary descriptive categories, not validated clinical cutoffs."), " ",
+                            .("For formal inference about group differences, use appropriate statistical tests (MANOVA, discriminant analysis, etc.)."), "</p>",
                             "</div>"
                         )
                     }
@@ -1092,40 +1145,17 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 },
 
                 "<div style='background-color: rgba(255, 255, 255, 0.06); padding: 15px; border-radius: 6px; margin: 15px 0; border: 1px solid #c3e6cb; color: inherit;'>",
-                "<h4 style='color: inherit; margin-top: 0;'>Copy-Ready Text:</h4>",
+                "<h4 style='color: inherit; margin-top: 0;'>", .("Copy-Ready Text:"), "</h4>",
                 "<p style='font-family: \"Times New Roman\", serif; line-height: 1.6; margin: 0;'>",
                 # With a single group the comparative wording is not merely
                 # ungrammatical ("revealed 1 distinct groups"), it asserts a
                 # comparison that does not exist - and this text is offered for
                 # use in manuscripts. Give that case its own sentence.
-                if (n_groups < 2) paste0(
-                    "<strong>Hull plot analysis described a single group defined by ",
-                    htmltools::htmlEscape(group_var), ". ",
-                    "The visualization shows the relationship between ", htmltools::htmlEscape(x_var),
-                    " and ", htmltools::htmlEscape(y_var), " across ", n_total, " observations, ",
-                    "with a hull drawn through that group's outermost points. ",
-                    "No between-group comparison is possible from a single group.</strong>"
-                ) else if (is.na(discrim_index)) paste0(
-                    "<strong>Hull plot analysis visualized ", n_groups, " groups defined by ",
-                    htmltools::htmlEscape(group_var), ". ",
-                    "The visualization shows the relationship between ", htmltools::htmlEscape(x_var),
-                    " and ", htmltools::htmlEscape(y_var), " across ", n_total, " observations. ",
-                    "Standardized centroid separation could not be calculated because within-group variability was zero or not estimable on at least one axis; ",
-                    "each hull is drawn through its group's outermost points.</strong>"
-                ) else paste0(
-                    "<strong>Hull plot analysis visualized ", n_groups, " groups defined by ",
-                    htmltools::htmlEscape(group_var), ". ",
-                    "The visualization shows the relationship between ", htmltools::htmlEscape(x_var),
-                    " and ", htmltools::htmlEscape(y_var), " across ", n_total, " observations. ",
-                    "The closest pair of group centroids, measured in within-group SD units (index = ",
-                    sprintf("%.2f", discrim_index), "), is described as ",
-                    separation_quality, "; this describes centroid distance, not hull overlap, ",
-                    "with each hull drawn through its group's outermost points.</strong>"
-                ),
+                "<strong>", copy_ready_text, "</strong>",
                 "</p>",
                 "</div>",
 
-                "<h4 style='color: inherit;'>Key Findings:</h4>",
+                "<h4 style='color: inherit;'>", .("Key Findings:"), "</h4>",
                 "<ul style='color: inherit;'>"
             )
 
@@ -1135,31 +1165,37 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 # group_stats[[group_var]] is NULL and blanked every label.
                 group_name <- as.character(group_stats$.grp[i])
                 n_points <- group_stats$n[i]
-                summary_html <- paste0(summary_html,
-                    "<li><strong>", htmltools::htmlEscape(group_name), ":</strong> ", n_points, " observations (",
-                    round(100 * n_points / n_total, 1), "% of total)</li>"
+                summary_html <- paste0(
+                    summary_html,
+                    "<li><strong>", htmltools::htmlEscape(group_name), ":</strong> ",
+                    .fmt(
+                        .("{n} observations ({pct}% of total)"),
+                        n = n_points,
+                        pct = round(100 * n_points / n_total, 1)
+                    ),
+                    "</li>"
                 )
             }
 
-            summary_html <- paste0(summary_html,
+            summary_html <- paste0(
+                summary_html,
                 "</ul>",
 
-                "<h4 style='color: inherit;'>Clinical Interpretation:</h4>",
+                "<h4 style='color: inherit;'>", .("Clinical Interpretation:"), "</h4>",
                 "<p style='color: inherit;'>",
-                "Hull plots are particularly valuable for identifying patient subgroups, treatment response patterns, ",
-                "and biomarker relationships. ",
+                .("Hull plots are particularly valuable for identifying patient subgroups, treatment response patterns, and biomarker relationships."), " ",
                 # The trailing `else` used to catch the single-group case and
                 # claim "substantial overlap between categories" when there was
                 # only one category.
                 if (n_groups < 2)
-                    "With only one group present there are no categories to compare; add a grouping variable with at least two levels, or check whether missing data removed every observation from the other groups."
+                    .("With only one group present there are no categories to compare; add a grouping variable with at least two levels, or check whether missing data removed every observation from the other groups.")
                 else
-                    "Separation of sample centroids does not establish biological differences, treatment response, or diagnostic discrimination. Interpret the axes and group definitions in context and validate any clinical claim independently.",
+                    .("Separation of sample centroids does not establish biological differences, treatment response, or diagnostic discrimination. Interpret the axes and group definitions in context and validate any clinical claim independently."),
                 "</p>",
 
                 "<p style='font-size: 11px; color: inherit; opacity: 0.75; margin-top: 20px; font-style: italic;'>",
-                "This summary is generated automatically based on the hull plot visualization. ",
-                "Copy the text above for use in reports, presentations, or publications.",
+                .("This summary is generated automatically based on the hull plot visualization."), " ",
+                .("Copy the text above for use in reports, presentations, or publications."),
                 "</p>",
                 "</div>"
             )
@@ -1170,58 +1206,58 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
         .generate_assumptions_guide = function() {
             assumptions_html <- paste0(
                 "<div style='background-color: rgba(255, 203, 33, 0.14); border-left: 4px solid #ff9800; padding: 20px; margin-bottom: 20px; border-radius: 4px; color: inherit;'>",
-                "<h3 style='color: inherit; margin-top: 0;'> Data Requirements &amp; Assumptions</h3>",
+                "<h3 style='color: inherit; margin-top: 0;'> ", .("Data Requirements &amp; Assumptions"), "</h3>",
 
-                "<h4 style='color: inherit;'>Data Requirements:</h4>",
+                "<h4 style='color: inherit;'>", .("Data Requirements:"), "</h4>",
                 "<ul style='color: inherit;'>",
-                "<li><strong>X &amp; Y Variables:</strong> Continuous numeric variables (measurements, scores, biomarker levels)</li>",
-                "<li><strong>Grouping Variable:</strong> Categorical variable (treatment groups, patient types, disease stages)</li>",
-                "<li><strong>Minimum Sample Size:</strong> At least 3 observations per group for meaningful hull boundaries</li>",
-                "<li><strong>Complete Cases:</strong> Missing values in key variables will be excluded from analysis</li>",
+                "<li><strong>", .("X &amp; Y Variables:"), "</strong> ", .("Continuous numeric variables (measurements, scores, biomarker levels)"), "</li>",
+                "<li><strong>", .("Grouping Variable:"), "</strong> ", .("Categorical variable (treatment groups, patient types, disease stages)"), "</li>",
+                "<li><strong>", .("Minimum Sample Size:"), "</strong> ", .("At least 3 observations per group for meaningful hull boundaries"), "</li>",
+                "<li><strong>", .("Complete Cases:"), "</strong> ", .("Missing values in key variables will be excluded from analysis"), "</li>",
                 "</ul>",
 
-                "<h4 style='color: inherit;'>Key Assumptions:</h4>",
+                "<h4 style='color: inherit;'>", .("Key Assumptions:"), "</h4>",
                 "<ul style='color: inherit;'>",
-                "<li><strong>Meaningful Grouping:</strong> The grouping variable represents biologically or clinically relevant categories</li>",
-                "<li><strong>Scale Appropriateness:</strong> X and Y variables are on appropriate scales for comparison</li>",
-                "<li><strong>Data Independence:</strong> Observations should be independent (not repeated measures without appropriate handling)</li>",
-                "<li><strong>Outlier Consideration:</strong> Extreme outliers may distort hull boundaries and interpretation</li>",
+                "<li><strong>", .("Meaningful Grouping:"), "</strong> ", .("The grouping variable represents biologically or clinically relevant categories"), "</li>",
+                "<li><strong>", .("Scale Appropriateness:"), "</strong> ", .("X and Y variables are on appropriate scales for comparison"), "</li>",
+                "<li><strong>", .("Data Independence:"), "</strong> ", .("Observations should be independent (not repeated measures without appropriate handling)"), "</li>",
+                "<li><strong>", .("Outlier Consideration:"), "</strong> ", .("Extreme outliers may distort hull boundaries and interpretation"), "</li>",
                 "</ul>",
 
-                "<h4 style='color: inherit;'>Best Practices:</h4>",
+                "<h4 style='color: inherit;'>", .("Best Practices:"), "</h4>",
                 "<ul style='color: inherit;'>",
-                "<li><strong>Sample Size:</strong> Larger groups (n > 10) provide more stable hull boundaries</li>",
-                "<li><strong>Variable Selection:</strong> Choose variables that are expected to differentiate between groups</li>",
-                "<li><strong>Outlier Management:</strong> Review and investigate outliers before final interpretation</li>",
-                "<li><strong>Clinical Context:</strong> Always interpret results within the specific clinical or research context</li>",
-                "<li><strong>Validation:</strong> Consider complementing with statistical tests for group differences</li>",
+                "<li><strong>", .("Sample Size:"), "</strong> ", .("Larger groups (n > 10) provide more stable hull boundaries"), "</li>",
+                "<li><strong>", .("Variable Selection:"), "</strong> ", .("Choose variables that are expected to differentiate between groups"), "</li>",
+                "<li><strong>", .("Outlier Management:"), "</strong> ", .("Review and investigate outliers before final interpretation"), "</li>",
+                "<li><strong>", .("Clinical Context:"), "</strong> ", .("Always interpret results within the specific clinical or research context"), "</li>",
+                "<li><strong>", .("Validation:"), "</strong> ", .("Consider complementing with statistical tests for group differences"), "</li>",
                 "</ul>",
 
-                "<h4 style='color: inherit;'>When Hull Plots Are Most Useful:</h4>",
+                "<h4 style='color: inherit;'>", .("When Hull Plots Are Most Useful:"), "</h4>",
                 "<ul style='color: inherit;'>",
-                "<li><strong>Exploratory Analysis:</strong> Initial investigation of group patterns and relationships</li>",
-                "<li><strong>Presentation:</strong> Clear visual communication of group boundaries to clinical audiences</li>",
-                "<li><strong>Hypothesis Generation:</strong> Identifying potential subgroups or response patterns</li>",
-                "<li><strong>Quality Control:</strong> Detecting unusual patterns or data quality issues</li>",
+                "<li><strong>", .("Exploratory Analysis:"), "</strong> ", .("Initial investigation of group patterns and relationships"), "</li>",
+                "<li><strong>", .("Presentation:"), "</strong> ", .("Clear visual communication of group boundaries to clinical audiences"), "</li>",
+                "<li><strong>", .("Hypothesis Generation:"), "</strong> ", .("Identifying potential subgroups or response patterns"), "</li>",
+                "<li><strong>", .("Quality Control:"), "</strong> ", .("Detecting unusual patterns or data quality issues"), "</li>",
                 "</ul>",
 
                 "<div style='background-color: rgba(255, 166, 33, 0.35); padding: 15px; border-radius: 6px; margin-top: 15px; border: 2px solid #ff9800; color: inherit;'>",
-                "<h4 style='color: inherit; margin-top: 0;'> Critical Reminder: Exploratory vs. Inferential Analysis</h4>",
-                "<p style='color: inherit; margin: 5px 0;'><strong>Hull plots are DESCRIPTIVE VISUALIZATIONS, not statistical tests.</strong></p>",
+                "<h4 style='color: inherit; margin-top: 0;'> ", .("Critical Reminder: Exploratory vs. Inferential Analysis"), "</h4>",
+                "<p style='color: inherit; margin: 5px 0;'><strong>", .("Hull plots are DESCRIPTIVE VISUALIZATIONS, not statistical tests."), "</strong></p>",
                 "<ul style='color: inherit; margin: 10px 0;'>",
-                "<li><strong>Visual separation \u2260 statistical significance:</strong> Groups may appear separated in a hull plot but not differ significantly when tested formally</li>",
-                "<li><strong>Descriptive indices (e.g., 'well-separated') are heuristics:</strong> These use arbitrary thresholds, not validated statistical cutoffs</li>",
-                "<li><strong>Required for inference:</strong> Complement hull plots with appropriate statistical tests:",
+                "<li><strong>", .("Visual separation \u2260 statistical significance:"), "</strong> ", .("Groups may appear separated in a hull plot but not differ significantly when tested formally"), "</li>",
+                "<li><strong>", .("Descriptive indices (e.g., 'well-separated') are heuristics:"), "</strong> ", .("These use arbitrary thresholds, not validated statistical cutoffs"), "</li>",
+                "<li><strong>", .("Required for inference:"), "</strong> ", .("Complement hull plots with appropriate statistical tests:"),
                 "<ul>",
-                "<li>MANOVA for multivariate group differences</li>",
-                "<li>Discriminant analysis for classification</li>",
-                "<li>Hotelling's T\u00b2 for two-group comparisons</li>",
-                "<li>Permutation tests for complex designs</li>",
+                "<li>", .("MANOVA for multivariate group differences"), "</li>",
+                "<li>", .("Discriminant analysis for classification"), "</li>",
+                "<li>", .("Hotelling's T\u00b2 for two-group comparisons"), "</li>",
+                "<li>", .("Permutation tests for complex designs"), "</li>",
                 "</ul></li>",
-                "<li><strong>Best use case:</strong> Exploratory analysis, hypothesis generation, presentation of patterns</li>",
+                "<li><strong>", .("Best use case:"), "</strong> ", .("Exploratory analysis, hypothesis generation, presentation of patterns"), "</li>",
                 "</ul>",
                 "<p style='color: inherit; margin: 5px 0; font-style: italic;'>",
-                "Never claim statistical significance based solely on hull plot appearance or separation descriptors.",
+                .("Never claim statistical significance based solely on hull plot appearance or separation descriptors."),
                 "</p>",
                 "</div>",
                 "</div>"

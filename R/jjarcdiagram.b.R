@@ -61,19 +61,15 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(NULL)
         },
 
-        # Notice collection rendered into the Preformatted notices result item
-        # (sorted by severity: ERROR -> STRONG_WARNING -> WARNING -> INFO).
+        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .noticeList = list(),
 
         .addNotice = function(type, title, content) {
             entry <- list(type = type, title = title, content = content)
             # Idempotent by identity. Both .run() and .plot() call
             # .prepareNetworkData() on the SAME R6 instance, so the render pass
-            # re-emits every network notice. Dropping an exact duplicate here is
-            # what lets .prepareNetworkData() stop wiping the list -- and the wipe
-            # was destroying notices raised OUTSIDE it (the summary-failure notice
-            # in .run() is added after prepare, so the render pass deleted it and
-            # the user never saw why the summary was missing).
+            # re-emits every network notice. Dropping an exact duplicate here
+            # preserves notices raised outside .prepareNetworkData().
             for (existing in private$.noticeList) {
                 if (identical(existing, entry))
                     return(invisible(NULL))
@@ -83,24 +79,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .renderNotices = function() {
-            if (length(private$.noticeList) == 0) {
-                self$results$notices$setContent("")
-                return()
-            }
-            # Order notices by severity (ERROR -> STRONG_WARNING -> WARNING -> INFO)
-            # while preserving emission order within each severity tier.
-            prios <- vapply(private$.noticeList, function(notice) {
-                switch(notice$type,
-                    ERROR = 1L, STRONG_WARNING = 2L, WARNING = 3L, INFO = 4L, 5L)
-            }, integer(1))
-            ordered_notices <- private$.noticeList[order(prios, seq_along(prios))]
-            blocks <- vapply(ordered_notices, function(notice) {
-                prefix <- switch(notice$type,
-                    ERROR = "ERROR: ", STRONG_WARNING = "WARNING: ",
-                    WARNING = "WARNING: ", "")
-                paste0(prefix, notice$title, "\n", notice$content)
-            }, character(1))
-            self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         # Init function
@@ -1212,33 +1191,40 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
         },
         
+        # library-audit 2026-12-05 jjstatsplot [LOW] DONE: use whole-phrase density/connectivity translations and {} templates
         # Helper method to generate network statistics
         .generateNetworkStats = function(network_data) {
             g <- network_data$g
             
             # Basic network metrics with clinical interpretations
-            density_interp <- ifelse(network_data$density > 0.5, .("highly"), ifelse(network_data$density > 0.2, .("moderately"), .("sparsely")))
-            is_weak_conn <- igraph::is_connected(g, mode = "weak")
-            if (isTRUE(self$options$directed)) {
-                is_strong_conn <- igraph::is_connected(g, mode = "strong")
-                conn_yn <- ifelse(is_weak_conn, .("Yes"), .("No"))
-                connectivity_interp <- if (is_strong_conn) {
-                    .("strongly connected directed network")
-                } else if (is_weak_conn) {
-                    .("weakly connected only; not strongly connected along edge directions")
-                } else {
-                    .("disconnected network with isolated components")
-                }
+            density_phrase <- if (network_data$density > 0.5) {
+                .("highly connected")
+            } else if (network_data$density > 0.2) {
+                .("moderately connected")
             } else {
-                conn_yn <- ifelse(is_weak_conn, .("Yes"), .("No"))
-                connectivity_interp <- ifelse(is_weak_conn, .("connected network"), .("network with isolated components"))
+                .("sparsely connected")
+            }
+            is_weak_conn <- igraph::is_connected(g, mode = "weak")
+            connectivity_status <- if (isTRUE(self$options$directed)) {
+                is_strong_conn <- igraph::is_connected(g, mode = "strong")
+                if (is_strong_conn) {
+                    .("Yes (strongly connected directed network)")
+                } else if (is_weak_conn) {
+                    .("Yes (weakly connected only; not strongly connected along edge directions)")
+                } else {
+                    .("No (disconnected network with isolated components)")
+                }
+            } else if (is_weak_conn) {
+                .("Yes (connected network)")
+            } else {
+                .("No (network with isolated components)")
             }
             
             stats_text <- paste(
                 .("<h3> Network Statistics</h3>"),
                 .("<h4>Basic Metrics:</h4>"),
                 "<ul>",
-                paste(.("<li><strong>Number of Nodes:</strong>"), network_data$n_nodes, "</li>"),
+                paste0("<li>", .fmt(.("<strong>Number of Nodes:</strong> {n}"), n = network_data$n_nodes), "</li>"),
                 if (!is.null(network_data$n_edges_distinct) &&
                     network_data$n_edges_distinct != network_data$n_edges) {
                     sprintf(.("<li><strong>Number of Edges:</strong> %d (%d distinct node pairs; density below is computed on the distinct pairs)</li>"),
@@ -1246,8 +1232,15 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 } else {
                     sprintf(.("<li><strong>Number of Edges:</strong> %d</li>"), network_data$n_edges)
                 },
-                paste(.("<li><strong>Network Density:</strong>"), round(network_data$density, 4), sprintf(.("(%s connected)"), density_interp), "</li>"),
-                paste(.("<li><strong>Is Connected:</strong>"), conn_yn, sprintf(.("(%s)"), connectivity_interp), "</li>"),
+                paste0("<li>", .fmt(
+                    .("<strong>Network Density:</strong> {density} ({phrase})"),
+                    density = round(network_data$density, 4),
+                    phrase = density_phrase
+                ), "</li>"),
+                paste0("<li>", .fmt(
+                    .("<strong>Is Connected:</strong> {status}"),
+                    status = connectivity_status
+                ), "</li>"),
                 "</ul>",
                 sep = "\n"
             )
@@ -1256,8 +1249,13 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             clinical_summary <- paste(
                 .("<h4> Clinical Interpretation:</h4>"),
                 "<div style='background-color: rgba(33, 152, 255, 0.07); padding: 10px; margin: 10px 0; border-left: 4px solid #4CAF50; color: inherit;'>",
-                sprintf(.("<p><strong>Network Overview:</strong> This network contains %d entities with %d relationships, and is %s connected (density = %.3f).</p>"),
-                        network_data$n_nodes, network_data$n_edges, density_interp, network_data$density),
+                paste0("<p>", .fmt(
+                    .("<strong>Network Overview:</strong> This network contains {nodes} entities with {edges} relationships, and is {connectivity} (density = {density})."),
+                    nodes = network_data$n_nodes,
+                    edges = network_data$n_edges,
+                    connectivity = density_phrase,
+                    density = sprintf("%.3f", network_data$density)
+                ), "</p>"),
                 .("<p>Density is the proportion of distinct possible edges observed. It does not establish shared biological pathways, causation, or clinical importance.</p>"),
                 "</div>",
                 sep = "\n"

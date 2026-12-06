@@ -155,7 +155,7 @@ test_that("a numeric with few distinct whole numbers is reported when read as ca
   set.seed(4)
   d <- data.frame(nodes = sample(0:8, 40, TRUE), grp = factor(sample(c("A", "B"), 40, TRUE)))
   n <- sp_notices(statsplot2(data = d, dep = "nodes", group = "grp"))
-  expect_match(n, "'nodes' has 9 distinct whole-number values and is analysed as categorical")
+  expect_match(n, "'nodes' has 9 distinct whole-number values and is analyzed as categorical")
   expect_match(n, "Plot type: independent_factor_factor")
 })
 
@@ -166,7 +166,7 @@ test_that("forceContinuous restores the continuous comparison", {
   d <- data.frame(nodes = sample(0:8, 40, TRUE), grp = factor(sample(c("A", "B"), 40, TRUE)))
   n <- sp_notices(statsplot2(data = d, dep = "nodes", group = "grp", forceContinuous = TRUE))
   expect_match(n, "Plot type: independent_factor_continuous")
-  expect_false(grepl("analysed as categorical", n))
+  expect_false(grepl("analyzed as categorical", n))
 })
 
 test_that("a split level with fewer than two complete rows is announced, not dropped silently", {

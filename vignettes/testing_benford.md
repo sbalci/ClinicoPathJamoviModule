@@ -4,12 +4,12 @@
 
 | Scenario ID | Test Description | Input Data Conditions | Expected Outcome |
 | :--- | :--- | :--- | :--- |
-| **TC-01** | Default options execution | Standard valid dataset | Clean table and plot outputs populated |
-| **TC-02** | Missing values handling | Dataset with 5-15% NAs | Proper omission/imputation notice and valid calculations |
-| **TC-03** | Single-level factor / edge case | Factor with 1 observed level | Graceful advisory notice, no fatal crash |
-| **TC-04** | Empty dataset / zero rows | Dataset with 0 rows | Error notice shown, results hidden gracefully |
-| **TC-05** | Special characters in variable names | Column names with spaces, hyphens, parentheses | Correctly escaped, executed without parsing errors |
-| **TC-06** | Full option permutations | All non-default options enabled | All child tables and visual layers rendered accurately |
+| **TC-01** | Default options execution | Standard valid multi-decade positive dataset | Clean table, report, bin listing, and plot outputs populated |
+| **TC-02** | Missing and non-finite values handling | Dataset with 5-15% NAs or `Inf`/`NaN` | Clean exclusion without imputation; WARNING notice for non-finite values; exact row alignment in bin listing |
+| **TC-03** | Narrow-range and non-numeric edge cases | `< 2` decade positive numeric or factor/character input | Narrow range reported as `Not assessable` with qualified MAD label; non-numeric types rejected cleanly |
+| **TC-04** | Empty dataset / zero rows or non-positive values | 0 rows, `< 30` rows, zeros, or negatives | Error notice and validation card shown; computed outputs blanked and plot state cleared while keeping visible layout (Rule 5) |
+| **TC-05** | Special characters in variable names | Column names with spaces, hyphens, parentheses, non-ASCII, braces | Correctly escaped in `asSource()` and safe across HTML/Preformatted panels |
+| **TC-06** | Digit-depth permutations & lifecycle | `digits = 1, 2, 3`, `var = NULL`, and valid->invalid->valid transitions | Distinct `df = 8, 89, 899`; zero stale outputs after failure or recovery |
 
 ## 2. Automated Test Execution
 

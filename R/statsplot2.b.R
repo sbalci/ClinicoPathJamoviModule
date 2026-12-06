@@ -22,10 +22,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 grouped_manual = list(width = 1200, height_per_row = 450, max_height = 1400)
             ),
 
-            # Notice collection helpers. Uses a single Preformatted (plain-text) output item
-            # (jmvcore::Notice itself serializes fine; the historical crash was caused by
-            # out-of-bounds Group$insert(999, ...), corrected 2026-09). Plain text also
-            # avoids any HTML in notices per project convention. ====
+            # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
             .noticeList = list(),
 
             .addNotice = function(type, title, content) {
@@ -50,23 +47,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             },
 
             .renderNotices = function() {
-                if (length(private$.noticeList) == 0) {
-                    self$results$notices$setContent("")
-                    return()
-                }
-
-                # Plain text only - notices avoid HTML by project convention; the Preformatted
-                # output item renders this literally (no markup, no injection surface).
-                blocks <- vapply(private$.noticeList, function(notice) {
-                    prefix <- switch(notice$type,
-                        ERROR          = "ERROR: ",
-                        STRONG_WARNING = "WARNING: ",
-                        WARNING        = "WARNING: ",
-                        "")
-                    paste0(prefix, notice$title, "\n", notice$content)
-                }, character(1))
-
-                self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+                .renderNativeNotices(self, private$.noticeList)
             },
 
             # HTML sanitization for security
@@ -111,12 +92,13 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
 
                 # Basic data validation
                 if (nrow(data) < 2) {
-                    jmvcore::reject(glue::glue(
-                        "Insufficient data for {plot_type}.\n",
-                        " - Variables: {y_var} by {x_var}\n",
-                        " - Found: {nrow(data)} observation(s)\n",
-                        " - Required: >=2 observations\n",
-                        " - Check your data filtering."
+                    jmvcore::reject(paste(
+                        .fmt(.("Insufficient data for {plotType}."), plotType = plot_type),
+                        paste0(" - ", .fmt(.("Variables: {yVar} by {xVar}"), yVar = y_var, xVar = x_var)),
+                        paste0(" - ", .fmt(.("Found: {n} observation(s)"), n = nrow(data))),
+                        paste0(" - ", .("Required: >=2 observations")),
+                        paste0(" - ", .("Check your data filtering.")),
+                        sep = "\n"
                     ))
                     return(FALSE)
                 }
@@ -127,21 +109,23 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
 
                 # Check for sufficient non-missing values
                 if (length(y_data_clean) < 2) {
-                    jmvcore::reject(glue::glue(
-                        "Dependent variable '{y_var}' has insufficient non-missing values for {plot_type}.\n",
-                        " - Found: {length(y_data_clean)} valid value(s)\n",
-                        " - Required: >=2 valid values\n",
-                        " - Check for missing data in '{y_var}'."
+                    jmvcore::reject(paste(
+                        .fmt(.("Dependent variable '{yVar}' has insufficient non-missing values for {plotType}."), yVar = y_var, plotType = plot_type),
+                        paste0(" - ", .fmt(.("Found: {n} valid value(s)"), n = length(y_data_clean))),
+                        paste0(" - ", .("Required: >=2 valid values")),
+                        paste0(" - ", .fmt(.("Check for missing data in '{yVar}'."), yVar = y_var)),
+                        sep = "\n"
                     ))
                     return(FALSE)
                 }
 
                 if (length(x_data_clean) < 2) {
-                    jmvcore::reject(glue::glue(
-                        "Grouping variable '{x_var}' has insufficient non-missing values for {plot_type}.\n",
-                        " - Found: {length(x_data_clean)} valid value(s)\n",
-                        " - Required: >=2 valid values\n",
-                        " - Check for missing data in '{x_var}'."
+                    jmvcore::reject(paste(
+                        .fmt(.("Grouping variable '{xVar}' has insufficient non-missing values for {plotType}."), xVar = x_var, plotType = plot_type),
+                        paste0(" - ", .fmt(.("Found: {n} valid value(s)"), n = length(x_data_clean))),
+                        paste0(" - ", .("Required: >=2 valid values")),
+                        paste0(" - ", .fmt(.("Check for missing data in '{xVar}'."), xVar = x_var)),
+                        sep = "\n"
                     ))
                     return(FALSE)
                 }
@@ -150,10 +134,11 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 if (is.factor(data[[y_var]])) {
                     y_levels <- length(unique(y_data_clean))
                     if (y_levels < 1) {
-                        jmvcore::reject(glue::glue(
-                            "Factor variable '{y_var}' has no valid levels for {plot_type}.\n",
-                            " - All values are missing after data cleaning\n",
-                            " - Check data for: {paste(unique(data[[y_var]]), collapse=', ')}"
+                        jmvcore::reject(paste(
+                            .fmt(.("Factor variable '{yVar}' has no valid levels for {plotType}."), yVar = y_var, plotType = plot_type),
+                            paste0(" - ", .("All values are missing after data cleaning")),
+                            paste0(" - ", .fmt(.("Check data for: {vals}"), vals = paste(unique(data[[y_var]]), collapse = ', '))),
+                            sep = "\n"
                         ))
                         return(FALSE)
                     }
@@ -162,10 +147,11 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 if (is.factor(data[[x_var]])) {
                     x_levels <- length(unique(x_data_clean))
                     if (x_levels < 1) {
-                        jmvcore::reject(glue::glue(
-                            "Factor variable '{x_var}' has no valid levels for {plot_type}.\n",
-                            " - All values are missing after data cleaning\n",
-                            " - Check data for: {paste(unique(data[[x_var]]), collapse=', ')}"
+                        jmvcore::reject(paste(
+                            .fmt(.("Factor variable '{xVar}' has no valid levels for {plotType}."), xVar = x_var, plotType = plot_type),
+                            paste0(" - ", .("All values are missing after data cleaning")),
+                            paste0(" - ", .fmt(.("Check data for: {vals}"), vals = paste(unique(data[[x_var]]), collapse = ', '))),
+                            sep = "\n"
                         ))
                         return(FALSE)
                     }
@@ -214,11 +200,15 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         # reported and the option above is the escape hatch.
                         if (unique_vals > 0 && unique_vals <= 15 &&
                             all(abs(v_fin - round(v_fin)) < .Machine$double.eps^0.5)) {
-                            private$.addNotice('WARNING', 'Numeric variable analysed as categorical', glue::glue(
-                                "'{label}' has {unique_vals} distinct whole-number values and is analysed as categorical, ",
-                                "which changes the plot type and the test. ",
-                                "Enable 'Treat all numeric variables as continuous' to compare it as a continuous measure."
-                            ))
+                            private$.addNotice(
+                                'WARNING',
+                                .("Numeric variable analyzed as categorical"),
+                                .fmt(
+                                    .("'{label}' has {uniqueVals} distinct whole-number values and is analyzed as categorical, which changes the plot type and the test. Enable 'Treat all numeric variables as continuous' to compare it as a continuous measure."),
+                                    label = label,
+                                    uniqueVals = unique_vals
+                                )
+                            )
                             return("factor")
                         }
                         return("continuous")
@@ -254,12 +244,17 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 # Add warnings for unexpected variable types - surfaced via the notices output
                 # (base warning() is not reliably shown in the jamovi UI).
                 if (dep_type == "unknown" || group_type == "unknown") {
-                    private$.addNotice('WARNING', 'Unexpected Variable Types', glue::glue(
-                        "Unexpected variable types detected.\n",
-                        " - {analysis_info$dep_var}: {class(mydep)[1]}\n",
-                        " - {analysis_info$group_var}: {class(mygroup)[1]}\n",
-                        " - Analysis may not work as expected."
-                    ))
+                    private$.addNotice(
+                        'WARNING',
+                        .("Unexpected Variable Types"),
+                        paste(
+                            .("Unexpected variable types detected."),
+                            paste0(" - ", analysis_info$dep_var, ": ", class(mydep)[1]),
+                            paste0(" - ", analysis_info$group_var, ": ", class(mygroup)[1]),
+                            paste0(" - ", .("Analysis may not work as expected.")),
+                            sep = "\n"
+                        )
+                    )
                 }
                 
                 # Cache the result
@@ -277,57 +272,105 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
 
                 # Generate HTML explanation message based on plot type
                 html <- "<div style='background-color: rgba(138, 155, 172, 0.06); border-left: 4px solid #2196f3; padding: 15px; margin: 10px 0; border-radius: 4px; color: inherit;'>"
-                html <- paste0(html, "<h4 style='margin-top: 0; color: #1976d2;'>Plot Selection Summary</h4>")
+                html <- paste0(html, "<h4 style='margin-top: 0; color: #1976d2;'>", .("Plot Selection Summary"), "</h4>")
 
                 # Main message based on plot type
                 base_message <- switch(analysis_info$plot_type,
-                    "independent_factor_continuous" = glue::glue(
-                        "<p><strong>Violin plot</strong> will be used to compare <code>{dep_var_safe}</code> <em>({dep_type_safe})</em> between independent groups defined by <code>{group_var_safe}</code> <em>({group_type_safe})</em>.</p>"
+                    "independent_factor_continuous" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("<strong>Violin plot</strong> will be used to compare <code>{depVar}</code> <em>({depType})</em> between independent groups defined by <code>{groupVar}</code> <em>({groupType})</em>."),
+                            depVar = dep_var_safe, depType = dep_type_safe, groupVar = group_var_safe, groupType = group_type_safe
+                        ),
+                        "</p>"
                     ),
-                    "independent_continuous_continuous" = glue::glue(
-                        "<p><strong>Scatter plot</strong> will examine the relationship between <code>{group_var_safe}</code> <em>({group_type_safe})</em> and <code>{dep_var_safe}</code> <em>({dep_type_safe})</em>.</p>"
+                    "independent_continuous_continuous" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("<strong>Scatter plot</strong> will examine the relationship between <code>{groupVar}</code> <em>({groupType})</em> and <code>{depVar}</code> <em>({depType})</em>."),
+                            groupVar = group_var_safe, groupType = group_type_safe, depVar = dep_var_safe, depType = dep_type_safe
+                        ),
+                        "</p>"
                     ),
-                    "independent_factor_factor" = glue::glue(
-                        "<p><strong>Bar chart</strong> will compare <code>{dep_var_safe}</code> <em>({dep_type_safe})</em> across categories of <code>{group_var_safe}</code> <em>({group_type_safe})</em>.</p>"
+                    "independent_factor_factor" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("<strong>Bar chart</strong> will compare <code>{depVar}</code> <em>({depType})</em> across categories of <code>{groupVar}</code> <em>({groupType})</em>."),
+                            depVar = dep_var_safe, depType = dep_type_safe, groupVar = group_var_safe, groupType = group_type_safe
+                        ),
+                        "</p>"
                     ),
-                    "independent_continuous_factor" = glue::glue(
-                        "<p><strong>Horizontal group-comparison plot</strong> will compare <code>{dep_var_safe}</code> <em>({dep_type_safe})</em> with <code>{group_var_safe}</code> <em>({group_type_safe})</em>.</p>",
+                    "independent_continuous_factor" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("<strong>Horizontal group-comparison plot</strong> will compare <code>{depVar}</code> <em>({depType})</em> with <code>{groupVar}</code> <em>({groupType})</em>."),
+                            depVar = dep_var_safe, depType = dep_type_safe, groupVar = group_var_safe, groupType = group_type_safe
+                        ),
+                        "</p>",
                         "<p style='background-color: rgba(255, 169, 33, 0.14); padding: 8px; border-radius: 4px; color: inherit;'>",
-                        "<strong>Tip:</strong> Consider switching variables for a more conventional visualization.</p>"
+                        .("<strong>Tip:</strong> Consider switching variables for a more conventional visualization."),
+                        "</p>"
                     ),
-                    "repeated_factor_continuous" = glue::glue(
-                        "<p><strong>Paired violin plot</strong> will compare <code>{dep_var_safe}</code> <em>({dep_type_safe})</em> between repeated measurements defined by <code>{group_var_safe}</code> <em>({group_type_safe})</em>.</p>",
-                        "<p style='font-size: 0.9em;'><strong>Advanced options:</strong> ",
-                        "For more customization, use <code>jjstatsplot::jjwithinstats</code>. ",
-                        "To verify results, check with <code>jmv::ttestPS</code> for paired samples t-test.</p>"
+                    "repeated_factor_continuous" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("<strong>Paired violin plot</strong> will compare <code>{depVar}</code> <em>({depType})</em> between repeated measurements defined by <code>{groupVar}</code> <em>({groupType})</em>."),
+                            depVar = dep_var_safe, depType = dep_type_safe, groupVar = group_var_safe, groupType = group_type_safe
+                        ),
+                        "</p>",
+                        "<p style='font-size: 0.9em;'>",
+                        .("<strong>Advanced options:</strong> For more customization, use <code>jjstatsplot::jjwithinstats</code>. To verify results, check with <code>jmv::ttestPS</code> for paired samples t-test."),
+                        "</p>"
                     ),
-                    "repeated_continuous_continuous" = glue::glue(
-                        "<p><strong>Basic scatter plot</strong> will be generated for repeated measurements of <code>{group_var_safe}</code> and <code>{dep_var_safe}</code>.</p>",
+                    "repeated_continuous_continuous" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("<strong>Basic scatter plot</strong> will be generated for repeated measurements of <code>{groupVar}</code> and <code>{depVar}</code>."),
+                            groupVar = group_var_safe, depVar = dep_var_safe
+                        ),
+                        "</p>",
                         "<div style='background-color: rgba(255, 169, 33, 0.14); padding: 10px; margin: 10px 0; border-radius: 4px; color: inherit;'>",
-                        "<strong>Limited Support:</strong> Specialized functions don't support this combination. Consider:<br>",
-                        "<ul style='margin: 5px 0; padding-left: 20px;'>",
-                        "<li>Using 'independent' design instead</li>",
-                        "<li>Creating difference scores</li>",
-                        "<li>Using correlation analysis</li>",
+                        .("<strong>Limited Support:</strong> Specialized functions don't support this combination. Consider:"),
+                        "<br><ul style='margin: 5px 0; padding-left: 20px;'>",
+                        "<li>", .("Using 'independent' design instead"), "</li>",
+                        "<li>", .("Creating difference scores"), "</li>",
+                        "<li>", .("Using correlation analysis"), "</li>",
                         "</ul></div>"
                     ),
-                    "repeated_factor_factor" = glue::glue(
-                        "<p><strong>Alluvial diagram</strong> will show repeated measurements of <code>{dep_var_safe}</code> <em>({dep_type_safe})</em> and <code>{group_var_safe}</code> <em>({group_type_safe})</em>.</p>"
+                    "repeated_factor_factor" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("<strong>Alluvial diagram</strong> will show repeated measurements of <code>{depVar}</code> <em>({depType})</em> and <code>{groupVar}</code> <em>({groupType})</em>."),
+                            depVar = dep_var_safe, depType = dep_type_safe, groupVar = group_var_safe, groupType = group_type_safe
+                        ),
+                        "</p>"
                     ),
-                    "repeated_continuous_factor" = glue::glue(
-                        "<p><strong>Basic visualization</strong> will be generated for <code>{dep_var_safe}</code> vs <code>{group_var_safe}</code> in repeated measures.</p>",
+                    "repeated_continuous_factor" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("<strong>Basic visualization</strong> will be generated for <code>{depVar}</code> vs <code>{groupVar}</code> in repeated measures."),
+                            depVar = dep_var_safe, groupVar = group_var_safe
+                        ),
+                        "</p>",
                         "<div style='background-color: rgba(255, 169, 33, 0.14); padding: 10px; margin: 10px 0; border-radius: 4px; color: inherit;'>",
-                        "<strong>Limited Support:</strong> Consider alternatives:<br>",
-                        "<ul style='margin: 5px 0; padding-left: 20px;'>",
-                        "<li>Switching variables (<code>{group_var_safe}</code> as dependent)</li>",
-                        "<li>Using 'independent' design</li>",
-                        "<li>Creating summary scores</li>",
+                        .("<strong>Limited Support:</strong> Consider alternatives:"),
+                        "<br><ul style='margin: 5px 0; padding-left: 20px;'>",
+                        "<li>", .fmt(.("Switching variables (<code>{groupVar}</code> as dependent)"), groupVar = group_var_safe), "</li>",
+                        "<li>", .("Using 'independent' design"), "</li>",
+                        "<li>", .("Creating summary scores"), "</li>",
                         "</ul></div>"
                     ),
                     # Default case
-                    glue::glue(
-                        "<p><strong>Basic ggplot2 visualization</strong> will be used for <code>{dep_var_safe}</code> vs <code>{group_var_safe}</code> with {private$.safeHtmlOutput(analysis_info$direction)} design.</p>",
-                        "<p style='color: inherit;'><em>Specialized statistical plots are not available for this combination.</em></p>"
+                    paste0(
+                        "<p>",
+                        .fmt(
+                            .("<strong>Basic ggplot2 visualization</strong> will be used for <code>{depVar}</code> vs <code>{groupVar}</code> with {direction} design."),
+                            depVar = dep_var_safe, groupVar = group_var_safe, direction = private$.safeHtmlOutput(analysis_info$direction)
+                        ),
+                        "</p>",
+                        "<p style='color: inherit;'><em>",
+                        .("Specialized statistical plots are not available for this combination."),
+                        "</em></p>"
                     )
                 )
 
@@ -336,22 +379,26 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 # Add notes about option applicability
                 notes_html <- ""
 
+                # library-audit 2026-12-05 jjstatsplot [LOW] DONE: wrap explanation notes in .() and spell Cramér's V with \u00e9
                 # Note about statistical approach
                 if (identical(analysis_info$plot_type, "repeated_factor_factor")) {
                     notes_html <- paste0(notes_html,
                         "<p style='background-color: rgba(33, 152, 239, 0.13); padding: 8px; border-radius: 4px; font-size: 0.9em; color: inherit;'>",
-                        "<strong>Note:</strong> Statistical approach option does not apply to descriptive alluvial diagrams.</p>"
+                        .("<strong>Note:</strong> Statistical approach option does not apply to descriptive alluvial diagrams."),
+                        "</p>"
                     )
                 } else if (identical(analysis_info$plot_type, "independent_factor_factor")) {
                     if (identical(analysis_info$distribution, "bf")) {
                         notes_html <- paste0(notes_html,
                             "<p style='background-color: rgba(33, 152, 239, 0.13); padding: 8px; border-radius: 4px; font-size: 0.9em; color: inherit;'>",
-                            "<strong>Note:</strong> Bayesian statistical approach computes a Gunel-Dickey contingency-table Bayes factor and posterior Cramer's V.</p>"
+                            .("<strong>Note:</strong> Bayesian statistical approach computes a Gunel-Dickey contingency-table Bayes factor and posterior Cram\u00e9r's V."),
+                            "</p>"
                         )
                     } else {
                         notes_html <- paste0(notes_html,
                             "<p style='background-color: rgba(33, 152, 239, 0.13); padding: 8px; border-radius: 4px; font-size: 0.9em; color: inherit;'>",
-                            "<strong>Note:</strong> Frequentist and robust approaches use Pearson's Chi-square test and bias-corrected Cramer's V for categorical comparisons (select Bayesian for a contingency-table Bayes factor).</p>"
+                            .("<strong>Note:</strong> Frequentist and robust approaches use Pearson's Chi-square test and bias-corrected Cram\u00e9r's V for categorical comparisons (select Bayesian for a contingency-table Bayes factor)."),
+                            "</p>"
                         )
                     }
                 }
@@ -360,22 +407,28 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 if (analysis_info$plot_type == "repeated_factor_factor") {
                     notes_html <- paste0(notes_html,
                         "<p style='background-color: rgba(33, 159, 43, 0.1); padding: 8px; border-radius: 4px; font-size: 0.9em; color: inherit;'>",
-                        "<strong>Alluvial style option is available</strong> for this repeated categorical comparison.</p>"
+                        .("<strong>Alluvial style option is available</strong> for this repeated categorical comparison."),
+                        "</p>"
                     )
                 } else if (analysis_info$direction == "repeated") {
                     notes_html <- paste0(notes_html,
                         "<p style='background-color: rgba(33, 152, 239, 0.13); padding: 8px; border-radius: 4px; font-size: 0.9em; color: inherit;'>",
-                        "<strong>Note:</strong> Alluvial style option only applies to repeated factor vs factor comparisons.</p>"
+                        .("<strong>Note:</strong> Alluvial style option only applies to repeated factor vs factor comparisons."),
+                        "</p>"
                     )
                 }
 
                 # Plot type information
                 plot_type_safe <- private$.safeHtmlOutput(analysis_info$plot_type)
-                notes_html <- paste0(notes_html,
+                notes_html <- paste0(
+                    notes_html,
                     "<p style='color: inherit; font-size: 0.85em; margin-top: 10px;'>",
-                    "<strong>Technical details:</strong> Plot type: <code>", plot_type_safe, "</code> | ",
-                    "Variables: <code>", dep_var_safe, "</code> (", dep_type_safe, ") vs ",
-                    "<code>", group_var_safe, "</code> (", group_type_safe, ")</p>"
+                    .fmt(
+                        .("<strong>Technical details:</strong> Plot type: <code>{plotType}</code> | Variables: <code>{depVar}</code> ({depType}) vs <code>{groupVar}</code> ({groupType})"),
+                        plotType = plot_type_safe, depVar = dep_var_safe, depType = dep_type_safe,
+                        groupVar = group_var_safe, groupType = group_type_safe
+                    ),
+                    "</p>"
                 )
 
                 html <- paste0(html, notes_html, "</div>")
@@ -390,69 +443,105 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
 
                 # Start HTML container
                 html <- "<div style='background-color: rgba(114, 184, 33, 0.1); border-left: 4px solid #689f38; padding: 15px; margin: 10px 0; border-radius: 4px; color: inherit;'>"
-                html <- paste0(html, "<h4 style='margin-top: 0; color: #558b2f;'>Clinical Interpretation</h4>")
+                html <- paste0(html, "<h4 style='margin-top: 0; color: #558b2f;'>", .("Clinical Interpretation"), "</h4>")
 
                 # Main interpretation based on plot type
                 interpretation <- switch(analysis_info$plot_type,
-                    "independent_factor_continuous" = glue::glue(
-                        "<p>This <strong>violin plot</strong> compares the distribution of <code>{dep_var_safe}</code> between different <code>{group_var_safe}</code> groups.</p>",
+                    "independent_factor_continuous" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("This <strong>violin plot</strong> compares the distribution of <code>{depVar}</code> between different <code>{groupVar}</code> groups."),
+                            depVar = dep_var_safe, groupVar = group_var_safe
+                        ),
+                        "</p>",
                         "<ul style='margin: 10px 0; padding-left: 20px;'>",
-                        "<li><strong>Medians:</strong> Center lines show typical values in each group</li>",
-                        "<li><strong>Spread:</strong> Taller violins and wider interquartile boxes indicate greater variability</li>",
-                        "<li><strong>Distribution shape:</strong> Violin width reveals data density (concentration of observations) at different values</li>",
-                        "<li><strong>Statistical testing:</strong> Included when applicable to assess group differences</li>",
+                        "<li>", .("<strong>Medians:</strong> Center lines show typical values in each group"), "</li>",
+                        "<li>", .("<strong>Spread:</strong> Taller violins and wider interquartile boxes indicate greater variability"), "</li>",
+                        "<li>", .("<strong>Distribution shape:</strong> Violin width reveals data density (concentration of observations) at different values"), "</li>",
+                        "<li>", .("<strong>Statistical testing:</strong> Included when applicable to assess group differences"), "</li>",
                         "</ul>"
                     ),
-                    "independent_continuous_continuous" = glue::glue(
-                        "<p>This <strong>scatter plot</strong> examines the linear relationship between <code>{group_var_safe}</code> and <code>{dep_var_safe}</code>.</p>",
+                    "independent_continuous_continuous" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("This <strong>scatter plot</strong> examines the linear relationship between <code>{groupVar}</code> and <code>{depVar}</code>."),
+                            groupVar = group_var_safe, depVar = dep_var_safe
+                        ),
+                        "</p>",
                         "<ul style='margin: 10px 0; padding-left: 20px;'>",
-                        "<li><strong>Trend line:</strong> Shows the association direction and strength</li>",
-                        "<li><strong>Confidence bands:</strong> Gray area indicates uncertainty in the trend</li>",
-                        "<li><strong>Positive slope:</strong> Higher {group_var_safe} values \u2192 higher {dep_var_safe} values</li>",
-                        "<li><strong>Correlation:</strong> Tighter scatter around line indicates stronger association</li>",
+                        "<li>", .("<strong>Trend line:</strong> Shows the association direction and strength"), "</li>",
+                        "<li>", .("<strong>Confidence bands:</strong> Gray area indicates uncertainty in the trend"), "</li>",
+                        "<li>", .fmt(.("<strong>Positive slope:</strong> Higher {groupVar} values \u2192 higher {depVar} values"), groupVar = group_var_safe, depVar = dep_var_safe), "</li>",
+                        "<li>", .("<strong>Correlation:</strong> Tighter scatter around line indicates stronger association"), "</li>",
                         "</ul>"
                     ),
-                    "independent_factor_factor" = glue::glue(
-                        "<p>This <strong>bar chart</strong> compares the frequency distribution of <code>{dep_var_safe}</code> categories across <code>{group_var_safe}</code> groups.</p>",
+                    "independent_factor_factor" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("This <strong>bar chart</strong> compares the frequency distribution of <code>{depVar}</code> categories across <code>{groupVar}</code> groups."),
+                            depVar = dep_var_safe, groupVar = group_var_safe
+                        ),
+                        "</p>",
                         "<ul style='margin: 10px 0; padding-left: 20px;'>",
-                        "<li><strong>Bar height:</strong> Represents count or proportion in each category</li>",
-                        "<li><strong>Height differences:</strong> Indicate varying proportions between groups</li>",
-                        "<li><strong>Statistical test:</strong> Chi-square test (or Bayesian contingency-table test when Bayesian approach is selected) evaluates independence between variables</li>",
-                        "<li><strong>Patterns:</strong> Look for systematic differences across groups</li>",
+                        "<li>", .("<strong>Bar height:</strong> Represents count or proportion in each category"), "</li>",
+                        "<li>", .("<strong>Height differences:</strong> Indicate varying proportions between groups"), "</li>",
+                        "<li>", .("<strong>Statistical test:</strong> Chi-square test (or Bayesian contingency-table test when Bayesian approach is selected) evaluates independence between variables"), "</li>",
+                        "<li>", .("<strong>Patterns:</strong> Look for systematic differences across groups"), "</li>",
                         "</ul>"
                     ),
-                    "repeated_factor_continuous" = glue::glue(
-                        "<p>This <strong>paired violin plot</strong> compares <code>{dep_var_safe}</code> between two time points or conditions (<code>{group_var_safe}</code>).</p>",
+                    "repeated_factor_continuous" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("This <strong>paired violin plot</strong> compares <code>{depVar}</code> between two time points or conditions (<code>{groupVar}</code>)."),
+                            depVar = dep_var_safe, groupVar = group_var_safe
+                        ),
+                        "</p>",
                         "<ul style='margin: 10px 0; padding-left: 20px;'>",
-                        "<li><strong>Connected points:</strong> Show individual subject changes over time</li>",
-                        "<li><strong>Distribution shift:</strong> Shows the overall change between the two time points or conditions</li>",
-                        "<li><strong>Statistical test:</strong> Evaluates if mean change differs significantly from zero</li>",
-                        "<li><strong>Individual variability:</strong> Lines show subject-specific responses</li>",
+                        "<li>", .("<strong>Connected points:</strong> Show individual subject changes over time"), "</li>",
+                        "<li>", .("<strong>Distribution shift:</strong> Shows the overall change between the two time points or conditions"), "</li>",
+                        "<li>", .("<strong>Statistical test:</strong> Evaluates if mean change differs significantly from zero"), "</li>",
+                        "<li>", .("<strong>Individual variability:</strong> Lines show subject-specific responses"), "</li>",
                         "</ul>"
                     ),
-                    "repeated_factor_factor" = glue::glue(
-                        "<p>This <strong>alluvial diagram</strong> shows how subjects transition between <code>{dep_var_safe}</code> categories from <code>{group_var_safe}</code>.</p>",
+                    "repeated_factor_factor" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("This <strong>alluvial diagram</strong> shows how subjects transition between <code>{depVar}</code> categories from <code>{groupVar}</code>."),
+                            depVar = dep_var_safe, groupVar = group_var_safe
+                        ),
+                        "</p>",
                         "<ul style='margin: 10px 0; padding-left: 20px;'>",
-                        "<li><strong>Flow thickness:</strong> Represents the number of subjects in each transition</li>",
-                        "<li><strong>Pathways:</strong> Show movement between categories over time</li>",
-                        "<li><strong>Applications:</strong> Tracking disease stages, treatment responses, or classifications</li>",
-                        "<li><strong>Stability:</strong> Straight flows = stable categories; crossed flows = changes</li>",
+                        "<li>", .("<strong>Flow thickness:</strong> Represents the number of subjects in each transition"), "</li>",
+                        "<li>", .("<strong>Pathways:</strong> Show movement between categories over time"), "</li>",
+                        "<li>", .("<strong>Applications:</strong> Tracking disease stages, treatment responses, or classifications"), "</li>",
+                        "<li>", .("<strong>Stability:</strong> Straight flows = stable categories; crossed flows = changes"), "</li>",
                         "</ul>"
                     ),
-                    "independent_continuous_factor" = glue::glue(
-                        "<p>This <strong>horizontal group-comparison plot</strong> shows the distribution of <code>{group_var_safe}</code> values within each <code>{dep_var_safe}</code> category.</p>",
+                    "independent_continuous_factor" = paste0(
+                        "<p>",
+                        .fmt(
+                            .("This <strong>horizontal group-comparison plot</strong> shows the distribution of <code>{groupVar}</code> values within each <code>{depVar}</code> category."),
+                            groupVar = group_var_safe, depVar = dep_var_safe
+                        ),
+                        "</p>",
                         "<ul style='margin: 10px 0; padding-left: 20px;'>",
-                        "<li><strong>Individual dots:</strong> Each represents a single observation</li>",
-                        "<li><strong>Central tendency:</strong> Compare typical values between categories</li>",
-                        "<li><strong>Spread:</strong> Horizontal spread shows variability within categories</li>",
-                        "<li><strong>Outliers:</strong> Isolated dots may represent unusual cases</li>",
+                        "<li>", .("<strong>Individual dots:</strong> Each represents a single observation"), "</li>",
+                        "<li>", .("<strong>Central tendency:</strong> Compare typical values between categories"), "</li>",
+                        "<li>", .("<strong>Spread:</strong> Horizontal spread shows variability within categories"), "</li>",
+                        "<li>", .("<strong>Outliers:</strong> Isolated dots may represent unusual cases"), "</li>",
                         "</ul>"
                     ),
                     # Default for unsupported combinations
-                    glue::glue(
-                        "<p>This <strong>basic plot</strong> shows the relationship between <code>{dep_var_safe}</code> and <code>{group_var_safe}</code>.</p>",
-                        "<p style='color: inherit;'><em>While specialized statistical tests aren't available for this combination, ",
-                        "the visualization can still provide valuable insights about patterns in your data.</em></p>"
+                    paste0(
+                        "<p>",
+                        .fmt(
+                            .("This <strong>basic plot</strong> shows the relationship between <code>{depVar}</code> and <code>{groupVar}</code>."),
+                            depVar = dep_var_safe, groupVar = group_var_safe
+                        ),
+                        "</p>",
+                        "<p style='color: inherit;'><em>",
+                        .("While specialized statistical tests aren't available for this combination, the visualization can still provide valuable insights about patterns in your data."),
+                        "</em></p>"
                     )
                 )
 
@@ -462,43 +551,57 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 if (analysis_info$dep_type == "continuous" || analysis_info$group_type == "continuous" ||
                     (identical(analysis_info$plot_type, "independent_factor_factor") && identical(analysis_info$distribution, "bf"))) {
                     assumption_html <- "<div style='background-color: rgba(255, 255, 255, 0.06); padding: 10px; margin-top: 10px; border-radius: 4px; border: 1px solid #ddd; color: inherit;'>"
-                    assumption_html <- paste0(assumption_html, "<h5 style='margin-top: 0; color: inherit;'>Statistical Approach</h5>")
+                    assumption_html <- paste0(assumption_html, "<h5 style='margin-top: 0; color: inherit;'>", .("Statistical Approach"), "</h5>")
 
                     if (analysis_info$distribution == "p") {
-                        assumption_html <- paste0(assumption_html,
-                            "<p style='margin: 5px 0;'><strong>Parametric:</strong> Assumes normally distributed data. ",
-                            "Best for continuous variables with bell-shaped distributions.</p>",
+                        assumption_html <- paste0(
+                            assumption_html,
+                            "<p style='margin: 5px 0;'>",
+                            .("<strong>Parametric:</strong> Assumes normally distributed data. Best for continuous variables with bell-shaped distributions."),
+                            "</p>",
                             "<p style='font-size: 0.85em; color: inherit;'>",
-                            "<strong>When to use:</strong> Data appears symmetric, no extreme outliers, n\u226530 per group</p>"
+                            .("<strong>When to use:</strong> Data appears symmetric, no extreme outliers, n\u226530 per group"),
+                            "</p>"
                         )
                     } else if (analysis_info$distribution == "np") {
-                        assumption_html <- paste0(assumption_html,
-                            "<p style='margin: 5px 0;'><strong>Nonparametric:</strong> Distribution-free method. ",
-                            "Suitable for skewed data, ordinal scales, or when normality assumptions are violated.</p>",
+                        assumption_html <- paste0(
+                            assumption_html,
+                            "<p style='margin: 5px 0;'>",
+                            .("<strong>Nonparametric:</strong> Distribution-free method. Suitable for skewed data, ordinal scales, or when normality assumptions are violated."),
+                            "</p>",
                             "<p style='font-size: 0.85em; color: inherit;'>",
-                            "<strong>When to use:</strong> Skewed data, outliers present, ordinal scales, small samples</p>"
+                            .("<strong>When to use:</strong> Skewed data, outliers present, ordinal scales, small samples"),
+                            "</p>"
                         )
                     } else if (analysis_info$distribution == "r") {
-                        assumption_html <- paste0(assumption_html,
-                            "<p style='margin: 5px 0;'><strong>Robust:</strong> Less sensitive to outliers. ",
-                            "Good choice when data contains extreme values that might affect standard tests.</p>",
+                        assumption_html <- paste0(
+                            assumption_html,
+                            "<p style='margin: 5px 0;'>",
+                            .("<strong>Robust:</strong> Less sensitive to outliers. Good choice when data contains extreme values that might affect standard tests."),
+                            "</p>",
                             "<p style='font-size: 0.85em; color: inherit;'>",
-                            "<strong>When to use:</strong> Outliers present but meaningful, heavy-tailed distributions</p>"
+                            .("<strong>When to use:</strong> Outliers present but meaningful, heavy-tailed distributions"),
+                            "</p>"
                         )
                     } else if (analysis_info$distribution == "bf") {
-                        assumption_html <- paste0(assumption_html,
-                            "<p style='margin: 5px 0;'><strong>Bayesian:</strong> Quantifies relative evidence for the alternative vs. null hypothesis (Jeffreys, 1961; Lee &amp; Wagenmakers, 2013).</p>",
+                        assumption_html <- paste0(
+                            assumption_html,
+                            "<p style='margin: 5px 0;'>",
+                            .("<strong>Bayesian:</strong> Quantifies relative evidence for the alternative vs. null hypothesis (Jeffreys, 1961; Lee &amp; Wagenmakers, 2013)."),
+                            "</p>",
                             "<ul style='margin: 5px 0; padding-left: 20px; font-size: 0.9em;'>",
-                            "<li>BF10 &gt; 3: Moderate evidence for the alternative</li>",
-                            "<li>BF10 &gt; 10: Strong evidence for the alternative</li>",
-                            "<li>BF10 &gt; 30: Very strong evidence for the alternative</li>",
-                            "<li>1/3 \u2264 BF10 \u2264 3: Inconclusive / anecdotal evidence</li>",
-                            "<li>BF10 &lt; 1/3: Moderate or stronger evidence for the null hypothesis</li>",
+                            "<li>", .("BF10 &gt; 3: Moderate evidence for the alternative"), "</li>",
+                            "<li>", .("BF10 &gt; 10: Strong evidence for the alternative"), "</li>",
+                            "<li>", .("BF10 &gt; 30: Very strong evidence for the alternative"), "</li>",
+                            "<li>", .("1/3 \u2264 BF10 \u2264 3: Inconclusive / anecdotal evidence"), "</li>",
+                            "<li>", .("BF10 &lt; 1/3: Moderate or stronger evidence for the null hypothesis"), "</li>",
                             "</ul>",
-                            "<p style='margin: 5px 0;'>Bayes factors depend on the prior. The ggstatsplot default prior is used ",
-                            "(Cauchy, scale 0.707, for mean comparisons; Gunel-Dickey a = 1 for contingency tables); the result sentence states the prior actually applied.</p>",
+                            "<p style='margin: 5px 0;'>",
+                            .("Bayes factors depend on the prior. The ggstatsplot default prior is used (Cauchy, scale 0.707, for mean comparisons; Gunel-Dickey a = 1 for contingency tables); the result sentence states the prior actually applied."),
+                            "</p>",
                             "<p style='font-size: 0.85em; color: inherit;'>",
-                            "<strong>When to use:</strong> Want to quantify evidence, need to support null hypothesis</p>"
+                            .("<strong>When to use:</strong> Want to quantify evidence, need to support null hypothesis"),
+                            "</p>"
                         )
                     }
 
@@ -529,19 +632,29 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     sum(complete_mask)
                 }
                 if (total_n < 10) {
-                    private$.addNotice('STRONG_WARNING', 'Very Small Sample', glue::glue(
-                        "Only {total_n} complete observations.\n",
-                        " - Hypothesis tests are unreliable at this size; report descriptive statistics only\n",
-                        " - Effect sizes and confidence intervals will be very imprecise\n",
-                        " - State the sample-size limitation in any report"
-                    ))
+                    private$.addNotice(
+                        'STRONG_WARNING',
+                        .("Very Small Sample"),
+                        paste(
+                            .fmt(.("Only {n} complete observations."), n = total_n),
+                            paste0(" - ", .("Hypothesis tests are unreliable at this size; report descriptive statistics only")),
+                            paste0(" - ", .("Effect sizes and confidence intervals will be very imprecise")),
+                            paste0(" - ", .("State the sample-size limitation in any report")),
+                            sep = "\n"
+                        )
+                    )
                 } else if (total_n < 30) {
-                    private$.addNotice('STRONG_WARNING', 'Small Sample Size', glue::glue(
-                        "Small sample size detected (n={total_n}).\n",
-                        " - Sample size alone does not determine the appropriate test\n",
-                        " - Consider robust statistical methods\n",
-                        " - Results may have reduced statistical power"
-                    ))
+                    private$.addNotice(
+                        'STRONG_WARNING',
+                        .("Small Sample Size"),
+                        paste(
+                            .fmt(.("Small sample size detected (n={n})."), n = total_n),
+                            paste0(" - ", .("Sample size alone does not determine the appropriate test")),
+                            paste0(" - ", .("Consider robust statistical methods")),
+                            paste0(" - ", .("Results may have reduced statistical power")),
+                            sep = "\n"
+                        )
+                    )
                 }
 
                 # Identify continuous and categorical variables symmetrically (handles
@@ -571,22 +684,32 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         sum(v < q[[1]] - 3.5 * iqr | v > q[[2]] + 3.5 * iqr)
                     })), na.rm = TRUE)
                     if (extreme_outliers > 0) {
-                        private$.addNotice('STRONG_WARNING', 'Extreme Outliers Detected', glue::glue(
-                            "Extreme outliers detected in {cont_var}.\n",
-                            " - Found: {extreme_outliers} extreme outlier(s) (>3.5 IQR within its group)\n",
-                            " - Consider robust statistical approach (distribution='r')\n",
-                            " - Outliers may unduly influence parametric results"
-                        ))
+                        private$.addNotice(
+                            'STRONG_WARNING',
+                            .("Extreme Outliers Detected"),
+                            paste(
+                                .fmt(.("Extreme outliers detected in {var}."), var = cont_var),
+                                paste0(" - ", .fmt(.("Found: {n} extreme outlier(s) (>3.5 IQR within its group)"), n = extreme_outliers)),
+                                paste0(" - ", .("Consider robust statistical approach (distribution='r')")),
+                                paste0(" - ", .("Outliers may unduly influence parametric results")),
+                                sep = "\n"
+                            )
+                        )
                     }
 
                     # Reminder, not a finding: it depends on n alone, so INFO
                     if (total_n < 100) {
-                        private$.addNotice('INFO', 'Normality Check', glue::glue(
-                            "Consider checking distribution visually (n={total_n}).\n",
-                            " - Inspect distributions and outliers within each group\n",
-                            " - Consider nonparametric approach if data appears skewed\n",
-                            " - Inspect violin plot shape for distributional form"
-                        ))
+                        private$.addNotice(
+                            'INFO',
+                            .("Normality Check"),
+                            paste(
+                                .fmt(.("Consider checking distribution visually (n={n})."), n = total_n),
+                                paste0(" - ", .("Inspect distributions and outliers within each group")),
+                                paste0(" - ", .("Consider nonparametric approach if data appears skewed")),
+                                paste0(" - ", .("Inspect violin plot shape for distributional form")),
+                                sep = "\n"
+                            )
+                        )
                     }
                 }
 
@@ -600,11 +723,20 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         })
                         zero_var_grps <- names(grp_vars)[!is.na(grp_vars) & grp_vars == 0]
                         if (length(zero_var_grps) > 0) {
-                            private$.addNotice('STRONG_WARNING', 'Zero Within-Group Variance', glue::glue(
-                                "Group(s) {paste(sQuote(zero_var_grps, FALSE), collapse = ', ')} have zero variance in '{cont_var}' (all observations are identical).\n",
-                                " - Heteroscedastic parametric tests (Welch's t-test / Welch's ANOVA) and trimmed-means tests divide by within-group variance and may be undefined\n",
-                                " - Consider using the Nonparametric approach (distribution='np')"
-                            ))
+                            private$.addNotice(
+                                'STRONG_WARNING',
+                                .("Zero Within-Group Variance"),
+                                paste(
+                                    .fmt(
+                                        .("Group(s) {groups} have zero variance in '{var}' (all observations are identical)."),
+                                        groups = paste(sQuote(zero_var_grps, FALSE), collapse = ', '),
+                                        var = cont_var
+                                    ),
+                                    paste0(" - ", .("Heteroscedastic parametric tests (Welch's t-test / Welch's ANOVA) and trimmed-means tests divide by within-group variance and may be undefined")),
+                                    paste0(" - ", .("Consider using the Nonparametric approach (distribution='np')")),
+                                    sep = "\n"
+                                )
+                            )
                         }
                     }
                 }
@@ -616,24 +748,34 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         min_group <- min(group_sizes)
                         max_group <- max(group_sizes)
                         if (min_group > 0 && max_group / min_group > 4) {
-                            private$.addNotice('WARNING', 'Unbalanced Group Sizes', glue::glue(
-                                "Unbalanced group sizes detected.\n",
-                                " - Smallest group: {min_group}\n",
-                                " - Largest group: {max_group}\n",
-                                " - Ratio: {round(max_group/min_group, 1)}:1\n",
-                                " - Results may be less reliable with imbalanced designs"
-                            ))
+                            private$.addNotice(
+                                'WARNING',
+                                .("Unbalanced Group Sizes"),
+                                paste(
+                                    .("Unbalanced group sizes detected."),
+                                    paste0(" - ", .fmt(.("Smallest group: {n}"), n = min_group)),
+                                    paste0(" - ", .fmt(.("Largest group: {n}"), n = max_group)),
+                                    paste0(" - ", .fmt(.("Ratio: {ratio}:1"), ratio = round(max_group / min_group, 1))),
+                                    paste0(" - ", .("Results may be less reliable with imbalanced designs")),
+                                    sep = "\n"
+                                )
+                            )
                         }
 
                         # Very small group sizes
                         if (min_group < 5) {
-                            private$.addNotice('STRONG_WARNING', 'Very Small Group Sizes', glue::glue(
-                                "Very small group size(s) detected.\n",
-                                " - Minimum group size: {min_group}\n",
-                                " - Consider combining groups if scientifically appropriate\n",
-                                " - Consider exact statistical methods for small samples\n",
-                                " - Statistical power may be severely limited"
-                            ))
+                            private$.addNotice(
+                                'STRONG_WARNING',
+                                .("Very Small Group Sizes"),
+                                paste(
+                                    .("Very small group size(s) detected."),
+                                    paste0(" - ", .fmt(.("Minimum group size: {n}"), n = min_group)),
+                                    paste0(" - ", .("Consider combining groups if scientifically appropriate")),
+                                    paste0(" - ", .("Consider exact statistical methods for small samples")),
+                                    paste0(" - ", .("Statistical power may be severely limited")),
+                                    sep = "\n"
+                                )
+                            )
                         }
                     }
                 }
@@ -647,11 +789,16 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         exp_cells <- tryCatch(suppressWarnings(stats::chisq.test(tbl)$expected),
                                               error = function(e) NULL)
                         if (!is.null(exp_cells) && any(exp_cells < 5)) {
-                            private$.addNotice('WARNING', 'Small Expected Cell Counts', glue::glue(
-                                "One or more contingency table cells have expected counts < 5 (minimum expected = {round(min(exp_cells), 1)}).\n",
-                                " - Asymptotic Pearson Chi-square p-values may be inaccurate in sparse tables\n",
-                                " - Consider Fisher's exact test or Bayesian contingency analysis (distribution='bf')"
-                            ))
+                            private$.addNotice(
+                                'WARNING',
+                                .("Small Expected Cell Counts"),
+                                paste(
+                                    .fmt(.("One or more contingency table cells have expected counts < 5 (minimum expected = {minExp})."), minExp = round(min(exp_cells), 1)),
+                                    paste0(" - ", .("Asymptotic Pearson Chi-square p-values may be inaccurate in sparse tables")),
+                                    paste0(" - ", .("Consider Fisher's exact test or Bayesian contingency analysis (distribution='bf')")),
+                                    sep = "\n"
+                                )
+                            )
                         }
                     }
                     if (!is.null(analysis_info$grvar) && analysis_info$grvar %in% names(data)) {
@@ -671,11 +818,16 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             }
                         }
                         if (length(sparse_strata) > 0) {
-                            private$.addNotice('WARNING', 'Small Expected Cell Counts in Split Panels', glue::glue(
-                                "Expected contingency cell counts are below 5 in split panel(s): {paste(sQuote(sparse_strata, FALSE), collapse = ', ')}.\n",
-                                " - Asymptotic Pearson Chi-square p-values may be inaccurate in those panel(s)\n",
-                                " - Consider Fisher's exact test or Bayesian contingency analysis (distribution='bf')"
-                            ))
+                            private$.addNotice(
+                                'WARNING',
+                                .("Small Expected Cell Counts in Split Panels"),
+                                paste(
+                                    .fmt(.("Expected contingency cell counts are below 5 in split panel(s): {strata}."), strata = paste(sQuote(sparse_strata, FALSE), collapse = ', ')),
+                                    paste0(" - ", .("Asymptotic Pearson Chi-square p-values may be inaccurate in those panel(s)")),
+                                    paste0(" - ", .("Consider Fisher's exact test or Bayesian contingency analysis (distribution='bf')")),
+                                    sep = "\n"
+                                )
+                            )
                         }
                     }
                 }
@@ -760,13 +912,20 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 box <- function(body) {
                     paste0(
                         "<div style='padding: 12px; border-left: 4px solid #1976d2; background-color: rgba(33, 152, 239, 0.08); color: inherit;'>",
-                        "<p style='margin-top: 0;'><strong>Result sentence</strong></p>", body, "</div>")
+                        "<p style='margin-top: 0;'><strong>", .("Result sentence"), "</strong></p>", body, "</div>")
                 }
                 if (!has_test) {
-                    return(box("<p>This figure is descriptive; no statistical test applies to this combination of variables.</p>"))
+                    return(box(paste0("<p>", .("This figure is descriptive; no statistical test applies to this combination of variables."), "</p>")))
                 }
                 if (length(stats) == 0) {
-                    return(box(sprintf("<p>The %s test could not be computed for this comparison; the figure is shown without a test result (see the warning above).</p>", private$.safeHtmlOutput(approach))))
+                    return(box(paste0(
+                        "<p>",
+                        .fmt(
+                            .("The {approach} test could not be computed for this comparison; the figure is shown without a test result (see the warning above)."),
+                            approach = private$.safeHtmlOutput(approach)
+                        ),
+                        "</p>"
+                    )))
                 }
                 n_unit <- if (identical(analysis_info$plot_type, "repeated_factor_continuous")) " subjects" else ""
                 sent_dep <- if (identical(analysis_info$plot_type, "independent_continuous_factor"))
@@ -795,19 +954,29 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             lbl <- if (!is.null(stats[[idx]]$label) && nzchar(stats[[idx]]$label))
                                 private$.safeHtmlOutput(stats[[idx]]$label)
                             else
-                                paste0("Panel ", idx)
+                                .fmt(.("Panel {idx}"), idx = idx)
                             sprintf("%s (p_Holm %s, p_FDR %s)", lbl, fmt_p(p_holm[j]), fmt_p(p_bh[j]))
                         }, character(1))
-                        mult_html <- sprintf(
-                            "<p><em>Multiple-testing adjustment across %d split panels (Holm-Bonferroni / BH-FDR): %s.</em></p>",
-                            length(valid_idx),
-                            paste(parts, collapse = "; ")
+                        mult_html <- paste0(
+                            "<p><em>",
+                            .fmt(
+                                .("Multiple-testing adjustment across {n} split panels (Holm-Bonferroni / BH-FDR): {details}."),
+                                n = length(valid_idx),
+                                details = paste(parts, collapse = "; ")
+                            ),
+                            "</em></p>"
                         )
                     }
                 }
                 omitted_html <- if (length(omitted_panels) > 0) {
-                    sprintf("<p><em>Note: Statistics could not be computed for split panel(s) %s (fewer than 2 groups or zero variation within the panel).</em></p>",
-                            paste(sQuote(vapply(omitted_panels, private$.safeHtmlOutput, ""), FALSE), collapse = ", "))
+                    paste0(
+                        "<p><em>",
+                        .fmt(
+                            .("Note: Statistics could not be computed for split panel(s) {panels} (fewer than 2 groups or zero variation within the panel)."),
+                            panels = paste(sQuote(vapply(omitted_panels, private$.safeHtmlOutput, ""), FALSE), collapse = ", ")
+                        ),
+                        "</em></p>"
+                    )
                 } else ""
                 box(paste0(sentences_html, mult_html, omitted_html))
             },
@@ -830,18 +999,18 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 # If no variables selected, show initial message
                 if (is.null(analysis_info)) {
 
-                    todo <- glue::glue(
-                "<div style='padding: 20px; background-color: rgba(88, 88, 88, 0.06); border-radius: 8px; color: inherit;'>",
-                "<h3 style='color: #1976d2; margin-top: 0;'>Welcome to Automatic Plot Selection</h3>",
-                "<p style='font-size: 14px;'>This tool automatically selects the most appropriate statistical visualization based on your variable types.</p>",
-                "<h4 style='color: inherit;'>Getting Started:</h4>",
-                "<ol style='font-size: 13px;'>",
-                "<li>Select a <strong>Dependent Variable</strong> (y-axis, outcome)</li>",
-                "<li>Select a <strong>Grouping Variable</strong> (x-axis, comparison groups)</li>",
-                "<li>Configure <strong>Study Design</strong> and <strong>Statistical Approach</strong></li>",
-                "</ol>",
-                "<p style='font-size: 12px; color: inherit;'><em>Powered by ggstatsplot and ggalluvial packages. Please cite jamovi and these packages.</em></p>",
-                "</div>"
+                    todo <- paste0(
+                        "<div style='padding: 20px; background-color: rgba(88, 88, 88, 0.06); border-radius: 8px; color: inherit;'>",
+                        "<h3 style='color: #1976d2; margin-top: 0;'>", .("Welcome to Automatic Plot Selection"), "</h3>",
+                        "<p style='font-size: 14px;'>", .("This tool automatically selects the most appropriate statistical visualization based on your variable types."), "</p>",
+                        "<h4 style='color: inherit;'>", .("Getting Started:"), "</h4>",
+                        "<ol style='font-size: 13px;'>",
+                        "<li>", .("Select a <strong>Dependent Variable</strong> (y-axis, outcome)"), "</li>",
+                        "<li>", .("Select a <strong>Grouping Variable</strong> (x-axis, comparison groups)"), "</li>",
+                        "<li>", .("Configure <strong>Study Design</strong> and <strong>Statistical Approach</strong>"), "</li>",
+                        "</ol>",
+                        "<p style='font-size: 12px; color: inherit;'><em>", .("Powered by ggstatsplot and ggalluvial packages. Please cite jamovi and these packages."), "</em></p>",
+                        "</div>"
                     )
 
                     self$results$todo$setVisible(TRUE)
@@ -861,16 +1030,21 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 missing_packages <- private$.getMissingPackages()
                 if (length(missing_packages) > 0) {
                     install_cmd <- paste0("install.packages(c('", paste(missing_packages, collapse = "', '"), "'))")
-                    private$.addNotice('WARNING', 'Optional Packages Missing', glue::glue(
-                        "Optional packages are not installed: {paste(missing_packages, collapse = ', ')}.\n",
-                        " - Install with: {install_cmd}\n",
-                        " - Basic functionality still works; some plot types may fall back to simpler visualizations."
-                    ))
+                    private$.addNotice(
+                        'WARNING',
+                        .("Optional Packages Missing"),
+                        paste(
+                            .fmt(.("Optional packages are not installed: {pkgs}."), pkgs = paste(missing_packages, collapse = ', ')),
+                            paste0(" - ", .fmt(.("Install with: {cmd}"), cmd = install_cmd)),
+                            paste0(" - ", .("Basic functionality still works; some plot types may fall back to simpler visualizations.")),
+                            sep = "\n"
+                        )
+                    )
                 }
 
                 # Enhanced data validation with context
                 if (nrow(self$data) == 0) {
-                    jmvcore::reject("The dataset has no rows. Check data loading, filters and variable selection.")
+                    jmvcore::reject(.("The dataset has no rows. Check data loading, filters and variable selection."))
                     return()
                 }
 
@@ -950,18 +1124,19 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         .all_tp_vals <- .all_tp_vals[!is.na(.all_tp_vals)]
                         if (length(unique(.all_tp_vals)) < 2) {
                             blocking <- TRUE
-                            jmvcore::reject(glue::glue(
-                                "'{.dv}' takes a single category across all timepoints, so no transitions exist to display. Choose an outcome with at least two categories."
+                            jmvcore::reject(.fmt(
+                                .("'{var}' takes a single category across all timepoints, so no transitions exist to display. Choose an outcome with at least two categories."),
+                                var = .dv
                             ))
                         }
                     } else if (!is.null(.gv) && .gv %in% names(prepared_data$data)) {
                         .n_grp <- length(unique(prepared_data$data[[.gv]][.cc_dg]))
                         if (.n_grp < 2) {
                             blocking <- TRUE
-                            jmvcore::reject(glue::glue(
-                                    "'{.gv}' has a single level with complete observations, so there is nothing to compare against. ",
-                                    "Any test or effect size shown describes one group on its own. ",
-                                    "Choose a grouping variable with at least two levels."))
+                            jmvcore::reject(.fmt(
+                                .("'{var}' has a single level with complete observations, so there is nothing to compare against. Any test or effect size shown describes one group on its own. Choose a grouping variable with at least two levels."),
+                                var = .gv
+                            ))
                         }
                     }
 
@@ -982,13 +1157,19 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         .lv <- length(unique(stats::na.omit(prepared_data$data[[.cat_var]])))
                         .nn <- sum(!is.na(prepared_data$data[[.cat_var]]))
                         if (.lv > 20 && .lv > .nn / 2) {
-                            jmvcore::reject(glue::glue(
-                                "'{.cat_var}' has {.lv} levels for {.nn} observations - about one level per row - ",
-                                "so it looks like an identifier, not a grouping variable. Choose a variable with a few groups."))
+                            jmvcore::reject(.fmt(
+                                .("'{var}' has {nLevels} levels for {nObs} observations - about one level per row - so it looks like an identifier, not a grouping variable. Choose a variable with a few groups."),
+                                var = .cat_var, nLevels = .lv, nObs = .nn
+                            ))
                         } else if (.lv > 20) {
-                            private$.addNotice('STRONG_WARNING', 'Many groups', glue::glue(
-                                "'{.cat_var}' has {.lv} levels. The comparison runs {.lv * (.lv - 1) / 2} pairwise tests, ",
-                                "which is slow and crowds the figure; consider collapsing levels."))
+                            private$.addNotice(
+                                'STRONG_WARNING',
+                                .("Many groups"),
+                                .fmt(
+                                    .("'{var}' has {nLevels} levels. The comparison runs {nTests} pairwise tests, which is slow and crowds the figure; consider collapsing levels."),
+                                    var = .cat_var, nLevels = .lv, nTests = .lv * (.lv - 1) / 2
+                                )
+                            )
                         }
                     }
 
@@ -1000,11 +1181,10 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         .vals <- prepared_data$data[[.dv]][.cc_dg]
                         if (length(.vals) > 0 && length(unique(.vals)) < 2) {
                             blocking <- TRUE
-                            jmvcore::reject(glue::glue(
-                                    "'{.dv}' takes a single value, so it cannot be compared across groups. ",
-                                    "Note that a constant numeric variable is also read as categorical by the ",
-                                    "automatic plot selection, which changes the analysis type - the plot below ",
-                                    "is '{analysis_info$plot_type}'. Choose an outcome that varies."))
+                            jmvcore::reject(.fmt(
+                                .("'{var}' takes a single value, so it cannot be compared across groups. Note that a constant numeric variable is also read as categorical by the automatic plot selection, which changes the analysis type - the plot below is '{plotType}'. Choose an outcome that varies."),
+                                var = .dv, plotType = analysis_info$plot_type
+                            ))
                         }
                     }
 
@@ -1022,13 +1202,20 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         .viable_panels <- setdiff(.present, .thin)
                         if (length(.viable_panels) == 0) {
                             blocking <- TRUE
-                            jmvcore::reject(glue::glue(
-                                "Every level of '{.sv}' has fewer than 2 complete observations, so a split analysis cannot be computed. ",
-                                "Choose a categorical split variable with at least 2 observations per level, or clear 'Split By'."))
+                            jmvcore::reject(.fmt(
+                                .("Every level of '{var}' has fewer than 2 complete observations, so a split analysis cannot be computed. Choose a categorical split variable with at least 2 observations per level, or clear 'Split By'."),
+                                var = .sv
+                            ))
                         } else if (length(.thin) > 0) {
-                            private$.addNotice('STRONG_WARNING', 'Split panel(s) omitted', glue::glue(
-                                "Level(s) {paste(sQuote(.thin, FALSE), collapse = ', ')} of '{.sv}' have fewer than 2 complete observations, ",
-                                "so no panel is drawn for them. The remaining panels are shown."))
+                            private$.addNotice(
+                                'STRONG_WARNING',
+                                .("Split panel(s) omitted"),
+                                .fmt(
+                                    .("Level(s) {levels} of '{var}' have fewer than 2 complete observations, so no panel is drawn for them. The remaining panels are shown."),
+                                    levels = paste(sQuote(.thin, FALSE), collapse = ', '),
+                                    var = .sv
+                                )
+                            )
                         }
                         for (.vp in .viable_panels) {
                             .vp_mask <- .cc_dg & (as.character(prepared_data$data[[.sv]]) == .vp)
@@ -1049,15 +1236,22 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     }
 
                     if (isTRUE(prepared_data$sampled)) {
-                        private$.addNotice('STRONG_WARNING', 'Statistics computed on a random subsample',
-                            glue::glue(
-                                "Only {base::format(n_used, big.mark = ',')} of {base::format(n_total, big.mark = ',')} rows were analysed. ",
-                                "The rows were drawn at RANDOM for plotting speed - they were not excluded for missing data.\n",
-                                " - Every p-value, effect size and confidence interval below describes this subsample, not your full dataset.\n",
-                                " - Discarding rows lowers power, so a real effect is more likely to be missed.\n",
-                                " - Turn off 'Sample large datasets' to analyse all {base::format(n_total, big.mark = ',')} rows before reporting any result.\n",
-                                " - Seed {self$options$seed} was used, so the same draw repeats until you change it."
-                            ))
+                        private$.addNotice(
+                            'STRONG_WARNING',
+                            .("Statistics computed on a random subsample"),
+                            paste(
+                                .fmt(
+                                    .("Only {nUsed} of {nTotal} rows were analyzed. The rows were drawn at RANDOM for plotting speed - they were not excluded for missing data."),
+                                    nUsed = base::format(n_used, big.mark = ','),
+                                    nTotal = base::format(n_total, big.mark = ',')
+                                ),
+                                paste0(" - ", .("Every p-value, effect size and confidence interval below describes this subsample, not your full dataset.")),
+                                paste0(" - ", .("Discarding rows lowers power, so a real effect is more likely to be missed.")),
+                                paste0(" - ", .fmt(.("Turn off 'Sample large datasets' to analyze all {nTotal} rows before reporting any result."), nTotal = base::format(n_total, big.mark = ','))),
+                                paste0(" - ", .fmt(.("Seed {seed} was used, so the same draw repeats until you change it."), seed = self$options$seed)),
+                                sep = "\n"
+                            )
+                        )
                     }
 
                     # Do not claim success alongside a blocking ERROR - a panel that
@@ -1081,18 +1275,35 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     # no subtitle (the Bayesian one-way comparison errors inside
                     # performance:: on some data). Say so instead of staying silent.
                     if (has_test && length(stats) == 0 && !blocking) {
-                        private$.addNotice('STRONG_WARNING', 'Statistics could not be computed', glue::glue(
-                            "The {approach} test failed for this comparison, so the figure is shown without a test result. ",
-                            "Choose another statistical approach or check the data."))
+                        private$.addNotice(
+                            'STRONG_WARNING',
+                            .("Statistics could not be computed"),
+                            .fmt(
+                                .("The {approach} test failed for this comparison, so the figure is shown without a test result. Choose another statistical approach or check the data."),
+                                approach = approach
+                            )
+                        )
                     } else if (has_test && !is.null(.sv) && !blocking &&
                                (length(stats) < length(.viable_panels) || length(.degenerate_panels) > 0)) {
-                        .omitted_lbl <- if (length(.degenerate_panels) > 0)
-                            paste(sQuote(.degenerate_panels, FALSE), collapse = ", ")
-                        else
-                            "one or more split panels"
-                        private$.addNotice('STRONG_WARNING', 'Split panel statistics incomplete', glue::glue(
-                            "Statistics could not be computed for level(s) {.omitted_lbl} of '{.sv}': ",
-                            "the {approach} test requires at least 2 groups and non-zero variation within each panel, so those panel(s) are omitted from the result sentence."))
+                        .split_msg <- if (length(.degenerate_panels) > 0) {
+                            .fmt(
+                                .("Statistics could not be computed for level(s) {panels} of '{var}': the {approach} test requires at least 2 groups and non-zero variation within each panel, so those panel(s) are omitted from the result sentence."),
+                                panels = paste(sQuote(.degenerate_panels, FALSE), collapse = ", "),
+                                var = .sv,
+                                approach = approach
+                            )
+                        } else {
+                            .fmt(
+                                .("Statistics could not be computed for level(s) one or more split panels of '{var}': the {approach} test requires at least 2 groups and non-zero variation within each panel, so those panel(s) are omitted from the result sentence."),
+                                var = .sv,
+                                approach = approach
+                            )
+                        }
+                        private$.addNotice(
+                            'STRONG_WARNING',
+                            .("Split panel statistics incomplete"),
+                            .split_msg
+                        )
                     }
                     if (self$options$showSummary) {
                         self$results$summary$setContent(
@@ -1113,15 +1324,17 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             .fmt_p  <- function(p) if (p < 0.001) "< 0.001" else paste0("= ", formatC(p, format = "f", digits = 3))
                             .parts  <- vapply(seq_along(.valid_idx), function(j) {
                                 idx <- .valid_idx[j]
-                                lbl <- if (!is.null(stats[[idx]]$label) && nzchar(stats[[idx]]$label)) stats[[idx]]$label else paste0("Panel ", idx)
+                                lbl <- if (!is.null(stats[[idx]]$label) && nzchar(stats[[idx]]$label)) stats[[idx]]$label else .fmt(.("Panel {idx}"), idx = idx)
                                 sprintf("%s (p_Holm %s, p_FDR %s)", lbl, .fmt_p(.p_holm[j]), .fmt_p(.p_bh[j]))
                             }, character(1))
                             .adj_summary <- paste(.parts, collapse = "; ")
                             private$.addNotice(
                                 'INFO',
-                                'Multi-panel multiplicity adjustment',
-                                glue::glue(
-                                    "Across {length(.valid_idx)} split panels, Holm-Bonferroni and Benjamini-Hochberg FDR adjusted p-values are: {.adj_summary}."
+                                .("Multi-panel multiplicity adjustment"),
+                                .fmt(
+                                    .("Across {n} split panels, Holm-Bonferroni and Benjamini-Hochberg FDR adjusted p-values are: {summary}."),
+                                    n = length(.valid_idx),
+                                    summary = .adj_summary
                                 )
                             )
                         }
@@ -1129,30 +1342,68 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
 
                     # The alluvial diagrams DRAW missing values as an 'NA' stratum;
                     # every other plot type drops them.
-                    na_fate <- if (identical(analysis_info$plot_type, "repeated_factor_factor") && !isTRUE(self$options$excl))
-                        "appear as an 'NA' stratum in the diagram (enable 'Exclude missing values' to drop them)"
-                    else "are omitted from the statistics"
-                    approach_label <- if (identical(analysis_info$plot_type, "repeated_factor_factor")) {
-                        "not applicable (categorical comparison)"
-                    } else if (analysis_info$dep_type == "factor" && analysis_info$group_type == "factor") {
-                        if (identical(analysis_info$distribution, "bf")) "bf (Bayesian contingency table)"
-                        else "not applicable (Pearson Chi-square)"
+                    status_line <- if (blocking) {
+                        .("Analysis ran, but see the error(s) above before using these results.")
                     } else {
-                        analysis_info$distribution
+                        .("Analysis completed successfully.")
                     }
-                    subj_note <- if (!is.null(prepared_data$n_subjects) && is.finite(prepared_data$n_subjects))
-                        sprintf(" (%d subjects)", as.integer(prepared_data$n_subjects))
-                    else ""
-
-                    private$.addNotice('INFO', 'Analysis Summary', glue::glue(
-                        "{if (blocking) 'Analysis ran, but see the error(s) above before using these results.' else 'Analysis completed successfully.'}\n",
-                        " - Plot type: {analysis_info$plot_type}\n",
-                        " - Observations used: {base::format(n_used, big.mark = ',')} of {base::format(n_total, big.mark = ',')}{subj_note}",
-                        "{if (isTRUE(prepared_data$sampled)) ' (RANDOM SUBSAMPLE - see warning above)' else ''}\n",
-                        "{if (n_dropped_na > 0) paste0(' - ', base::format(n_dropped_na, big.mark = \',\'), ' row(s) carried a missing value in the analysed variables and ', na_fate, '.\\n') else ''}",
-                        " - Statistical approach: {approach_label}\n",
-                        " - Study design: {analysis_info$direction}"
-                    ))
+                    plot_type_line <- paste0(" - ", .fmt(.("Plot type: {plotType}"), plotType = analysis_info$plot_type))
+                    n_used_fmt <- base::format(n_used, big.mark = ',')
+                    n_total_fmt <- base::format(n_total, big.mark = ',')
+                    has_subj <- !is.null(prepared_data$n_subjects) && is.finite(prepared_data$n_subjects)
+                    is_sampled <- isTRUE(prepared_data$sampled)
+                    obs_text <- if (has_subj && is_sampled) {
+                        .fmt(
+                            .("Observations used: {nUsed} of {nTotal} ({nSubj} subjects) (RANDOM SUBSAMPLE - see warning above)"),
+                            nUsed = n_used_fmt, nTotal = n_total_fmt, nSubj = as.integer(prepared_data$n_subjects)
+                        )
+                    } else if (has_subj) {
+                        .fmt(
+                            .("Observations used: {nUsed} of {nTotal} ({nSubj} subjects)"),
+                            nUsed = n_used_fmt, nTotal = n_total_fmt, nSubj = as.integer(prepared_data$n_subjects)
+                        )
+                    } else if (is_sampled) {
+                        .fmt(
+                            .("Observations used: {nUsed} of {nTotal} (RANDOM SUBSAMPLE - see warning above)"),
+                            nUsed = n_used_fmt, nTotal = n_total_fmt
+                        )
+                    } else {
+                        .fmt(
+                            .("Observations used: {nUsed} of {nTotal}"),
+                            nUsed = n_used_fmt, nTotal = n_total_fmt
+                        )
+                    }
+                    obs_line <- paste0(" - ", obs_text)
+                    na_line <- if (n_dropped_na > 0) {
+                        n_drop_fmt <- base::format(n_dropped_na, big.mark = ',')
+                        if (identical(analysis_info$plot_type, "repeated_factor_factor") && !isTRUE(self$options$excl)) {
+                            paste0(" - ", .fmt(
+                                .("{nDropped} row(s) carried a missing value in the analyzed variables and appear as an 'NA' stratum in the diagram (enable 'Exclude missing values' to drop them)."),
+                                nDropped = n_drop_fmt
+                            ))
+                        } else {
+                            paste0(" - ", .fmt(
+                                .("{nDropped} row(s) carried a missing value in the analyzed variables and are omitted from the statistics."),
+                                nDropped = n_drop_fmt
+                            ))
+                        }
+                    } else {
+                        NULL
+                    }
+                    approach_line <- paste0(" - ", if (identical(analysis_info$plot_type, "repeated_factor_factor")) {
+                        .("Statistical approach: not applicable (categorical comparison)")
+                    } else if (analysis_info$dep_type == "factor" && analysis_info$group_type == "factor") {
+                        if (identical(analysis_info$distribution, "bf")) {
+                            .("Statistical approach: bf (Bayesian contingency table)")
+                        } else {
+                            .("Statistical approach: not applicable (Pearson Chi-square)")
+                        }
+                    } else {
+                        .fmt(.("Statistical approach: {approach}"), approach = analysis_info$distribution)
+                    })
+                    design_line <- paste0(" - ", .fmt(.("Study design: {direction}"), direction = analysis_info$direction))
+                    summary_lines <- c(status_line, plot_type_line, obs_line, na_line, approach_line, design_line)
+                    private$.addNotice('INFO', .("Analysis Summary"), paste(summary_lines, collapse = "\n"))
                 }
 
             },
@@ -1176,8 +1427,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         ggplot2::geom_point(alpha = 0.6) +
                         ggplot2::geom_smooth(method = "lm", se = TRUE) +
                         ggplot2::labs(
-                            title = paste("Basic Scatter Plot:", y_var, "vs", x_var),
-                            subtitle = "No statistical test is available for this combination",
+                            title = .fmt(.("Basic Scatter Plot: {yVar} vs {xVar}"), yVar = y_var, xVar = x_var),
+                            subtitle = .("No statistical test is available for this combination"),
                             x = x_var,
                             y = y_var
                         )
@@ -1187,8 +1438,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         ggplot2::geom_boxplot(alpha = 0.7) +
                         ggplot2::geom_jitter(width = 0.2, alpha = 0.4) +
                         ggplot2::labs(
-                            title = paste("Basic Box Plot:", y_var, "by", x_var),
-                            subtitle = "No statistical test is available for this combination",
+                            title = .fmt(.("Basic Box Plot: {yVar} by {xVar}"), yVar = y_var, xVar = x_var),
+                            subtitle = .("No statistical test is available for this combination"),
                             x = x_var,
                             y = y_var
                         )
@@ -1198,20 +1449,20 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         ggplot2::geom_histogram(bins = 20, alpha = 0.7, fill = "steelblue") +
                         ggplot2::facet_wrap(ggplot2::vars(!!rlang::sym(y_var)), scales = "free") +
                         ggplot2::labs(
-                            title = paste("Basic Histogram:", x_var, "split by", y_var),
-                            subtitle = "No statistical test is available for this combination",
+                            title = .fmt(.("Basic Histogram: {xVar} split by {yVar}"), xVar = x_var, yVar = y_var),
+                            subtitle = .("No statistical test is available for this combination"),
                             x = x_var,
-                            y = "Count"
+                            y = .("Count")
                         )
                 } else if (analysis_info$dep_type == "factor" && analysis_info$group_type == "factor") {
                     # Bar plot for factor vs factor
                     plot <- ggplot2::ggplot(data, ggplot2::aes(x = !!rlang::sym(x_var), fill = !!rlang::sym(y_var))) +
                         ggplot2::geom_bar(position = "dodge", alpha = 0.8) +
                         ggplot2::labs(
-                            title = paste("Basic Bar Plot:", y_var, "by", x_var),
-                            subtitle = "No statistical test is available for this combination",
+                            title = .fmt(.("Basic Bar Plot: {yVar} by {xVar}"), yVar = y_var, xVar = x_var),
+                            subtitle = .("No statistical test is available for this combination"),
                             x = x_var,
-                            y = "Count",
+                            y = .("Count"),
                             fill = y_var
                         )
                 } else {
@@ -1219,8 +1470,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     plot <- ggplot2::ggplot(data, ggplot2::aes(x = !!rlang::sym(x_var), y = !!rlang::sym(y_var))) +
                         ggplot2::geom_point(alpha = 0.6) +
                         ggplot2::labs(
-                            title = paste("Basic Plot:", y_var, "vs", x_var),
-                            subtitle = "No statistical test is available for this combination",
+                            title = .fmt(.("Basic Plot: {yVar} vs {xVar}"), yVar = y_var, xVar = x_var),
+                            subtitle = .("No statistical test is available for this combination"),
                             x = x_var,
                             y = y_var
                         )
@@ -1269,13 +1520,13 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             .prepareDataForPlot = function(analysis_info) {
                 if (identical(analysis_info$dep_var, analysis_info$group_var)) {
                     jmvcore::reject(
-                        "Outcome (dep) and grouping/predictor (group) must be different variables."
+                        .("Outcome (dep) and grouping/predictor (group) must be different variables.")
                     )
                 }
                 if (!is.null(analysis_info$grvar) &&
                     analysis_info$grvar %in% c(analysis_info$dep_var, analysis_info$group_var)) {
                     jmvcore::reject(
-                        "Split variable (grvar) must differ from the outcome (dep) and grouping/predictor (group) variables."
+                        .("Split variable (grvar) must differ from the outcome (dep) and grouping/predictor (group) variables.")
                     )
                 }
 
@@ -1286,7 +1537,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 has_subject_id <- !is.null(raw_subject_id) && nzchar(raw_subject_id)
                 subject_id <- if (repeated_continuous || (repeated_factor && has_subject_id)) raw_subject_id else NULL
                 if (repeated_continuous && !has_subject_id)
-                    jmvcore::reject("Select a Subject ID for repeated continuous outcomes, or use Repeated Measurements (jjwithinstats) for wide-format data.")
+                    jmvcore::reject(.("Select a Subject ID for repeated continuous outcomes, or use Repeated Measurements (jjwithinstats) for wide-format data."))
                 selected <- unique(c(analysis_info$dep_var, analysis_info$group_var, analysis_info$grvar, subject_id))
                 mydata <- self$data[, selected, drop = FALSE]
                 for (.vname in selected)
@@ -1301,10 +1552,10 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                                                      raw_subject_id)), drop = FALSE]
                     .ids <- .id_rows[[raw_subject_id]][stats::complete.cases(.id_rows)]
                     if (anyDuplicated(as.character(.ids)) > 0L)
-                        jmvcore::reject(paste0(
-                            "Subject ID '", raw_subject_id, "' repeats across rows, so the observations are not ",
-                            "independent. Set Study Design to 'Repeated Measures', or clear Subject ID if each row ",
-                            "really is a different subject."))
+                        jmvcore::reject(.fmt(
+                            .("Subject ID '{subjectId}' repeats across rows, so the observations are not independent. Set Study Design to 'Repeated Measures', or clear Subject ID if each row really is a different subject."),
+                            subjectId = raw_subject_id
+                        ))
                 }
 
                 # Exclude non-finite numeric values (Inf / -Inf / NaN) in dep or group
@@ -1313,9 +1564,14 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         .bad_inf <- !is.na(mydata[[.vname]]) & !is.finite(mydata[[.vname]])
                         if (any(.bad_inf)) {
                             mydata[[.vname]][.bad_inf] <- NA_real_
-                            private$.addNotice('WARNING', 'Non-finite values excluded', glue::glue(
-                                "'{.vname}' contains {sum(.bad_inf)} non-finite value(s) (Inf/-Inf/NaN), which were treated as missing."
-                            ))
+                            private$.addNotice(
+                                'WARNING',
+                                .("Non-finite values excluded"),
+                                .fmt(
+                                    .("'{var}' contains {n} non-finite value(s) (Inf/-Inf/NaN), which were treated as missing."),
+                                    var = .vname, n = sum(.bad_inf)
+                                )
+                            )
                         }
                     }
                 }
@@ -1353,16 +1609,16 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 
                 if (repeated_continuous) {
                     if (subject_id %in% c(analysis_info$dep_var, analysis_info$group_var, analysis_info$grvar))
-                        jmvcore::reject("Subject ID must differ from the outcome, condition and split variables.")
+                        jmvcore::reject(.("Subject ID must differ from the outcome, condition and split variables."))
                     mydata <- mydata[stats::complete.cases(mydata) &
                         is.finite(mydata[[analysis_info$dep_var]]), , drop = FALSE]
                     if (anyDuplicated(mydata[c(subject_id, analysis_info$group_var)]) > 0)
-                        jmvcore::reject("Repeated analysis requires one observation per subject and condition. Resolve duplicate records.")
+                        jmvcore::reject(.("Repeated analysis requires one observation per subject and condition. Resolve duplicate records."))
                     if (!is.null(analysis_info$grvar)) {
                         n_panels <- tapply(as.character(mydata[[analysis_info$grvar]]),
                             mydata[[subject_id]], function(x) length(unique(x)))
                         if (any(n_panels > 1))
-                            jmvcore::reject("Each subject must belong to one split panel.")
+                            jmvcore::reject(.("Each subject must belong to one split panel."))
                     }
                     conditions <- unique(mydata[[analysis_info$group_var]])
                     n_by_id <- table(mydata[[subject_id]])
@@ -1370,7 +1626,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     mydata <- mydata[mydata[[subject_id]] %in% complete_ids, , drop = FALSE]
                     mydata <- droplevels(mydata)
                     if (length(conditions) < 2 || length(complete_ids) < 3)
-                        jmvcore::reject("Repeated analysis requires at least three complete subjects and two conditions.")
+                        jmvcore::reject(.("Repeated analysis requires at least three complete subjects and two conditions."))
                     after_n <- nrow(mydata)
                 }
 
@@ -1380,13 +1636,13 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 if (repeated_factor) {
                     if (!is.null(subject_id) && subject_id %in% names(mydata)) {
                         if (subject_id %in% c(analysis_info$dep_var, analysis_info$group_var, analysis_info$grvar)) {
-                            jmvcore::reject("Subject ID must differ from the outcome, condition and split variables.")
+                            jmvcore::reject(.("Subject ID must differ from the outcome, condition and split variables."))
                         }
                         if (anyDuplicated(stats::na.omit(mydata[[subject_id]])) > 0L) {
                             mydata_cc <- mydata[stats::complete.cases(mydata), , drop = FALSE]
                             cond_levels <- levels(droplevels(as.factor(mydata_cc[[analysis_info$group_var]])))
                             if (anyDuplicated(mydata_cc[c(subject_id, analysis_info$group_var)]) > 0) {
-                                jmvcore::reject("Repeated categorical analysis in long format requires at most one observation per subject and timepoint.")
+                                jmvcore::reject(.("Repeated categorical analysis in long format requires at most one observation per subject and timepoint."))
                             }
                             if (!is.null(analysis_info$grvar) && analysis_info$grvar %in% names(mydata_cc)) {
                                 n_panels_cat <- tapply(
@@ -1395,7 +1651,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                                     function(x) length(unique(x))
                                 )
                                 if (any(n_panels_cat > 1)) {
-                                    jmvcore::reject("Each subject must belong to one split panel.")
+                                    jmvcore::reject(.("Each subject must belong to one split panel."))
                                 }
                             }
                             if (length(cond_levels) >= 2L) {
@@ -1404,7 +1660,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                                 })
                                 common_ids <- Reduce(intersect, lapply(d_by_tp, function(dt) as.character(dt[[subject_id]])))
                                 if (length(common_ids) < 2L) {
-                                    jmvcore::reject("Repeated categorical analysis requires at least two complete subjects observed across all timepoints.")
+                                    jmvcore::reject(.("Repeated categorical analysis requires at least two complete subjects observed across all timepoints."))
                                 }
                                 dep_lvls <- levels(droplevels(as.factor(mydata_cc[[analysis_info$dep_var]])))
                                 wide_df <- data.frame(
@@ -1432,24 +1688,27 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                                 if (length(cond_levels) == 2L) {
                                     private$.addNotice(
                                         "WARNING",
-                                        "Long-format repeated categorical data reshaped",
-                                        glue::glue(
-                                            "Detected repeated Subject ID records across '{cond_levels[1]}' and '{cond_levels[2]}'. Reshaped {after_n} complete subjects into wide format (Timepoint 1 = '{cond_levels[1]}', Timepoint 2 = '{cond_levels[2]}') for the alluvial transition diagram."
+                                        .("Long-format repeated categorical data reshaped"),
+                                        .fmt(
+                                            .("Detected repeated Subject ID records across '{tp1}' and '{tp2}'. Reshaped {n} complete subjects into wide format (Timepoint 1 = '{tp1}', Timepoint 2 = '{tp2}') for the alluvial transition diagram."),
+                                            tp1 = cond_levels[1], tp2 = cond_levels[2], n = after_n
                                         )
                                     )
                                 } else {
                                     .tp_list <- paste(sQuote(cond_levels, FALSE), collapse = " -> ")
                                     private$.addNotice(
                                         "WARNING",
-                                        "Long-format repeated categorical data reshaped",
-                                        glue::glue(
-                                            "Detected repeated Subject ID records across {length(cond_levels)} timepoints ({.tp_list}). Reshaped {after_n} complete subjects into wide format across all {length(cond_levels)} timepoints for the alluvial transition diagram."
+                                        .("Long-format repeated categorical data reshaped"),
+                                        .fmt(
+                                            .("Detected repeated Subject ID records across {nTp} timepoints ({tpList}). Reshaped {n} complete subjects into wide format across all {nTp} timepoints for the alluvial transition diagram."),
+                                            nTp = length(cond_levels), tpList = .tp_list, n = after_n
                                         )
                                     )
                                 }
                             } else {
-                                jmvcore::reject(glue::glue(
-                                    "Repeated categorical analysis requires at least 2 timepoints in '{analysis_info$group_var}' (found {length(cond_levels)})."
+                                jmvcore::reject(.fmt(
+                                    .("Repeated categorical analysis requires at least 2 timepoints in '{var}' (found {n})."),
+                                    var = analysis_info$group_var, n = length(cond_levels)
                                 ))
                             }
                         }
@@ -1483,7 +1742,11 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     } else {
                         mydata <- mydata[sample.int(nrow(mydata), sample_size), , drop = FALSE]
                     }
-                    message(glue::glue("Large dataset detected ({base::format(original_nrow, big.mark = ',')} rows). Sampled {base::format(sample_size, big.mark = ',')} rows for visualization performance. Disable 'Sample Large Datasets' option to use full dataset."))
+                    message(.fmt(
+                        .("Large dataset detected ({nTotal} rows). Sampled {nSample} rows for visualization performance. Disable 'Sample Large Datasets' option to use full dataset."),
+                        nTotal = base::format(original_nrow, big.mark = ','),
+                        nSample = base::format(sample_size, big.mark = ',')
+                    ))
                     sampled_flag <- sample_size < original_nrow
                 } else {
                     sampled_flag <- FALSE
@@ -1534,7 +1797,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         return(result)
                     }
                     # If grouped plot fails across all panels, use faceted fallback rather than unsplit plot
-                    message("Using faceted fallback ggplot2 visualization for grouped plot")
+                    message(.("Using faceted fallback ggplot2 visualization for grouped plot"))
                     return(private$.plotFallback(prepared_data, analysis_info))
                 }
                 
@@ -1556,13 +1819,13 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     # or the user's option change becomes a fallback plot of the old options.
                     if (identical(e$code, "restart")) stop(e)
                     # If specialized function fails, return NULL to trigger fallback
-                    message("Specialized plot function failed: ", conditionMessage(e))
+                    message(.fmt(.("Specialized plot function failed: {msg}"), msg = conditionMessage(e)))
                     return(NULL)
                 })
                 
                 # If specialized plot failed or returned NULL, use fallback
                 if (is.null(plot)) {
-                    message("Using fallback ggplot2 visualization")
+                    message(.("Using fallback ggplot2 visualization"))
                     plot <- private$.plotFallback(prepared_data, analysis_info)
                 }
                 
@@ -1944,7 +2207,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         }, error = function(e) {
                             if (identical(e$code, "restart")) stop(e)  # see .generatePlot()
                             # If specialized function fails, use fallback for this subset
-                            message("Specialized grouped plot failed for level ", level, ": ", conditionMessage(e))
+                            message(.fmt(.("Specialized grouped plot failed for level {level}: {msg}"), level = level, msg = conditionMessage(e)))
                             private$.plotFallback(level_data, analysis_info)
                         })
                         if (!is.null(subplot) && !isTRUE(private$.plot_used_fallback)) {
@@ -1973,7 +2236,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         } else {
                             # Return just the first plot with a message
                             plot <- plot_list[[1]]
-                            message("Install 'patchwork' or 'cowplot' package to see all grouped plots")
+                            message(.("Install 'patchwork' or 'cowplot' package to see all grouped plots"))
                         }
                     } else {
                         plot <- NULL

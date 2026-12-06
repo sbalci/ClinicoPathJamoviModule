@@ -388,6 +388,7 @@ test_that("raincloud handles outlier detection", {
 # reported together by `show_statistics`, which renders the per-group summary
 # table. These two tests used to pass show_mean/show_median and so tested
 # nothing; they now assert the table really carries both statistics.
+# library-audit 2026-12-05 jjstatsplot [HIGH] DONE: statistics is now a native Table with numeric mean/median columns
 test_that("raincloud shows the mean in the summary statistics table", {
 
   result <- raincloud(
@@ -398,7 +399,9 @@ test_that("raincloud shows the mean in the summary statistics table", {
   )
 
   expect_true(inherits(result, "raincloudResults"))
-  expect_true(grepl("Mean", result$statistics$content, fixed = TRUE))
+  expect_true(inherits(result$statistics, "Table"))
+  expect_true("mean" %in% names(result$statistics$asDF))
+  expect_true(all(is.finite(result$statistics$asDF$mean)))
 })
 
 test_that("raincloud shows the median in the summary statistics table", {
@@ -411,7 +414,9 @@ test_that("raincloud shows the median in the summary statistics table", {
   )
 
   expect_true(inherits(result, "raincloudResults"))
-  expect_true(grepl("Median", result$statistics$content, fixed = TRUE))
+  expect_true(inherits(result$statistics, "Table"))
+  expect_true("median" %in% names(result$statistics$asDF))
+  expect_true(all(is.finite(result$statistics$asDF$median)))
 })
 
 # ═══════════════════════════════════════════════════════════

@@ -14,7 +14,7 @@ testthat::test_that("clearing a required variable clears all computed age-pyrami
     a$.__enclos_env__$private$.run()
     testthat::expect_equal(a$results$pyramidTable$rowCount, 0L, info = variable)
     testthat::expect_null(a$results$pyramidTable$notes$pct, info = variable)
-    testthat::expect_identical(a$results$dataInfo$content, "<div></div>", info = variable)
+    testthat::expect_equal(a$results$dataInfo$rowCount, 0L, info = variable)
     testthat::expect_null(a$results$plot$state, info = variable)
     testthat::expect_null(a$results$plotGGCharts$state, info = variable)
     testthat::expect_true(a$results$welcome$visible, info = variable)

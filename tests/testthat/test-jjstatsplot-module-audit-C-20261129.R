@@ -124,6 +124,7 @@ test_that("C-01 segmented sorting preserves normal and reserved-name quantities"
     }
 })
 
+# library-audit 2026-12-05 jjstatsplot [HIGH] DONE: .generate_statistics() returns unrounded numeric summary data frame for the native Table
 test_that("C-01 raincloud preserves reserved selected names and summary inputs", {
     for (dep in c(".row_id", ".row_id_", ".is_outlier", "n", "mean", "sd")) {
         env <- .audit_c_env("raincloud", list(dep_var = dep, group_var = "g",
@@ -135,19 +136,16 @@ test_that("C-01 raincloud preserves reserved selected names and summary inputs",
         out <- env$private$.prepare_data()
         expect_equal(out$stats_data[[dep]], data[[dep]], info = dep)
         expect_equal(out$plot_data[[dep]], data[[dep]], info = dep)
-        html <- env$private$.generate_statistics(data, dep, "g")
-        expect_match(html, "<td>1.5</td>", fixed = TRUE, info = dep)
-        expect_match(html, "<td>15</td>", fixed = TRUE, info = dep)
+        stats_df <- env$private$.generate_statistics(data, dep, "g")
+        expect_equal(stats_df$mean, c(1.5, 15), info = dep)
     }
     env <- .audit_c_env("raincloud", methods = ".generate_statistics")
     for (group in c("n", "mean", "sd", "min_val", "max_val")) {
         data <- data.frame(y = c(1, 2, 10, 20))
         data[[group]] <- factor(c("A", "A", "B", "B"))
-        html <- env$private$.generate_statistics(data, "y", group)
-        expect_match(html, "<strong>A</strong>", fixed = TRUE, info = group)
-        expect_match(html, "<strong>B</strong>", fixed = TRUE, info = group)
-        expect_match(html, "<td>1.5</td>", fixed = TRUE, info = group)
-        expect_match(html, "<td>15</td>", fixed = TRUE, info = group)
+        stats_df <- env$private$.generate_statistics(data, "y", group)
+        expect_identical(as.character(stats_df$.group), c("A", "B"), info = group)
+        expect_equal(stats_df$mean, c(1.5, 15), info = group)
     }
 })
 

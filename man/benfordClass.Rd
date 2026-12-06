@@ -22,6 +22,7 @@ The analysis returns structured results with clinical interpretation and actiona
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{
+    \item \href{#method-benfordClass-initialize}{\code{benfordClass$new()}}
     \item \href{#method-benfordClass-clone}{\code{benfordClass$clone()}}
   }
 }
@@ -55,9 +56,29 @@ The analysis returns structured results with clinical interpretation and actiona
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setError"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setError'><code>jmvcore::Analysis$setError()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setStatus"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setStatus'><code>jmvcore::Analysis$setStatus()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="translate"><a href='../../jmvcore/html/Analysis.html#method-Analysis-translate'><code>jmvcore::Analysis$translate()</code></a></span></li>
-  <li><code>benfordBase$initialize()</code></li>
 </ul>
 </details>}}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-benfordClass-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-benfordClass-initialize}{}}}
+\subsection{\code{benfordClass$new()}}{
+  Create a new \code{benfordClass} analysis instance.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{benfordClass$new(options, data = NULL, ...)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{options}}{A \code{benfordOptions} object specifying analysis options.}
+      \item{\code{data}}{Optional data frame containing the variable to analyze.}
+      \item{\code{...}}{Additional arguments passed to \code{super$initialize()}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-benfordClass-clone"></a>}}
 \if{latex}{\out{\hypertarget{method-benfordClass-clone}{}}}

@@ -30,8 +30,13 @@
     if (inherits(ret, "ggplot")) ret else ggplot2::last_plot()
 }
 
+# library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: jjwithinstats and jjdotchart notices now emit via native jmvcore::Notice
 .relA_txt <- function(x) gsub("\\s+", " ", paste(deparse(x), collapse = ""))
 .relA_html <- function(an, item) gsub("\\s+", " ", gsub("<[^>]+>", " ", an$results[[item]]$content))
+.relA_notices <- function(an) {
+    ns <- Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), an$results$items)
+    gsub("\\s+", " ", paste(vapply(ns, function(it) as.character(it$content), character(1)), collapse = " "))
+}
 
 .relA_d3 <- function() {
     set.seed(1)
@@ -86,7 +91,7 @@ test_that("jjwithinstats: constant paired differences give no subtitle for any t
         an <- .relA_run("jjwithinstats", wc, dep1 = "a", dep2 = "b",
                         typestatistics = ty, resultssubtitle = TRUE)
         expect_null(.relA_plot(an)$labels$subtitle, label = ty)
-        expect_match(.relA_html(an, "warnings"), "Constant paired differences", fixed = TRUE)
+        expect_match(.relA_notices(an), "Constant paired differences", fixed = TRUE)
     }
 })
 
@@ -99,7 +104,7 @@ test_that("jjwithinstats: the constant-change notice distinguishes the subtitle 
                         typestatistics = "nonparametric", resultssubtitle = TRUE,
                         pairedEffects = show_changes)
         expect_null(.relA_plot(an)$labels$subtitle)
-        messages <- .relA_html(an, "warnings")
+        messages <- .relA_notices(an)
         expect_match(messages, "the plot subtitle is omitted", ignore.case = TRUE)
         expect_false(grepl("test statistic cannot be computed", messages, fixed = TRUE))
         expect_identical(an$results$pairedChanges$visible, show_changes)
@@ -116,7 +121,7 @@ test_that("jjwithinstats: the constant-change notice distinguishes the subtitle 
     unchanged <- .relA_run("jjwithinstats", measurements, dep1 = "before", dep2 = "after",
                            typestatistics = "nonparametric", resultssubtitle = TRUE,
                            pairedEffects = TRUE)
-    messages <- .relA_html(unchanged, "warnings")
+    messages <- .relA_notices(unchanged)
     expect_match(messages, "No within-subject change", fixed = TRUE)
     expect_match(messages, "standardized effect size", fixed = TRUE)
     expect_false(grepl("Constant paired differences|Paired Changes", messages))
@@ -129,7 +134,7 @@ test_that("jjdotchart: two group summaries do not produce a degenerate test", {
     k2 <- data.frame(y = c(1, 2, 3, 5), g = factor(c("A", "A", "B", "B")))
     an <- .relA_run("jjdotchart", k2, dep = "y", group = "g", typestatistics = "parametric")
     expect_null(.relA_plot(an)$labels$subtitle)
-    expect_match(.relA_html(an, "notices"), "needs at least three", fixed = TRUE)
+    expect_match(.relA_notices(an), "needs at least three", fixed = TRUE)
 })
 
 test_that("jjdotchart: boundary rank-biserial r = 1 lies inside its displayed interval", {

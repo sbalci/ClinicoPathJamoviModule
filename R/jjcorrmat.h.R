@@ -243,7 +243,6 @@ jjcorrmatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        warnings = function() private$.items[["warnings"]],
         interpretation = function() private$.items[["interpretation"]],
         about = function() private$.items[["about"]],
         summary = function() private$.items[["summary"]],
@@ -294,11 +293,6 @@ jjcorrmatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="todo",
                 title="Analysis Guide"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="warnings",
-                title="Warnings and Notices",
-                visible=TRUE))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="interpretation",
@@ -526,7 +520,6 @@ jjcorrmatBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$interpretation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$about} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr

@@ -171,9 +171,11 @@ verify that an installed umbrella cannot take over the test in either layout.
   - Dependency declarations complete, incl. `requireNamespace`-guarded/recommended packages the guard test can't see
   - No declared-but-unused Imports
   - No used-but-unimported bare symbols: every infix operator (`%>%`, `%||%`, …) and unqualified call must resolve from the module's own `NAMESPACE` — `Imports:` alone puts nothing in scope (guide §19)
-  - UI label conventions (action-verb→noun, sentence-case controls); named-HTML-symbol-entities → Unicode
+  - UI label conventions (action-verb→noun, sentence-case individual controls including inherited `.a.yaml` `title:` via `check_control_sentencecase`, no R package names / `theme_*`, accented eponyms like `Cramér's V` via `check_label_notation`); named-HTML-symbol-entities → Unicode
+  - Notice consistency & tabular results: one notice presentation per module (prefer `jmvcore::Notice` via `.renderNativeNotices()`, never `Group$remove()` which has an off-by-one bug), no dual-channel analyses or bare English severity prefixes (`check_notice_channels`, §13); treat shipped `check_html_tables` WARNs as release-blocking (HIGH across three modules, §26); no R-formatted numbers in `type: text` table cells (`check_text_number_cells` **FAIL**, use `""` not `NA_real_` for blank cells in split typed tables, §6); no `paste()`/`ifelse()` `.()` splices (`check_i18n_splices`, §9)
+  - Ribbon icon metadata: if `jamovi/icon.svg` exists, `jamovi/0000.yaml` declares `menuIcons:` keyed by exact `menuGroup` and no duplicate `inst/jamovi/icon.svg` remains (`check_menu_icons`, §30)
   - No orphaned non-analysis source files shipped in the build
-  - `minApp` covers the jamovi 28.3 features: a `type: File` option or `type: Text` result needs `minApp: 28.4.0` (File) / `28.11.0` (Text) in `jamovi/0000.yaml` (module-wide; the maintainer's release decision). Run `python3 tools/release_gate.py` (`--root ../<sibling>` for a submodule): a `check_min_app` FAIL blocks release; its `mode: vector` WARN is advisory. See [Version Gating: minApp](../../vignettes/jamovi_module_patterns_guide.md#version-gating-minapp)
+  - `minApp` format, CRAN-snapshot floors, and jamovi 28.3 features: `minApp` in `jamovi/0000.yaml` must be a 3-part semver string (e.g. `28.0.0`, never unquoted `28.0` which parses as YAML float and crashes `jamovi-compiler/index.js:323`); shipped modules requiring `ggforce (>= 0.5.0)` need `minApp >= 28.0.0` (jamovi 2.7 ships `0.4.2`); and a `type: File` option or `type: Text` result needs `minApp: 28.4.0` (File) / `28.11.0` (Text) (module-wide; the maintainer's release decision). Run `python3 tools/release_gate.py` (`--root ../<sibling>` for a submodule): a `check_min_app` **FAIL** blocks release; its `mode: vector` WARN is advisory. See [Version Gating: minApp](../../vignettes/jamovi_module_patterns_guide.md#version-gating-minapp)
 - **Time:** ~10 minutes per function
 
 ## Auto-Discovery Algorithm
@@ -197,8 +199,9 @@ verify that an installed umbrella cannot take over the test in either layout.
    it and report drift before checking anything
 ```
 
-For the Release profile, also inspect the sibling-owned `DESCRIPTION` and `NEWS.md` directly:
-dependency API floors, inert `Remotes:` entries, and the current version heading can differ from
+For the Release profile, also inspect the sibling-owned `DESCRIPTION`, `jamovi/0000.yaml`
+(`menuIcons:`, `datasets:`, `minApp`), and `NEWS.md` directly:
+dependency API floors, inert `Remotes:` entries, ribbon icon declarations, and the current version heading can differ from
 the umbrella. Run `python3 tools/release_gate.py --root ../<sibling>` from the umbrella and record
 the root, date, and commit or working-tree fingerprint alongside the counts. Keep audited-build
 counts separate from the current tree; a historical detector hit is not an open finding (§18).

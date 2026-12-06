@@ -13,8 +13,8 @@ benford(data, var = NULL, digits = 2)
 continuous values used for the report}
 
 \item{digits}{Number of first digits to analyze (default: 2). Limited to
-1-3 digits; the benford.analysis package does not provide a MAD conformity
-classification beyond 3 digits.}
+1-3 digits; Nigrini (2012, Table 7.1) defines MAD conformity cut-offs for
+1, 2, and 3 leading digits.}
 }
 \value{
 A results object containing:

@@ -259,7 +259,6 @@ jjdotchartResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        notices = function() private$.items[["notices"]],
         summary = function() private$.items[["summary"]],
         weightsensitivity = function() private$.items[["weightsensitivity"]],
         plot2 = function() private$.items[["plot2"]],
@@ -295,25 +294,6 @@ jjdotchartResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 clearWith=list(
                     "dep",
                     "group")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Notices",
-                clearWith=list(
-                    "seed",
-                    "dep",
-                    "group",
-                    "grvar",
-                    "testvalue",
-                    "typestatistics",
-                    "conflevel",
-                    "k",
-                    "trimprop",
-                    "bfprior",
-                    "nboot",
-                    "ciresamples",
-                    "mapresamples",
-                    "resultssubtitle")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="summary",
@@ -608,7 +588,6 @@ jjdotchartBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$weightsensitivity} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$plot2} \tab \tab \tab \tab \tab an image \cr

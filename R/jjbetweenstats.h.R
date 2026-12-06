@@ -449,7 +449,7 @@ jjbetweenstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             self$add(jmvcore::Image$new(
                 options=options,
                 name="ggpubrPlot",
-                title="Publication-Ready Plot (ggpubr)",
+                title="Publication-Ready Plot",
                 width=650,
                 height=450,
                 renderFun=".plotGGPubr",
@@ -476,7 +476,7 @@ jjbetweenstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             self$add(jmvcore::Image$new(
                 options=options,
                 name="ggpubrPlot2",
-                title="`Publication-Ready Plot by ${grvar} (ggpubr)`",
+                title="`Publication-Ready Plot by ${grvar}`",
                 width=650,
                 height=450,
                 renderFun=".plotGGPubr2",

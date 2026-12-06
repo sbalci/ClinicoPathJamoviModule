@@ -332,6 +332,8 @@ raincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         outliers = function() private$.items[["outliers"]],
         normality = function() private$.items[["normality"]],
         comparison = function() private$.items[["comparison"]],
+        pairwise = function() private$.items[["pairwise"]],
+        comparisonReport = function() private$.items[["comparisonReport"]],
         interpretation = function() private$.items[["interpretation"]]),
     private = list(),
     public=list(
@@ -391,14 +393,60 @@ raincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "show_outliers",
                     "outlier_method",
                     "log_transform")))
-            self$add(jmvcore::Html$new(
+            self$add(jmvcore::Table$new(
                 options=options,
                 name="statistics",
                 title="Summary Statistics",
+                rows=0,
                 visible="(show_statistics)",
                 clearWith=list(
                     "dep_var",
-                    "group_var")))
+                    "group_var"),
+                columns=list(
+                    list(
+                        `name`="group", 
+                        `title`="Group", 
+                        `type`="text"),
+                    list(
+                        `name`="n", 
+                        `title`="N", 
+                        `type`="integer"),
+                    list(
+                        `name`="mean", 
+                        `title`="Mean", 
+                        `type`="number"),
+                    list(
+                        `name`="median", 
+                        `title`="Median", 
+                        `type`="number"),
+                    list(
+                        `name`="sd", 
+                        `title`="SD", 
+                        `type`="number"),
+                    list(
+                        `name`="mad", 
+                        `title`="MAD", 
+                        `type`="number"),
+                    list(
+                        `name`="iqr", 
+                        `title`="IQR", 
+                        `type`="number"),
+                    list(
+                        `name`="min", 
+                        `title`="Minimum", 
+                        `type`="number"),
+                    list(
+                        `name`="max", 
+                        `title`="Maximum", 
+                        `type`="number"),
+                    list(
+                        `name`="skewness", 
+                        `title`="Skewness", 
+                        `type`="number"),
+                    list(
+                        `name`="kurtosis", 
+                        `title`="Kurtosis", 
+                        `type`="number"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="outliers",
@@ -408,18 +456,98 @@ raincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "dep_var",
                     "group_var",
                     "outlier_method")))
-            self$add(jmvcore::Html$new(
+            self$add(jmvcore::Table$new(
                 options=options,
                 name="normality",
-                title="Normality Tests",
+                title="Normality Tests (Shapiro-Wilk)",
+                rows=0,
                 visible="(normality_test)",
                 clearWith=list(
                     "dep_var",
-                    "group_var")))
-            self$add(jmvcore::Html$new(
+                    "group_var"),
+                columns=list(
+                    list(
+                        `name`="group", 
+                        `title`="Group", 
+                        `type`="text"),
+                    list(
+                        `name`="statistic", 
+                        `title`="W", 
+                        `type`="number"),
+                    list(
+                        `name`="p", 
+                        `title`="p", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="interpretation", 
+                        `title`="Interpretation", 
+                        `type`="text"))))
+            self$add(jmvcore::Table$new(
                 options=options,
                 name="comparison",
-                title="Group Comparisons",
+                title="Group Comparison Test",
+                rows=0,
+                visible="(comparison_test)",
+                clearWith=list(
+                    "dep_var",
+                    "group_var",
+                    "comparison_method",
+                    "adjust_method",
+                    "effect_size"),
+                columns=list(
+                    list(
+                        `name`="method", 
+                        `title`="Method", 
+                        `type`="text"),
+                    list(
+                        `name`="statistic", 
+                        `title`="Statistic", 
+                        `type`="number"),
+                    list(
+                        `name`="df1", 
+                        `title`="df", 
+                        `type`="number"),
+                    list(
+                        `name`="df2", 
+                        `title`="df2", 
+                        `type`="number", 
+                        `visible`=FALSE),
+                    list(
+                        `name`="p", 
+                        `title`="p", 
+                        `type`="number", 
+                        `format`="zto,pvalue"),
+                    list(
+                        `name`="effect_size", 
+                        `title`="Cohen's d", 
+                        `type`="number", 
+                        `visible`="(effect_size)"))))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="pairwise",
+                title="Pairwise Comparisons",
+                rows=0,
+                visible="(comparison_test && adjust_method != 'none')",
+                clearWith=list(
+                    "dep_var",
+                    "group_var",
+                    "comparison_method",
+                    "adjust_method"),
+                columns=list(
+                    list(
+                        `name`="comparison", 
+                        `title`="Comparison", 
+                        `type`="text"),
+                    list(
+                        `name`="p", 
+                        `title`="Adjusted p", 
+                        `type`="number", 
+                        `format`="zto,pvalue"))))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="comparisonReport",
+                title="Copy-Ready Result",
                 visible="(comparison_test)",
                 clearWith=list(
                     "dep_var",
@@ -523,12 +651,20 @@ raincloudBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
-#'   \code{results$statistics} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$statistics} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$outliers} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$normality} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$comparison} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$normality} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$comparison} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$pairwise} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$comparisonReport} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$interpretation} \tab \tab \tab \tab \tab a html \cr
 #' }
+#'
+#' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+#'
+#' \code{results$statistics$asDF}
+#'
+#' \code{as.data.frame(results$statistics)}
 #'
 #' @export
 raincloud <- function(

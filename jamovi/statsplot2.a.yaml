@@ -85,7 +85,7 @@ options:
             diagrams). Leave NULL when categorical repeated data is already in wide format.
 
     - name: direction
-      title: Study Design
+      title: Study design
       type: List
       options:
         - title: Independent (Between-Subjects)
@@ -101,7 +101,7 @@ options:
 
 
     - name: distribution
-      title: Statistical Approach
+      title: Statistical approach
       type: List
       options:
         - title: Parametric (normal data, t-tests, ANOVA)
@@ -135,12 +135,12 @@ options:
             plot type and the test used.
 
     - name: alluvsty
-      title: Alluvial Plot Style
+      title: Alluvial plot style
       type: List
       options:
-        - title: ggalluvial (detailed flow diagram)
+        - title: Detailed flow diagram
           name: t1
-        - title: easyalluvial (simplified flow)
+        - title: Simplified flow diagram
           name: t2
       default: t1
       description:

@@ -183,7 +183,8 @@ test_that("the minimum n for a trustworthy MAD label is digit-specific", {
   # the chi-square branch produces.
   expect_equal(ceiling(minN(1)), 981)
   expect_equal(ceiling(minN(2)), 5204)
-  expect_equal(ceiling(minN(3)), 10200)
+  # Exact De Moivre binomial E[MAD] crosses cutoff/2 at 10203 (asymptotic normal gave 10200)
+  expect_equal(ceiling(minN(3)), 10203)
 
   # the three cells that produced the false alarms must NOT use the MAD label
   expect_false(reliable(300, 1))

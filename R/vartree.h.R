@@ -392,10 +392,12 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "mytitle",
                     "maxwidth",
                     "showInterpretation")))
-            self$add(jmvcore::Preformatted$new(
+            self$add(jmvcore::Table$new(
                 options=options,
                 name="text2",
                 title="Pattern Table",
+                rows=0,
+                columns=list(),
                 visible="(ptable)",
                 clearWith=list(
                     "vars",
@@ -612,10 +614,16 @@ vartreeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text1} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr
+#'   \code{results$text2} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$reportSentence} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$interpretation} \tab \tab \tab \tab \tab a html \cr
 #' }
+#'
+#' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+#'
+#' \code{results$text2$asDF}
+#'
+#' \code{as.data.frame(results$text2)}
 #'
 #' @export
 vartree <- function(

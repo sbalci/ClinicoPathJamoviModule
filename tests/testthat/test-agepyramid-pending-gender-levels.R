@@ -29,7 +29,7 @@ pg_run <- function(d, female, male, ...) {
 pg_expect_nothing_drawn <- function(res, info = NULL) {
     expect_equal(res$pyramidTable$rowCount, 0L, info = info)
     expect_null(res$plot$state, info = info)
-    expect_false(grepl("Data Summary", res$dataInfo$content %||% "", fixed = TRUE), info = info)
+    expect_equal(res$dataInfo$rowCount, 0L, info = info)
 }
 
 pg_bands <- function(res) {
@@ -102,7 +102,7 @@ test_that("a single-level variable with one side chosen runs as a single-gender 
     tab <- res$pyramidTable$asDF
     expect_equal(tab$Female[tab$Pop == "Total"], 30)
     expect_equal(tab$Male[tab$Pop == "Total"], 0)
-    expect_match(res$dataInfo$content, "Single-gender (Female)", fixed = TRUE)
+    expect_true(any(grepl("Single-gender (Female)", res$dataInfo$asDF$details, fixed = TRUE)))
     expect_equal(unique(res$plot$state$Gender), "Female")
 
     # An unused factor level is not an observed level: still single-gender.
@@ -112,7 +112,7 @@ test_that("a single-level variable with one side chosen runs as a single-gender 
     tab2 <- res2$pyramidTable$asDF
     expect_equal(tab2$Male[tab2$Pop == "Total"], 40)
     expect_equal(tab2$Female[tab2$Pop == "Total"], 0)
-    expect_match(res2$dataInfo$content, "Single-gender (Male)", fixed = TRUE)
+    expect_true(any(grepl("Single-gender (Male)", res2$dataInfo$asDF$details, fixed = TRUE)))
 
     # ...but with BOTH sides empty it waits: the side is never read from the label.
     res3 <- pg_run(female_only, female = NULL, male = NULL)
@@ -124,7 +124,8 @@ test_that("both levels chosen: the table follows the user's assignment", {
     res <- pg_run(pg_data(), female = "Female", male = "Male")
     expect_equal(pg_bands(res), pg_expected, ignore_attr = TRUE)
     expect_false(grepl("Choose the", res$notices$content, fixed = TRUE))
-    expect_match(res$dataInfo$content, "Data Summary", fixed = TRUE)
+    expect_gt(res$dataInfo$rowCount, 0L)
+    expect_true("Initial observations" %in% res$dataInfo$asDF$metric)
 
     # Swapped on purpose: obeyed, not corrected from the names.
     swapped <- pg_bands(pg_run(pg_data(), female = "Male", male = "Female"))

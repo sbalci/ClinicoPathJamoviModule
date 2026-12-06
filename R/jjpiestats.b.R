@@ -19,8 +19,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .plotTheme = NULL,
         .droppedInfo = NULL,
 
-        # Notice collection helpers. A single Preformatted (plain-text) output item
-        # keeps all notices in plain text with no HTML markup (project convention). ====
+        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .noticeList = list(),
 
         .addNotice = function(type, title, content) {
@@ -43,23 +42,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .renderNotices = function() {
-            if (length(private$.noticeList) == 0) {
-                self$results$notices$setContent("")
-                return()
-            }
-
-            # Plain text only - notices avoid HTML by project convention; the Preformatted
-            # output item renders this literally (no markup, no injection surface).
-            blocks <- vapply(private$.noticeList, function(notice) {
-                prefix <- switch(notice$type,
-                    ERROR          = "ERROR: ",
-                    STRONG_WARNING = "WARNING: ",
-                    WARNING        = "WARNING: ",
-                    "")
-                paste0(prefix, notice$title, "\n", notice$content)
-            }, character(1))
-
-            self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         # init ----
@@ -275,18 +258,19 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             .("Pearson's chi-squared goodness-of-fit test")
         },
 
+        # library-audit 2026-12-05 jjstatsplot [LOW] DONE: use whole-sentence .() templates with {} placeholders via .fmt()
         .generateSummaryContent = function(data = NULL) {
             # Basic summary based on current selections
             dep_info <- if (!is.null(self$options$dep)) {
-                paste(.('Analyzing variable:'), htmltools::htmlEscape(self$options$dep))
-            } else { .('No outcome variable selected') }
+                .fmt(.("Analyzing variable: {var}"), var = htmltools::htmlEscape(self$options$dep))
+            } else { .("No outcome variable selected") }
 
             group_info <- if (!is.null(self$options$group) && self$options$group != "") {
-                paste(.('Comparing across groups:'), htmltools::htmlEscape(self$options$group))
-            } else { .('No grouping variable - single pie chart') }
+                .fmt(.("Comparing across groups: {var}"), var = htmltools::htmlEscape(self$options$group))
+            } else { .("No grouping variable - single pie chart") }
             
             opts <- private$.effectiveOptionsList()
-            method_info <- paste(.('Statistical method:'), private$.testName(opts, data))
+            method_info <- .fmt(.("Statistical method: {method}"), method = private$.testName(opts, data))
             
             df <- data %||% self$data
             cv <- opts$counts
@@ -294,12 +278,19 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             sample_info <- if (!is.null(data)) {
                 n_eff <- if (has_cv) sum(df[[cv]], na.rm = TRUE) else nrow(df)
                 if (has_cv) {
-                    paste(.('Sample size:'), n_eff, .('weighted observations (from'), nrow(df), .('tabulated rows)'))
+                    .fmt(
+                        .("Sample size: {n} weighted observations (from {rows} tabulated rows)"),
+                        n = n_eff,
+                        rows = nrow(df)
+                    )
                 } else {
-                    paste(.('Sample size:'), n_eff, .('complete observations'))
+                    .fmt(.("Sample size: {n} complete observations"), n = n_eff)
                 }
             } else {
-                paste(.('Sample size:'), nrow(self$data), .('input rows (before exclusions; frequencies may differ)'))
+                .fmt(
+                    .("Sample size: {rows} input rows (before exclusions; frequencies may differ)"),
+                    rows = nrow(self$data)
+                )
             }
 
             glue::glue(
@@ -674,7 +665,8 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             
             # Check if required variables exist
             all_vars <- c(dep, group, grvar)
-            all_vars <- all_vars[!is.null(all_vars) & all_vars != ""]
+            if (is.null(all_vars)) all_vars <- character(0)
+            all_vars <- all_vars[!is.na(all_vars) & nzchar(all_vars)]
             
             missing_vars <- all_vars[!all_vars %in% names(self$data)]
             if (length(missing_vars) > 0) {
@@ -991,10 +983,9 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 d  <- max(0L, as.integer(digits))
                 fmt <- function(x) formatC(x, format = "f", digits = d)
                 p_expr <- if (ft$p.value < 0.001) {
-                    'italic("p")["Fisher"] < "0.001"'
+                    bquote(italic("p")["Fisher"] < "0.001")
                 } else {
-                    sprintf('italic("p")["Fisher"] == "%s"',
-                            formatC(ft$p.value, format = "f", digits = max(3L, d)))
+                    bquote(italic("p")["Fisher"] == .(formatC(ft$p.value, format = "f", digits = max(3L, d))))
                 }
 
                 # Odds ratio can be 0 or Inf on a zero cell; omit it rather than
@@ -1002,15 +993,21 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 or <- unname(ft$estimate)
                 has_or <- is.finite(or) && or > 0 && all(is.finite(ft$conf.int))
 
-                txt <- if (has_or)
-                    sprintf('list(%s, widehat(italic("OR")) == "%s", CI["%g%%"] ~ "[" * "%s", "%s" * "]", italic("n")["obs"] == "%d")',
-                            p_expr, fmt(or), conf_level * 100,
-                            fmt(ft$conf.int[1]), fmt(ft$conf.int[2]), sum(tb))
-                else
-                    sprintf('list(%s, italic("n")["obs"] == "%d")',
-                            p_expr, sum(tb))
-
-                parse(text = txt)[[1]]
+                if (has_or) {
+                    ci_pct <- sprintf("%g%%", conf_level * 100)
+                    bquote(list(
+                        .(p_expr),
+                        widehat(italic("OR")) == .(fmt(or)),
+                        CI[.(ci_pct)] ~ "[" * .(fmt(ft$conf.int[1])),
+                        .(fmt(ft$conf.int[2])) * "]",
+                        italic("n")["obs"] == .(as.character(sum(tb)))
+                    ))
+                } else {
+                    bquote(list(
+                        .(p_expr),
+                        italic("n")["obs"] == .(as.character(sum(tb)))
+                    ))
+                }
             }, error = function(e) NULL)
         },
 

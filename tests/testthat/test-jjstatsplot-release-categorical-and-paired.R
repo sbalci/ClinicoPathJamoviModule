@@ -143,7 +143,12 @@ test_that("Paired t intervals and subtitles are invariant to a change of measure
     expect_equal(c(changes$lower, changes$upper) / scale,
                  as.numeric(oracle$conf.int) / scale, tolerance = 1e-10)
     expect_equal(changes$p, oracle$p.value, tolerance = 1e-10)
-    expect_false(grepl("Constant paired differences", result$warnings$content, fixed = TRUE))
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: jjwithinstats messages now emit via native jmvcore::Notice
+    within_notices <- paste(vapply(
+      Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), result$items),
+      function(it) as.character(it$content), character(1)
+    ), collapse = "\n")
+    expect_false(grepl("Constant paired differences", within_notices, fixed = TRUE))
     analysis <- .release_audit_analysis(
       "jjwithinstats", scaled, dep1 = "before", dep2 = "after", resultssubtitle = TRUE
     )

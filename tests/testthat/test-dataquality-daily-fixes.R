@@ -1,11 +1,9 @@
 library(testthat)
 dq_call_daily <- function(d, ...) do.call(ClinicoPath::dataquality, c(list(data=d, vars=names(d)),list(...)))
 dq_row_daily <- function(r, name) {
- doc <- xml2::read_html(as.character(r$text$content))
- rows <- xml2::xml_find_all(doc, '//tr[td]')
- cells <- lapply(rows, function(x) trimws(xml2::xml_text(xml2::xml_find_all(x,'./td'))))
- hits <- Filter(function(x) identical(x[1],name),cells)
- stopifnot(length(hits)==1); hits[[1]]
+ df <- r$qualitySummary$asDF
+ hits <- df[df$variable == name, , drop = FALSE]
+ stopifnot(nrow(hits) == 1L); hits
 }
 test_that('DQ02 all panels compare unrounded missing counts with threshold', {
  for (nmiss in c(249L,250L,251L,1251L)) {
@@ -20,8 +18,9 @@ test_that('DQ02 all panels compare unrounded missing counts with threshold', {
 })
 test_that('DQ03 zero IQR still applies the advertised Tukey fences', {
  for(x in list(c(rep(0,11),10), c(-10,rep(0,11)),rep(0,12))) {
-  r <- dq_call_daily(data.frame(x=x)); cells <- dq_row_daily(r,'x')
-  expect_equal(as.numeric(cells[10:11]),c(sum(x!=0),round(100*sum(x!=0)/length(x),1)))
+  r <- dq_call_daily(data.frame(x=x)); row <- dq_row_daily(r,'x')
+  expect_equal(row$outliers, sum(x!=0))
+  expect_equal(row$outlier_pct, sum(x!=0)/length(x), tolerance = 1e-10)
  }
 })
 test_that('DQ04 reused analyses clear HTML and plot state on invalid input and recover', {

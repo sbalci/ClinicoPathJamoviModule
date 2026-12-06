@@ -187,9 +187,11 @@ outlierdetectionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
         todo = function() private$.items[["todo"]],
         warnings = function() private$.items[["warnings"]],
         plot = function() private$.items[["plot"]],
+        outlier_summary = function() private$.items[["outlier_summary"]],
         outlier_table = function() private$.items[["outlier_table"]],
         method_comparison = function() private$.items[["method_comparison"]],
         exclusion_summary = function() private$.items[["exclusion_summary"]],
+        exclusion_recommendations = function() private$.items[["exclusion_recommendations"]],
         interpretation = function() private$.items[["interpretation"]]),
     private = list(),
     public=list(
@@ -249,8 +251,8 @@ outlierdetectionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     "sampleSize")))
             self$add(jmvcore::Html$new(
                 options=options,
-                name="outlier_table",
-                title="Outlier Detection Results",
+                name="outlier_summary",
+                title="Outlier Detection Summary",
                 visible="(show_outlier_table)",
                 clearWith=list(
                     "vars",
@@ -264,11 +266,81 @@ outlierdetectionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     "seed",
                     "sampleThreshold",
                     "sampleSize")))
-            self$add(jmvcore::Html$new(
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="outlier_table",
+                title="Outlier Detection Results",
+                rows=0,
+                columns=list(),
+                visible="(show_outlier_table)",
+                clearWith=list(
+                    "vars",
+                    "method_category",
+                    "univariate_methods",
+                    "multivariate_methods",
+                    "composite_threshold",
+                    "zscore_threshold",
+                    "iqr_multiplier",
+                    "confidence_level",
+                    "seed",
+                    "sampleThreshold",
+                    "sampleSize")))
+            self$add(jmvcore::Table$new(
                 options=options,
                 name="method_comparison",
                 title="Method Comparison",
+                rows=0,
                 visible="(show_method_comparison)",
+                columns=list(
+                    list(
+                        `name`="method", 
+                        `title`="Method", 
+                        `type`="text"),
+                    list(
+                        `name`="outliers", 
+                        `title`="Outliers Detected", 
+                        `type`="integer"),
+                    list(
+                        `name`="pct_flagged", 
+                        `title`="% of Observations Flagged", 
+                        `type`="number", 
+                        `format`="pc")),
+                clearWith=list(
+                    "vars",
+                    "method_category",
+                    "univariate_methods",
+                    "multivariate_methods",
+                    "composite_threshold",
+                    "zscore_threshold",
+                    "iqr_multiplier",
+                    "confidence_level",
+                    "seed",
+                    "sampleThreshold",
+                    "sampleSize")))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="exclusion_summary",
+                title="Exclusion Summary",
+                rows=0,
+                visible="(show_exclusion_summary)",
+                columns=list(
+                    list(
+                        `name`="metric", 
+                        `title`="Metric", 
+                        `type`="text"),
+                    list(
+                        `name`="count", 
+                        `title`="Count", 
+                        `type`="integer"),
+                    list(
+                        `name`="pct", 
+                        `title`="Percent", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="details", 
+                        `title`="Details", 
+                        `type`="text")),
                 clearWith=list(
                     "vars",
                     "method_category",
@@ -283,7 +355,7 @@ outlierdetectionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     "sampleSize")))
             self$add(jmvcore::Html$new(
                 options=options,
-                name="exclusion_summary",
+                name="exclusion_recommendations",
                 title="Exclusion Recommendations",
                 visible="(show_exclusion_summary)",
                 clearWith=list(
@@ -435,11 +507,19 @@ outlierdetectionBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
-#'   \code{results$outlier_table} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$method_comparison} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$exclusion_summary} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$outlier_summary} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$outlier_table} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$method_comparison} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$exclusion_summary} \tab \tab \tab \tab \tab a table \cr
+#'   \code{results$exclusion_recommendations} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$interpretation} \tab \tab \tab \tab \tab a html \cr
 #' }
+#'
+#' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+#'
+#' \code{results$outlier_table$asDF}
+#'
+#' \code{as.data.frame(results$outlier_table)}
 #'
 #' @export
 outlierdetection <- function(

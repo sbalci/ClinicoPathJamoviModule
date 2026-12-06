@@ -491,7 +491,7 @@ test_that("seed-dependent Descriptives results show the seed and reproduce with 
   # outlierdetection: MCD draws random subsets
   od <- run("outlierdetection", data.frame(x1 = stats::rnorm(200), x2 = stats::rnorm(200)), vars = c("x1", "x2"),
             method_category = "multivariate", multivariate_methods = "mcd", show_outlier_table = TRUE, seed = 777)
-  expect_match(od$results$outlier_table$content, shown, fixed = TRUE)
+  expect_true(shown %in% notes(od$results$outlier_table))
 
   # categorize: natural breaks above 20000 observations come from a random subsample
   skip_if_not_installed("classInt")
@@ -501,15 +501,46 @@ test_that("seed-dependent Descriptives results show the seed and reproduce with 
   expect_match(cz$results$rcode$content, "set.seed(777)", fixed = TRUE)
 })
 
-# library-audit 2026-09-16 meddecide [LOW] DONE (same class): the venn summary has one row per selected
-#   variable - an option, not the data - so .init() lays those rows down and .run() fills them
+# library-audit 2026-09-16 ClinicoPathDescriptives [MEDIUM] DONE: the venn summary has one row per
+#   selected variable - an option, not the data - so .init() lays those rows down, .run() fills
+#   them idempotently with setRow() (no deleteRows()), and blanked cells emit "" (no ProtoBuf NaN)
 test_that("the venn summary table is scaffolded before .run()", {
   skip_if_not(exists("vennClass"))
   d <- data.frame(A = factor(c("Pos", "Neg", "Pos")), B = factor(c("Neg", "Neg", "Pos")),
                   C = factor(c("Pos", "Pos", "Neg")))
-  a <- vennClass$new(options = vennOptions$new(var1 = "A", var2 = "B", var4 = "C"), data = d)
+  a <- vennClass$new(options = vennOptions$new(
+    var1 = "A", var2 = "B", var4 = "C",
+    var1true = "Pos", var2true = "Pos", var4true = "Pos"
+  ), data = d)
   suppressWarnings(suppressMessages(a$init()))
   expect_identical(unlist(a$results$summary$rowKeys), c("var1", "var2", "var4"))
+  suppressWarnings(suppressMessages(a$run()))
+  expect_identical(unlist(a$results$summary$rowKeys), c("var1", "var2", "var4"))
+  suppressWarnings(suppressMessages(a$run()))
+  expect_identical(unlist(a$results$summary$rowKeys), c("var1", "var2", "var4"))
+  expect_equal(a$results$summary$asDF$trueCount, c(2L, 1L, 2L))
+
+  if (audit_source_available) {
+    src <- paste(readLines(file.path(audit_root, "R", "venn.b.R"), warn = FALSE), collapse = "\n")
+    expect_false(grepl("self\\$results\\$summary\\$deleteRows\\s*\\(", src))
+  }
+
+  # Blanked rows (e.g. while waiting for true levels) must serialize blank, not literal NaN
+  a_wait <- vennClass$new(options = vennOptions$new(var1 = "A", var2 = "B"), data = d)
+  suppressWarnings(suppressMessages({ a_wait$init(); a_wait$run() }))
+  if (requireNamespace("RProtoBuf", quietly = TRUE)) {
+    if (is.null(getFromNamespace("RProtoBuf_new", "jmvcore"))) {
+      testthat::local_mocked_bindings(
+        RProtoBuf_new = RProtoBuf::new,
+        RProtoBuf_serialize = RProtoBuf::serialize,
+        RProtoBuf_read = RProtoBuf::read,
+        .package = "jmvcore"
+      )
+    }
+    getFromNamespace("initProtoBuf", "jmvcore")()
+    pb <- as.character(a_wait$results$summary$asProtoBuf())
+    expect_false(grepl("d: nan", pb, fixed = TRUE))
+  }
 })
 
 # library-audit 2026-10-23 OncoPath [LOW] DONE (same class): descriptions name only what ships; the
@@ -566,4 +597,162 @@ test_that("outlierdetection keeps a compact plot state, redraws without data, an
     options = opts(vars = "x", method_category = "multivariate", multivariate_methods = "mahalanobis"), data = d)
   quiet(one$init())
   expect_error(quiet(one$run()), "Multivariate methods require multiple variables")
+})
+
+# library-audit 2026-10-23 meddecide [MEDIUM] DONE (same class): every variable role sits in the
+#   single top-level VariableSupplier first in the panel, never buried inside a CollapseBox (guide §12)
+test_that("variable boxes come first, all in one top-level supplier", {
+  skip_if_not(audit_source_available, "package source tree not available")
+  count_nested_suppliers <- function(node, in_collapse = FALSE) {
+    if (!is.list(node)) return(0L)
+    here <- if (identical(node$type, "VariableSupplier") && in_collapse) 1L else 0L
+    next_collapse <- in_collapse || identical(node$type, "CollapseBox")
+    here + sum(vapply(node$children, count_nested_suppliers, integer(1), in_collapse = next_collapse))
+  }
+  for (analysis in audit_analyses) {
+    u <- read_definition(analysis, "u")
+    top <- u$children
+    sup_idx <- which(vapply(top, function(x) is.list(x) && identical(x$type, "VariableSupplier"), logical(1)))
+    nested <- sum(vapply(top, count_nested_suppliers, integer(1), in_collapse = FALSE))
+    expect_equal(nested, 0L, info = paste(analysis, "buries a VariableSupplier in a CollapseBox"))
+    expect_equal(length(sup_idx), 1L, info = paste(analysis, "should have one top-level VariableSupplier"))
+    if (length(sup_idx) > 0L) {
+      expect_equal(sup_idx[1], 1L, info = paste(analysis, "has another control before its VariableSupplier"))
+    }
+  }
+})
+
+# library-audit 2026-10-23 meddecide [HIGH] DONE (same class): tabular results in
+#   ClinicoPathDescriptives (agepyramid, dataquality, outlierdetection, vartree, reportcat, venn)
+#   use native jamovi Tables rather than hand-built HTML <table> or printed console text (guide §26)
+test_that("ClinicoPathDescriptives tabular results are native Tables, not HTML or printed text", {
+  skip_if_not(audit_source_available, "package source tree not available")
+  no_html_table_analyses <- c("agepyramid", "dataquality", "outlierdetection", "reportcat", "vartree", "venn")
+  for (analysis in no_html_table_analyses) {
+    src_lines <- readLines(file.path(audit_root, "R", paste0(analysis, ".b.R")), warn = FALSE)
+    code <- paste(sub("#.*$", "", src_lines), collapse = "\n")
+    expect_false(grepl("<table\\b", code, ignore.case = TRUE),
+                 info = paste(analysis, "still builds HTML <table> markup"))
+    expect_false(grepl("capture\\.output\\s*\\(\\s*print\\s*\\(", code),
+                 info = paste(analysis, "still prints an R object as console text"))
+  }
+
+  # Schema assertions for migrated native Table items
+  item_type <- function(analysis, nm) {
+    items <- collect_named_nodes(read_definition(analysis, "r")$items)
+    hit <- Filter(function(x) identical(x$name, nm), items)
+    if (length(hit) == 0L) NA_character_ else as.character(hit[[1]]$type)
+  }
+  expect_identical(item_type("agepyramid", "dataInfo"), "Table")
+  expect_identical(item_type("dataquality", "qualitySummary"), "Table")
+  expect_identical(item_type("dataquality", "visualOverview"), "Table")
+  expect_identical(item_type("outlierdetection", "outlier_table"), "Table")
+  expect_identical(item_type("outlierdetection", "method_comparison"), "Table")
+  expect_identical(item_type("outlierdetection", "exclusion_summary"), "Table")
+  expect_identical(item_type("vartree", "text2"), "Table")
+
+  # Runtime & ProtoBuf verification across the four newly migrated native Tables
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  init_pb <- function(env = parent.frame()) {
+    if (!requireNamespace("RProtoBuf", quietly = TRUE)) return(FALSE)
+    if (is.null(getFromNamespace("RProtoBuf_new", "jmvcore"))) {
+      testthat::local_mocked_bindings(
+        RProtoBuf_new = RProtoBuf::new,
+        RProtoBuf_serialize = RProtoBuf::serialize,
+        RProtoBuf_read = RProtoBuf::read,
+        .package = "jmvcore",
+        .env = env
+      )
+    }
+    getFromNamespace("initProtoBuf", "jmvcore")()
+    TRUE
+  }
+  has_pb <- init_pb()
+
+  # 1. agepyramid::dataInfo
+  if (exists("agepyramidClass")) {
+    d_ap <- data.frame(
+      Age = c(25, 35, 45, 55, NA, -5),
+      Sex = factor(c("Female", "Male", "Female", "Male", "Female", "Male"))
+    )
+    ap <- agepyramidClass$new(
+      options = agepyramidOptions$new(age = "Age", gender = "Sex", female = "Female", male = "Male"),
+      data = d_ap
+    )
+    quiet({ ap$init(); ap$run() })
+    di <- ap$results$dataInfo$asDF
+    expect_equal(di$count[di$metric == "Initial observations"], 6L)
+    expect_equal(di$count[di$metric == "Final observations"], 4L)
+    expect_equal(di$count[di$metric == "Excluded"], 2L)
+    expect_equal(di$pct[di$metric == "Excluded"], 2 / 6, tolerance = 1e-10)
+    if (has_pb) expect_false(grepl("d: nan", as.character(ap$results$dataInfo$asProtoBuf()), fixed = TRUE))
+  }
+
+  # 2. dataquality::qualitySummary & visualOverview
+  if (exists("dataqualityClass")) {
+    d_dq <- data.frame(
+      x = c(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 100, NA),
+      g = factor(c("A", "A", "B", "B", "A", "B", "A", "B", "A", "B", "A", "B"))
+    )
+    dq <- dataqualityClass$new(
+      options = dataqualityOptions$new(vars = c("x", "g"), check_missing = TRUE, check_duplicates = TRUE, plot_data_overview = TRUE),
+      data = d_dq
+    )
+    quiet(dq$init())
+    expect_identical(unlist(dq$results$qualitySummary$rowKeys), c("x", "g"))
+    expect_identical(unlist(dq$results$visualOverview$rowKeys),
+                     c("variables", "observations", "missing_vars", "complete_vars"))
+    quiet(dq$run())
+    qs <- dq$results$qualitySummary$asDF
+    expect_equal(qs$n, c(12L, 12L))
+    expect_equal(qs$missing, c(1L, 0L))
+    expect_equal(qs$missing_pct[1], 1 / 12, tolerance = 1e-10)
+    expect_equal(qs$outliers[1], 1L)
+    expect_true(is.na(qs$outliers[2]))
+    expect_equal(dq$results$visualOverview$asDF$count, c(2L, 12L, 1L, 1L))
+    expect_false(grepl("<table\\b", as.character(dq$results$text$content), ignore.case = TRUE))
+    if (has_pb) {
+      expect_false(grepl("d: nan", as.character(dq$results$qualitySummary$asProtoBuf()), fixed = TRUE))
+      expect_false(grepl("d: nan", as.character(dq$results$visualOverview$asProtoBuf()), fixed = TRUE))
+    }
+  }
+
+  # 3. outlierdetection::outlier_table, method_comparison, exclusion_summary
+  if (exists("outlierdetectionClass")) {
+    set.seed(11)
+    d_od <- data.frame(x = c(stats::rnorm(40), 25, -25), y = c(stats::rnorm(40), 25, -25))
+    od <- outlierdetectionClass$new(
+      options = outlierdetectionOptions$new(
+        vars = c("x", "y"), method_category = "composite",
+        show_outlier_table = TRUE, show_method_comparison = TRUE, show_exclusion_summary = TRUE
+      ),
+      data = d_od
+    )
+    quiet(od$init())
+    expect_identical(unlist(od$results$exclusion_summary$rowKeys), c("complete", "outliers", "retained"))
+    quiet(od$run())
+    expect_gte(od$results$outlier_table$rowCount, 2L)
+    expect_gte(od$results$method_comparison$rowCount, 1L)
+    es <- od$results$exclusion_summary$asDF
+    expect_equal(es$count[1], 42L)
+    expect_equal(es$count[2] + es$count[3], 42L)
+    expect_false(grepl("<table\\b", as.character(od$results$outlier_summary$content), ignore.case = TRUE))
+    expect_false(grepl("<table\\b", as.character(od$results$exclusion_recommendations$content), ignore.case = TRUE))
+    if (has_pb) {
+      expect_false(grepl("d: nan", as.character(od$results$outlier_table$asProtoBuf()), fixed = TRUE))
+      expect_false(grepl("d: nan", as.character(od$results$method_comparison$asProtoBuf()), fixed = TRUE))
+      expect_false(grepl("d: nan", as.character(od$results$exclusion_summary$asProtoBuf()), fixed = TRUE))
+    }
+  }
+
+  # 4. vartree::text2 (Pattern Table)
+  if (exists("vartreeClass")) {
+    d_vt <- data.frame(A = factor(c("x", "x", "y", "y", "x")), B = factor(c("p", "q", "p", "p", "q")))
+    vt <- vartreeClass$new(options = vartreeOptions$new(vars = c("A", "B"), ptable = TRUE), data = d_vt)
+    quiet({ vt$init(); vt$run() })
+    pt <- vt$results$text2$asDF
+    expect_equal(nrow(pt), 3L)
+    expect_equal(sum(pt$n), 5L)
+    if (has_pb) expect_false(grepl("d: nan", as.character(vt$results$text2$asProtoBuf()), fixed = TRUE))
+  }
 })

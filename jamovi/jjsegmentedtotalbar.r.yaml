@@ -9,22 +9,7 @@ items:
       type: Html
       visible: false
 
-    - name: warnings
-      title: 'Analysis Notices'
-      type: Html
-      visible: false
-      clearWith:
-        - x_var
-        - y_var
-        - fill_var
-        - facet_var
-        - analysis_preset
-        - exclude_missing
-        - y_is_count
-        - show_statistical_tests
-        - fisher_exact
-        - confidence_level
-
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices emit via native jmvcore::Notice instead of Html warnings
     - name: plot
       title: Segmented Total Bar Chart
       type: Image
@@ -132,6 +117,7 @@ items:
           title: 'Category Total'
           type: number
 
+    # library-audit 2026-12-05 jjstatsplot [LOW] DONE: split detailed_stats into typed integer count, numeric value, format: pc percentage, and text details columns
     - name: detailed_stats
       title: 'Detailed Statistics'
       type: Table
@@ -147,8 +133,18 @@ items:
         - name: measure
           title: 'Measure'
           type: text
+        - name: count
+          title: 'Count'
+          type: integer
         - name: value
           title: 'Value'
+          type: number
+        - name: percentage
+          title: 'Percentage'
+          type: number
+          format: pc
+        - name: details
+          title: 'Details'
           type: text
 
     - name: interpretation
@@ -211,8 +207,9 @@ items:
           title: 'p-value'
           type: number
           format: zto,pvalue
+        # library-audit 2026-12-05 jjstatsplot [LOW] DONE: spell Cramér's V with its acute accent
         - name: cramers_v
-          title: "Cramer's V"
+          title: "Cramér's V"
           type: number
           format: zto
         - name: interpretation

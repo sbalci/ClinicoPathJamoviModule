@@ -1178,9 +1178,9 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                         interpretation_parts <- c(interpretation_parts, paste0(
                             "<h4>", htmltools::htmlEscape(var), "</h4><ul><li>",
                             if (length(var_data) == 0)
-                                "No non-missing values, so there is no distribution to describe."
+                                .("No non-missing values, so there is no distribution to describe.")
                             else
-                                "Only one non-missing value, so spread and distribution shape are undefined.",
+                                .("Only one non-missing value, so spread and distribution shape are undefined."),
                             "</li></ul>"))
                         next
                     }
@@ -1438,6 +1438,8 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     )
 
                     self$results$todo$setContent(todo)
+                    self$results$todo$setVisible(TRUE)
+                    .renderNativeNotices(self, list())
 
                     return()
 
@@ -1453,9 +1455,9 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                         }
                     }
 
-                    todo <- paste0("<br>", .("You have selected to make a histogram."), "<br><hr>")
-
-                    self$results$todo$setContent(todo)
+                    # Hide onboarding welcome once active analysis begins.
+                    self$results$todo$setContent("")
+                    self$results$todo$setVisible(FALSE)
 
                     # Pre-process data, options, and aesthetics for performance
                     mydata <- private$.prepareData()
@@ -1470,35 +1472,27 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     
                     all_warnings <- c(warnings, performance_warnings)
 
-                    # SEVERITY ORDER. These were rendered in the order the generators happened
-                    # to append them, so "The statistical subtitle is testing against zero" -
-                    # which invalidates the headline statistic - could sit below "Detected 3
-                    # extreme outlier(s)". Rank by how much the message undermines the result,
-                    # keeping the original order within each band (a stable sort).
-                    severity <- function(w) {
+                    # SEVERITY ORDER + NATIVE NOTICES. Rank by how much the message undermines
+                    # the result, mapping bands 1/2/3+ to STRONG_WARNING / WARNING / INFO and
+                    # delivering them through jamovi's native Notice channel (matching the other
+                    # 18 shipped jjstatsplot analyses; .renderNativeNotices strips legacy HTML
+                    # tags, deduplicates, and hides stale notices on reruns).
+                    # i18n-exempt: regex patterns below classify already-translated warning strings by severity
+                    severity_type <- function(w) {
                         if (grepl(paste0("testing against zero|is not normally distributed|",
                                          "No data to plot|constant values|One-sided test in use"),
-                                  w, fixed = FALSE)) 1L
-                        else if (grepl("Bayes factor prior|Robust test trim level", w)) 2L
-                        else if (grepl("Only [0-9]+ finite|Small sample size|Small group size|were excluded",
-                                       w)) 2L
-                        else if (grepl("extreme outlier|unique values|was not used", w)) 3L
-                        else 4L
+                                  w, fixed = FALSE)) "STRONG_WARNING"
+                        else if (grepl(paste0("Bayes factor prior|Robust test trim level|",
+                                              "Only [0-9]+ finite|Small sample size|Small group size|",
+                                              "were excluded|Subgroup\\(s\\) omitted|Subgroup\\(s\\) too small|",
+                                              "Slow computation"),
+                                       w)) "WARNING"
+                        else "INFO"
                     }
-                    all_warnings <- all_warnings[order(vapply(all_warnings, severity, integer(1)),
-                                                       seq_along(all_warnings))]
-
-                    if (length(all_warnings) > 0) {
-                        warning_text <- paste(all_warnings, collapse = "<br>")
-                        todo <- paste0(
-                            "<br>", .("You have selected to make a histogram."), "<br><hr>",
-                            "<div style='background-color: rgba(255, 202, 33, 0.23); border: 1px solid #ffeaa7; padding: 10px; margin: 5px 0; color: inherit;'>",
-                            "<strong>", .("Clinical and performance considerations"), "</strong><br>",
-                            warning_text,
-                            "</div><hr>"
-                        )
-                        self$results$todo$setContent(todo)
-                    }
+                    notice_entries <- lapply(all_warnings, function(w) {
+                        list(type = severity_type(w), content = w)
+                    })
+                    .renderNativeNotices(self, notice_entries)
                     
                     # Generate and populate clinical interpretation (honouring clinicalPreset)
                     show_interp <- isTRUE(private$.option("showInterpretation"))

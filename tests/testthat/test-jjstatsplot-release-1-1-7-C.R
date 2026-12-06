@@ -54,7 +54,14 @@ test_that("advancedraincloud: the change-score follow-up level is named and non-
     note <- r$changeSummaryTable$notes$followup$note
     expect_false(is.null(note))
     expect_match(note, "Week4 (n = 12)", fixed = TRUE)
-    expect_match(r$analysisNotes$content, "not in numeric order", fixed = TRUE)
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: advancedraincloud analysis notes now emit via native jmvcore::Notice
+    arc_notices <- function(res) {
+        paste(vapply(
+            Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), res$items),
+            function(it) as.character(it$content), character(1)
+        ), collapse = "\n")
+    }
+    expect_match(arc_notices(r), "not in numeric order", fixed = TRUE)
     expect_match(r$change_analysis$content, "Week4 (n = 12)", fixed = TRUE)
 
     long$visit <- factor(long$visit, levels = c("Screening", "Week4", "Week12"))
@@ -62,16 +69,19 @@ test_that("advancedraincloud: the change-score follow-up level is named and non-
                                                    show_change_scores = TRUE, baseline_group = "Screening"))
     expect_equal(r$changeSummaryTable$asDF$mean, mean(fu2 - base))
     expect_match(r$changeSummaryTable$notes$followup$note, "Week12 (n = 12)", fixed = TRUE)
-    expect_false(grepl("not in numeric order", r$analysisNotes$content, fixed = TRUE))
+    expect_false(grepl("not in numeric order", arc_notices(r), fixed = TRUE))
 })
 
+# library-audit 2026-12-05 jjstatsplot [HIGH] DONE: raincloud comparison is now a native Table with native Notice for untestable cases
 test_that("raincloud and advancedraincloud: all-identical outcome is 'not testable', never p = 1", {
     dc <- data.frame(y = rep(5, 10), g = factor(rep(c("A", "B"), each = 5)))
     r <- r117c_quiet(r117c_fn("raincloud")(data = dc, dep_var = "y", group_var = "g",
                                            comparison_test = TRUE, comparison_method = "wilcoxon"))
-    s <- r117c_strip(r$comparison$content)
-    expect_match(s, "no test was run", fixed = TRUE)
-    expect_false(grepl("Copy-Ready", s, fixed = TRUE))
+    ct_rc <- r$comparison$asDF
+    expect_true(is.na(ct_rc$p))
+    expect_match(ct_rc$method, "Not testable", fixed = TRUE)
+    expect_match(r$items[[".comparisonNotice"]]$content, "no test was run", fixed = TRUE)
+    expect_false(grepl("Copy-Ready", r117c_strip(r$comparisonReport$content), fixed = TRUE))
     r <- r117c_quiet(r117c_fn("advancedraincloud")(data = dc, y_var = "y", x_var = "g", show_comparisons = TRUE))
     ct <- r$comparisonTable$asDF
     expect_true(is.na(ct$p_value))

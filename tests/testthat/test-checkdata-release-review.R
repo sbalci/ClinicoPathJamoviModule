@@ -112,8 +112,18 @@ test_that("the runs test matches the Wald-Wolfowitz formulas", {
     data = data.frame(lab = rnorm(30)))
   analyze <- obj$.__enclos_env__$private$.analyzeMissingPatterns
 
+  # Small min(n_miss, n_comp) <= 20 uses exact Swed & Eisenhart (1943) discrete p-value
+  # (VAL-checkdata-11 remediation: prevents Type I error inflation at small n).
   set.seed(5)
-  v <- rnorm(60); v[c(2, 9, 14, 27, 33, 41, 52, 58)] <- NA
+  v_small <- rnorm(60); v_small[c(2, 9, 14, 27, 33, 41, 52, 58)] <- NA
+  p_small <- analyze(v_small)
+  txt_small <- paste(unlist(p_small), collapse = " ")
+  expect_match(txt_small, "exact runs test")
+  expect_match(txt_small, "p=0.333", fixed = TRUE)
+
+  # Large min(n_miss, n_comp) > 20 uses asymptotic Wald-Wolfowitz normal approximation.
+  set.seed(5)
+  v <- rnorm(60); v[sample.int(60, 25)] <- NA
   p <- analyze(v)
 
   n_miss <- sum(is.na(v)); n_comp <- sum(!is.na(v)); n <- length(v)
@@ -141,8 +151,8 @@ test_that("skewness matches the population moment coefficient g1", {
   g1 <- (sum((x - mu)^3) / length(x)) / (sum((x - mu)^2) / length(x))^1.5
 
   expect_equal(skew(x), g1, tolerance = 1e-10)
-  expect_equal(skew(c(1, 2)), 0)          # n < 3
-  expect_equal(skew(rep(4, 20)), 0)       # zero variance
+  expect_equal(skew(c(1, 2)), 0)             # n < 3 (any 2 distinct points are symmetric)
+  expect_true(is.na(skew(rep(4, 20))))       # zero variance: 0/0 is undefined (VAL-checkdata-16)
 })
 
 # ---------------------------------------------------------------------------
@@ -180,9 +190,9 @@ test_that("the quality score explains the clinical penalty it just applied", {
   expect_lt(regexpr("HEURISTIC GRADE", qt), regexpr("Note on the clinical penalty", qt))
 })
 
-test_that("the note says units were inferred from the data range", {
+test_that("the note says units were inferred from the data median", {
   qt <- as.character(cd_clinical()$qualityText$content)
-  expect_match(qt, "inferred from the data\\s+range")
+  expect_match(qt, "inferred from the data\\s+median")
 })
 
 test_that("no clinical note appears when no clinical penalty was applied", {

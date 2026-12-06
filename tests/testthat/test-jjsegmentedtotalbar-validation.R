@@ -116,11 +116,12 @@ test_that("C11-C15: detailed_stats matches closed-form summary metrics on comple
   ))
   tb_det <- res$detailed_stats$asDF
 
-  expect_equal(row_by_key(tb_det, "total")$value, "200")
-  expect_equal(row_by_key(tb_det, "min_pct")$value, "20%")
-  expect_equal(row_by_key(tb_det, "max_pct")$value, "60%")
-  expect_equal(row_by_key(tb_det, "mean_pct")$value, "33.3%")
-  expect_equal(row_by_key(tb_det, "most_variable")$value, "High")
+  # library-audit 2026-12-05 jjstatsplot [LOW] DONE: detailed_stats splits typed count/value/percentage/details columns
+  expect_equal(row_by_key(tb_det, "total")$value, 200, tolerance = 1e-10)
+  expect_equal(row_by_key(tb_det, "min_pct")$percentage, 0.2, tolerance = 1e-10)
+  expect_equal(row_by_key(tb_det, "max_pct")$percentage, 0.6, tolerance = 1e-10)
+  expect_equal(row_by_key(tb_det, "mean_pct")$percentage, 1 / 3, tolerance = 1e-10)
+  expect_equal(row_by_key(tb_det, "most_variable")$details, "High")
 })
 
 test_that("C16-C20: statistical_tests matches closed-form Pearson chi-square and Haberman (1973) residuals", {
@@ -395,15 +396,20 @@ test_that("C22, C23: clinical_summary prose, XSS escaping, and clinical readines
 
   # Affirmed case-frequency Small Sample Size guard (< 5 vs >= 5).
   # With measurements, sample size is the source-row count instead of sum(cnt).
+  # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: jjsegmentedtotalbar notices now emit via native jmvcore::Notice
+  notice_txt <- function(res) {
+    ns <- Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), res$items)
+    paste(vapply(ns, function(it) as.character(it$content), character(1)), collapse = "\n")
+  }
   df_sm4 <- data.frame(cat = c("A", "A", "B", "B"), seg = c("S1", "S2", "S1", "S2"), cnt = c(2, 2, 10, 10))
   df_sm5 <- data.frame(cat = c("A", "A", "B", "B"), seg = c("S1", "S2", "S1", "S2"), cnt = c(2, 3, 10, 10))
   expect_match(
-    strip_html(suppressWarnings(jjsegmentedtotalbar(data = df_sm4, x_var = "cat", y_var = "cnt", fill_var = "seg", y_is_count = TRUE, show_plot = FALSE))$warnings$content),
+    notice_txt(suppressWarnings(jjsegmentedtotalbar(data = df_sm4, x_var = "cat", y_var = "cnt", fill_var = "seg", y_is_count = TRUE, show_plot = FALSE))),
     "Small Sample Size", fixed = TRUE
   )
   expect_false(grepl(
     "Small Sample Size",
-    strip_html(suppressWarnings(jjsegmentedtotalbar(data = df_sm5, x_var = "cat", y_var = "cnt", fill_var = "seg", y_is_count = TRUE, show_plot = FALSE))$warnings$content),
+    notice_txt(suppressWarnings(jjsegmentedtotalbar(data = df_sm5, x_var = "cat", y_var = "cnt", fill_var = "seg", y_is_count = TRUE, show_plot = FALSE))),
     fixed = TRUE
   ))
 
@@ -412,11 +418,11 @@ test_that("C22, C23: clinical_summary prose, XSS escaping, and clinical readines
   df_ex96 <- data.frame(cat = c("A", "A", "B", "B"), seg = c("S1", "S2", "S1", "S2"), cnt = c(96, 4, 50, 50))
   expect_false(grepl(
     ">95%",
-    strip_html(suppressWarnings(jjsegmentedtotalbar(data = df_ex95, x_var = "cat", y_var = "cnt", fill_var = "seg", show_plot = FALSE))$warnings$content),
+    notice_txt(suppressWarnings(jjsegmentedtotalbar(data = df_ex95, x_var = "cat", y_var = "cnt", fill_var = "seg", show_plot = FALSE))),
     fixed = TRUE
   ))
   expect_match(
-    strip_html(suppressWarnings(jjsegmentedtotalbar(data = df_ex96, x_var = "cat", y_var = "cnt", fill_var = "seg", show_plot = FALSE))$warnings$content),
+    notice_txt(suppressWarnings(jjsegmentedtotalbar(data = df_ex96, x_var = "cat", y_var = "cnt", fill_var = "seg", show_plot = FALSE))),
     ">95%", fixed = TRUE
   )
 })
@@ -529,15 +535,16 @@ test_that("VAL-jjsegmentedtotalbar-03 (C12, C14, C15, C21 / IR-03): empty (0%) s
     data = df_zero, x_var = "cat", y_var = "cnt", fill_var = "seg",
     showInterpretation = TRUE, show_plot = FALSE
   ))
+  # library-audit 2026-12-05 jjstatsplot [LOW] DONE: detailed_stats uses typed percentage/details columns
   tb_det <- res$detailed_stats$asDF
-  expect_equal(row_by_key(tb_det, "min_pct")$value, "0%")
-  expect_equal(row_by_key(tb_det, "mean_pct")$value, "33.3%")
+  expect_equal(row_by_key(tb_det, "min_pct")$percentage, 0, tolerance = 1e-10)
+  expect_equal(row_by_key(tb_det, "mean_pct")$percentage, 1 / 3, tolerance = 1e-10)
   expect_match(strip_html(res$interpretation$content), "Most balanced category: ArmB", fixed = TRUE)
 
   # Single category K = 1 reports N/A for cross-category variability
   d_k1 <- data.frame(cat = factor(rep("OnlyArm", 3)), seg = factor(c("S1", "S2", "S3")), n = c(30, 40, 30))
   res_k1 <- suppressWarnings(jjsegmentedtotalbar(data = d_k1, x_var = "cat", y_var = "n", fill_var = "seg", show_plot = FALSE))
-  expect_equal(row_by_key(res_k1$detailed_stats$asDF, "most_variable")$value, "N/A")
+  expect_equal(row_by_key(res_k1$detailed_stats$asDF, "most_variable")$details, "N/A")
 })
 
 test_that("VAL-jjsegmentedtotalbar-04 (C21 / IR-04): interpretation HTML does not label sum of continuous y_var as Total observations", {
@@ -630,7 +637,9 @@ test_that("VAL-jjsegmentedtotalbar-08 (C08 / IR-10): zero-total category does no
     show_plot = FALSE
   ))
   expect_false(any(is.nan(res_zcat$composition_table$asDF$percentage)))
-  expect_false(any(grepl("NaN", res_zcat$detailed_stats$asDF$value, fixed = TRUE)))
+  expect_false(any(is.nan(res_zcat$detailed_stats$asDF$value)))
+  expect_false(any(is.nan(res_zcat$detailed_stats$asDF$percentage)))
+  expect_false(any(grepl("NaN", res_zcat$detailed_stats$asDF$details, fixed = TRUE)))
 })
 
 test_that("VAL-jjsegmentedtotalbar-09 (C23, C25 / IR-13): show_counts standalone, color_palette='default', y-axis percent labels, and faceted combination check", {
@@ -724,7 +733,11 @@ test_that("VAL-jjsegmentedtotalbar-10 (IR-05, IR-06, IR-11, IR-14): uniform null
     data = build_hand_fixture(), x_var = "Gréade sc", y_var = "cnt", fill_var = "resp",
     analysis_preset = "temporal", show_statistical_tests = TRUE, y_is_count = TRUE, show_plot = FALSE
   ))
-  expect_match(strip_html(res_temp$warnings$content), "Repeated-measures caution", fixed = TRUE)
+  temp_txt <- paste(vapply(
+    Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), res_temp$items),
+    function(it) as.character(it$content), character(1)
+  ), collapse = "\n")
+  expect_match(temp_txt, "Repeated-measures caution", fixed = TRUE)
 })
 
 test_that("VAL-jjsegmentedtotalbar-11 (Release Profile): reserved column names, special characters, and duplicate variables are safe", {
@@ -913,12 +926,13 @@ test_that("VAL-jjsegmentedtotalbar-13 (Review Fixes): Cramer's V, Fisher's exact
   expect_equal(st_fe$statistic[2], unname(fe_ref$estimate), tolerance = 1e-10)
   expect_match(st_fe$interpretation[2], "90% CI:", fixed = TRUE)
 
-  # 2. Notice priority ordering (STRONG_WARNING -> WARNING -> INFO) & non-color text prefixes
-  w_txt <- strip_html(res_fe$warnings$content)
-  expect_match(w_txt, "Warning: Low expected counts", fixed = TRUE)
-  expect_match(w_txt, "Note: Analysis Info", fixed = TRUE)
-  expect_lt(regexpr("Warning: Low expected counts", w_txt, fixed = TRUE)[1],
-            regexpr("Note: Analysis Info", w_txt, fixed = TRUE)[1])
+  # 2. Notice priority ordering (STRONG_WARNING -> WARNING -> INFO) via native jmvcore::Notice
+  fe_notices <- Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), res_fe$items)
+  w_txt <- paste(vapply(fe_notices, function(it) as.character(it$content), character(1)), collapse = "\n")
+  expect_match(w_txt, "Low expected counts", fixed = TRUE)
+  expect_match(w_txt, "Analysis Info", fixed = TRUE)
+  expect_lt(regexpr("Low expected counts", w_txt, fixed = TRUE)[1],
+            regexpr("Analysis Info", w_txt, fixed = TRUE)[1])
 
   # 3. Degenerate <2 non-empty category table emits WARNING notice alongside table fallback row
   d_one <- data.frame(
@@ -935,7 +949,11 @@ test_that("VAL-jjsegmentedtotalbar-13 (Review Fixes): Cramer's V, Fisher's exact
     show_statistical_tests = TRUE,
     show_plot = FALSE
   ))
-  expect_match(strip_html(res_deg$warnings$content), "Warning: Statistical Test Skipped", fixed = TRUE)
+  deg_txt <- paste(vapply(
+    Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), res_deg$items),
+    function(it) as.character(it$content), character(1)
+  ), collapse = "\n")
+  expect_match(deg_txt, "Statistical Test Skipped", fixed = TRUE)
   expect_match(res_deg$statistical_tests$asDF$interpretation[1], "Test failed:", fixed = TRUE)
 })
 

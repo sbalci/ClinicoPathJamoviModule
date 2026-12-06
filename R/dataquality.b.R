@@ -160,18 +160,46 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         })
     },
 
+    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): scaffold fixed rows in .init() for native summary Tables (guide §6, §26)
+    .init = function() {
+        vars <- self$options$vars
+        if (!is.null(vars) && length(vars) > 0L) {
+            qs <- self$results$qualitySummary
+            for (v in as.character(vars)) {
+                qs$addRow(rowKey = v, values = list(variable = v))
+            }
+        }
+        vo <- self$results$visualOverview
+        vo$addRow(rowKey = "variables", values = list(metric = .("Variables")))
+        vo$addRow(rowKey = "observations", values = list(metric = .("Observations")))
+        vo$addRow(rowKey = "missing_vars", values = list(metric = .("Variables with Missing")))
+        vo$addRow(rowKey = "complete_vars", values = list(metric = .("Complete Variables")))
+    },
+
+    .blankQualityTables = function() {
+        qs <- self$results$qualitySummary
+        qs$setNote("flags", NULL)
+        for (i in seq_len(qs$rowCount)) {
+            qs$setRow(rowNo = i, values = list(
+                type = "", n = "", missing = "", missing_pct = "",
+                unique = "", dup_pct = "", constant = "", high_card = "",
+                outliers = "", outlier_pct = ""
+            ))
+        }
+        vo <- self$results$visualOverview
+        for (i in seq_len(vo$rowCount)) {
+            vo$setRow(rowNo = i, values = list(count = "", details = ""))
+        }
+    },
+
     .run = function() {
 
         # Reset notices so the same message is not appended once per run cycle
         private$.noticeList <- list()
         private$.renderNotices()
 
-        # Clear every HTML report block up front. .run() has three early-return
-        # paths (no variables selected, empty dataset, variables missing from the
-        # dataset) and without this the full report for the PREVIOUS variable set
-        # stayed on screen underneath the new welcome/error panel - stale counts,
-        # stale variable names and a stale overall verdict that a reader could
-        # copy straight into a QC log.
+        # Clear every HTML report block and blank native tables up front.
+        private$.blankQualityTables()
         self$results$text$setContent("")
         self$results$summary$setContent("")
         self$results$recommendations$setContent("")
@@ -561,38 +589,45 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             quality_results$visual <- visdat_results
         }
 
-        # Always provide structured summary table
+        # Populate native Variable Quality Summary Table (guide §26)
         if (length(summary_rows) > 0) {
-            df <- do.call(rbind, summary_rows)
-            # Basic HTML table
-            summary_table <- paste(
-                apply(df, 1, function(r) {
-                    # as.matrix() formats numeric columns with padding and turns
-                    # NA (outlier columns of non-numeric variables) into "NA".
-                    r <- trimws(r)
-                    r[is.na(r) | r == "NA"] <- "-"
-                    paste0("<tr>", paste0("<td>", esc(r), "</td>", collapse = ""), "</tr>")
-                }),
-                collapse = "\n"
-            )
-            header <- paste0("<tr>", paste0("<th>", esc(c(
-                .("Variable"), .("Type"), .("N"), .("Missing"), .("%Missing"), .("Unique"),
-                .("%Duplicates"), .("Constant"), .("High card"), .("Outliers"), .("%Outliers")
-            )), "</th>", collapse = ""), "</tr>")
-            quality_results$summary_table <- paste0(
-                "<h4>", h(.("Variable Quality Summary")), "</h4>",
-                "<p><em>", h(.("Flags:")), "</em> ",
-                h(.("constant (zero-variance) variables, high cardinality (many unique values), and IQR-based outlier counts for numeric variables.")), " ",
-                h(.("The constant flag identifies variables with no variation at all; it does not screen for the broader near-zero variance case (very low but non-zero variation), for which caret::nearZeroVar() is the appropriate tool.")), " ",
-                h(.("The high-cardinality flag is applied to categorical and text variables only - many distinct values are expected and normal for a continuous measurement, so numeric variables are deliberately never flagged.")), " ",
-                h(.("A high %Duplicates is expected for categorical variables with few levels (a binary variable in n=500 reads about 99.6%) and only signals a problem for identifier variables.")), " ",
-                h(.("Read %Outliers rather than the raw count: under the 1.5{times}IQR rule about 0.7% of normally distributed observations fall outside the fences (the expected proportion does not grow with sample size, though it is estimated imprecisely in small samples, and the rule is not applied at all to variables with 10 or fewer non-missing values)."), times = "\u{D7}"),
-                "</p>",
-                "<table border='1' cellspacing='0' cellpadding='4'>",
-                header,
-                summary_table,
-                "</table>"
-            )
+            qs <- self$results$qualitySummary
+            existing_keys <- unlist(qs$rowKeys)
+            for (r in summary_rows) {
+                n_total <- as.integer(r$n)
+                n_miss <- as.integer(r$missing)
+                n_nonmiss <- n_total - n_miss
+                n_uniq <- as.integer(r$unique)
+                miss_prop <- if (n_total > 0L) n_miss / n_total else ""
+                dup_prop <- if (n_nonmiss > 0L) (n_nonmiss - n_uniq) / n_nonmiss else ""
+                out_n <- if (!is.na(r$outlier_n)) as.integer(r$outlier_n) else ""
+                out_prop <- if (!is.na(r$outlier_n) && n_nonmiss > 0L) r$outlier_n / n_nonmiss else ""
+                vals <- list(
+                    variable = as.character(r$variable),
+                    type = as.character(r$type),
+                    n = n_total,
+                    missing = n_miss,
+                    missing_pct = miss_prop,
+                    unique = n_uniq,
+                    dup_pct = dup_prop,
+                    constant = if (isTRUE(r$near_zero_var)) .("Yes") else .("No"),
+                    high_card = if (isTRUE(r$high_card)) .("Yes") else .("No"),
+                    outliers = out_n,
+                    outlier_pct = out_prop
+                )
+                if (r$variable %in% existing_keys) {
+                    qs$setRow(rowKey = r$variable, values = vals)
+                } else {
+                    qs$addRow(rowKey = r$variable, values = vals)
+                }
+            }
+            qs$setNote("flags", paste(
+                .("Flags: constant (zero-variance) variables, high cardinality (many unique values), and IQR-based outlier counts for numeric variables."),
+                .("The constant flag identifies variables with no variation at all; it does not screen for the broader near-zero variance case (very low but non-zero variation), for which caret::nearZeroVar() is the appropriate tool."),
+                .("The high-cardinality flag is applied to categorical and text variables only - many distinct values are expected and normal for a continuous measurement, so numeric variables are deliberately never flagged."),
+                .("A high %Duplicates is expected for categorical variables with few levels (a binary variable in n=500 reads about 99.6%) and only signals a problem for identifier variables."),
+                .fmt(.("Read %Outliers rather than the raw count: under the 1.5{times}IQR rule about 0.7% of normally distributed observations fall outside the fences (the expected proportion does not grow with sample size, though it is estimated imprecisely in small samples, and the rule is not applied at all to variables with 10 or fewer non-missing values)."), times = "\u00d7")
+            ))
         }
 
         # Combine all results
@@ -688,28 +723,30 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             "</div>"
         )
 
-        # Basic data overview for visual analysis
-        n_vars <- ncol(data)
-        n_obs <- nrow(data)
-        missing_vars <- sum(sapply(data, function(x) any(is.na(x))))
-        complete_vars <- n_vars - missing_vars
+        # Populate native Visual Analysis Overview Table (guide §26)
+        n_vars <- as.integer(ncol(data))
+        n_obs <- as.integer(nrow(data))
+        missing_vars <- as.integer(sum(sapply(data, function(x) any(is.na(x)))))
+        complete_vars <- as.integer(n_vars - missing_vars)
 
-        overview_html <- paste0(
-            "<div style='background-color: rgba(88, 88, 88, 0.06); padding: 15px; border-radius: 8px; margin-bottom: 15px; color: inherit;'>",
-            "<h4 style='color: inherit; margin-top: 0;'>Visual Analysis Overview</h4>",
-            "<table style='width: 100%; border-collapse: collapse;'>",
-            "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Variables:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", n_vars, "</td></tr>",
-            "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Observations:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", n_obs, "</td></tr>",
-            "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Variables with Missing:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", missing_vars, " / ", n_vars, "</td></tr>",
-            "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Complete Variables:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", complete_vars, " / ", n_vars, "</td></tr>",
-            "</table>",
-            "</div>"
-        )
+        vo <- self$results$visualOverview
+        vo_keys <- unlist(vo$rowKeys)
+        fill_vo <- function(key, metric, count, details = "") {
+            vals <- list(metric = metric, count = as.integer(count), details = details)
+            if (key %in% vo_keys) vo$setRow(rowKey = key, values = vals)
+            else vo$addRow(rowKey = key, values = vals)
+        }
+        fill_vo("variables", .("Variables"), n_vars)
+        fill_vo("observations", .("Observations"), n_obs)
+        fill_vo("missing_vars", .("Variables with Missing"), missing_vars,
+                details = paste0(missing_vars, " / ", n_vars))
+        fill_vo("complete_vars", .("Complete Variables"), complete_vars,
+                details = paste0(complete_vars, " / ", n_vars))
 
         # Analysis insights based on enabled plots
         insights_html <- private$.generate_visdat_insights(data, missing_threshold)
 
-        return(paste0(header_html, overview_html, insights_html))
+        return(paste0(header_html, insights_html))
     },
 
     .generate_visdat_insights = function(data, threshold) {
@@ -1425,16 +1462,13 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             "<h4 style='color: #1976d2; margin-top: 0;'>Sample Size Guidelines</h4>",
 
             "<p><strong>General rules of thumb:</strong></p>",
-            "<table border='1' cellspacing='0' cellpadding='8' style='width:100%; border-collapse: collapse;'>",
-            "<tr style='background-color: rgba(88, 88, 88, 0.06); color: inherit;'>",
-            "<th>Sample Size</th><th>Analysis Type</th><th>Recommendation</th>",
-            "</tr>",
-            "<tr><td>n &lt; 20</td><td>Any</td><td>Descriptive only; avoid inference</td></tr>",
-            "<tr><td>n = 20-30</td><td>Basic</td><td>Simple comparisons; exact tests</td></tr>",
-            "<tr><td>n = 30-100</td><td>Standard</td><td>Most analyses acceptable; limit predictors</td></tr>",
-            "<tr><td>n = 100-500</td><td>Multivariable</td><td>Regression with multiple predictors OK</td></tr>",
-            "<tr><td>n &gt; 500</td><td>Advanced</td><td>Machine learning, complex models feasible</td></tr>",
-            "</table>",
+            "<ul style='line-height: 1.8;'>",
+            "<li><strong>n &lt; 20 (Any):</strong> Descriptive only; avoid inference</li>",
+            "<li><strong>n = 20-30 (Basic):</strong> Simple comparisons; exact tests</li>",
+            "<li><strong>n = 30-100 (Standard):</strong> Most analyses acceptable; limit predictors</li>",
+            "<li><strong>n = 100-500 (Multivariable):</strong> Regression with multiple predictors OK</li>",
+            "<li><strong>n &gt; 500 (Advanced):</strong> Machine learning, complex models feasible</li>",
+            "</ul>",
 
             "<p style='margin-top: 15px;'><strong>Events per variable (EPV) rule:</strong></p>",
             "<ul style='line-height: 1.8;'>",

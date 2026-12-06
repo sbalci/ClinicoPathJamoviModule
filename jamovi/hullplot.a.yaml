@@ -116,7 +116,7 @@ options:
           Optional continuous variable for sizing points based on values.
 
     - name: hull_concavity
-      title: Hull Concavity
+      title: Hull concavity
       type: Number
       min: 1
       max: 20
@@ -134,7 +134,7 @@ options:
           is needed.
 
     - name: hull_alpha
-      title: Hull Transparency
+      title: Hull transparency
       type: Number
       min: 0
       max: 1
@@ -152,7 +152,7 @@ options:
           If TRUE, displays group labels inside hull regions.
 
     - name: point_size
-      title: Point Size
+      title: Point size
       type: Number
       min: 0.5
       max: 10
@@ -163,7 +163,7 @@ options:
           because point size is then mapped to that variable's values.
 
     - name: point_alpha
-      title: Point Transparency
+      title: Point transparency
       type: Number
       min: 0
       max: 1
@@ -173,7 +173,7 @@ options:
           Transparency level for scatter plot points.
 
     - name: color_palette
-      title: Color Palette
+      title: Color palette
       type: List
       options:
         - title: "Default"
@@ -196,10 +196,10 @@ options:
           Color palette for hulls and points.
 
     - name: plot_theme
-      title: Plot Theme
+      title: Plot theme
       type: List
       options:
-        - title: "Default (theme_minimal)"
+        - title: "Default (minimal)"
           name: minimal
         - title: "jamovi (follow global)"
           name: jamovi
@@ -217,7 +217,7 @@ options:
           Overall visual theme for the plot.
 
     - name: plot_title
-      title: Plot Title
+      title: Plot title
       type: String
       default: "Hull Plot - Group Visualization"
       description:
@@ -225,7 +225,7 @@ options:
           Custom title for the hull plot.
 
     - name: x_label
-      title: X-Axis Label
+      title: X-axis label
       type: String
       default: ""
       description:
@@ -233,7 +233,7 @@ options:
           Custom label for X-axis. If empty, uses variable name.
 
     - name: y_label
-      title: Y-Axis Label
+      title: Y-axis label
       type: String
       default: ""
       description:
@@ -241,7 +241,7 @@ options:
           Custom label for Y-axis. If empty, uses variable name.
 
     - name: hull_expand
-      title: Hull Boundary Expansion
+      title: Hull boundary expansion
       type: Number
       min: 0
       max: 1

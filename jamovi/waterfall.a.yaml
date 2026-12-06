@@ -282,6 +282,7 @@ options:
             Label the end of every spider trajectory with its patient ID, so an
             outlying line can be traced to a patient without reading a large legend.
 
+    # library-audit 2026-10-23 meddecide [MEDIUM] DONE (same class): annotationVars sits in top VariableSupplier, enabled by showWaterfallPlot (guide §12)
     - name: annotationVars
       title: Annotation tracks (below the bars)
       type: Variables

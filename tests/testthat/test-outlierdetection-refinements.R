@@ -81,15 +81,11 @@ test_that("composite method comparison table generates", {
     analysis <- outlierdetectionClass$new(options = options, data = data)
     analysis$run()
     
-    comparison_html <- analysis$results$method_comparison$content
-    
-    # Check if table headers and agreement section exist
-    expect_true(grepl("Agreement Between Methods", comparison_html))
-    expect_true(grepl("Outliers Detected", comparison_html))
-    
-    # Check if a method is listed (e.g. Mahalanobis or Z_Score_Robust)
-    # The exact name depends on performance pkg version but usually contains method names
-    # e.g. "Outlier_Zscore", "Distance_Zscore", "Mahalanobis"
-    # We check for generic patterns or specific known outputs from performance
-    expect_true(any(sapply(c("Zscore", "IQR", "Mahalanobis", "Robust"), function(p) grepl(p, comparison_html, ignore.case = TRUE))))
+    mc_df <- analysis$results$method_comparison$asDF
+    mc_notes <- paste(vapply(analysis$results$method_comparison$notes, function(n) n$note, ""), collapse = " ")
+
+    # Check if agreement note and method rows exist
+    expect_true(grepl("Agreement Between Methods", mc_notes))
+    expect_gt(nrow(mc_df), 0L)
+    expect_true(any(sapply(c("Zscore", "IQR", "Mahalanobis", "Robust"), function(p) any(grepl(p, mc_df$method, ignore.case = TRUE)))))
 })

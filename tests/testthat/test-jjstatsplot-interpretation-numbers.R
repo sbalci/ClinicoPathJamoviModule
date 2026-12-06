@@ -17,6 +17,11 @@ test_that("scatter plots explain omitted intervals and tied-rank inference accur
     tied <- jjscatterstats(d, dep = "x", group = "y", typestatistics = "nonparametric",
                           showSummary = TRUE)
     expect_match(tied$summary$content, "p = 0.100", fixed = TRUE)
-    expect_match(tied$warnings$content, "exact permutation p-value", fixed = TRUE)
-    expect_false(grepl("Student-t approximation", tied$warnings$content, fixed = TRUE))
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: jjscatterstats warnings now emit via native jmvcore::Notice
+    tied_notices <- paste(vapply(
+        Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), tied$items),
+        function(it) as.character(it$content), character(1)
+    ), collapse = "\n")
+    expect_match(tied_notices, "exact permutation p-value", fixed = TRUE)
+    expect_false(grepl("Student-t approximation", tied_notices, fixed = TRUE))
 })

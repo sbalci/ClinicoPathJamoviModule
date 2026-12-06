@@ -57,13 +57,7 @@ items:
       type: Html
       visible: (length(y_var) == 0 || length(x_var) == 0)
 
-    # Always-visible notes/warnings item. Operationally important, data-driven
-    # conditions and the ggrain hard-dependency error are surfaced here so they
-    # can never be hidden by option-gated visibility. Populated in .run().
-    - name: analysisNotes
-      title: Analysis Notes
-      type: Html
-
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: analysis notes emit via native jmvcore::Notice instead of Html analysisNotes
     - name: plot
       title: Advanced Raincloud Plot
       type: Image

@@ -5,57 +5,40 @@ library(testthat)
 
 od_txt <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(x)))
 
-# Pull the "Row" column out of the rendered per-observation table.
-od_rows <- function(raw) {
-  raw <- as.character(raw)
-  body <- sub(".*<tbody>", "", raw)
-  # take the FIRST <td> of each <tr>; a fixed column stride is fragile because
-  # the column count varies with the detection method
-  trs <- regmatches(body, gregexpr("<tr[^>]*>.*?</tr>", body))[[1]]
-  if (!length(trs)) return(numeric(0))
-  first <- vapply(trs, function(tr) {
-    td <- regmatches(tr, regexpr("<td[^>]*>[^<]*</td>", tr))
-    if (!length(td)) return(NA_character_)
-    gsub("<[^>]*>", "", td)
-  }, character(1), USE.NAMES = FALSE)
-  as.numeric(first[!is.na(first)])
+# Pull the "Row" column out of the native outlier_table Table.
+od_rows <- function(tbl) {
+  df <- tbl$asDF
+  if (is.null(df) || nrow(df) == 0L || !("Row" %in% names(df))) return(numeric(0))
+  as.numeric(df$Row)
 }
 
 test_that("the per-observation table renders for datasets larger than 100 rows", {
-  # The listing was wrapped in `if (nrow(outlier_df) <= 100)`, so it vanished for
-  # any dataset with more than 100 rows - essentially every clinical dataset -
-  # while show_outlier_table defaults to TRUE, its description promises
-  # "classification for each observation", and the summary directly above says
-  # "review the N flagged observation(s) below". There was nothing below.
   set.seed(1)
   x <- rnorm(200, 5, 1)
   planted <- c(7, 88, 195)
   x[planted] <- 40
 
-  raw <- as.character(outlierdetection(
+  res <- outlierdetection(
     data = data.frame(lab = x), vars = "lab",
     method_category = "univariate", univariate_methods = "zscore_robust"
-  )$outlier_table$content)
+  )
 
-  expect_match(raw, "<table", fixed = TRUE)
-  expect_true(all(planted %in% od_rows(raw)))
+  expect_gte(res$outlier_table$rowCount, length(planted))
+  expect_true(all(planted %in% od_rows(res$outlier_table)))
 })
 
 test_that("reported row numbers point at the original rows after subsampling", {
-  # Datasets over 10000 rows are subsampled to 5000. The listed row numbers must
-  # still address the user's own file, or "verify against source records" sends
-  # them to the wrong patient.
   set.seed(1)
   n <- 12000
   y <- rnorm(n, 5, 1)
   y[c(37, 5001, 9999, 11500)] <- 40
 
-  raw <- as.character(outlierdetection(
+  res <- outlierdetection(
     data = data.frame(lab = y), vars = "lab",
     method_category = "univariate", univariate_methods = "zscore_robust"
-  )$outlier_table$content)
+  )
 
-  rows <- od_rows(raw)
+  rows <- od_rows(res$outlier_table)
   expect_gt(length(rows), 0)
   # original numbering runs past the 5000-row subsample
   expect_true(any(rows > 5000))
@@ -64,14 +47,11 @@ test_that("reported row numbers point at the original rows after subsampling", {
 })
 
 test_that("the plain-language summary states the real dataset size", {
-  # It described the SUBSAMPLE as "your dataset" ("In your dataset of 5000
-  # observations" for a 12000-row file), and the copy-ready report sentence
-  # repeated the wrong N.
   set.seed(1)
   y <- rnorm(12000, 5, 1); y[c(37, 5001, 9999, 11500)] <- 40
   txt <- od_txt(outlierdetection(data = data.frame(lab = y), vars = "lab",
                                  method_category = "univariate",
-                                 univariate_methods = "zscore_robust")$outlier_table$content)
+                                 univariate_methods = "zscore_robust")$outlier_summary$content)
 
   expect_false(grepl("In your dataset of 5000 observations", txt, fixed = TRUE))
   expect_match(txt, "12000-observation dataset")
@@ -85,7 +65,7 @@ test_that("an unsampled dataset gets no sampling language", {
   x <- rnorm(200, 5, 1); x[c(7, 88)] <- 40
   txt <- od_txt(outlierdetection(data = data.frame(lab = x), vars = "lab",
                                  method_category = "univariate",
-                                 univariate_methods = "zscore_robust")$outlier_table$content)
+                                 univariate_methods = "zscore_robust")$outlier_summary$content)
   expect_match(txt, "In your dataset of 200 observations")
   expect_false(grepl("subsample", txt))
   expect_false(grepl("lower bound", txt))
@@ -127,10 +107,10 @@ test_that("outlier flags match performance::check_outliers directly", {
   x <- c(rnorm(300, 10, 2), 40, 45, -15)
   d <- data.frame(lab = x)
 
-  raw <- as.character(outlierdetection(
+  res <- outlierdetection(
     data = d, vars = "lab", method_category = "univariate",
-    univariate_methods = "zscore_robust")$outlier_table$content)
-  got <- sort(od_rows(raw))
+    univariate_methods = "zscore_robust")
+  got <- sort(od_rows(res$outlier_table))
 
   ref <- performance::check_outliers(d, method = "zscore_robust", threshold = 3.29)
   expected <- sort(which(as.logical(ref)))
@@ -200,7 +180,7 @@ test_that("the default sampling behaviour is unchanged", {
   res <- outlierdetection(data = data.frame(lab = y), vars = "lab",
                           method_category = "univariate",
                           univariate_methods = "zscore_robust")
-  txt <- od_txt(res$outlier_table$content)
+  txt <- od_txt(res$outlier_summary$content)
   expect_match(txt, "5000 observations")
   expect_match(txt, "12000")
 
@@ -305,12 +285,13 @@ test_that("the method comparison table reports each method's own flag count", {
   ref <- attr(performance::check_outliers(cc, method = c("zscore_robust", "iqr", "mahalanobis"),
                                           threshold = list(zscore_robust = 3.29, iqr = 1.7)), "data")
   expected <- colSums(ref[, grep("^Outlier_", names(ref)), drop = FALSE])
-  html <- r$method_comparison$content
+  mc <- r$method_comparison$asDF
   for (col in names(expected)) {
-    cell <- regmatches(html, regexpr(paste0(col, "</strong></td>\\s*<td[^>]*>\\s*[0-9]+"), html))
-    expect_length(cell, 1)
-    expect_equal(as.numeric(sub(".*>\\s*", "", cell)), unname(expected[[col]]), label = col)
+    row <- mc[mc$method == col, , drop = FALSE]
+    expect_equal(nrow(row), 1L, label = col)
+    expect_equal(row$outliers, unname(as.integer(expected[[col]])), label = col)
   }
   # the agreement sentence counts observations, not flags
-  expect_match(html, sprintf("Of the %d observations analysed", nrow(cc)))
+  mc_notes <- paste(vapply(r$method_comparison$notes, function(n) n$note, ""), collapse = " ")
+  expect_match(mc_notes, sprintf("Of the %d observations analysed", nrow(cc)))
 })

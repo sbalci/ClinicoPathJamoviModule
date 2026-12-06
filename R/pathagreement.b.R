@@ -106,15 +106,14 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
             .readerRun = function() {
                 o <- private$.readerOptions()
                 prepared <- tryCatch(.paReaderPrepare(self$data, o), error = identity)
-                # The jamovi initialization pass can see only the column schema.
-                # Rebuild case-dependent rows when the engine supplies the actual data.
-                private$.readerInitializeTables(o, if (inherits(prepared, "error")) NULL else prepared)
-                self$results$readerRCode$setContent("")
+                # library-audit 2026-10-23 meddecide [MEDIUM] DONE (same class): reject() before blanking/clearing results so jamovi's greyed error presentation keeps the prior result (guide section 5)
                 if (inherits(prepared, "error")) {
                     jmvcore::reject(.fmt(.("Reader data: {message}"),
                         message = conditionMessage(prepared)))
                 }
                 if (!isTRUE(prepared$ready)) {
+                    private$.readerInitializeTables(o, prepared)
+                    self$results$readerRCode$setContent("")
                     self$results$readerSettings$setRow(rowKey = "1",
                         values = list(setting = .("Next step"), value = prepared$message))
                     return()
@@ -128,6 +127,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     jmvcore::reject(.fmt(.("Reader analysis: {message}"),
                         message = conditionMessage(report)))
                 }
+                # The jamovi initialization pass can see only the column schema.
+                # Rebuild case-dependent rows once both prepare and report succeed.
+                private$.readerInitializeTables(o, prepared)
+                self$results$readerRCode$setContent("")
                 for (name in names(report)) {
                     rows <- report[[name]]
                     table <- self$results[[name]]

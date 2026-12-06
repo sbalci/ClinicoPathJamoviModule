@@ -165,8 +165,8 @@ test_that("benfordClass reports a departure for uniform leading digits", {
     # ASSERTION: Chi-square p-value should be significant (< 0.05)
     chisq_rows <- summary_df[grepl("Chi-square", summary_df$statistic, ignore.case = TRUE), ]
     chisq_interp <- as.character(chisq_rows$interpretation[1])
-    # Extract p-value from interpretation (handles both numeric and '< 0.0001')
-    p_match <- regexpr("p-value = (< )?[0-9.e-]+", chisq_interp)
+    # Extract p-value from interpretation (handles both '= 0.1234' and '< 0.0001')
+    p_match <- regexpr("p-value (= |< )[0-9.e-]+", chisq_interp)
     expect_true(p_match > 0,
                 info = "Chi-square row should contain p-value in interpretation")
 })

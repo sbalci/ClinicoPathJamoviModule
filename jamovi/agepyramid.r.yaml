@@ -30,9 +30,25 @@ items:
       # Visibility is driven from .run() instead.
       visible: false
 
+    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): Data Summary uses native Table instead of HTML <table> (guide §26)
     - name: dataInfo
       title: 'Data Summary'
-      type: Html
+      type: Table
+      rows: 0
+      columns:
+        - name: metric
+          title: 'Metric'
+          type: text
+        - name: count
+          title: 'Count'
+          type: integer
+        - name: pct
+          title: 'Percent'
+          type: number
+          format: pc
+        - name: details
+          title: 'Details'
+          type: text
       clearWith:
           - age
           - gender

@@ -19,7 +19,12 @@ test_that("Bayesian correlation matrix does not report certainty at a computatio
     bayes_factor <- BayesFactor::correlationBF(y = data$y, x = data$x, rscale = 0.707)
     expect_equal(available$bf, exp(bayes_factor@bayesFactor$bf[1]), tolerance = 1e-9)
     expect_true(all(is.finite(c(available$r, available$cred_low, available$cred_high))))
-    expect_match(result$warnings$content,
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: jjcorrmat warnings now emit via native jmvcore::Notice
+    notices_txt <- paste(vapply(
+        Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), result$items),
+        function(it) as.character(it$content), character(1)
+    ), collapse = "\n")
+    expect_match(notices_txt,
                  "Bayesian estimates are unavailable for perfectly or nearly collinear pairs",
                  fixed = TRUE)
 })

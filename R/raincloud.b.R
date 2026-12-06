@@ -50,6 +50,71 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     jmvcore::reject(.("Dots size must be between 0.1 and 5"), code = "")
                 }
             }
+
+            private$.initNativeTables()
+        },
+
+        # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: scaffold fixed single-row comparison table in .init()
+        .initNativeTables = function() {
+            comp_tbl <- self$results$comparison
+            if (!is.null(comp_tbl) && inherits(comp_tbl, "Table") && comp_tbl$rowCount == 0L) {
+                comp_tbl$addRow(rowKey = "test", values = list(
+                    method = "",
+                    statistic = NA_real_,
+                    df1 = NA_real_,
+                    df2 = NA_real_,
+                    p = NA_real_,
+                    effect_size = NA_real_
+                ))
+            }
+        },
+
+        .clearTable = function(table) {
+            if (is.null(table)) return(invisible(NULL))
+            if (exists(".deleteTableRows", mode = "function")) {
+                .deleteTableRows(table)
+            } else if (!is.null(table$deleteRows)) {
+                table$deleteRows()
+                if (length(table$names) > 0L)
+                    table$.__enclos_env__$private$.rowNames <- character()
+            }
+            invisible(table)
+        },
+
+        .safeNum = function(x) {
+            if (is.null(x) || length(x) == 0L) return(NA_real_)
+            v <- suppressWarnings(as.numeric(unname(x[1L])))
+            if (!is.finite(v)) NA_real_ else v
+        },
+
+        .safeCellText = function(x) {
+            gsub("<(?=[A-Za-z/!?])", "< ", as.character(x), perl = TRUE)
+        },
+
+        .setComparisonNotice = function(name, msg, type = jmvcore::NoticeType$WARNING) {
+            if (is.null(self$results) || is.null(self$results$insert)) return(invisible(NULL))
+            clean_msg <- trimws(gsub("[\r\n]+", " ", as.character(msg)))
+            existing <- self$results$items[[name]]
+            if (!is.null(existing) && inherits(existing, "Notice")) {
+                existing$set(type, clean_msg)
+                existing$setVisible(TRUE)
+                return(invisible(NULL))
+            }
+            notice <- jmvcore::Notice$new(options = self$options, name = name, type = type)
+            notice$setContent(clean_msg)
+            self$results$insert(1L, notice)
+            invisible(NULL)
+        },
+
+        .clearComparisonNotices = function() {
+            if (is.null(self$results) || is.null(self$results$items)) return(invisible(NULL))
+            for (nm in c(".comparisonNotice", ".varianceNotice")) {
+                existing <- self$results$items[[nm]]
+                if (!is.null(existing) && inherits(existing, "Notice")) {
+                    existing$setVisible(FALSE)
+                }
+            }
+            invisible(NULL)
         },
 
         .sourcifyOption = function(option) {
@@ -223,39 +288,35 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
             # Check if required variables have been selected
             if (is.null(self$options$dep_var) || is.null(self$options$group_var)) {
-                intro_msg <- "
-                <div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>
-                <h3 style='color: #1976d2; margin-top: 0;'> Welcome to Raincloud Plot Visualization!</h3>
-                <p><strong>Comprehensive distribution analysis</strong> using ggdist raincloud plots</p>
-                <p>Based on R-Bloggers tutorial: 'Make a Raincloud Plot to Visualize Distribution in ggplot2'</p>
-                
-                <h4 style='color: #1976d2;'>Required Variables:</h4>
-                <ol>
-                <li><strong>Dependent Variable:</strong> Continuous variable for distribution analysis</li>
-                <li><strong>Grouping Variable:</strong> Categorical variable for group comparisons</li>
-                </ol>
-                
-                <h4 style='color: #1976d2;'>What Raincloud Plots Show:</h4>
-                <ul>
-                <li><strong>Half-Violin Plot:</strong> Probability density distribution shape</li>
-                <li><strong>Box Plot:</strong> Median, quartiles, and outliers</li>
-                <li><strong>Data Points:</strong> Individual observations as dots</li>
-                <li><strong>Distribution Patterns:</strong> Multimodality, skewness, spread</li>
-                </ul>
-                
-                <h4 style='color: #1976d2;'>Perfect For:</h4>
-                <ul>
-                <li><strong>Clinical Research:</strong> Compare patient groups and biomarker distributions</li>
-                <li><strong>Data Exploration:</strong> Reveal patterns hidden in traditional box plots</li>
-                <li><strong>Quality Control:</strong> Identify outliers and distribution anomalies</li>
-                <li><strong>Publications:</strong> Comprehensive, publication-ready visualizations</li>
-                </ul>
-                
-                <p style='font-size: 12px; color: #555; margin-top: 20px;'>
-                 <em>Raincloud plots combine three visualization techniques for complete distribution understanding</em>
-                </p>
-                </div>"
-                
+                intro_msg <- paste0(
+                    "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>",
+                    "<h3 style='color: #1976d2; margin-top: 0;'> ", .("Welcome to Raincloud Plot Visualization!"), "</h3>",
+                    "<p><strong>", .("Comprehensive distribution analysis"), "</strong> ", .("using ggdist raincloud plots"), "</p>",
+                    "<p>", .("Based on R-Bloggers tutorial: 'Make a Raincloud Plot to Visualize Distribution in ggplot2'"), "</p>",
+                    "<h4 style='color: #1976d2;'>", .("Required Variables:"), "</h4>",
+                    "<ol>",
+                    "<li><strong>", .("Dependent Variable:"), "</strong> ", .("Continuous variable for distribution analysis"), "</li>",
+                    "<li><strong>", .("Grouping Variable:"), "</strong> ", .("Categorical variable for group comparisons"), "</li>",
+                    "</ol>",
+                    "<h4 style='color: #1976d2;'>", .("What Raincloud Plots Show:"), "</h4>",
+                    "<ul>",
+                    "<li><strong>", .("Half-Violin Plot:"), "</strong> ", .("Probability density distribution shape"), "</li>",
+                    "<li><strong>", .("Box Plot:"), "</strong> ", .("Median, quartiles, and outliers"), "</li>",
+                    "<li><strong>", .("Data Points:"), "</strong> ", .("Individual observations as dots"), "</li>",
+                    "<li><strong>", .("Distribution Patterns:"), "</strong> ", .("Multimodality, skewness, spread"), "</li>",
+                    "</ul>",
+                    "<h4 style='color: #1976d2;'>", .("Perfect For:"), "</h4>",
+                    "<ul>",
+                    "<li><strong>", .("Clinical Research:"), "</strong> ", .("Compare patient groups and biomarker distributions"), "</li>",
+                    "<li><strong>", .("Data Exploration:"), "</strong> ", .("Reveal patterns hidden in traditional box plots"), "</li>",
+                    "<li><strong>", .("Quality Control:"), "</strong> ", .("Identify outliers and distribution anomalies"), "</li>",
+                    "<li><strong>", .("Publications:"), "</strong> ", .("Comprehensive, publication-ready visualizations"), "</li>",
+                    "</ul>",
+                    "<p style='font-size: 12px; color: #555; margin-top: 20px;'>",
+                    "<em>", .("Raincloud plots combine three visualization techniques for complete distribution understanding"), "</em>",
+                    "</p></div>"
+                )
+
                 self$results$todo$setContent(intro_msg)
                 return()
             } else {
@@ -269,12 +330,13 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
             # Safely require ggdist
             if (!requireNamespace("ggdist", quietly = TRUE)) {
-                error_msg <- "
-                <div style='color: red; background-color: rgba(255, 33, 67, 0.09); padding: 20px; border-radius: 8px;'>
-                <h4>ggdist Package Required</h4>
-                <p>The ggdist package is required for raincloud plot functionality.</p>
-                <p>Please install it using: <code>install.packages('ggdist')</code></p>
-                </div>"
+                error_msg <- paste0(
+                    "<div style='color: red; background-color: rgba(255, 33, 67, 0.09); padding: 20px; border-radius: 8px;'>",
+                    "<h4>", .("ggdist Package Required"), "</h4>",
+                    "<p>", .("The ggdist package is required for raincloud plot functionality."), "</p>",
+                    "<p>", .("Please install it using:"), " <code>install.packages('ggdist')</code></p>",
+                    "</div>"
+                )
                 self$results$interpretation$setContent(error_msg)
                 return()
             }
@@ -302,20 +364,23 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             group_counts <- table(analysis_data[[group_var]])
             min_group <- min(group_counts)
             max_group <- max(group_counts)
-            imbalance_note <- if (max_group / min_group > 5) " <span style='color:#d9534f'>(unbalanced groups; interpret comparisons cautiously)</span>" else ""
+            imbalance_note <- if (max_group / min_group > 5)
+                paste0(" <span style='color:#d9534f'>", .("(unbalanced groups; interpret comparisons cautiously)"), "</span>")
+            else ""
 
             missing_counts <- sapply(required_vars, function(v) sum(is.na(raw_subset[[v]])))
             missing_msg <- paste0(
                 "<ul style='margin:6px 0;'>",
-                paste0("<li>", htmltools::htmlEscape(required_vars), ": ", missing_counts, " missing</li>", collapse = ""),
+                paste0("<li>", htmltools::htmlEscape(required_vars), ": ", missing_counts, " ", .("missing"), "</li>", collapse = ""),
                 "</ul>"
             )
             # Guard against a near-continuous grouping variable (permitted: numeric)
             # that coerces to hundreds of factor levels/palette colors.
             high_cardinality_note <- if (length(group_counts) > 20)
-                paste0(" <span style='color:#d9534f'>(the grouping variable has ",
-                       length(group_counts),
-                       " levels; a near-continuous grouping variable yields an unreadable plot and unreliable tests - consider a categorical grouping variable)</span>")
+                paste0(" <span style='color:#d9534f'>",
+                       .fmt(.("(the grouping variable has {n} levels; a near-continuous grouping variable yields an unreadable plot and unreliable tests - consider a categorical grouping variable)"),
+                            n = length(group_counts)),
+                       "</span>")
             else ""
 
             # Faceting by the grouping variable puts exactly one group in each
@@ -323,35 +388,39 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             # to make. It is accepted, but the user is told why the plot looks
             # degenerate instead of being left to guess.
             redundant_role_note <- if (has_facet && facet_var == group_var)
-                paste0(" ", .("<span style='color:#d9534f'>(the faceting variable is the same as the grouping variable, so each panel contains a single group and the groups can no longer be compared side by side)</span>"))
+                paste0(" <span style='color:#d9534f'>", .("(the faceting variable is the same as the grouping variable, so each panel contains a single group and the groups can no longer be compared side by side)"), "</span>")
             else ""
 
             visual_drop_note <- ""
             if (nrow(plot_data) < nrow(stats_data)) {
                 visual_drop_note <- paste0(
-                    " <span style='color:#856404'>(", nrow(stats_data) - nrow(plot_data),
-                    " row(s) omitted from the plot due to missing facet/color values; summary statistics and group comparisons use all ",
-                    nrow(stats_data), " complete cases and are pooled across facets)</span>")
+                    " <span style='color:#856404'>",
+                    .fmt(.("({dropped} row(s) omitted from the plot due to missing facet/color values; summary statistics and group comparisons use all {total} complete cases and are pooled across facets)"),
+                         dropped = nrow(stats_data) - nrow(plot_data), total = nrow(stats_data)),
+                    "</span>")
             } else if (has_facet && facet_var != group_var) {
                 visual_drop_note <- paste0(
-                    " <span style='color:#6c757d'>(summary statistics and group comparisons are grouped by ",
-                    htmltools::htmlEscape(group_var), " and pooled across ", htmltools::htmlEscape(facet_var), ")</span>")
+                    " <span style='color:#6c757d'>",
+                    .fmt(.("(summary statistics and group comparisons are grouped by {grp} and pooled across {facet})"),
+                         grp = htmltools::htmlEscape(group_var), facet = htmltools::htmlEscape(facet_var)),
+                    "</span>")
             }
 
             summary_msg <- paste0(
                 "<div style='background-color: rgba(138, 155, 172, 0.06);padding:12px;border-radius:8px;margin-bottom:12px; color: inherit;'>",
-                "<strong>Data summary:</strong> ", nrow(analysis_data), " complete rows (removed ",
-                n_missing_rows, " with missing values). ",
-                length(group_counts), " groups: ",
+                "<strong>", .("Data summary:"), "</strong> ",
+                .fmt(.("{n} complete rows (removed {miss} with missing values). {k} groups:"),
+                     n = nrow(analysis_data), miss = n_missing_rows, k = length(group_counts)), " ",
                 paste(paste0(htmltools::htmlEscape(names(group_counts)), " (n=", group_counts, ")"), collapse = ", "),
                 ".", imbalance_note, high_cardinality_note, redundant_role_note,
                 if (n_nonfinite > 0) paste0(
-                    " <span style='color:#d9534f'>(", n_nonfinite,
-                    " further row(s) removed for non-finite or non-numeric values in ",
-                    htmltools::htmlEscape(dep_var), ")</span>") else "",
+                    " <span style='color:#d9534f'>",
+                    .fmt(.("({n} further row(s) removed for non-finite or non-numeric values in {var})"),
+                         n = n_nonfinite, var = htmltools::htmlEscape(dep_var)),
+                    "</span>") else "",
                 visual_drop_note,
-                "<br><strong>Missing by variable:</strong>", missing_msg,
-                if (min_group < 10) " <span style='color:#d9534f'>(some groups have n < 10; estimates may be imprecise and assumptions need careful assessment)</span>" else "",
+                "<br><strong>", .("Missing by variable:"), "</strong>", missing_msg,
+                if (min_group < 10) paste0(" <span style='color:#d9534f'>", .("(some groups have n < 10; estimates may be imprecise and assumptions need careful assessment)"), "</span>") else "",
                 "</div>"
             )
             self$results$todo$setContent(summary_msg)
@@ -359,29 +428,26 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             # Generate summary statistics if requested
             if (self$options$show_statistics) {
                 private$.checkpoint()  # Checkpoint before statistics calculation
-                stats_html <- private$.generate_statistics(analysis_data, dep_var, group_var)
-                self$results$statistics$setContent(stats_html)
+                private$.generate_statistics(analysis_data, dep_var, group_var)
             }
-            
+
             # Generate outlier analysis if requested
             if (self$options$show_outliers) {
                 private$.checkpoint()  # Checkpoint before outlier detection
                 outlier_html <- private$.generate_outlier_analysis(analysis_data, dep_var, group_var)
                 self$results$outliers$setContent(outlier_html)
             }
-            
+
             # Generate normality tests if requested
             if (self$options$normality_test) {
                 private$.checkpoint()  # Checkpoint before normality tests
-                normality_html <- private$.generate_normality_tests(analysis_data, dep_var, group_var)
-                self$results$normality$setContent(normality_html)
+                private$.generate_normality_tests(analysis_data, dep_var, group_var)
             }
-            
+
             # Generate group comparisons if requested
             if (self$options$comparison_test) {
                 private$.checkpoint()  # Checkpoint before group comparison tests
-                comparison_html <- private$.generate_group_comparisons(analysis_data, dep_var, group_var)
-                self$results$comparison$setContent(comparison_html)
+                private$.generate_group_comparisons(analysis_data, dep_var, group_var)
             }
             
             # Generate interpretation guide
@@ -717,9 +783,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             }
         },
 
+        # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: populate native statistics Table with unrounded numbers
         .generate_statistics = function(data, dep_var, group_var) {
-            # Generate comprehensive statistics table
-            
             # Calculate skewness and kurtosis with consistent guards for n and zero variance
             # before calling moments:: (otherwise moments:: emits NaN for constant groups
             # and 0/1 for n = 2).
@@ -736,7 +801,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     sum((x_clean - m)^3) / (n * s^3)
                 }
             }
-            
+
             calc_kurtosis <- function(x) {
                 x_clean <- x[is.finite(x)]
                 n <- length(x_clean)
@@ -750,74 +815,54 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     sum((x_clean - m)^4) / (n * s^4)
                 }
             }
-            
-            fmt_stat <- function(v) {
-                if (is.null(v) || length(v) == 0 || is.na(v) || !is.finite(v)) "N/A" else as.character(v)
-            }
 
             private$.checkpoint()  # Checkpoint before calculating statistics for all groups
             summary_input <- data.frame(.group = data[[group_var]], .value = data[[dep_var]])
             stats_summary <- summary_input |>
                 dplyr::group_by(.data$.group) |>
                 dplyr::summarise(
-                    n = dplyr::n(),
-                    mean = round(mean(.data$.value, na.rm = TRUE), 3),
-                    median = round(median(.data$.value, na.rm = TRUE), 3),
-                    sd = round(sd(.data$.value, na.rm = TRUE), 3),
-                    mad = round(mad(.data$.value, na.rm = TRUE), 3),
-                    iqr = round(stats::IQR(.data$.value, na.rm = TRUE), 3),
-                    min_val = round(min(.data$.value, na.rm = TRUE), 3),
-                    max_val = round(max(.data$.value, na.rm = TRUE), 3),
-                    skewness = round(calc_skewness(.data$.value), 3),
-                    kurtosis = round(calc_kurtosis(.data$.value), 3),
+                    n = as.integer(dplyr::n()),
+                    mean = mean(.data$.value, na.rm = TRUE),
+                    median = stats::median(.data$.value, na.rm = TRUE),
+                    sd = stats::sd(.data$.value, na.rm = TRUE),
+                    mad = stats::mad(.data$.value, na.rm = TRUE),
+                    iqr = stats::IQR(.data$.value, na.rm = TRUE),
+                    min_val = min(.data$.value, na.rm = TRUE),
+                    max_val = max(.data$.value, na.rm = TRUE),
+                    skewness = calc_skewness(.data$.value),
+                    kurtosis = calc_kurtosis(.data$.value),
                     .groups = "drop"
                 )
-            
-            stats_html <- paste0(
-                "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                "<h3 style='color: #495057; margin-top: 0;'>Distribution Summary Statistics</h3>",
-                "<table style='width: 100%; border-collapse: collapse; font-family: Arial, sans-serif;'>",
-                "<thead><tr style='background-color: #6c757d; color: white;'>",
-                "<th style='padding: 8px; border: 1px solid #dee2e6;'>Group</th>",
-                "<th style='padding: 8px; border: 1px solid #dee2e6;'>N</th>",
-                "<th style='padding: 8px; border: 1px solid #dee2e6;'>Mean</th>",
-                "<th style='padding: 8px; border: 1px solid #dee2e6;'>Median</th>",
-                "<th style='padding: 8px; border: 1px solid #dee2e6;'>SD</th>",
-                "<th style='padding: 8px; border: 1px solid #dee2e6;'>MAD</th>",
-                "<th style='padding: 8px; border: 1px solid #dee2e6;'>IQR</th>",
-                "<th style='padding: 8px; border: 1px solid #dee2e6;'>Range</th>",
-                "<th style='padding: 8px; border: 1px solid #dee2e6;'>Skewness</th>",
-                "<th style='padding: 8px; border: 1px solid #dee2e6;'>Kurtosis</th>",
-                "</tr></thead><tbody>"
-            )
-            
-            for (i in seq_len(nrow(stats_summary))) {
-                row_bg <- if (i %% 2 == 0) "transparent" else "rgba(138, 155, 172, 0.08)"
-                stats_html <- paste0(
-                    stats_html,
-                    "<tr style='background-color: ", row_bg, "; color: inherit;'>",
-                    "<td><strong>", htmltools::htmlEscape(as.character(stats_summary$.group[i])), "</strong></td>",
-                    "<td>", stats_summary$n[i], "</td>",
-                    "<td>", fmt_stat(stats_summary$mean[i]), "</td>",
-                    "<td>", fmt_stat(stats_summary$median[i]), "</td>",
-                    "<td>", fmt_stat(stats_summary$sd[i]), "</td>",
-                    "<td>", fmt_stat(stats_summary$mad[i]), "</td>",
-                    "<td>", fmt_stat(stats_summary$iqr[i]), "</td>",
-                    "<td>", fmt_stat(stats_summary$min_val[i]), " - ", fmt_stat(stats_summary$max_val[i]), "</td>",
-                    "<td>", fmt_stat(stats_summary$skewness[i]), "</td>",
-                    "<td>", fmt_stat(stats_summary$kurtosis[i]), "</td>",
-                    "</tr>"
+
+            table <- if (!is.null(self$results)) self$results$statistics else NULL
+            if (!is.null(table)) {
+                private$.clearTable(table)
+                for (i in seq_len(nrow(stats_summary))) {
+                    grp_key <- as.character(stats_summary$.group[i])
+                    table$addRow(
+                        rowKey = grp_key,
+                        values = list(
+                            group = private$.safeCellText(grp_key),
+                            n = as.integer(stats_summary$n[i]),
+                            mean = private$.safeNum(stats_summary$mean[i]),
+                            median = private$.safeNum(stats_summary$median[i]),
+                            sd = private$.safeNum(stats_summary$sd[i]),
+                            mad = private$.safeNum(stats_summary$mad[i]),
+                            iqr = private$.safeNum(stats_summary$iqr[i]),
+                            min = private$.safeNum(stats_summary$min_val[i]),
+                            max = private$.safeNum(stats_summary$max_val[i]),
+                            skewness = private$.safeNum(stats_summary$skewness[i]),
+                            kurtosis = private$.safeNum(stats_summary$kurtosis[i])
+                        )
+                    )
+                }
+                table$setNote(
+                    "definitions",
+                    .("IQR = Interquartile Range, SD = Standard Deviation, MAD = Median Absolute Deviation (scaled by 1.4826 for normal-distribution consistency). Skewness: 0 = symmetric, > 0 = right-skewed, < 0 = left-skewed (requires n \u2265 3 and SD > 0). Kurtosis: 3 = normal-tailed (excess 0; requires n \u2265 4 and SD > 0).")
                 )
             }
-            
-            stats_html <- paste0(stats_html, 
-                "</tbody></table>",
-                "<p style='font-size: 12px; color: #6c757d; margin-top: 15px;'>",
-                "<em>IQR = Interquartile Range, SD = Standard Deviation, MAD = Median Absolute Deviation (scaled by 1.4826 for normal-distribution consistency). Skewness: 0 = symmetric, >0 = right-skewed, <0 = left-skewed (requires n \u2265 3 and SD &gt; 0). Kurtosis: 3 = normal-tailed (excess 0; requires n \u2265 4 and SD &gt; 0).</em>",
-                "</p></div>"
-            )
-            
-            return(stats_html)
+
+            invisible(stats_summary)
         },
 
         .detect_outliers = function(group_data, outlier_method) {
@@ -910,15 +955,15 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             
             outlier_html <- paste0(outlier_html,
                 "</ul>",
-                "<p><strong>Total potential outliers in assessed groups:</strong> ", total_outliers, "</p>",
+                "<p><strong>", .("Total potential outliers in assessed groups:"), "</strong> ", total_outliers, "</p>",
                 "<p style='font-size: 12px; color: #856404; margin-top: 15px;'>",
-                "<em>", 
+                "<em>",
                 switch(outlier_method,
-                    "iqr" = "IQR Method: Values beyond 1.5 \u00d7 IQR from Q1/Q3",
-                    "zscore" = "Z-Score Method: |Z| > 3",
-                    "modified_zscore" = "Modified Z-Score Method: |Modified Z| > 3.5"
+                    "iqr" = .("IQR Method: Values beyond 1.5 \u00d7 IQR from Q1/Q3."),
+                    "zscore" = .("Z-Score Method: |Z| > 3."),
+                    "modified_zscore" = .("Modified Z-Score Method: |Modified Z| > 3.5.")
                 ),
-                ". Consider investigating these points for data quality or interesting patterns.",
+                " ", .("Consider investigating these points for data quality or interesting patterns."),
                 samuelson_note,
                 "</em>",
                 "</p></div>"
@@ -927,91 +972,72 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             return(outlier_html)
         },
 
+        # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: populate native normality Table with unrounded W and zto,pvalue p
         .generate_normality_tests = function(data, dep_var, group_var) {
-            # Perform normality tests for each group
-            
-            normality_html <- paste0(
-                "<div style='background-color: rgba(33, 163, 188, 0.21); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                "<h3 style='color: #0c5460; margin-top: 0;'> Normality Tests (Shapiro-Wilk)</h3>",
-                "<table style='width: 100%; border-collapse: collapse;'>",
-                "<tr style='background-color: rgba(33, 33, 33, 0.14); color: inherit;'>",
-                "<th style='padding: 8px; border: 1px solid #ddd;'>Group</th>",
-                "<th style='padding: 8px; border: 1px solid #ddd;'>W Statistic</th>",
-                "<th style='padding: 8px; border: 1px solid #ddd;'>P-value</th>",
-                "<th style='padding: 8px; border: 1px solid #ddd;'>Interpretation</th>",
-                "</tr>"
-            )
-            
+            table <- if (!is.null(self$results)) self$results$normality else NULL
+            if (is.null(table)) return(invisible(NULL))
+
+            private$.clearTable(table)
+
             for (group in levels(data[[group_var]])) {
                 private$.checkpoint(flush = FALSE)  # Poll for changes without re-pushing results
                 group_data <- data[data[[group_var]] == group, dep_var]
-                
+
                 if (length(group_data) >= 3 && length(group_data) <= 5000) {
-                    sw_test <- tryCatch(shapiro.test(group_data), error = function(e) NULL)
+                    sw_test <- tryCatch(stats::shapiro.test(group_data), error = function(e) NULL)
                     if (!is.null(sw_test)) {
-                        w_stat <- round(sw_test$statistic, 4)
-                        p_val <- private$.fmtP(sw_test$p.value)
+                        w_stat <- private$.safeNum(sw_test$statistic)
+                        p_val <- private$.safeNum(sw_test$p.value)
                         # "Normal" from p > 0.05 accepts the null. Shapiro-Wilk
                         # can only fail to reject, and it is underpowered at small
                         # n - exactly where the claim matters most.
-                        interpretation <- if (sw_test$p.value > 0.05)
+                        interpretation <- if (is.finite(p_val) && p_val > 0.05)
                             .("No evidence against normality") else .("Departs from normality")
                     } else {
                         # Constant / zero-variance group: shapiro.test errors out
-                        w_stat <- "N/A"
-                        p_val <- "N/A"
+                        w_stat <- NA_real_
+                        p_val <- NA_real_
                         interpretation <- .("Not testable (constant values)")
                     }
                 } else {
-                    w_stat <- "N/A"
-                    p_val <- "N/A"
+                    w_stat <- NA_real_
+                    p_val <- NA_real_
                     interpretation <- .("Sample size not suitable")
                 }
-                
-                normality_html <- paste0(
-                    normality_html,
-                    "<tr>",
-                    "<td>", htmltools::htmlEscape(group), "</td>",
-                    "<td>", w_stat, "</td>",
-                    "<td>", p_val, "</td>",
-                    "<td>", interpretation, "</td>",
-                    "</tr>"
+
+                table$addRow(
+                    rowKey = group,
+                    values = list(
+                        group = private$.safeCellText(group),
+                        statistic = w_stat,
+                        p = p_val,
+                        interpretation = interpretation
+                    )
                 )
             }
-            
-            normality_html <- paste0(normality_html,
-                "</table>",
-                "<p style='font-size: 12px; color: #0c5460; margin-top: 15px;'>",
-                "<em>", .("Shapiro-Wilk test, valid for sample sizes 3-5000. A p above 0.05 means the test did not detect a departure from normality - it does not establish that the data ARE normal, and the test has little power at small n. One test is run per group, with no adjustment for the number of groups."), "</em>",
-                "</p></div>"
+
+            table$setNote(
+                "shapiro",
+                .("Shapiro-Wilk test, valid for sample sizes 3-5000. A p above 0.05 means the test did not detect a departure from normality - it does not establish that the data ARE normal, and the test has little power at small n. One test is run per group, with no adjustment for the number of groups.")
             )
-            
-            return(normality_html)
+
+            invisible(NULL)
         },
 
-        # A p-value is never "0.0000". The old code did round(p, 4) and then
-        # sprintf("%.4f", .), so a p of 1e-16 was displayed as 0.0000 - a number
-        # that cannot appear in a paper - and the copy-ready sentence printed
-        # "p = 0.000".
-        # Every consumer writes into an Html result item, so emit the "less than"
-        # as an ENTITY. Note the honest reason: an HTML5 browser does NOT break on
-        # a bare "< 0.001" - "<" followed by a space is not a tag-open, so it is
-        # tokenised as literal text and renders fine. The entity is still the
-        # correct output because the string is not valid HTML/XHTML without it,
-        # anything parsing the panel as XML will choke, and any downstream
-        # tag-stripper treats `< 0.001</td>` as one element and swallows the
-        # value (which is exactly what happened to this review's own test
-        # harness). Do not repeat the earlier claim that browsers render it
-        # empty - that was measured in a regex stripper, not a browser.
-        .fmtP = function(p) {
+        # Plain-text p-value formatter for native Table notes and jmvcore::Notice.
+        .fmtPText = function(p) {
             if (is.null(p) || length(p) == 0 || is.na(p) || !is.finite(p)) return(.("not estimable"))
-            if (p < 0.001) return("&lt; 0.001")
-            # Avoid rounding 0.0497 to "0.050" (contradicting "p < 0.05") or
-            # 0.0097 to "0.010" (contradicting "p < 0.01").
+            if (p < 0.001) return("< 0.001")
             if ((p >= 0.0095 && p < 0.01) || (p >= 0.0495 && p < 0.05)) {
                 return(formatC(p, format = "f", digits = 4))
             }
             formatC(p, format = "f", digits = 3)
+        },
+
+        # HTML-safe p-value formatter for the Copy-Ready Result HTML prose box.
+        .fmtP = function(p) {
+            txt <- private$.fmtPText(p)
+            if (identical(txt, "< 0.001")) "&lt; 0.001" else txt
         },
 
         .safe_shapiro_p = function(x) {
@@ -1019,11 +1045,56 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             # not applicable (too few/many values, or a constant/zero-variance group).
             x <- x[!is.na(x)]
             if (length(x) < 3 || length(x) > 5000) return(NA_real_)
-            tryCatch(shapiro.test(x)$p.value, error = function(e) NA_real_)
+            tryCatch(stats::shapiro.test(x)$p.value, error = function(e) NA_real_)
         },
 
+        # library-audit 2026-12-05 jjstatsplot [HIGH] DONE: populate native comparison and pairwise Tables with unrounded numbers
         .generate_group_comparisons = function(data, dep_var, group_var) {
-            # Perform statistical comparisons between groups
+            comp_tbl <- if (!is.null(self$results)) self$results$comparison else NULL
+            pw_tbl <- if (!is.null(self$results)) self$results$pairwise else NULL
+            report_item <- if (!is.null(self$results)) self$results$comparisonReport else NULL
+
+            private$.clearComparisonNotices()
+            if (!is.null(comp_tbl)) {
+                for (nk in c("variance", "auto", "independence", "adjust_info")) {
+                    comp_tbl$setNote(nk, NULL)
+                }
+            }
+            if (!is.null(pw_tbl)) {
+                private$.clearTable(pw_tbl)
+                pw_tbl$setNote("adjust", NULL)
+            }
+
+            set_comp_row <- function(values) {
+                if (is.null(comp_tbl)) return(invisible(NULL))
+                if ("test" %in% unlist(comp_tbl$rowKeys)) {
+                    comp_tbl$setRow(rowKey = "test", values = values)
+                } else {
+                    private$.clearTable(comp_tbl)
+                    comp_tbl$addRow(rowKey = "test", values = values)
+                }
+            }
+
+            write_untestable <- function(status_label, notice_msg) {
+                if (!is.null(comp_tbl)) {
+                    comp_tbl$getColumn("statistic")$setTitle(.("Statistic"))
+                    comp_tbl$getColumn("df1")$setTitle(.("df"))
+                    comp_tbl$getColumn("df1")$setVisible(TRUE)
+                    comp_tbl$getColumn("df2")$setVisible(FALSE)
+                    set_comp_row(list(
+                        method = status_label,
+                        statistic = NA_real_,
+                        df1 = NA_real_,
+                        df2 = NA_real_,
+                        p = NA_real_,
+                        effect_size = NA_real_
+                    ))
+                }
+                if (!is.null(pw_tbl)) pw_tbl$setVisible(FALSE)
+                if (!is.null(report_item)) report_item$setContent("<div></div>")
+                private$.setComparisonNotice(".comparisonNotice", notice_msg, type = jmvcore::NoticeType$WARNING)
+                invisible(NULL)
+            }
 
             n_groups <- length(levels(data[[group_var]]))
             comparison_method <- tryCatch(self$options$comparison_method, error = function(...) NULL)
@@ -1033,42 +1104,39 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             effect_size_flag <- isTRUE(tryCatch(self$options$effect_size, error = function(...) FALSE))
 
             if (n_groups < 2) {
-                return("<div style='background-color: rgba(255, 202, 33, 0.23);padding:12px;border-radius:8px; color: inherit;'>At least two groups are required for comparisons.</div>")
+                return(write_untestable(
+                    .("Not testable (fewer than two groups)"),
+                    .("At least two groups are required for comparisons.")
+                ))
             }
 
             # Determine an UNTRANSLATED test key so branch dispatch is
-            # locale-independent (a .()-translated label no longer equals the
-            # English literal under a non-English locale, which previously left
-            # p_value unassigned and crashed the analysis).
-            # Group sizes decide what can be run at all. t.test() throws
-            # "not enough 'x' observations" on a group of 1 and the error was
-            # uncaught, taking the whole analysis down with it.
+            # locale-independent. Group sizes decide what can be run at all.
             group_ns <- as.integer(table(data[[group_var]]))
             names(group_ns) <- levels(data[[group_var]])
             if (any(group_ns < 2)) {
-                return(paste0(
-                    "<div style='background-color: rgba(216, 33, 50, 0.18);color: inherit;padding:12px;border-radius:8px;'>",
-                    .fmt(
+                bad_groups <- paste(
+                    sprintf("%s (n=%d)", names(group_ns)[group_ns < 2], group_ns[group_ns < 2]),
+                    collapse = ", "
+                )
+                return(write_untestable(
+                    .("Not testable (group size < 2)"),
+                    jmvcore::format(
                         .("A group comparison needs at least two observations in every group. The following groups have fewer: {groups}."),
-                        groups = htmltools::htmlEscape(paste(
-                            sprintf("%s (n=%d)", names(group_ns)[group_ns < 2],
-                                    group_ns[group_ns < 2]), collapse = ", "))),
-                    "</div>"))
+                        groups = bad_groups
+                    )
+                ))
             }
 
-            # Every value identical: wilcox.test() still returns p = 1 and the panel
-            # printed "not significant" plus a copy-ready sentence. Nothing is testable.
+            # Every value identical: wilcox.test() returns p = 1 for a test that cannot be run.
             if (length(unique(data[[dep_var]])) < 2L) {
-                return(paste0(
-                    "<div style='background-color: rgba(255, 202, 33, 0.23);padding:12px;border-radius:8px; color: inherit;'>",
-                    .("All values of the dependent variable are identical, so there is no variability to compare between groups and no test was run."),
-                    "</div>"))
+                return(write_untestable(
+                    .("Not testable (all values identical)"),
+                    .("All values of the dependent variable are identical, so there is no variability to compare between groups and no test was run.")
+                ))
             }
 
             # Variance homogeneity via median-centered Levene / Brown-Forsythe test.
-            # Unlike Bartlett's test (which is extremely sensitive to non-normality
-            # and fails when any group has zero variance), Brown-Forsythe remains
-            # robust under skewed clinical distributions and handles zero-variance groups.
             grp_vars <- vapply(levels(data[[group_var]]), function(g) {
                 v <- data[data[[group_var]] == g, dep_var]
                 stats::var(v, na.rm = TRUE)
@@ -1078,7 +1146,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             var_p <- NA_real_
             if (n_groups >= 2) {
                 var_p <- tryCatch({
-                    y_vec <- as.numeric(data[[dep_var]])
+                    y_vec <- jmvcore::toNumeric(data[[dep_var]])
                     g_fac <- droplevels(as.factor(data[[group_var]]))
                     meds <- stats::ave(y_vec, g_fac, FUN = function(x) stats::median(x, na.rm = TRUE))
                     z_dev <- abs(y_vec - meds)
@@ -1095,7 +1163,6 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
             if (comparison_method == "auto") {
                 if (n_groups == 2) {
-                    # Check normality for automatic test selection
                     group1_data <- data[data[[group_var]] == levels(data[[group_var]])[1], dep_var]
                     group2_data <- data[data[[group_var]] == levels(data[[group_var]])[2], dep_var]
 
@@ -1105,14 +1172,6 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
                     test_key <- if (use_parametric) "ttest" else "wilcoxon"
                 } else {
-                    # Multiple groups. Unadjusted per-group Shapiro-Wilk at alpha = 0.05
-                    # has familywise false-rejection rate 1 - 0.95^k (14.3% for k = 3),
-                    # which routes heteroscedastic normal data into Kruskal-Wallis where
-                    # Type I error inflates to >10%. Adjust the Shapiro-Wilk threshold
-                    # for the number of testable groups, and apply a stricter threshold
-                    # when variances are unequal (Welch's ANOVA is robust to mild
-                    # non-normality, whereas Kruskal-Wallis breaks under heteroscedasticity).
-                    # Zero-variance groups are non-normal (degenerate) and must route to Kruskal-Wallis.
                     sw_ps <- vapply(levels(data[[group_var]]), function(group) {
                         private$.checkpoint(flush = FALSE)
                         group_data <- data[data[[group_var]] == group, dep_var]
@@ -1122,9 +1181,6 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     any_testable <- length(sw_valid) > 0
                     sw_alpha <- if (unequal_var) 0.005 / max(1L, length(sw_valid)) else 0.05 / max(1L, length(sw_valid))
                     overall_normal <- !has_zero_var && any_testable && all(sw_valid > sw_alpha)
-                    # Welch's ANOVA when the variances differ - it is the correct
-                    # parametric test there, and reduces to ordinary ANOVA when
-                    # they do not.
                     test_key <- if (overall_normal) {
                         if (unequal_var) "welch" else "anova"
                     } else {
@@ -1132,19 +1188,16 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     }
                 }
             } else {
-                test_key <- comparison_method  # ttest / wilcoxon / anova / welch / kruskal
+                test_key <- comparison_method
             }
 
-            # Guard: t-test / Wilcoxon are only defined for exactly two groups.
-            # Without this, forcing a 2-group test on >2 groups left p_value
-            # unassigned and crashed the whole analysis. Fail soft instead.
             if (test_key %in% c("ttest", "wilcoxon") && n_groups != 2) {
-                return(paste0(
-                    "<div style='background-color: rgba(255, 202, 33, 0.23);padding:12px;border-radius:8px; color: inherit;'>",
-                    .fmt(
+                return(write_untestable(
+                    .("Not testable (selected test requires two groups)"),
+                    jmvcore::format(
                         .("The selected test (t-test or Wilcoxon) requires exactly two groups, but the grouping variable has {n} levels. Choose ANOVA or Kruskal-Wallis, or use Automatic selection."),
-                        n = n_groups),
-                    "</div>"
+                        n = n_groups
+                    )
                 ))
             }
 
@@ -1158,42 +1211,51 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 test_key
             )
 
-            p_value <- NULL
+            stat_title <- .("Statistic")
+            df1_title <- .("df")
+            show_df1 <- TRUE
+            show_df2 <- FALSE
+            stat_val <- NA_real_
+            df1_val <- NA_real_
+            df2_val <- NA_real_
+            p_value <- NA_real_
+            es_val <- NA_real_
+            stat_footnote <- NULL
+            es_footnote <- NULL
+            variance_note <- NULL
             test_details <- NULL
-            effect_size_html <- ""
-            assumption_note <- ""
 
-            # Every test is wrapped: a statistical routine that throws must not
-            # take the rest of the output with it.
             run <- function(expr) tryCatch(expr, error = function(e) e)
 
-            # Perform the selected test (dispatch on the untranslated key)
             if (test_key == "ttest") {
                 group_levels <- levels(data[[group_var]])
                 group1_data <- data[data[[group_var]] == group_levels[1], dep_var]
                 group2_data <- data[data[[group_var]] == group_levels[2], dep_var]
 
-                test_result <- run(t.test(group1_data, group2_data))
+                test_result <- run(stats::t.test(group1_data, group2_data))
                 if (!inherits(test_result, "condition")) {
-                    test_stat <- round(test_result$statistic, 4)
-                    p_value <- test_result$p.value
-                    test_details <- paste0("t = ", test_stat, ", df = ", round(test_result$parameter, 1))
+                    stat_title <- .("t")
+                    df1_title <- .("df")
+                    stat_val <- private$.safeNum(test_result$statistic)
+                    df1_val <- private$.safeNum(test_result$parameter)
+                    p_value <- private$.safeNum(test_result$p.value)
+                    test_details <- paste0("t = ", round(stat_val, 4), ", df = ", round(df1_val, 1))
                     if (effect_size_flag) {
-                        # t.test() defaults to var.equal = FALSE, so the reported t
-                        # is WELCH's. Pair it with the unpooled (Welch-consistent)
-                        # standardiser rather than the pooled SD, which belongs to
-                        # Student's t and would be a different estimator.
+                        # t.test() defaults to var.equal = FALSE (Welch's t), so pair it with
+                        # the unpooled-SD standardiser rather than Student's pooled SD.
                         sd_unpooled <- sqrt((stats::var(group1_data) + stats::var(group2_data)) / 2)
                         d <- if (is.finite(sd_unpooled) && sd_unpooled > 0)
                             (mean(group1_data) - mean(group2_data)) / sd_unpooled else NA_real_
-                        effect_size_html <- paste0(
-                            "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>",
-                            .("Cohen's d (unpooled SD, matching Welch's t)"),
-                            " [", htmltools::htmlEscape(group_levels[1]), " - ",
-                            htmltools::htmlEscape(group_levels[2]), "]:",
-                            "</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>",
-                            if (is.na(d)) .("not estimable (zero variance)") else sprintf("%.3f", d),
-                            "</td></tr>")
+                        es_val <- private$.safeNum(d)
+                        es_footnote <- if (is.na(es_val)) {
+                            .("Cohen's d is not estimable (zero variance).")
+                        } else {
+                            jmvcore::format(
+                                .("Cohen's d uses unpooled SD matching Welch's t ({g1} - {g2})."),
+                                g1 = group_levels[1],
+                                g2 = group_levels[2]
+                            )
+                        }
                     }
                 }
 
@@ -1202,107 +1264,141 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 group1_data <- data[data[[group_var]] == group_levels[1], dep_var]
                 group2_data <- data[data[[group_var]] == group_levels[2], dep_var]
 
-                test_result <- run(wilcox.test(group1_data, group2_data))
+                test_result <- run(stats::wilcox.test(group1_data, group2_data))
                 if (!inherits(test_result, "condition")) {
-                    test_stat <- round(test_result$statistic, 4)
-                    p_value <- test_result$p.value
+                    stat_title <- .("W")
+                    show_df1 <- FALSE
+                    stat_val <- private$.safeNum(test_result$statistic)
+                    p_value <- private$.safeNum(test_result$p.value)
                     w_mode <- if (grepl("continuity correction", test_result$method, fixed = TRUE))
                         .("normal approx., continuity-corrected") else .("exact")
-                    test_details <- paste0("W = ", test_stat, " (", w_mode, ")")
+                    stat_footnote <- jmvcore::format(.("Wilcoxon rank-sum test ({mode})."), mode = w_mode)
+                    test_details <- paste0("W = ", round(stat_val, 4), " (", w_mode, ")")
                     if (effect_size_flag) {
-                        # This panel does not implement a rank-based effect size for the
-                        # Wilcoxon test. State this rather than silently dropping the request.
-                        effect_size_html <- paste0("<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Effect size:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", .("This panel reports standardized mean differences only with the t-test. A rank-based effect size for the Wilcoxon test is not implemented."), "</td></tr>")
+                        es_footnote <- .("This panel reports standardized mean differences only with the t-test. A rank-based effect size for the Wilcoxon test is not implemented.")
                     }
                 }
 
             } else if (test_key %in% c("anova", "welch")) {
                 fml <- jmvcore::asFormula(jmvcore::constructFormula(dep_var, group_var))
+                stat_title <- .("F")
+                df1_title <- .("df1")
+                show_df2 <- TRUE
 
                 if (test_key == "welch") {
                     if (has_zero_var) {
-                        return(paste0(
-                            "<div style='background-color: rgba(255, 202, 33, 0.23);padding:12px;border-radius:8px; color: inherit;'>",
-                            .("Welch's ANOVA is undefined when one or more groups have zero variance (identical values). Use Kruskal-Wallis or Automatic selection instead."),
-                            "</div>"
+                        return(write_untestable(
+                            .("Not testable (zero variance in a group)"),
+                            .("Welch's ANOVA is undefined when one or more groups have zero variance (identical values). Use Kruskal-Wallis or Automatic selection instead.")
                         ))
                     }
-                    # withBaseFormulaChar(): logistf pulls in formula.tools, whose
-                    # as.character.formula returns one string where base R returns
-                    # three, and stats::oneway.test rejects every formula with
-                    # "a two-sided formula is required". Loading this package is
-                    # enough to trigger it, so Welch's ANOVA fails for every user
-                    # unless the call is shielded. See R/utils-ggstatsplot.R.
                     ow <- run(withBaseFormulaChar(
                         stats::oneway.test(fml, data = data, var.equal = FALSE)))
                     if (!inherits(ow, "condition")) {
-                        p_value <- ow$p.value
-                        test_details <- paste0("F(", round(ow$parameter[1], 0), ",",
-                                               round(ow$parameter[2], 2), ") = ",
-                                               round(ow$statistic, 4))
+                        stat_val <- private$.safeNum(ow$statistic)
+                        df1_val <- private$.safeNum(ow$parameter[1])
+                        df2_val <- private$.safeNum(ow$parameter[2])
+                        p_value <- private$.safeNum(ow$p.value)
+                        test_details <- paste0("F(", round(df1_val, 0), ",",
+                                               round(df2_val, 2), ") = ",
+                                               round(stat_val, 4))
                     }
                 } else {
-                    aov_result <- run(aov(fml, data = data))
+                    aov_result <- run(stats::aov(fml, data = data))
                     if (!inherits(aov_result, "condition")) {
                         summary_aov <- summary(aov_result)
-                        p_value <- summary_aov[[1]]$`Pr(>F)`[1]
+                        stat_val <- private$.safeNum(summary_aov[[1]][["F value"]][1])
+                        df1_val <- private$.safeNum(summary_aov[[1]]$Df[1])
+                        df2_val <- private$.safeNum(summary_aov[[1]]$Df[2])
+                        p_value <- private$.safeNum(summary_aov[[1]][["Pr(>F)"]][1])
                         test_details <- paste0("F(", summary_aov[[1]]$Df[1], ",",
                                                summary_aov[[1]]$Df[2], ") = ",
-                                               round(summary_aov[[1]]$`F value`[1], 4))
+                                               round(stat_val, 4))
                     }
-                    if (unequal_var)
-                        assumption_note <- paste0(
-                            "<div style='background-color: rgba(216, 33, 50, 0.18);color: inherit;padding:10px;border-radius:6px;margin-top:10px;'>",
-                            sprintf(.("Equal variances are doubtful (Brown-Forsythe p = %s), and ordinary ANOVA assumes them. With unequal variances and unequal group sizes it can report a significant difference where none exists. Use Welch's ANOVA (choose Welch's ANOVA or Automatic) or Kruskal-Wallis."),
-                                    private$.fmtP(var_p)),
-                            "</div>")
+                    if (unequal_var) {
+                        variance_note <- jmvcore::format(
+                            .("Equal variances are doubtful (Brown-Forsythe p = {p}), and ordinary ANOVA assumes them. With unequal variances and unequal group sizes it can report a significant difference where none exists. Use Welch's ANOVA (choose Welch's ANOVA or Automatic) or Kruskal-Wallis."),
+                            p = private$.fmtPText(var_p)
+                        )
+                        private$.setComparisonNotice(".varianceNotice", variance_note, type = jmvcore::NoticeType$WARNING)
+                    }
                 }
                 if (effect_size_flag && n_groups == 2) {
-                    effect_size_html <- paste0(
-                        "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Effect size:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>",
-                        .("Cohen's d is reported only with the t-test. Select t-test (or Automatic for normal groups) to display Cohen's d."),
-                        "</td></tr>")
+                    es_footnote <- .("Cohen's d is reported only with the t-test. Select t-test (or Automatic for normal groups) to display Cohen's d.")
                 }
 
             } else if (test_key == "kruskal") {
                 fml <- jmvcore::asFormula(jmvcore::constructFormula(dep_var, group_var))
-                kw_result <- run(kruskal.test(fml, data = data))
+                kw_result <- run(stats::kruskal.test(fml, data = data))
                 if (!inherits(kw_result, "condition")) {
-                    test_stat <- round(kw_result$statistic, 4)
-                    p_value <- kw_result$p.value
-                    test_details <- paste0("\u03c7\u00b2 = ", test_stat, ", df = ", kw_result$parameter)
+                    stat_title <- "\u03c7\u00b2"
+                    df1_title <- .("df")
+                    stat_val <- private$.safeNum(kw_result$statistic)
+                    df1_val <- private$.safeNum(kw_result$parameter)
+                    p_value <- private$.safeNum(kw_result$p.value)
+                    test_details <- paste0("\u03c7\u00b2 = ", round(stat_val, 4), ", df = ", kw_result$parameter)
                 }
                 if (unequal_var) {
-                    assumption_note <- paste0(
-                        "<div style='background-color: rgba(255, 202, 33, 0.23);color: inherit;padding:10px;border-radius:6px;margin-top:10px;'>",
-                        sprintf(.("Note: group variances appear unequal (Brown-Forsythe p = %s). Kruskal-Wallis tests differences across overall distributions (including spread), not strictly equality of medians."),
-                                private$.fmtP(var_p)),
-                        "</div>")
+                    variance_note <- jmvcore::format(
+                        .("Group variances appear unequal (Brown-Forsythe p = {p}). Kruskal-Wallis tests differences across overall distributions (including spread), not strictly equality of medians."),
+                        p = private$.fmtPText(var_p)
+                    )
                 }
                 if (effect_size_flag && n_groups == 2) {
-                    effect_size_html <- paste0(
-                        "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Effect size:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>",
-                        .("This panel reports standardized mean differences only with the t-test. A rank-based effect size for Kruskal-Wallis is not implemented."),
-                        "</td></tr>")
+                    es_footnote <- .("This panel reports standardized mean differences only with the t-test. A rank-based effect size for Kruskal-Wallis is not implemented.")
                 }
             }
 
-            # Safety net: if no branch produced a result, fail soft (never crash).
-            if (is.null(p_value) || !is.finite(p_value)) {
-                return(paste0(
-                    "<div style='background-color: rgba(255, 202, 33, 0.23);padding:12px;border-radius:8px; color: inherit;'>",
-                    .("The group comparison could not be computed for this data. Check that every group has at least two distinct values."),
-                    "</div>"))
+            if (is.na(p_value) || !is.finite(p_value)) {
+                return(write_untestable(
+                    .("Not testable"),
+                    .("The group comparison could not be computed for this data. Check that every group has at least two distinct values.")
+                ))
             }
 
-            # Post-hoc pairwise comparisons.
-            #
-            # This is what the P-value Adjustment option is FOR. Previously it
-            # called p.adjust() on the single omnibus p-value, which is a no-op by
-            # construction - p.adjust(0.03, "bonferroni") is 0.03 - so the row
-            # labelled "Adjusted (bonferroni)" always showed the unadjusted number
-            # and told the user a correction had been applied when none had.
-            pairwise_html <- ""
+            if (!is.null(comp_tbl)) {
+                comp_tbl$getColumn("statistic")$setTitle(stat_title)
+                comp_tbl$getColumn("df1")$setTitle(df1_title)
+                comp_tbl$getColumn("df1")$setVisible(show_df1)
+                comp_tbl$getColumn("df2")$setVisible(show_df2)
+                set_comp_row(list(
+                    method = test_method,
+                    statistic = stat_val,
+                    df1 = df1_val,
+                    df2 = df2_val,
+                    p = p_value,
+                    effect_size = es_val
+                ))
+                if (!is.null(stat_footnote)) {
+                    comp_tbl$addFootnote(rowKey = "test", col = "statistic", note = stat_footnote)
+                }
+                if (!is.null(es_footnote) && effect_size_flag) {
+                    comp_tbl$addFootnote(rowKey = "test", col = "effect_size", note = es_footnote)
+                }
+                if (!is.null(variance_note)) {
+                    comp_tbl$setNote("variance", variance_note)
+                }
+                if (comparison_method == "auto") {
+                    auto_note <- if (n_groups == 2) {
+                        jmvcore::format(
+                            .("{method} was selected automatically from the normality check (data-dependent test selection can affect Type I error; choose a specific test directly when assumptions are known in advance)."),
+                            method = test_method
+                        )
+                    } else {
+                        jmvcore::format(
+                            .("{method} was selected automatically from the normality and equal-variance checks (data-dependent test selection can affect Type I error; choose a specific test directly when assumptions are known in advance)."),
+                            method = test_method
+                        )
+                    }
+                    comp_tbl$setNote("auto", auto_note)
+                }
+                comp_tbl$setNote(
+                    "independence",
+                    .("Group comparison tests assume independent observations (one measurement per subject/unit); do not use them for paired before/after or clustered repeated-measures data.")
+                )
+            }
+
+            # Post-hoc pairwise comparisons in their own dedicated native Table.
             if (n_groups > 2 && adjust_method != "none") {
                 pw <- run(if (test_key == "kruskal")
                               stats::pairwise.wilcox.test(data[[dep_var]], data[[group_var]],
@@ -1318,81 +1414,71 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 } else {
                     .("Pairwise Welch's t-tests (unpooled SD)")
                 }
-                if (!inherits(pw, "condition") && !is.null(pw$p.value)) {
+                adjust_label <- switch(adjust_method,
+                    "holm" = .("Holm"),
+                    "bonferroni" = .("Bonferroni"),
+                    "BH" = .("Benjamini-Hochberg (FDR)"),
+                    adjust_method
+                )
+                if (!inherits(pw, "condition") && !is.null(pw$p.value) && !is.null(pw_tbl)) {
+                    pw_tbl$setVisible(TRUE)
                     m <- pw$p.value
-                    rows <- ""
                     # Lower triangle (i >= j) holds all k*(k-1)/2 valid pairs;
                     # upper triangle (i < j) is structural NA. Retaining i >= j
-                    # ensures NaN cells (e.g., two identical constant groups) are
-                    # displayed as "not estimable" rather than silently dropped.
-                    for (i in seq_len(nrow(m))) for (j in seq_len(ncol(m))) {
-                        if (i < j) next
-                        rows <- paste0(rows, "<tr><td style='padding:6px;border:1px solid #ddd;'>",
-                            htmltools::htmlEscape(rownames(m)[i]), " vs ",
-                            htmltools::htmlEscape(colnames(m)[j]),
-                            "</td><td style='padding:6px;border:1px solid #ddd;'>",
-                            private$.fmtP(m[i, j]), "</td></tr>")
+                    # keeps NaN pairs visible with NA_real_ and a cell footnote.
+                    for (i in seq_len(nrow(m))) {
+                        for (j in seq_len(ncol(m))) {
+                            if (i < j) next
+                            pair_key <- paste0(rownames(m)[i], " vs ", colnames(m)[j])
+                            p_ij <- private$.safeNum(m[i, j])
+                            pw_tbl$addRow(
+                                rowKey = pair_key,
+                                values = list(
+                                    comparison = private$.safeCellText(pair_key),
+                                    p = p_ij
+                                )
+                            )
+                            if (is.na(p_ij)) {
+                                pw_tbl$addFootnote(
+                                    rowKey = pair_key,
+                                    col = "p",
+                                    note = .("Not estimable (identical values in both groups).")
+                                )
+                            }
+                        }
                     }
-                    pairwise_html <- paste0(
-                        "<h4 style='color:#7b1fa2;margin-bottom:6px;'>",
-                        sprintf(.("Pairwise comparisons (%s-adjusted)"), adjust_method), "</h4>",
-                        "<table style='width:100%; border-collapse:collapse;'>",
-                        "<tr style='background-color: rgba(33, 33, 33, 0.14); color: inherit;'><th style='padding:6px;border:1px solid #ddd;'>",
-                        .("Comparison"), "</th><th style='padding:6px;border:1px solid #ddd;'>",
-                        .("Adjusted p"), "</th></tr>", rows, "</table>",
-                        "<p style='font-size:11px;color:#7b1fa2;margin-top:4px;'><em>",
-                        .("Post-hoc method:"), " ", pw_method_label, ".</em></p>")
+                    pw_tbl$setNote(
+                        "adjust",
+                        jmvcore::format(
+                            .("P-values adjusted using the {method} method ({posthoc})."),
+                            method = adjust_label,
+                            posthoc = pw_method_label
+                        )
+                    )
+                } else if (!is.null(pw_tbl)) {
+                    pw_tbl$setVisible(FALSE)
                 }
             } else if (adjust_method != "none") {
-                pairwise_html <- paste0(
-                    "<p style='font-size:12px;color:#7b1fa2;'><em>",
-                    .("A p-value adjustment was requested, but only one comparison is being made, so there is nothing to adjust for. Adjustment applies to the pairwise comparisons shown when there are three or more groups."),
-                    "</em></p>")
-            }
-
-            # Create results HTML.
-            # The "less than" is an entity here for the same reason .fmtP()
-            # documents above: valid HTML/XHTML and safe for anything that
-            # strips tags. A browser would render the bare form correctly, so
-            # this is correctness-of-output, not a rendering bug.
-            significance <- if (p_value < 0.001) .("p &lt; 0.001") else
-                          if (p_value < 0.01) .("p &lt; 0.01") else
-                          if (p_value < 0.05) .("p &lt; 0.05") else .("not significant at the 0.05 level")
-
-            auto_note <- if (comparison_method == "auto") {
-                if (n_groups == 2) {
-                    sprintf(.("%s was selected automatically from the normality check (data-dependent test selection can affect Type I error; choose a specific test directly when assumptions are known in advance)."), test_method)
-                } else {
-                    sprintf(.("%s was selected automatically from the normality and equal-variance checks (data-dependent test selection can affect Type I error; choose a specific test directly when assumptions are known in advance)."), test_method)
+                if (!is.null(pw_tbl)) pw_tbl$setVisible(FALSE)
+                if (!is.null(comp_tbl)) {
+                    comp_tbl$setNote(
+                        "adjust_info",
+                        .("A p-value adjustment was requested, but only one comparison is being made, so there is nothing to adjust for. Adjustment applies to the pairwise comparisons shown when there are three or more groups.")
+                    )
                 }
-            } else {
-                ""
+            } else if (!is.null(pw_tbl)) {
+                pw_tbl$setVisible(FALSE)
             }
 
-            comparison_html <- paste0(
-                "<div style='background-color: rgba(153, 33, 170, 0.12); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                "<h3 style='color: #7b1fa2; margin-top: 0;'>Group Comparison Test</h3>",
-                "<table style='width: 100%; border-collapse: collapse;'>",
-                "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Test Method:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", test_method, "</td></tr>",
-                "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Test Statistic:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", test_details, "</td></tr>",
-                "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>P-value:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", private$.fmtP(p_value), "</td></tr>",
-                effect_size_html,
-                "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Result:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", significance, "</td></tr>",
-                "</table>",
-                assumption_note,
-                pairwise_html,
-                "<p style='font-size: 12px; color: #7b1fa2; margin-top: 15px;'>",
-                "<em>", auto_note,
-                if (nzchar(auto_note)) " " else "",
-                .("Group comparison tests assume independent observations (one measurement per subject/unit); do not use them for paired before/after or clustered repeated-measures data."),
-                "</em></p></div>"
-            )
+            if (!is.null(report_item)) {
+                report_sentence <- private$.generate_report_sentence(
+                    test_method, p_value, levels(data[[group_var]]), nrow(data),
+                    test_details, test_key = test_key
+                )
+                report_item$setContent(report_sentence)
+            }
 
-            # Add copy-ready report sentence
-            report_sentence <- private$.generate_report_sentence(test_method, p_value, levels(data[[group_var]]), nrow(data), test_details, test_key = test_key)
-            comparison_html <- paste0(comparison_html, report_sentence)
-
-            return(comparison_html)
+            invisible(NULL)
         },
 
         .generate_interpretation_guide = function(data, dep_var, group_var, n_plotted = NULL) {
@@ -1401,55 +1487,55 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             n_groups <- length(levels(data[[group_var]]))
             n_total <- nrow(data)
             obs_desc <- if (!is.null(n_plotted) && is.finite(n_plotted) && n_plotted != n_total) {
-                sprintf("%d plotted data points (%d complete observations analyzed)", as.integer(n_plotted), as.integer(n_total))
+                sprintf(.("%d plotted data points (%d complete observations analyzed)"), as.integer(n_plotted), as.integer(n_total))
             } else {
-                sprintf("%d data points", as.integer(n_total))
+                sprintf(.("%d data points"), as.integer(n_total))
             }
             
             interpretation_html <- paste0(
                 "<div style='background-color: rgba(33, 159, 33, 0.1); padding: 20px; border-radius: 8px; color: inherit;'>",
-                "<h3 style='color: #2e7d32; margin-top: 0;'> Raincloud Plot Interpretation Guide</h3>",
+                "<h3 style='color: #2e7d32; margin-top: 0;'> ", .("Raincloud Plot Interpretation Guide"), "</h3>",
                 
-                "<h4 style='color: #2e7d32;'>Plot Summary:</h4>",
+                "<h4 style='color: #2e7d32;'>", .("Plot Summary:"), "</h4>",
                 "<ul>",
-                "<li><strong>Variable:</strong> ", htmltools::htmlEscape(dep_var), " (distribution analysis)</li>",
-                "<li><strong>Groups:</strong> ", n_groups, " groups defined by ", htmltools::htmlEscape(group_var), "</li>",
-                "<li><strong>Observations:</strong> ", obs_desc, "</li>",
-                "<li><strong>Visualization:</strong> ", 
+                "<li><strong>", .("Variable:"), "</strong> ", .fmt(.("{var} (distribution analysis)"), var = htmltools::htmlEscape(dep_var)), "</li>",
+                "<li><strong>", .("Groups:"), "</strong> ", .fmt(.("{n} groups defined by {var}"), n = n_groups, var = htmltools::htmlEscape(group_var)), "</li>",
+                "<li><strong>", .("Observations:"), "</strong> ", obs_desc, "</li>",
+                "<li><strong>", .("Visualization:"), "</strong> ",
                 paste(c(
-                    if (self$options$show_violin) "Half-violin (density)",
-                    if (self$options$show_boxplot) "Box plot (quartiles)",
-                    if (self$options$show_dots) "Data points (individual values)"
+                    if (self$options$show_violin) .("Half-violin (density)"),
+                    if (self$options$show_boxplot) .("Box plot (quartiles)"),
+                    if (self$options$show_dots) .("Data points (individual values)")
                 ), collapse = " + "), "</li>",
                 "</ul>",
                 
-                "<h4 style='color: #2e7d32;'>How to Read Raincloud Plots:</h4>",
+                "<h4 style='color: #2e7d32;'>", .("How to Read Raincloud Plots:"), "</h4>",
                 "<ul>",
-                "<li><strong>Half-Violin:</strong> Shows probability density - wider areas indicate more data points</li>",
-                "<li><strong>Box Plot:</strong> Shows median (line), quartiles (box), and outliers (points)</li>",
-                "<li><strong>Data Points:</strong> Individual observations reveal fine-grained patterns</li>",
-                "<li><strong>Shape Patterns:</strong> Symmetric, skewed, bimodal, or multimodal distributions</li>",
+                "<li><strong>", .("Half-Violin:"), "</strong> ", .("Shows probability density - wider areas indicate more data points"), "</li>",
+                "<li><strong>", .("Box Plot:"), "</strong> ", .("Shows median (line), quartiles (box), and outliers (points)"), "</li>",
+                "<li><strong>", .("Data Points:"), "</strong> ", .("Individual observations reveal fine-grained patterns"), "</li>",
+                "<li><strong>", .("Shape Patterns:"), "</strong> ", .("Symmetric, skewed, bimodal, or multimodal distributions"), "</li>",
                 "</ul>",
                 
-                "<h4 style='color: #2e7d32;'>Distribution Patterns to Look For:</h4>",
+                "<h4 style='color: #2e7d32;'>", .("Distribution Patterns to Look For:"), "</h4>",
                 "<ul>",
-                "<li><strong>Symmetry:</strong> Bell-shaped density indicates normal distribution</li>",
-                "<li><strong>Skewness:</strong> Tail extending to one side (left-skewed or right-skewed)</li>",
-                "<li><strong>Multimodality:</strong> Multiple peaks suggest subgroups within data</li>",
-                "<li><strong>Outliers:</strong> Points far from the main distribution</li>",
-                "<li><strong>Spread:</strong> Width of distribution indicates variability</li>",
+                "<li><strong>", .("Symmetry:"), "</strong> ", .("Bell-shaped density indicates normal distribution"), "</li>",
+                "<li><strong>", .("Skewness:"), "</strong> ", .("Tail extending to one side (left-skewed or right-skewed)"), "</li>",
+                "<li><strong>", .("Multimodality:"), "</strong> ", .("Multiple peaks suggest subgroups within data"), "</li>",
+                "<li><strong>", .("Outliers:"), "</strong> ", .("Points far from the main distribution"), "</li>",
+                "<li><strong>", .("Spread:"), "</strong> ", .("Width of distribution indicates variability"), "</li>",
                 "</ul>",
                 
-                "<h4 style='color: #2e7d32;'>Clinical/Research Applications:</h4>",
+                "<h4 style='color: #2e7d32;'>", .("Clinical/Research Applications:"), "</h4>",
                 "<ul>",
-                "<li><strong>Biomarker Analysis:</strong> Compare distributions across patient groups</li>",
-                "<li><strong>Treatment Arm Comparisons:</strong> Compare distributions across independent treatment groups (for paired before/after or repeated-measures data, use a paired analysis rather than independent-group comparison tests)</li>",
-                "<li><strong>Quality Control:</strong> Identify unusual patterns in laboratory values</li>",
-                "<li><strong>Subgroup Discovery:</strong> Detect hidden subpopulations in data</li>",
+                "<li><strong>", .("Biomarker Analysis:"), "</strong> ", .("Compare distributions across patient groups"), "</li>",
+                "<li><strong>", .("Treatment Arm Comparisons:"), "</strong> ", .("Compare distributions across independent treatment groups (for paired before/after or repeated-measures data, use a paired analysis rather than independent-group comparison tests)"), "</li>",
+                "<li><strong>", .("Quality Control:"), "</strong> ", .("Identify unusual patterns in laboratory values"), "</li>",
+                "<li><strong>", .("Subgroup Discovery:"), "</strong> ", .("Detect hidden subpopulations in data"), "</li>",
                 "</ul>",
                 
                 "<p style='font-size: 12px; color: #2e7d32; margin-top: 15px;'>",
-                "<em> Raincloud plots reveal distribution nuances that traditional box plots miss, making them ideal for exploratory data analysis and publication-quality visualizations.</em>",
+                "<em> ", .("Raincloud plots reveal distribution nuances that traditional box plots miss, making them ideal for exploratory data analysis and publication-quality visualizations."), "</em>",
                 "</p></div>"
             )
             
@@ -1507,11 +1593,11 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             
             return(paste0(
                 "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>",
-                "<h4 style='margin-top: 0; color: #1976d2;'>Copy-Ready Result</h4>",
+                "<h4 style='margin-top: 0; color: #1976d2;'>", .("Copy-Ready Result"), "</h4>",
                 "<p style='font-family: monospace; background-color: rgba(138, 155, 172, 0.08); color: inherit; padding: 10px; border: 1px solid #ddd; border-radius: 3px;'>",
                 report_text,
                 "</p>",
-                "<small style='color: #666;'> This sentence is ready to copy into your research report</small>",
+                "<small style='color: #666;'>", .("This sentence is ready to copy into your research report"), "</small>",
                 "</div>"
             ))
         }

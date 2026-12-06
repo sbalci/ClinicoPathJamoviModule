@@ -475,7 +475,6 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        analysisNotes = function() private$.items[["analysisNotes"]],
         plot = function() private$.items[["plot"]],
         summaryTable = function() private$.items[["summaryTable"]],
         comparisonTable = function() private$.items[["comparisonTable"]],
@@ -556,10 +555,6 @@ advancedraincloudResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                 name="todo",
                 title="Instructions",
                 visible="(length(y_var) == 0 || length(x_var) == 0)"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="analysisNotes",
-                title="Analysis Notes"))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot",
@@ -946,7 +941,6 @@ advancedraincloudBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$analysisNotes} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$summaryTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$comparisonTable} \tab \tab \tab \tab \tab a table \cr

@@ -268,7 +268,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .bayesAnovaFallback = function(data, group_var, dep_var, opts, seed_val) {
             if (!requireNamespace("BayesFactor", quietly = TRUE)) return(NULL)
             df_bf <- data.frame(
-                .jj_y = as.numeric(data[[dep_var]]),
+                .jj_y = jmvcore::toNumeric(data[[dep_var]]),
                 .jj_g = droplevels(private$.cleanFactor(data[[group_var]]))
             )
             df_bf <- df_bf[is.finite(df_bf$.jj_y) & !is.na(df_bf$.jj_g), , drop = FALSE]

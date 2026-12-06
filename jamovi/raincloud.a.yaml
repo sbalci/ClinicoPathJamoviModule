@@ -334,7 +334,7 @@ options:
           If TRUE, identifies and highlights outliers in the visualization.
 
     - name: outlier_method
-      title: Outlier Detection Method
+      title: Outlier detection method
       type: List
       options:
         - title: "IQR Method"
@@ -365,7 +365,7 @@ options:
           If TRUE, performs statistical tests to compare groups.
 
     - name: comparison_method
-      title: Comparison Method
+      title: Comparison method
       type: List
       options:
         - title: "Automatic"
@@ -386,7 +386,7 @@ options:
           Statistical test method for comparing groups.
 
     - name: adjust_method
-      title: P-value Adjustment
+      title: P-value adjustment
       type: List
       options:
         - title: "None"

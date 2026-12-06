@@ -135,9 +135,7 @@ jwaffleResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "jwaffleResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
         todo = function() private$.items[["todo"]],
-        warnings = function() private$.items[["warnings"]],
         analysisSummary = function() private$.items[["analysisSummary"]],
         plot = function() private$.items[["plot"]],
         methodExplanation = function() private$.items[["methodExplanation"]]),
@@ -166,37 +164,10 @@ jwaffleResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "legendtitle",
                     "showSummaries",
                     "showExplanations"))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "groups",
-                    "counts",
-                    "facet",
-                    "rows",
-                    "color_palette")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
                 title="To Do"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="warnings",
-                title="Messages",
-                visible=FALSE,
-                clearWith=list(
-                    "counts",
-                    "groups",
-                    "facet",
-                    "rows",
-                    "flip",
-                    "color_palette",
-                    "show_legend",
-                    "mytitle",
-                    "legendtitle",
-                    "showSummaries",
-                    "showExplanations")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="analysisSummary",
@@ -288,9 +259,7 @@ jwaffleBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   contexts.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$analysisSummary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$methodExplanation} \tab \tab \tab \tab \tab a html \cr

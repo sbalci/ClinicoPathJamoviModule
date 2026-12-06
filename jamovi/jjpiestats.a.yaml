@@ -90,7 +90,7 @@ options:
 
 
     - name: typestatistics
-      title: 'Type of Statistic'
+      title: 'Type of statistic'
       type: List
       options:
         - title: Parametric
@@ -313,7 +313,7 @@ options:
             clinical context based on analysis preset, and methodological notes.
 
     - name: addGGPubrDonut
-      title: Add donut chart (ggpubr)
+      title: Donut chart
       type: Bool
       default: false
       description:

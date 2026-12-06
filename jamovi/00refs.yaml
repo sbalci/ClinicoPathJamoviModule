@@ -1742,11 +1742,12 @@ refs:
 
     benford.analysis:
         type: software
-        author: Carlos Cinelli
-        year: 2020
+        author: "Cinelli, C."
+        year: 2018
         title: "benford.analysis: Benford Analysis for Data Validation and Forensic Analytics"
-        publisher: "[R package]. Retrieved from http://github.com/carloscinelli/benford.analysis"
-        url: "http://github.com/carloscinelli/benford.analysis"
+        publisher: "[R package version 0.1.5]. Retrieved from https://CRAN.R-project.org/package=benford.analysis"
+        doi: 10.32614/CRAN.package.benford.analysis
+        url: "https://CRAN.R-project.org/package=benford.analysis"
 
     benford.nedir:
         type: website
@@ -2800,8 +2801,8 @@ refs:
         author: R Core Team and contributors worldwide
         year: 2026
         title: The R Graphics Package
-        publisher: "[R package version 4.6.0]. Retrieved from https://CRAN.R-project.org/package=graphics"
-        url: "https://CRAN.R-project.org/package=graphics"
+        publisher: "[R base package]. R Foundation for Statistical Computing, Vienna, Austria"
+        url: "https://www.R-project.org/"
 
     grid:
         type: software
@@ -3469,7 +3470,7 @@ refs:
 
     naniar:
         type: article
-        author: "Tierney, N. J., Cook, D., McBain, M., & Fay, C."
+        author: "Tierney, N. J., & Cook, D."
         year: 2023
         title: Expanding tidy data principles to facilitate missing data exploration, visualization and assessment of imputations
         publisher: Journal of Statistical Software
@@ -5661,5 +5662,67 @@ refs:
         pages: 183-189
         doi: 10.1111/1467-9884.00122
         url: "https://doi.org/10.1111/1467-9884.00122"
+
+    Nigrini2012:
+        type: book
+        author: "Nigrini, M. J."
+        year: 2012
+        title: "Benford's Law: Applications for Forensic Accounting, Auditing, and Fraud Detection"
+        publisher: "John Wiley & Sons"
+        doi: 10.1002/9781119203094
+        url: "https://doi.org/10.1002/9781119203094"
+
+    Alexander2009:
+        type: article
+        author: "Alexander, J. C."
+        year: 2009
+        title: "Remarks on the Use of Benford's Law"
+        publisher: "Case Western Reserve University, Department of Mathematics (Working Paper)"
+        doi: 10.2139/ssrn.1505147
+        url: "https://doi.org/10.2139/ssrn.1505147"
+
+    iglewicz1993:
+        type: book
+        author: "Iglewicz, B., & Hoaglin, D. C."
+        year: 1993
+        title: "How to Detect and Handle Outliers"
+        publisher: "ASQC Quality Press, Milwaukee, WI (ASQC Basic References in Quality Control: Statistical Techniques, Vol. 16)"
+        url: "https://books.google.com/books/about/How_to_Detect_and_Handle_Outliers.html?id=siInAQAAIAAJ"
+
+    little1988:
+        type: article
+        author: "Little, R. J. A."
+        year: 1988
+        title: "A test of missing completely at random for multivariate data with missing values"
+        publisher: "Journal of the American Statistical Association"
+        volume: 83
+        issue: 404
+        pages: 1198-1202
+        doi: 10.1080/01621459.1988.10478722
+        url: "https://doi.org/10.1080/01621459.1988.10478722"
+
+    shiffler1988:
+        type: article
+        author: "Shiffler, R. E."
+        year: 1988
+        title: "Maximum Z scores and outliers"
+        publisher: "The American Statistician"
+        volume: 42
+        issue: 1
+        pages: 79-80
+        doi: 10.1080/00031305.1988.10475530
+        url: "https://doi.org/10.1080/00031305.1988.10475530"
+
+    swedeisenhart1943:
+        type: article
+        author: "Swed, F. S., & Eisenhart, C."
+        year: 1943
+        title: "Tables for testing randomness of grouping in a sequence of alternatives"
+        publisher: "The Annals of Mathematical Statistics"
+        volume: 14
+        issue: 1
+        pages: 66-87
+        doi: 10.1214/aoms/1177731494
+        url: "https://doi.org/10.1214/aoms/1177731494"
 
 ...

@@ -290,7 +290,6 @@ jjdotplotstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        notices = function() private$.items[["notices"]],
         explanation = function() private$.items[["explanation"]],
         plot2 = function() private$.items[["plot2"]],
         plot = function() private$.items[["plot"]]),
@@ -341,10 +340,6 @@ jjdotplotstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                 options=options,
                 name="todo",
                 title="To Do"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Notices"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="explanation",
@@ -526,7 +521,6 @@ jjdotplotstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$explanation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot2} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr

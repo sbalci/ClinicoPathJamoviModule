@@ -534,7 +534,7 @@ options:
             Height of the plot in pixels.
 
     - name: clinicalPreset
-      title: Clinical Preset
+      title: Clinical preset
       type: List
       options:
         - title: Custom

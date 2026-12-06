@@ -174,15 +174,15 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Shared welcome / getting-started message (used by .init and .run) ----
         .welcomeMessage = function() {
             paste0(
-                "<br><strong>Welcome to jjstatsplot</strong><br><br>",
-                "This tool generates Violin Plots for repeated measurements (e.g., biomarker levels over time, treatment responses).<br><br>",
-                "<strong>Data Format:</strong> Wide format required - each row = one subject, columns = separate time points/measurements.<br><br>",
-                "<strong>Requirements:</strong><br>",
-                "\u2022 Select at least 2 measurements (First and Second Measurement fields)<br>",
-                "\u2022 At least 3 independent subjects with complete finite values across all selected measurements (incomplete rows are excluded listwise)<br>",
-                "\u2022 Use for comparing 2-4 measurements from the same subjects<br><br>",
-                "See documentation: <a href='https://www.indrapatil.com/ggstatsplot/reference/ggwithinstats.html' target='_blank'>ggwithinstats</a><br>",
-                "Please cite jamovi and packages as instructed.<br><hr>"
+                "<br><strong>", .("Welcome to jjstatsplot"), "</strong><br><br>",
+                .("This tool generates Violin Plots for repeated measurements (e.g., biomarker levels over time, treatment responses)."), "<br><br>",
+                "<strong>", .("Data Format:"), "</strong> ", .("Wide format required - each row = one subject, columns = separate time points/measurements."), "<br><br>",
+                "<strong>", .("Requirements:"), "</strong><br>",
+                "\u2022 ", .("Select at least 2 measurements (First and Second Measurement fields)"), "<br>",
+                "\u2022 ", .("At least 3 independent subjects with complete finite values across all selected measurements (incomplete rows are excluded listwise)"), "<br>",
+                "\u2022 ", .("Use for comparing 2-4 measurements from the same subjects"), "<br><br>",
+                .("See documentation:"), " <a href='https://www.indrapatil.com/ggstatsplot/reference/ggwithinstats.html' target='_blank'>ggwithinstats</a><br>",
+                .("Please cite jamovi and packages as instructed."), "<br><hr>"
             )
         },
 
@@ -239,17 +239,13 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # instead. When every run filled this panel with "Processing 3
         # measurements..." there was no visual difference between a healthy run
         # and one reporting 60% missing data.
+        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit warnings via shared native jmvcore::Notice helper (guide §13)
         .accumulateMessage = function(message) {
             if (is.null(private$.messages)) {
                 private$.messages <- character()
             }
             private$.messages <- append(private$.messages, message)
-
-            # Render accumulated messages into the HTML warnings output
-            if (!is.null(self$results$warnings)) {
-                self$results$warnings$setContent(paste(private$.messages, collapse = ""))
-                self$results$warnings$setVisible(TRUE)
-            }
+            .renderNativeNotices(self, private$.messages, default_type = "WARNING")
         },
 
         # INFO-grade progress notes (how many measurements, how many subjects
@@ -276,12 +272,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .resetMessages = function() {
             private$.messages <- character()
             private$.info_messages <- character()
-            # Don't clear the todo panel here, as it might hold "Welcome" or "Ready"
-            # warning content is cleared
-            if (!is.null(self$results$warnings)) {
-                self$results$warnings$setContent("")
-                # Don't hide yet, wait until run to decide visibility or let specific checks set it
-            }
+            .renderNativeNotices(self, list())
         },
 
         # HTML sanitization for security
@@ -879,15 +870,15 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         complete = complete_cases, total = n_rows, pct = round(missing_pct, 1)))
                 warning_msg <- paste0(
                     "<div style='background-color: rgba(255, 202, 33, 0.23); border-left:4px solid #ff9800; padding:15px; margin:10px 0; color: inherit;'>",
-                    "<h4 style='color:#ff6f00; margin-top:0;'> Insufficient Complete Cases for Paired Analysis</h4>",
-                    "<p><strong>Within-subjects analysis requires complete data across all measurements.</strong></p>",
-                    "<p>Current status:</p>",
+                    "<h4 style='color:#ff6f00; margin-top:0;'> ", .("Insufficient Complete Cases for Paired Analysis"), "</h4>",
+                    "<p><strong>", .("Within-subjects analysis requires complete data across all measurements."), "</strong></p>",
+                    "<p>", .("Current status:"), "</p>",
                     "<ul>",
-                    "<li>Total subjects: ", n_rows, "</li>",
-                    "<li>Complete cases (all measurements present): ", complete_cases, "</li>",
-                    "<li>Missing data: ", round(missing_pct, 1), "%</li>",
+                    "<li>", .fmt(.("Total subjects: {n}"), n = n_rows), "</li>",
+                    "<li>", .fmt(.("Complete cases (all measurements present): {n}"), n = complete_cases), "</li>",
+                    "<li>", .fmt(.("Missing data: {pct}%"), pct = round(missing_pct, 1)), "</li>",
                     "</ul>",
-                    "<p><strong>Minimum required:</strong> At least 3 subjects with complete data across all measurements.</p>",
+                    "<p><strong>", .("Minimum required:"), "</strong> ", .("At least 3 subjects with complete data across all measurements."), "</p>",
                     "</div>"
                 )
                 private$.accumulateDataMessage(warning_msg)
@@ -898,10 +889,10 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (missing_pct > 50) {
                 warning_msg <- paste0(
                     "<div style='background-color: rgba(255, 202, 33, 0.23); border-left:4px solid #ffc107; padding:15px; margin:10px 0; color: inherit;'>",
-                    "<h4 style='color:#ff9800; margin-top:0;'> High Missing Data Rate</h4>",
-                    "<p><strong>Warning:</strong> ", round(missing_pct, 1), "% of subjects have incomplete measurements.</p>",
-                    "<p>Paired analysis will only use the ", complete_cases, " subjects with complete data.</p>",
-                    "<p>Consider investigating why so much data is missing.</p>",
+                    "<h4 style='color:#ff9800; margin-top:0;'> ", .("High Missing Data Rate"), "</h4>",
+                    "<p>", .fmt(.("{pct}% of subjects have incomplete measurements."), pct = round(missing_pct, 1)), "</p>",
+                    "<p>", .fmt(.("Paired analysis will only use the {n} subjects with complete data."), n = complete_cases), "</p>",
+                    "<p>", .("Consider investigating why so much data is missing."), "</p>",
                     "</div>"
                 )
                 # Route it through the accumulator like every other message.
@@ -1228,9 +1219,6 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (!is.null(self$results$summary)) {
                     self$results$summary$setVisible(visible = FALSE)
                 }
-                if (!is.null(self$results$warnings)) {
-                    self$results$warnings$setVisible(visible = FALSE)
-                }
 
                 return()
 
@@ -1367,11 +1355,6 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 if (nrow(self$data) == 0)
                     jmvcore::reject(.("Data contains no (complete) rows"))
-
-                # Show the Messages panel only when something needs acting on.
-                if (!is.null(self$results$warnings))
-                    self$results$warnings$setVisible(
-                        visible = length(private$.messages) > 0)
 
             }
         }

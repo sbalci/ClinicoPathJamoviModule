@@ -221,6 +221,29 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             )
         },
 
+        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): scaffold fixed rows for exclusion_summary in .init() (guide §6, §26)
+        .init = function() {
+            es <- self$results$exclusion_summary
+            es$addRow(rowKey = "complete", values = list(metric = .("Complete Cases")))
+            es$addRow(rowKey = "outliers", values = list(metric = .("Outliers Detected")))
+            es$addRow(rowKey = "retained", values = list(metric = .("Observations Retained")))
+        },
+
+        .clearResultOutputs = function() {
+            for (name in c("outlier_summary", "exclusion_recommendations", "interpretation"))
+                self$results[[name]]$setContent("")
+            for (nm in c("outlier_table", "method_comparison")) {
+                tbl <- self$results[[nm]]
+                .deleteTableRows(tbl)
+                for (k in names(tbl$notes)) tbl$setNote(k, NULL)
+            }
+            es <- self$results$exclusion_summary
+            for (k in names(es$notes)) es$setNote(k, NULL)
+            for (i in seq_len(es$rowCount)) {
+                es$setRow(rowNo = i, values = list(count = "", pct = "", details = ""))
+            }
+        },
+
         .run = function() {
             # Security note: user-derived variable names / CSV headers that reach
             # HTML output ARE escaped via htmltools::htmlEscape() (col at L367/L1018;
@@ -232,9 +255,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             # LOC of educational and method-description text). Address in
             # a /prepare-translation pass.
             # Invalidate prior computed outputs before any validation return.
-            for (name in c("outlier_table", "method_comparison",
-                           "exclusion_summary", "interpretation"))
-                self$results[[name]]$setContent("")
+            private$.clearResultOutputs()
             self$results$plot$setState(NULL)
 
             # Reset messages
@@ -651,44 +672,24 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             # reports them, not only on the main table.
             seeded <- (!is.null(original_n) && original_n != nrow(analysis_data)) ||
                 any(outlier_results$method %in% c("mcd", "ics"))
-            seed_html <- if (seeded) paste0("<p><em>", jmvcore::htmlEscape(.fmt(
-                .("Random seed: {seed}"), seed = if (is.null(self$options$seed)) 123 else self$options$seed)), "</em></p>")
+            seed_text <- if (seeded) .fmt(
+                .("Random seed: {seed}"),
+                seed = if (is.null(self$options$seed)) 123 else self$options$seed
+            ) else NULL
+            seed_html <- if (!is.null(seed_text)) paste0("<p><em>", jmvcore::htmlEscape(seed_text), "</em></p>") else ""
 
             if (self$options$show_outlier_table) {
-                table_html <- private$.generate_outlier_table(outlier_results, analysis_data, original_n)
-                # Combine plain summary with technical table
-                combined_html <- paste0(plain_summary, table_html, seed_html)
-                self$results$outlier_table$setContent(combined_html)
+                self$results$outlier_summary$setContent(paste0(plain_summary, seed_html))
+                private$.populateOutlierTable(outlier_results, analysis_data, original_n, seed_text)
             }
 
             if (self$options$show_method_comparison) {
-                if (self$options$method_category %in% c("composite", "all")) {
-                    comparison_html <- private$.generate_method_comparison(outlier_results)
-                } else {
-                    # The panel is shown whenever the checkbox is ticked, so an
-                    # unexplained empty box appeared for anyone who ticked it in the
-                    # univariate or multivariate category. Say why there is nothing
-                    # to compare instead of rendering nothing.
-                    comparison_html <- private$.createHTMLSection(
-                        "Nothing to Compare",
-                        paste0(
-                            "<p>The ", private$.get_method_description(), " run applies a single ",
-                            "detection method, so there is only one set of flags and no second ",
-                            "method to compare it against.</p>",
-                            "<p>Set <strong>Detection method category</strong> to ",
-                            "<em>Composite (multiple methods)</em> or <em>All methods</em> to get a ",
-                            "per-method breakdown here.</p>"
-                        ),
-                        style = "neutral",
-                        icon = ""
-                    )
-                }
-                self$results$method_comparison$setContent(paste0(comparison_html, seed_html))
+                private$.populateMethodComparison(outlier_results, seed_text)
             }
 
             if (self$options$show_exclusion_summary) {
-                exclusion_html <- private$.generate_exclusion_summary(outlier_results, analysis_data, original_n)
-                self$results$exclusion_summary$setContent(paste0(exclusion_html, seed_html))
+                rec_html <- private$.populateExclusionSummary(outlier_results, analysis_data, original_n, seed_text)
+                self$results$exclusion_recommendations$setContent(paste0(rec_html, seed_html))
             }
             
             if (self$options$show_interpretation) {
@@ -1435,341 +1436,266 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             return(paste0(summary_html, report_html))
         },
 
-        .generate_outlier_table = function(outlier_results, data, original_n = NULL) {
+        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Table for flagged observations instead of HTML <table> (guide §26)
+        .populateOutlierTable = function(outlier_results, data, original_n = NULL, seed_text = NULL) {
+            tbl <- self$results$outlier_table
+            .deleteTableRows(tbl)
+            for (k in names(tbl$notes)) tbl$setNote(k, NULL)
 
-            # CRITICAL FIX: Extract detailed data from result list
             if (is.list(outlier_results) && "outlier_data" %in% names(outlier_results)) {
                 outlier_logical <- outlier_results$outlier_logical
                 outlier_data <- outlier_results$outlier_data
 
-                # If we have detailed per-method data, use it
                 if (!is.null(outlier_data) && is.data.frame(outlier_data)) {
                     outlier_df <- outlier_data
-
-                    # CRITICAL FIX: Calculate composite score as percentage of methods
-                    # that flagged each observation (not just a binary yes/no)
                     if (ncol(outlier_df) > 0) {
-                        # Count how many methods flagged each observation using only
-                        # the per-method "Outlier_zscore_robust", "Outlier_iqr", ...
-                        # flags (excludes the aggregate "Outlier" column to avoid double-counting)
                         outlier_cols <- grep("^Outlier_", names(outlier_df), value = TRUE)
-
                         if (length(outlier_cols) > 0) {
-                            # Calculate proportion of methods flagging each case
                             outlier_df$Proportion_Outlier <- rowMeans(outlier_df[, outlier_cols, drop = FALSE], na.rm = TRUE)
                         } else {
-                            # Fallback to logical vector
                             outlier_df$Proportion_Outlier <- as.numeric(outlier_logical)
                         }
                     } else {
                         outlier_df$Proportion_Outlier <- as.numeric(outlier_logical)
                     }
                 } else {
-                    # Fallback: use logical vector
                     outlier_df <- data.frame(
                         Outlier = outlier_logical,
                         Proportion_Outlier = as.numeric(outlier_logical)
                     )
                 }
             } else {
-                # Legacy fallback
                 outlier_df <- data.frame(
                     Outlier = as.logical(outlier_results),
                     Proportion_Outlier = as.numeric(as.logical(outlier_results))
                 )
             }
 
-            # Name the variable(s) responsible, for the univariate categories.
-            #
-            # performance::check_outliers() aggregates a univariate run over the whole
-            # data frame: it returns ONE Distance_* column (the row-wise maximum of the
-            # per-variable statistic) and ONE flag. With eight lab variables selected the
-            # user was told "row 68 is an outlier" with no way to know which of the eight
-            # values to look up - and the panel immediately above tells them to verify
-            # each flagged value against source records. Recompute the per-variable
-            # statistic and say which variable crossed the line, and at what value.
             drivers <- private$.univariate_drivers(data)
             if (!is.null(drivers) && length(drivers) == nrow(outlier_df))
                 outlier_df[["Driven by"]] <- drivers
 
-            # Add row indices. Prefer the original observation identifiers (rownames of
-            # the analyzed data) so that, when a large dataset was subsampled, flagged
-            # rows still map back to the original observations rather than 1..n.
             data_rownames <- rownames(data)
             if (!is.null(data_rownames) && length(data_rownames) == nrow(outlier_df)) {
-                outlier_df$Row <- data_rownames
+                outlier_df$Row <- as.character(data_rownames)
             } else {
-                outlier_df$Row <- seq_len(nrow(outlier_df))
+                outlier_df$Row <- as.character(seq_len(nrow(outlier_df)))
             }
 
-            # CRITICAL FIX: Apply composite threshold to proportion, not binary flag
             threshold <- self$options$composite_threshold
             n_outliers <- sum(outlier_df$Proportion_Outlier >= threshold, na.rm = TRUE)
-
-            # CRITICAL FIX: Use original dataset size if provided
             total_n <- if (!is.null(original_n)) original_n else nrow(data)
             outlier_rate <- round(n_outliers / nrow(outlier_df) * 100, 2)
 
-            # Add sampling notice if original_n differs from current data
-            sampling_notice <- ""
-            if (!is.null(original_n) && original_n != nrow(outlier_df)) {
-                sampling_notice <- paste0(
-                    "<p style='color: inherit; background-color: rgba(255, 202, 33, 0.23); padding: 10px; border-radius: 4px;'>",
-                    "<strong> Sampling Applied:</strong> Analysis performed on ", nrow(outlier_df),
-                    " randomly sampled observations from the original ", original_n, " observations. ",
-                    "Outlier counts and rates shown below refer to the sampled subset.</p>"
-                )
-            }
-
-            table_html <- paste0(
-                "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                "<h3 style='margin-top: 0;'> Outlier Detection Results</h3>",
-                "<p><strong>Method:</strong> ", private$.get_method_description(), "</p>",
-                "<p><strong>Complete Cases:</strong> ", total_n,
+            summary_note <- paste0(
+                "Method: ", private$.get_method_description(),
+                ". Complete Cases: ", total_n,
                 if (!is.null(original_n) && original_n != nrow(outlier_df))
-                    paste0(" (analyzed ", nrow(outlier_df), " sampled)") else "", "</p>",
-                "<p><strong>Outliers Detected:</strong> ", n_outliers, " (", outlier_rate,
-                "% of ", if (!is.null(original_n) && original_n != nrow(outlier_df)) "sampled " else "", "observations)</p>",
-                sampling_notice,
-                "</div>"
+                    paste0(" (analyzed ", nrow(outlier_df), " sampled)") else "",
+                ". Outliers Detected: ", n_outliers, " (", outlier_rate, "% of ",
+                if (!is.null(original_n) && original_n != nrow(outlier_df)) "sampled " else "",
+                "observations)."
             )
 
-            # Per-observation listing.
-            #
-            # This used to be wrapped in `if (nrow(outlier_df) <= 100)`, so the
-            # table vanished entirely for any dataset with more than 100 rows -
-            # that is, essentially every clinical dataset - even though
-            # `show_outlier_table` defaults to TRUE, its description promises
-            # "classification for each observation", and the plain-language
-            # summary directly above tells the user to "review the N flagged
-            # observation(s) below". There was nothing below.
-            # .format_outlier_table() already caps the display at 100 rows, so
-            # the outer guard only suppressed output that was safe to render.
-            #
-            # Flagged rows are listed first: they are what the user has to check
-            # against source records, and a listing of the first 100 rows in file
-            # order is of no use for that.
             flagged <- which(!is.na(outlier_df$Proportion_Outlier) &
                              outlier_df$Proportion_Outlier >= threshold)
             n_flagged <- length(flagged)
 
-            if (n_flagged > 0) {
+            if (n_flagged > 0L) {
                 ordered <- flagged[order(outlier_df$Proportion_Outlier[flagged], decreasing = TRUE)]
-                shown <- head(ordered, 100)
-                heading <- if (n_flagged > length(shown)) {
-                    sprintf("Flagged Observations (showing %d of %d, strongest first)",
+                shown <- head(ordered, 100L)
+                display_df <- outlier_df[shown, , drop = FALSE]
+                other_cols <- names(display_df)[names(display_df) != "Row"]
+                orig_cols <- c("Row", other_cols)
+                col_keys <- make.names(orig_cols, unique = TRUE)
+                existing <- names(tbl$columns)
+
+                for (cn in setdiff(existing, col_keys)) {
+                    tbl$getColumn(cn)$setVisible(FALSE)
+                }
+                for (ci in seq_along(col_keys)) {
+                    ck <- col_keys[ci]
+                    raw_col <- orig_cols[ci]
+                    vec <- display_df[[raw_col]]
+                    col_type <- if (identical(raw_col, "Row")) {
+                        "text"
+                    } else if (is.logical(vec)) {
+                        "text"
+                    } else if (is.numeric(vec)) {
+                        "number"
+                    } else {
+                        "text"
+                    }
+                    col_title <- htmltools::htmlEscape(raw_col)
+                    if (ck %in% existing) {
+                        col_obj <- tbl$getColumn(ck)
+                        col_obj$setTitle(col_title)
+                        col_obj$setVisible(TRUE)
+                    } else {
+                        tbl$addColumn(name = ck, title = col_title, type = col_type)
+                    }
+                }
+
+                for (ri in seq_len(nrow(display_df))) {
+                    vals <- list()
+                    for (ci in seq_along(col_keys)) {
+                        ck <- col_keys[ci]
+                        raw_col <- orig_cols[ci]
+                        v <- display_df[[raw_col]][ri]
+                        if (is.null(v) || length(v) == 0L || is.na(v)) {
+                            vals[[ck]] <- ""
+                        } else if (identical(raw_col, "Row")) {
+                            vals[[ck]] <- htmltools::htmlEscape(as.character(v))
+                        } else if (is.logical(v)) {
+                            vals[[ck]] <- if (isTRUE(v)) .("Yes") else .("No")
+                        } else if (is.numeric(v)) {
+                            vals[[ck]] <- if (is.finite(v)) as.numeric(v) else ""
+                        } else {
+                            vals[[ck]] <- htmltools::htmlEscape(as.character(v))
+                        }
+                    }
+                    tbl$addRow(rowKey = as.character(ri), values = vals)
+                }
+
+                cap_note <- if (n_flagged > length(shown)) {
+                    sprintf("Flagged Observations (showing %d of %d, strongest first).",
                             length(shown), n_flagged)
                 } else {
-                    sprintf("Flagged Observations (all %d)", n_flagged)
+                    sprintf("Flagged Observations (all %d).", n_flagged)
                 }
-                table_html <- paste0(table_html,
-                    "<div style='background-color: rgba(255, 255, 255, 0.06); padding: 15px; border-radius: 8px; margin-top: 20px; color: inherit;'>",
-                    "<h4>", heading, "</h4>",
-                    "<p style='font-size: 12px; opacity: 0.8; margin-top: 0;'>",
+                row_note <- paste0(
                     "Row numbers refer to the original dataset",
                     if (!is.null(original_n) && original_n != nrow(outlier_df))
                         ", including when a subsample was analysed" else "",
-                    ". Verify each flagged value against source records before excluding it.</p>",
-                    private$.format_outlier_table(outlier_df[shown, , drop = FALSE]),
-                    "</div>"
+                    ". Verify each flagged value against source records before excluding it."
                 )
+                tbl$setNote("summary", paste(summary_note, cap_note, row_note))
             } else {
-                table_html <- paste0(table_html,
-                    "<div style='background-color: rgba(255, 255, 255, 0.06); padding: 15px; border-radius: 8px; margin-top: 20px; color: inherit;'>",
-                    "<p style='margin: 0;'>No observation reached the outlier threshold, ",
-                    "so there is nothing to list here.</p></div>"
-                )
+                tbl$setNote("summary", paste(
+                    summary_note,
+                    "No observation reached the outlier threshold, so there is nothing to list here."
+                ))
             }
 
-            return(table_html)
+            if (!is.null(original_n) && original_n != nrow(outlier_df)) {
+                tbl$setNote("sampling", paste0(
+                    "Sampling Applied: Analysis performed on ", nrow(outlier_df),
+                    " randomly sampled observations from the original ", original_n,
+                    " observations. Outlier counts and rates refer to the sampled subset."
+                ))
+            }
+            if (!is.null(seed_text)) {
+                tbl$setNote("seed", seed_text)
+            }
+            invisible(NULL)
         },
 
-        .format_outlier_table = function(outlier_df) {
-            
-            # Limit to first 100 rows for display
-            display_df <- head(outlier_df, 100)
-            
-            table_html <- "<table style='width: 100%; border-collapse: collapse; font-family: Arial, sans-serif;'>"
-            table_html <- paste0(table_html,
-                "<thead><tr style='background-color: #6c757d; color: #ffffff;'>",
-                "<th style='padding: 8px; border: 1px solid #dee2e6;'>Row</th>"
-            )
-            
-            # Add column headers
-            for (col in names(display_df)[names(display_df) != "Row"]) {
-                table_html <- paste0(table_html,
-                    "<th style='padding: 8px; border: 1px solid #dee2e6;'>", htmltools::htmlEscape(col), "</th>"
-                )
-            }
-            table_html <- paste0(table_html, "</tr></thead><tbody>")
-            
-            # Add data rows.
-            # Backgrounds are translucent tints, not opaque hex: this is the listing
-            # the user is told to check against source records, and an opaque light
-            # fill with no foreground colour rendered it white-on-white in jamovi's
-            # dark theme. The rgba values composite to the previous pastels over a
-            # white page while staying legible over a dark one.
-            # No per-row outlier tint: the only caller passes rows that already
-            # cleared the composite threshold, so every row would carry it and it
-            # would distinguish nothing. (It also never fired: the test was
-            # isTRUE(display_df$Outlier[i]) and performance returns `Outlier` as
-            # rowMeans() of the per-method flags, i.e. numeric 0/1, for which
-            # isTRUE() is FALSE.)
-            for (i in seq_len(nrow(display_df))) {
-                row_bg <- if (i %% 2 == 0) "transparent" else "rgba(128, 128, 128, 0.07)"
+        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Table for Method Comparison instead of HTML <table> (guide §26)
+        .populateMethodComparison = function(outlier_results, seed_text = NULL) {
+            tbl <- self$results$method_comparison
+            .deleteTableRows(tbl)
+            for (k in names(tbl$notes)) tbl$setNote(k, NULL)
 
-                table_html <- paste0(table_html,
-                    "<tr style='background-color: ", row_bg, "; color: inherit;'>",
-                    "<td style='padding: 8px; border: 1px solid #dee2e6;'>", htmltools::htmlEscape(as.character(display_df$Row[i])), "</td>"
-                )
-                
-                for (col in names(display_df)[names(display_df) != "Row"]) {
-                    value <- display_df[[col]][i]
-                    if (is.logical(value)) {
-                        value <- if (isTRUE(value)) "Yes" else "No"
-                    } else if (is.numeric(value)) {
-                        value <- round(value, 4)
-                    } else {
-                        # Cell values can now carry variable names (the "Driven by"
-                        # column), which are user-supplied column headers. Anything
-                        # non-numeric goes through the same escaping the headers use.
-                        value <- htmltools::htmlEscape(as.character(value))
-                    }
-                    
-                    table_html <- paste0(table_html,
-                        "<td style='padding: 8px; border: 1px solid #dee2e6; text-align: center;'>", value, "</td>"
-                    )
-                }
-                table_html <- paste0(table_html, "</tr>")
+            if (!(self$options$method_category %in% c("composite", "all"))) {
+                tbl$setNote("single_method", paste0(
+                    "Nothing to Compare: The ", private$.get_method_description(),
+                    " run applies a single detection method, so there is only one set of flags and no second method to compare it against. ",
+                    "Set Detection method category to Composite (multiple methods) or All methods to get a per-method breakdown here."
+                ))
+                if (!is.null(seed_text)) tbl$setNote("seed", seed_text)
+                return(invisible(NULL))
             }
-            
-            table_html <- paste0(table_html, "</tbody></table>")
-            return(table_html)
-        },
 
-        .generate_method_comparison = function(outlier_results) {
-            
-            # Extract detailed method data
             detailed_data <- outlier_results$outlier_data
-            
-            comparison_html <- paste0(
-                "<div style='background-color: rgba(33, 159, 33, 0.1); padding: 20px; border-radius: 8px; color: inherit;'>",
-                "<h3 style='margin-top: 0;'> Method Comparison & Composite Breakdown</h3>"
-            )
-
             if (!is.null(detailed_data) && is.data.frame(detailed_data)) {
-                # Look for columns starting with "Z_Score", "Mahalanobis", "IQR", etc. 
-                # or typically they are just the method names in performance package depending on version.
-                # Actually performance::check_outliers data usually has columns like 'Z_Score_Robust', 'IQR', 'Mahalanobis', etc.
-                
-                # Filter for numeric/logical columns that strictly look like method flags or scores
-                # Note: They are often probabilities or standardized scores. 
-                # Let's try to summarize how many outliers each method found.
-                
-                # Select ONLY per-method flag columns (0/1). Using the raw Distance_*/
-                # z-score columns and thresholding them at composite_threshold inflates
-                # the per-method outlier counts, so restrict to the "Outlier_*" flags.
                 valid_cols <- grep("^Outlier_", names(detailed_data), value = TRUE)
-                
-                if (length(valid_cols) > 0) {
-                     # Create a summary table of agreement
-                     comparison_html <- paste0(comparison_html,
-                        "<p>The table below shows how many observations were flagged by each individual method included in the composite score.</p>",
-                        "<table style='width: 100%; border-collapse: collapse; margin-top: 15px;'>",
-                        "<tr style='background-color: #4caf50; color: #ffffff;'>",
-                        "<th style='padding: 10px; border: 1px solid #ddd;'>Method</th>",
-                        "<th style='padding: 10px; border: 1px solid #ddd;'>Outliers Detected</th>",
-                        "<th style='padding: 10px; border: 1px solid #ddd;'>% of Observations Flagged</th>",
-                        "</tr>"
-                     )
-                     
-                     n_total <- nrow(detailed_data)
-                     
-                     for (col in valid_cols) {
-                         # Outlier_* columns are per-method 0/1 flags (logical or
-                         # numeric depending on the performance version).
-                         vals <- detailed_data[[col]]
-                         n_flagged <- sum(as.logical(vals), na.rm = TRUE)
+                if (length(valid_cols) > 0L) {
+                    n_total <- nrow(detailed_data)
+                    for (col in valid_cols) {
+                        vals <- detailed_data[[col]]
+                        n_flagged <- as.integer(sum(as.logical(vals), na.rm = TRUE))
+                        prop <- if (n_total > 0L) n_flagged / n_total else ""
+                        tbl$addRow(rowKey = col, values = list(
+                            method = col,
+                            outliers = n_flagged,
+                            pct_flagged = prop
+                        ))
+                    }
 
-                         pct <- round(n_flagged / n_total * 100, 1)
-                         
-                         comparison_html <- paste0(comparison_html,
-                             "<tr>",
-                             "<td style='padding: 8px; border: 1px solid #ddd;'><strong>", htmltools::htmlEscape(col), "</strong></td>",
-                             "<td style='padding: 8px; border: 1px solid #ddd; text-align: center;'>", n_flagged, "</td>",
-                             "<td style='padding: 8px; border: 1px solid #ddd; text-align: center;'>", pct, "%</td>",
-                             "</tr>"
-                         )
-                     }
-                     comparison_html <- paste0(comparison_html, "</table>")
-
-                     # The column above is a per-method DETECTION rate, not agreement:
-                     # nothing in it compares one method with another. Report the
-                     # actual concordance separately so the two are not confused.
-                     flags <- as.matrix(detailed_data[, valid_cols, drop = FALSE])
-                     mode(flags) <- "numeric"
-                     n_meth <- length(valid_cols)
-                     hits <- rowSums(flags, na.rm = TRUE)
-                     n_none <- sum(hits == 0)
-                     n_all <- sum(hits == n_meth)
-                     n_some <- n_total - n_none - n_all
-                     comparison_html <- paste0(comparison_html,
-                        "<h4>Agreement Between Methods</h4>",
-                        "<p>Of the ", n_total, " observations analysed, ", n_all,
-                        " were flagged by all ", n_meth, " methods, ", n_some,
+                    flags <- as.matrix(detailed_data[, valid_cols, drop = FALSE])
+                    mode(flags) <- "numeric"
+                    n_meth <- length(valid_cols)
+                    hits <- rowSums(flags, na.rm = TRUE)
+                    n_none <- sum(hits == 0)
+                    n_all <- sum(hits == n_meth)
+                    n_some <- n_total - n_none - n_all
+                    tbl$setNote("agreement", paste0(
+                        "Agreement Between Methods: Of the ", n_total, " observations analysed, ",
+                        n_all, " were flagged by all ", n_meth, " methods, ", n_some,
                         " by some but not all of them, and ", n_none, " by none. ",
                         "Observations in the middle group are the ones the methods disagree about; ",
-                        "which of them count as outliers here is decided entirely by the composite ",
-                        "threshold below.</p>"
-                     )
+                        "which of them count as outliers here is decided entirely by the composite threshold."
+                    ))
                 }
             }
-            
-            comparison_html <- paste0(comparison_html,
-                "<p style='margin-top: 15px;'><strong>Composite Logic:</strong> An observation is classified as a composite outlier if it is flagged by at least ", 
-                round(self$options$composite_threshold * 100), "% of the methods used.</p>",
-                "</div>"
-            )
-            
-            return(comparison_html)
+
+            tbl$setNote("logic", paste0(
+                "Composite Logic: An observation is classified as a composite outlier if it is flagged by at least ",
+                round(self$options$composite_threshold * 100), "% of the methods used."
+            ))
+            if (!is.null(seed_text)) tbl$setNote("seed", seed_text)
+            invisible(NULL)
         },
 
-        .generate_exclusion_summary = function(outlier_results, data, original_n = NULL) {
-
-            # Composite outlier score via shared helper (per-method proportion)
+        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Table for Exclusion Summary + prose recommendations without HTML <table> (guide §26)
+        .populateExclusionSummary = function(outlier_results, data, original_n = NULL, seed_text = NULL) {
             proportion_outlier <- private$.compute_outlier_proportion(outlier_results)
             threshold <- self$options$composite_threshold
-            n_outliers <- sum(proportion_outlier >= threshold, na.rm = TRUE)
+            n_outliers <- as.integer(sum(proportion_outlier >= threshold, na.rm = TRUE))
 
-            # CRITICAL FIX: Use original dataset size if provided
-            n_total <- if (!is.null(original_n)) original_n else nrow(data)
-            n_analyzed <- nrow(data)  # May be sampled
-            n_remaining <- n_analyzed - n_outliers
+            n_total <- as.integer(if (!is.null(original_n)) original_n else nrow(data))
+            n_analyzed <- as.integer(nrow(data))
+            n_remaining <- as.integer(n_analyzed - n_outliers)
+            exclusion_prop <- if (n_analyzed > 0L) n_outliers / n_analyzed else ""
+            retention_prop <- if (n_analyzed > 0L) n_remaining / n_analyzed else ""
             exclusion_rate <- round(n_outliers / n_analyzed * 100, 2)
-            retention_rate <- round(n_remaining / n_analyzed * 100, 2)
-            
-            # Add sampling notice if applicable
+            is_sampled <- !is.null(original_n) && original_n != n_analyzed
+
+            es <- self$results$exclusion_summary
+            for (k in names(es$notes)) es$setNote(k, NULL)
+            es_keys <- unlist(es$rowKeys)
+            fill_es <- function(key, metric, count, pct = "", details = "") {
+                vals <- list(metric = metric, count = as.integer(count), pct = pct, details = details)
+                if (key %in% es_keys) es$setRow(rowKey = key, values = vals)
+                else es$addRow(rowKey = key, values = vals)
+            }
+            fill_es("complete", .("Complete Cases"), n_total,
+                    details = if (is_sampled) paste0("analyzed ", n_analyzed, " sampled") else "")
+            fill_es("outliers", .("Outliers Detected"), n_outliers,
+                    pct = exclusion_prop,
+                    details = if (is_sampled) "of sampled observations" else "of observations")
+            fill_es("retained", .("Observations Retained"), n_remaining,
+                    pct = retention_prop,
+                    details = if (is_sampled) "of sampled observations" else "of observations")
+
             sampling_note <- ""
-            if (!is.null(original_n) && original_n != n_analyzed) {
+            if (is_sampled) {
+                es$setNote("sampling", paste0(
+                    "Note: Statistics refer to the ", n_analyzed,
+                    " sampled observations from the original ", original_n, " observations."
+                ))
                 sampling_note <- paste0(
                     "<p style='color: inherit; background-color: rgba(255, 202, 33, 0.23); padding: 10px; border-radius: 4px; margin-bottom: 10px;'>",
                     "<strong> Note:</strong> Statistics below refer to the ", n_analyzed,
                     " sampled observations from the original ", original_n, " observations.</p>"
                 )
             }
+            if (!is.null(seed_text)) es$setNote("seed", seed_text)
 
             exclusion_html <- paste0(
                 "<div style='background-color: rgba(255, 169, 33, 0.14); padding: 20px; border-radius: 8px; color: inherit;'>",
                 "<h3 style='margin-top: 0;'> Exclusion Recommendations</h3>",
                 sampling_note,
-                "<table style='width: 100%; border-collapse: collapse;'>",
-                "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Complete Cases:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", n_total,
-                if (!is.null(original_n) && original_n != n_analyzed) paste0(" (analyzed ", n_analyzed, " sampled)") else "", "</td></tr>",
-                "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Outliers Detected:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", n_outliers, " (", exclusion_rate,
-                "% of ", if (!is.null(original_n) && original_n != n_analyzed) "sampled " else "", "observations)</td></tr>",
-                "<tr><td style='padding: 8px; border: 1px solid #ddd;'><strong>Observations Retained:</strong></td><td style='padding: 8px; border: 1px solid #ddd;'>", n_remaining, " (", retention_rate,
-                "% of ", if (!is.null(original_n) && original_n != n_analyzed) "sampled " else "", "observations)</td></tr>",
-                "</table>",
                 "<h4>Recommendations:</h4>",
                 "<ul>"
             )

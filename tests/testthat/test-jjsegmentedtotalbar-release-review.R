@@ -8,7 +8,11 @@
 # handed to a chi-square test without saying so.
 
 stb_txt <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(x %||% "")))
-stb_warn <- function(res) stb_txt(res$warnings$content)
+# library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: jjsegmentedtotalbar notices now emit via native jmvcore::Notice
+stb_warn <- function(res) {
+    ns <- Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), res$items)
+    paste(vapply(ns, function(it) as.character(it$content), character(1)), collapse = "\n")
+}
 
 # `y_is_count` is the affirmation that gates the chi-square. It lives in
 # jamovi/jjsegmentedtotalbar.a.yaml and only reaches the R wrapper after
@@ -425,9 +429,8 @@ test_that("FIX-1: plot clearWith covers dimensions/show_plot and .run() syncs Im
     expect_equal(an$results$plot$height, 8 * 72)
 
     plot_cw <- an$results$plot$.__enclos_env__$private$.clearWith
-    warn_cw <- an$results$warnings$.__enclos_env__$private$.clearWith
     expect_true(all(c("show_plot", "plot_width", "plot_height") %in% plot_cw))
-    expect_true("confidence_level" %in% warn_cw)
+    expect_false("warnings" %in% names(an$results$items))
 })
 
 test_that("FIX-2: dynamic footnotes clear on R6 reuse and persist across .omv protobuf restore", {

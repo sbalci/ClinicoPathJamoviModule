@@ -566,7 +566,8 @@ def check_collapsebox_titlecase():
             label = d.get('label')
             if d.get('type') not in ('CollapseBox', 'TargetLayoutBox') or not isinstance(label, str):
                 continue
-            # parenthesised package names - "(ggpubr)", "(visdat)" - keep their own case
+            # Strip parenthesised qualifiers such as "(optional)" when checking heading case;
+            # R package names inside labels are flagged separately by check_label_notation().
             words = re.findall(r"[A-Za-z][A-Za-z'-]*", re.sub(r'\([^)]*\)', '', label))
             if any(w[0].islower() and (i == 0 or w.lower() not in _SMALL_WORDS)
                    for i, w in enumerate(words)):
@@ -1028,10 +1029,19 @@ def _uses_28_3(node, name=None):
 def check_min_app():
     """File options and Text results exist from jamovi 28.3: older apps bundle a jmvcore without
     OptionFile/Text, yet the compiler emits them whatever minApp says, so the module installs there
-    and the analysis fails. The official docs ask for minApp: 28.3.0 (module-wide) for both. They
-    say nothing about mode: vector, which older jmvcore ignores - advisory only."""
-    min_app = str((load('jamovi/0000.yaml') or {}).get('minApp', ''))
-    old = tuple(int(x) for x in re.findall(r'\d+', min_app)[:3]) < (28, 3, 0)
+    and the analysis fails. Also enforces two 2026-12-05 jamovi-2.7 findings: (1) minApp in
+    0000.yaml must parse as a 3-part semver string (unquoted `minApp: 28.0` parses as a YAML float
+    and crashes jamovi-compiler/index.js:323 `.split('.')`), and (2) a shipped module requiring
+    `ggforce (>= 0.5.0)` needs `minApp >= 28.0.0` because jamovi 2.7 bundles ggforce 0.4.2."""
+    raw_min_app = (load('jamovi/0000.yaml') or {}).get('minApp')
+    if raw_min_app is not None and (
+        not isinstance(raw_min_app, str) or not re.match(r'^\d+\.\d+\.\d+$', raw_min_app.strip())
+    ):
+        FAIL.append('jamovi/0000.yaml minApp must be a 3-part semver string (e.g. 28.0.0), got %r '
+                    '(unquoted 28.0 parses as numeric and crashes jamovi-compiler)' % (raw_min_app,))
+    min_app = '' if raw_min_app is None else str(raw_min_app).strip()
+    ver = tuple(int(x) for x in re.findall(r'\d+', min_app)[:3])
+    old = ver < (28, 3, 0)
     uses = [(os.path.basename(p), n, f)
             for p in sorted(glob.glob('jamovi/*.a.yaml') + glob.glob('jamovi/*.r.yaml'))
             for n, f in _uses_28_3(_safe_yaml(p))]
@@ -1043,6 +1053,12 @@ def check_min_app():
     if old and vec:
         WARN.append('%d Image mode: vector under minApp %s (behaviour on jamovi < 28.3 unverified): %s'
                     % (len(vec), min_app or 'unset', ', '.join(cap(vec))))
+    desc_txt = open('DESCRIPTION', encoding='utf-8', errors='replace').read() if os.path.exists('DESCRIPTION') else ''
+    pkg_m = re.search(r'^Package:\s*(\S+)', desc_txt, re.M)
+    pkg_name = pkg_m.group(1) if pkg_m else ''
+    if pkg_name != 'ClinicoPath' and re.search(r'\bggforce\s*\(>=\s*0\.[5-9]', desc_txt) and ver < (28, 0, 0):
+        FAIL.append('DESCRIPTION requires ggforce (>= 0.5.0) which fails lazy-load on jamovi 2.7 '
+                    '(bundles 0.4.2); set minApp: 28.0.0 in jamovi/0000.yaml (is %s)' % (min_app or 'unset'))
     print('  jamovi 28.3 features: %d File/Text, %d vector images; minApp %s' % (len(need), len(vec), min_app))
 
 
@@ -1646,35 +1662,124 @@ def check_plot_theme_option():
     _report('plot_theme_option', 'module-level plot theme options', hits, 'List options replace jamovi\'s plot theme')
 
 
-_R_NOTATION = re.compile(r'\b[a-z][\w.]*::[a-z][\w.]*|\((?:[a-z]+[A-Z0-9][A-Za-z0-9]*)\)')
+_R_NOTATION = re.compile(
+    r'\b[a-z][\w.]*::[a-z][\w.]*'
+    r'|\((?:[a-z]+[A-Z0-9][A-Za-z0-9]*)\)'
+    r'|\b(?:theme|geom|scale)_[a-z0-9_]+\b'
+)
+# R implementation package names that should not appear in clinician-facing UI/result labels
+# (2026-12-05 jjstatsplot [LOW]: ggpubr color palette, Balloon Plot (ggpubr), Default (theme_minimal)).
+# "ggstatsplot" is intentionally excluded: the reviewer noted "ggstatsplot theme" names a
+# recognisable visual style in a ggstatsplot wrapper.
+_R_PKG_LABEL = re.compile(
+    r'\b(?:ggpubr|ggalluvial|easyalluvial|RColorBrewer|visdat|ggdist|ggrain|ggforce|ggridges|ggplot2|cowplot|patchwork|'
+    r'ggvenn|ggVennDiagram|UpSetR|ComplexUpset|arsenal|finalfit|gtsummary|tableone|'
+    r'survminer|pROC|cutpointr|epiR)\b'
+)
+_UNACCENTED_EPONYM = re.compile(r"\bCramer'?s\s+V\b")
 
 
 def check_label_notation():
-    """Labels are for clinicians: no R function names (`psych::cohen.kappa`), no argument names in
-    brackets (`(kappa0)`), no verb that only toggles output ("Explain ..."), and the eponyms in
-    their possessive form (2026-10-23 meddecide [LOW]; section 12)."""
+    """Labels are for clinicians: no R function names (`psych::cohen.kappa`, `theme_minimal`),
+    no R implementation package names (`(ggpubr)`, `ggpubr color palette`; `ggstatsplot` exempt),
+    no argument names in brackets (`(kappa0)`), no verb that only toggles output ("Explain ..."),
+    and eponyms in their possessive and accented form (`Fleiss' kappa`, `Cohen's kappa`,
+    `Cram\\u00e9r's V`) (2026-10-23 meddecide [LOW], 2026-12-05 jjstatsplot [LOW]; section 12)."""
     hits = []
     for p in sorted(glob.glob('jamovi/*.[aur].yaml')):
         name = os.path.basename(p).split('.')[0]
         for i, l in enumerate(open(p, encoding='utf-8'), 1):
-            m = re.match(r'\s*-?\s*(title|label|superTitle):\s*(.+)$', l)
-            if m and (_R_NOTATION.search(m.group(2)) or re.match(r'\s*["\']?Explain\b', m.group(2))):
+            m = re.match(r'\s*-?\s*(title|label|superTitle|content):\s*(.+)$', l)
+            if not m:
+                continue
+            val = m.group(2)
+            if (_R_NOTATION.search(val) or _R_PKG_LABEL.search(val)
+                    or _UNACCENTED_EPONYM.search(val)
+                    or (m.group(1) != 'content' and re.match(r'\s*["\']?Explain\b', val))):
                 hits.append((_shipped(name), '%s:%d' % (os.path.basename(p), i)))
     for p, i, s in _dot_literals():
         if re.search(r'\b(?:Fleiss|Cohen)\s+kappa\b', s):
             hits.append((_file_shipped(p), '%s:%d' % (os.path.basename(p), i)))
-    _report('label_notation', 'R notation / verb labels / bare eponyms', hits, 'labels use R notation or non-possessive eponyms')
+    # Unaccented "Cramer's V" also appears in R string literals outside .() (2026-12-05 jjstatsplot
+    # statsplot2.b.R:349,:354) as well as inside .() (OncoPath pathagreement.b.R:6105).
+    for p in sorted(glob.glob('R/*.R')):
+        base = os.path.basename(p)
+        if base.endswith('.h.R') or base == '00jmv.R':
+            continue
+        src = open(p, encoding='utf-8', errors='replace').read()
+        for t in _R_TOKEN.finditer(src):
+            if t.group(0)[0] in '"\'' and _UNACCENTED_EPONYM.search(t.group(0)):
+                line = src.count('\n', 0, t.start()) + 1
+                hits.append((_file_shipped(p), '%s:%d' % (base, line)))
+    _report('label_notation', 'R notation / package names / verb labels / eponyms', hits,
+            'labels use R notation, R package names, verb toggles or non-possessive/unaccented eponyms')
+
+
+_TEXT_NUM_FMT = re.compile(
+    r'\b(value|val|mean|median|sd|se|iqr|min|max|stat|statistic|estimate|p|pvalue|p_value)\s*=\s*'
+    r'((?:base::)?(?:format|formatC|sprintf|prettyNum|round|signif)\s*\(|private\$\.[A-Za-z_]*fmt[A-Za-z_]*\s*\()',
+    re.I
+)
+
+
+def _table_col_types(r_path):
+    """Map table_name -> {col_name: col_type} from a .r.yaml file."""
+    r = _safe_yaml(r_path)
+    if not r:
+        return {}
+    out = {}
+    tl = []
+    _tables(r, tl)
+    for t in tl:
+        cols = {}
+        for c in (t.get('columns') or []):
+            if isinstance(c, dict) and c.get('name'):
+                cols[c['name']] = str(c.get('type', '')).lower()
+        out[t['name']] = cols
+    return out
 
 
 def check_text_number_cells():
     """A number formatted in R ignores the user's number format, so the table disagrees with every
-    other in the document (2026-10-23 meddecide [LOW]: agreement sample-size table). Pass the raw
-    number to a number/integer column."""
+    other in the document (2026-10-23 meddecide [LOW]: agreement sample-size table; 2026-12-05
+    jjstatsplot [LOW]: linechart and lollipop summary tables). Pass the raw number to a
+    number/integer column. Scans multi-line setRow/addRow/setCell calls and custom private$.fmt*()
+    helpers per method so a local `table <- self$results$...` alias in one method does not shadow
+    another; skips columns explicitly declared type: number/integer in the target table."""
     hits = []
     for p, name, src in _b_sources():
-        for m in re.finditer(r'(?:setRow|addRow|setCell)\([^\n]*\bvalue\s*=\s*(?:base::)?(?:format|formatC|sprintf|prettyNum)\(', src):
-            hits.append((_shipped(name), '%s:%d' % (name, src.count('\n', 0, m.start()) + 1)))
-    _report('text_number_cells', 'numbers formatted into text cells', hits, 'cells receive R-formatted numbers')
+        rp = 'jamovi/%s.r.yaml' % name
+        tcols = _table_col_types(rp) if os.path.exists(rp) else {}
+        for meth, body, base_line in _bodies(src):
+            aliases = {}
+            for am in re.finditer(r'\b([A-Za-z_]\w*)\s*<-\s*self\$results(?:\$\w+)*\$(\w+)\b', body):
+                if am.group(2) in tcols:
+                    aliases[am.group(1)] = am.group(2)
+            for m in re.finditer(r'(?:([A-Za-z_]\w*)\$)?(setRow|addRow|setCell)\s*\(', body):
+                target = m.group(1) or ''
+                tname = target if target in tcols else aliases.get(target)
+                depth, j = 1, m.end()
+                while j < len(body) and depth:
+                    depth += (body[j] == '(') - (body[j] == ')')
+                    j += 1
+                call = body[m.start(): j]
+                fm = _TEXT_NUM_FMT.search(call)
+                if not fm:
+                    continue
+                col = fm.group(1)
+                fn_expr = fm.group(2).lower()
+                rhs = call[fm.start():]
+                if 'object.size' in rhs:
+                    continue
+                if re.search(r'sprintf\s*\(\s*["\'][^"\']*[\s(%/]', rhs):
+                    continue
+                if tname and col in tcols[tname]:
+                    if tcols[tname][col] != 'text':
+                        continue
+                elif re.match(r'(?:base::)?(?:round|signif)\s*\(', fn_expr):
+                    continue
+                hits.append((_shipped(name), '%s:%d' % (name, base_line + body.count('\n', 0, m.start()))))
+    _report('text_number_cells', 'numbers formatted into text cells', hits, 'cells receive R-formatted numbers', fail=True)
 
 
 def check_notice_myths():
@@ -1936,13 +2041,210 @@ def check_dotted_options():
             fail=True)
 
 
+# ---- 2026-12-05 jjstatsplot 1.1.9 (round 10) checks. WARN until swept to 0 across all five siblings.
+
+def check_menu_icons():
+    """A ribbon icon in jamovi/*.svg is ignored by jamovi unless jamovi/0000.yaml declares it
+    under `menuIcons:` keyed by exact menuGroup name (2026-12-05 jjstatsplot [LOW]: jamovi/icon.svg
+    present, no menuIcons: key, plus duplicate inst/jamovi/icon.svg; all five siblings share this).
+    Older jamovi versions ignore menuIcons:, so minApp does not need to change."""
+    issues = []
+    svgs = sorted(os.path.basename(p) for p in glob.glob('jamovi/*.svg'))
+    inst_svgs = sorted(os.path.basename(p) for p in glob.glob('inst/jamovi/*.svg'))
+    zz = _safe_yaml('jamovi/0000.yaml') or {}
+    mi = zz.get('menuIcons')
+    groups = {str((_safe_yaml(p) or {}).get('menuGroup', '')).strip()
+              for p in glob.glob('jamovi/*.a.yaml') if _shipped(os.path.basename(p)[:-7])} - {''}
+    if svgs and not isinstance(mi, dict):
+        issues.append('jamovi/%s exists but jamovi/0000.yaml has no menuIcons: mapping' % svgs[0])
+    elif isinstance(mi, dict):
+        for grp, icon in sorted(mi.items()):
+            icon_path = os.path.join('jamovi', str(icon))
+            if not os.path.exists(icon_path):
+                issues.append('menuIcons[%s] points to missing jamovi/%s' % (grp, icon))
+            else:
+                svg_txt = open(icon_path, encoding='utf-8', errors='replace').read()
+                if re.search(r'<script\b|xlink:href\s*=\s*["\']https?://|href\s*=\s*["\']https?://', svg_txt, re.I):
+                    issues.append('jamovi/%s contains script or external reference' % icon)
+            if groups and grp not in groups:
+                issues.append('menuIcons key %r matches no shipped menuGroup (%s)' % (grp, ', '.join(sorted(groups))))
+    dups = [f for f in inst_svgs if f in svgs]
+    if dups:
+        issues.append('duplicate icon in inst/jamovi/%s (keep only jamovi/%s)' % (dups[0], dups[0]))
+    if issues:
+        WARN.append('menuIcons / ribbon icon: %s' % '; '.join(issues))
+    print('  menuIcons / ribbon icon: %d svg(s), %d issue(s)' % (len(svgs), len(issues)))
+
+
+_BARE_SEV_SWITCH = re.compile(
+    r'(?:ERROR|STRONG_WARNING|WARNING)\s*=\s*["\']\s*(?:ERROR|IMPORTANT WARNING|STRONG WARNING|IMPORTANT|WARNING)\s*:?\s*["\']'
+)
+_BARE_SEV_HTML = re.compile(
+    r'<strong[^>]*>\s*(?:ERROR|STRONG WARNING|IMPORTANT WARNING|WARNING)\s*:?\s*</strong>'
+)
+
+
+def check_notice_channels():
+    """Mixing notice mechanisms inside one module (Preformatted plain text, styled Html <div>,
+    native jmvcore::Notice, and dual-channel analyses writing both warnings Html and notices
+    Preformatted) gives users inconsistent warnings and duplicates renderer code, while bare
+    severity labels ("ERROR: ", "IMPORTANT WARNING: ") bypass .() (2026-12-05 jjstatsplot [MEDIUM];
+    section 13). Checks: (1) dual-channel analyses writing to two notice outputs; (2) bare English
+    severity prefixes in notice renderers; (3) in a single-module tree (--root), mixing >=2 notice
+    mechanisms across shipped analyses."""
+    channels = {'native': [], 'preformatted': [], 'html': []}
+    dual, bare = [], []
+    for p, name, src in _b_sources():
+        shipped = _shipped(name)
+        rp = 'jamovi/%s.r.yaml' % name
+        r = _safe_yaml(rp) or {}
+        items = {d['name']: d['type'] for d in _dicts(r) if isinstance(d, dict) and d.get('name') and d.get('type')}
+        has_nat = bool(re.search(r'jmvcore::Notice\$new|\.renderNativeNotices\s*\(', src))
+        has_pre = items.get('notices') == 'Preformatted' and bool(re.search(r'\$notices\$setContent', src))
+        has_html = (
+            (items.get('notices') == 'Html' and bool(re.search(r'\$notices\$setContent', src))) or
+            (items.get('analysisNotes') == 'Html' and bool(re.search(r'\$analysisNotes\$setContent', src))) or
+            (items.get('warnings') == 'Html' and bool(re.search(r'\$warnings\$setContent', src)))
+        )
+        if shipped:
+            if has_nat:
+                channels['native'].append(name)
+            if has_pre:
+                channels['preformatted'].append(name)
+            if has_html:
+                channels['html'].append(name)
+        if (has_pre and has_html) or (has_nat and (has_pre or has_html)):
+            dual.append((shipped, name))
+        for pat in (_BARE_SEV_SWITCH, _BARE_SEV_HTML):
+            for m in pat.finditer(src):
+                bare.append((shipped, '%s:%d' % (name, src.count('\n', 0, m.start()) + 1)))
+    _report('notice_dual_channel', 'analyses using two notice channels at once', dual,
+            'analyses write notices to two separate channels (standardise on one)')
+    _report('notice_bare_severity', 'bare English severity prefixes in notice renderers', bare,
+            'notice severity prefixes bypass .() (stay English in translated installs)')
+    active = {k: len(v) for k, v in channels.items() if v}
+    if FULL and len(active) > 1:
+        WARN.append('module mixes %d notice presentations across shipped analyses (%s); standardise on '
+                    'jmvcore::Notice or one shared helper (section 13)'
+                    % (len(active), ', '.join('%s %d' % kv for kv in sorted(active.items()))))
+    print('  notice channels (shipped): %s' % (', '.join('%s %d' % kv for kv in sorted(active.items())) or 'none'))
+
+
+# paste/paste0 splicing two .() fragments around a non-literal expression (variable/call) —
+# invisible to check_i18n_padding because paste() adds the spaces outside .().
+# Allows one-level calls like nrow(df) between .() calls, while ignoring literal HTML separators
+# such as `paste0("<b>", .("Label:"), "</b> ", .("Full sentence."))`.
+_PASTE_SPLICE = re.compile(
+    r'\bpaste0?\s*\([^#\n]*\.\(\s*["\'][^"\']+["\']\s*\)\s*,\s*'
+    r'(?![\'"\s]*["\'])[^,()\n]+(?:\([^()\n]*\))?\s*,\s*\.\(\s*["\'][^"\']+["\']\s*\)'
+)
+_WORD_IFELSE = re.compile(r'\bifelse\s*\([^#\n]*\.\(\s*["\'][a-z]+["\']\s*\)')
+_PASTE_SPRINTF_SPLICE = re.compile(r'\bpaste\s*\(\s*\.\(\s*["\'][^"\']+["\']\s*\)\s*,[^#\n]*sprintf\s*\(\s*\.\(')
+
+
+def check_i18n_splices():
+    """Translatable sentences assembled with paste(.('...'), x, .('...')), ifelse(..., .('word'), ...),
+    or paste(.('<li>...'), x, sprintf(.('(%s ...)'))) carry no leading/trailing space inside .() and
+    therefore read 0 under check_i18n_padding, yet still give translators disconnected fragments and
+    broken word order (2026-12-05 jjstatsplot [LOW]: jjpiestats, lollipop, jjarcdiagram; section 9)."""
+    hits = []
+    for p in sorted(glob.glob('R/*.R')):
+        base = os.path.basename(p)
+        if base.endswith('.h.R') or base == '00jmv.R':
+            continue
+        for i, line in enumerate(open(p, encoding='utf-8', errors='replace'), 1):
+            code = line.split('#', 1)[0]
+            if not code.strip():
+                continue
+            if _PASTE_SPLICE.search(code) or _WORD_IFELSE.search(code) or _PASTE_SPRINTF_SPLICE.search(code):
+                hits.append((_file_shipped(p), '%s:%d' % (base, i)))
+    _report('i18n_splices', '.() word-order splices (paste / ifelse-word)', hits,
+            'sites splice .() fragments with paste() or single-word ifelse() (use one .() template with {})')
+
+
+_PROPER_CTRL_WORDS = {
+    'X', 'Y', 'Z', 'P', 'F', 'N', 'V', 'W', 'U', 'H', 'T', 'R', 'K', 'D', 'C', 'B', 'A', 'I', 'II', 'III', 'IV',
+    'SD', 'SE', 'CI', 'IQR', 'DPI', 'URL', 'ID', 'IDs', 'CSV', 'HTML', 'PDF', 'SVG', 'PNG', 'AIC', 'BIC',
+    'OR', 'HR', 'RR', 'PPV', 'NPV', 'LR', 'DOR', 'ROC', 'AUC', 'PR', 'PRC', 'NRI', 'IDI', 'ICC', 'CV', 'MCID',
+    'VIF', 'PH', 'KM', 'RMST', 'CIF', 'GEE', 'GLMM', 'LMM', 'LCA', 'PCA', 'UMAP', 'TSNE', 'LOESS', 'LOWESS',
+    'KDE', 'BF', 'MAD', 'ANOVA', 'ANCOVA', 'MANOVA', 'QQ', 'Q-Q', 'APA', 'JCO', 'NPG', 'AAAS', 'JAMA', 'NEJM',
+    'WHO', 'RECIST', 'AJCC', 'TNM', 'IHC', 'HER2', 'TIL', 'DNA', 'RNA', 'SNP', 'ORs', 'HRs', 'CIs', 'SDs',
+    'SEs', 'NA', 'NAs', 'NaN', 'Inf', 'SQL', 'JSON', 'YAML', 'XML', 'JS', 'CSS', 'UTF', 'ASCII',
+    'Tukey', 'Welch', 'Games', 'Howell', 'Bonferroni', 'Holm', 'Hochberg', 'Hommel', 'Benjamini', 'Yekutieli',
+    'Sidak', 'Dunn', 'Dunnett', 'Scheffe', 'Newman', 'Keuls', 'Student', 'Cohen', 'Hedges', 'Glass', 'Cramer',
+    'Pearson', 'Spearman', 'Kendall', 'Fisher', 'McNemar', 'Cochran', 'Mantel', 'Haenszel', 'Friedman',
+    'Kruskal', 'Wallis', 'Mann', 'Whitney', 'Wilcoxon', 'Shapiro', 'Wilk', 'Kolmogorov', 'Smirnov',
+    'Anderson', 'Darling', 'Levene', 'Bartlett', 'Fligner', 'Killeen', 'Brown', 'Forsythe', 'Brunner',
+    'Munzel', 'Yuen', 'Dwass', 'Steel', 'Critchlow', 'Fleiss', 'Gwet', 'Krippendorff', 'Bland', 'Altman',
+    'Passing', 'Bablok', 'Deming', 'Lin', 'Kaplan', 'Meier', 'Nelson', 'Aalen', 'Cox', 'Breslow', 'Peto',
+    'Prentice', 'Tarone', 'Ware', 'Harrington', 'Fleming', 'Fine', 'Gray', 'Harrell', 'Uno', 'Heagerty',
+    'DeLong', 'Youden', 'Fagan', 'Bayes', 'Bayesian', 'Gaussian', 'Poisson', 'Weibull', 'Gompertz', 'Gamma',
+    'Dirichlet', 'Cauchy', 'Laplace', 'Jeffreys', 'Bernoulli', 'Binomial', 'Monte', 'Carlo', 'Markov',
+    'Gibbs', 'Metropolis', 'Hastings', 'Okabe', 'Ito', 'Viridis', 'Brewer', 'Lancet', 'Nature', 'Science',
+    'Tableau', 'Usubutun', 'Benford', 'Lollipop', 'Raincloud', 'Waffle', 'Swimmer', 'Waterfall', 'Sankey',
+    'Alluvial', 'Venn', 'UpSet', 'Google', 'GitHub', 'CRAN', 'ggplot2', 'ggpubr', 'ggstatsplot',
+    'ggalluvial', 'visdat',
+}
+
+
+def _is_title_case_control(label):
+    if not isinstance(label, str) or not label.strip():
+        return False
+    outside = re.sub(r'\([^)]*\)', '', label).strip()
+    words = re.findall(r"[A-Za-z][A-Za-z0-9'-]*", outside)
+    if not words:
+        return False
+    first_sub_caps = []
+    if '-' in words[0]:
+        parts = words[0].split('-')
+        first_sub_caps = [p for p in parts[1:] if p and p[0].isupper() and not p.isupper() and p not in _PROPER_CTRL_WORDS]
+    non_first = []
+    for w in words[1:]:
+        for part in w.split('-'):
+            if part and part[0].isalpha():
+                non_first.append(part)
+    cap_nonproper = first_sub_caps + [
+        w for w in non_first
+        if w[0].isupper() and not w.isupper() and w not in _PROPER_CTRL_WORDS and w.rstrip("'s") not in _PROPER_CTRL_WORDS
+    ]
+    low_content = [
+        w for w in non_first
+        if w[0].islower() and w.lower() not in _SMALL_WORDS and w not in _PROPER_CTRL_WORDS
+    ]
+    return len(cap_nonproper) >= 1 and len(low_content) == 0
+
+
+def check_control_sentencecase():
+    """Individual UI controls (TextBox, ComboBox, CheckBox) use sentence case; only CollapseBox and
+    TargetLayoutBox headings are Title Case (section 12). Crucially, a .u.yaml control with no
+    explicit `label:` inherits `title:` from .a.yaml — the 2026-08-20 sweep fixed only explicit
+    .u.yaml labels and left ~90 inherited .a.yaml titles in Title Case (2026-12-05 jjstatsplot
+    [LOW]: advancedraincloud 25, jjscatterstats 18, jjcorrmat 14, jjdotplotstats 14, hullplot 10)."""
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.u.yaml')):
+        name = os.path.basename(p)[:-7]
+        titles = {o['name']: o.get('title', '') for o in _options(name) if 'name' in o}
+        n_bad = 0
+        for d in _dicts(_safe_yaml(p) or {}):
+            if d.get('type') in ('TextBox', 'ComboBox', 'CheckBox'):
+                opt = d.get('name')
+                lab = d.get('label')
+                eff = lab if lab is not None else titles.get(opt, '')
+                if _is_title_case_control(eff):
+                    n_bad += 1
+        if n_bad:
+            hits.append((_shipped(name), '%s (%d)' % (name, n_bad)))
+    _report('control_sentencecase', 'analyses with Title Case individual control labels', hits,
+            'analyses have Title Case TextBox/ComboBox/CheckBox labels (check .a.yaml titles too; section 12)')
+
+
 if __name__ == '__main__':
     print('RELEASE GATE  %s\n' % ROOT)
     for fn in (check_versions, check_news, check_license, check_refs, check_clearwith, check_renderfun,
                check_artifacts, check_tame, check_visible_bang, check_entities,
-               check_requires_data, check_render_private_state, check_bare_set_seed, check_unused_imports, check_dead_remotes, check_collapsebox_titlecase, check_dotted_options, check_i18n_padding,
+               check_requires_data, check_render_private_state, check_bare_set_seed, check_unused_imports, check_dead_remotes, check_collapsebox_titlecase, check_control_sentencecase, check_dotted_options, check_i18n_padding, check_i18n_splices,
                check_i18n_catalog_scope, check_i18n_bracket, check_i18n_braced_escape,
-               check_i18n_po_formats, check_notice_title_colour, check_min_app,
+               check_i18n_po_formats, check_notice_title_colour, check_notice_channels, check_menu_icons, check_min_app,
                check_column_formats, check_fabricated_stats, check_state_payload,
                check_description_newlines, check_issue_urls, check_dataset_descriptions,
                check_sentinel_insert, check_init_row_structure, check_label_case,

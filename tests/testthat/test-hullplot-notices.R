@@ -47,7 +47,7 @@ test_that("a high-cardinality colour variable is flagged", {
   res <- hullplot(
     data = hullplot_notice_data(), x_var = "Biomarker", y_var = "Ki67",
     group_var = "Grade", color_var = "Age")
-  expect_match(res$notices$content, "Colour variable has many distinct values")
+  expect_match(res$notices$content, "Color variable has many distinct values")
 })
 
 test_that("groups too small for a hull are flagged", {

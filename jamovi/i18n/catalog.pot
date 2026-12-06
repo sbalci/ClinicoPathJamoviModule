@@ -47,6 +47,17 @@ msgid ""
 "statistics and visualizations."
 msgstr ""
 
+#: R/benford.b.R
+msgid ""
+"(1) MAD (Mean Absolute Deviation): Primary measure of conformity using "
+"Nigrini (2012) Table 7.1 thresholds with closed upper bounds on lower bands. "
+"(2) Chi-square goodness-of-fit test: Tests overall distribution fit (a "
+"sparsity warning fires whenever the smallest expected bin count falls below "
+"1). (3) Mantissa Arc Test (Alexander, 2009): Tests for circular uniformity "
+"of log10 mantissas. All tests are from published Benford's Law literature "
+"(Nigrini, 2012)."
+msgstr ""
+
 #: R/outcomeorganizer.b.R
 msgid ""
 "- A per-patient state code (0 = disease-free, 1 = disease, 2 = death from "
@@ -497,15 +508,6 @@ msgstr ""
 msgid "(1 × % weak) + (2 × % moderate) + (3 × % strong) staining; range 0 to 300."
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"(1) MAD (Mean Absolute Deviation): Primary measure of conformity with "
-"validated thresholds. (2) Chi-square goodness-of-fit test: Tests overall "
-"distribution fit. (3) Mantissa Arc Test: Tests for subtle distributional "
-"anomalies. All tests are from published Benford's Law literature (Nigrini, "
-"2012)."
-msgstr ""
-
 #: R/multisurvival.b.R
 msgid "(95% CI {lower} to {upper})"
 msgstr ""
@@ -708,6 +710,18 @@ msgstr ""
 
 #: R/pathagreement.b.R
 msgid "[READY] {count} rater variables selected"
+msgstr ""
+
+#: R/benford.b.R
+msgid "{label}; not applicable because range spans less than two orders of magnitude"
+msgstr ""
+
+#: R/benford.b.R
+msgid "{label}; not reliable at N={n}"
+msgstr ""
+
+#: R/benford.b.R
+msgid "{nonpos} of these are zero or negative (only {pos} are strictly positive)."
 msgstr ""
 
 #: R/nonparametric.b.R
@@ -15973,6 +15987,181 @@ msgstr ""
 msgid "0,0.3,0.5,0.8"
 msgstr ""
 
+#: R/benford.b.R
+msgid ""
+"Benford's Law analysis of {n} observations spanning {decades} orders of "
+"magnitude (fewer than the two orders of magnitude required for Benford's "
+"Law). Finding: {level}."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Benford's Law analysis of {n} observations using {d}-digit analysis: MAD = "
+"{mad} ({conformity}), chi-square p {pval}. Finding: {level}."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Benford's Law analysis of {n} observations, fewer than the 100 this analysis "
+"treats as a working minimum. At this size the digit-frequency tests detect "
+"only very large departures, so this run does not establish either a "
+"departure or its absence. Finding: {level}."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Chi-square goodness-of-fit test indicates a departure from Benford's Law (p "
+"{p}). MAD = {mad}, which is {ratio} times the deviation expected from "
+"sampling noise alone at N={n} with {digits}-digit analysis ({floor}). The "
+"'{label}' label is not informative at this sample size, so this conclusion "
+"rests on the chi-square test and the size of the deviation relative to that "
+"noise level."
+msgstr ""
+
+#: R/benford.b.R
+msgid "Chi-square: {stat} (p {p})"
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Conformity: {label} - not applicable because the variable spans less than "
+"two orders of magnitude"
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Conformity: {label} - not reliable at N={n} for {digits}-digit analysis "
+"(sampling noise alone gives MAD ~ {floor}; needs N >= {needed})"
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Data shows marginally acceptable conformity to Benford's Law (MAD={mad}). "
+"Chi-square test: p {p}. Consider reviewing data collection procedures."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Ensure data represents independent, naturally occurring numbers (deduplicate "
+"repeated measurements per patient; avoid bounded or artificial ranges)"
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Example valid data: multi-decade lab biomarker levels (e.g., troponin, PSA, "
+"CRP), cell counts, gene expression counts"
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Leading-digit distribution is consistent with Benford's Law (MAD={mad}, "
+"{label}; chi-square p {p}). Neither measure detected a departure. Absence of "
+"a detected departure is not evidence that the data contain no errors - this "
+"analysis examines only leading-digit frequencies."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Leading-digit statistics are computed directly from base-10 decimal digits "
+"(diagnostic plots use benford.analysis). For technical details, see {link}."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"MAD = {mad} falls in the '{label}' band, but the chi-square goodness-of-fit "
+"test detects a departure from Benford's Law (p {p}). The MAD is {ratio} "
+"times the deviation expected from sampling noise alone at N={n} with "
+"{digits}-digit analysis ({floor}), so the departure is statistically "
+"detectable but small in magnitude. The two measures disagree because the MAD "
+"cut-offs are fixed while the chi-square test gains power as N grows."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"MAD = {mad}. A conformity classification is not available for this digit "
+"setting; interpret the MAD and chi-square test (p {p}) directly. Larger MAD "
+"values indicate greater deviation from Benford's Law."
+msgstr ""
+
+#: R/benford.b.R
+msgid "MAD conformity label not reliable at this sample size"
+msgstr ""
+
+#: R/benford.b.R
+msgid "Mantissa Arc Test: {l2} = {stat} (p {p})"
+msgstr ""
+
+#: R/benford.b.R
+msgid "Nigrini (2012)"
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Nigrini's MAD cut-off for {digits}-digit analysis is {cutoff}, but sampling "
+"noise alone produces a MAD of about {floor} at N={n}, so the label '{label}' "
+"cannot separate a real departure from noise. It needs at least N = {needed}. "
+"The assessment below is taken instead from the chi-square goodness-of-fit "
+"test, together with the size of the MAD relative to that noise level."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"No evidence of departure from Benford's Law (chi-square p {p}). MAD = {mad}, "
+"which is near the expected mean from sampling noise at N={n} with "
+"{digits}-digit analysis (about {floor}), so the '{label}' label is not "
+"informative at this sample size."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"No evidence of departure from Benford's Law on the chi-square test (p {p}). "
+"MAD = {mad} ({ratio} times the expected mean from sampling noise of {floor} "
+"at N={n} with {digits}-digit analysis); the '{label}' label is not usable "
+"below N = {needed}."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"No observations fell in the two most-deviating leading-digit bins ({bins}; "
+"expected share under Benford's Law: {pct})."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Note: {nonpos} of those values are zero or negative, leaving {pos} strictly "
+"positive observations."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"p-value {p}. Not used for Assessment because the variable spans less than "
+"two orders of magnitude."
+msgstr ""
+
+#: R/benford.b.R
+msgid "p-value {p}. Reported for completeness; sample size is below 100."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"p-value {p}. Supplementary: this test examines the mantissa distribution "
+"rather than the leading digits, and the Assessment row is not based on it. "
+"On data that follow Benford's Law it reaches p below 0.05 about once in "
+"twenty runs, like any other test, so a small p-value here alongside a "
+"chi-square p-value that is not small is an ordinary result rather than a "
+"contradiction."
+msgstr ""
+
+#: R/benford.b.R
+msgid "p-value {p}. This is the test the Assessment row is based on."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"p-value {p}. Used together with the MAD conformity classification for the "
+"Assessment row."
+msgstr ""
+
 #: parallelplot/options/scaling/uniminmax.title
 msgctxt "0,1"
 msgid "Scale to"
@@ -26188,6 +26377,10 @@ msgid "Analysis step could not be completed"
 msgstr ""
 
 #: R/benford.b.R
+msgid "Analysis stopped: invalid number of digits"
+msgstr ""
+
+#: R/benford.b.R
 msgid "Analysis stopped: no rows to analyze"
 msgstr ""
 
@@ -31871,20 +32064,6 @@ msgstr ""
 
 #: R/benford.b.R
 msgid "Benford's Law Analysis"
-msgstr ""
-
-#: R/benford.b.R
-msgid ""
-"Benford's Law analysis of {n} observations using {d}-digit analysis: MAD = "
-"{mad} ({conformity}), chi-square p = {pval}. Finding: {level}."
-msgstr ""
-
-#: R/benford.b.R
-msgid ""
-"Benford's Law analysis of {n} observations, fewer than the 100 this analysis "
-"treats as a working minimum. At this size the digit-frequency tests detect "
-"only very large departures, so this run does not establish either a "
-"departure or its absence."
 msgstr ""
 
 #: R/benford.b.R
@@ -40235,16 +40414,6 @@ msgstr ""
 msgid "Chi-Square Goodness of Fit"
 msgstr "Chi-Square Goodness of Fit"
 
-#: R/benford.b.R
-msgid ""
-"Chi-square goodness-of-fit test indicates a departure from Benford's Law "
-"(p={p}). MAD = {mad}, which is {ratio} times the deviation expected from "
-"sampling noise alone at N={n} with {digits}-digit analysis ({floor}). The "
-"'{label}' label is not informative at this sample size, so this conclusion "
-"rests on the chi-square test and the size of the deviation relative to that "
-"noise level."
-msgstr ""
-
 #: R/jjpiestats.b.R
 msgid "Chi-square is unreliable here: %d of %d expected cell counts are below 5."
 msgstr ""
@@ -40343,10 +40512,6 @@ msgstr ""
 
 #: crosstable/options/pcat.title
 msgid "Chi-square vs Fisher's exact test"
-msgstr ""
-
-#: R/benford.b.R
-msgid "Chi-square: {stat} (p = {p})"
 msgstr ""
 
 #: enhancedtables/options/test_type/categorical.title
@@ -51665,12 +51830,6 @@ msgstr ""
 msgid "Conformity: {label}"
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"Conformity: {label} - not reliable at N={n} for {digits}-digit analysis "
-"(sampling noise alone gives MAD ~ {floor}; needs N > {needed})"
-msgstr ""
-
 #: rocreg/options/adjustment_purpose/confounder.title
 msgid "Confounder Control"
 msgstr ""
@@ -59576,12 +59735,6 @@ msgstr ""
 msgid ""
 "Data shows high skewness. Consider log transformation if appropriate for "
 "your clinical context."
-msgstr ""
-
-#: R/benford.b.R
-msgid ""
-"Data shows marginally acceptable conformity to Benford's Law (MAD={mad}). "
-"Chi-square test: p={p}. Consider reviewing data collection procedures."
 msgstr ""
 
 #: bbcplots/options/source_text.title
@@ -71036,10 +71189,6 @@ msgstr ""
 msgid "Ensure column names don't start with numbers"
 msgstr ""
 
-#: R/benford.b.R
-msgid "Ensure data represents naturally occurring numbers (not artificial ranges)"
-msgstr ""
-
 #: R/multisurvival.b.R
 msgid "Ensure no variables have completely missing data"
 msgstr ""
@@ -74578,10 +74727,6 @@ msgstr ""
 msgid "Example only:"
 msgstr ""
 
-#: R/benford.b.R
-msgid "Example valid data: lab test values, patient ages, tumor sizes, cell counts"
-msgstr ""
-
 #: R/multisurvival.b.R
 msgid "Example:"
 msgstr ""
@@ -75870,14 +76015,12 @@ msgstr ""
 msgid "Explicit negative reference level"
 msgstr ""
 
-#: package/analyses/benford.menuGroup
 #: package/analyses/agepyramid.menuGroup
 #: package/analyses/alluvial.menuGroup
 #: package/analyses/categorize.menuGroup
 #: package/analyses/checkdata.menuGroup
 #: agepyramid/options.menuGroup
 #: alluvial/options.menuGroup
-#: benford/options.menuGroup
 #: categorize/options.menuGroup
 #: checkdata/options.menuGroup
 msgid "Exploration"
@@ -76009,6 +76152,8 @@ msgstr ""
 #: tableone/options.menuGroup
 #: vartree/options.menuGroup
 #: venn/options.menuGroup
+#: package/analyses/benford.menuGroup
+#: benford/options.menuGroup
 msgid "ExplorationT"
 msgstr ""
 
@@ -80890,10 +81035,6 @@ msgstr ""
 #: spikeslabpriors/options/time_variable.description
 #: spikeslabpriors/options/status_variable.description
 msgid "For survival analysis"
-msgstr ""
-
-#: R/benford.b.R
-msgid "For technical details, see {link}"
 msgstr ""
 
 #: R/survival.b.R
@@ -99456,14 +99597,6 @@ msgstr ""
 msgid "Leading-digit bin membership"
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"Leading-digit distribution is consistent with Benford's Law (MAD={mad}, "
-"{label}; chi-square p={p}). Neither measure detected a departure. Absence of "
-"a detected departure is not evidence that the data contain no errors - this "
-"analysis examines only leading-digit frequencies."
-msgstr ""
-
 #: R/checkdata.b.R
 msgid "Leading/trailing spaces detected in categories"
 msgstr ""
@@ -103146,23 +103279,6 @@ msgid "MAD (Median Abs. Deviation)"
 msgstr ""
 
 #: R/benford.b.R
-msgid ""
-"MAD = {mad} falls in the '{label}' band, but the chi-square goodness-of-fit "
-"test detects a departure from Benford's Law (p={p}). The MAD is {ratio} "
-"times the deviation expected from sampling noise alone at N={n} with "
-"{digits}-digit analysis ({floor}), so the departure is statistically "
-"detectable but small in magnitude. The two measures disagree because the MAD "
-"cut-offs are fixed while the chi-square test gains power as N grows."
-msgstr ""
-
-#: R/benford.b.R
-msgid ""
-"MAD = {mad}. A conformity classification is not available for this digit "
-"setting; interpret the MAD and chi-square test (p={p}) directly. Larger MAD "
-"values indicate greater deviation from Benford's Law."
-msgstr ""
-
-#: R/benford.b.R
 msgid "MAD conformity label not usable at this sample size"
 msgstr ""
 
@@ -103492,10 +103608,6 @@ msgstr ""
 
 #: R/benford.b.R
 msgid "Mantissa Arc Test"
-msgstr ""
-
-#: R/benford.b.R
-msgid "Mantissa Arc Test: {l2} = {stat} (p = {p})"
 msgstr ""
 
 #: nonparametricregression/options/bandwidth_method/manual.title
@@ -116512,15 +116624,6 @@ msgstr ""
 msgid "NI Margin Scale"
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"Nigrini's MAD cut-off for {digits}-digit analysis is {cutoff}, but sampling "
-"noise alone produces a MAD of about {floor} at N={n}, so the label '{label}' "
-"cannot separate a real departure from noise. It needs N above {needed}. The "
-"assessment below is taken instead from the chi-square goodness-of-fit test, "
-"together with the size of the MAD relative to that noise level."
-msgstr ""
-
 #: R/jointmodeling.b.R
 msgid "nlme package is required for longitudinal models"
 msgstr ""
@@ -117532,14 +117635,6 @@ msgstr ""
 msgid "No evidence of a difference"
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"No evidence of departure from Benford's Law (chi-square p={p}). MAD = {mad}, "
-"which is within the range expected from sampling noise alone at N={n} with "
-"{digits}-digit analysis (about {floor}), so the '{label}' label is not "
-"informative at this sample size."
-msgstr ""
-
 #: R/summarydata.b.R
 msgid "no evidence of departure from normality"
 msgstr ""
@@ -117840,13 +117935,6 @@ msgstr ""
 msgid ""
 "No observations fall within the specified age break range. Adjust the custom "
 "age breaks or bin width so they cover the data."
-msgstr ""
-
-#: R/benford.b.R
-msgid ""
-"No observations fell in the two most-deviating leading-digit bins. This does "
-"not by itself establish conformity to Benford's Law; see the MAD and "
-"chi-square results in the summary table."
 msgstr ""
 
 #: R/advancedraincloud.b.R
@@ -122055,6 +122143,10 @@ msgstr ""
 
 #: benford/options/digits.title
 msgid "Number of digits"
+msgstr ""
+
+#: R/benford.b.R
+msgid "Number of digits must be a whole number between 1 and 3."
 msgstr ""
 
 #: patientsimilarity/options/dimensions.title
@@ -129308,20 +129400,6 @@ msgstr ""
 msgid "p-value (Upper)"
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"p-value = {p}. Supplementary: this test examines the mantissa distribution "
-"rather than the leading digits, and the Assessment row is not based on it. "
-"On data that follow Benford's Law it reaches p below 0.05 about once in "
-"twenty runs, like any other test, so a small p-value here alongside a "
-"chi-square p-value that is not small is an ordinary result rather than a "
-"contradiction."
-msgstr ""
-
-#: R/benford.b.R
-msgid "p-value = {p}. This is the test the Assessment row is based on."
-msgstr ""
-
 #: groupedbar/options/padjust.title
 #: jjridges/options/p_adjust_method.title
 #: nonparametric/options/p_adjustment.title
@@ -129741,10 +129819,6 @@ msgstr ""
 
 #: robustcorrelation/results/package_status.title
 msgid "Package Availability Status"
-msgstr ""
-
-#: R/benford.b.R
-msgid "Package documentation"
 msgstr ""
 
 #: advancedSurvivalPower/results/message.title
@@ -163098,6 +163172,58 @@ msgstr ""
 msgid "Sick %"
 msgstr ""
 
+#: R/benford.b.R
+msgid ""
+"The leading-digit distribution departs from Benford's Law (MAD={mad}, "
+"{label}; chi-square p {p}). The deviation exceeds Nigrini's nonconformity "
+"cut-off for this digit setting. Benford's Law describes how leading digits "
+"are distributed in data spanning several orders of magnitude; a departure "
+"indicates the values do not follow that pattern and does not by itself "
+"identify a cause."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"The values span {decades} orders of magnitude. Benford's Law describes data "
+"spanning several orders of magnitude, so below two decades the leading-digit "
+"frequencies are determined by where the range starts and stops rather than "
+"by how the values were recorded. The measured MAD of {mad} and chi-square p "
+"{p} are reported above, but for this variable they carry no information "
+"about recording quality and are not interpreted here."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"This does not by itself establish conformity to Benford's Law; see the MAD "
+"and chi-square results in the summary table."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Two measures are read together. The MAD (Mean Absolute Deviation) conformity "
+"label measures the SIZE of the departure against Nigrini's "
+"digit-count-specific cutoffs, and its label is only used once the sample is "
+"large enough for those cutoffs to exceed twice the exact binomial "
+"sampling-noise floor (981 observations at 1 digit, 5204 at 2, 10203 at 3); "
+"above that threshold both Marginally acceptable conformity and Nonconformity "
+"trigger a Departure detected finding, while below it the summary table says "
+"so and the verdict comes from the chi-square test instead. The chi-square "
+"goodness-of-fit test asks whether ANY departure is detectable and gains "
+"power as N grows, so at large N it can flag a departure too small to move "
+"the MAD label - reported here as a detectable but small departure rather "
+"than as an all-clear. The flagged-observation count is bin membership, not "
+"an outlier count, and is descriptive only."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Use with naturally occurring numerical data (lab values, measurements, "
+"counts) that span multiple orders of magnitude. Requires at least 100 "
+"observations for reliable results, and assumes independent observations "
+"(deduplicate or aggregate repeated measurements per patient). Not suitable "
+"for artificial ranges, assigned IDs, or categorical data."
+msgstr ""
+
 #: clinicaltrialdesign/options/multiple_comparisons/sidak.title
 msgid "Šidák Correction"
 msgstr ""
@@ -180487,16 +180613,6 @@ msgid ""
 "agree or provide little information about separate classes."
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"The leading-digit distribution departs from Benford's Law (MAD={mad}, "
-"{label}; chi-square p={p}). The deviation exceeds Nigrini's nonconformity "
-"cut-off for this digit setting. Benford's Law describes how leading digits "
-"are distributed in data spanning several orders of magnitude; a departure "
-"indicates the values do not follow that pattern and does not by itself "
-"identify a cause."
-msgstr ""
-
 #: R/agepyramid.b.R
 msgid ""
 "The level '{level}' chosen under '{control}' is not a level of '{gender}'. "
@@ -184124,16 +184240,6 @@ msgid ""
 "The values are roughly symmetric within each group. The test tolerates mild "
 "skew at moderate sample sizes but not a heavy tail or a floor/ceiling effect "
 "- inspect the violins."
-msgstr ""
-
-#: R/benford.b.R
-msgid ""
-"The values span {decades} orders of magnitude. Benford's Law describes data "
-"spanning several orders of magnitude, so below two decades the leading-digit "
-"frequencies are determined by where the range starts and stops rather than "
-"by how the values were recorded. The measured MAD of {mad} and chi-square p "
-"of {p} are reported above, but for this variable they carry no information "
-"about recording quality and are not interpreted here."
 msgstr ""
 
 #: eurostatmap/options/geo_var.description.jamovi
@@ -192139,22 +192245,6 @@ msgid ""
 "high in both disease groups, as dense tissue might produce."
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"Two measures are read together. The MAD (Mean Absolute Deviation) conformity "
-"label from the benford.analysis package measures the SIZE of the departure "
-"against Nigrini's digit-count-specific cutoffs, and its label is only used "
-"once the sample is large enough for those cutoffs to exceed the deviation "
-"sampling noise alone produces (about 1000 observations at 1 digit, 5200 at "
-"2, 10200 at 3); below that the summary table says so and the verdict comes "
-"from the chi-square test instead. The chi-square goodness-of-fit test asks "
-"whether ANY departure is detectable and gains power as N grows, so at large "
-"N it can flag a departure too small to move the MAD label - reported here as "
-"a detectable but small departure rather than as an all-clear. The "
-"flagged-observation count is bin membership, not an outlier count, and is "
-"descriptive only."
-msgstr ""
-
 #: R/agreement.b.R
 msgid ""
 "Two pathologists classify 100 biopsies as benign/malignant. Results: 90 both "
@@ -195539,14 +195629,6 @@ msgid ""
 "columns to conditionBVars in the same rater order. Match cases by identity, "
 "retain independent cases, and report the two coefficients and their paired "
 "difference."
-msgstr ""
-
-#: R/benford.b.R
-msgid ""
-"Use with naturally occurring numerical data (lab values, measurements, "
-"counts) that span multiple orders of magnitude. Requires at least 100 "
-"observations for reliable results. Not suitable for artificial ranges, "
-"assigned IDs, or categorical data."
 msgstr ""
 
 #: R/decisiongraph.b.R

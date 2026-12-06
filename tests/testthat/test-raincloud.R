@@ -19,32 +19,31 @@ get_raincloud_analysis <- function(data, dep, group, options = list()) {
 }
 
 
+# library-audit 2026-12-05 jjstatsplot [HIGH] DONE: statistics, normality, and comparison are now native Tables with unrounded numeric values
 # 1. Test Summary Statistics Generation
 describe("Raincloud Summary Statistics", {
 
   test_that(".generate_statistics calculates correct values", {
-  skip_if_not_installed('jmvReadWrite')
     skip_if_not_installed("jmvcore")
     skip_if_not_installed("dplyr")
-    
-    # Create a simple, fixed dataset
+
     test_data <- data.frame(
       value = c(10, 20, 30, 40, 50),
       category = factor(rep("A", 5))
     )
-    
-    analysis <- get_raincloud_analysis(test_data, "value", "category")
-    
-    # Run the private method to get the HTML table
-    stats_html <- analysis$.__enclos_env__$private$.generate_statistics(test_data, "value", "category")
-    
-    # Check that the output contains the correct, calculated values
-    expect_true(grepl("<td><strong>A</strong></td>", stats_html))
-    expect_true(grepl(">5</td>", stats_html)) # N
-    expect_true(grepl(">30</td>", stats_html)) # Mean
-    expect_true(grepl(">30</td>", stats_html)) # Median
-    expect_true(grepl(round(sd(test_data$value), 3), stats_html)) # SD
-    expect_true(grepl(round(IQR(test_data$value), 3), stats_html)) # IQR
+
+    analysis <- get_raincloud_analysis(test_data, "value", "category",
+                                       options = list(show_statistics = TRUE))
+    analysis$init()
+    analysis$.__enclos_env__$private$.generate_statistics(test_data, "value", "category")
+    st <- analysis$results$statistics$asDF
+
+    expect_equal(st$group, "A")
+    expect_equal(st$n, 5L)
+    expect_equal(st$mean, 30, tolerance = 1e-10)
+    expect_equal(st$median, 30, tolerance = 1e-10)
+    expect_equal(st$sd, stats::sd(test_data$value), tolerance = 1e-10)
+    expect_equal(st$iqr, stats::IQR(test_data$value), tolerance = 1e-10)
   })
 })
 
@@ -83,14 +82,15 @@ describe("Raincloud Normality Testing", {
       value = rnorm(50, mean = 10, sd = 2),
       category = factor(rep("A", 50))
     )
-    
-    analysis <- get_raincloud_analysis(test_data, "value", "category")
-    normality_html <- analysis$.__enclos_env__$private$.generate_normality_tests(test_data, "value", "category")
-    
-    # Release review: p > 0.05 no longer reads "Normal" - Shapiro-Wilk can only
-    # fail to reject, so the verdict is now an absence of evidence.
-    expect_true(grepl("<td>No evidence against normality</td>", normality_html))
-    expect_false(grepl("<td>Normal</td>", normality_html))
+
+    analysis <- get_raincloud_analysis(test_data, "value", "category",
+                                       options = list(normality_test = TRUE))
+    analysis$init()
+    analysis$.__enclos_env__$private$.generate_normality_tests(test_data, "value", "category")
+    nf <- analysis$results$normality$asDF
+
+    expect_equal(nf$interpretation, "No evidence against normality")
+    expect_false(identical(nf$interpretation, "Normal"))
   })
 
   test_that(".generate_normality_tests works for non-normal data", {
@@ -99,12 +99,14 @@ describe("Raincloud Normality Testing", {
       value = c(rep(1, 20), rep(10, 20)), # Bimodal distribution
       category = factor(rep("A", 40))
     )
-    
-    analysis <- get_raincloud_analysis(test_data, "value", "category")
-    normality_html <- analysis$.__enclos_env__$private$.generate_normality_tests(test_data, "value", "category")
-    
-    # Release review: "Non-normal" is now "Departs from normality".
-    expect_true(grepl("<td>Departs from normality</td>", normality_html))
+
+    analysis <- get_raincloud_analysis(test_data, "value", "category",
+                                       options = list(normality_test = TRUE))
+    analysis$init()
+    analysis$.__enclos_env__$private$.generate_normality_tests(test_data, "value", "category")
+    nf <- analysis$results$normality$asDF
+
+    expect_equal(nf$interpretation, "Departs from normality")
   })
 })
 
@@ -119,18 +121,16 @@ describe("Raincloud Group Comparison", {
       value = c(rnorm(20, 10, 2), rnorm(20, 15, 2)),
       category = factor(rep(c("A", "B"), each = 20))
     )
-    
-    analysis <- get_raincloud_analysis(test_data, "value", "category", 
-                                     options = list(comparison_method = "auto"))
-    
-    comparison_html <- analysis$.__enclos_env__$private$.generate_group_comparisons(test_data, "value", "category")
-    
-    # Release review: t.test() is Welch's by default, so the label now says so,
-    # and the Result row reports the p-value threshold instead of the
-    # editorialising "Highly significant (***)".
-    expect_true(grepl("<strong>Test Method:</strong></td><td.+>Welch's t-test</td>", comparison_html))
-    expect_true(grepl("<strong>Result:</strong></td><td.+>p &lt; 0.001", comparison_html))
-    expect_false(grepl("Highly significant", comparison_html))
+
+    analysis <- get_raincloud_analysis(test_data, "value", "category",
+                                       options = list(comparison_test = TRUE, comparison_method = "auto"))
+    analysis$init()
+    analysis$.__enclos_env__$private$.generate_group_comparisons(test_data, "value", "category")
+    ct <- analysis$results$comparison$asDF
+
+    expect_equal(ct$method, "Welch's t-test")
+    expect_lt(ct$p, 0.001)
+    expect_false(grepl("Highly significant", analysis$results$comparisonReport$content))
   })
 
   test_that("auto method chooses Wilcoxon for two non-normal groups", {
@@ -140,14 +140,13 @@ describe("Raincloud Group Comparison", {
       value = c(rexp(20, 1), rexp(20, 0.1)),
       category = factor(rep(c("A", "B"), each = 20))
     )
-    
-    analysis <- get_raincloud_analysis(test_data, "value", "category", 
-                                     options = list(comparison_method = "auto"))
-    
-    comparison_html <- analysis$.__enclos_env__$private$.generate_group_comparisons(test_data, "value", "category")
-    
-    # Release review: label is now the full test name.
-    expect_true(grepl("<strong>Test Method:</strong></td><td.+>Wilcoxon rank-sum test</td>", comparison_html))
+
+    analysis <- get_raincloud_analysis(test_data, "value", "category",
+                                       options = list(comparison_test = TRUE, comparison_method = "auto"))
+    analysis$init()
+    analysis$.__enclos_env__$private$.generate_group_comparisons(test_data, "value", "category")
+
+    expect_equal(analysis$results$comparison$asDF$method, "Wilcoxon rank-sum test")
   })
 
   test_that("auto method chooses ANOVA for three normal groups", {
@@ -157,16 +156,13 @@ describe("Raincloud Group Comparison", {
       value = c(rnorm(20, 10, 2), rnorm(20, 15, 2), rnorm(20, 20, 2)),
       category = factor(rep(c("A", "B", "C"), each = 20))
     )
-    
-    analysis <- get_raincloud_analysis(test_data, "value", "category", 
-                                     options = list(comparison_method = "auto"))
-    
-    comparison_html <- analysis$.__enclos_env__$private$.generate_group_comparisons(test_data, "value", "category")
-    
-    # Release review: AUTO now checks equal variances too, so it picks ordinary
-    # one-way ANOVA only when Bartlett does not reject; here the three groups
-    # share sd = 2, so ordinary ANOVA is still the right answer.
-    expect_true(grepl("<strong>Test Method:</strong></td><td.+>one-way ANOVA</td>", comparison_html))
+
+    analysis <- get_raincloud_analysis(test_data, "value", "category",
+                                       options = list(comparison_test = TRUE, comparison_method = "auto"))
+    analysis$init()
+    analysis$.__enclos_env__$private$.generate_group_comparisons(test_data, "value", "category")
+
+    expect_equal(analysis$results$comparison$asDF$method, "one-way ANOVA")
     expect_gt(bartlett.test(test_data$value, test_data$category)$p.value, 0.05)
   })
 
@@ -177,50 +173,39 @@ describe("Raincloud Group Comparison", {
       value = c(rexp(20, 1), rexp(20, 0.5), rexp(20, 0.1)),
       category = factor(rep(c("A", "B", "C"), each = 20))
     )
-    
-    analysis <- get_raincloud_analysis(test_data, "value", "category", 
-                                     options = list(comparison_method = "auto"))
-    
-    comparison_html <- analysis$.__enclos_env__$private$.generate_group_comparisons(test_data, "value", "category")
-    
-    # Release review: label is now the full test name.
-    expect_true(grepl("<strong>Test Method:</strong></td><td.+>Kruskal-Wallis test</td>", comparison_html))
+
+    analysis <- get_raincloud_analysis(test_data, "value", "category",
+                                       options = list(comparison_test = TRUE, comparison_method = "auto"))
+    analysis$init()
+    analysis$.__enclos_env__$private$.generate_group_comparisons(test_data, "value", "category")
+
+    expect_equal(analysis$results$comparison$asDF$method, "Kruskal-Wallis test")
   })
 
   test_that("t-test calculation is correct", {
     skip_if_not_installed("jmvcore")
-    
-    # Simple, fixed data
+
     test_data <- data.frame(
       value = c(1, 2, 3, 10, 11, 12),
       category = factor(rep(c("A", "B"), each = 3))
     )
-    
-    # Manual t-test
+
     manual_test <- t.test(value ~ category, data = test_data)
-    
-    analysis <- get_raincloud_analysis(test_data, "value", "category", 
-                                     options = list(comparison_method = "ttest"))
-    
-    comparison_html <- analysis$.__enclos_env__$private$.generate_group_comparisons(test_data, "value", "category")
-    
-    # Release review: p-values now print to 3 decimals (and as the entity
-    # "&lt; 0.001" below 0.001) instead of sprintf("%.4f"), which rendered a
-    # vanishing p as the impossible "0.0000".
-    #
-    # This data gives p ~ 0.0004, i.e. BELOW the 3-decimal floor, so there is no
-    # number to parse out of the cell - asserting numeric equality against
-    # formatC(p, digits = 3) == "0.000" contradicted the very contract the
-    # release review introduced. Assert the contract instead.
+
+    analysis <- get_raincloud_analysis(test_data, "value", "category",
+                                       options = list(comparison_test = TRUE, comparison_method = "ttest"))
+    analysis$init()
+    analysis$.__enclos_env__$private$.generate_group_comparisons(test_data, "value", "category")
+    ct <- analysis$results$comparison$asDF
+
     expect_lt(manual_test$p.value, 0.001)
-    p_cell <- regmatches(comparison_html,
-                         regexpr("P-value:</strong></td><td[^>]*>[^<]*", comparison_html))
-    expect_true(grepl("&lt; 0.001", p_cell, fixed = TRUE))
-    expect_false(grepl("0.000", p_cell, fixed = TRUE))
-    expect_true(grepl(paste0("t = ", round(manual_test$statistic, 4)), comparison_html))
+    expect_equal(ct$p, unname(manual_test$p.value), tolerance = 1e-10)
+    expect_equal(ct$statistic, unname(manual_test$statistic), tolerance = 1e-10)
+    expect_match(analysis$results$comparisonReport$content, "&lt; 0.001", fixed = TRUE)
+    expect_false(grepl("p = 0.000", analysis$results$comparisonReport$content, fixed = TRUE))
   })
 
-  test_that("a p-value above 0.001 is printed as the t-test's own value to 3 decimals", {
+  test_that("a p-value above 0.001 matches t.test() raw in the Table and 3 decimals in Copy-Ready Result", {
     skip_if_not_installed("jmvcore")
 
     set.seed(6)
@@ -232,13 +217,13 @@ describe("Raincloud Group Comparison", {
     expect_gt(manual_test$p.value, 0.001)
 
     analysis <- get_raincloud_analysis(test_data, "value", "category",
-                                     options = list(comparison_method = "ttest"))
-    comparison_html <- analysis$.__enclos_env__$private$.generate_group_comparisons(test_data, "value", "category")
+                                       options = list(comparison_test = TRUE, comparison_method = "ttest"))
+    analysis$init()
+    analysis$.__enclos_env__$private$.generate_group_comparisons(test_data, "value", "category")
 
-    p_cell <- regmatches(comparison_html,
-                         regexpr("P-value:</strong></td><td[^>]*>[^<]*", comparison_html))
-    p_value_from_html <- as.numeric(sub("P-value:</strong></td><td[^>]*>", "", p_cell))
-    expect_equal(p_value_from_html,
-                 as.numeric(formatC(manual_test$p.value, format = "f", digits = 3)))
+    expect_equal(analysis$results$comparison$asDF$p, unname(manual_test$p.value), tolerance = 1e-10)
+    expect_match(analysis$results$comparisonReport$content,
+                 sprintf("p = %s", formatC(manual_test$p.value, format = "f", digits = 3)),
+                 fixed = TRUE)
   })
 })

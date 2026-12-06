@@ -294,7 +294,7 @@ options:
             clinical context based on analysis preset, and methodological notes.
 
     - name: addGGPubrBalloon
-      title: Balloon plot (ggpubr)
+      title: Balloon plot
       type: Bool
       default: false
       description:

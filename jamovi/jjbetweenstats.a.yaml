@@ -433,7 +433,7 @@ options:
           name: nejm
         - title: Grayscale
           name: grey
-        - title: Default ggplot2
+        - title: Default
           name: default
       default: jco
       description:

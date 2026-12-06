@@ -201,7 +201,7 @@ children:
                 format: number
                 width: small
   - type: CollapseBox
-    label: Publication Plot (ggpubr)
+    label: Publication Plot
     collapsed: true
     children:
       - type: CheckBox

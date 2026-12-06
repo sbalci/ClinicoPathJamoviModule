@@ -1,7 +1,7 @@
 ---
 name:  checkdata
 title: Single Variable Quality Check
-menuGroup: Exploration
+menuGroup: ExplorationT
 menuSubgroup: ClinicoPath Data Quality
 version: '1.1.6'
 jas: '1.2'
@@ -10,15 +10,17 @@ description:
     main: >
         Screens a single variable for data-quality problems before it is used in
         analysis: completeness and the shape of its missingness, consensus outlier
-        detection (at n = 10 or more a point is flagged only when at least 2 methods
-        agree; below n = 10 single-method flags are shown, labeled informative-only
-        and excluded from the grade; the MAD-based method is unavailable when there
-        are 3 or fewer complete values or the MAD is zero, leaving 2 methods),
-        distribution summaries, duplicate or repeated values, and optional
-        plausibility checks for common clinical measurements. Reports a heuristic
-        letter grade with a transparent component-by-component penalty breakdown.
-        The grade uses rule-of-thumb thresholds and is not an externally validated
-        quality metric; treat it as a screening aid, not a verdict.
+        detection (requires at least 4 complete values; at n = 10 or more a point is
+        flagged only when at least 2 capable methods agree; below n = 10, or when
+        fewer than 2 capable methods remain because Z-score |z| > 3 is unreachable
+        below n = 11 and MAD is zero, single-method flags are shown, labeled
+        informative-only and excluded from the grade; the MAD-based method is
+        unavailable when the MAD is zero), distribution summaries, duplicate or
+        repeated values, and optional plausibility checks for common clinical
+        measurements (age, weight, height, hemoglobin, creatinine). Reports a
+        heuristic letter grade with a transparent component-by-component penalty
+        breakdown. The grade uses rule-of-thumb thresholds and is not an externally
+        validated quality metric; treat it as a screening aid, not a verdict.
     R:
         dontrun: true
         usage: |
@@ -57,10 +59,12 @@ options:
       default: true
       description:
           R: >
-            Detect potential outliers using three methods - z-score (|z| > 3), the IQR
-            fence (1.5 x IQR), and the modified Z-score (|M| > 3.5, MAD-based) - and report
-            points flagged by at least two of them. Below n = 10 single-method flags are
-            shown and labeled informative-only.
+            Detect potential outliers using three methods - z-score (|z| > 3,
+            reachable from n = 11 by Shiffler's bound), the IQR fence (1.5 x IQR),
+            and the modified Z-score (|M| > 3.5, MAD-based) - and report points
+            flagged by at least two of them (requires n >= 4). Below n = 10, or when
+            fewer than 2 capable methods remain, single-method flags are shown and
+            labeled informative-only.
 
     - name: showDistribution
       title: Distribution analysis

@@ -173,52 +173,20 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         # ---- notices ----------------------------------------------------------
 
-        # Notices are stored with their severity and sorted on every render so
-        # ERROR always appears above WARNING and INFO regardless of call order.
+        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .addNotice = function(message, type = "INFO") {
             private$.noticeList[[length(private$.noticeList) + 1L]] <-
                 list(type = type, message = message)
             private$.renderNotices()
         },
 
-        .severityLabel = function(type) {
-            switch(type,
-                "ERROR"   = .("ERROR"),
-                "WARNING" = .("WARNING"),
-                .("INFO")
-            )
-        },
-
         .renderNotices = function() {
-            if (length(private$.noticeList) == 0) {
-                self$results$notices$setContent("")
-                return(invisible(NULL))
-            }
-            tiers <- c("ERROR", "WARNING", "INFO")
-            rank <- vapply(private$.noticeList, function(n) {
-                i <- match(n$type, tiers)
-                if (is.na(i)) length(tiers) else i
-            }, integer(1))
-
-            html <- vapply(private$.noticeList[order(rank)], function(n) {
-                style <- switch(n$type,
-                    "ERROR"   = list(bg = "rgba(220, 53, 69, 0.12)",  br = "#dc3545"),
-                    "WARNING" = list(bg = "rgba(255, 193, 7, 0.16)",  br = "#d39e00"),
-                                list(bg = "rgba(13, 110, 253, 0.10)", br = "#0d6efd"))
-                paste0(
-                    "<div style='background-color:", style$bg,
-                    "; border-left:4px solid ", style$br,
-                    "; padding:12px; margin:8px 0; color:inherit;'>",
-                    "<strong style='color:inherit;'>", private$.severityLabel(n$type), ":</strong> ",
-                    n$message, "</div>")
-            }, character(1))
-
-            self$results$notices$setContent(paste(html, collapse = "\n"))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         .clearNotices = function() {
             private$.noticeList <- list()
-            self$results$notices$setContent("")
+            private$.renderNotices()
         },
 
         # ---- vocabulary -------------------------------------------------------

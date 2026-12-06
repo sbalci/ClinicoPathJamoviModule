@@ -117,12 +117,20 @@ A results object containing:
 \tabular{llllll}{
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$plot} \tab \tab \tab \tab \tab an image \cr
-\code{results$statistics} \tab \tab \tab \tab \tab a html \cr
+\code{results$statistics} \tab \tab \tab \tab \tab a table \cr
 \code{results$outliers} \tab \tab \tab \tab \tab a html \cr
-\code{results$normality} \tab \tab \tab \tab \tab a html \cr
-\code{results$comparison} \tab \tab \tab \tab \tab a html \cr
+\code{results$normality} \tab \tab \tab \tab \tab a table \cr
+\code{results$comparison} \tab \tab \tab \tab \tab a table \cr
+\code{results$pairwise} \tab \tab \tab \tab \tab a table \cr
+\code{results$comparisonReport} \tab \tab \tab \tab \tab a html \cr
 \code{results$interpretation} \tab \tab \tab \tab \tab a html \cr
 }
+
+Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+
+\code{results$statistics$asDF}
+
+\code{as.data.frame(results$statistics)}
 }
 \description{
 Creates Raincloud plots to visualize data distributions using the ggdist

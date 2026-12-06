@@ -41,7 +41,11 @@ dc_many <- function() {
     data.frame(v = rnorm(200, 10, 2), g = factor(rep(paste0("L", 1:10), each = 20)))
 }
 
-dc_notices <- function(res) gsub("<[^>]*>", "", res$notices$content %||% "")
+# library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: jjdotchart notices now emit via native jmvcore::Notice
+dc_notices <- function(res) {
+    ns <- Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), res$items)
+    paste(vapply(ns, function(it) as.character(it$content), character(1)), collapse = "\n")
+}
 dc_render <- function(res, item = "plot") {
     f <- tempfile(fileext = ".svg")
     svglite::svglite(f, width = 9, height = 6)
@@ -274,21 +278,26 @@ test_that("infinite rows are not also counted as missing", {
     expect_match(n2, "3 row\\(s\\) had an infinite value")
 })
 
+# library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: native jmvcore::Notice severity ordering checked via NoticeType
 test_that("notices are ordered ERROR first, whatever order they were raised in", {
-    # The engine-failure ERROR is raised last in .run(), after the INFO and
-    # WARNING from .validate(); it must still render at the top of the panel.
-    d <- dc_flat()
-    n <- dc_notices(jjdotchart(data = d, dep = "v", group = "g", testvalue = 0))
-    pos <- function(tag) regexpr(tag, n, fixed = TRUE)
-    if (pos("ERROR:") > 0) {
-        expect_true(pos("ERROR:") < pos("INFO:"))
-        if (pos("WARNING:") > 0) expect_true(pos("ERROR:") < pos("WARNING:"))
+    notice_types <- function(res) {
+        ns <- Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), res$items)
+        vapply(ns, function(it) as.integer(it$.__enclos_env__$private$.type), integer(1))
     }
-    # WARNING always precedes INFO even though the INFO is raised first.
+    d <- dc_flat()
+    t1 <- notice_types(jjdotchart(data = d, dep = "v", group = "g", testvalue = 0))
+    expect_false(is.unsorted(t1))
+
+    # WARNING (2) always precedes INFO (3) even though the INFO is raised first.
     d2 <- dc_many()
-    n2 <- dc_notices(jjdotchart(data = d2, dep = "v", group = "g", testvalue = 0))
-    expect_true(regexpr("WARNING:", n2, fixed = TRUE) <
-                regexpr("INFO:", n2, fixed = TRUE))
+    t2 <- notice_types(jjdotchart(data = d2, dep = "v", group = "g", testvalue = 0))
+    expect_false(is.unsorted(t2))
+    expect_true(as.integer(jmvcore::NoticeType$WARNING) %in% t2)
+    expect_true(as.integer(jmvcore::NoticeType$INFO) %in% t2)
+    expect_lt(
+        match(as.integer(jmvcore::NoticeType$WARNING), t2),
+        match(as.integer(jmvcore::NoticeType$INFO), t2)
+    )
 })
 
 test_that("the reference-line caption is never lost to a Bayes factor message", {
@@ -457,8 +466,8 @@ test_that("variables and group levels with spaces, regex metacharacters, HTML, a
         testvalue = 20
     )
     expect_equal(nrow(res$summary$asDF), 3L)
-    expect_match(res$notices$content, "ALT \\(U/L\\) \\[A\\+B\\] % #")
-    expect_false(grepl("<Unit>", res$notices$content, fixed = TRUE))
+    expect_false("notices" %in% names(res$items))
+    expect_match(dc_notices(res), "ALT \\(U/L\\) \\[A\\+B\\] % #")
     r1 <- dc_render(res, "plot")
     expect_true(isTRUE(r1$ok))
 })
@@ -494,7 +503,7 @@ test_that("stateful A -> B recalculation on one R6 instance matches fresh B", {
     )
 
     expect_equal(inst$results$summary$asDF, fresh_b$summary$asDF, tolerance = 1e-12)
-    expect_identical(inst$results$notices$content, fresh_b$notices$content)
+    expect_identical(dc_notices(inst$results), dc_notices(fresh_b))
     expect_identical(inst$results$plot$state, fresh_b$plot$state)
     expect_identical(inst$results$plot2$state, fresh_b$plot2$state)
 })
@@ -710,8 +719,8 @@ test_that("configurable hyperparameters (trimprop, bfprior, nboot, ciresamples, 
     expect_false(identical(svg_n$txt, svg_w$txt))
     expect_match(svg_n$txt, sprintf("%.2f", abs(bf_n_ref)), fixed = TRUE)
     expect_match(svg_w$txt, sprintf("%.2f", abs(bf_w_ref)), fixed = TRUE)
-    expect_match(b_wide$notices$content, "B = 200", fixed = TRUE)
-    expect_match(b_wide$notices$content, "r = 1.414", fixed = TRUE)
+    expect_match(dc_notices(b_wide), "B = 200", fixed = TRUE)
+    expect_match(dc_notices(b_wide), "r = 1.414", fixed = TRUE)
 
     # 3. ciresamples (nonparametric median bootstrap)
     np_small <- jjdotchart(
@@ -868,8 +877,9 @@ test_that("security hardening: syntax codegen, non-finite testvalue, self-refere
         res_brace$plot2$title,
         "<img src=x onerror=alert(1)>(dep) by unit(group), split by stratum(grvar)"
     )
-    expect_false(grepl("<img", res_brace$notices$content %||% "", fixed = TRUE))
-    expect_match(res_brace$notices$content %||% "", "&lt;img", fixed = TRUE)
+    # Native jmvcore::Notice renders plain text (no Html notices element exists for markup injection)
+    expect_false("notices" %in% names(res_brace$items))
+    expect_gt(length(Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), res_brace$items)), 0L)
 
     # 4. Out-of-range options under noThrow = TRUE clamp cleanly without NaN or sprintf errors
     opts_clamp <- pkg_ns$jjdotchartOptions$new(

@@ -161,11 +161,12 @@ test_that("the moderate-missingness recommendation band starts at the user's thr
   expect_match(at10$summary$content, "1 variable exceeds 10% missing threshold")
 })
 
-test_that("the Variable Quality Summary prints '-' rather than NA for non-numeric outlier cells", {
+test_that("the Variable Quality Summary keeps non-numeric outlier cells blank (NA in asDF, no NaN)", {
   data("histopathology", package = "ClinicoPath")
-  txt <- dataquality(data = as.data.frame(histopathology), vars = "Sex")$text$content
-  expect_false(grepl("<td>NA</td>", txt, fixed = TRUE))
-  expect_true(grepl("<td>-</td>", txt, fixed = TRUE))
+  res <- dataquality(data = as.data.frame(histopathology), vars = "Sex")
+  qs <- res$qualitySummary$asDF
+  expect_true(is.na(qs$outliers[1]))
+  expect_true(is.na(qs$outlier_pct[1]))
 })
 
 test_that("reported statistics match independent reference computations", {
@@ -173,21 +174,23 @@ test_that("reported statistics match independent reference computations", {
   data("histopathology", package = "ClinicoPath")
   d <- as.data.frame(histopathology)
   d$Age[sample(250, 30)] <- NA; d$Age[c(1, 2)] <- c(140, -5)
-  txt <- dataquality(data = d, vars = c("Age", "OverallTime", "Sex"), check_missing = TRUE)$text$content
+  res <- dataquality(data = d, vars = c("Age", "OverallTime", "Sex"), check_missing = TRUE)
+  txt <- res$text$content
 
   # Little's MCAR test vs naniar on the same numeric columns
   ref <- naniar::mcar_test(d[, c("Age", "OverallTime")])
   expect_match(txt, sprintf("chi-square = %.2f, df = %d, p = %.4f", ref$statistic, ref$df, ref$p.value), fixed = TRUE)
 
-  # Age row of the summary table vs base R
+  # Age row of the native summary table vs base R (raw unrounded proportions)
   age <- d$Age; nn <- sum(!is.na(age))
-  cells <- strsplit(gsub("</?t[dr]>", "|", regmatches(txt, regexpr("<tr><td>Age</td>.*?</tr>", txt))), "\\|+")[[1]]
-  cells <- cells[nzchar(cells)]
-  expect_equal(cells[1:2], c("Age", "numeric"))
-  expect_equal(as.numeric(cells[3:5]), c(250, sum(is.na(age)), round(100 * sum(is.na(age)) / 250, 1)))
-  expect_equal(as.numeric(cells[6]), length(unique(na.omit(age))))
-  expect_equal(as.numeric(cells[7]), round(100 * (nn - length(unique(na.omit(age)))) / nn, 1))
-  expect_equal(as.numeric(cells[10]), length(boxplot.stats(na.omit(age))$out))
+  qs <- res$qualitySummary$asDF
+  row <- qs[qs$variable == "Age", , drop = FALSE]
+  expect_equal(c(row$variable, row$type), c("Age", "numeric"))
+  expect_equal(c(row$n, row$missing), c(250L, sum(is.na(age))))
+  expect_equal(row$missing_pct, sum(is.na(age)) / 250, tolerance = 1e-10)
+  expect_equal(row$unique, length(unique(na.omit(age))))
+  expect_equal(row$dup_pct, (nn - length(unique(na.omit(age)))) / nn, tolerance = 1e-10)
+  expect_equal(row$outliers, length(boxplot.stats(na.omit(age))$out))
 
   # case-level missingness and complete cases vs base R
   sub <- d[, c("Age", "OverallTime", "Sex")]

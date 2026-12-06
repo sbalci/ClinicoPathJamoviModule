@@ -19,6 +19,7 @@ reviewer against this project's submodules, with external learning sources ident
 | `jamovi-library-audit/2026-10-23 jamovi library OncoPath 1.1.2 is on its way.md` | OncoPath (round 7; the report arrives in the library's "on its way" email for a release it is already publishing) | 2026-10-23 |
 | `jamovi-library-audit/2026-10-23 jamovi library meddecide 1-1-2 is on its way.md` | meddecide (round 8; the first round to inspect the options panels and results, 20 findings on a build the gate called clean) | 2026-10-23 |
 | `jamovi-library-audit/2026-11-20 jsurvival.md` | jsurvival 1.1.5 (round 9; "on its way" email, six findings, one HIGH on a build whose gate read 0 for that class) | 2026-11-20 |
+| `jamovi-library-audit/2026-12-05 jjstatsplot.md` | jjstatsplot 1.1.9 (round 10; "on its way" email on `cfe895f`, eight findings: 1 HIGH, 1 MEDIUM, 6 LOW; report dated 2026-12-03) | 2026-12-03 / 2026-12-05 |
 | User-supplied `2026-10-03 jYS.md` and `MODIFICATIONS_REPORT_EN.md` | external jYS 1.1.5; audit plus remediation account, not our closure evidence | 2026-10-03 / 2026-10-10 |
 
 Every rule below is something the reviewer *actually raised*, on real files, with
@@ -113,15 +114,20 @@ Rscript --vanilla tools/submodule_smoke.R ../<Module>   # installed namespace of
 #    catalog scope, " [..]" and \u{} inside .(), translated sprintf
 #    specifiers, notice title colours, sentinel $insert() index,
 #    description block scalars, bug-report URL, dataset descriptions,
-#    heavy setState payloads (key or value side, section 17)          [CRITICAL..LOW]
+#    heavy setState payloads (key or value side, section 17),
+#    text-number cells (FAIL), minApp 3-part semver & dep floors (FAIL),
+#    notice channels, menuIcons, i18n splices, control sentence case,
+#    and label notation / package names / eponyms                     [CRITICAL..LOW]
 python3 tools/release_gate.py      # FAIL lines block; read every WARN for shipped analyses
 python3 tools/release_gate.py --root ../<Module>   # the same checks on the tree the reviewer reads
 
-# 10. jamovi 28.3 features vs module-wide minApp                        [anticipatory]
-grep -n '^minApp' jamovi/0000.yaml          # File option / Text result => must be >= 28.4.0 (File) / 28.11.0 (Text)
+# 10. minApp format, CRAN-snapshot floors, and jamovi 28.3 features
+grep -n '^minApp' jamovi/0000.yaml          # must be 3-part semver (e.g. 28.0.0; unquoted 28.0 parses as YAML float and crashes jamovi-compiler)
 grep -nE 'type: (File|Text) *$|mode: vector' jamovi/*.a.yaml jamovi/*.r.yaml
 #    a `type: Text` table COLUMN is not a Text result (false hit); release_gate.py
-#    check_min_app (run in item 9) skips columns, FAILs File/Text under minApp < 28.3.0 (script not yet updated: should be 28.4.0 for File, 28.11.0 for Text)
+#    check_min_app (run in item 9) skips columns, FAILs non-3-part minApp (e.g. float 28.0),
+#    FAILs shipped modules declaring ggforce >= 0.5.0 under minApp < 28.0.0 (jamovi 2.7 ships 0.4.2),
+#    FAILs File/Text under minApp < 28.3.0 (should be 28.4.0 for File, 28.11.0 for Text),
 #    and WARNs on mode: vector
 
 # 11. An ERROR the user sees before they have configured anything      [MEDIUM]
@@ -232,6 +238,26 @@ Plus the cheap metadata gates the reviewer checks first:
   rest), cut to the columns that are drawn, with the measured size in a `# state-payload:` line.
 - `jmvcore::reject()` gets its values after `code =`; a second positional argument is the code
   ([section 16](#16-rule-never-wrap-jmvcorereject-in-a-catch-all-trycatch)).
+- If the module ships a ribbon icon (`jamovi/icon.svg`), declare it under `menuIcons:` in
+  `jamovi/0000.yaml` keyed by exact `menuGroup`, and delete any duplicate `inst/jamovi/icon.svg`
+  (`check_menu_icons`, [section 30](#30-the-official-process-requirements-submission-updates)).
+- One notice presentation per module (prefer `jmvcore::Notice`), no analysis writing to two notice
+  channels at once, and no bare English severity prefixes bypassing `.()`
+  (`check_notice_channels`, [section 13](#13-notices-the-native-element-and-the-insert-trap)).
+- Individual UI controls (`TextBox`, `ComboBox`, `CheckBox`) are sentence case even when they
+  inherit `.a.yaml`'s `title:`; no R package or ggplot theme names (`(ggpubr)`, `theme_minimal`)
+  in clinician-facing labels (`ggstatsplot` theme exempt); accented eponyms keep their diacritics
+  (`Cramér's V`, written `Cram\u00e9r's V` in R) (`check_control_sentencecase`,
+  `check_label_notation`, [section 12](#12-rule-ui-label-conventions)).
+- No `paste()` or single-word `ifelse()` splicing of `.()` fragments (`check_i18n_splices`,
+  [section 9](#9-rule-translatable-strings-are-whole-sentences)), and no R-formatted numbers pushed
+  into `type: text` table cells (`check_text_number_cells` **FAIL** since 2026-12-05, 0 shipped
+  across all five siblings; use `""` — not `NA_real_` — for inapplicable cells in split typed
+  columns, [section 6](#6-rule-row-structure-that-isnt-result-dependent-belongs-in-init)).
+- `minApp` in `jamovi/0000.yaml` is a 3-part semver string (e.g. `28.0.0`, never unquoted `28.0`
+  which parses as a YAML float and crashes `jamovi-compiler/index.js:323`) and satisfies the
+  target jamovi series' CRAN snapshot (`ggforce >= 0.5.0` requires `minApp >= 28.0.0`;
+  `check_min_app` **FAIL**, [section 30](#30-the-official-process-requirements-submission-updates)).
 
 ---
 
@@ -275,6 +301,12 @@ problems, not one-off bugs** — when one function does it, the whole module doe
 | 31 | Dotted `.a.yaml` option names (`test.value`, `conf.level`, `bf.message`) | Audited JJ 3; 2026-11-28 umbrella/five-sibling sweep 0; `check_dotted_options` now FAIL for shipped analyses | LOW |
 | 32 | Inert `Remotes:` entry left in a sibling `DESCRIPTION` after vendoring/dropping | Audited JJ 1 (`arcdiagram`, rounds 2 & 4); current five-sibling count 0 on 2026-11-28; `check_dead_remotes` WARN | LOW–INFO |
 | 33 | Finished `ggplot` object or bare/wrapped raw data frame passed to `setState()` | Audited JJ 5 sites; current detector catches 4/5, helper-return hullplot needs runtime size measurement; current JJ count 0 | LOW |
+| 34 | Ribbon icon (`jamovi/icon.svg`) undeclared in `0000.yaml` `menuIcons:` + duplicate `inst/jamovi/icon.svg` | 5 of 5 siblings + umbrella (round 10 sweep, 2026-12-05); JJ 0 post-implement, 4 siblings open; `check_menu_icons` WARN | LOW |
+| 35 | Multiple notice systems / dual-channel notices in one module, plus bare English severity prefixes | JJ 3 presentations, 3 dual-channel, 21 bare prefixes → 0 post-implement (all 18 on native `jmvcore::Notice` via `.renderNativeNotices()`); MD 3 presentations; CPD 2 presentations, 6 bare prefixes; `check_notice_channels` WARN | MEDIUM |
+| 36 | Title Case individual controls (inherited from `.a.yaml` `title:`), R package names in labels (`ggpubr`, `easyalluvial`, `RColorBrewer`, `theme_minimal`), and unaccented `Cramér's V` | JJ 10 analyses (90 controls) + 34 package/theme + 3 `Cramer's V` → 0 post-implement; JS 6 analyses (40 controls) + 2 hits; CPD 26 hits (incl. `easyalluvial`); OP 1 hit; `check_control_sentencecase` + `check_label_notation` WARN | LOW |
+| 37 | `paste()` / single-word `ifelse()` splicing `.()` fragments without interior padding | JJ 7 sites → 0 post-implement, CPD 2, OP/MD/JS 0; `check_i18n_splices` WARN | LOW |
+| 38 | R-formatted numbers pushed into `type: text` table columns | R2 JJ, R8 MD, R10 JJ (`linechart`, `lollipop`, plus indirect `list()` in `jjsegmentedtotalbar::detailed_stats`) → 0 shipped across all five siblings since 2026-12-05 (2 unshipped debt); `check_text_number_cells` **FAIL** | LOW |
+| 39 | Non-3-part semver `minApp` (YAML float `28.0` crashes `jamovi-compiler`) or CRAN-snapshot dependency floor exceeding `minApp` (`ggforce >= 0.5.0` vs jamovi 2.7's `0.4.2`) | JJ 1.1.9 maintainer build feedback (2026-12-05) → `minApp: 28.0.0`, 0 across all six trees; `check_min_app` **FAIL** | HIGH (build break) |
 
 **The lesson:** when a review names one instance, grep for the class and fix all
 of it. The reviewer explicitly rewards this — "several of them by fixing the
@@ -709,8 +741,22 @@ ragged. Split numeric statistics into a `type: number` column.
 Round 8 (2026-10-23 meddecide [LOW]) found it again in `agreement`'s sample-size table
 (`value = base::format(k0, digits = 3)`). A key/value table mixing a text row (the metric) with
 numeric rows needs two columns or two tables; a single `number` column cannot hold the label.
-**Enforce it:** `check_text_number_cells` (WARN) — `format()`/`formatC()`/`sprintf()`/`prettyNum()`
-into a `value =` cell; the reviewer's 4 sites exactly, 0 in the other four modules.
+
+Round 10 (2026-12-05 jjstatsplot [LOW]) raised `linechart` and `lollipop` **again** for the exact
+same two summary tables first named in round 2 (`2026-08-18`). Round 2's response marked the
+finding `DONE` while noting "splitting the `type: text` column … out of scope here", leaving no
+PARTIAL status and no breadcrumb, and `check_text_number_cells` read 0 on `cfe895f` for two
+reasons: its single-line regex missed multi-line `table$setRow(\n  ..., value = base::format(...))`
+(`lollipop.b.R:895`), and it did not recognise custom numeric formatters like `private$.fmtNum()`
+(`linechart.b.R:647`).
+
+**Enforce it:** `check_text_number_cells` (**FAIL**, promoted 2026-12-05 after sweeping shipped
+hits to 0 across all five siblings and the umbrella; 2 unshipped debt) — parses multi-line
+`setRow()`/`addRow()`/`setCell()` calls per method, matches `format()`/`formatC()`/`sprintf()`/`prettyNum()`
+and custom `private$.fmt*()` helpers, checks each table's `.r.yaml` column types so `type: number`
+columns (e.g. `checkdata::distribution` `round()`) are not falsely flagged, and skips `object.size()`
+and composite unit strings. Note one remaining blind spot found during the Round 10 implement sweep:
+indirect `list()` packing before a loop (`stats_values <- list(total = private$.fmtTotal(...), min_pct = paste0(min_pct, "%"))` fed to `setRow(rowKey = key, values = list(value = stats_values[[key]]))` in `jjsegmentedtotalbar::detailed_stats`) bypasses call-local matching — guard that shape with a class test asserting no shipped `value` column is `type: text` and checking unrounded numeric `asDF` values. When splitting a key-value summary table into typed columns (`count: integer`, `value: number`, `percentage: number`/`format: pc`, `details: text`), write `""` — **never `NA_real_`** — into inapplicable numeric cells: `NA_real_` serialises to ProtoBuf `d: nan` (rendering literal `NaN` in jamovi's UI), whereas `""` serialises to `s: ""` (blank in UI, `NA_real_` in `$asDF`).
 
 ---
 
@@ -1015,6 +1061,38 @@ non-literal, which the extractor never sees; and it counts developer-only `stop(
 `message()` text. That is too many and too mixed to promote: read the list for the analysis being
 released, do not sum it.
 
+### Round 10: `paste()` and `ifelse()` splices carry no padding inside `.()` (2026-12-05 jjstatsplot [LOW])
+
+`check_i18n_padding` read 0 on `jjstatsplot` 1.1.9 (`cfe895f`), and the reviewer still found three
+classic word-order splices plus three unwrapped explanation notes:
+
+- `paste(.('Sample size:'), n_eff, .('weighted observations (from'), nrow(df), .('tabulated rows)'))`
+  (`R/jjpiestats.b.R:297–302`, introduced in `3c1825d` after round 4)
+- `paste(.("Lollipop Chart:"), dep_var, .("by"), group_var)` (`R/lollipop.b.R:1200`)
+- `ifelse(network_data$density > 0.5, .("highly"), ifelse(..., .("moderately"), .("sparsely")))`
+  spliced into `sprintf(.("(%s connected)"), density_interp)` (`R/jjarcdiagram.b.R:1220, :1249–1250`)
+- Three unwrapped notes in `R/statsplot2.b.R:343, :349, :354` (already flagged under
+  `check_untranslated_prose`: `statsplot2::.generateExplanationMessage (23)`).
+
+Because `paste()` inserts spaces automatically, none of those `.()` literals has leading or trailing
+whitespace, so `check_i18n_padding` is blind to them. Replace each `paste()` splice with one `.()`
+template using `{}` placeholders and `jmvcore::format()` (or `.fmt()`), and translate whole phrases
+(`"highly connected"`, `"moderately connected"`, `"sparsely connected"`) rather than standalone
+adverbs.
+
+**Enforce it:** `check_i18n_splices` (WARN, added 2026-12-05) — catches `paste()`/`paste0()`
+splicing two `.()` literals around a non-literal expression (ignoring literal HTML separators like
+`"</b> "` between a bold label and a complete sentence), single-word lowercase `.()` inside
+`ifelse()`, and `paste(.("..."), val, sprintf(.("...")))`. Post-implement 2026-12-05: jjstatsplot
+**0** (down from 7), ClinicoPathDescriptives 2 (`alluvial.b.R:1049`, `checkdata.b.R:984`),
+OncoPath/meddecide/jsurvival 0. Note: still blind to multi-line `paste()` splices across separate
+variables — keep running a pseudo-catalog test (`«…»`) for full coverage. **Test recipe (2026-12-05):**
+`testthat::with_mocked_bindings(. = ..., .package = "jmvcore")` does **not** intercept bare `.()`
+calls inside a jamovi package because the package's imports environment holds a copied binding of
+`jmvcore::.`. Mock `.` in `imp <- parent.env(get("<fn>Class")$parent_env)` (unlock/assign/restore
+via `on.exit()`) to return `paste0("\u00ab", s, "\u00bb")`: a spliced sentence renders multiple
+`«...»` pairs, whereas a whole-sentence `.fmt(.(...), ...)` template renders one continuous frame.
+
 ---
 
 ## 10. Rule: every package used must be declared — including base packages
@@ -1232,6 +1310,48 @@ dropped, because it also matches "optimism" and would have failed jsurvival. Lis
 any `.a/.u/.r.yaml` title or label, a label starting "Explain", and "Fleiss kappa"/"Cohen kappa"
 in `.()` text. On the audited build: the reviewer's sites plus the `kappaSize` siblings and three
 "(kappaSize)" results titles they did not name. Case, synonyms, units and ranges need a reader.
+
+### Round 10: inherited `.a.yaml` titles, R package names, and accented eponyms (2026-12-05 jjstatsplot [LOW])
+
+Three label gaps surfaced on `jjstatsplot` 1.1.9 (`cfe895f`):
+
+1. **Title Case individual controls live in `.a.yaml` when `.u.yaml` omits `label:`.** Round 2
+   (`2026-08-20`) sentence-cased explicit `label:` overrides in 9 `.u.yaml` files and stopped; the
+   other 10 analyses omit `label:` in `.u.yaml`, so jamovi displays `.a.yaml`'s `title:` directly.
+   Roughly 90 TextBox and ComboBox controls therefore stayed Title Case (`Point Transparency`,
+   `X-Axis Label`, `Statistical Test Type`), while newer analyses (`jjdotchart`, `jjbetweenstats`,
+   `jjwithinstats`) used sentence case. Remember: `jamovi_a_yaml_guide.md` previously showed Title
+   Case `title:` examples, teaching the anti-pattern.
+2. **No R package or ggplot theme names in user-facing labels.** Labels like `ggpubr color palette`,
+   `Correlation Method (ggpubr)`, `Publication-Ready Plots (ggpubr)` and `Default (theme_minimal)`
+   expose implementation details clinicians neither know nor need — name the decision instead
+   (`Color palette`, `Correlation method`, `Publication plots`, `Default (minimal)`). The one
+   explicit reviewer exception is `"ggstatsplot theme"`, which names a recognisable visual style in
+   a ggstatsplot wrapper. Note that `check_collapsebox_titlecase` previously carried a comment
+   condoning `"(ggpubr)"` and `"(visdat)"` — that condonation is removed.
+3. **Accented eponyms keep their diacritics consistently.** `Cramér's V` appeared as unaccented
+   `Cramer's V` in `jamovi/jjsegmentedtotalbar.r.yaml:215` (a published table column title) and
+   `R/statsplot2.b.R:349, :354`, while `jjbarstats.a.yaml` and `jjpiestats.a.yaml` used `Cramér's V`.
+   In `.yaml` write the literal UTF-8 character (`Cramér's V`); in `.R` write the unbraced escape
+   `Cram\u00e9r's V` (never braced `\u{00e9}` inside `.()`, which the i18n extractor fails to
+   decode — [section 7](#7-rule-no-named-html-entities-except-the-structural-five) and
+   [section 9](#9-rule-translatable-strings-are-whole-sentences)). None of these edits renames an
+   option, so no saved `.omv` breaks.
+
+**Enforce it:**
+- `check_control_sentencecase` (WARN, added 2026-12-05) — resolves every `TextBox`, `ComboBox` and
+  `CheckBox` in `jamovi/*.u.yaml` to its effective displayed label (`u.yaml` `label:` if present,
+  else matching `.a.yaml` `title:`) and flags Title Case. On 2026-12-05: jjstatsplot 10 analyses
+  (90 controls: `advancedraincloud` 25, `jjscatterstats` 18, `jjcorrmat` 14, `jjdotplotstats` 14,
+  `hullplot` 10, `raincloud` 3, `statsplot2` 3, `jjpiestats` 1, `jjridges` 1, `jwaffle` 1),
+  jsurvival 6 analyses (40 controls), OncoPath/ClinicoPathDescriptives/meddecide 0.
+- `check_label_notation` (WARN, extended 2026-12-05) — now also flags snake_case ggplot helpers
+  (`theme_*`, `geom_*`, `scale_*`), R implementation package names (`ggpubr`, `ggalluvial`,
+  `easyalluvial`, `RColorBrewer`, `visdat`, `ggplot2`, etc.; `ggstatsplot` exempt), and unaccented
+  `Cramer's V` across YAML titles and R string literals (including outside `.()`). Post-implement
+  2026-12-05: jjstatsplot **0** (down from 33 + 4 `easyalluvial`/`RColorBrewer` sites caught by
+  manual sweep), ClinicoPathDescriptives 26 (now includes `alluvial.a.yaml:216` `easyalluvial`),
+  jsurvival 2, OncoPath 1 (`pathagreement.b.R:6105`), meddecide 0.
 
 ### Native controls for the value's shape (2026-10-23 meddecide [MEDIUM]/[LOW])
 
@@ -1472,6 +1592,42 @@ withdrawn, search for the mechanism's other names as well.
 The finding itself, hand-styled banners in all nine analyses, was DEFERRED by the maintainer on
 2026-11-22. The message helper of each analysis carries the breadcrumb and its trigger: revisit
 when these messages have been tried as `jmvcore::Notice` in the jamovi application.
+
+### Round 10: four notice systems in one module escalated notices to MEDIUM (2026-12-05 jjstatsplot [MEDIUM])
+
+Prior rounds raised custom notices at LOW. On `jjstatsplot` 1.1.9 (`cfe895f`), the reviewer raised
+it to **MEDIUM** because a user moving across the 19 analyses sees four incompatible mechanisms:
+
+1. Plain text in a `Preformatted` element with text severity prefixes (7 analyses: `lollipop`,
+   `statsplot2`, `jjridges`, `jwaffle`, `jjbarstats`, `jjpiestats`, `jjarcdiagram`).
+2. Hand-styled `<div>` banners in an `Html` element (`hullplot`, `jjcorrmat`, `jjdotchart`,
+   `jjdotplotstats`, `jjsegmentedtotalbar`, plus `advancedraincloud`'s `analysisNotes`).
+3. Native `jmvcore::Notice` (`linechart`, `jjscatterstats`, `jjbetweenstats`).
+4. Dual-channel output in a single analysis: `jwaffle` writes the same messages to both a hidden
+   `warnings` `Html` element and a `notices` `Preformatted` element (and reconciling the new
+   detector also flagged `jjridges` and `jjscatterstats` writing to two channels).
+
+Compounding the split: 21 severity labels across 7 analyses (`"ERROR: "`, `"IMPORTANT WARNING: "`,
+`" STRONG WARNING:"`) are bare English strings outside `.()`, below `check_untranslated_prose`'s
+4-word threshold. The reviewer explicitly acknowledged the title-plus-detail limitation documented
+in `lollipop.b.R:75` and `jjridges.b.R:38` and repeated the platform stance: standardise on native
+`jmvcore::Notice` (putting `{title}: {detail}` in one content sentence via `jmvcore::format()` for
+now, following `jjscatterstats::.setNativeNotice()` and `linechart::.emitNotice()`) and **file**
+the jamovi feature request drafted in round 7
+(`jamovi-library-audit/drafts/2026-10-24 jamovi feature request - Notice with title and body.md`,
+still unfiled as of 2026-12-05) at <https://github.com/jamovi/jamovi/issues>.
+
+**Enforce it:** `check_notice_channels` (WARN, added 2026-12-05) — flags (1) dual-channel analyses
+writing notices to two outputs, (2) bare English severity prefixes in notice renderers not wrapped
+in `.()`, and (3) on single-module trees (`--root`), mixing ≥2 notice presentations across shipped
+analyses (recognises shared `.renderNativeNotices()` as native). Post-implement 2026-12-05:
+jjstatsplot **native 18, 0 dual, 0 bare** (consolidated via `R/utils-ggstatsplot.R::.renderNativeNotices()`);
+meddecide 3 presentations, 0 dual, 0 bare; ClinicoPathDescriptives 2 presentations, 0 dual, 6 bare;
+OncoPath and jsurvival clean (1 presentation each, 0 dual, 0 bare).
+
+**Empirical `jmvcore::Group` hazards when updating native notices across reruns (2026-12-05):**
+- `jmvcore::Group$remove(name)` has an off-by-one bug (`after <- private$.items[index:length(private$.items)]` retains the target item instead of removing it). Do **not** call `$remove()` to clear stale `.notice*` slots on rerun; instead update existing slots in place via `Notice$set()` / `$setContent()` / `$setVisible(TRUE)` and hide unused slots via `$setVisible(FALSE)`.
+- `jmvcore::Group$insert(i, item)` duplicates items when `i > length(items)` (`i:length(items)` counts backwards). Always branch `if (i <= length(items)) insert(i, item) else add(item)`. See `R/utils-ggstatsplot.R::.renderNativeNotices()`.
 
 ---
 
@@ -2243,6 +2399,94 @@ the six the gate on the audited build (daefb1e) read 0.
     unreachable are kept by maintainer decision; without a breadcrumb the next round, or the next
     cleanup, raises or removes them again.
 
+### Round 10 (2026-12-05 jjstatsplot, release 1.1.9)
+
+A fourth "on its way" email (report dated 2026-12-03, commit `cfe895f`, email received 2026-12-04).
+Every round-2/4 correctness, export, state, `requiresData`, `clearWith`, `NAMESPACE`, `Remotes:`,
+citation, `TODO`, and preset finding held — the reviewer praised all 14 areas in "What's Already
+Working Well". Eight findings remained (1 HIGH, 1 MEDIUM, 6 LOW), focused on result presentation,
+UI polish, and icon metadata.
+
+| # | Finding | Class | Recurrence | Root cause | Detector (audited `cfe895f`) | Docs updated |
+|---|---|---|---|---|---|---|
+| 1 | Raincloud HTML tables (HIGH) | Tabular data as HTML (§26) | RECURRED (4th module: OP, MD, JS, JJ) | WARN-SKIMMED, INSTANCE (`advancedraincloud` migrated, `raincloud` deferred) | `check_html_tables` (existing WARN): **3/3 methods, 4/4 tables exact** (`raincloud`) | §2, §18, §26; tables guide |
+| 2 | Four notice systems, mostly bypassing `jmvcore::Notice` (MEDIUM) | Notice consolidation & bare severity prefixes (§13) | RECURRED (escalated LOW → MEDIUM) | NO-CHANNEL (draft feature request unfiled), INSTANCE, NO-CHECK (bare 1–2 word prefixes < 4-word threshold) | `check_notice_channels` (new WARN): **3 presentations** (`html 10, native 3, preformatted 7`), **3 dual-channel** (`jwaffle` + `jjridges`, `jjscatterstats` missed by reviewer), **21 bare prefixes** across 7 analyses | §1, §2, §13, §18; notices guide; commands/skills |
+| 3 | `jamovi/icon.svg` not declared in `menuIcons:` + duplicate `inst/jamovi/icon.svg` (LOW) | Ribbon icon metadata (§30) | NEW | NO-RULE, NO-CHECK (all 5 siblings + umbrella affected) | `check_menu_icons` (new WARN): **2/2 issues exact** in JJ; 5/5 siblings + umbrella hit | §1, §2, §18, §30; module patterns guide; commands/skills |
+| 4 | Numeric summary values sent as `type: text` (LOW) | R-formatted numbers in text columns (§6) | RECURRED (first raised R2 `2026-08-18` on the exact same two tables) | NO-CHANNEL (R2 marked DONE while deferring column split with no breadcrumb) + NO-CHECK (`check_text_number_cells` was single-line only and missed `.fmtNum()`) | `check_text_number_cells` (upgraded WARN): **6/6 cells exact** (`linechart:647, 650, 653`, `lollipop:895, 898, 901`), 0 in OP/CPD/MD/JS | §1, §6, §18; tables guide; commands/skills |
+| 5 | Translatable sentences spliced from fragments + 3 unwrapped `statsplot2` notes (LOW) | Spliced `.()` fragments & untranslated prose (§9) | RECURRED (3rd JJ round: R2, R4, R10; `jjpiestats` splice added in `3c1825d` after R4) | INSTANCE, NO-CHECK (`paste()`/`ifelse()` carry no interior space, so `check_i18n_padding` read 0) + WARN-SKIMMED (`statsplot2` already flagged by `check_untranslated_prose`) | `check_i18n_splices` (new WARN): **7/7 sites exact** (`jjarcdiagram:1220,1249,1250`, `jjpiestats:297,299,302`, `lollipop:1200`); `check_untranslated_prose` flags `statsplot2::.generateExplanationMessage (23)` | §1, §2, §9, §18; i18n guide; commands/skills |
+| 6 | Control labels: Title Case (~90) and R package names (`ggpubr`, `theme_minimal`) (LOW) | UI label case & implementation jargon (§12) | Title Case: RECURRED (R2 swept `.u.yaml` only); package names: NEW sub-class | INSTANCE + NO-CHECK (inherited `.a.yaml` `title:` unchecked) + TAUGHT (`jamovi_a_yaml_guide.md` showed Title Case `title:`; `check_collapsebox_titlecase` condoned `(ggpubr)`/`(visdat)`) | `check_control_sentencecase` (new WARN): **10/10 analyses, 90 labels**; `check_label_notation` (extended WARN): **30 package/theme hits** (incl. `.r.yaml` `ggpubr` titles; `ggstatsplot` exempt) | §1, §2, §12, §18; a.yaml & u.yaml guides; commands/skills |
+| 7 | `Cramér's V` missing its accent in 2 files / 3 sites (LOW) | Accented statistical eponyms (§12) | NEW sub-class | NO-RULE, NO-CHECK (`check_label_notation` checked only non-possessive `Fleiss`/`Cohen kappa` inside `.()`) | `check_label_notation` (extended WARN): **3/3 exact** in JJ (`jjsegmentedtotalbar.r.yaml:215`, `statsplot2.b.R:349,:354`), plus OP 1, CPD 1 | §1, §12, §18; i18n & u.yaml guides |
+| 8 | Function lengths keep growing (~80+ >120 lines; `.plot()` ~690) (LOW) | Maintainability (§2) | NO-CHANNEL / standing DEFERRED (4th JJ round: 30+ → 45 → 55 → 84) | Standing decision (no length FAIL gate; risk of drift from line-count-only splits) | None by decision (84 methods >120 lines measured on `cfe895f`) | §18; `recurring-classes.md` |
+
+**Dated six-tree sweep (2026-12-05, after adding/upgrading Round 10 checks; all new/upgraded checks WARN):**
+
+| Tree (HEAD at 2026-12-05) | `html_tables` | `notice_channels` (kinds / dual / bare) | `menu_icons` issues | `text_number_cells` | `i18n_splices` | `control_sentencecase` (analyses) | `label_notation` (pkg / theme / eponym) |
+|---|---|---|---|---|---|---|---|
+| `jjstatsplot` (`cfe895f`) | 3 | 3 / 3 / 21 | 2 | 6 | 7 | 10 (90 labels) | 33 |
+| `OncoPath` (`6466ec6`) | 0 | 1 / 0 / 0 | 2 | 0 | 0 | 0 | 1 |
+| `ClinicoPathDescriptives` (`ebdebad`) | 11 | 2 / 0 / 6 | 2 | 0 | 2 | 0 | 25 |
+| `meddecide` (`a73b89c`) | 0 | 3 / 0 / 0 | 2 | 0 | 0 | 0 | 0 |
+| `jsurvival` (`c6207cb`) | 0 | 1 / 0 / 0 | 2 | 0 | 0 | 6 (40 labels) | 2 |
+
+**Strengths retained.** Every round-2/4 correctness, export, state, `requiresData`, `clearWith`,
+`NAMESPACE`, `Remotes:`, citation, security, `.events.js`, panel layout, fast `.init()`, dataset
+presence, and test-coverage gain held on `cfe895f` (0 blocking findings in the gate). This learn
+pass touched only detectors, self-tests, guides, commands, skills, `CHANGELOG.md`, and `STATUS.md`;
+no runtime analysis, schema, or sibling repository was modified.
+
+**What to do differently (round 10):**
+
+1. **A known WARN on a HIGH class is still a HIGH on release day.** `check_html_tables` caught
+   every single table in Finding 1 on `cfe895f`; it shipped only because the WARN was deferred
+   after migrating `advancedraincloud`. Clear `check_html_tables` before tagging a release.
+2. **Never mark a two-part finding DONE when half is deferred.** Round 2 closed the `.init()` row
+   skeleton in `linechart` and `lollipop` and marked the finding DONE while leaving the `type: text`
+   column split undone and un-breadcrumbed — guaranteeing it would return. Mark it PARTIAL with a
+   breadcrumb, or fix both halves.
+3. **A control's label lives in `.a.yaml` whenever `.u.yaml` omits `label:`.** Auditing `.u.yaml`
+   alone missed ~90 Title Case controls across 10 analyses. Check the effective rendered label
+   (`.u.yaml` `label:` fallback to `.a.yaml` `title:`), and keep `.a.yaml` guide examples in
+   sentence case.
+4. **Watch for condoning comments in your own detectors.** `check_collapsebox_titlecase` explicitly
+   exempted `"(ggpubr)"` and `"(visdat)"` while the reviewer flags R package names in user-facing
+   labels. Question exemptions whenever a reviewer raises the class.
+5. **Single-line regexes and file-level alias maps both hide real hits.** `check_text_number_cells`
+   missed `lollipop` because `setRow()` spanned lines, missed `linechart` on the first rewrite
+   because a file-level `table` alias let `.populateCorrelation()` shadow `.populateSummary()`, and
+   missed `private$.fmtNum()`. Parse balanced calls per method and check each table's column types.
+6. **File drafted platform feature requests instead of keeping bespoke workarounds.** Mixing four
+   notice systems in one module escalated notices from LOW to MEDIUM, while our round-7 feature
+   request draft stayed unfiled in `drafts/`. Standardise on native `jmvcore::Notice` (or one shared
+   helper while an upstream request is actually filed and open).
+7. **Always check module-level metadata across all five siblings.** `jamovi/icon.svg` without
+   `menuIcons:` plus duplicate `inst/jamovi/icon.svg` affects all 5 siblings and the umbrella alike.
+
+**Post-implement second learn pass (2026-12-05, after implementing Findings 1–8 + jamovi 2.7 `minApp` fix):**
+All 7 actionable findings in `2026-12-05 jjstatsplot.md` are DONE and Finding 8 (long functions) is
+standing DEFERRED (`release_gate.py --root`: `0 blocking, 2 advisory`, down from 12; full sibling
+suite 22/22 files, 2,092 pass, 0 fail, 0 err, 3 skips, `ClinicoPath` refused; `_updateModules.R --dry-run jjstatsplot`: `0 add, 0 update, 0 delete, 181 unchanged`).
+
+| Tree (post-implement 2026-12-05) | `html_tables` | `notice_channels` (kinds / dual / bare) | `menu_icons` | `text_number_cells` (**FAIL**) | `i18n_splices` | `control_sentencecase` | `label_notation` | `minApp` (**FAIL** format/floor) |
+|---|---|---|---|---|---|---|---|---|
+| `jjstatsplot` (post-implement) | **0** | **1 (`native 18`) / 0 / 0** | **0** | **0** | **0** | **0** | **0** | **28.0.0 (0 FAIL)** |
+| `OncoPath` (`6466ec6`) | 0 | 1 / 0 / 0 | 2 | 0 | 0 | 0 | 1 | 2.7.27 (0 FAIL) |
+| `ClinicoPathDescriptives` (`ebdebad`) | 11 | 2 / 0 / 6 | 2 | 0 | 2 | 0 | 26 | 2.7.27 (0 FAIL) |
+| `meddecide` (`a73b89c`) | 0 | 3 / 0 / 0 | 2 | 0 | 0 | 0 | 0 | 2.7.27 (0 FAIL) |
+| `jsurvival` (`c6207cb`) | 0 | 1 / 0 / 0 | 2 | 0 | 0 | 6 | 2 | 2.7.27 (0 FAIL) |
+
+Five lessons discovered while implementing the fixes:
+
+8. **Unquoted `minApp: 28.0` crashes `jamovi-compiler`; CRAN-snapshot floors also require `minApp` bumps.**
+   jamovi 2.7 builders failed lazy-loading `jjstatsplot 1.1.9` (`ggforce 0.4.2 is being loaded, but >= 0.5.0 is required`), and the maintainer suggested `minApp: 28.0`. Empirically, `js-yaml` parses unquoted `minApp: 28.0` as numeric `28`, crashing `jamovi-compiler/index.js:323` (`packageInfo.minApp.split is not a function`). Always write 3-part semver `minApp: 28.0.0`. Now enforced by `check_min_app` (**FAIL** on non-string or non-`x.y.z` `minApp`, and **FAIL** on shipped modules requiring `ggforce >= 0.5.0` under `minApp < 28.0.0`; 0 hits across all 6 trees).
+9. **`jmvcore::Group$remove()` has an off-by-one bug, and `Group$insert()` duplicates past length.**
+   Updating native notices in place via `Notice$set()` and hiding surplus slots via `$setVisible(FALSE)` (with `if (i <= length(items)) insert(i, item) else add(item)`) avoids both bugs (`R/utils-ggstatsplot.R::.renderNativeNotices()`, recognised by `check_notice_channels`).
+10. **Writing `NA_real_` into inapplicable `type: number` table cells renders literal `NaN` in jamovi.**
+    When splitting a key-value summary table into typed columns (`count: integer`, `value: number`, `percentage: number`/`format: pc`, `details: text`), write `""` to inapplicable cells (`s: ""` in ProtoBuf → blank in UI, `NA` in `$asDF`). Also: `Table$new(rows = 1)` does not populate rows until `addRow()`, `Table$addFootnote()` is cell-only (`setNote()` for table-wide), and `Table$rowCount` returns `double`.
+11. **A reconciled regex detector still misses indirect `list()` packing and unlisted R packages.**
+    `check_text_number_cells` missed `jjsegmentedtotalbar::detailed_stats` (values packed into `stats_values <- list(...)` before a `setRow()` loop), and `_R_PKG_LABEL` missed `easyalluvial` and `RColorBrewer` (both now added to `_R_PKG_LABEL`, catching `ClinicoPathDescriptives` `alluvial.a.yaml:216` too). With all 5 siblings and the umbrella at 0 shipped hits, `check_text_number_cells` is promoted from WARN to **FAIL** (2 unshipped debt).
+12. **Mocking `.()` for pseudo-translator tests requires patching the package imports environment.**
+    `testthat::with_mocked_bindings(. = ..., .package = "jmvcore")` does not affect bare `.()` inside a loaded package because `parent.env(ns)` holds a copied binding. Patching `.` in `parent.env(get("<fn>Class")$parent_env)` with `on.exit()` restoration exposes every fragment splice in `«...»` guillemets (`test-jjstatsplot-library-audit.R`).
+
 ### External learning (2026-10-03 jYS; remediation account 2026-10-10)
 
 The jYS audit passed schema-name consistency while finding incomplete `clearWith` dependencies,
@@ -2861,6 +3105,17 @@ object (`vartree::.run`). Fixtures: the round-9 block of `tools/test_release_gat
 "jsurvival computed values are Table rows, not HTML grids or printed text" in
 `tests/testthat/test-jsurvival-library-audit.R`.
 
+### Round 10: caught by the gate, shipped as a deferred WARN (2026-12-05 jjstatsplot [HIGH])
+
+Between rounds 9 and 10, `advancedraincloud` moved its statistics to native `Table`s (taking
+`jjstatsplot` from 9 hits down to 3), while `raincloud`'s four HTML tables (`statistics`,
+`normality`, pairwise and omnibus `comparison` across 3 methods) were deliberately deferred. On
+audited commit `cfe895f`, `check_html_tables` flagged all three methods (`raincloud::.generate_statistics`,
+`.generate_normality_tests`, `.generate_group_comparisons`) with 100% precision — no detector blind
+spot remained. On 2026-12-05, three modules are at 0 (`OncoPath`, `meddecide`, `jsurvival`),
+leaving `jjstatsplot` (3) and `ClinicoPathDescriptives` (11). Treat any shipped `check_html_tables`
+WARN as release-blocking: the reviewer has rated this class HIGH in three consecutive modules.
+
 ---
 
 ## 27. Rule: the module's own prose must agree with itself
@@ -3176,6 +3431,44 @@ for a bundled dependency. To trace a package to the import that brings it in, re
   FAILs a missing required field, a repeated `name`, a format other than `.omv`/`.csv`, or a
   missing file, and WARNs on repeated descriptions. Its rules are pinned by
   `python3 tools/test_release_gate.py`.
+
+### Ribbon icon: `menuIcons:` in `0000.yaml` (2026-12-05 jjstatsplot [LOW])
+
+Placing an SVG at `jamovi/icon.svg` is not enough: jamovi shows the default ribbon icon unless
+`jamovi/0000.yaml` declares a top-level `menuIcons:` mapping whose keys match each shipped
+`menuGroup` **verbatim**:
+
+```yaml
+menuIcons:
+  JJStatsPlot: icon.svg
+```
+
+Rules:
+
+- **One copy only:** keep the SVG in `jamovi/icon.svg` (`viewBox="0 0 74 44"`, compact, no
+  `<script>` tags, no external `http(s)://` references or editor bloat) and delete any duplicate
+  `inst/jamovi/icon.svg`.
+- **Exact `menuGroup` keys:** every key must match a shipped `menuGroup` in the module's
+  `.a.yaml` files (`JJStatsPlot`, `OncoPath`, `Exploration`, `Survival`; note `meddecide` ships
+  both `meddecide` and `Power`).
+- **`minApp` does not need to change:** `jamovi-compiler` (`0.3.5`) deep-copies top-level keys in
+  `0000.yaml` into `jamovi.yaml` and `jamovi-full.yaml`, and older jamovi builds (verified against
+  local jamovi `28.19.0.0` `modules.py`) safely ignore `menuIcons:`.
+- **Sweep (2026-12-05):** all five sibling modules and the umbrella currently carry both
+  `jamovi/icon.svg` and an identical `inst/jamovi/icon.svg` with no `menuIcons:` key.
+- **Enforce it:** `tools/release_gate.py` `check_menu_icons` (WARN until all five siblings declare
+  `menuIcons:` and drop `inst/jamovi/icon.svg`).
+
+### `minApp` format and CRAN-snapshot dependency floors (2026-12-05 jamovi 2.7 build feedback)
+
+- **Always use 3-part semver (`minApp: 28.0.0`), never unquoted 2-part `28.0`:** `js-yaml` parses
+  unquoted `28.0` as numeric `28`, crashing `jamovi-compiler/index.js:323`
+  (`packageInfo.minApp.split is not a function`).
+- **CRAN-snapshot floors also require raising `minApp`:** jamovi 2.7 ships `ggforce 0.4.2`, so a
+  module declaring `ggforce (>= 0.5.0)` in `DESCRIPTION` (`jjstatsplot` for built-in C++ concave
+  hulls) fails lazy-load on 2.7 builders and requires `minApp: 28.0.0`.
+- **Enforce it:** `tools/release_gate.py` `check_min_app` (**FAIL** on non-string or non-`x.y.z`
+  `minApp` and on shipped modules declaring `ggforce (>= 0.5.0)` under `minApp < 28.0.0`).
 
 ### Step 2: submitting
 

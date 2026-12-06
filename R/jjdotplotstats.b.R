@@ -100,87 +100,23 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # them (see .prepareData).
         .data_messages = NULL,
 
-        # Severity-ordered theme-safe HTML notice panel helper
+        # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .addNotice = function(message, type = "INFO") {
             if (is.null(private$.noticesList)) {
                 private$.noticesList <- list()
             }
-
-            # Translucent rgba() fills composite cleanly over both light and dark jamovi themes
-            style_info <- switch(type,
-                "ERROR" = list(
-                    bg = "rgba(216, 33, 50, 0.18)",
-                    border = "#dc3545"
-                ),
-                "STRONG_WARNING" = list(
-                    bg = "rgba(255, 202, 33, 0.23)",
-                    border = "#fd7e14"
-                ),
-                "WARNING" = list(
-                    bg = "rgba(255, 202, 33, 0.23)",
-                    border = "#ffc107"
-                ),
-                "INFO" = list(
-                    bg = "rgba(0, 123, 255, 0.14)",
-                    border = "#007bff"
-                ),
-                list(
-                    bg = "rgba(0, 123, 255, 0.14)",
-                    border = "#007bff"
-                )
-            )
-
-            # The severity word is user-visible, so it is translated here
-            # rather than leaking the internal enum name into the panel.
-            type_label <- switch(type,
-                ERROR          = .("Error"),
-                STRONG_WARNING = .("Important"),
-                WARNING        = .("Warning"),
-                INFO           = .("Note"),
-                type)
-
-            # data-severity carries the untranslated enum so tests and any
-            # downstream tooling can identify severity without scraping a word
-            # that changes with the interface language.
-            notice_html <- paste0(
-                "<div data-severity='", type, "' style='background-color: ", style_info$bg,
-                "; color: inherit; border-left: 4px solid ", style_info$border,
-                "; padding: 12px; margin: 8px 0;'>",
-                "<strong style='color: inherit;'>", type_label, ":</strong> ", message,
-                "</div>")
-
             private$.noticesList <- c(private$.noticesList,
-                                     list(list(type = type, html = notice_html)))
+                                     list(list(type = type, content = message)))
             private$.renderNotices()
         },
 
-        # Render in severity order, not call order.
-        #
-        # The list is appended to as validation walks its checks, and those
-        # checks are not ordered by severity: .validateInputs() raises the two
-        # sample-size STRONG_WARNINGs before the constant-variable ERROR, so a
-        # constant dependent variable in a small sample used to publish
-        # "STRONG_WARNING, STRONG_WARNING, ERROR" and bury the one message that
-        # says the analysis did not run. Rank here instead of reordering the
-        # checks, so any notice added later lands in the right band for free.
         .renderNotices = function() {
-            if (is.null(private$.noticesList) || length(private$.noticesList) == 0) {
-                return()
-            }
-
-            rank <- c(ERROR = 1L, STRONG_WARNING = 2L, WARNING = 3L, INFO = 4L)
-            ord  <- vapply(private$.noticesList,
-                           function(n) unname(rank[n$type]), integer(1))
-            ord[is.na(ord)] <- 4L
-            notices_html <- paste(
-                vapply(private$.noticesList[order(ord)], function(n) n$html, ""),
-                collapse = "\n")
-            self$results$notices$setContent(notices_html)
+            .renderNativeNotices(self, private$.noticesList)
         },
 
         .clearNotices = function() {
-            private$.noticesList <- NULL
-            self$results$notices$setContent("")
+            private$.noticesList <- list()
+            private$.renderNotices()
         },
 
         # Clean categorical columns: preserve haven_labelled value labels in declared
@@ -520,7 +456,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # et al. (2019) posterior Bayesian R-squared credible interval via Gibbs draws.
         .bayesAnovaSubtitle = function(data, group_var, dep_var, opts, seed_val) {
             df_bf <- data.frame(
-                .jj_y = as.numeric(data[[dep_var]]),
+                .jj_y = jmvcore::toNumeric(data[[dep_var]]),
                 .jj_g = droplevels(private$.cleanFactor(data[[group_var]]))
             )
             df_bf <- df_bf[is.finite(df_bf$.jj_y) & !is.na(df_bf$.jj_g), , drop = FALSE]
@@ -606,7 +542,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # test from an effsizetype-only fallback).
         .canComputeDefaultTest = function(data, group_var, dep_var, typestatistics) {
             df_t <- data.frame(
-                .jj_y = as.numeric(data[[dep_var]]),
+                .jj_y = jmvcore::toNumeric(data[[dep_var]]),
                 .jj_g = droplevels(private$.cleanFactor(data[[group_var]]))
             )
             df_t <- df_t[is.finite(df_t$.jj_y) & !is.na(df_t$.jj_g), , drop = FALSE]
@@ -643,7 +579,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # in statsExpressions/effectsize's 100-draw stratified percentile CI).
         .kruskalBcaSubtitle = function(data, group_var, dep_var, opts, seed_val) {
             df_kw <- data.frame(
-                .jj_y = as.numeric(data[[dep_var]]),
+                .jj_y = jmvcore::toNumeric(data[[dep_var]]),
                 .jj_g = droplevels(private$.cleanFactor(data[[group_var]]))
             )
             df_kw <- df_kw[is.finite(df_kw$.jj_y) & !is.na(df_kw$.jj_g), , drop = FALSE]
@@ -785,7 +721,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             df_se <- data.frame(
-                .jj_y = as.numeric(data[[dep_var]]),
+                .jj_y = jmvcore::toNumeric(data[[dep_var]]),
                 .jj_g = grp_clean
             )
 
@@ -904,7 +840,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             df_cap <- data.frame(
-                .jj_y = as.numeric(data[[dep_var]]),
+                .jj_y = jmvcore::toNumeric(data[[dep_var]]),
                 .jj_g = droplevels(private$.cleanFactor(data[[group_var]]))
             )
 
@@ -935,7 +871,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # cleaned data and the computed omnibus subtitle expression.
         .plainResultSentence = function(data, opts, n_groups, sub_expr, test_line, eff_line) {
             grp <- droplevels(private$.cleanFactor(data[[opts$group]]))
-            yv  <- as.numeric(data[[opts$dep]])
+            yv  <- jmvcore::toNumeric(data[[opts$dep]])
             grp_parts <- vapply(levels(grp), function(lv) {
                 vg <- yv[grp == lv]
                 vg <- vg[is.finite(vg)]
@@ -2092,7 +2028,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             y_col <- reserve(".jj_dep", names(data))
             x_col <- reserve(".jj_group", c(names(data), y_col))
-            data[[y_col]] <- as.numeric(data[[dep]])
+            data[[y_col]] <- jmvcore::toNumeric(data[[dep]])
             data[[x_col]] <- droplevels(private$.cleanFactor(data[[group]]))
             list(data = data, x = x_col, y = y_col)
         },

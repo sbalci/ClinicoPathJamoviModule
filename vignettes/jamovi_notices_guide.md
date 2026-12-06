@@ -2941,8 +2941,12 @@ Until then:
 
 Note: `insert()` with an index past the results group length (such as `insert(999, ...)`)
 triggers `jmvcore::Group$insert()`'s bounds-check bug where the results tree is padded with
-`NULL`s, causing serialization failure. Always use `$add()` for append or valid 1-based
-indices. See section 13.1 above.
+`NULL`s, causing serialization failure. Always branch `if (i <= length(items)) insert(i, item) else add(item)`.
+Also note **`jmvcore::Group$remove(name)` has an off-by-one bug** (`after <- private$.items[index:length(private$.items)]`
+retains the target item instead of dropping it): never call `$remove()` to clear stale native
+`Notice` slots across reruns. Instead, update existing `.notice*` slots in place via `Notice$set()`
+and hide unused slots via `$setVisible(FALSE)` (see `R/utils-ggstatsplot.R::.renderNativeNotices()`,
+recognised as native by `check_notice_channels`). See section 13.1 above.
 
 Also note `jmvcore::NoticeType` is `ERROR = 0`, `STRONG_WARNING = 1`,
 `WARNING = 2`, `INFO = 3`. Hand-written `switch()` mappings in `.addNotice()`
@@ -3178,4 +3182,24 @@ self$results$notices$setContent(paste(Filter(nzchar, private$.noticeList), colla
   "Notice protobuf issues" wording the 2026-11-20 jsurvival reviewer quoted.
 - Do not blank panels right before `reject()`; the greyed previous result under the error is
   jamovi's failure presentation (review guide section 5, with what jmvcore restores between runs).
+
+### Round 10 additions (2026-12-05 jjstatsplot [MEDIUM])
+
+- **One notice presentation per module — prefer native `jmvcore::Notice`.** Mixing Preformatted
+  plain-text notices, styled HTML `<div>` banners, native `jmvcore::Notice`, and dual-channel
+  outputs inside one module escalated custom notices from LOW to **MEDIUM** in `jjstatsplot` 1.1.9.
+  Where a single-line notice suffices (or by combining `{title}: {detail}` via `jmvcore::format()`),
+  use `jmvcore::Notice` (following `jjscatterstats::.setNativeNotice()` and `linechart::.emitNotice()`)
+  and remove the custom `notices`/`warnings` `.r.yaml` items. If a platform gap truly blocks native
+  adoption, file a feature request at <https://github.com/jamovi/jamovi/issues> instead of
+  maintaining parallel custom renderers.
+- **Never populate two notice channels in the same analysis.** Filling both a hidden `warnings`
+  `Html` item and a `notices` `Preformatted` item (`jwaffle`), or writing to both `jmvcore::Notice`
+  and `warnings` `Html` (`jjscatterstats`), duplicates state and confuses users and maintainers.
+- **Wrap severity prefixes in `.()`.** Bare strings such as `"ERROR: "`, `"IMPORTANT WARNING: "`
+  and `"STRONG WARNING:"` bypass translation and are below `check_untranslated_prose`'s 4-word
+  threshold.
+- **Enforce it:** `tools/release_gate.py` `check_notice_channels` (WARN) flags dual-channel
+  analyses, bare English severity prefixes, and (on single-module trees) mixing ≥2 notice
+  presentations across shipped analyses.
 

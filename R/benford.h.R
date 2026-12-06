@@ -65,7 +65,9 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 refs=list(
                     "ClinicoPathJamoviModule",
                     "benford.analysis",
-                    "graphics"))
+                    "graphics",
+                    "Nigrini2012",
+                    "Alexander2009"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="welcome",
@@ -150,7 +152,7 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 width=700,
                 height=500,
                 renderFun=".plot",
-                requiresData=TRUE,
+                requiresData=FALSE,
                 clearWith=list(
                     "var",
                     "digits")))}))
@@ -163,7 +165,7 @@ benfordBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "benford",
-                version = c(1,1,6),
+                version = c(1,1,7),
                 options = options,
                 results = benfordResults$new(options=options),
                 data = data,
@@ -203,8 +205,8 @@ benfordBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param var a string naming the variable from \code{data} that contains the
 #'   continuous values used for the report
 #' @param digits Number of first digits to analyze (default: 2). Limited to
-#'   1-3 digits; the benford.analysis package does not provide a MAD conformity
-#'   classification beyond 3 digits.
+#'   1-3 digits; Nigrini (2012, Table 7.1) defines MAD conformity cut-offs for
+#'   1, 2, and 3 leading digits.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$welcome} \tab \tab \tab \tab \tab a html \cr

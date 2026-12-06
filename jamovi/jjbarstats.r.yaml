@@ -30,23 +30,7 @@ clearWith:
 
 items:
 
-    - name: notices
-      title: Important Information
-      type: Preformatted
-      clearWith:
-        - dep
-        - group
-        - grvar
-        - counts
-        - paired
-        - ratio
-        - clinicalpreset
-        - typestatistics
-        - seed
-        - resultssubtitle
-        - proportiontest
-        - addGGPubrBalloon
-
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: notices emit via native jmvcore::Notice instead of Preformatted
     - name: about
       title: About This Analysis
       type: Html
@@ -94,7 +78,7 @@ items:
       requiresData: true
 
     - name: balloonPlot
-      title: 'Balloon Plot (ggpubr)'
+      title: 'Balloon Plot'
       type: Image
       width: 600
       height: 500

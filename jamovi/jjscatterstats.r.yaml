@@ -66,11 +66,7 @@ items:
       type:  Html
       visible: (showExplanations)
 
-    - name:  warnings
-      title: Warnings
-      type:  Html
-      visible: false
-
+    # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: warnings emit directly as native jmvcore::Notice instead of Html warnings
     - name: plot2
       title: '`{dep} vs {group} by {grvar}`'
       type: Image
@@ -103,7 +99,7 @@ items:
       visible: (length(colorvar) > 0 || length(sizevar) > 0 || length(shapevar) > 0 || length(alphavar) > 0 || length(labelvar) > 0)
 
     - name: ggpubrPlot
-      title: 'Publication-Ready Scatter Plot (ggpubr)'
+      title: 'Publication-Ready Scatter Plot'
       type: Image
       width: 600
       height: 450
@@ -127,7 +123,7 @@ items:
         - ggpubrAddSmooth
 
     - name: ggpubrPlot2
-      title: '`Publication-Ready Scatter Plot by {grvar} (ggpubr)`'
+      title: '`Publication-Ready Scatter Plot by {grvar}`'
       type: Image
       width: 1200
       height: 450
