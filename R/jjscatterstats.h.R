@@ -578,7 +578,7 @@ jjscatterstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             super$initialize(
                 package = "ClinicoPath",
                 name = "jjscatterstats",
-                version = c(1,1,9),
+                version = c(1,2,0),
                 options = options,
                 results = jjscatterstatsResults$new(options=options),
                 data = data,

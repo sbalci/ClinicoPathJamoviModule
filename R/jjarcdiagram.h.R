@@ -419,7 +419,7 @@ jjarcdiagramBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "jjarcdiagram",
-                version = c(1,1,9),
+                version = c(1,2,0),
                 options = options,
                 results = jjarcdiagramResults$new(options=options),
                 data = data,
