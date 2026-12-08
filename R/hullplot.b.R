@@ -42,7 +42,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                     )
                 }
             }
-            check_range(self$options$hull_concavity, .("Hull concavity"), 0, 10)
+            check_range(self$options$hull_concavity, .("Hull concavity"), 1, 20)  # same bounds as hullplot.a.yaml (module audit 2026-12-07)
             check_range(self$options$hull_alpha, .("Hull transparency"), 0, 1)
             check_range(self$options$hull_expand, .("Hull boundary expansion"), 0, 1)
             check_range(self$options$point_size, .("Point size"), 0.5, 10)
@@ -814,24 +814,29 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 )
 
             table <- self$results$statistics
-            table$deleteRows()
+            # release review 2026-12-06 [LOW]: project helper also clears the stale row names a bare deleteRows() leaves behind
+            .deleteTableRows(table)
 
-            table$getColumn("x_mean")$setSuperTitle(x_var)
-            table$getColumn("x_sd")$setSuperTitle(x_var)
-            table$getColumn("y_mean")$setSuperTitle(y_var)
-            table$getColumn("y_sd")$setSuperTitle(y_var)
+            # module audit 2026-12-07 [LOW]: the client parses superTitles and cells as HTML, so a
+            # name or level such as "<LOD" rendered blank; .safeCellText() breaks the tag opener.
+            table$getColumn("x_mean")$setSuperTitle(.safeCellText(x_var))
+            table$getColumn("x_sd")$setSuperTitle(.safeCellText(x_var))
+            table$getColumn("y_mean")$setSuperTitle(.safeCellText(y_var))
+            table$getColumn("y_sd")$setSuperTitle(.safeCellText(y_var))
 
             for (i in seq_len(nrow(group_stats))) {
                 grp <- as.character(group_stats$.grp[i])
                 table$addRow(
                     rowKey = grp,
+                    # module audit 2026-12-07 [LOW]: n = 1 SD is "" (blank, as the note says);
+                    # a NULL cell rendered ".".
                     values = list(
-                        group  = grp,
+                        group  = .safeCellText(grp),
                         n      = as.integer(group_stats$n[i]),
                         x_mean = group_stats$x_mean[i],
-                        x_sd   = if (is.na(group_stats$x_sd[i])) NULL else group_stats$x_sd[i],
+                        x_sd   = if (is.na(group_stats$x_sd[i])) "" else group_stats$x_sd[i],
                         y_mean = group_stats$y_mean[i],
-                        y_sd   = if (is.na(group_stats$y_sd[i])) NULL else group_stats$y_sd[i]
+                        y_sd   = if (is.na(group_stats$y_sd[i])) "" else group_stats$y_sd[i]
                     )
                 )
             }

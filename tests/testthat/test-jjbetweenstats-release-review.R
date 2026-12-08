@@ -232,19 +232,14 @@ test_that("the summary does not point at a subtitle that is switched off", {
 })
 
 
-test_that("the Split By figure discloses which options it cannot honour", {
-    # grouped_ggbetweenstats computes its own per-panel subtitle, so the
-    # statsExpressions subtitle that carries varequal/effsizetype cannot be
-    # applied there. Say so rather than let the two figures disagree in silence.
+test_that("the Split By figure no longer needs to disclose ignored options", {
+    # Release review 2026-12-06 [LOW]: the Split By panels now get the main figure's subtitle
+    # (varequal/effsizetype honoured, checked in test-jjstatsplot-library-audit.R), so the old
+    # "apply to the main figure only" disclosure is gone and must not come back unconditionally.
     d <- jb_3group()
     note <- "apply to the main figure only"
-    expect_match(jb_text(jb_run(d, grvar = "s", varequal = TRUE)$results$diagnostics$content),
-                 note, fixed = TRUE)
-    expect_match(jb_text(jb_run(d, grvar = "s", effsizetype = "omega")$results$diagnostics$content),
-                 note, fixed = TRUE)
-    # nothing to disclose without a Split By variable, or at the defaults
-    expect_false(grepl(note, jb_text(jb_run(d, varequal = TRUE)$results$diagnostics$content), fixed = TRUE))
-    expect_false(grepl(note, jb_text(jb_run(d, grvar = "s")$results$diagnostics$content), fixed = TRUE))
+    expect_false(grepl(note, jb_text(jb_run(d, grvar = "s", varequal = TRUE)$results$diagnostics$content), fixed = TRUE))
+    expect_false(grepl(note, jb_text(jb_run(d, grvar = "s", effsizetype = "omega")$results$diagnostics$content), fixed = TRUE))
 })
 
 
@@ -647,7 +642,8 @@ test_that("duplicate entries in dep are deduplicated across FWER guidance, summa
         resultssubtitle = TRUE
     )
 
-    expect_identical(a_dup$results$mecGuidance$content, "")
+    # module audit 2026-12-07: an empty panel is cleared with "<div></div>"; jamovi skips a "" update and keeps stale text
+    expect_identical(a_dup$results$mecGuidance$content, "<div></div>")
     expect_identical(a_dup$results$clinicalSummary$content, a_one$results$clinicalSummary$content)
     expect_identical(a_dup$results$summary$content, a_one$results$summary$content)
     expect_identical(a_dup$results$assumptions$content, a_one$results$assumptions$content)

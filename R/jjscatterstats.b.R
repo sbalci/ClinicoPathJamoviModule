@@ -211,6 +211,18 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
+            # Bayesian correlation at the |r| = 1 boundary: .computeCorrStats() declines the
+            # pair (no Bayes factor or posterior is defined there); tell the user why the
+            # coefficient is missing (module audit 2026-12-07).
+            if (!degenerate && !same_var && identical(ty_now, "bayes") && n_complete >= 3L) {
+                r_obs <- suppressWarnings(stats::cor(x_vals[complete], y_vals[complete]))
+                if (is.finite(r_obs) && abs(r_obs) >= 1 - 1e-12) {
+                    private$.appendWarning(
+                        .("<b>Bayesian correlation not computed:</b> the two variables are perfectly linearly related (|r| = 1), for example the same measurement recorded in two units. No Bayes factor or posterior distribution is defined at this boundary, so the plot shows the points without a coefficient."),
+                        type = "STRONG_WARNING")
+                }
+            }
+
             # Per-subgroup degenerate and tiny-sample guard for grouped plots.
             has_subgroup_strong <- FALSE
             n_active_groups <- 0L
@@ -295,7 +307,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Insert a single-line plain-text jmvcore::Notice at top (position = 1L) or
         # append at bottom (position = NULL via $add(), avoiding sentinel indices).
         .setNativeNotice = function(name, msg, type = jmvcore::NoticeType$INFO, position = NULL) {
-            clean_msg <- trimws(gsub("[\r\n]+", " ", as.character(msg)))
+            clean_msg <- .noticeText(msg)  # shared sink: strips markup, breaks "<LOD" (module audit 2026-12-07)
             existing <- self$results$items[[name]]
             if (!is.null(existing) && inherits(existing, "Notice")) {
                 existing$set(type, clean_msg)
@@ -650,25 +662,16 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # match the plot subtitle bit-for-bit. Magnitude/direction interpretation
         # uses one complete .() sentence per band (no spliced adjectives) so
         # translations remain grammatical across languages.
-        # significant = FALSE when the interval includes 0 (or p >= 0.05 without an
+        # significant = FALSE when the interval includes 0 (or p >= alpha = 1 - conflevel without an
         # interval): the strength word then describes the point estimate only, and
         # the sentence says the data are compatible with no association.
         .summaryBandSentence = function(est, significant = TRUE) {
             if (!is.finite(est)) return("")
-            mag <- abs(est)
-            band_key <- if (mag < 0.10) {
-                "negligible"
-            } else if (est > 0) {
-                if (mag < 0.30) "pos_weak"
-                else if (mag < 0.50) "pos_moderate"
-                else if (mag < 0.70) "pos_strong"
-                else "pos_very_strong"
-            } else {
-                if (mag < 0.30) "neg_weak"
-                else if (mag < 0.50) "neg_moderate"
-                else if (mag < 0.70) "neg_strong"
-                else "neg_very_strong"
-            }
+            # Bands follow Mukaka (2012) through the module's one shared convention
+            # (module audit 2026-12-07 [LOW]: C5, same words as jjcorrmat and linechart).
+            band_key <- .correlationBandKey(est)
+            if (band_key != "negligible")
+                band_key <- paste0(if (est > 0) "pos_" else "neg_", band_key)
             if (!isTRUE(significant) && band_key != "negligible")
                 return(switch(
                     band_key,
@@ -741,6 +744,10 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                               else .("moderate")
                     .fmt(.("The Bayes factor provides {ev} evidence in favor of no correlation (null hypothesis)."),
                          ev = ev_str)
+                } else if (!is.finite(lbf01)) {
+                    # module audit 2026-12-07 [LOW]: a Bayes factor that could not be computed
+                    # (NA/NaN from correlationBF) is no evidence at all, not "anecdotal" evidence.
+                    .("The Bayes factor could not be computed for these data, so no statement about the strength of evidence is made.")
                 } else if (hdi_excludes_zero) {
                     .("Evidence from the Bayes factor is anecdotal (inconclusive), though the credible interval excludes zero.")
                 } else {
@@ -809,7 +816,14 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     type = ty, conf_level = self$options$conflevel, digits = dp
                 )
             )
-            if (!isTRUE(st_all$valid)) return(invisible(NULL))
+            if (!isTRUE(st_all$valid)) {
+                # Say so rather than leave the panel blank or showing the previous run's text
+                # (module audit 2026-12-07; the reason is in the notice above the plot).
+                self$results$summary$setContent(paste0("<p>",
+                    .("No correlation summary: the coefficient could not be computed for these data (see the notice above)."),
+                    "</p>"))
+                return(invisible(NULL))
+            }
 
             main_sentence <- private$.formatSummarySentence(st_all, x_lbl, y_lbl, dp)
             grp_html <- ""
@@ -864,6 +878,12 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "<h4 style='margin: 0 0 8px 0;'>", .("Summary"), "</h4>",
                 "<p style='margin: 0;'>", main_sentence, "</p>",
                 grp_html,
+                # module audit 2026-12-07 [LOW]: disclose the strength convention (C5).
+                if (!identical(ty, "bayes"))
+                    paste0("<p style='margin: 8px 0 0 0; font-size: 0.9em;'>",
+                           .("Strength labels follow Mukaka (2012): |r| below 0.30 negligible, 0.30 to 0.50 weak, 0.50 to 0.70 moderate, 0.70 to 0.90 strong, 0.90 or above very strong."),
+                           "</p>")
+                else "",
                 "</div>"
             )
             self$results$summary$setContent(html)
@@ -1093,6 +1113,15 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             if (identical(type, "bayes")) {
+                # |r| = 1 (one measurement in two units, y = a + b x): correlationBF() returns
+                # NA and the posterior collapses, which reached the Summary as "BF01 = NA ...
+                # anecdotal". Decline the pair, as jjcorrmat does; .run() says why
+                # (module audit 2026-12-07).
+                r_obs <- suppressWarnings(stats::cor(x, y))
+                if (!is.finite(r_obs) || abs(r_obs) >= 1 - 1e-12) {
+                    return(list(valid = FALSE, type = type, n = n, conf_level = conf_level,
+                                boundary = TRUE))
+                }
                 bf_prior <- 0.707
                 bf_obj <- suppressWarnings(BayesFactor::correlationBF(y = y, x = x, rscale = bf_prior))
                 log_bf10 <- as.numeric(bf_obj@bayesFactor$bf)
@@ -1139,11 +1168,18 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             p_s <- private$.fmtStatVal(st$p.value, dp)
+            # module audit 2026-12-07 [LOW]: an exact p = 0 (|r| = 1, or t = +/-Inf under the
+            # robust method) printed "p = 0.00"; show it as p < 10^-dp, as the Summary does.
+            p_term <- if (isTRUE(st$p.value == 0)) {
+                bquote(italic(p) < .(private$.fmtStatVal(10^(-max(dp, 1L)), max(dp, 1L))))
+            } else {
+                bquote(italic(p) == .(p_s))
+            }
             if (identical(st$type, "nonparametric")) {
                 stat_s <- private$.fmtStatVal(st$statistic, dp)
                 return(bquote(list(
                     italic("S") == .(stat_s),
-                    italic(p) == .(p_s),
+                    .(p_term),
                     widehat(rho)["Spearman"] == .(est_s),
                     CI[.(ci_pct)] ~ "[" * .(ci_lo),
                     .(ci_hi) * "]",
@@ -1156,7 +1192,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             est_sub <- if (identical(st$type, "robust")) "Winsorized" else "Pearson"
             bquote(list(
                 italic("t")["Student"] * "(" * .(df_val) * ")" == .(stat_s),
-                italic(p) == .(p_s),
+                .(p_term),
                 widehat(italic("r"))[.(est_sub)] == .(est_s),
                 CI[.(ci_pct)] ~ "[" * .(ci_lo),
                 .(ci_hi) * "]",

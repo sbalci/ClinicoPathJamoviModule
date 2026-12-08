@@ -475,14 +475,14 @@ jjdotplotstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   ticked.
 #' @param bfmessage Add a caption reporting the natural logarithm of the JZS
 #'   Bayes factor for the null over the alternative hypothesis, log_e(BF_01),
-#'   with Cauchy prior scale r = 0.707 alongside a two-group parametric test. On
+#'   with Cauchy prior scale r = 0.707 alongside a parametric test (a Bayesian
+#'   t-test for two groups, a JZS Bayesian one-way ANOVA for three or more). On
 #'   the log_e(BF_01) scale, 0 indicates equal support (BF_01 = 1), negative
 #'   values favor a group difference (below -1.10 moderate evidence, BF_10 > 3;
 #'   below -2.30 strong evidence, BF_10 > 10), and positive values favor the
 #'   null hypothesis of no difference (above +1.10 moderate; above +2.30 strong;
 #'   Jeffreys, 1961; Lee & Wagenmakers, 2014). Applies only when Statistical
-#'   Test Type is parametric, Statistical results in plot is enabled, and
-#'   exactly two groups are compared.
+#'   Test Type is parametric and Statistical results in plot is enabled.
 #' @param conflevel Confidence level for intervals (0.95 = 95 percent
 #'   confidence interval). This represents the probability that the true
 #'   population parameter lies within the calculated interval. 95 percent is

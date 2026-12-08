@@ -434,7 +434,8 @@ jjscatterstatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     "ggpubr",
                     "ggExtra",
                     "ggrepel",
-                    "patchwork"),
+                    "patchwork",
+                    "Mukaka2012"),
                 clearWith=list(
                     "clinicalPreset",
                     "dep",

@@ -55,10 +55,12 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # stale results from a previous run on a reused R6 analysis instance.
         .clearOutputs = function() {
             .deleteTableRows(self$results$table)
-            self$results$interpretation$setContent("")
-            self$results$summary$setContent("")
-            self$results$assumptions$setContent("")
-            self$results$about$setContent("")
+            # module audit 2026-12-07 [LOW] (C2): "" is skipped by the client, so a panel left ticked
+            # kept the previous text; "<div></div>" actually clears it.
+            self$results$interpretation$setContent("<div></div>")
+            self$results$summary$setContent("<div></div>")
+            self$results$assumptions$setContent("<div></div>")
+            self$results$about$setContent("<div></div>")
         },
 
         .addWarning = function(type, message) {
@@ -470,18 +472,23 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                          var1 = "Variable 1", var2 = "Variable 2") {
             if (is.na(r)) return(.("Unable to interpret correlation"))
 
-            # Strength and direction are ONE translatable phrase, not two words
-            # glued by sprintf. Exact zero (within floating-point tolerance) is
-            # neutral rather than "negative".
+            # module audit 2026-12-07 [LOW] (C5): the module's one strength convention,
+            # Mukaka (2012) via the shared .correlationBandKey(), so the same r gets the same
+            # word here as in jjscatterstats and linechart. Each band is one whole sentence.
             abs_r <- abs(r)
-            positive <- r > 0
-            strength_phrase <-
-                if (abs_r < 1e-12)      .("negligible (zero)")
-                else if (abs_r >= 0.7)  { if (positive) .("strong positive") else .("strong negative") }
-                else if (abs_r >= 0.5)  { if (positive) .("moderate-to-strong positive") else .("moderate-to-strong negative") }
-                else if (abs_r >= 0.3)  { if (positive) .("moderate positive") else .("moderate negative") }
-                else if (abs_r >= 0.1)  { if (positive) .("weak-to-moderate positive") else .("weak-to-moderate negative") }
-                else                    { if (positive) .("very weak positive") else .("very weak negative") }
+            band_key <- .correlationBandKey(r)
+            if (band_key != "negligible")
+                band_key <- paste0(if (r > 0) "pos_" else "neg_", band_key)
+            band_tpl <- switch(band_key,
+                negligible      = .("The correlation between {var1} and {var2} ({sym} = {r}) is negligible in magnitude."),
+                pos_weak        = .("The correlation between {var1} and {var2} ({sym} = {r}) is a weak positive association."),
+                pos_moderate    = .("The correlation between {var1} and {var2} ({sym} = {r}) is a moderate positive association."),
+                pos_strong      = .("The correlation between {var1} and {var2} ({sym} = {r}) is a strong positive association."),
+                pos_very_strong = .("The correlation between {var1} and {var2} ({sym} = {r}) is a very strong positive association."),
+                neg_weak        = .("The correlation between {var1} and {var2} ({sym} = {r}) is a weak negative association."),
+                neg_moderate    = .("The correlation between {var1} and {var2} ({sym} = {r}) is a moderate negative association."),
+                neg_strong      = .("The correlation between {var1} and {var2} ({sym} = {r}) is a strong negative association."),
+                neg_very_strong = .("The correlation between {var1} and {var2} ({sym} = {r}) is a very strong negative association."))
 
             # Determine the evidence statement. Bayesian analysis has no
             # p-value, so the Bayes factor carries the evidence using Jeffreys
@@ -492,10 +499,10 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 is_notable <- bf >= 3
                 bf_str <- base::format(signif(bf, 3), scientific = (bf >= 1e5 || (bf > 0 && bf < 1e-3)))
                 significance <-
-                    if (bf >= 10)        sprintf(.("with strong evidence for a correlation (BF<sub>10</sub> = %s)"), bf_str)
-                    else if (bf >= 3)    sprintf(.("with moderate evidence for a correlation (BF<sub>10</sub> = %s)"), bf_str)
-                    else if (bf > 1 / 3) sprintf(.("with anecdotal/inconclusive evidence (BF<sub>10</sub> = %s)"), bf_str)
-                    else                 sprintf(.("with evidence favoring no correlation (BF<sub>10</sub> = %s)"), bf_str)
+                    if (bf >= 10)        sprintf(.("supported by strong evidence for a correlation (BF<sub>10</sub> = %s)"), bf_str)
+                    else if (bf >= 3)    sprintf(.("supported by moderate evidence for a correlation (BF<sub>10</sub> = %s)"), bf_str)
+                    else if (bf > 1 / 3) sprintf(.("supported only by anecdotal, inconclusive evidence (BF<sub>10</sub> = %s)"), bf_str)
+                    else                 sprintf(.("not supported: the evidence favors no correlation (BF<sub>10</sub> = %s)"), bf_str)
             } else if (is.na(p_value)) {
                 is_notable <- FALSE
                 significance <- .("of undetermined significance")
@@ -524,22 +531,23 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             # Generate clinical interpretation
-            interpretation <- sprintf(
-                .("A %s correlation (%s = %s) between %s and %s that is %s, using %s."),
-                strength_phrase, symbol, sprintf("%.3f", r),
-                htmltools::htmlEscape(var1), htmltools::htmlEscape(var2),
-                significance, htmltools::htmlEscape(method)
+            interpretation <- paste(
+                .fmt(band_tpl, var1 = htmltools::htmlEscape(var1), var2 = htmltools::htmlEscape(var2),
+                     sym = symbol, r = sprintf("%.3f", r)),
+                sprintf(.("This estimate is %s, using %s."), significance, htmltools::htmlEscape(method))
             )
 
-            # Add clinical guidance (wording matches the strength band above)
-            if (abs_r >= 0.3 && is_notable) {
+            # Add clinical guidance (wording matches the Mukaka band above)
+            if (abs_r >= 0.3 - 1e-12 && is_notable) {
                 guidance <- .("<br><strong>Clinical Note:</strong> This suggests a meaningful association that may warrant further investigation.")
-            } else if (abs_r < 0.3) {
-                guidance <- .("<br><strong>Clinical Note:</strong> The estimated correlation is weak by this descriptive convention. Clinical importance depends on context, uncertainty and a prespecified clinical criterion.")
-            } else if (abs_r >= 0.5) {
-                guidance <- .("<br><strong>Clinical Note:</strong> Although the correlation appears moderate-to-strong, the evidence for it is not conclusive at the chosen threshold.")
+            } else if (abs_r < 0.3 - 1e-12) {
+                guidance <- .("<br><strong>Clinical Note:</strong> The estimated correlation is negligible by this descriptive convention. Clinical importance depends on context, uncertainty and a prespecified clinical criterion.")
             } else {
-                guidance <- .("<br><strong>Clinical Note:</strong> Although the correlation appears moderate, the evidence for it is not conclusive at the chosen threshold.")
+                guidance <- switch(sub("^(pos|neg)_", "", band_key),
+                    weak        = .("<br><strong>Clinical Note:</strong> Although the correlation appears weak, the evidence for it is not conclusive at the chosen threshold."),
+                    moderate    = .("<br><strong>Clinical Note:</strong> Although the correlation appears moderate, the evidence for it is not conclusive at the chosen threshold."),
+                    strong      = .("<br><strong>Clinical Note:</strong> Although the correlation appears strong, the evidence for it is not conclusive at the chosen threshold."),
+                    .("<br><strong>Clinical Note:</strong> Although the correlation appears very strong, the evidence for it is not conclusive at the chosen threshold."))
             }
 
             return(paste0(interpretation, guidance))
@@ -587,7 +595,13 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }, error = function(e) nrow(self$data))
 
             if (effective_n < 20) {
-                private$.addWarning("STRONG_WARNING", sprintf(.('Small sample size (N = %d complete cases). Correlations with N < 20 may be unreliable. Consider collecting more data or interpreting results cautiously.'), effective_n))
+                # module audit 2026-12-07 [LOW]: under pairwise deletion the number is the
+                # smallest pairwise N, not a count of complete cases.
+                pairwise_n <- identical(self$options$naHandling, "pairwise") && !isTRUE(self$options$partial)
+                private$.addWarning("STRONG_WARNING", if (pairwise_n)
+                    sprintf(.('Small sample size (N = %d for the pair with the fewest complete observations). Correlations with N < 20 may be unreliable. Consider collecting more data or interpreting results cautiously.'), effective_n)
+                else
+                    sprintf(.('Small sample size (N = %d complete cases). Correlations with N < 20 may be unreliable. Consider collecting more data or interpreting results cautiously.'), effective_n))
             } else if (has_grp && length(dep_cols) >= 2) {
                 # Check per-group effective N when total N >= 20
                 small_grps <- tryCatch({
@@ -756,7 +770,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "<ul>", paste(parts, collapse = ""), "</ul>",
                     "<p><strong>", .("Interpretation Notes:"), "</strong><br>",
                     "\u2022 ", .("Compare the groups deliberately: a correlation present in one group and absent (or reversed) in another is a finding in itself, not noise."),
-                    "<br>\u2022 ", .("Strength bands (0.1/0.3/0.5/0.7) and Bayes factor thresholds (BF<sub>10</sub> \u2265 3; Jeffreys, 1961) are descriptive conventions, not clinical decision cut-offs (Schober et al., 2018; Cohen, 1988)."),
+                    "<br>\u2022 ", .("Strength labels follow Mukaka (2012): |r| below 0.30 negligible, 0.30 to 0.50 weak, 0.50 to 0.70 moderate, 0.70 to 0.90 strong, 0.90 or above very strong. These bands and the Bayes factor thresholds (BF<sub>10</sub> \u2265 3; Jeffreys, 1961) are descriptive conventions, not clinical decision cut-offs."),
                     "<br>\u2022 ", .("Remember that correlation does not imply causation."), "</p>"))
                 return()
             }
@@ -874,7 +888,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 } else {
                     .("\u2022 No correlations reached the chosen threshold. Consider a larger sample size or different variables.")
                 },
-                "<br>\u2022 ", .("Strength bands (0.1/0.3/0.5/0.7) and Bayes factor thresholds (BF<sub>10</sub> \u2265 3; Jeffreys, 1961) are descriptive conventions, not clinical decision cut-offs (Schober et al., 2018; Cohen, 1988)."),
+                "<br>\u2022 ", .("Strength labels follow Mukaka (2012): |r| below 0.30 negligible, 0.30 to 0.50 weak, 0.50 to 0.70 moderate, 0.70 to 0.90 strong, 0.90 or above very strong. These bands and the Bayes factor thresholds (BF<sub>10</sub> \u2265 3; Jeffreys, 1961) are descriptive conventions, not clinical decision cut-offs."),
                 "<br>\u2022 ", .("Remember that correlation does not imply causation."),
                 "<br>\u2022 ", .("Consider potential confounding variables in your analysis."),
                 if (partial_on) {
@@ -1207,6 +1221,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     p_vec   <- rep(NA_real_, n_pairs)
     bf_vec  <- rep(NA_real_, n_pairs)
     bayes_boundary <- rep(FALSE, n_pairs)
+    bayes_failed   <- rep(FALSE, n_pairs)
 
     eval_bayes_r_n <- function(r_obs, n_eff) {
         if (is.na(r_obs) || is.na(n_eff) || n_eff < 3L) {
@@ -1244,7 +1259,10 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 hi = as.numeric(mp$CI_high[1]),
                 bf = as.numeric(mp$BF[1])
             )
-        }, error = function(e) list(r = NA_real_, lo = NA_real_, hi = NA_real_, bf = NA_real_))
+        # module audit 2026-12-07 [LOW]: a sampler/summary error is a computation failure,
+        # not a property of the data; flag it so the user gets its own notice.
+        }, error = function(e) list(r = NA_real_, lo = NA_real_, hi = NA_real_, bf = NA_real_,
+                                    failed = TRUE))
     }
 
     eval_bayes_pair <- function(xi, yi) {
@@ -1360,6 +1378,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 hi_vec[k] <- b_res$hi
                 bf_vec[k] <- b_res$bf
                 bayes_boundary[k] <- isTRUE(b_res$boundary)
+                bayes_failed[k]   <- isTRUE(b_res$failed)
             }
         }
     } else {
@@ -1433,6 +1452,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 hi_vec[k] <- b_res$hi
                 bf_vec[k] <- b_res$bf
                 bayes_boundary[k] <- isTRUE(b_res$boundary)
+                bayes_failed[k]   <- isTRUE(b_res$failed)
             }
         } else {
             g <- if (type == "robust") floor(0.2 * n_cc) else 0L
@@ -1523,6 +1543,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         p_adj     = p_adj,
         bf        = bf_vec,
         bayes_boundary = bayes_boundary,
+        bayes_failed   = bayes_failed,
         method    = rep(method_label, n_pairs),
         stringsAsFactors = FALSE
     )
@@ -1562,8 +1583,23 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 sprintf(.("Bayesian estimates are unavailable for perfectly or nearly collinear pairs in subgroup '%s'. Check for duplicate variables or deterministic transformations."),
                         htmltools::htmlEscape(as.character(grp_label))))
         }
+        # module audit 2026-12-07 [LOW]: a failed Bayesian computation gets its own notice
+        # instead of hiding behind the "not estimable with these data" footnote.
+        n_bayes_failed <- if (is.null(res)) 0L else sum(res$bayes_failed %in% TRUE)
+        if (n_bayes_failed > 0L) {
+            private$.addWarning("WARNING", if (is.null(group))
+                .fmt(.("The Bayesian computation failed for {n} variable pair(s); their cells are left blank. This is a numerical failure of the sampler, not a property of the data: try another random seed or check the variables for extreme values."),
+                     n = n_bayes_failed)
+            else
+                .fmt(.("The Bayesian computation failed for {n} variable pair(s) in subgroup '{grp}'; their cells are left blank. This is a numerical failure of the sampler, not a property of the data: try another random seed or check the variables for extreme values."),
+                     n = n_bayes_failed, grp = htmltools::htmlEscape(as.character(grp_label))))
+        }
         if (is.null(res) || nrow(res) == 0 || all(is.na(res$r))) {
             if (is.null(group)) {
+                if (n_bayes_failed > 0L && n_bayes_failed == nrow(res)) {
+                    private$.clearOutputs()
+                    jmvcore::reject(.("The Bayesian computation failed for every variable pair. This is a numerical failure of the sampler, not a property of the data: try another random seed or check the variables for extreme values."))
+                }
                 if (length(private$.winsor_collapsed) > 0L) {
                     jmvcore::reject(.fmt(
                         .('20%% Winsorization collapsed {vars} to zero variance (common when at least 80%% of observations share one value), so no robust correlations could be computed. Switch Statistical Approach to Nonparametric (Spearman) instead.'),
@@ -1585,9 +1621,11 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         }
         private$.pair_n <- c(private$.pair_n, res$n[!is.na(res$n)])
         private$.n_valid_pairs <- private$.n_valid_pairs + sum(!is.na(res$r))
+        is_bayes <- identical(options_data$typestatistics, "bayes")
         for (i in seq_len(nrow(res))) {
+            row_key <- table$rowCount + 1L
             table$addRow(
-                rowKey = table$rowCount + 1L,
+                rowKey = row_key,
                 values = list(
                     var1      = res$var1[i],
                     var2      = res$var2[i],
@@ -1604,6 +1642,17 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     group     = grp_label
                 )
             )
+            # release review 2026-12-06 [LOW]: a NA in a shown numeric cell renders "NaN" (CI at n = 3,
+            #   partial CI at n = p + 1, a collinear pair under Bayes). Blank it and say why.
+            .footnoteMissingCells(table, row_key, if (is_bayes)
+                list(r = res$r[i], cred_low = res$conf_low[i], cred_high = res$conf_high[i], bf = res$bf[i])
+            else
+                list(r = res$r[i], conf_low = res$conf_low[i], conf_high = res$conf_high[i],
+                     p = res$p[i], p_adj = res$p_adj[i]),
+                if (isTRUE(res$bayes_failed[i]))
+                    .("The Bayesian computation failed for this pair (see the notice); this is a numerical failure, not a property of the data.")
+                else
+                    .("Not estimable for this pair with these data (for example, too few complete observations for an interval, a perfect correlation with no defined interval, or a perfectly collinear pair under the Bayesian method)."))
         }
     }
 

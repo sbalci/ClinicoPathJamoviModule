@@ -649,7 +649,8 @@ test_that("IND-jjdotplotstats-05: mixed 2/3-group Split By with bfmessage=TRUE d
   p_mix <- val_jdp_render_png(res_mix$plot2)$plot
   not_mix <- val_jdp_strip_html(res_mix$notices$content)
   expect_no_match(not_mix, "No Bayes factor caption is shown", fixed = TRUE)
-  expect_match(not_mix, "shown on two-group Split By panels", fixed = TRUE)
+  # release review 2026-12-06 [LOW]: the unsplit 3-group figure now has its own caption, so nothing is omitted
+  expect_no_match(not_mix, "shown on two-group Split By panels", fixed = TRUE)
   expect_match(p_mix$patches$annotation$caption, "seed", ignore.case = TRUE)
 })
 
@@ -860,7 +861,8 @@ test_that("RR-jjdotplotstats-03 & 04: 0-row filter resets render state/todo and 
   ana_empty$results$todo$setContent("stale")
   ana_empty$run()
   expect_false(isTRUE(ana_empty$results$plot$state$valid))
-  expect_identical(ana_empty$results$todo$content, "")
+  # cleared with blank markup, not "" (the jamovi client skips an empty Html update; module audit 2026-12-07)
+  expect_identical(ana_empty$results$todo$content, "<div></div>")
 
   res_inf_tv <- suppressWarnings(ClinicoPath::jjdotplotstats(
     data = d2, dep = "y", group = "g", testvalueline = TRUE, testvalue = Inf

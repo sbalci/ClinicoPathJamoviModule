@@ -163,10 +163,12 @@ testthat::test_that("A3 exact checkpoint handlers preserve one-shot restart cond
 testthat::test_that("A4 methods describe completed inference rather than requested switches", {
   env <- new.env(parent = globalenv()); env$private <- new.env(parent = emptyenv())
   env$. <- identity
-  env$.fmt <- function(text, ...) {
+  # The template formal is dot-prefixed like the real .fmt(.format_string, ...): with a plain `text`
+  # formal, a `{t}` placeholder passed as `t = ...` partially matched it (release review 2026-12-06).
+  env$.fmt <- function(.text, ...) {
     values <- list(...)
-    for (name in names(values)) text <- gsub(paste0("{", name, "}"), as.character(values[[name]]), text, fixed = TRUE)
-    text
+    for (name in names(values)) .text <- gsub(paste0("{", name, "}"), as.character(values[[name]]), .text, fixed = TRUE)
+    .text
   }
   env$self <- list(options = list(id_var = "id"))
   env$private$.hasRepeatedSubjects <- .audit_a_method("advancedraincloud", ".hasRepeatedSubjects", env)
@@ -205,12 +207,18 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
                    "changeSummaryTable", "responseTable", "missingDataTable")
   env <- new.env(parent = globalenv())
   env$. <- identity
-  env$.fmt <- function(text, ...) {
+  # The template formal is dot-prefixed like the real .fmt(.format_string, ...): with a plain `text`
+  # formal, a `{t}` placeholder passed as `t = ...` partially matched it (release review 2026-12-06).
+  env$.fmt <- function(.text, ...) {
     values <- list(...)
-    for (name in names(values)) text <- gsub(paste0("{", name, "}"), as.character(values[[name]]), text, fixed = TRUE)
-    text
+    for (name in names(values)) .text <- gsub(paste0("{", name, "}"), as.character(values[[name]]), .text, fixed = TRUE)
+    .text
   }
   env$.data <- rlang::.data
+  # module audit 2026-12-07 [LOW]: the lifted methods now call the top-level .safeCellText()
+  # (R/utils-ggstatsplot.R). load_all() puts it on the search path; an installed package does not,
+  # so the stub carries a copy with the same formal.
+  env$.safeCellText <- function(x) gsub("<(?=[A-Za-z/!?])", "< ", as.character(x), perl = TRUE)
   env$private <- new.env(parent = emptyenv())
   env$self <- new.env(parent = emptyenv())
   env$self$options <- list(y_var = "y", x_var = "g", fill_var = NULL, id_var = "id",
@@ -253,7 +261,9 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
   }
   for (name in c(required, ".generate_statistics", ".generate_comparisons", ".generate_effect_sizes",
                  ".calculate_effect_size", ".interpret_effect_size", ".generate_change_analysis",
-                 ".generate_missing_data_info", ".hasRepeatedSubjects", ".poolingNote", ".format_p_value"))
+                 ".generate_missing_data_info", ".hasRepeatedSubjects", ".poolingNote", ".format_p_value",
+                 # release review 2026-12-06: the fixed rows carry an arm label when the tables split by arm
+                 ".armVar"))
     env$private[[name]] <- .audit_a_method("advancedraincloud", name, env)
   env$private$.constants <- list(MAX_GROUPS_FOR_PAIRWISE = 10L, CONFIDENCE_LEVEL = .95)
   env$private$.n_nonfinite <- 0L; env$private$.n_outliers_removed <- 0L
@@ -269,7 +279,8 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
   summary_html <- env$private$.generate_statistics(df, "y", "g", NULL)
   summary <- env$self$results$summaryTable$asDF
   testthat::expect_equal(summary$mean, c(mean(df$y[1:3]), mean(df$y[4:6])), tolerance = 1e-10)
-  testthat::expect_identical(as.character(summary$group), c("a<b", "c&d"))
+  # module audit 2026-12-07 [LOW] (C3): "a<b" opened a <b> tag in the client, so the cell is "a< b".
+  testthat::expect_identical(as.character(summary$group), c("a< b", "c&d"))
   testthat::expect_true(is.numeric(summary$mean))
   comparisons <- env$private$.generate_comparisons(df, "y", "g", NULL)
   testthat::expect_equal(env$self$results$comparisonTable$asDF$p_value,

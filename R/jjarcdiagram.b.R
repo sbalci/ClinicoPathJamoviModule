@@ -136,8 +136,10 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     sep = "\n"
                 )
                 self$results$todo$setContent(todo)
+                # module audit 2026-12-07 [LOW] (C2): "" is skipped by the client, so a panel left ticked
+                # kept the previous text; "<div></div>" actually clears it.
                 # Clear report sentence when no variables selected
-                self$results$reportSentence$setContent("")
+                self$results$reportSentence$setContent("<div></div>")
                 return()
             }
 
@@ -150,18 +152,16 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.checkpoint()
             private$.configurePresets()
             if (length(private$overrides) > 0) {
-                ov_desc <- paste(
-                    vapply(names(private$overrides), function(k) {
-                        sprintf("%s = %s", k, as.character(private$overrides[[k]]))
-                    }, character(1)),
-                    collapse = ", "
-                )
-                private$.addNotice(
-                    'INFO',
-                    .('Analysis Preset Active'),
-                    sprintf(.("Preset '%s' applied default override(s): %s. Switch Analysis Preset to 'Custom Network' to customize overridden defaults."),
-                            self$options$analysisPreset, ov_desc)
-                )
+                # module audit 2026-12-07 [LOW] (C8): name the options by their labels, not
+                # as "sortNodes = degree". Each preset overrides exactly one option.
+                ov_msg <- switch(self$options$analysisPreset,
+                    "gene_interaction" = .("The 'Gene interaction network' analysis type set the plot title to 'Gene Interaction Network' because Plot title was empty. Enter your own Plot title, or choose 'Custom network' under Analysis type, to change it."),
+                    "patient_network" = .("The 'Patient similarity network' analysis type turned Horizontal layout on. Choose 'Custom network' under Analysis type to change it."),
+                    "pathway_network" = .("The 'Biological pathway network' analysis type set Node order to 'By degree' because it was 'None'. Choose 'Custom network' under Analysis type to change it."),
+                    "comorbidity_network" = .("The 'Disease co-occurrence network' analysis type set Node order to 'By degree' because it was 'None'. Choose 'Custom network' under Analysis type to change it."),
+                    NULL)
+                if (!is.null(ov_msg))
+                    private$.addNotice('INFO', .('Analysis Preset Active'), ov_msg)
             }
             # Update assumptions panel when variables change
             private$.updateAssumptionsPanel()
@@ -475,7 +475,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!self$options$showAssumptions ||
                 is.null(self$options$source) || is.null(self$options$target) ||
                 length(self$options$source) == 0 || length(self$options$target) == 0) {
-                self$results$assumptions$setContent("")
+                self$results$assumptions$setContent("<div></div>")
                 return()
             }
             self$results$assumptions$setContent(private$.createAssumptions())
@@ -590,13 +590,8 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Dropped rows are dropped EDGES, and every number this analysis reports
             # - density, degree, betweenness, the "most central" node - is computed
             # on what survives.
+            # The notice itself is raised below, once the final edge count is known.
             n_dropped <- nrow(mydata) - nrow(mydata_clean)
-            if (n_dropped > 0) {
-                private$.addNotice("WARNING", .("Rows Excluded"),
-                    sprintf(.("%d of %d rows (%.1f%%) were excluded because of missing or blank values in %s. The network below, and every statistic computed from it, describes the remaining %d edges only."),
-                            n_dropped, nrow(mydata), 100 * n_dropped / nrow(mydata),
-                            paste(required_cols, collapse = ", "), nrow(mydata_clean)))
-            }
 
             # Build a SINGLE escape mapping across BOTH source and target columns so
             # that the same node value always maps to the same safe name and distinct
@@ -730,9 +725,36 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             n_nodes <- length(vlabels)
             n_edges <- nrow(edgelist)
 
+            # module audit 2026-12-07 [LOW]: count the edges after self-loop removal and
+            # aggregation, the same count every other output reports (was nrow(mydata_clean)).
+            if (n_dropped > 0) {
+                private$.addNotice("WARNING", .("Rows Excluded"),
+                    sprintf(.("%d of %d rows (%.1f%%) were excluded because of missing or blank values in %s. The network below, and every statistic computed from it, describes the remaining %d edges only."),
+                            n_dropped, nrow(mydata), 100 * n_dropped / nrow(mydata),
+                            paste(required_cols, collapse = ", "), n_edges))
+            }
+
             # Display self-loops warning as Notice
             if (self_loops > 0) {
-                private$.addNotice("WARNING", .("Self-Loops Removed"), sprintf(.("%d self-loop(s) detected and removed from the network."), self_loops))
+                loop_msg <- sprintf(.("%d self-loop(s) detected and removed from the network."), self_loops)
+                # release review 2026-12-06 [LOW]: a node whose only edges were self-loops leaves the edge
+                # list, so arcplot and igraph never see it and it vanished from the node count unannounced.
+                # Plotting it would need a degree-0 isolate, which this edge-list module does not draw; name it.
+                lost_nodes <- setdiff(unname(node_map), vlabels)
+                # module audit 2026-12-07 [LOW]: cap the list so a large edge list cannot
+                # produce a notice of thousands of names.
+                max_listed <- 10L
+                if (length(lost_nodes) > max_listed)
+                    loop_msg <- paste(loop_msg, .fmt(
+                        .("{n} node(s) had no edge other than a self-loop, so they are not shown and not counted as nodes. The first {k} are: {nodes}."),
+                        n = length(lost_nodes), k = max_listed,
+                        nodes = paste(unname(escaped_to_label[lost_nodes[seq_len(max_listed)]]), collapse = ", ")))
+                else if (length(lost_nodes) > 0)
+                    loop_msg <- paste(loop_msg, .fmt(
+                        .("{n} node(s) had no edge other than a self-loop, so they are not shown and not counted as nodes: {nodes}."),
+                        n = length(lost_nodes),
+                        nodes = paste(unname(escaped_to_label[lost_nodes]), collapse = ", ")))
+                private$.addNotice("WARNING", .("Self-Loops Removed"), loop_msg)
             }
 
             # Display aggregation warnings as Notices
@@ -813,9 +835,15 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Disclose ungrouped nodes when optional group variable has missing annotations
                 n_ungrouped <- sum(is.na(node_groups))
                 if (n_ungrouped > 0) {
+                    # module audit 2026-12-07 [LOW]: nodes are gray only when Node color by
+                    # group is on; otherwise every node shares one colour.
                     private$.addNotice("INFO", .("Missing Group Labels"),
-                        sprintf(.("%d of %d node(s) have no group label in '%s'. All edges remain included in the network; ungrouped nodes are shown in gray."),
-                                n_ungrouped, length(node_groups), group_var))
+                        if (isTRUE(self$options$colorByGroup))
+                            sprintf(.("%d of %d node(s) have no group label in '%s'. All edges remain included in the network; ungrouped nodes are shown in gray."),
+                                    n_ungrouped, length(node_groups), group_var)
+                        else
+                            sprintf(.("%d of %d node(s) have no group label in '%s'. All edges remain included in the network."),
+                                    n_ungrouped, length(node_groups), group_var))
                 }
 
                 # Display group conflict warnings as Notices (sorted by node for invariance)
@@ -1557,7 +1585,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             is_disconnected <- network_data$n_nodes > 1 && !igraph::is_connected(network_data$g, mode = "weak")
             disconn_clause <- if (is_disconnected) {
-                paste0(" ", .("Note that the network is disconnected (contains multiple isolated components), so hub rankings reflect a single component rather than the full network."))
+                # module audit 2026-12-07 [LOW]: the hub above is ranked by degree or strength over
+                # the whole network; only betweenness is confined to a component.
+                paste0(" ", .("Note that the network is disconnected (contains multiple isolated components). The most-connected entity above is ranked across the whole network, but betweenness centrality is computed within each component, so betweenness values are not comparable between components."))
             } else {
                 ""
             }

@@ -141,16 +141,24 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 private$.validate_numeric_type(self$options$reference_range_max, .("Reference range maximum"))
 
                 # Validate positive values only when relevant options are enabled
+                # release review 2026-12-06 [LOW]: MCID ticked before a value is typed (default 0) skips
+                # only the band (the plot guard already needs a non-zero value) instead of rejecting the run
                 if (self$options$show_mcid) {
-                    private$.validate_numeric_positive(self$options$mcid_value, .("MCID value"))
+                    if (identical(as.numeric(self$options$mcid_value), 0)) {
+                        private$.addAnalysisNote(.("The MCID band was not drawn because the MCID value is 0. Enter a positive MCID value to show it."))
+                    } else {
+                        private$.validate_numeric_positive(self$options$mcid_value, .("MCID value"))
+                    }
                 }
 
                 # Validate reference range logic only when show_reference_range is enabled
                 if (isTRUE(self$options$show_reference_range) &&
                     !is.null(self$options$reference_range_min) && !is.null(self$options$reference_range_max)) {
                     if (is.numeric(self$options$reference_range_min) && is.numeric(self$options$reference_range_max)) {
+                        # release review 2026-12-06 [LOW]: a range not yet typed (default 0-0) skips only the
+                        # shading (the plot guard already requires min < max) instead of rejecting the run
                         if (self$options$reference_range_min >= self$options$reference_range_max) {
-                            jmvcore::reject(.("Reference range minimum must be less than maximum"), code = "")
+                            private$.addAnalysisNote(.("Reference range shading was not drawn because the minimum is not less than the maximum. Enter the reference range minimum and maximum to show it."))
                         }
                     }
                 }
@@ -205,22 +213,49 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             # Fixed inferential/change row structures exist before computation. Group and
             # effect rows depend on the groups that survive preprocessing.
             .fixedNativeRows = function() {
-                list(
+                rows <- list(
                     comparisonTable = list(test = list(method = "", statistic = "",
                         df = "", p_value = "", result = "")),
-                    changeSummaryTable = list(change = list(n = NA_integer_, mean = "",
+                    # module audit 2026-12-07 [LOW]: placeholder counts are "" (blank); NA_integer_
+                    #   travelled as MISSING and showed "." when change analysis could not run.
+                    changeSummaryTable = list(change = list(n = "", mean = "",
                         median = "", sd = "")),
                     responseTable = list(
-                        responders = list(category = .("Responders"), n = NA_integer_,
-                            denominator = NA_integer_, percent = ""),
-                        increased = list(category = .("Increased from baseline"), n = NA_integer_,
-                            denominator = NA_integer_, percent = ""),
-                        decreased = list(category = .("Decreased from baseline"), n = NA_integer_,
-                            denominator = NA_integer_, percent = ""),
-                        stable = list(category = .("Stable"), n = NA_integer_,
-                            denominator = NA_integer_, percent = "")))
+                        responders = list(category = .("Responders"), n = "",
+                            denominator = "", percent = ""),
+                        increased = list(category = .("Increased from baseline"), n = "",
+                            denominator = "", percent = ""),
+                        decreased = list(category = .("Decreased from baseline"), n = "",
+                            denominator = "", percent = ""),
+                        stable = list(category = .("Stable"), n = "",
+                            denominator = "", percent = "")))
+                if (!is.null(private$.armVar())) {
+                    for (name in c("changeSummaryTable", "responseTable"))
+                        rows[[name]] <- lapply(rows[[name]], function(r) c(list(arm = .("All")), r))
+                }
+                rows
+            },
+            # release review 2026-12-06 [MEDIUM]: the change-score and response tables pooled every
+            #   arm into one row while the plot was split by arm (pooled -6.46; arm A -13.28, arm B
+            #   +0.36). With a split variable that is not the time variable, the tables carry an arm
+            #   column, the pooled rows are labelled "All" and each arm gets its own rows.
+            .armVar = function() {
+                v <- self$options$fill_var
+                if (is.null(v) || !nzchar(v) || identical(v, self$options$x_var) ||
+                    identical(v, self$options$id_var)) return(NULL)
+                v
             },
             .initNativeTables = function() {
+                arm_var <- private$.armVar()
+                if (!is.null(arm_var)) {
+                    for (name in c("changeSummaryTable", "responseTable")) {
+                        table <- self$results[[name]]
+                        if (!"arm" %in% names(table$columns))
+                            # module audit 2026-12-07 [LOW]: titles/cells are parsed as HTML ("<LOD" blank)
+                            table$addColumn(name = "arm", title = .safeCellText(arm_var), type = "text",
+                                            index = 1, combineBelow = TRUE)
+                    }
+                }
                 fixed <- private$.fixedNativeRows()
                 for (name in names(fixed)) {
                     table <- self$results[[name]]
@@ -237,7 +272,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     .deleteTableRows(table)
                     for (variable in variables)
                         table$addRow(rowKey = unname(variable), values = list(
-                            variable = variable, n = NA_integer_, percent = ""))
+                            variable = variable, n = "", percent = ""))
                 }
             },
             # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (2026-12-06): placeholder percent is ""
@@ -246,12 +281,17 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 table <- self$results[[name]]
                 fixed <- private$.fixedNativeRows()[[name]]
                 if (!is.null(fixed)) {
-                    for (key in names(fixed)) table$setRow(rowKey = key, values = fixed[[key]])
+                    if (table$rowCount > length(fixed)) {
+                        .deleteTableRows(table)
+                        for (key in names(fixed)) table$addRow(rowKey = key, values = fixed[[key]])
+                    } else {
+                        for (key in names(fixed)) table$setRow(rowKey = key, values = fixed[[key]])
+                    }
                 } else if (name == "missingDataTable") {
                     # Clear every existing row, including a variable just deselected.
                     for (variable in table$rowKeys)
                         table$setRow(rowKey = unname(variable), values = list(
-                            variable = variable, n = NA_integer_, percent = ""))
+                            variable = variable, n = "", percent = ""))
                 } else if (table$rowCount > 0L) {
                     .deleteTableRows(table)
                 }
@@ -259,9 +299,11 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (check-module 2026-12-06): a statistic
             #   that is not computed (all values identical, repeated IDs, fewer than two groups) is a blank
             #   cell (""), here and in the placeholder rows above - a double NA prints "NaN" in jamovi.
+            # module audit 2026-12-07 [LOW]: logical NA (Wilcoxon df, non-estimable effect sizes) and
+            #   integer NA rendered "." because only doubles were blanked; blank every non-character NA.
             .writeNativeRows = function(name, rows, keys = NULL) {
                 rows <- lapply(rows, function(r) lapply(r, function(v)
-                    if (is.double(v) && length(v) == 1L && is.na(v)) "" else v))
+                    if (length(v) == 1L && !is.character(v) && is.atomic(v) && is.na(v)) "" else v))
                 private$.resetNativeTable(name)
                 table <- self$results[[name]]
                 fixed <- name %in% c(names(private$.fixedNativeRows()), "missingDataTable")
@@ -456,7 +498,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         # complete-case exclusions, outlier handling, and log-scale
                         # back-transformation stay consistent across plot and tables.
                         if (all(c(y_var, x_var, id_var) %in% names(analysis_data))) {
-                            change_data <- analysis_data[, c(y_var, x_var, id_var), drop = FALSE]
+                            change_data <- analysis_data[, unique(c(y_var, x_var, id_var,
+                                intersect(private$.armVar(), names(analysis_data)))), drop = FALSE]
                             if (!is.null(prep$change_y))
                                 change_data[[y_var]] <- prep$change_y
                         } else {
@@ -472,7 +515,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         }
                         change_res <- private$.generate_change_analysis(
                             change_data, y_var, x_var, id_var,
-                            self$options$baseline_group, self$options$responder_threshold
+                            self$options$baseline_group, self$options$responder_threshold,
+                            arm_var = private$.armVar()
                         )
                         private$.change_summary <- change_res$summary
                         self$results$change_analysis$setContent(change_res$html)
@@ -754,7 +798,9 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                             private$.addAnalysisNote(zero_msg)
                         }
                     }
-                    if (isTRUE(emit_notes) && isTRUE(self$options$show_mcid)) {
+                    # module audit 2026-12-07 [LOW]: no log-scale MCID note when MCID = 0 (band not drawn).
+                    if (isTRUE(emit_notes) && isTRUE(self$options$show_mcid) &&
+                        !identical(as.numeric(self$options$mcid_value), 0)) {
                         private$.addAnalysisNote(.("The MCID band maps +/- MCID around each group's geometric mean onto the log-transformed scale."))
                     }
                     if (isTRUE(emit_notes) && isTRUE(self$options$show_change_scores)) {
@@ -1610,7 +1656,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     self$results$summaryTable$getColumn(name)$setTitle(paste0(title, unit_suffix))
                 }
                 rows <- lapply(seq_len(nrow(stats_summary)), function(i) list(
-                    group = as.character(stats_summary$.grp[i]), n = stats_summary$n[i],
+                    group = .safeCellText(stats_summary$.grp[i]), n = stats_summary$n[i],
                     mean = stats_summary$mean[i], median = stats_summary$median[i],
                     sd = stats_summary$sd[i], min = stats_summary$min_val[i], max = stats_summary$max_val[i]))
                 private$.writeNativeRows("summaryTable", rows)
@@ -1667,20 +1713,20 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     # Use Wilcoxon test for robustness
                     test_result <- stats::wilcox.test(group1_data, group2_data)
                     test_name <- "Wilcoxon rank-sum test"
-                    test_stat <- round(test_result$statistic, 4)
+                    # release review 2026-12-06 [LOW]: numeric cell gets the unrounded statistic; jamovi's
+                    # number formatting rounds it (module audit 2026-12-07 [LOW]: no column format applies)
+                    test_stat <- unname(test_result$statistic)
                     raw_p <- test_result$p.value
                     p_value <- private$.format_p_value(raw_p)
-                    test_details <- paste0("W = ", test_stat)
                 } else {
                     # Multiple groups - use Kruskal-Wallis
                     formula_str <- jmvcore::constructFormula(terms = group_var, dep = y_var)
                     kw_result <- stats::kruskal.test(jmvcore::asFormula(formula_str), data = data)
 
                     test_name <- .("Kruskal-Wallis test (omnibus only)")
-                    test_stat <- round(kw_result$statistic, 4)
+                    test_stat <- unname(kw_result$statistic)
                     raw_p <- kw_result$p.value
                     p_value <- private$.format_p_value(raw_p)
-                    test_details <- paste0("\u{03C7}\u{00B2} = ", test_stat, ", df = ", kw_result$parameter)
                     df_value <- kw_result$parameter
                 }
 
@@ -1842,8 +1888,18 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     effect_type
                 )
 
-                self$results$effectSizeTable$getColumn("effect_size")$setTitle(effect_type_label)
-                html <- paste0("<p>Effect size type: <strong>", htmltools::htmlEscape(effect_type_label), "</strong></p>")
+                # .run() log-transforms y before any statistic, so with the log transform on these
+                # effect sizes, CIs and Cohen bands describe log(y + offset). The summary table
+                # already says so in its headings; this table did not (module audit 2026-12-07).
+                es_suffix <- if (isTRUE(self$options$log_transform))
+                    paste0(" [", .("log scale"), "]") else ""
+                self$results$effectSizeTable$getColumn("effect_size")$setTitle(paste0(effect_type_label, es_suffix))
+                self$results$effectSizeTable$getColumn("ci_lower")$setTitle(paste0(.("95% CI Lower"), es_suffix))
+                self$results$effectSizeTable$getColumn("ci_upper")$setTitle(paste0(.("95% CI Upper"), es_suffix))
+                self$results$effectSizeTable$setNote("scale", if (nzchar(es_suffix))
+                    .("Log transform Y-axis is on: effect sizes, their confidence intervals and the magnitude bands are computed on the log-transformed values, not on the original measurement scale.")
+                    else NULL)
+                html <- paste0("<p>Effect size type: <strong>", htmltools::htmlEscape(paste0(effect_type_label, es_suffix)), "</strong></p>")
                 effect_rows <- list()
                 total_comparisons <- (n_groups * (n_groups - 1)) / 2
                 comparison_count <- 0
@@ -1856,7 +1912,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     }
                     interpretation <- if (estimable) private$.interpret_effect_size(abs(effect_result$effect_size))
                         else if (!is.null(effect_result$error)) effect_result$error else "Unable to calculate"
-                    effect_rows[[length(effect_rows) + 1L]] <<- list(comparison = comp_label,
+                    effect_rows[[length(effect_rows) + 1L]] <<- list(comparison = .safeCellText(comp_label),
                         effect_size = effect_result$effect_size, ci_lower = effect_result$ci_lower,
                         ci_upper = effect_result$ci_upper, interpretation = interpretation)
                     ""
@@ -2036,10 +2092,18 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     return("Large")
                 }
             },
-            .generate_change_analysis = function(data, y_var, x_var, id_var, baseline_group, threshold) {
+            .generate_change_analysis = function(data, y_var, x_var, id_var, baseline_group, threshold,
+                                                 arm_var = NULL) {
                 private$.resetNativeTable("changeSummaryTable")
                 private$.resetNativeTable("responseTable")
                 self$results$changeSummaryTable$setNote("followup", NULL)
+                # Change scores keep the original scale (prep$change_y) even with the log transform
+                # on, unlike every other table; say which scale (module audit 2026-12-07).
+                scale_note <- if (isTRUE(self$options$log_transform))
+                    .("Log transform Y-axis is on, but change scores and responder percentages use the original (untransformed) values.")
+                    else NULL
+                self$results$changeSummaryTable$setNote("scale", scale_note)
+                self$results$responseTable$setNote("scale", scale_note)
                 if (is.null(id_var) || id_var == "" || is.null(baseline_group) || baseline_group == "") {
                     return(list(
                         html = paste0(
@@ -2055,6 +2119,11 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 original_n <- nrow(data)
                 change_input <- data.frame(.id = data[[id_var]], .visit = data[[x_var]],
                                            .outcome = data[[y_var]])
+                arm_levels <- NULL
+                if (!is.null(arm_var) && arm_var %in% names(data)) {
+                    change_input$.arm <- as.character(data[[arm_var]])
+                    arm_levels <- levels(as.factor(data[[arm_var]]))
+                }
                 valid_rows <- !is.na(as.character(change_input$.id)) &
                     !is.na(as.character(change_input$.visit)) & is.finite(change_input$.outcome)
                 complete_data <- change_input[valid_rows, , drop = FALSE]
@@ -2242,9 +2311,6 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 n_improvers <- sum(responders$increased, na.rm = TRUE)
                 n_decliners <- sum(responders$decreased, na.rm = TRUE)
                 n_stable <- sum(responders$stable, na.rm = TRUE)
-                pct_fmt <- function(count) {
-                    if (n_total > 0) round((count / n_total) * 100, 1) else 0
-                }
 
                 mean_change <- mean(responders$change_score)
                 median_change <- stats::median(responders$change_score)
@@ -2252,26 +2318,76 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 threshold_label <- paste0(ifelse(threshold >= 0, ">=", "<="), threshold)
 
-                private$.writeNativeRows("changeSummaryTable", list(list(n = n_total,
-                    mean = mean_change, median = median_change, sd = sd_change)), keys = "change")
+                # One block of rows per subset: all paired subjects, then each arm.
+                change_row <- function(r) list(n = nrow(r), mean = mean(r$change_score),
+                    median = stats::median(r$change_score), sd = stats::sd(r$change_score))
+                response_rows <- function(r) {
+                    tot <- nrow(r)
+                    ev <- sum(!is.na(r$responder))
+                    pct <- function(count, den) if (den > 0) round(100 * count / den, 1) else NA_real_
+                    cnt <- c(sum(r$responder, na.rm = TRUE), sum(r$increased), sum(r$decreased), sum(r$stable))
+                    list(
+                        responders = list(category = paste0(.('Responders'), " (", threshold_label, "% change)"),
+                            n = cnt[1], denominator = ev, percent = pct(cnt[1], ev)),
+                        increased = list(category = .("Increased from baseline"), n = cnt[2],
+                            denominator = tot, percent = pct(cnt[2], tot)),
+                        decreased = list(category = .("Decreased from baseline"), n = cnt[3],
+                            denominator = tot, percent = pct(cnt[3], tot)),
+                        stable = list(category = .("Stable"), n = cnt[4],
+                            denominator = tot, percent = pct(cnt[4], tot)))
+                }
+                arm_label <- if (".arm" %in% names(complete_data)) list(arm = .("All")) else list()
+
+                arm_of_id <- NULL
+                if (".arm" %in% names(complete_data)) {
+                    arms_per_id <- tapply(complete_data$.arm, as.character(complete_data$.id),
+                                          function(a) length(unique(a)))
+                    if (any(arms_per_id > 1L)) {
+                        private$.addAnalysisNote(sprintf(
+                            .("Change scores are not split by '%s': it changes within subjects, so it is not an arm."),
+                            arm_var))
+                    } else {
+                        arm_of_id <- tapply(complete_data$.arm, as.character(complete_data$.id), `[`, 1L)
+                    }
+                }
+
+                private$.writeNativeRows("changeSummaryTable",
+                    list(c(arm_label, change_row(responders))), keys = "change")
                 # Name the follow-up level(s) the change was actually computed against.
                 fu_used <- table(factor(responders$followup_group, levels = x_lvls))
                 fu_used <- fu_used[fu_used > 0]
                 fu_text <- paste0(names(fu_used), " (n = ", as.integer(fu_used), ")", collapse = ", ")
+                # release review 2026-12-06 [LOW]: the default +20 counts an INCREASE as a response; say so,
+                # and how to count decreases (tumour size, most biomarkers). Default kept for saved analyses.
+                # module audit 2026-12-07 [LOW]: at threshold 0 an unchanged value counts as a responder;
+                #   say so instead of "increased by at least 0%".
+                self$results$responseTable$setNote("direction", if (threshold == 0)
+                    .("Responder: a value at or above its baseline (threshold 0%), so unchanged values count as responders. Where a decrease is the response, enter a negative threshold such as -30.")
+                    else if (threshold > 0) .fmt(
+                    .("Responder: a value that increased by at least {t}% of the absolute baseline. Where a decrease is the response (e.g. tumor size, most biomarkers), enter a negative threshold such as -30 to count decreases."),
+                    t = threshold) else .fmt(
+                    .("Responder: a value that decreased by at least {t}% of the absolute baseline."),
+                    t = abs(threshold)))
                 self$results$changeSummaryTable$setNote("followup", sprintf(
                     .("Change = follow-up minus baseline ('%s'). Follow-up level(s) used: %s."),
                     htmltools::htmlEscape(baseline_group), htmltools::htmlEscape(fu_text)))
-                private$.writeNativeRows("responseTable", list(
-                    list(category = paste0(.('Responders'), " (", threshold_label, "% change)"),
-                        n = n_responders, denominator = n_evaluable,
-                        percent = if (n_evaluable > 0) round(100 * n_responders / n_evaluable, 1) else NA_real_),
-                    list(category = .("Increased from baseline"), n = n_improvers,
-                        denominator = n_total, percent = pct_fmt(n_improvers)),
-                    list(category = .("Decreased from baseline"), n = n_decliners,
-                        denominator = n_total, percent = pct_fmt(n_decliners)),
-                    list(category = .("Stable"), n = n_stable,
-                        denominator = n_total, percent = pct_fmt(n_stable))),
-                    keys = c("responders", "increased", "decreased", "stable"))
+                overall <- response_rows(responders)
+                private$.writeNativeRows("responseTable",
+                    unname(lapply(overall, function(r) c(arm_label, r))), keys = names(overall))
+                if (!is.null(arm_of_id)) {
+                    blank <- function(r) lapply(r, function(v)
+                        if (length(v) == 1L && !is.character(v) && is.atomic(v) && is.na(v)) "" else v)
+                    arm_of <- unname(arm_of_id[as.character(responders$.id)])
+                    for (lvl in intersect(arm_levels, arm_of)) {
+                        sub <- responders[arm_of == lvl, , drop = FALSE]
+                        .fillRow(self$results$changeSummaryTable, paste0("change:", lvl),
+                                 blank(c(list(arm = .safeCellText(lvl)), change_row(sub))))
+                        rr <- response_rows(sub)
+                        for (key in names(rr))
+                            .fillRow(self$results$responseTable, paste0(key, ":", lvl),
+                                     blank(c(list(arm = .safeCellText(lvl)), rr[[key]])))
+                    }
+                }
                 html <- paste0(
                     cleaning_report,
                     "<p><strong>", .("Baseline group:"), "</strong> ", htmltools::htmlEscape(baseline_group),
@@ -2516,7 +2632,10 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 # Calculate missing data by variable
                 missing_info <- list()
-                for (var in required_vars) {
+                # module audit 2026-12-07 [LOW]: fill every row the table scaffolds (an ID variable the
+                #   analysis does not need was left at "."), not only the variables the analysis uses.
+                table_vars <- unname(as.character(unlist(self$results$missingDataTable$rowKeys)))
+                for (var in unique(c(required_vars, table_vars))) {
                     if (var %in% names(original_data)) {
                         n_missing <- sum(is.na(original_data[[var]]))
                         pct_missing <- round((n_missing / n_original) * 100, 1)
@@ -2549,6 +2668,10 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     list(variable = variable, n = info$n_missing, percent = info$pct_missing)
                 })
                 private$.writeNativeRows("missingDataTable", missing_rows, keys = names(missing_info))
+                unused_vars <- setdiff(names(missing_info), required_vars)
+                self$results$missingDataTable$setNote("unused", if (length(unused_vars) > 0L)
+                    .fmt(.("Not required by the selected outputs, so its missing values excluded no rows: {vars}."),
+                         vars = paste(.safeCellText(unused_vars), collapse = ", ")) else NULL)
 
                 html <- paste0(
                     html,

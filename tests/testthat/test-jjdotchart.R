@@ -163,7 +163,9 @@ test_that("a reference value that kills the statistics is reported, not hidden",
     res <- jjdotchart(data = dc_flat(), dep = "v", group = "g", testvalue = 0)
     n <- dc_notices(res)
     expect_match(n, "could not be computed")
-    expect_match(n, "Reference Value is far from")
+    # release review 2026-12-06 [LOW]: the refusal no longer guesses "the Reference Value is far from
+    #   the group means" on every failure; here it IS far, and the range notice says so.
+    expect_match(n, "That is far outside", fixed = TRUE)
 })
 
 test_that("a sensible reference value computes and raises no failure notice", {
@@ -214,8 +216,11 @@ test_that("infinite values are excluded and disclosed", {
 
 test_that("fewer than three groups is warned about, and one group is rejected", {
     d2 <- droplevels(subset(dc_skew(), g %in% c("A", "B")))
-    expect_match(dc_notices(jjdotchart(data = d2, dep = "v", group = "g", testvalue = 12)),
-                 "inference from their summaries is imprecise")
+    n2 <- dc_notices(jjdotchart(data = d2, dep = "v", group = "g", testvalue = 12))
+    # module audit 2026-12-07 [LOW]: at k = 2 the test is refused, so the old "treat the p-value with
+    # caution" warning contradicted the refusal; the refusal itself is the k < 3 warning now.
+    expect_match(n2, "the one-sample test needs at least three", fixed = TRUE)
+    expect_false(grepl("inference from their summaries is imprecise", n2, fixed = TRUE))
 
     d1 <- droplevels(subset(dc_skew(), g == "A"))
     expect_error(jjdotchart(data = d1, dep = "v", group = "g", testvalue = 12),
@@ -315,16 +320,18 @@ test_that("the reference-line caption is never lost to a Bayes factor message", 
 })
 
 test_that("tiny and highly unequal groups are flagged", {
-    # Every group contributes ONE equally-weighted point whatever its n, and a
-    # one-observation group is drawn with a zero-width interval - the least
-    # certain estimate rendered as the most precise point on the chart.
+    # Every group contributes ONE equally-weighted point whatever its n. A
+    # one-observation group used to be drawn with a zero-width interval (the least
+    # certain estimate rendered as the most precise point); since 2026-12-06 it has
+    # no interval at all, and the notice says so (module audit 2026-12-07 [LOW]).
     d <- data.frame(
         v = c(rnorm(40, 10, 1), rnorm(40, 12, 1), 99),
         g = factor(rep(c("A", "B", "Rare"), c(40, 40, 1)))
     )
     n <- dc_notices(jjdotchart(data = d, dep = "v", group = "g", testvalue = 10))
     expect_match(n, "fewer than 3 observations")
-    expect_match(n, "zero-width interval")
+    expect_match(n, "shown without an interval, and its SD and CI are left blank", fixed = TRUE)
+    expect_false(grepl("zero-width interval", n, fixed = TRUE))
     expect_match(n, "highly unequal")
     expect_match(n, "40 observations")
 
@@ -732,12 +739,16 @@ test_that("configurable hyperparameters (trimprop, bfprior, nboot, ciresamples, 
 })
 
 test_that("Turkish tr.po localization covers all jjdotchart strings with intact placeholders", {
-    po_candidates <- c(
-        "jamovi/i18n/tr.po",
-        "../../jamovi/i18n/tr.po"
-    )
-    po_path <- po_candidates[file.exists(po_candidates)][1]
-    skip_if(is.na(po_path), "tr.po catalog not found relative to test working directory")
+    # release review 2026-12-06 [LOW]: the catalog lives in the SOURCE tree's jamovi/i18n. It is not
+    #   installed, so an installed check never has it, and the jjstatsplot sibling ships no catalog at
+    #   all - those skips are correct, but they used to blame the working directory. A tree that has
+    #   jamovi/i18n but lost tr.po now fails instead of skipping.
+    i18n_dir <- testthat::test_path("..", "..", "jamovi", "i18n")
+    skip_if_not(dir.exists(i18n_dir),
+                "this tree ships no translation catalog (no jamovi/i18n): installed package or a sibling module without one")
+    po_path <- file.path(i18n_dir, "tr.po")
+    expect_true(file.exists(po_path), info = "jamovi/i18n exists but has no tr.po")
+    skip_if_not(file.exists(po_path))
 
     lines <- readLines(po_path, encoding = "UTF-8", warn = FALSE)
     blocks <- list()

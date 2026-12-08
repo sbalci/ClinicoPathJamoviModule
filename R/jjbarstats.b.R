@@ -396,7 +396,10 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         "<p><strong>", .("Subgroup Analysis:"), "</strong> ",
                         .fmt(.("Results stratified by {grvar}"), grvar = htmltools::htmlEscape(self$options$grvar)), "</p>"
                     ) else "",
-                    "<p><strong>", .("Confidence Level:"), "</strong> ", (self$options$conflevel * 100), "%</p>",
+                    # module audit 2026-12-07 [LOW]: a Bayesian interval is a credible interval.
+                    "<p><strong>", if (identical(private$.option("typestatistics"), "bayes"))
+                        .("Credible Level:") else .("Confidence Level:"),
+                    "</strong> ", (self$options$conflevel * 100), "%</p>",
                     "</div>"
                 )
                 
@@ -484,52 +487,25 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
             # the exact test does not apply - not 2x2, adequate expected counts,
             # paired data (McNemar is already correct) or a Bayesian analysis.
             .exactSubtitle = function(data, dep_var) {
+                # release review 2026-12-06 [LOW]: the test and its subtitle live in the shared
+                # fisherExactSubtitle() (R/utils-ggstatsplot.R), also used by jjpiestats and statsplot2.
+                private$.fisherResult(data, dep_var)$expression
+            },
+
+            # The whole fisherExactSubtitle() result (expression, data row, compared levels),
+            # or NULL. Same gates as .exactSubtitle(). module audit 2026-12-07 [LOW]: the
+            # interpretation guide needs $levels to say which odds the OR compares.
+            .fisherResult = function(data, dep_var) {
                 group_var <- self$options$group
                 if (is.null(group_var) || !nzchar(group_var) || is.null(dep_var))
                     return(NULL)
                 if (isTRUE(private$.option("paired")) ||
                     identical(private$.option("typestatistics"), "bayes"))
                     return(NULL)
-
                 tryCatch({
                     tb <- private$.getWeightedTable(data, dep_var, group_var)
-                    if (!identical(dim(tb), c(2L, 2L)))
-                        return(NULL)
-                    if (!any(suppressWarnings(chisq.test(tb)$expected) < 5))
-                        return(NULL)
-
-                    conf_level <- self$options$conflevel %||% 0.95
-                    ft <- stats::fisher.test(tb, conf.level = conf_level)
-                    d  <- max(0L, as.integer(self$options$digits %||% 2L))
-                    fmt <- function(x) formatC(x, format = "f", digits = d)
-                    p_digits <- max(3L, d)
-                    p_thresh <- 10^(-p_digits)
-                    p_expr_part <- if (ft$p.value < p_thresh) {
-                        bquote(italic("p")["Fisher"] < .(formatC(p_thresh, format = "f", digits = p_digits)))
-                    } else {
-                        bquote(italic("p")["Fisher"] == .(formatC(ft$p.value, format = "f", digits = p_digits)))
-                    }
-
-                    # A zero cell sends the odds ratio to 0 or Inf; omit it rather
-                    # than print an uninterpretable bound.
-                    or <- unname(ft$estimate)
-                    has_or <- is.finite(or) && or > 0 && all(is.finite(ft$conf.int))
-
-                    if (has_or) {
-                        ci_pct <- sprintf("%g%%", conf_level * 100)
-                        bquote(list(
-                            .(p_expr_part),
-                            widehat(italic("OR")) == .(fmt(or)),
-                            CI[.(ci_pct)] ~ "[" * .(fmt(ft$conf.int[1])),
-                            .(fmt(ft$conf.int[2])) * "]",
-                            italic("n")["obs"] == .(as.character(sum(tb)))
-                        ))
-                    } else {
-                        bquote(list(
-                            .(p_expr_part),
-                            italic("n")["obs"] == .(as.character(sum(tb)))
-                        ))
-                    }
+                    fisherExactSubtitle(tb, conf.level = self$options$conflevel %||% 0.95,
+                                        digits = max(0L, as.integer(self$options$digits %||% 2L)))
                 }, error = function(e) NULL)
             },
 
@@ -758,6 +734,23 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 is_bayes <- identical(private$.option("typestatistics"), "bayes")
                 is_paired_mcnemar <- isTRUE(private$.option("paired")) && !is_bayes
 
+                # module audit 2026-12-07 [LOW] (C6): an odds ratio is shown only when the subtitle
+                # carries Fisher's exact test (sparse 2x2). Name the estimator and the levels it
+                # compares; "> 1 positive association" has no direction for a nominal outcome.
+                or_lines <- paste0(vapply(self$options$dep, function(dv) {
+                    lv <- private$.fisherResult(analysis_data, dv)$levels
+                    if (is.null(lv)) return("")
+                    esc <- function(x) htmltools::htmlEscape(x)
+                    paste0("<li><strong>",
+                           .fmt(.("Odds ratio for {dep} (Fisher's exact test, conditional maximum-likelihood estimate):"),
+                                dep = esc(dv)),
+                           "</strong> ",
+                           .fmt(.("the odds of '{row1}' (rather than '{row2}') in '{col1}' relative to '{col2}'. Above 1, '{row1}' is more frequent in '{col1}'; below 1, it is less frequent."),
+                                row1 = esc(lv$row[1]), row2 = esc(lv$row[2]),
+                                col1 = esc(lv$col[1]), col2 = esc(lv$col[2])),
+                           "</li>")
+                }, character(1)), collapse = "")
+
                 # Effect-size guide tailored to actual test: Cohen's g for McNemar,
                 # Bayes factor landmarks for Bayesian, Cramer's V for chi-squared.
                 effect_section <- if (is_bayes) {
@@ -781,7 +774,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         "<p><strong>", .("Effect Size Interpretation:"), "</strong></p>",
                         "<ul>",
                         v_line,
-                        "<li><strong>", .("Odds Ratio (2\u00d72 tables):"), "</strong> ", .("&gt;1 (positive association), &lt;1 (negative association)"), "</li>",
+                        or_lines,
                         "</ul>"
                     )
                 }
@@ -791,6 +784,9 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         "<p><strong>", .("Bayesian Evidence:"), "</strong></p>",
                         "<ul>",
                         "<li>", .("The subtitle reports log<sub>e</sub>(BF<sub>01</sub>), where negative values support an association and positive values support independence, together with the posterior effect-size credible interval."), "</li>",
+                        # release review 2026-12-06 [LOW]: name the sampling plan the Bayes factor assumes
+                        # (statsExpressions' contingency_table() default: indepMulti, fixed rows = outcome).
+                        "<li>", .("The Bayes factor treats the total of each outcome category as fixed (independent multinomial sampling, the plotting package's default). If the study design fixed the group sizes instead, the Bayes factor would be somewhat different."), "</li>",
                         "</ul>"
                     )
                 } else {
@@ -816,8 +812,9 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     switch(self$options$clinicalpreset %||% "custom",
                         "diagnostic" = paste0(
                             "<ul>",
-                            "<li><strong>", .("Sensitivity:"), "</strong> ", .("Proportion of true positives correctly identified"), "</li>",
-                            "<li><strong>", .("Specificity:"), "</strong> ", .("Proportion of true negatives correctly identified"), "</li>",
+                            # release review 2026-12-06 [LOW]: this preset used to define Sensitivity and
+                            # Specificity, which this analysis never computes. Say what it does show.
+                            "<li><strong>", .("Association, not accuracy:"), "</strong> ", .("This chart tests whether the outcome is associated with the grouping. It does not compute sensitivity, specificity or predictive values; use a diagnostic test accuracy analysis for those."), "</li>",
                             "<li><strong>", .("Clinical Significance:"), "</strong> ", .("Consider both statistical significance and clinical utility"), "</li>",
                             "</ul>"
                         ),
@@ -874,7 +871,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 } else if (is_paired_mcnemar) {
                     paste0("<p>[", sprintf(.("Insert specific results here: McNemar's \u03c7\u00b2, p-value, Cohen's g with %s%% CI"), ci_pct), "]</p>")
                 } else if (any_fisher) {
-                    paste0("<p>[", sprintf(.("Insert specific results here: Fisher's exact p-value, odds ratio with %s%% CI"), ci_pct), "]</p>")
+                    paste0("<p>[", sprintf(.("Insert specific results here: Fisher's exact p-value, conditional maximum-likelihood odds ratio with %s%% CI"), ci_pct), "]</p>")
                 } else {
                     paste0("<p>[", sprintf(.("Insert specific results here: test statistic, p-value, Cram\u00e9r's V with %s%% CI"), ci_pct), "]</p>")
                 }
@@ -904,7 +901,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     )
                 } else if (any_fisher) {
                     .fmt(
-                        .("\"Fisher's exact test indicated {sig} statistically significant association between {var1} and {var2} (p<sub>Fisher</sub> = {p}, OR = {or}, {ci}% CI {bounds}).\""),
+                        .("\"Fisher's exact test indicated {sig} statistically significant association between {var1} and {var2} (p<sub>Fisher</sub> = {p}, conditional maximum-likelihood odds ratio = {or}, {ci}% CI {bounds}).\""),
                         sig = paste0("[", .("a / no"), "]"),
                         var1 = paste0("[", .("variable 1"), "]"),
                         var2 = paste0("[", .("variable 2"), "]"),
@@ -1471,7 +1468,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         "<p><strong>", .("Step 2:"), "</strong> ", .("Choose a <strong>Group Variable</strong> (what you want to compare)"), "</p>",
                         "<p><strong>", .("Step 3:"), "</strong> ", .("Pick a <strong>Clinical Analysis Preset</strong> for scenario-specific interpretation:"), "</p>",
                         "<ul style='margin-left: 20px;'>",
-                        "<li> <strong>", .("Diagnostic Test:"), "</strong> ", .("2\u00d72 tables with sensitivity/specificity"), "</li>",
+                        "<li> <strong>", .("Diagnostic Test:"), "</strong> ", .("Association between a test result and a reference outcome (sensitivity and specificity are not computed here)"), "</li>",
                         "<li> <strong>", .("Treatment Response:"), "</strong> ", .("Compare response rates across treatments"), "</li>",
                         "<li> <strong>", .("Biomarker Expression:"), "</strong> ", .("Analyze expression patterns"), "</li>",
                         "<li> <strong>", .("Risk Factor Analysis:"), "</strong> ", .("Examine risk factor relationships"), "</li>",
@@ -1484,10 +1481,12 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     )
 
                     self$results$todo$setContent(todo)
-                    self$results$summary$setContent("")
-                    self$results$assumptions$setContent("")
-                    self$results$interpretation$setContent("")
-                    self$results$report$setContent("")
+                    # module audit 2026-12-07 [LOW] (C2): the client skips an "" Html update, so a
+                    # ticked panel kept its old text after the variables were removed.
+                    self$results$summary$setContent("<div></div>")
+                    self$results$assumptions$setContent("<div></div>")
+                    self$results$interpretation$setContent("<div></div>")
+                    self$results$report$setContent("<div></div>")
                     return()
 
                 } else {
@@ -1535,7 +1534,9 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         }
                         if (self$options$label != "percentage") {
                             analysis_info <- paste0(analysis_info, "<br>\u2022 ",
-                                .fmt(.("Label display: {label}"), label = self$options$label))
+                                # module audit 2026-12-07 [LOW] (C8): show the option label, not its code.
+                                .fmt(.("Label display: {label}"), label = switch(self$options$label,
+                                    counts = .("Counts"), both = .("Both"), self$options$label)))
                         }
 
                         dep_esc <- htmltools::htmlEscape(paste(self$options$dep, collapse = ", "))
@@ -1684,8 +1685,10 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                                     }
                                 }
                             }, error = function(e) {
-                                # Silently fail if the category count check encounters issues
-                                # (e.g., non-standard data structure)
+                                # module audit 2026-12-07 [LOW]: say the check did not run.
+                                private$.addNotice("WARNING", .("Rare-category check not run"),
+                                    .fmt(.("The check for a rare outcome category could not be completed: {msg}"),
+                                         msg = conditionMessage(e)))
                             })
                         }
 

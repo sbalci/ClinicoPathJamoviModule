@@ -370,7 +370,9 @@ test_that("VAL-jjbetweenstats-06: multi-dep diagnostics probes every dependent v
   expect_match(val_jb_strip_html(res$diagnostics$content), "y2|subtitle|constant|could not be computed")
 })
 
-test_that("VAL-jjbetweenstats-07: default effsizetype='biased' with grvar discloses Cohen's d vs Hedges' g mismatch", {
+# Release review 2026-12-06 [LOW]: the panels now carry the main figure's effect size, so there is
+# no Cohen's d vs Hedges' g mismatch left to disclose.
+test_that("VAL-jjbetweenstats-07: default effsizetype='biased' with grvar no longer needs a mismatch disclosure", {
   d <- data.frame(
     y = c(10, 12, 14, 15, 18, 20, 22, 25, 11, 13, 15, 16, 19, 21, 23, 26),
     g = factor(rep(rep(c("Ctrl", "Trt"), each = 4), 2)),
@@ -380,7 +382,7 @@ test_that("VAL-jjbetweenstats-07: default effsizetype='biased' with grvar disclo
     data = d, dep = "y", group = "g", grvar = "s",
     typestatistics = "parametric", effsizetype = "biased", resultssubtitle = TRUE
   )
-  expect_match(val_jb_strip_html(res$diagnostics$content), "Grouped \\('Split By'\\) plots")
+  expect_no_match(val_jb_strip_html(res$diagnostics$content), "Grouped \\('Split By'\\) plots")
 })
 
 test_that("VAL-jjbetweenstats-08: plot2 (Split By) applies colorblindSafe palette and custom axis/plot titles", {
@@ -548,8 +550,13 @@ test_that("Release checklist: Bool options default to FALSE, jmv-welcome renders
     resultssubtitle = TRUE, showexplanations = TRUE,
     addGGPubrPlot = TRUE, ggpubrPalette = "jamovi", ggpubrAddStats = TRUE
   )
-  expect_identical(res_full$todo$content %||% "", "")
-  for (nm in c("mecGuidance", "diagnostics", "clinicalSummary",
+  # the welcome is cleared with blank markup, not "": the jamovi client skips an empty Html update
+  # and left the welcome on screen (module audit 2026-12-07 [MEDIUM])
+  expect_identical(res_full$todo$content, "<div></div>")
+  # diagnostics has nothing to report here since the Split By disclosure was retired (release
+  # review 2026-12-06 [LOW]); it is sent as blank markup so the client clears the previous run's text
+  expect_true(nzchar(res_full$diagnostics$content))
+  for (nm in c("mecGuidance", "clinicalSummary",
                "about", "summary", "assumptions", "interpretation", "report")) {
     expect_true(nzchar(val_jb_strip_html(res_full[[nm]]$content)), info = paste("HTML output", nm, "populated"))
   }

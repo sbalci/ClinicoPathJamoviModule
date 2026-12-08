@@ -717,5 +717,6 @@ test_that("UI/schema/theme consistency: grid_lines works across all themes, clea
   u_txt <- paste(readLines(file.path(root, "jamovi", "jjridges.u.yaml")), collapse = "\n")
   expect_match(u_txt, "name: alpha[\\s\\S]*?enable: \\(fill_ridges \\|\\| plot_type:density_ridges_gradient\\)", perl = TRUE)
   expect_match(u_txt, "name: legend_position[\\s\\S]*?enable: \\(fill_var \\|\\| plot_type:density_ridges_gradient\\)", perl = TRUE)
-  expect_match(u_txt, "name: seed[\\s\\S]*?enable: \\(show_stats && effsize_type:cliff_delta\\)", perl = TRUE)
+  # module audit 2026-12-07 [LOW]: the seed also drives the data-point jitter, so it is enabled with add_points too.
+  expect_match(u_txt, "name: seed[\\s\\S]*?enable: \\(add_points \\|\\| \\(show_stats && effsize_type:cliff_delta\\)\\)", perl = TRUE)
 })

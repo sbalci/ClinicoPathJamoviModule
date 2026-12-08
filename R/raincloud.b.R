@@ -101,7 +101,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
         .setComparisonNotice = function(name, msg, type = jmvcore::NoticeType$WARNING) {
             if (is.null(self$results) || is.null(self$results$insert)) return(invisible(NULL))
-            clean_msg <- trimws(gsub("[\r\n]+", " ", as.character(msg)))
+            clean_msg <- .noticeText(msg)  # shared sink: strips markup, breaks "<LOD" (module audit 2026-12-07)
             existing <- self$results$items[[name]]
             if (!is.null(existing) && inherits(existing, "Notice")) {
                 existing$set(type, clean_msg)
@@ -864,9 +864,10 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                         )
                     )
                 }
+                # module audit 2026-12-07 [LOW]: the note says why an n = 1 SD cell is blank.
                 table$setNote(
                     "definitions",
-                    .("IQR = Interquartile Range, SD = Standard Deviation, MAD = Median Absolute Deviation (scaled by 1.4826 for normal-distribution consistency). Skewness: 0 = symmetric, > 0 = right-skewed, < 0 = left-skewed (requires n \u2265 3 and SD > 0). Kurtosis: 3 = normal-tailed (excess 0; requires n \u2265 4 and SD > 0).")
+                    .("IQR = Interquartile Range, SD = Standard Deviation (requires n \u2265 2; blank for a group with one value), MAD = Median Absolute Deviation (scaled by 1.4826 for normal-distribution consistency). Skewness: 0 = symmetric, > 0 = right-skewed, < 0 = left-skewed (requires n \u2265 3 and SD > 0). Kurtosis: 3 = normal-tailed (excess 0; requires n \u2265 4 and SD > 0).")
                 )
             }
 
@@ -1129,7 +1130,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 )
                 return(write_untestable(
                     .("Not testable (group size < 2)"),
-                    jmvcore::format(
+                    # module audit 2026-12-07 [LOW]: .fmt() - a level containing "{groups}" looped jmvcore::format()
+                    .fmt(
                         .("A group comparison needs at least two observations in every group. The following groups have fewer: {groups}."),
                         groups = bad_groups
                     )
@@ -1258,7 +1260,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                         es_footnote <- if (is.na(es_val)) {
                             .("Cohen's d is not estimable (zero variance).")
                         } else {
-                            jmvcore::format(
+                            # module audit 2026-12-07 [LOW]: .fmt() - user levels are brace-guarded
+                            .fmt(
                                 .("Cohen's d uses unpooled SD matching Welch's t ({g1} - {g2})."),
                                 g1 = group_levels[1],
                                 g2 = group_levels[2]

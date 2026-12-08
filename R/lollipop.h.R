@@ -272,11 +272,7 @@ lollipopResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "dep",
                     "group",
                     "aggregation",
-                    "sortBy",
-                    "useHighlight",
-                    "highlight",
-                    "conditionalColor",
-                    "colorThreshold"),
+                    "sortBy"),
                 columns=list(
                     list(
                         `name`="statistic", 
@@ -297,7 +293,7 @@ lollipopResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot",
-                title="`Lollipop Chart {dep} vs {group}`",
+                title="`Lollipop Chart: {dep} by {group}`",
                 width=800,
                 height=600,
                 renderFun=".plot",

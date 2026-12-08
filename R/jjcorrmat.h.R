@@ -266,7 +266,8 @@ jjcorrmatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "BayesFactor",
                     "parameters",
                     "WRS2",
-                    "digest"),
+                    "digest",
+                    "Mukaka2012"),
                 clearWith=list(
                     "dep",
                     "grvar",

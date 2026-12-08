@@ -435,6 +435,9 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             ng <- length(xg)
             if (ng == 0L) return(NULL)
 
+            # release review 2026-12-06 [MEDIUM]: one observation has no SD and no interval; the
+            #   row used to show SD "NaN" and a zero-width "95% CI" (61 to 61). Both stay NA here and
+            #   .fillTable() blanks and footnotes them.
             sd_g <- if (ng > 1L) stats::sd(xg) else NA_real_
             se_est <- NA_real_
             conf <- private$.confVal()
@@ -449,8 +452,8 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     ci_lo <- val - hw
                     ci_hi <- val + hw
                 } else {
-                    ci_lo <- val
-                    ci_hi <- val
+                    ci_lo <- if (ng >= 2L) val else NA_real_
+                    ci_hi <- if (ng >= 2L) val else NA_real_
                 }
             } else if (identical(ty, "nonparametric")) {
                 val <- stats::median(xg)
@@ -471,11 +474,13 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     se_est <- stats::sd(boots)
                     qs <- stats::quantile(boots, probs = c(alpha / 2, 1 - alpha / 2),
                                           names = FALSE, type = 7)
-                    ci_lo <- min(qs[1], val)
-                    ci_hi <- max(qs[2], val)
+                    # release review 2026-12-06 [LOW]: report the percentile interval as computed; it was
+                    #   clamped to contain the point estimate (min(q_lo, est) / max(q_hi, est)).
+                    ci_lo <- qs[1]
+                    ci_hi <- qs[2]
                 } else {
-                    ci_lo <- val
-                    ci_hi <- val
+                    ci_lo <- if (ng >= 2L) val else NA_real_
+                    ci_hi <- if (ng >= 2L) val else NA_real_
                 }
             } else if (identical(ty, "robust")) {
                 tr <- private$.trimVal()
@@ -500,8 +505,8 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         ci_hi <- NA_real_
                     }
                 } else {
-                    ci_lo <- val
-                    ci_hi <- val
+                    ci_lo <- if (ng >= 2L) val else NA_real_
+                    ci_hi <- if (ng >= 2L) val else NA_real_
                 }
             } else {
                 val <- private$.kdeMode(xg)
@@ -522,11 +527,13 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     se_est <- stats::sd(boots)
                     qs <- stats::quantile(boots, probs = c(alpha / 2, 1 - alpha / 2),
                                           names = FALSE, type = 7)
-                    ci_lo <- min(qs[1], val)
-                    ci_hi <- max(qs[2], val)
+                    # release review 2026-12-06 [LOW]: report the percentile interval as computed; it was
+                    #   clamped to contain the point estimate (min(q_lo, est) / max(q_hi, est)).
+                    ci_lo <- qs[1]
+                    ci_hi <- qs[2]
                 } else {
-                    ci_lo <- val
-                    ci_hi <- val
+                    ci_lo <- if (ng >= 2L) val else NA_real_
+                    ci_hi <- if (ng >= 2L) val else NA_real_
                 }
             }
 
@@ -952,7 +959,10 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             tr <- private$.trimVal()
             h_eff <- k - 2L * floor(tr * k)
 
-            if (k < 4L) {
+            if (k < 3L) {
+                # module audit 2026-12-07 [LOW]: at k = 2 the test is refused (its own notice says
+                # so), so no p-value exists to treat with caution; the caution contradicted it.
+            } else if (k < 4L) {
                 private$.addNotice(.fmt(
                     .("With only {k} groups, inference from their summaries is imprecise; treat the p-value and effect estimate with caution."),
                     k = k
@@ -983,12 +993,19 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             n_small <- sum(tab$n < 3L)
             if (n_small > 0L) {
-                private$.addNotice(.fmt(
-                    .("{nsmall} group(s) have fewer than 3 observations. Their {stat} is unstable, a single-observation group is drawn with a zero-width interval, and each group still counts equally in the {test}."),
+                # module audit 2026-12-07 [LOW]: a single-observation group has had no interval
+                # (NA, blank and footnoted cells) since 2026-12-06; the notice still said it was
+                # "drawn with a zero-width interval".
+                small_msg <- .fmt(
+                    .("{nsmall} group(s) have fewer than 3 observations. Their {stat} is unstable, and each group still counts equally in the {test}."),
                     nsmall = n_small,
                     stat   = private$.summaryLabelLower(),
                     test   = private$.testLabel()
-                ), "WARNING")
+                )
+                if (any(tab$n == 1L))
+                    small_msg <- paste(small_msg,
+                                       .("A single-observation group is shown without an interval, and its SD and CI are left blank."))
+                private$.addNotice(small_msg, "WARNING")
             }
 
             if (min(tab$n) > 0L && max(tab$n) >= 3L * min(tab$n)) {
@@ -1226,7 +1243,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "</p></div>"))
                 return()
             }
-            self$results$todo$setContent("")
+            self$results$todo$setContent("<div></div>")  # "" is skipped by the jamovi client (module audit 2026-12-07)
 
             # Configured fatal preconditions were checked before result clearing.
 
@@ -1251,9 +1268,10 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ost <- private$.mainOst(tab$value)
                 if (!isTRUE(ost$ok)) {
                     private$.addNotice(.fmt(
-                        .("The statistics could not be computed for this data ({reason}), so the chart carries NO test result - only the points. This usually means the Reference Value is far from the group {stats} or the group summaries have zero variance; retain the scientifically prespecified reference value and consider a different inferential method."),
-                        reason = htmltools::htmlEscape(ost$reason),
-                        stats  = private$.summaryLabelPluralLower()
+                        # release review 2026-12-06 [LOW]: state only the actual cause; a guessed second
+                        #   cause ("Reference Value far ... or zero variance") was appended to every refusal.
+                        .("The statistics could not be computed for this data ({reason}), so the chart carries NO test result - only the points."),
+                        reason = htmltools::htmlEscape(ost$reason)
                     ), "WARNING")
                 } else if (length(ost$warnings) > 0L) {
                     for (wmsg in ost$warnings) {
@@ -1270,7 +1288,10 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (is.null(tab) || is.null(t)) return()
             private$.syncTableTitles()
 
-            t$setNote("seed", .fmt(.("Random seed: {seed}"), seed = self$options$seed))
+            # release review 2026-12-06 [LOW]: the seed is named only when a shown number depends on it
+            #   (here, the bootstrap group intervals); parametric runs used to print it too.
+            t$setNote("seed", if (private$.seedShown())
+                .fmt(.("Random seed: {seed}"), seed = self$options$seed))
             scope_prefix <- if (is.null(self$options$grvar)) {
                 .("Each row is one plotted point on the main chart.")
             } else {
@@ -1289,7 +1310,8 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.clearTableRows(t)
             for (i in seq_len(nrow(tab))) {
                 t$addRow(rowKey = i, values = list(
-                    grp     = tab$grp[i],
+                    # module audit 2026-12-07 [LOW]: a level such as "<LOD" was parsed as a tag and blank.
+                    grp     = .safeCellText(tab$grp[i]),
                     n       = tab$n[i],
                     value   = tab$value[i],
                     sd      = tab$sd[i],
@@ -1297,6 +1319,9 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     ci_high = tab$ci_high[i],
                     vsref   = tab$value[i] - self$options$testvalue
                 ))
+                .footnoteMissingCells(t, i, list(sd = tab$sd[i], ci_low = tab$ci_low[i],
+                                                 ci_high = tab$ci_high[i]),
+                    .("Not estimable: the group has fewer than two observations, or too few remain after trimming."))
             }
         },
 
@@ -1306,11 +1331,33 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.initWeightedTable()
 
             k <- nrow(tab)
+            # release review 2026-12-06 [LOW]: with two groups the main test is refused (it needs three
+            #   summaries), so no benchmark test is reported here either; it used to print p on df = 1.
+            if (k < 3L) {
+                wt$setNote("method", .("Not computed: the weighting comparison, like the main test, needs at least three groups."))
+                # module audit 2026-12-07 [LOW]: the NULL cells left by .resetWeightedTable() render
+                # as "."; write "" so they are blank (the note above says why).
+                for (rk in c("unweighted", "obs_weighted", "re_meta"))
+                    wt$setRow(rowKey = rk, values = list(units = "", estimate = "", se = "", ci_low = "",
+                                                          ci_high = "", vsref = "", pvalue = ""))
+                return(invisible(NULL))
+            }
             tv <- self$options$testvalue
             conf <- private$.confVal()
             alpha <- 1 - conf
             t_crit <- stats::qt(1 - alpha / 2, df = k - 1L)
             z_crit <- stats::qnorm(1 - alpha / 2)
+
+            # module audit 2026-12-07 [LOW]: the unweighted row is always a one-sample t-test, while
+            # the plot subtitle tests the same summaries with the chosen test; the note named the
+            # method of the other two rows only, so two different "unweighted" p-values went unexplained.
+            unw_note <- .fmt(
+                .("The unweighted row is a one-sample t-test on the {k} group {stats} (df = {dfk})."),
+                k = k, stats = private$.summaryLabelPluralLower(), dfk = k - 1L)
+            if (!identical(as.character(self$options$typestatistics), "parametric"))
+                unw_note <- paste(unw_note, .fmt(
+                    .("Its p-value can therefore differ from the {test} in the plot subtitle, which tests the same summaries."),
+                    test = private$.testLabel()))
 
             # 1. Equal-weight (1/k) group summary benchmark
             unw_est <- mean(tab$value)
@@ -1417,7 +1464,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         qval  = sprintf("%.2f", Q_stat),
                         i2    = sprintf("%.1f", i2_pct)
                     ),
-                    excl_note
+                    excl_note, " ", unw_note
                 ))
             } else {
                 wt$setRow(rowKey = "re_meta", values = list(
@@ -1430,16 +1477,25 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     vsref    = NULL,
                     pvalue   = NULL
                 ))
-                wt$setNote("method", .fmt(
+                wt$setNote("method", paste(.fmt(
                     .("Compares unweighted (1/k) and caseload-weighted (n_g / N, cluster-robust CR1 SE, df = {dfk}) syntheses against the Reference Value ({tv}). Precision-weighted random-effects synthesis requires at least 2 groups with n >= 2 and positive within-group dispersion."),
                     dfk = k - 1L,
                     tv  = base::format(tv)
-                ))
+                ), unw_note))
             }
             invisible(NULL)
         },
 
         # ---- plotting ---------------------------------------------------------
+
+        # release review 2026-12-06 [LOW]: does a shown result depend on the seed? The nonparametric
+        #   and MAP group intervals are bootstraps; the robust and Bayesian subtitles resample too
+        #   (subtitle_shown: the one-sample test was drawn). Parametric is analytic throughout.
+        .seedShown = function(subtitle_shown = FALSE) {
+            ty <- as.character(self$options$typestatistics)
+            ty %in% c("nonparametric", "bayes") ||
+                (isTRUE(subtitle_shown) && statsSeedMatters(ty, "one_sample"))
+        },
 
         .captionText = function() {
             o <- self$options
@@ -1545,7 +1601,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 caption = private$.captionText(),
                 ggtheme = ggtheme
             )
-            addSeedCaption(p, self, self$options$seed)
+            if (private$.seedShown(isTRUE(ost$ok))) addSeedCaption(p, self, self$options$seed) else p
         },
 
         .buildSplitPlot = function(prep, ggtheme) {
@@ -1594,7 +1650,8 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             ttl <- if (nzchar(self$options$mytitle)) self$options$mytitle else NULL
             ncol_s <- ceiling(sqrt(length(panels)))
             p <- patchwork::wrap_plots(panels, ncol = ncol_s) + patchwork::plot_annotation(title = ttl)
-            addSeedCaption(p, self, self$options$seed)
+            any_ost <- any(vapply(p_list, function(item) isTRUE(item$ost$ok), logical(1)))
+            if (private$.seedShown(any_ost)) addSeedCaption(p, self, self$options$seed) else p
         },
 
         .plot = function(image, ggtheme, theme, ...) {

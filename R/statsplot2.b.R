@@ -14,6 +14,13 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             .cached_analysis = NULL,
             .cached_plot = NULL,
             .plot_used_fallback = FALSE,
+            # TRUE when .checkAssumptions() found a sparse 2x2 (the plot then reports Fisher's exact test)
+            .sparseFisher = FALSE,
+            # module audit 2026-12-07 [LOW]: under Split By each panel picks its own test.
+            # Split panels whose sparse 2x2 reports Fisher (NULL when not split), and the
+            # levels the odds ratio compares (fisherExactSubtitle()$levels; NULL if they differ).
+            .fisherPanels = NULL,
+            .fisherLevels = NULL,
 
             # Plot dimension constants
             .PLOT_DIMENSIONS = list(
@@ -75,6 +82,22 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     "repeated_factor_factor"            = "alluvial diagram",
                     plot_type
                 )
+            },
+
+            # module audit 2026-12-07 [LOW] (C6): which odds the Fisher odds ratio compares
+            # (rows = outcome levels, columns = group levels of table(dep, group)), or "".
+            .fisherDirectionText = function() {
+                lv <- private$.fisherLevels
+                if (is.null(lv)) return("")
+                esc <- private$.safeHtmlOutput
+                .fmt(.("The odds ratio (conditional maximum-likelihood estimate from Fisher's exact test) is the odds of '{row1}' (rather than '{row2}') in '{col1}' relative to '{col2}'. Above 1, '{row1}' is more frequent in '{col1}'; below 1, it is less frequent."),
+                     row1 = esc(lv$row[1]), row2 = esc(lv$row[2]),
+                     col1 = esc(lv$col[1]), col2 = esc(lv$col[2]))
+            },
+
+            # TRUE when some, but not all, split panels report Fisher's exact test.
+            .fisherMixed = function() {
+                length(private$.fisherPanels) > 0 && !isTRUE(private$.sparseFisher)
             },
 
             # Optional packages that enable the full range of plot types. Returns the subset
@@ -394,6 +417,23 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             .("<strong>Note:</strong> Bayesian statistical approach computes a Gunel-Dickey contingency-table Bayes factor and posterior Cram\u00e9r's V."),
                             "</p>"
                         )
+                    } else if (isTRUE(private$.sparseFisher)) {
+                        # Sparse 2 x 2: the plot, sentence and summary report Fisher's exact test
+                        # with an odds ratio; say the same here (module audit 2026-12-07).
+                        notes_html <- paste0(notes_html,
+                            "<p style='background-color: rgba(33, 152, 239, 0.13); padding: 8px; border-radius: 4px; font-size: 0.9em; color: inherit;'>",
+                            .("<strong>Note:</strong> This 2 \u00d7 2 table has expected counts below 5, so Fisher's exact test and the conditional odds ratio are reported instead of Pearson's Chi-square test and Cram\u00e9r's V."),
+                            " ", private$.fisherDirectionText(),
+                            "</p>"
+                        )
+                    } else if (private$.fisherMixed()) {
+                        notes_html <- paste0(notes_html,
+                            "<p style='background-color: rgba(33, 152, 239, 0.13); padding: 8px; border-radius: 4px; font-size: 0.9em; color: inherit;'>",
+                            .fmt(.("<strong>Note:</strong> In split panel(s) {panels} the 2 \u00d7 2 table has expected counts below 5, so Fisher's exact test and the conditional odds ratio are reported there; the other panels use Pearson's Chi-square test and bias-corrected Cram\u00e9r's V."),
+                                 panels = private$.safeHtmlOutput(paste(sQuote(private$.fisherPanels, FALSE), collapse = ", "))),
+                            " ", private$.fisherDirectionText(),
+                            "</p>"
+                        )
                     } else {
                         notes_html <- paste0(notes_html,
                             "<p style='background-color: rgba(33, 152, 239, 0.13); padding: 8px; border-radius: 4px; font-size: 0.9em; color: inherit;'>",
@@ -485,21 +525,27 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         "<ul style='margin: 10px 0; padding-left: 20px;'>",
                         "<li>", .("<strong>Bar height:</strong> Represents count or proportion in each category"), "</li>",
                         "<li>", .("<strong>Height differences:</strong> Indicate varying proportions between groups"), "</li>",
-                        "<li>", .("<strong>Statistical test:</strong> Chi-square test (or Bayesian contingency-table test when Bayesian approach is selected) evaluates independence between variables"), "</li>",
+                        "<li>", if (isTRUE(private$.sparseFisher) && !identical(analysis_info$distribution, "bf"))
+                            .("<strong>Statistical test:</strong> Fisher's exact test evaluates independence between variables (used because this 2 \u00d7 2 table has expected counts below 5)")
+                        else if (private$.fisherMixed() && !identical(analysis_info$distribution, "bf"))
+                            .("<strong>Statistical test:</strong> Fisher's exact test in the split panels whose 2 \u00d7 2 table has expected counts below 5, and the Chi-square test in the others, evaluates independence between variables")
+                        else
+                            .("<strong>Statistical test:</strong> Chi-square test (or Bayesian contingency-table test when Bayesian approach is selected) evaluates independence between variables"), "</li>",
                         "<li>", .("<strong>Patterns:</strong> Look for systematic differences across groups"), "</li>",
                         "</ul>"
                     ),
                     "repeated_factor_continuous" = paste0(
                         "<p>",
                         .fmt(
-                            .("This <strong>paired violin plot</strong> compares <code>{depVar}</code> between two time points or conditions (<code>{groupVar}</code>)."),
+                            # module audit 2026-12-07 [LOW]: not only two conditions, and not only a mean change.
+                            .("This <strong>paired violin plot</strong> compares <code>{depVar}</code> across the repeated time points or conditions (<code>{groupVar}</code>)."),
                             depVar = dep_var_safe, groupVar = group_var_safe
                         ),
                         "</p>",
                         "<ul style='margin: 10px 0; padding-left: 20px;'>",
                         "<li>", .("<strong>Connected points:</strong> Show individual subject changes over time"), "</li>",
-                        "<li>", .("<strong>Distribution shift:</strong> Shows the overall change between the two time points or conditions"), "</li>",
-                        "<li>", .("<strong>Statistical test:</strong> Evaluates if mean change differs significantly from zero"), "</li>",
+                        "<li>", .("<strong>Distribution shift:</strong> Shows the overall change across the time points or conditions"), "</li>",
+                        "<li>", .("<strong>Statistical test:</strong> A paired comparison of the conditions; the test and its effect size follow the selected statistical approach and are named in the plot subtitle"), "</li>",
                         "<li>", .("<strong>Individual variability:</strong> Lines show subject-specific responses"), "</li>",
                         "</ul>"
                     ),
@@ -616,6 +662,9 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             
             # Check statistical assumptions and provide warnings
             .checkAssumptions = function(analysis_info, data, subject_id = NULL) {
+                private$.sparseFisher <- FALSE
+                private$.fisherPanels <- NULL
+                private$.fisherLevels <- NULL
 
                 dep_data <- data[[analysis_info$dep_var]]
                 group_data <- data[[analysis_info$group_var]]
@@ -698,7 +747,9 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     }
 
                     # Reminder, not a finding: it depends on n alone, so INFO
-                    if (total_n < 100) {
+                    # release review 2026-12-06 [LOW]: it speaks of groups and violin shape, so a
+                    #   scatter plot (continuous by continuous, no grouping) does not get it.
+                    if (total_n < 100 && !is.null(cat_data)) {
                         private$.addNotice(
                             'INFO',
                             .("Normality Check"),
@@ -783,49 +834,81 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 # Expected cell count check for frequentist contingency tables
                 if (identical(analysis_info$plot_type, "independent_factor_factor") &&
                     !identical(analysis_info$distribution, "bf") && total_n >= 2) {
+                    # module audit 2026-12-07 [LOW]: under Split By only the panels are tested
+                    # (.plotBarStats per panel), so decide Fisher vs chi-square per panel below.
+                    is_split <- !is.null(analysis_info$grvar) && analysis_info$grvar %in% names(data)
                     tbl <- table(droplevels(as.factor(dep_data[complete_mask])),
                                  droplevels(as.factor(group_data[complete_mask])))
-                    if (nrow(tbl) >= 2 && ncol(tbl) >= 2) {
+                    if (!is_split && nrow(tbl) >= 2 && ncol(tbl) >= 2) {
                         exp_cells <- tryCatch(suppressWarnings(stats::chisq.test(tbl)$expected),
                                               error = function(e) NULL)
                         if (!is.null(exp_cells) && any(exp_cells < 5)) {
+                            private$.sparseFisher <- identical(dim(tbl), c(2L, 2L))
+                            if (private$.sparseFisher)
+                                private$.fisherLevels <- tryCatch(fisherExactSubtitle(tbl)$levels,
+                                                                  error = function(e) NULL)
+                            advice <- if (private$.sparseFisher)
+                                .("The plot and the result sentence report Fisher's exact test instead of the chi-squared test")
+                            else
+                                .("Consider merging sparse categories or a Bayesian contingency analysis (distribution='bf')")
                             private$.addNotice(
                                 'WARNING',
                                 .("Small Expected Cell Counts"),
                                 paste(
                                     .fmt(.("One or more contingency table cells have expected counts < 5 (minimum expected = {minExp})."), minExp = round(min(exp_cells), 1)),
                                     paste0(" - ", .("Asymptotic Pearson Chi-square p-values may be inaccurate in sparse tables")),
-                                    paste0(" - ", .("Consider Fisher's exact test or Bayesian contingency analysis (distribution='bf')")),
+                                    paste0(" - ", advice),
                                     sep = "\n"
                                 )
                             )
                         }
                     }
-                    if (!is.null(analysis_info$grvar) && analysis_info$grvar %in% names(data)) {
+                    if (is_split) {
                         gv_col <- data[[analysis_info$grvar]]
                         sparse_strata <- character(0)
+                        fisher_strata <- character(0)
+                        tested_strata <- character(0)
+                        fisher_levels <- list()
                         for (lv in levels(droplevels(as.factor(gv_col)))) {
                             m_lv <- complete_mask & !is.na(gv_col) & (as.character(gv_col) == lv)
                             if (sum(m_lv) < 2) next
                             tb_lv <- table(droplevels(as.factor(dep_data[m_lv])),
                                            droplevels(as.factor(group_data[m_lv])))
                             if (nrow(tb_lv) >= 2 && ncol(tb_lv) >= 2) {
+                                tested_strata <- c(tested_strata, lv)
                                 exp_lv <- tryCatch(suppressWarnings(stats::chisq.test(tb_lv)$expected),
                                                    error = function(e) NULL)
                                 if (!is.null(exp_lv) && any(exp_lv < 5)) {
                                     sparse_strata <- c(sparse_strata, lv)
+                                    if (identical(dim(tb_lv), c(2L, 2L))) {
+                                        fisher_strata <- c(fisher_strata, lv)
+                                        fisher_levels[[length(fisher_levels) + 1L]] <-
+                                            tryCatch(fisherExactSubtitle(tb_lv)$levels, error = function(e) NULL)
+                                    }
                                 }
                             }
                         }
+                        private$.fisherPanels <- fisher_strata
+                        private$.sparseFisher <- length(fisher_strata) > 0 &&
+                            setequal(fisher_strata, tested_strata)
+                        if (length(fisher_levels) > 0 &&
+                            all(vapply(fisher_levels, identical, logical(1), fisher_levels[[1]])))
+                            private$.fisherLevels <- fisher_levels[[1]]
                         if (length(sparse_strata) > 0) {
+                            q <- function(x) paste(sQuote(x, FALSE), collapse = ', ')
+                            other_sparse <- setdiff(sparse_strata, fisher_strata)
                             private$.addNotice(
                                 'WARNING',
                                 .("Small Expected Cell Counts in Split Panels"),
-                                paste(
-                                    .fmt(.("Expected contingency cell counts are below 5 in split panel(s): {strata}."), strata = paste(sQuote(sparse_strata, FALSE), collapse = ', ')),
-                                    paste0(" - ", .("Asymptotic Pearson Chi-square p-values may be inaccurate in those panel(s)")),
-                                    paste0(" - ", .("Consider Fisher's exact test or Bayesian contingency analysis (distribution='bf')")),
-                                    sep = "\n"
+                                paste(c(
+                                    .fmt(.("Expected contingency cell counts are below 5 in split panel(s): {strata}."), strata = q(sparse_strata)),
+                                    if (length(fisher_strata) > 0)
+                                        paste0(" - ", .fmt(.("Panel(s) {strata}: the plot and the result sentence report Fisher's exact test instead of the chi-squared test."),
+                                                           strata = q(fisher_strata))),
+                                    if (length(other_sparse) > 0)
+                                        paste0(" - ", .fmt(.("Panel(s) {strata}: asymptotic Pearson Chi-square p-values may be inaccurate; consider merging sparse categories or a Bayesian contingency analysis (distribution='bf')."),
+                                                           strata = q(other_sparse)))),
+                                    collapse = "\n"
                                 )
                             )
                         }
@@ -846,7 +929,10 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     if (is.null(df) || nrow(df) == 0) return(FALSE)
                     has_stat <- !is.null(df[["statistic"]]) && length(df[["statistic"]]) > 0 && is.finite(df[["statistic"]][1])
                     has_bf   <- !is.null(df[["bf10"]])      && length(df[["bf10"]]) > 0      && is.finite(df[["bf10"]][1])
-                    has_stat || has_bf
+                    # an exact test (Fisher) has a p-value and no test statistic
+                    has_exact <- !is.null(df[["p.value"]]) && length(df[["p.value"]]) > 0 &&
+                        is.finite(df[["p.value"]][1]) && !is.null(df[["statistic"]]) && is.na(df[["statistic"]][1])
+                    has_stat || has_bf || has_exact
                 }
                 if ("subtitle_data" %in% names(st)) {
                     sd_single <- st[["subtitle_data"]]
@@ -897,6 +983,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     prior <- if (!is.null(sd[["prior.distribution"]]))
                         sprintf(" (prior: %s, scale %s)", esc(sd[["prior.distribution"]][1]), fmt(sd[["prior.scale"]])) else ""
                     sprintf("BF10 = %s%s", fmt(sd[["bf10"]]), prior)
+                } else if (!is.null(sd[["statistic"]]) && is.na(sd[["statistic"]][1])) {
+                    p_text(sd[["p.value"]])
                 } else {
                     df <- c(if (!is.null(sd[["df"]])) sd[["df"]][1], if (!is.null(sd[["df.error"]])) sd[["df.error"]][1])
                     df <- df[!is.na(df)]
@@ -978,15 +1066,24 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         "</em></p>"
                     )
                 } else ""
-                box(paste0(sentences_html, mult_html, omitted_html))
+                # module audit 2026-12-07 [LOW] (C6): say which odds a Fisher odds ratio compares.
+                has_cmle <- any(vapply(stats, function(st) {
+                    es <- st$sd[["effectsize"]]
+                    !is.null(es) && identical(as.character(es[1]), "odds ratio (conditional MLE)")
+                }, logical(1)))
+                dir_text <- if (has_cmle) private$.fisherDirectionText() else ""
+                dir_html <- if (nzchar(dir_text)) paste0("<p><em>", dir_text, "</em></p>") else ""
+                box(paste0(sentences_html, dir_html, mult_html, omitted_html))
             },
 
             .run = function() {
 
                 private$.noticeList <- list()
                 private$.renderNotices()
-                self$results$summary$setContent("")
-                self$results$ExplanationMessage$setContent("")
+                # module audit 2026-12-07 [LOW] (C2): the client skips an "" Html update, so a
+                # ticked panel kept its old text when the run ended early.
+                self$results$summary$setContent("<div></div>")
+                self$results$ExplanationMessage$setContent("<div></div>")
 
                 analysis_info <- NULL
 
@@ -1108,7 +1205,6 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     # data goes from a near-certain detection to a coin flip.
                     # A comparison needs at least two groups. With one, every
                     # "difference" is vacuous, yet the run reported success.
-                    blocking <- FALSE
                     .dv <- analysis_info$dep_var
                     .gv <- analysis_info$group_var
                     .dg_vars <- intersect(c(.dv, .gv), names(prepared_data$data))
@@ -1123,7 +1219,6 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         }), use.names = FALSE)
                         .all_tp_vals <- .all_tp_vals[!is.na(.all_tp_vals)]
                         if (length(unique(.all_tp_vals)) < 2) {
-                            blocking <- TRUE
                             jmvcore::reject(.fmt(
                                 .("'{var}' takes a single category across all timepoints, so no transitions exist to display. Choose an outcome with at least two categories."),
                                 var = .dv
@@ -1132,7 +1227,6 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     } else if (!is.null(.gv) && .gv %in% names(prepared_data$data)) {
                         .n_grp <- length(unique(prepared_data$data[[.gv]][.cc_dg]))
                         if (.n_grp < 2) {
-                            blocking <- TRUE
                             jmvcore::reject(.fmt(
                                 .("'{var}' has a single level with complete observations, so there is nothing to compare against. Any test or effect size shown describes one group on its own. Choose a grouping variable with at least two levels."),
                                 var = .gv
@@ -1162,14 +1256,15 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                                 var = .cat_var, nLevels = .lv, nObs = .nn
                             ))
                         } else if (.lv > 20) {
-                            private$.addNotice(
-                                'STRONG_WARNING',
-                                .("Many groups"),
-                                .fmt(
-                                    .("'{var}' has {nLevels} levels. The comparison runs {nTests} pairwise tests, which is slow and crowds the figure; consider collapsing levels."),
-                                    var = .cat_var, nLevels = .lv, nTests = .lv * (.lv - 1) / 2
-                                )
-                            )
+                            # module audit 2026-12-07 [LOW]: the bar chart and the alluvial diagram
+                            # run no pairwise tests; only the group-comparison plots do.
+                            .many_msg <- if (analysis_info$plot_type %in% c("independent_factor_factor", "repeated_factor_factor"))
+                                .fmt(.("'{var}' has {nLevels} levels, which spreads the counts thinly across the table and crowds the figure; consider collapsing levels."),
+                                     var = .cat_var, nLevels = .lv)
+                            else
+                                .fmt(.("'{var}' has {nLevels} levels. The comparison runs {nTests} pairwise tests, which is slow and crowds the figure; consider collapsing levels."),
+                                     var = .cat_var, nLevels = .lv, nTests = .lv * (.lv - 1) / 2)
+                            private$.addNotice('STRONG_WARNING', .("Many groups"), .many_msg)
                         }
                     }
 
@@ -1180,10 +1275,9 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     if (!isTRUE(prepared_data$reshaped_wide) && !is.null(.dv) && .dv %in% names(prepared_data$data)) {
                         .vals <- prepared_data$data[[.dv]][.cc_dg]
                         if (length(.vals) > 0 && length(unique(.vals)) < 2) {
-                            blocking <- TRUE
                             jmvcore::reject(.fmt(
                                 .("'{var}' takes a single value, so it cannot be compared across groups. Note that a constant numeric variable is also read as categorical by the automatic plot selection, which changes the analysis type - the plot below is '{plotType}'. Choose an outcome that varies."),
-                                var = .dv, plotType = analysis_info$plot_type
+                                var = .dv, plotType = private$.plotTypeLabel(analysis_info$plot_type)
                             ))
                         }
                     }
@@ -1201,7 +1295,6 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         .thin <- names(.per_level)[.per_level < 2]
                         .viable_panels <- setdiff(.present, .thin)
                         if (length(.viable_panels) == 0) {
-                            blocking <- TRUE
                             jmvcore::reject(.fmt(
                                 .("Every level of '{var}' has fewer than 2 complete observations, so a split analysis cannot be computed. Choose a categorical split variable with at least 2 observations per level, or clear 'Split By'."),
                                 var = .sv
@@ -1274,7 +1367,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     # ggstatsplot swallows a failing test and draws the figure with
                     # no subtitle (the Bayesian one-way comparison errors inside
                     # performance:: on some data). Say so instead of staying silent.
-                    if (has_test && length(stats) == 0 && !blocking) {
+                    if (has_test && length(stats) == 0) {
                         private$.addNotice(
                             'STRONG_WARNING',
                             .("Statistics could not be computed"),
@@ -1283,7 +1376,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                                 approach = approach
                             )
                         )
-                    } else if (has_test && !is.null(.sv) && !blocking &&
+                    } else if (has_test && !is.null(.sv) &&
                                (length(stats) < length(.viable_panels) || length(.degenerate_panels) > 0)) {
                         .split_msg <- if (length(.degenerate_panels) > 0) {
                             .fmt(
@@ -1309,7 +1402,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         self$results$summary$setContent(
                             private$.buildSummary(stats, has_test, approach, analysis_info, omitted_panels = .degenerate_panels))
                     }
-                    if (has_test && length(stats) >= 2L && !blocking) {
+                    if (has_test && length(stats) >= 2L) {
                         .raw_p <- vapply(stats, function(st) {
                             if (!is.null(st$sd[["bf10"]]) && any(is.finite(suppressWarnings(as.numeric(st$sd[["bf10"]]))))) {
                                 return(NA_real_)
@@ -1342,17 +1435,27 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
 
                     # The alluvial diagrams DRAW missing values as an 'NA' stratum;
                     # every other plot type drops them.
-                    status_line <- if (blocking) {
-                        .("Analysis ran, but see the error(s) above before using these results.")
-                    } else {
-                        .("Analysis completed successfully.")
-                    }
-                    plot_type_line <- paste0(" - ", .fmt(.("Plot type: {plotType}"), plotType = analysis_info$plot_type))
+                    # module audit 2026-12-07 [LOW]: every former `blocking` site calls reject(),
+                    # which throws, so the "see the error(s) above" status was unreachable.
+                    status_line <- .("Analysis completed successfully.")
+                    plot_type_line <- paste0(" - ", .fmt(.("Plot type: {plotType}"), plotType = private$.plotTypeLabel(analysis_info$plot_type)))
                     n_used_fmt <- base::format(n_used, big.mark = ',')
                     n_total_fmt <- base::format(n_total, big.mark = ',')
                     has_subj <- !is.null(prepared_data$n_subjects) && is.finite(prepared_data$n_subjects)
                     is_sampled <- isTRUE(prepared_data$sampled)
-                    obs_text <- if (has_subj && is_sampled) {
+                    obs_text <- if (isTRUE(prepared_data$reshaped_wide)) {
+                        # module audit 2026-12-07 [LOW]: n_used counts subjects (wide rows) while
+                        # nrow(self$data) counts long-format rows; compare subjects with subjects.
+                        n_subj_total <- prepared_data$n_subjects_total %||% (n_used + n_dropped_na)
+                        .fmt(
+                            if (is_sampled)
+                                .("Subjects used: {nUsed} of {nSubj} (long-format data, {nRows} rows, reshaped to one row per subject) (RANDOM SUBSAMPLE - see warning above)")
+                            else
+                                .("Subjects used: {nUsed} of {nSubj} (long-format data, {nRows} rows, reshaped to one row per subject)"),
+                            nUsed = n_used_fmt, nSubj = base::format(n_subj_total, big.mark = ','),
+                            nRows = n_total_fmt
+                        )
+                    } else if (has_subj && is_sampled) {
                         .fmt(
                             .("Observations used: {nUsed} of {nTotal} ({nSubj} subjects) (RANDOM SUBSAMPLE - see warning above)"),
                             nUsed = n_used_fmt, nTotal = n_total_fmt, nSubj = as.integer(prepared_data$n_subjects)
@@ -1376,7 +1479,15 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     obs_line <- paste0(" - ", obs_text)
                     na_line <- if (n_dropped_na > 0) {
                         n_drop_fmt <- base::format(n_dropped_na, big.mark = ',')
-                        if (identical(analysis_info$plot_type, "repeated_factor_factor") && !isTRUE(self$options$excl)) {
+                        if (isTRUE(prepared_data$reshaped_wide)) {
+                            # release review 2026-12-06 [LOW]: long-format (Subject ID) data is reshaped
+                            #   to one row per complete subject, so no 'NA' stratum is drawn and 'Exclude
+                            #   missing values' changes nothing; the count here is of subjects left out.
+                            paste0(" - ", .fmt(
+                                .("{nDropped} subject(s) without a value at every timepoint are left out of the diagram."),
+                                nDropped = n_drop_fmt
+                            ))
+                        } else if (identical(analysis_info$plot_type, "repeated_factor_factor") && !isTRUE(self$options$excl)) {
                             paste0(" - ", .fmt(
                                 .("{nDropped} row(s) carried a missing value in the analyzed variables and appear as an 'NA' stratum in the diagram (enable 'Exclude missing values' to drop them)."),
                                 nDropped = n_drop_fmt
@@ -1390,18 +1501,34 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     } else {
                         NULL
                     }
+                    # release review 2026-12-06 [LOW]: the summary printed option codes
+                    #   ("Statistical approach: np", "Study design: independent"); show the labels.
+                    approach_lbl <- switch(analysis_info$distribution,
+                        p = .("Parametric"), np = .("Nonparametric"), r = .("Robust"), bf = .("Bayesian"),
+                        analysis_info$distribution)
+                    direction_lbl <- switch(analysis_info$direction,
+                        independent = .("Independent (Between-Subjects)"),
+                        repeated = .("Repeated Measures (Within-Subjects)"),
+                        analysis_info$direction)
                     approach_line <- paste0(" - ", if (identical(analysis_info$plot_type, "repeated_factor_factor")) {
                         .("Statistical approach: not applicable (categorical comparison)")
                     } else if (analysis_info$dep_type == "factor" && analysis_info$group_type == "factor") {
                         if (identical(analysis_info$distribution, "bf")) {
-                            .("Statistical approach: bf (Bayesian contingency table)")
+                            .("Statistical approach: Bayesian contingency table")
+                        } else if (isTRUE(private$.sparseFisher)) {
+                            # release review 2026-12-06 [LOW]: a sparse 2x2 chart reports Fisher's exact
+                            #   test (.plotBarStats), so the summary must not name the chi-squared test
+                            .("Statistical approach: Fisher's exact test (sparse 2 \u00d7 2 table)")
+                        } else if (private$.fisherMixed()) {
+                            .fmt(.("Statistical approach: Fisher's exact test in split panel(s) {panels} (sparse 2 \u00d7 2 table); Pearson Chi-square in the others"),
+                                 panels = paste(sQuote(private$.fisherPanels, FALSE), collapse = ", "))
                         } else {
                             .("Statistical approach: not applicable (Pearson Chi-square)")
                         }
                     } else {
-                        .fmt(.("Statistical approach: {approach}"), approach = analysis_info$distribution)
+                        .fmt(.("Statistical approach: {approach}"), approach = approach_lbl)
                     })
-                    design_line <- paste0(" - ", .fmt(.("Study design: {direction}"), direction = analysis_info$direction))
+                    design_line <- paste0(" - ", .fmt(.("Study design: {direction}"), direction = direction_lbl))
                     summary_lines <- c(status_line, plot_type_line, obs_line, na_line, approach_line, design_line)
                     private$.addNotice('INFO', .("Analysis Summary"), paste(summary_lines, collapse = "\n"))
                 }
@@ -1409,7 +1536,13 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             },
             
             # Fallback plot using basic ggplot2 when all else fails
-            .plotFallback = function(prepared_data, analysis_info) {
+            .plotFallback = function(prepared_data, analysis_info, failed = FALSE) {
+                # module audit 2026-12-07 [LOW]: when the specialised call errored, the test
+                # exists but failed; "no test is available" contradicted the run's notice.
+                no_test_subtitle <- if (isTRUE(failed))
+                    .("The statistical test could not be computed for these data; a descriptive plot is shown instead")
+                else
+                    .("No statistical test is available for this combination")
                 # Create a basic ggplot based on variable types
                 data <- prepared_data$data
                 x_var <- prepared_data$group
@@ -1428,7 +1561,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         ggplot2::geom_smooth(method = "lm", se = TRUE) +
                         ggplot2::labs(
                             title = .fmt(.("Basic Scatter Plot: {yVar} vs {xVar}"), yVar = y_var, xVar = x_var),
-                            subtitle = .("No statistical test is available for this combination"),
+                            subtitle = no_test_subtitle,
                             x = x_var,
                             y = y_var
                         )
@@ -1439,7 +1572,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         ggplot2::geom_jitter(width = 0.2, alpha = 0.4) +
                         ggplot2::labs(
                             title = .fmt(.("Basic Box Plot: {yVar} by {xVar}"), yVar = y_var, xVar = x_var),
-                            subtitle = .("No statistical test is available for this combination"),
+                            subtitle = no_test_subtitle,
                             x = x_var,
                             y = y_var
                         )
@@ -1450,7 +1583,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         ggplot2::facet_wrap(ggplot2::vars(!!rlang::sym(y_var)), scales = "free") +
                         ggplot2::labs(
                             title = .fmt(.("Basic Histogram: {xVar} split by {yVar}"), xVar = x_var, yVar = y_var),
-                            subtitle = .("No statistical test is available for this combination"),
+                            subtitle = no_test_subtitle,
                             x = x_var,
                             y = .("Count")
                         )
@@ -1460,7 +1593,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         ggplot2::geom_bar(position = "dodge", alpha = 0.8) +
                         ggplot2::labs(
                             title = .fmt(.("Basic Bar Plot: {yVar} by {xVar}"), yVar = y_var, xVar = x_var),
-                            subtitle = .("No statistical test is available for this combination"),
+                            subtitle = no_test_subtitle,
                             x = x_var,
                             y = .("Count"),
                             fill = y_var
@@ -1471,7 +1604,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         ggplot2::geom_point(alpha = 0.6) +
                         ggplot2::labs(
                             title = .fmt(.("Basic Plot: {yVar} vs {xVar}"), yVar = y_var, xVar = x_var),
-                            subtitle = .("No statistical test is available for this combination"),
+                            subtitle = no_test_subtitle,
                             x = x_var,
                             y = y_var
                         )
@@ -1680,7 +1813,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                                     idx_t <- match(common_ids, as.character(d_by_tp[[ti]][[subject_id]]))
                                     wide_df[[tp_cols[ti]]] <- factor(as.character(d_by_tp[[ti]][[analysis_info$dep_var]][idx_t]), levels = dep_lvls)
                                 }
-                                total_subj <- length(unique(as.character(mydata[[subject_id]])))
+                                # module audit 2026-12-07 [LOW]: a missing Subject ID is not a subject.
+                                total_subj <- length(unique(stats::na.omit(as.character(mydata[[subject_id]]))))
                                 mydata <- wide_df
                                 before_n <- total_subj
                                 after_n <- nrow(mydata)
@@ -1779,6 +1913,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     sampled = sampled_flag,
                     reshaped_wide = reshaped_wide,
                     n_subjects = n_subjects,
+                    # subjects with a Subject ID before the reshape (before_n is total_subj there)
+                    n_subjects_total = if (isTRUE(reshaped_wide)) before_n else NULL,
                     tp_cols = tp_cols,
                     tp_labels = tp_labels
                 )
@@ -1802,6 +1938,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 }
                 
                 # Try specialized plot functions first
+                spec_failed <- FALSE
                 plot <- tryCatch({
                     switch(analysis_info$plot_type,
                         "independent_factor_continuous" = private$.plotBetweenStats(prepared_data),
@@ -1820,13 +1957,14 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     if (identical(e$code, "restart")) stop(e)
                     # If specialized function fails, return NULL to trigger fallback
                     message(.fmt(.("Specialized plot function failed: {msg}"), msg = conditionMessage(e)))
+                    spec_failed <<- TRUE
                     return(NULL)
                 })
                 
                 # If specialized plot failed or returned NULL, use fallback
                 if (is.null(plot)) {
                     message(.("Using fallback ggplot2 visualization"))
-                    plot <- private$.plotFallback(prepared_data, analysis_info)
+                    plot <- private$.plotFallback(prepared_data, analysis_info, failed = spec_failed)
                 }
                 
                 return(plot)
@@ -1900,6 +2038,19 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     y = !!rlang::sym(prepared_data$group),
                     type = prepared_data$distribution
                 )
+                # release review 2026-12-06 [MEDIUM]: a sparse 2x2 showed Pearson chi-squared
+                #   (p = 0.005 where Fisher gives 0.013). Swap in Fisher's exact test, on the plot
+                #   and in the table extract_stats() hands the result sentence (as jjbarstats does).
+                if (!identical(prepared_data$distribution, "bf")) {
+                    d <- prepared_data$data
+                    tb <- table(droplevels(as.factor(d[[prepared_data$dep]])),
+                                droplevels(as.factor(d[[prepared_data$group]])))
+                    fx <- tryCatch(fisherExactSubtitle(tb), error = function(e) NULL)
+                    if (!is.null(fx)) {
+                        assign("subtitle_df", fx$data, envir = plot$plot_env)
+                        plot <- plot + ggplot2::labs(subtitle = fx$expression)
+                    }
+                }
                 return(plot)
             },
 
@@ -1962,6 +2113,19 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     subject.id = !!rlang::sym(prepared_data$subject_id),
                     xlab = prepared_data$group
                 )
+                # Robust, 3+ conditions: statsExpressions 2.1.1 computes the AKP average on one
+                # value per condition (see fixRobustPairedAKP). Correct the table that
+                # extract_stats() and the result sentence read, then the subtitle drawn from it.
+                sub_df <- plot$plot_env$subtitle_df
+                if (identical(prepared_data$distribution, "r") && !is.null(sub_df) &&
+                    nrow(sub_df) == 1L && "estimate" %in% names(sub_df)) {
+                    fixed <- fixRobustPairedAKP(sub_df, plot_data, x_col, prepared_data$dep,
+                                                prepared_data$subject_id)
+                    if (!identical(fixed$estimate, sub_df$estimate)) {
+                        assign("subtitle_df", fixed, envir = plot$plot_env)
+                        plot <- plot + ggplot2::labs(subtitle = fixed$expression[[1]])
+                    }
+                }
                 return(plot)
             },
 
@@ -2208,7 +2372,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             if (identical(e$code, "restart")) stop(e)  # see .generatePlot()
                             # If specialized function fails, use fallback for this subset
                             message(.fmt(.("Specialized grouped plot failed for level {level}: {msg}"), level = level, msg = conditionMessage(e)))
-                            private$.plotFallback(level_data, analysis_info)
+                            private$.plotFallback(level_data, analysis_info, failed = TRUE)
                         })
                         if (!is.null(subplot) && !isTRUE(private$.plot_used_fallback)) {
                             any_specialized <- TRUE

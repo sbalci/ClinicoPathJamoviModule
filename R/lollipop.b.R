@@ -188,6 +188,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 </div>
                 ")
                 
+                self$results$todo$setTitle(.("Instructions"))
                 self$results$todo$setContent(welcome_msg)
             }
         },
@@ -255,6 +256,8 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
             # Generate and display clinical summary
             clinical_summary <- private$.generateClinicalSummary(summary_stats, self$options$dep, self$options$group)
+            # module audit 2026-12-07 [LOW]: the item holds the Clinical Summary after a run, not instructions
+            self$results$todo$setTitle(.("Clinical Summary"))
             self$results$todo$setContent(clinical_summary)
             self$results$todo$setVisible(TRUE)
 
@@ -622,7 +625,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 sd = sd_str
             )
             range_text <- .fmt(
-                .("Value range: {lo} - {hi}"),
+                .("Value range: {lo} to {hi}"),
                 lo = min_str,
                 hi = max_str
             )
@@ -745,19 +748,27 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 abs(summary_stats$dep_mean - source_mean) > 0.05 * summary_stats$dep_range
             if (self$options$showMean && aggregating &&
                 (unbalanced || identical(self$options$aggregation, "sum") || mean_diverges)) {
-                mean_notice_msg <- if (identical(self$options$aggregation, "sum")) {
+                # module audit 2026-12-07 [LOW]: claim that the two means differ (STRONG_WARNING) only
+                #   when they do; unbalanced groups alone get a conditional WARNING.
+                is_sum <- identical(self$options$aggregation, "sum")
+                mean_notice_msg <- if (is_sum) {
                     .fmt(
                         .("The mean reference line is the average of the {groups} plotted group sums (not the mean of the {raw} underlying observations); interpret it as the average group total."),
                         groups = summary_stats$n_groups,
                         raw = summary_stats$source_n)
-                } else {
+                } else if (mean_diverges) {
                     .fmt(
                         .("The mean reference line is the unweighted mean of the {groups} plotted group summaries, not the mean of the {raw} underlying observations; because the groups differ in size or skewness these two means differ, and the line does not mark the overall average."),
                         groups = summary_stats$n_groups,
                         raw = summary_stats$source_n)
+                } else {
+                    .fmt(
+                        .("The mean reference line is the unweighted mean of the {groups} plotted group summaries, not the mean of the {raw} underlying observations. The groups differ in size, so these two means can differ; here they agree to within 5% of the plotted range."),
+                        groups = summary_stats$n_groups,
+                        raw = summary_stats$source_n)
                 }
                 private$.addNotice(
-                    'STRONG_WARNING',
+                    if (is_sum || mean_diverges) 'STRONG_WARNING' else 'WARNING',
                     .("Mean Line Averages the Group Summaries"),
                     mean_notice_msg
                 )
@@ -861,12 +872,15 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # "Mean Value" are not misread.
             agg_method <- self$options$aggregation
             if (!is.null(agg_method) && agg_method != "none") {
+                # module audit 2026-12-07 [LOW]: whole sentence per method, not the raw option code.
+                agg_template <- switch(agg_method,
+                    mean = .("Statistics describe the {n} plotted per-group means aggregated from {raw} observations, not the raw observations themselves."),
+                    median = .("Statistics describe the {n} plotted per-group medians aggregated from {raw} observations, not the raw observations themselves."),
+                    sum = .("Statistics describe the {n} plotted per-group sums aggregated from {raw} observations, not the raw observations themselves."))
                 table$setNote(
                     "aggregation",
-                    .fmt(
-                        .("Statistics describe the {n} plotted per-group {method} values aggregated from {raw} observations, not the raw observations themselves."),
+                    .fmt(agg_template,
                         n = summary_stats$n_observations,
-                        method = agg_method,
                         raw = summary_stats$source_n)
                 )
             } else {
@@ -903,8 +917,10 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             table$setRow(rowKey = "range", values = list(
                 count = "",
                 value = "",
-                details = paste(base::format(summary_stats$dep_min, digits = 3), "-",
-                                base::format(summary_stats$dep_max, digits = 3))))
+                # module audit 2026-12-07 [LOW]: "to", not "-" ("-5 - -1" read badly)
+                details = .fmt(.("{lo} to {hi}"),
+                               lo = base::format(summary_stats$dep_min, digits = 3),
+                               hi = base::format(summary_stats$dep_max, digits = 3))))
 
             # Group information
             table$setRow(rowKey = "highest", values = list(

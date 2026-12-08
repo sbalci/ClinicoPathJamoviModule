@@ -461,7 +461,7 @@ test_that("VAL-advancedraincloud-10 (C14-C15): exact +20% responder boundary hol
   expect_identical(parse_arc_kv(res_fp$change_analysis$content)[["Responders (>=20% change)"]], "2 / 2 evaluable (100%)")
 })
 
-test_that("VAL-advancedraincloud-11 (C21-C23): show_clinical_cutoff=FALSE and show_reference_range=FALSE suppress overlays and reference_range min >= max is rejected when max=0", {
+test_that("VAL-advancedraincloud-11 (C21-C23): show_clinical_cutoff=FALSE and show_reference_range=FALSE suppress overlays and reference_range min >= max skips only the shading", {
   # Oracle: boolean UI checkboxes control overlay visibility; reference_range_min < reference_range_max required for any numeric bounds.
   df <- data.frame(
     y = c(10, 12, 14, 16, 20, 25, 30, 35),
@@ -475,10 +475,12 @@ test_that("VAL-advancedraincloud-11 (C21-C23): show_clinical_cutoff=FALSE and sh
   b_off <- ggplot2::ggplot_build(capture_arc_plot(res_off))
   expect_length(Filter(function(d) "yintercept" %in% names(d), b_off$data), 0L)
 
-  expect_error(ClinicoPath::advancedraincloud(
+  # release review 2026-12-06 [LOW]: a range not yet typed used to reject the whole analysis; now
+  # only the shading is skipped and an analysis note says so (see test-jjstatsplot-library-audit.R).
+  expect_no_error(quiet_arc(ClinicoPath::advancedraincloud(
     data = df, y_var = "y", x_var = "g",
     show_reference_range = TRUE, reference_range_min = 10, reference_range_max = 0
-  ))
+  )))
 })
 
 test_that("VAL-advancedraincloud-12 (C07-C24): displayed rounded P-value agrees with '< 0.05' verdict and 0.2/0.5/0.8 effect-size bands cite Cohen (1988)", {

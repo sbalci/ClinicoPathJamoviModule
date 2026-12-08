@@ -128,8 +128,9 @@ ranging from -1 to +1, and Hodges-Lehmann shift estimates the median
 pairwise difference in outcome units.}
 
 \item{seed}{Random seed for the bootstrap confidence interval of Cliff's
-delta. The statistical tests table names the seed whenever it was used. The
-default reproduces the previous fixed behavior.}
+delta and for the jitter of the data points. The statistical tests table
+names the seed whenever it was used. The default reproduces the previous
+fixed behavior.}
 
 \item{alpha}{Transparency level for ridge fills.}
 

@@ -282,7 +282,8 @@ test_that("the Bayes factor box produces a caption where one can exist", {
 
 test_that("the Bayes factor box says why it did nothing when it cannot apply", {
     say <- function(...) dp_notices(jjdotplotstats(dep = "v", group = "g", bfmessage = TRUE, ...))
-    expect_match(say(data = dp_data3(), resultssubtitle = TRUE), "two-group")
+    # release review 2026-12-06 [LOW]: three groups now get a Bayesian-ANOVA caption, as in jjbetweenstats
+    expect_no_match(say(data = dp_data3(), resultssubtitle = TRUE), "No Bayes factor caption")
     expect_match(say(data = dp_data2(), resultssubtitle = TRUE, typestatistics = "bayes"),
                  "already Bayesian")
     expect_match(say(data = dp_data2(), resultssubtitle = TRUE, typestatistics = "nonparametric"),

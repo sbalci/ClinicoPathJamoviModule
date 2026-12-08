@@ -119,10 +119,15 @@ test_that("the Bayes-factor caption, contingency plots and centrality intervals 
                                     typestatistics = "parametric", resultssubtitle = TRUE,
                                     bfmessage = TRUE, seed = 777))))
 
-  # centrality_description bootstraps its interval for every test, parametric included
-  dot <- run("jjdotchart", d, dep = "y", group = "f", typestatistics = "parametric", seed = 777)
+  # jjdotchart bootstraps the nonparametric (median) interval, so that run names its seed. Its
+  # parametric intervals are analytic t intervals and its subtitle a deterministic t-test: no seed
+  # (release review 2026-12-06 [LOW]; this block used to expect the seed for parametric too).
+  dot <- run("jjdotchart", d, dep = "y", group = "f", typestatistics = "nonparametric", seed = 777)
   expect_true(shown %in% unname(vapply(dot$results$summary$notes, function(x) x$note, "")))
   expect_true(has_seed(captions(dot)))
+  dot_p <- run("jjdotchart", d, dep = "y", group = "f", typestatistics = "parametric", seed = 777)
+  expect_false(shown %in% unname(vapply(dot_p$results$summary$notes, function(x) x$note, "")))
+  expect_false(has_seed(captions(dot_p)))
 
   # and a two-group nonparametric comparison is analytic: it must claim no seed
   two <- run("jjdotplotstats", d, dep = "y", group = "g", typestatistics = "nonparametric",
@@ -1360,4 +1365,873 @@ test_that("jjstatsplot tables leave an uncomputed statistic blank, never NaN", {
     for (tb in list(st, s2$results$statistical_tests, ar$results$comparisonTable, jr$results$tests))
       expect_false(grepl("d: nan", as.character(tb$asProtoBuf()), fixed = TRUE))
   }
+})
+
+# Robust repeated measures with three or more conditions: statsExpressions 2.1.1 hands WRS2::wmcpAKP() a
+# tibble, so each condition reaches it as a one-column tibble and the AKP average and CI are wrong (shown
+# -0.10 [-0.45, 0.23] beside F = 22.3, p = 1.7e-07; the numeric-matrix value is 0.54 [0.18, 0.87]).
+# jjwithinstats and statsplot2 recompute it with fixRobustPairedAKP(). Release review 2026-12-06 [HIGH].
+test_that("robust repeated-measures plots with 3+ conditions show the AKP effect computed on the data", {
+  skip_if_not(exists("jjwithinstatsClass") && exists("statsplot2Class"))
+  skip_if_not_installed("ggstatsplot")
+  skip_if_not_installed("WRS2")
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  set.seed(11)
+  n <- 60
+  pre <- stats::rnorm(n, 50, 8)
+  d <- data.frame(id = factor(seq_len(n)), pre = pre,
+                  post = pre - 6 + stats::rnorm(n, 0, 5), fu = pre - 4 + stats::rnorm(n, 0, 5))
+  oracle <- WRS2::wmcpAKP(as.matrix(d[, c("pre", "post", "fu")]), tr = 0.2, nboot = 100)
+  expect_gt(oracle[["Effect.Size"]], 0.4)
+
+  # The plot that reaches ggplot_build(): its subtitle and the table extract_stats() reads.
+  built <- function(analysis) {
+    seen <- list()
+    suppressMessages(trace("ggplot_build", where = asNamespace("ggplot2"), print = FALSE,
+                           tracer = bquote(assign("seen", c(get("seen", envir = .(environment())), list(plot)),
+                                                  envir = .(environment())))))
+    on.exit(suppressMessages(untrace("ggplot_build", where = asNamespace("ggplot2"))))
+    grDevices::pdf(NULL)
+    on.exit(grDevices::dev.off(), add = TRUE)
+    quiet(analysis$.__enclos_env__$private$.plot(analysis$results$plot, ggplot2::theme_grey(), list()))
+    seen[[length(seen)]]
+  }
+  shown <- function(p) paste(deparse(p$labels$subtitle), collapse = " ")
+
+  jw <- jjwithinstatsClass$new(options = jjwithinstatsOptions$new(
+    dep1 = "pre", dep2 = "post", dep3 = "fu", typestatistics = "robust", resultssubtitle = TRUE,
+    k = 2), data = d)
+  quiet(jw$init()); quiet(jw$run())
+  p1 <- built(jw)
+  expect_match(shown(p1), sprintf('"%.2f"', oracle[["Effect.Size"]]), fixed = TRUE)
+  # the CI is a bootstrap (its digits follow the seed): it must bracket the estimate, here above 0
+  ci <- as.numeric(regmatches(shown(p1), regexec('"\\[" \\* "([-0-9.]+)", "([-0-9.]+)"', shown(p1)))[[1]][2:3])
+  expect_true(ci[1] > 0 && ci[1] < oracle[["Effect.Size"]] && ci[2] > oracle[["Effect.Size"]])
+
+  long <- data.frame(id = rep(d$id, 3), time = factor(rep(c("pre", "post", "fu"), each = n),
+                                                      levels = c("pre", "post", "fu")),
+                     y = c(d$pre, d$post, d$fu))
+  sp <- statsplot2Class$new(options = statsplot2Options$new(
+    dep = "y", group = "time", subjectID = "id", direction = "repeated", distribution = "r"), data = long)
+  quiet(sp$init()); quiet(sp$run())
+  p2 <- built(sp)
+  expect_match(shown(p2), sprintf('"%.2f"', oracle[["Effect.Size"]]), fixed = TRUE)
+  # the copy-ready sentence reads this table through extract_stats()
+  expect_equal(p2$plot_env$subtitle_df$estimate[1], oracle[["Effect.Size"]], tolerance = 1e-8)
+})
+
+# Release review 2026-12-06 [MEDIUM]: the change-score and response tables of advancedraincloud pooled
+# every arm while the plot was split by arm. With a split variable they carry one block of rows per arm.
+test_that("advancedraincloud change tables give each arm its own rows next to the pooled row", {
+  skip_if_not(exists("advancedraincloudClass"))
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  set.seed(5)
+  nid <- 20
+  lon <- data.frame(id = rep(sprintf("P%02d", 1:nid), each = 2),
+                    visit = factor(rep(c("Baseline", "Week12"), nid), levels = c("Baseline", "Week12")),
+                    arm = factor(rep(rep(c("B", "A"), each = 2), nid / 2), levels = c("B", "A")))
+  lon$score <- 50 + rep(stats::rnorm(nid, 0, 5), each = 2) +
+    ifelse(lon$visit == "Week12", ifelse(lon$arm == "A", -12, 0), 0) + stats::rnorm(2 * nid, 0, 2)
+  w <- stats::reshape(lon, idvar = c("id", "arm"), timevar = "visit", direction = "wide")
+  chg <- w$score.Week12 - w$score.Baseline
+  run <- function(...) {
+    a <- advancedraincloudClass$new(options = advancedraincloudOptions$new(y_var = "score", x_var = "visit",
+      id_var = "id", show_change_scores = TRUE, baseline_group = "Baseline", ...), data = lon)
+    quiet(a$init()); quiet(a$run()); a
+  }
+  pooled <- run()$results$changeSummaryTable$asDF
+  expect_equal(nrow(pooled), 1L)
+  expect_equal(pooled$mean, mean(chg), tolerance = 1e-10)
+
+  a <- run(fill_var = "arm")
+  cs <- a$results$changeSummaryTable$asDF
+  expect_equal(cs$arm, c("All", "B", "A"))                      # factor order, pooled row first
+  expect_equal(cs$mean, c(mean(chg), mean(chg[w$arm == "B"]), mean(chg[w$arm == "A"])), tolerance = 1e-10)
+  expect_equal(cs$n, c(20L, 10L, 10L))
+  rt <- a$results$responseTable$asDF
+  expect_equal(nrow(rt), 12L)
+  dec <- rt[rt$category == "Decreased from baseline", ]
+  expect_equal(dec$n, c(sum(chg < 0), sum(chg[w$arm == "B"] < 0), sum(chg[w$arm == "A"] < 0)))
+  expect_equal(dec$denominator, c(20L, 10L, 10L))
+})
+
+# Release review 2026-12-06 [MEDIUM]: a one-observation group in jjdotchart showed SD "NaN" and a
+# zero-width "95% CI" (61 to 61) in all four statistic types. Both are blank and footnoted now.
+test_that("jjdotchart leaves SD and CI blank for a one-observation group", {
+  skip_if_not(exists("jjdotchartClass"))
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  set.seed(2)
+  d <- data.frame(y = stats::rnorm(40, 50, 5), g = sample(paste0("L", 1:4), 40, TRUE))
+  d <- rbind(d, data.frame(y = 61, g = "Solo"))
+  d$g <- factor(d$g)
+  for (ty in c("parametric", "nonparametric", "robust", "bayes")) {
+    a <- jjdotchartClass$new(options = jjdotchartOptions$new(dep = "y", group = "g", typestatistics = ty), data = d)
+    quiet(a$init()); quiet(a$run())
+    t <- a$results$summary
+    i <- which(vapply(seq_len(t$rowCount), function(k) as.character(t$getCell("grp", rowNo = k)$value), "") == "Solo")
+    expect_length(i, 1L)
+    expect_equal(t$getCell("value", rowNo = i)$value, 61, info = ty)
+    for (col in c("sd", "ci_low", "ci_high"))
+      expect_identical(t$getCell(col, rowNo = i)$value, "", info = paste(ty, col))
+    # groups with several observations keep their interval
+    j <- setdiff(seq_len(t$rowCount), i)[1]
+    expect_true(is.numeric(t$getCell("ci_low", rowNo = j)$value), info = ty)
+  }
+})
+
+# Release review 2026-12-06 [MEDIUM]: statsplot2 drew Pearson chi-squared on a sparse 2x2 (p = 0.005;
+# Fisher 0.013) and told the user to "consider Fisher", which it could not run. It now reports Fisher's
+# exact test on the plot and in the result sentence, as jjbarstats does.
+test_that("statsplot2 reports Fisher's exact test for a sparse factor-by-factor 2x2", {
+  skip_if_not(exists("statsplot2Class"))
+  skip_if_not_installed("ggstatsplot")
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  d <- data.frame(a = factor(rep(c("yes", "no", "yes", "no"), c(8, 2, 1, 9))),
+                  b = factor(rep(c("x", "x", "y", "y"), c(8, 2, 1, 9))))
+  fisher_p <- stats::fisher.test(table(d$a, d$b))$p.value
+  expect_lt(suppressWarnings(stats::chisq.test(table(d$a, d$b), correct = FALSE))$p.value, fisher_p)
+  sp <- statsplot2Class$new(options = statsplot2Options$new(dep = "a", group = "b", direction = "independent",
+                                                            distribution = "p", showSummary = TRUE), data = d)
+  quiet(sp$init()); quiet(sp$run())
+  seen <- list()
+  suppressMessages(trace("ggplot_build", where = asNamespace("ggplot2"), print = FALSE,
+                         tracer = bquote(assign("seen", c(get("seen", envir = .(environment())), list(plot)),
+                                                envir = .(environment())))))
+  on.exit(suppressMessages(untrace("ggplot_build", where = asNamespace("ggplot2"))))
+  grDevices::pdf(NULL)
+  quiet(sp$.__enclos_env__$private$.plot(sp$results$plot, ggplot2::theme_grey(), list()))
+  grDevices::dev.off()
+  p <- seen[[length(seen)]]
+  sub <- paste(deparse(p$labels$subtitle), collapse = " ")
+  expect_match(sub, "Fisher", fixed = TRUE)
+  expect_match(sub, formatC(fisher_p, format = "f", digits = 3), fixed = TRUE)
+  expect_equal(p$plot_env$subtitle_df$p.value, fisher_p)
+  sentence <- sp$results$summary$content
+  expect_match(sentence, "Fisher&#39;s exact test", fixed = TRUE)
+  expect_match(sentence, sprintf("p = %s", formatC(fisher_p, format = "f", digits = 3)), fixed = TRUE)
+  # ...and the Analysis Summary names the same test (release review 2026-12-06 [LOW])
+  notes <- vapply(Filter(function(it) inherits(it, "Notice"), sp$results$items), function(n) n$content, "")
+  expect_true(any(grepl("Statistical approach: Fisher's exact test", notes, fixed = TRUE)))
+  expect_false(any(grepl("Pearson Chi-square)", notes, fixed = TRUE)))
+})
+
+# Release review 2026-12-06 [MEDIUM]: a mistyped colour in jjhistostats stopped the plot with a raw ggplot
+# error. Like jjscatterstats, it now draws the default colour and names the rejected value in a notice.
+test_that("jjhistostats draws the default for an unrecognised colour and says so", {
+  skip_if_not(exists("jjhistostatsClass"))
+  skip_if_not_installed("ggstatsplot")
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  set.seed(4)
+  d <- data.frame(x = stats::rnorm(50, 10, 2))
+  a <- jjhistostatsClass$new(options = jjhistostatsOptions$new(dep = "x", binfill = "skybluu"), data = d)
+  quiet(a$init()); quiet(a$run())
+  expect_identical(a$.__enclos_env__$private$.safeColor("binfill", "skyblue"), "skyblue")
+  notices <- vapply(Filter(function(it) inherits(it, "Notice"), a$results$items),
+                    function(n) n$content, "")
+  expect_true(any(grepl("skybluu", notices, fixed = TRUE)))
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off())
+  expect_no_error(quiet(a$.__enclos_env__$private$.plot(a$results$plot, ggplot2::theme_grey(), list())))
+})
+
+# ---- Release review 2026-12-06 [LOW] follow-ups ----
+
+quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+
+notice_texts <- function(results) {
+  vis <- Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), results$items)
+  vapply(vis, function(it) as.character(it$content), character(1))
+}
+
+# Ticking "reference range" or "MCID" before typing values rejected the whole analysis (defaults
+# min = max = 0 and MCID = 0). Only that overlay is skipped now, and a notice says what to enter.
+# Release review 2026-12-06 [LOW].
+test_that("advancedraincloud: an overlay ticked before its values are typed skips only that overlay", {
+  skip_if_not(exists("advancedraincloudClass"))
+  set.seed(1)
+  d <- data.frame(g = factor(rep(c("A", "B"), each = 15)), y = stats::rnorm(30, 10, 2))
+  run <- function(...) {
+    a <- advancedraincloudClass$new(options = advancedraincloudOptions$new(y_var = "y", x_var = "g",
+      show_comparisons = TRUE, ...), data = d)
+    quiet(a$init()); quiet(a$run()); a
+  }
+  a <- run(show_reference_range = TRUE)
+  expect_equal(nrow(a$results$comparisonTable$asDF), 1L)       # the analysis ran
+  expect_match(paste(notice_texts(a$results), collapse = "\n"), "Reference range", fixed = TRUE)
+  b <- run(show_mcid = TRUE)
+  expect_equal(nrow(b$results$comparisonTable$asDF), 1L)
+  expect_match(paste(notice_texts(b$results), collapse = "\n"), "MCID", fixed = TRUE)
+})
+
+# Wilcoxon W and Kruskal-Wallis chi-squared were round()ed to 4 decimals before going into a numeric
+# cell; the column format owns display. Release review 2026-12-06 [LOW].
+test_that("advancedraincloud: comparison statistics reach the table unrounded", {
+  skip_if_not(exists("advancedraincloudClass"))
+  set.seed(2)
+  d <- data.frame(g = factor(rep(c("A", "B", "C"), each = 13)), y = stats::rnorm(39, 10, 2) + rep(c(0, 0.7, 1.3), each = 13))
+  run <- function(data) {
+    a <- advancedraincloudClass$new(options = advancedraincloudOptions$new(y_var = "y", x_var = "g",
+      show_comparisons = TRUE), data = data)
+    quiet(a$init()); quiet(a$run()); a$results$comparisonTable$asDF$statistic
+  }
+  kw <- unname(stats::kruskal.test(y ~ g, data = d)$statistic)
+  expect_false(isTRUE(all.equal(kw, round(kw, 4), tolerance = 0)))
+  expect_identical(run(d), kw)
+  # Wilcoxon W is a multiple of 0.5, so round(W, 4) never changed it; checked for identity only.
+  d2 <- droplevels(d[d$g != "C", ])
+  expect_identical(run(d2), unname(stats::wilcox.test(d2$y[d2$g == "A"], d2$y[d2$g == "B"])$statistic))
+})
+
+# The default responder threshold (+20) counts an INCREASE as a response; for tumour size and most
+# biomarkers a response is a decrease. The default stays (saved analyses); the table now says which
+# direction counts and how to count decreases. Release review 2026-12-06 [LOW].
+test_that("advancedraincloud: the response table states which direction counts as a response", {
+  skip_if_not(exists("advancedraincloudClass"))
+  set.seed(5)
+  nid <- 12
+  lon <- data.frame(id = rep(sprintf("P%02d", 1:nid), each = 2),
+                    visit = factor(rep(c("Baseline", "Week12"), nid), levels = c("Baseline", "Week12")))
+  lon$score <- 50 + stats::rnorm(2 * nid, 0, 5)
+  run <- function(...) {
+    a <- advancedraincloudClass$new(options = advancedraincloudOptions$new(y_var = "score", x_var = "visit",
+      id_var = "id", show_change_scores = TRUE, baseline_group = "Baseline", ...), data = lon)
+    quiet(a$init()); quiet(a$run()); a
+  }
+  notes <- function(a) paste(vapply(a$results$responseTable$notes, function(n) n$note, character(1)), collapse = " ")
+  up <- notes(run())
+  expect_match(up, "increase", fixed = TRUE)
+  expect_match(up, "negative threshold", fixed = TRUE)
+  down <- notes(run(responder_threshold = -30))
+  expect_match(down, "decrease", fixed = TRUE)
+})
+
+# The copy-ready summary printed "SD=NA" for a one-observation group. Release review 2026-12-06 [LOW].
+test_that("jjridges: copy-ready summary says SD is not estimable for n = 1", {
+  skip_if_not(exists("jjridgesClass"))
+  d <- data.frame(g = factor(c(rep("A", 6), "B")), x = c(1, 2, 3, 4, 5, 6, 9))
+  a <- jjridgesClass$new(options = jjridgesOptions$new(x_var = "x", y_var = "g", showReportSummary = TRUE), data = d)
+  quiet(a$init()); quiet(a$run())
+  txt <- a$results$reportSummary$content
+  expect_true(nzchar(txt))
+  expect_false(grepl("SD=NA", txt, fixed = TRUE))
+  expect_match(txt, "SD=not estimable", fixed = TRUE)
+})
+
+# With n = 2 per group the tests run and only the effect size is skipped, yet the notice was headed
+# "Some comparisons could not be computed". Release review 2026-12-06 [LOW].
+test_that("jjridges: an effect-size-only skip is not reported as an uncomputed comparison", {
+  skip_if_not(exists("jjridgesClass"))
+  d <- data.frame(g = factor(rep(c("A", "B"), each = 2)), x = c(1, 2.5, 4, 6))
+  a <- jjridgesClass$new(options = jjridgesOptions$new(x_var = "x", y_var = "g", show_stats = TRUE,
+    test_type = "nonparametric"), data = d)
+  quiet(a$init()); quiet(a$run())
+  expect_true(is.finite(a$results$tests$asDF$p_value[1]))      # the test itself ran
+  txt <- paste(notice_texts(a$results), collapse = "\n")
+  expect_false(grepl("Some comparisons could not be computed", txt, fixed = TRUE))
+  expect_match(txt, "Effect size", fixed = TRUE)
+})
+
+# A node whose only edge is a self-loop disappeared from the node count without a word.
+# Release review 2026-12-06 [LOW].
+test_that("jjarcdiagram: a node lost with its only (self-loop) edge is disclosed by name", {
+  skip_if_not(exists("jjarcdiagramClass"))
+  d <- data.frame(from = c("A", "B", "Dnode"), to = c("B", "C", "Dnode"))
+  a <- jjarcdiagramClass$new(options = jjarcdiagramOptions$new(source = "from", target = "to", showStats = TRUE), data = d)
+  quiet(a$init()); quiet(a$run())
+  txt <- paste(notice_texts(a$results), collapse = "\n")
+  expect_match(txt, "Dnode", fixed = TRUE)
+})
+
+# r = 0.364 was labelled "moderate correlation" while R-squared = 0.132 for the same fit said
+# "Small effect size". Release review 2026-12-06 [LOW].
+test_that("linechart: the r row and the R-squared row give one fit the same size word", {
+  skip_if_not(exists("linechartClass"))
+  set.seed(9)
+  x <- 1:60
+  y <- 0.4 * scale(x)[, 1] + stats::rnorm(60)
+  r <- stats::cor(x, y)
+  expect_true(abs(r) >= 0.3 && abs(r) < 0.5 && r^2 >= 0.1)   # Mukaka "weak" r, old "Small" R-squared band
+  a <- linechartClass$new(options = linechartOptions$new(xvar = "x", yvar = "y", trendline = TRUE), data = data.frame(x = x, y = y))
+  quiet(a$init()); quiet(a$run())
+  ct <- a$results$correlation$asDF
+  # module audit 2026-12-07 [LOW] (C5): the shared Mukaka (2012) bands call 0.30 <= |r| < 0.50 "weak"
+  # (the old private linechart bands said "moderate"); both rows must still agree.
+  expect_match(ct$interpretation[1], "weak", fixed = TRUE)
+  expect_match(ct$interpretation[2], "weak", fixed = TRUE)
+  expect_false(grepl("Small effect", ct$interpretation[2], fixed = TRUE))
+})
+
+# The interpretation said "Repeated measures detected" when only repeated X values were detected.
+# Release review 2026-12-06 [LOW].
+test_that("linechart: repeated X values are not called repeated measures", {
+  skip_if_not(exists("linechartClass"))
+  set.seed(3)
+  d <- data.frame(x = rep(1:10, each = 3), y = stats::rnorm(30) + rep(1:10, each = 3) / 5)
+  a <- linechartClass$new(options = linechartOptions$new(xvar = "x", yvar = "y", trendline = TRUE), data = d)
+  quiet(a$init()); quiet(a$run())
+  it <- a$results$correlation$asDF$interpretation[1]
+  expect_false(grepl("Repeated measures detected", it, fixed = TRUE))
+  expect_match(it, "Repeated X values", fixed = TRUE)
+})
+
+run_fn <- function(name, data, ...) {
+  a <- get(paste0(name, "Class"))$new(options = get(paste0(name, "Options"))$new(...), data = data)
+  quiet({ a$init(); a$run() })
+  a
+}
+notice_queue_texts <- function(a) {
+  vapply(a$.__enclos_env__$private$.noticeList, function(n) paste(n$message, collapse = " "), "")
+}
+
+# jjdotchart with two groups refuses the one-sample test ("needs at least three"), yet the opt-in
+# weighting table still reported a p-value on df = 1, and the refusal notice blamed an unrelated
+# cause (Reference Value far away / zero variance). Release review 2026-12-06 [LOW].
+test_that("jjdotchart with two groups reports no weighting test and names only the real cause", {
+  skip_if_not(exists("jjdotchartClass"))
+  set.seed(5)
+  d <- data.frame(v = c(stats::rnorm(30, 10), stats::rnorm(30, 13)), g = factor(rep(c("A", "B"), each = 30)))
+  a <- run_fn("jjdotchart", d, dep = "v", group = "g", testvalue = 11, showWeightedTable = TRUE)
+  wt <- a$results$weightsensitivity
+  for (i in seq_len(wt$rowCount)) {
+    p <- wt$getCell("pvalue", rowNo = i)$value
+    expect_false(is.numeric(p) && length(p) == 1L && is.finite(p), info = paste("row", i))
+  }
+  msgs <- notice_queue_texts(a)
+  refusal <- msgs[grepl("could not be computed", msgs, fixed = TRUE)]
+  expect_length(refusal, 1L)
+  expect_match(refusal, "needs at least three", fixed = TRUE)
+  expect_false(grepl("far from|zero variance", refusal))
+})
+
+# jjdotchart's nonparametric (median) and MAP bootstrap intervals were clamped to contain the point
+# estimate: min(q_lo, est) / max(q_hi, est), so a percentile interval that excludes the estimate was
+# silently widened. Release review 2026-12-06 [LOW].
+test_that("jjdotchart reports the bootstrap percentile interval as computed", {
+  skip_if_not(exists("jjdotchartClass"))
+  # A natural sample whose percentile interval excludes the median or KDE mode is rare (none in 160
+  # lognormal draws at conflevel 0.5), so shift the bootstrap draws by +100: the percentile interval
+  # then lies wholly above the estimate, and a clamped interval would start AT the estimate.
+  testthat::local_mocked_bindings(with_seed = function(seed, code) {
+    set.seed(seed)
+    out <- force(code)
+    if (is.double(out) && length(out) > 50L) out + 100 else out
+  }, .package = "withr")
+  set.seed(2)
+  d <- data.frame(v = stats::rnorm(60, 10), g = factor(rep(c("A", "B", "C"), each = 20)))
+  for (ty in c("nonparametric", "bayes")) {
+    a <- run_fn("jjdotchart", d, dep = "v", group = "g", typestatistics = ty, seed = 42)
+    s <- a$results$summary
+    for (i in seq_len(s$rowCount)) {
+      est <- s$getCell("value", rowNo = i)$value
+      lo <- s$getCell("ci_low", rowNo = i)$value
+      hi <- s$getCell("ci_high", rowNo = i)$value
+      expect_true(lo > est + 50 && hi > lo, info = paste(ty, "row", i, est, lo, hi))
+    }
+  }
+})
+
+# jjdotchart printed "Random seed: 20250101" under parametric results, where nothing is random (group
+# intervals are t intervals and the one-sample t-test is analytic). Release review 2026-12-06 [LOW].
+test_that("jjdotchart shows the seed only when a shown result depends on it", {
+  skip_if_not(exists("jjdotchartClass"))
+  shown <- "Random seed: 777"
+  captions <- function(analysis) {
+    seen <- character()
+    suppressMessages(trace("ggplot_build", where = asNamespace("ggplot2"), print = FALSE,
+                           tracer = bquote(assign("seen", c(get("seen", envir = .(environment())),
+                                                            as.character(plot$labels$caption)),
+                                                  envir = .(environment())))))
+    on.exit(suppressMessages(untrace("ggplot_build", where = asNamespace("ggplot2"))))
+    grDevices::pdf(NULL)
+    on.exit(grDevices::dev.off(), add = TRUE)
+    quiet(analysis$.__enclos_env__$private$.plot(analysis$results$plot, ggplot2::theme_grey(), list()))
+    seen
+  }
+  table_seed <- function(a) shown %in% unname(vapply(a$results$summary$notes, function(x) x$note, ""))
+  set.seed(4)
+  d <- data.frame(y = stats::rnorm(90), f = factor(rep(c("p", "q", "r"), 30)))
+
+  par <- run_fn("jjdotchart", d, dep = "y", group = "f", typestatistics = "parametric", seed = 777)
+  expect_false(table_seed(par))
+  expect_false(any(grepl(shown, captions(par), fixed = TRUE)))
+  # robust: analytic group intervals, bootstrap subtitle -> caption only
+  rob <- run_fn("jjdotchart", d, dep = "y", group = "f", typestatistics = "robust", seed = 777)
+  expect_false(table_seed(rob))
+  expect_true(any(grepl(shown, captions(rob), fixed = TRUE)))
+  rob_off <- run_fn("jjdotchart", d, dep = "y", group = "f", typestatistics = "robust",
+                    resultssubtitle = FALSE, seed = 777)
+  expect_false(any(grepl(shown, captions(rob_off), fixed = TRUE)))
+  # nonparametric: bootstrap group intervals -> table and caption
+  np <- run_fn("jjdotchart", d, dep = "y", group = "f", typestatistics = "nonparametric", seed = 777)
+  expect_true(table_seed(np))
+  expect_true(any(grepl(shown, captions(np), fixed = TRUE)))
+})
+
+# jjcorrmat left NA_real_ in visible numeric cells, which jamovi renders "NaN": the CI at n = 3, the
+# partial-correlation CI at n = p + 1, and the whole row of a perfectly collinear pair under Bayes.
+# Release review 2026-12-06 [LOW].
+test_that("jjcorrmat leaves an uncomputed statistic blank, never NaN", {
+  skip_if_not(exists("jjcorrmatClass"))
+  nan_cells <- function(table) {
+    hits <- character()
+    if (!isTRUE(table$visible) || table$rowCount == 0) return(hits)
+    for (col in table$columns) {
+      if (!isTRUE(col$visible)) next
+      for (i in seq_len(table$rowCount)) {
+        v <- table$getCell(col$name, rowNo = i)$value
+        if (is.double(v) && length(v) == 1L && is.na(v)) hits <- c(hits, paste0(col$name, "[", i, "]"))
+      }
+    }
+    hits
+  }
+  d3 <- data.frame(a = c(1, 2, 4), b = c(2, 1, 5), c = c(3, 5, 4))
+  for (ty in c("parametric", "nonparametric")) {
+    a <- run_fn("jjcorrmat", d3, dep = c("a", "b", "c"), typestatistics = ty)
+    expect_gt(a$results$table$rowCount, 0L)
+    expect_identical(nan_cells(a$results$table), character(), info = ty)
+  }
+  set.seed(8)
+  d4 <- data.frame(a = stats::rnorm(4), b = stats::rnorm(4), c = stats::rnorm(4))
+  a <- run_fn("jjcorrmat", d4, dep = c("a", "b", "c"), typestatistics = "parametric", partial = TRUE)
+  expect_gt(a$results$table$rowCount, 0L)
+  expect_identical(nan_cells(a$results$table), character(), info = "partial n = p + 1")
+  skip_if_not_installed("BayesFactor")
+  set.seed(9)
+  dc <- data.frame(x = stats::rnorm(40), z = stats::rnorm(40))
+  dc$y <- 2 * dc$x + 1
+  a <- run_fn("jjcorrmat", dc, dep = c("x", "y", "z"), typestatistics = "bayes")
+  expect_gt(a$results$table$rowCount, 0L)
+  expect_identical(nan_cells(a$results$table), character(), info = "bayes collinear")
+})
+
+# jjscatterstats called |r| >= 0.70 "very strong", so r = 0.72 read "a very strong positive
+# association". Bands now follow Mukaka 2012 (Malawi Med J 24:69-71). Release review 2026-12-06 [LOW].
+test_that("jjscatterstats describes r = 0.72 as strong, not very strong", {
+  skip_if_not(exists("jjscatterstatsClass"))
+  set.seed(12)
+  n <- 80
+  x <- as.numeric(scale(stats::rnorm(n)))
+  e <- stats::residuals(stats::lm(stats::rnorm(n) ~ x))
+  e <- e / stats::sd(e)
+  d <- data.frame(x = x, y = 0.72 * x + sqrt(1 - 0.72^2) * e)
+  expect_equal(stats::cor(d$x, d$y), 0.72, tolerance = 1e-10)
+  a <- run_fn("jjscatterstats", d, dep = "x", group = "y", typestatistics = "parametric", showSummary = TRUE)
+  txt <- a$results$summary$content
+  expect_match(txt, "strong positive association", fixed = TRUE)
+  expect_false(grepl("very strong positive association", txt, fixed = TRUE))
+  priv <- a$.__enclos_env__$private
+  expect_match(priv$.summaryBandSentence(0.25), "negligible", fixed = TRUE)
+  expect_match(priv$.summaryBandSentence(0.40), "weak positive", fixed = TRUE)
+  expect_match(priv$.summaryBandSentence(-0.60), "moderate negative", fixed = TRUE)
+  expect_match(priv$.summaryBandSentence(0.95), "very strong positive", fixed = TRUE)
+})
+
+# jjhistostats' "Biomarker Distribution (nonparametric, robust)" preset sets nonparametric only.
+# Release review 2026-12-06 [LOW].
+test_that("jjhistostats biomarker preset title says only what it sets", {
+  f <- testthat::test_path("..", "..", "jamovi", "jjhistostats.a.yaml")
+  skip_if_not(file.exists(f), "no jamovi/ source tree (installed package)")
+  y <- yaml::read_yaml(f)
+  opt <- Filter(function(o) identical(o$name, "clinicalPreset"), y$options)[[1]]
+  ttl <- Filter(function(o) identical(o$name, "biomarkers"), opt$options)[[1]]$title
+  expect_match(ttl, "nonparametric", fixed = TRUE)
+  expect_false(grepl("robust", ttl, ignore.case = TRUE))
+})
+
+# jjhistostats assigned notice severity by an English regex over already-translated strings, so in any
+# other locale every notice fell to INFO. Simulated translation: spaces become no-break spaces.
+# Release review 2026-12-06 [LOW].
+test_that("jjhistostats notice severity does not depend on the display language", {
+  skip_if_not(exists("jjhistostatsClass"))
+  translated <- function(text, ...) gsub(" ", "\u00a0", text, fixed = TRUE)
+  testthat::local_mocked_bindings(. = translated, .package = "ClinicoPath")
+  set.seed(1)
+  d <- data.frame(w = c(stats::rlnorm(40, 1, 0.4), 400))   # all > 0: testing against zero
+  a <- run_fn("jjhistostats", d, dep = "w", resultssubtitle = TRUE, typestatistics = "parametric")
+  items <- a$results$items
+  notes <- Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), items)
+  types <- vapply(notes, function(n) as.integer(n$.__enclos_env__$private$.type), 1L)
+  texts <- vapply(notes, function(n) n$content, "")
+  zero <- grepl("zero", texts, fixed = TRUE) & grepl("\u00a0", texts, fixed = TRUE)
+  expect_true(any(zero))
+  expect_identical(unique(types[zero]), as.integer(jmvcore::NoticeType$STRONG_WARNING))
+  small <- grepl("Small\u00a0sample", texts, fixed = TRUE)
+  expect_true(!any(small) || all(types[small] == as.integer(jmvcore::NoticeType$WARNING)))
+})
+
+notice_text <- function(a) {
+  vapply(Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), a$results$items),
+         function(n) n$content, "")
+}
+
+# Defect 1: the Composition table titled its column "Count" while it held summed measurements of a
+# continuous Value Variable (58.97 "Count"), with no note. Release review 2026-12-06 [LOW].
+test_that("jjsegmentedtotalbar composition table names a summed measurement honestly", {
+  skip_if_not(exists("jjsegmentedtotalbarClass"))
+  run <- function(d, ...) {
+    a <- jjsegmentedtotalbarClass$new(options = jjsegmentedtotalbarOptions$new(...), data = d)
+    quiet({ a$init(); a$run() }); a
+  }
+  set.seed(3)
+  d <- data.frame(cat = factor(rep(c("A", "B"), each = 12)),
+                  seg = factor(rep(c("x", "y", "z"), 8)), size = round(stats::runif(24, 1, 9), 2))
+  ct <- run(d, x_var = "cat", y_var = "size", fill_var = "seg")$results$composition_table
+  expect_gt(ct$rowCount, 0)
+  expect_false(identical(ct$getColumn("count")$title, "Count"))
+  expect_match(paste(vapply(ct$notes, function(n) n$note, ""), collapse = " "), "size", fixed = TRUE)
+
+  d$n <- 1
+  ct2 <- run(d, x_var = "cat", y_var = "n", fill_var = "seg", y_is_count = TRUE)$results$composition_table
+  expect_identical(ct2$getColumn("count")$title, "Count")
+  expect_length(ct2$notes, 0L)
+})
+
+# Defect 2: on a 2x2 with a zero cell the Fisher row printed Statistic = Inf (the conditional odds
+# ratio) and "OR = Inf (95% CI: 5.33-Inf)". Release review 2026-12-06 [LOW].
+test_that("jjsegmentedtotalbar Fisher row omits an infinite or zero odds ratio", {
+  skip_if_not(exists("jjsegmentedtotalbarClass"))
+  run <- function(d) {
+    a <- jjsegmentedtotalbarClass$new(options = jjsegmentedtotalbarOptions$new(
+      x_var = "cat", y_var = "n", fill_var = "seg", show_statistical_tests = TRUE,
+      fisher_exact = TRUE, y_is_count = TRUE), data = d)
+    quiet({ a$init(); a$run() }); a
+  }
+  d <- data.frame(cat = factor(c("A", "A", "B", "B")), seg = factor(c("x", "y", "x", "y")),
+                  n = c(10, 0, 2, 9))
+  st <- run(d)$results$statistical_tests
+  expect_equal(st$rowCount, 2)
+  stat <- st$getCell("statistic", rowNo = 2)$value
+  expect_false(is.numeric(stat) && !is.finite(stat))
+  interp <- as.character(st$getCell("interpretation", rowNo = 2)$value)
+  expect_false(grepl("Inf", interp, fixed = TRUE))
+  expect_gt(st$asDF$p_value[2], 0)
+  # an ordinary 2x2 keeps its finite odds ratio
+  d$n <- c(10, 3, 2, 9)
+  st2 <- run(d)$results$statistical_tests
+  or <- st2$getCell("statistic", rowNo = 2)$value
+  expect_true(is.numeric(or) && is.finite(or))
+  expect_match(as.character(st2$getCell("interpretation", rowNo = 2)$value), "OR =", fixed = TRUE)
+})
+
+# Defect 3: statsplot2 said missing rows "appear as an 'NA' stratum in the diagram" for long-format
+# (Subject ID) repeated factor data, where the reshape drops incomplete subjects and no NA stratum
+# is drawn. Release review 2026-12-06 [LOW].
+test_that("statsplot2 describes missing data in long-format repeated factor data truthfully", {
+  skip_if_not(exists("statsplot2Class"))
+  run <- function(d, ...) {
+    a <- statsplot2Class$new(options = statsplot2Options$new(...), data = d)
+    quiet({ a$init(); a$run() }); a
+  }
+  set.seed(8)
+  n <- 20
+  long <- data.frame(id = factor(rep(seq_len(n), 2)),
+                     time = factor(rep(c("pre", "post"), each = n), levels = c("pre", "post")),
+                     resp = factor(sample(c("CR", "PR", "SD"), 2 * n, TRUE)))
+  long$resp[n + 3] <- NA          # subject 3 has no post value
+  a <- run(long, dep = "resp", group = "time", subjectID = "id", direction = "repeated")
+  txt <- paste(notice_text(a), collapse = " || ")
+  expect_match(txt, "Analysis Summary", fixed = TRUE)
+  expect_false(grepl("stratum", txt, fixed = TRUE))
+  expect_match(txt, "subject", fixed = TRUE)
+
+  # wide format still says it: the NA stratum is real there
+  wide <- data.frame(t1 = factor(sample(c("CR", "PR"), n, TRUE)), t2 = factor(sample(c("CR", "PR"), n, TRUE)))
+  wide$t2[2] <- NA
+  w <- run(wide, dep = "t2", group = "t1", direction = "repeated")
+  expect_match(paste(notice_text(w), collapse = " "), "stratum", fixed = TRUE)
+})
+
+# Defect 4: the "Normality Check" notice ("within each group ... violin plot shape") fired for a
+# scatter plot, and the summary showed raw option codes ("Statistical approach: np").
+# Release review 2026-12-06 [LOW].
+test_that("statsplot2 keeps the group normality reminder off scatter plots and names the approach", {
+  skip_if_not(exists("statsplot2Class"))
+  run <- function(d, ...) {
+    a <- statsplot2Class$new(options = statsplot2Options$new(...), data = d)
+    quiet({ a$init(); a$run() }); a
+  }
+  set.seed(9)
+  d <- data.frame(x = stats::rnorm(40), y = stats::rnorm(40), g = factor(rep(c("a", "b"), 20)))
+  sc <- paste(notice_text(run(d, dep = "y", group = "x", direction = "independent", distribution = "p")),
+              collapse = " || ")
+  expect_match(sc, "Analysis Summary", fixed = TRUE)
+  expect_false(grepl("Normality Check", sc, fixed = TRUE))
+  # still shown where groups exist
+  vi <- paste(notice_text(run(d, dep = "y", group = "g", direction = "independent", distribution = "p")),
+              collapse = " || ")
+  expect_match(vi, "Normality Check", fixed = TRUE)
+  np <- paste(notice_text(run(d, dep = "y", group = "g", direction = "independent", distribution = "np")),
+              collapse = " || ")
+  expect_false(grepl("Statistical approach: np", np, fixed = TRUE))
+  expect_match(np, "Statistical approach: Nonparametric", fixed = TRUE)
+})
+
+# Defect 5: the copy-ready report (jjbetweenstats) and the explanation sentence (jjdotplotstats)
+# printed a one-sided effect-size interval ("95% CI: 0.40 to 1.00") without saying it is one-sided.
+# Release review 2026-12-06 [LOW].
+test_that("jjbetweenstats and jjdotplotstats label a one-sided effect-size interval", {
+  skip_if_not(exists("jjbetweenstatsClass") && exists("jjdotplotstatsClass"))
+  skip_if_not_installed("statsExpressions")
+  set.seed(12)
+  d <- data.frame(g = factor(rep(c("a", "b", "c"), each = 15)))
+  d$y <- stats::rnorm(45, c(a = 0, b = 1, c = 2)[as.character(d$g)])
+  jb <- function(...) {
+    a <- jjbetweenstatsClass$new(options = jjbetweenstatsOptions$new(dep = "y", group = "g",
+      resultssubtitle = TRUE, showexplanations = TRUE, ...), data = d)
+    quiet({ a$init(); a$run() }); a$results$report$content
+  }
+  for (ty in c("parametric", "nonparametric"))
+    expect_match(jb(typestatistics = ty), "one-sided 95% CI: ", fixed = TRUE, info = ty)
+  # robust xi carries a two-sided bootstrap interval
+  rob <- jb(typestatistics = "robust")
+  expect_match(rob, "95% CI: ", fixed = TRUE)
+  expect_false(grepl("one-sided", rob, fixed = TRUE))
+
+  dp <- function(...) {
+    a <- jjdotplotstatsClass$new(options = jjdotplotstatsOptions$new(dep = "y", group = "g",
+      resultssubtitle = TRUE, showexplanation = TRUE, ...), data = d)
+    quiet({ a$init(); a$run() }); a$results$explanation$content
+  }
+  expect_match(dp(typestatistics = "parametric"), "one-sided 95 per cent confidence interval", fixed = TRUE)
+  # the Kruskal-Wallis BCa interval is two-sided: no label
+  expect_false(grepl("one-sided 95 per cent confidence interval", dp(typestatistics = "nonparametric"), fixed = TRUE))
+})
+
+# Defect 6: jjdotplotstats showed no Bayes-factor caption for 3+ groups, while jjbetweenstats did.
+# Release review 2026-12-06 [LOW].
+test_that("jjdotplotstats supplies a Bayes-factor caption for three groups", {
+  skip_if_not(exists("jjdotplotstatsClass"))
+  skip_if_not_installed("BayesFactor")
+  set.seed(13)
+  d <- data.frame(g = factor(rep(c("a", "b", "c"), each = 15)))
+  d$y <- stats::rnorm(45, c(a = 0, b = 1, c = 2)[as.character(d$g)])
+  a <- jjdotplotstatsClass$new(options = jjdotplotstatsOptions$new(dep = "y", group = "g",
+    typestatistics = "parametric", resultssubtitle = TRUE, bfmessage = TRUE), data = d)
+  quiet({ a$init(); a$run() })
+  cap <- a$.__enclos_env__$private$.captionCache
+  expect_false(is.null(cap))
+  expect_match(paste(deparse(cap), collapse = " "), "BF", fixed = TRUE)
+  expect_false(any(grepl("No Bayes factor caption", notice_text(a), fixed = TRUE)))
+})
+
+# Defect 7: with Split By, jjbetweenstats panels ignored varequal and effsizetype (always Welch /
+# omega-squared). Release review 2026-12-06 [LOW].
+test_that("jjbetweenstats Split By panels honour varequal and effsizetype", {
+  skip_if_not(exists("jjbetweenstatsClass"))
+  skip_if_not_installed("ggstatsplot")
+  set.seed(14)
+  d <- data.frame(g = factor(rep(c("a", "b", "c"), 40)), s = factor(rep(c("S1", "S2"), each = 60)))
+  d$y <- stats::rnorm(120, c(a = 0, b = 1, c = 2)[as.character(d$g)], c(a = 1, b = 2, c = 3)[as.character(d$g)])
+  a <- jjbetweenstatsClass$new(options = jjbetweenstatsOptions$new(dep = "y", group = "g", grvar = "s",
+    typestatistics = "parametric", resultssubtitle = TRUE, varequal = TRUE, effsizetype = "eta"), data = d)
+  quiet({ a$init(); a$run() })
+  seen <- list()
+  suppressMessages(trace("ggplot_build", where = asNamespace("ggplot2"), print = FALSE,
+                         tracer = bquote(assign("seen", c(get("seen", envir = .(environment())), list(plot)),
+                                                envir = .(environment())))))
+  on.exit(suppressMessages(untrace("ggplot_build", where = asNamespace("ggplot2"))))
+  grDevices::pdf(NULL)
+  quiet(a$.__enclos_env__$private$.plot2(a$results$plot2, ggplot2::theme_grey(), list()))
+  grDevices::dev.off()
+  subs <- vapply(seen, function(p) paste(deparse(p$labels$subtitle), collapse = " "), "")
+  subs <- subs[nzchar(subs) & subs != "NULL"]
+  expect_gte(length(subs), 2L)
+  sub1 <- subs[1]
+  # Fisher's ANOVA (integer error df) with partial eta-squared, as the main figure
+  s1 <- d[d$s == "S1", ]
+  fisher <- stats::anova(stats::lm(y ~ g, data = s1))
+  expect_match(sub1, sprintf('italic("F")["Fisher"](%d, %d)', fisher$Df[1], fisher$Df[2]), fixed = TRUE)
+  expect_match(sub1, "eta", fixed = TRUE)
+  expect_false(any(grepl("apply to the main figure only", a$results$diagnostics$content, fixed = TRUE)))
+})
+
+# jjbarstats and jjpiestats each carried their own copy of the sparse-2x2 Fisher subtitle, a third copy
+# of which statsplot2 gained in this review. One implementation now lives in fisherExactSubtitle()
+# (R/utils-ggstatsplot.R) and both .exactSubtitle() wrappers return its expression.
+# Release review 2026-12-06 [LOW].
+test_that("jjbarstats and jjpiestats draw the sparse-2x2 Fisher subtitle from the shared helper", {
+  skip_if_not(exists("jjbarstatsClass") && exists("jjpiestatsClass") && exists("fisherExactSubtitle"))
+  run <- function(name, data, ...) {
+    a <- get(paste0(name, "Class"))$new(options = get(paste0(name, "Options"))$new(...), data = data)
+    suppressWarnings(suppressMessages({ a$init(); a$run() }))
+    a
+  }
+  d <- data.frame(out = factor(c(rep("yes", 1), rep("no", 9), rep("yes", 6), rep("no", 2))),
+                  arm = factor(rep(c("A", "B"), c(10, 8))))
+  tb <- table(d$out, d$arm)
+  want <- fisherExactSubtitle(tb, conf.level = 0.95, digits = 2L)$expression
+  expect_false(is.null(want))
+  b <- run("jjbarstats", d, dep = "out", group = "arm")
+  p <- run("jjpiestats", d, dep = "out", group = "arm")
+  expect_identical(b$.__enclos_env__$private$.exactSubtitle(d, "out"), want)
+  expect_identical(p$.__enclos_env__$private$.exactSubtitle(d, "out", "arm"), want)
+  # no private copy of the test is left behind in either analysis
+  for (f in c("jjbarstats", "jjpiestats")) {
+    src <- deparse(get(paste0(f, "Class"))$private_methods$.exactSubtitle)
+    expect_false(any(grepl("fisher.test", src, fixed = TRUE)), info = f)
+  }
+})
+
+# The "diagnostic" clinical preset described Sensitivity and Specificity, which neither analysis computes;
+# the Bayesian interpretation did not say which margin its Bayes factor holds fixed (statsExpressions'
+# default: independent multinomial sampling with the outcome totals fixed). Release review 2026-12-06 [LOW].
+test_that("jjbarstats and jjpiestats interpretations claim no accuracy statistics and name the Bayes sampling plan", {
+  skip_if_not(exists("jjbarstatsClass") && exists("jjpiestatsClass"))
+  run <- function(name, data, ...) {
+    a <- get(paste0(name, "Class"))$new(options = get(paste0(name, "Options"))$new(...), data = data)
+    suppressWarnings(suppressMessages({ a$init(); a$run() }))
+    a
+  }
+  set.seed(2)
+  d <- data.frame(test = factor(sample(c("pos", "neg"), 80, TRUE)),
+                  disease = factor(sample(c("yes", "no"), 80, TRUE)))
+  for (f in c("jjbarstats", "jjpiestats")) {
+    txt <- run(f, d, dep = "test", group = "disease", clinicalpreset = "diagnostic",
+               showInterpretation = TRUE)$results$interpretation$content
+    expect_true(nzchar(txt), info = f)
+    expect_false(grepl("true positives|true positive rate", txt), info = f)
+    expect_match(txt, "does not compute sensitivity", info = f)
+  }
+  skip_if_not_installed("BayesFactor")
+  for (f in c("jjbarstats", "jjpiestats")) {
+    txt <- run(f, d, dep = "test", group = "disease", typestatistics = "bayes",
+               showInterpretation = TRUE)$results$interpretation$content
+    expect_match(txt, "independent multinomial sampling", info = f)
+  }
+})
+
+# ---- Module audit 2026-12-07 [HIGH/MEDIUM] follow-ups ----
+
+audit_run <- function(name, data, ...) {
+  a <- get(paste0(name, "Class"))$new(options = get(paste0(name, "Options"))$new(...), data = data)
+  suppressWarnings(suppressMessages({ a$init(); a$run() }))
+  a
+}
+audit_notices <- function(a) {
+  vapply(Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), a$results$items),
+         function(n) as.character(n$content), "")
+}
+
+# The .run() backstop rejected Hull concavity above 10 while the option (and its help text) allows
+# 1 to 20, so every documented value from 10 to 20 errored the whole analysis. Module audit 2026-12-07 [HIGH].
+test_that("hullplot accepts every Hull concavity value its option declares", {
+  skip_if_not(exists("hullplotClass"))
+  set.seed(4)
+  d <- data.frame(x = stats::rnorm(60), y = stats::rnorm(60), g = factor(rep(c("A", "B", "C"), 20)))
+  for (v in c(1, 15, 20)) {
+    expect_no_error(audit_run("hullplot", d, x_var = "x", y_var = "y", group_var = "g", hull_concavity = v))
+  }
+})
+
+# The effect-size notice was headed "Effect size not computed" although it also carries cases where
+# the estimate WAS computed (complete separation: Cliff's delta = -1 with a Newcombe CI).
+# Regression from the 2026-12-06 fix. Module audit 2026-12-07 [MEDIUM].
+test_that("jjridges does not call a computed effect size 'not computed'", {
+  skip_if_not(exists("jjridgesClass"))
+  d <- data.frame(x = c(1:6, 11:16), g = factor(rep(c("A", "B"), each = 6)))
+  a <- audit_run("jjridges", d, x_var = "x", y_var = "g", show_stats = TRUE,
+                 test_type = "nonparametric", effsize_type = "cliff_delta")
+  expect_equal(abs(a$results$tests$asDF$effect_size[1]), 1)
+  txt <- audit_notices(a)
+  expect_true(any(grepl("Complete separation", txt, fixed = TRUE)))
+  expect_false(any(grepl("Effect size not computed", txt, fixed = TRUE)))
+})
+
+# The sparse 2 x 2 plot, sentence and summary report Fisher's exact test and an odds ratio, but the
+# Explanation panel still named Pearson's chi-square and Cramer's V. Half-wired 2026-12-06 fix.
+# Module audit 2026-12-07 [MEDIUM].
+test_that("statsplot2 Explanation names Fisher's exact test for a sparse 2 x 2 table", {
+  skip_if_not(exists("statsplot2Class"))
+  d <- data.frame(a = factor(c(rep("x", 18), rep("y", 4))),
+                  b = factor(c(rep("p", 15), rep("q", 3), "p", rep("q", 3))))
+  a <- audit_run("statsplot2", d, dep = "a", group = "b", showExplanations = TRUE)
+  txt <- a$results$ExplanationMessage$content
+  expect_true(nzchar(txt))
+  expect_match(txt, "Fisher's exact test", fixed = TRUE)
+  expect_false(grepl("use Pearson's Chi-square test", txt, fixed = TRUE))
+  expect_false(grepl("Chi-square test (or Bayesian", txt, fixed = TRUE))
+})
+
+# With Log transform on, the effect sizes, CIs and Cohen bands are computed on log(y + offset), but
+# the table was headed plain "Cohen's d" (raincloud's same-titled option is display-only).
+# Module audit 2026-12-07 [MEDIUM].
+test_that("advancedraincloud labels log-scale effect sizes as log scale", {
+  skip_if_not(exists("advancedraincloudClass"))
+  set.seed(1)
+  d <- data.frame(y = c(stats::rlnorm(30, 0, 1), stats::rlnorm(30, 1, 1)), g = factor(rep(c("A", "B"), each = 30)))
+  a <- audit_run("advancedraincloud", d, y_var = "y", x_var = "g", show_effect_size = TRUE, log_transform = TRUE)
+  tab <- a$results$effectSizeTable
+  expect_match(tab$getColumn("effect_size")$title, "log scale", fixed = TRUE)
+  expect_match(tab$getColumn("ci_lower")$title, "log scale", fixed = TRUE)
+  b <- audit_run("advancedraincloud", d, y_var = "y", x_var = "g", show_effect_size = TRUE)
+  expect_false(grepl("log scale", b$results$effectSizeTable$getColumn("effect_size")$title, fixed = TRUE))
+})
+
+# A perfectly collinear pair (one measurement in two units) under the Bayesian approach printed
+# "log_e BF01 = NA" and called the evidence "anecdotal". Module audit 2026-12-07 [MEDIUM].
+test_that("jjscatterstats declines a Bayesian correlation at |r| = 1 and says why", {
+  skip_if_not(exists("jjscatterstatsClass"))
+  skip_if_not_installed("BayesFactor")
+  d <- data.frame(a = 1:20, b = 2 * (1:20) + 1)
+  a <- audit_run("jjscatterstats", d, dep = "a", group = "b", typestatistics = "bayes", showSummary = TRUE)
+  expect_false(grepl("= NA", a$results$summary$content, fixed = TRUE))
+  expect_false(grepl("anecdotal", a$results$summary$content, fixed = TRUE))
+  expect_true(any(grepl("Bayesian correlation not computed", audit_notices(a), fixed = TRUE)))
+})
+
+# The jamovi client skips an Html update whose content is "", so clearing an always-visible welcome
+# panel with "" left the welcome (or the previous run's guidance) on screen. Module audit 2026-12-07 [MEDIUM].
+test_that("always-visible jjstatsplot panels are never cleared with an empty string", {
+  skip_if_not(exists("jjbetweenstatsClass") && exists("jjdotchartClass") && exists("jjwithinstatsClass"))
+  set.seed(6)
+  d <- data.frame(y = stats::rnorm(60), y2 = stats::rnorm(60), g = factor(rep(c("A", "B", "C"), 20)))
+  a <- audit_run("jjbetweenstats", d, dep = "y", group = "g")
+  expect_true(nzchar(a$results$todo$content))
+  expect_true(nzchar(a$results$mecGuidance$content))
+  w <- audit_run("jjbetweenstats", d, dep = "y")
+  for (el in c("mecGuidance", "diagnostics", "clinicalSummary"))
+    expect_true(nzchar(w$results[[el]]$content), info = el)
+  dc <- audit_run("jjdotchart", d, dep = "y", group = "g")
+  expect_true(nzchar(dc$results$todo$content))
+  ws <- audit_run("jjwithinstats", d, dep1 = "y", dep2 = "y2")
+  expect_true(nzchar(ws$results$todo$content))
+})
+
+# The release review routed four colour options through .safeColor() and missed the fifth
+# ("Fill color" of the ggpubr histogram), so a typo still stopped that plot. Module audit 2026-12-07 [MEDIUM].
+test_that("jjhistostats validates the ggpubr Fill color like the other colour options", {
+  skip_if_not(exists("jjhistostatsClass"))
+  skip_if_not_installed("ggpubr")
+  d <- data.frame(x = stats::rnorm(50))
+  a <- audit_run("jjhistostats", d, dep = "x", addGGPubrPlot = TRUE, ggpubrPalette = "skybluu")
+  grDevices::pdf(NULL); on.exit(grDevices::dev.off(), add = TRUE)
+  expect_no_error(suppressWarnings(suppressMessages(
+    a$.__enclos_env__$private$.plotGGPubr(a$results$ggpubrPlot, ggplot2::theme_grey(), list()))))
+  expect_true(any(grepl("skybluu", audit_notices(a), fixed = TRUE)))
+})
+
+# The X column name went unescaped into the linechart assumptions Html. Module audit 2026-12-07 [MEDIUM].
+test_that("linechart escapes the X variable name in the assumptions panel", {
+  skip_if_not(exists("linechartClass"))
+  d <- data.frame(a = 1:20, y = (1:20 - 10.5)^2)
+  names(d)[1] <- "<b>X</b>"
+  a <- audit_run("linechart", d, xvar = "<b>X</b>", yvar = "y", trendline = TRUE)
+  txt <- a$results$assumptions$content
+  expect_true(nzchar(txt))
+  expect_false(grepl("<b>X</b>", txt, fixed = TRUE))
+})
+
+# Notice content is inserted as HTML by the jamovi 28.x client; a level such as "<LOD" opened a tag
+# and swallowed the rest of the notice, and escaped names were decoded back into markup.
+# Module audit 2026-12-07 [MEDIUM].
+test_that("notice text never carries a '<' that opens an HTML tag", {
+  skip_if_not(exists("jjbarstatsClass"))
+  d <- data.frame(y = factor(rep(c("<LOD", "Detected"), c(2, 58))), g = factor(rep(c("A", "B"), 30)))
+  txt <- audit_notices(audit_run("jjbarstats", d, dep = "y", group = "g", clinicalpreset = "diagnostic"))
+  expect_true(any(grepl("< LOD", txt, fixed = TRUE)))
+  expect_false(any(grepl("<[A-Za-z/!?]", txt)))
+  expect_true(exists(".noticeText"))
+  expect_equal(.noticeText("'<LOD' in 'y'"), "'< LOD' in 'y'")
+  expect_equal(.noticeText("&lt;b&gt;G1&lt;/b&gt; p < 0.05, n <5"), "< b>G1< /b> p < 0.05, n <5")
+  expect_equal(.noticeText(.noticeText("<b>Done:</b> '<LOD'")), "Done: '< LOD'")
 })

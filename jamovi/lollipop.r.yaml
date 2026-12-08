@@ -21,10 +21,6 @@ items:
         - group
         - aggregation
         - sortBy
-        - useHighlight
-        - highlight
-        - conditionalColor
-        - colorThreshold
       columns:
         - name: statistic
           title: Statistic
@@ -40,7 +36,7 @@ items:
           type: text
 
     - name: plot
-      title: '`Lollipop Chart {dep} vs {group}`'
+      title: '`Lollipop Chart: {dep} by {group}`'
       type: Image
       width: 800
       height: 600

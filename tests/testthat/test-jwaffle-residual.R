@@ -8,6 +8,16 @@ wfr <- function(dat, ...) {
     a$init()
     a
 }
+# The visible native Notice items. module audit 2026-12-07 [LOW]: these tests read the
+# `notices` Preformatted item deleted in f8c44eb (native notices); each message is now its
+# own Notice carrying its own severity.
+wfr_notice_items <- function(a) {
+    Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), a$results$items)
+}
+wfr_notices <- function(a) {
+    paste(vapply(wfr_notice_items(a), function(n) as.character(n$content), character(1)),
+          collapse = "\n")
+}
 wfr_run_err <- function(a) {
     tryCatch({ a$.__enclos_env__$private$.run(); NA_character_ },
              error = function(e) conditionMessage(e))
@@ -52,7 +62,7 @@ test_that("the rare-categories notice keeps its body (the '<5' is not eaten as a
     a <- wfr(dat)
     expect_true(is.na(wfr_run_err(a)))
 
-    notices <- paste(a$results$notices$content, collapse = "")
+    notices <- wfr_notices(a)
     # the literal "<5" (now "fewer than 5") must survive the HTML tag-stripper, and so
     # must the remedy sentence after it -- the old bug ate everything between the "<"
     # and the next ">".
@@ -113,7 +123,7 @@ test_that("rows dropped for missing values are reported in a notice, not only on
     a <- wfr(dat, counts = "w")
     a$.__enclos_env__$private$.run()
 
-    notice <- a$results$notices$content
+    notice <- wfr_notices(a)
     expect_true(grepl("Missing Data", notice, fixed = TRUE))
     expect_true(grepl("21 of 200", notice, fixed = TRUE))
     expect_true(grepl("179", notice, fixed = TRUE))
@@ -125,7 +135,7 @@ test_that("no missing-data notice is emitted for complete data", {
     a <- wfr(dat)
     a$.__enclos_env__$private$.run()
 
-    expect_false(grepl("Missing Data", a$results$notices$content, fixed = TRUE))
+    expect_false(grepl("Missing Data", wfr_notices(a), fixed = TRUE))
 })
 
 test_that("faceted panels carry their own n, because each panel is normalised to 100 squares", {
@@ -150,19 +160,23 @@ test_that("faceted panels carry their own n, because each panel is normalised to
     expect_true(grepl("total n=120", p$labels$caption, fixed = TRUE))
 })
 
-test_that("the notice block takes the highest severity raised, not the last one", {
+test_that("the vanishing-category notice keeps STRONG_WARNING beside plain WARNINGs, listed first", {
     # A category under 0.5% of the total is dropped from the chart -- a STRONG_WARNING.
-    # Plain WARNINGs (rare categories, missing rows) are raised alongside it; the block
-    # must not be downgraded to WARNING by them.
+    # Plain WARNINGs (rare categories, missing rows) are raised alongside it and must not
+    # downgrade it. Native notices (f8c44eb) give each message its own severity, so the
+    # old "IMPORTANT:" prefix on a single merged block no longer exists.
     set.seed(46)
     dat <- data.frame(g = factor(c(rep("A", 700), rep("B", 290), rep("C", 3),
                                    rep(NA, 7))))
     a <- wfr(dat)
     a$.__enclos_env__$private$.run()
 
-    notice <- a$results$notices$content
-    expect_true(startsWith(notice, "IMPORTANT:"))
-    expect_true(grepl("missing from the chart", notice, fixed = TRUE))
+    items <- wfr_notice_items(a)
+    expect_gte(length(items), 3L)
+    expect_true(grepl("missing from the chart", items[[1]]$content, fixed = TRUE))
+    expect_identical(as.integer(items[[1]]$.__enclos_env__$private$.type),
+                     as.integer(jmvcore::NoticeType$STRONG_WARNING))
+    notice <- wfr_notices(a)
     # no ragged runs of blank lines left over from the stripped <br> markers
     expect_false(grepl("\n\n\n", notice, fixed = TRUE))
 })
@@ -173,8 +187,10 @@ test_that("a large dataset is described by what actually changes, not by a false
     a <- wfr(dat)
     a$.__enclos_env__$private$.run()
 
-    notice <- a$results$notices$content
-    expect_true(grepl("150,000 rows", notice, fixed = TRUE))
+    notice <- wfr_notices(a)
+    # module audit 2026-12-07 [LOW]: the notice now counts cases ("150,000 cases overall"),
+    # not rows; this line was never re-read after the native-notice port.
+    expect_true(grepl("150,000 cases", notice, fixed = TRUE))
     expect_true(grepl("1,500 cases", notice, fixed = TRUE))
     expect_false(grepl("slow", notice, ignore.case = TRUE))
 })
@@ -199,8 +215,8 @@ test_that("sample-size diagnostics count weighted cases, not rows", {
     a <- wfr(dat, groups = "RiskCategory", counts = "PatientCount")
     a$.__enclos_env__$private$.run()
 
-    expect_false(grepl("Small Sample", a$results$notices$content, fixed = TRUE))
-    expect_false(grepl("Rare Categories", a$results$notices$content, fixed = TRUE))
+    expect_false(grepl("Small Sample", wfr_notices(a), fixed = TRUE))
+    expect_false(grepl("Rare Categories", wfr_notices(a), fixed = TRUE))
 })
 
 test_that("categories holding hundreds of weighted cases are not called rare", {
@@ -211,9 +227,9 @@ test_that("categories holding hundreds of weighted cases are not called rare", {
     a <- wfr(dat, groups = "Subtype", counts = "N")
     a$.__enclos_env__$private$.run()
 
-    expect_false(grepl("fewer than 5", a$results$notices$content, fixed = TRUE))
+    expect_false(grepl("fewer than 5", wfr_notices(a), fixed = TRUE))
     # the legitimate many-categories notice must still fire
-    expect_true(grepl("Many Categories", a$results$notices$content, fixed = TRUE))
+    expect_true(grepl("Many Categories", wfr_notices(a), fixed = TRUE))
 })
 
 test_that("a genuinely small weighted study still gets the small-sample warning", {
@@ -222,7 +238,7 @@ test_that("a genuinely small weighted study still gets the small-sample warning"
     a <- wfr(dat, counts = "w")
     a$.__enclos_env__$private$.run()
 
-    notice <- a$results$notices$content
+    notice <- wfr_notices(a)
     expect_true(grepl("Small Sample", notice, fixed = TRUE))
     expect_true(grepl("n=21 weighted cases", notice, fixed = TRUE))
 })
@@ -230,11 +246,11 @@ test_that("a genuinely small weighted study still gets the small-sample warning"
 test_that("unweighted sample-size thresholds are unchanged", {
     a22 <- wfr(data.frame(g = factor(c(rep("A", 10), rep("B", 10), rep("C", 2)))))
     a22$.__enclos_env__$private$.run()
-    expect_true(grepl("Small Sample", a22$results$notices$content, fixed = TRUE))
+    expect_true(grepl("Small Sample", wfr_notices(a22), fixed = TRUE))
 
     a32 <- wfr(data.frame(g = factor(c(rep("A", 15), rep("B", 15), rep("C", 2)))))
     a32$.__enclos_env__$private$.run()
-    expect_true(grepl("fewer than 5 cases", a32$results$notices$content, fixed = TRUE))
+    expect_true(grepl("fewer than 5 cases", wfr_notices(a32), fixed = TRUE))
 })
 
 test_that("a tie for the largest category is named rather than silently broken", {

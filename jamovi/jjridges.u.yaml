@@ -142,7 +142,7 @@ children:
             name: seed
             label: Random seed
             format: number
-            enable: (show_stats && effsize_type:cliff_delta)
+            enable: (add_points || (show_stats && effsize_type:cliff_delta))
   - type: CollapseBox
     label: Visual Appearance
     collapsed: true

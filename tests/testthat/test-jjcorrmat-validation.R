@@ -423,7 +423,9 @@ test_that("IND-JJCORRMAT-02: reused R6 instance clears stale outputs on error an
   a_obj$.__enclos_env__$private$.data <- data.frame(a = numeric(0), b = numeric(0))
   expect_error(a_obj$run(), "no complete rows")   # refused via jmvcore::reject()
   expect_equal(a_obj$results$table$rowCount, 0L)
-  expect_identical(a_obj$results$interpretation$content, "")
+  # module audit 2026-12-07 [LOW] (C2): cleared with "<div></div>" (the client skips ""), so assert
+  # that no visible text remains rather than an empty string.
+  expect_false(nzchar(gsub("<[^>]*>", "", a_obj$results$interpretation$content)))
 })
 
 test_that("IND-JJCORRMAT-04: constant or post-winsorization collapsed control var drops Partial label and warns", {

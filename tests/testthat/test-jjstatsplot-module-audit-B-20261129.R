@@ -40,7 +40,9 @@ jjb_model <- function(name, data = data.frame(), options = list(), translate = i
   ns <- if (nzchar(jjb_source_root)) NULL else asNamespace(jjb_package)
   env <- new.env(parent = if (!is.null(ns)) ns else asNamespace("stats"))
   env$. <- translate
-  env$.fmt <- function(text, ...) as.character(glue::glue(text, ..., .envir = parent.frame()))
+  # dot-prefixed formal, as in the real .fmt(.format_string, ...): a plain `text` formal is
+  # partially matched by a `{t}` placeholder passed as `t = ...` (release review 2026-12-06)
+  env$.fmt <- function(.text, ...) as.character(glue::glue(.text, ..., .envir = parent.frame()))
   env$`%||%` <- function(x, y) if (is.null(x)) y else x
   env$xtabs <- stats::xtabs
   env$private <- new.env(parent = emptyenv())

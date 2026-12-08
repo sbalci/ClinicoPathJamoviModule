@@ -24,6 +24,14 @@ jw_build_plot <- function(data, ..., via_wrapper = TRUE) {
     list(analysis = a, results = a$results, plot = p, built = ggplot2::ggplot_build(p))
 }
 
+# The visible native Notice items of a results group, joined. module audit 2026-12-07 [LOW]:
+# these tests read the `notices` Preformatted item deleted in f8c44eb (native notices), so
+# they compared NULL and proved nothing.
+jw_notices <- function(results) {
+    paste(vapply(Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), results$items),
+                 function(n) as.character(n$content), character(1)), collapse = "\n")
+}
+
 jw_strip_html <- function(x) {
     if (is.null(x)) return("")
     gsub("<[^>]+>", "", paste(x, collapse = ""))
@@ -176,17 +184,17 @@ test_that("C14: guard thresholds fire at exact boundaries (n<30, min_count<5, k>
     for (nn in c(29L, 30L, 31L)) {
         d <- data.frame(g = factor(c(rep("A", floor(nn / 2)), rep("B", nn - floor(nn / 2)))))
         r <- ClinicoPath::jwaffle(data = d, groups = "g")
-        expect_identical(grepl("Small Sample", r$notices$content, fixed = TRUE), nn < 30L)
+        expect_identical(grepl("Small Sample", jw_notices(r), fixed = TRUE), nn < 30L)
     }
     for (mc in c(4L, 5L, 6L)) {
         d <- data.frame(g = factor(c(rep("A", 30), rep("B", 30), rep("C", mc))))
         r <- ClinicoPath::jwaffle(data = d, groups = "g")
-        expect_identical(grepl("Rare Categories", r$notices$content, fixed = TRUE), mc < 5L)
+        expect_identical(grepl("Rare Categories", jw_notices(r), fixed = TRUE), mc < 5L)
     }
     for (nc in c(10L, 11L, 12L)) {
         d <- data.frame(g = factor(rep(paste0("K", seq_len(nc)), each = 10)))
         r <- ClinicoPath::jwaffle(data = d, groups = "g")
-        expect_identical(grepl("Many Categories", r$notices$content, fixed = TRUE), nc > 10L)
+        expect_identical(grepl("Many Categories", jw_notices(r), fixed = TRUE), nc > 10L)
     }
 })
 
@@ -267,14 +275,14 @@ test_that("C09 (VAL-jwaffle-03): vanishing-category warning matches exact per-pa
     d_fn <- data.frame(g = factor(c("A", "B", "C", "Rare06"), levels = c("A", "B", "C", "Rare06")),
                        w = c(338, 338, 318, 6))
     r_fn <- ClinicoPath::jwaffle(data = d_fn, groups = "g", counts = "w")
-    expect_match(r_fn$notices$content, "missing from the chart", fixed = TRUE)
+    expect_match(jw_notices(r_fn), "missing from the chart", fixed = TRUE)
 
     # Unfaceted FP: 0.4% gets 1 square under Hamilton
     d_fp <- data.frame(g = factor(c("A", "B", "C", "D", "E", "Rare04"),
                                   levels = c("A", "B", "C", "D", "E", "Rare04")),
                        w = c(201, 201, 201, 201, 192, 4))
     r_fp <- ClinicoPath::jwaffle(data = d_fp, groups = "g", counts = "w")
-    expect_false(grepl("missing from the chart", r_fp$notices$content, fixed = TRUE))
+    expect_false(grepl("missing from the chart", jw_notices(r_fp), fixed = TRUE))
 
     # Faceted FN: 0.2% in Arm1 (5.1% overall)
     d_fac <- data.frame(
@@ -283,8 +291,8 @@ test_that("C09 (VAL-jwaffle-03): vanishing-category warning matches exact per-pa
         w = c(600, 398, 2, 500, 400, 100)
     )
     r_fac <- ClinicoPath::jwaffle(data = d_fac, groups = "g", facet = "arm", counts = "w")
-    expect_match(r_fac$notices$content, "missing from the chart", fixed = TRUE)
-    expect_match(r_fac$notices$content, "Arm1", fixed = TRUE)
+    expect_match(jw_notices(r_fac), "missing from the chart", fixed = TRUE)
+    expect_match(jw_notices(r_fac), "Arm1", fixed = TRUE)
 
     # Faceted FP: 30% in SmallArm (0.3% overall) IS drawn (30 squares) -> no warning
     d_fac_fp <- data.frame(
@@ -294,18 +302,18 @@ test_that("C09 (VAL-jwaffle-03): vanishing-category warning matches exact per-pa
         w = c(4, 3, 3, 600, 400)
     )
     r_fac_fp <- ClinicoPath::jwaffle(data = d_fac_fp, groups = "g", facet = "arm", counts = "w")
-    expect_false(grepl("missing from the chart", r_fac_fp$notices$content, fixed = TRUE))
+    expect_false(grepl("missing from the chart", jw_notices(r_fac_fp), fixed = TRUE))
 })
 
 test_that("C10 (VAL-jwaffle-04): .validateInputs() computes sample-size, rare, vanishing, and 1-cat checks on complete cases", {
     # Oracle: complete-case N = 12 (not raw nrow = 13), and complete-case N = 15 (< 30)
     d1 <- data.frame(grade = factor(c(rep("High", 6), rep("Medium", 4), rep("Low", 2), NA)))
     r1 <- suppressMessages(ClinicoPath::jwaffle(data = d1, groups = "grade"))
-    expect_match(r1$notices$content, "Total n=12 cases", fixed = TRUE)
+    expect_match(jw_notices(r1), "Total n=12 cases", fixed = TRUE)
 
     d2 <- data.frame(g = factor(c(rep("A", 8), rep("B", 7), rep(NA, 25))))
     r2 <- suppressMessages(ClinicoPath::jwaffle(data = d2, groups = "g"))
-    expect_match(r2$notices$content, "Small Sample", fixed = TRUE)
+    expect_match(jw_notices(r2), "Small Sample", fixed = TRUE)
 
     d3 <- data.frame(g = factor(c(rep("A", 10), rep("B", 10))), w = c(rep(5, 10), rep(NA_real_, 10)))
     expect_error(suppressMessages(ClinicoPath::jwaffle(data = d3, groups = "g", counts = "w")))
@@ -375,8 +383,8 @@ test_that("C14 (VAL-jwaffle-14): Preformatted notices decodes HTML entities for 
                     `A & B` = factor(c(rep("Big", 700), rep("Mid", 297), rep("<5 mm", 3)),
                                      levels = c("Big", "Mid", "<5 mm")))
     r <- ClinicoPath::jwaffle(data = d, groups = "A & B")
-    expect_false(grepl("&lt;|&gt;|&amp;", r$notices$content))
-    expect_match(r$notices$content, "<5 mm", fixed = TRUE)
+    expect_false(grepl("&lt;|&gt;|&amp;", jw_notices(r)))
+    expect_match(jw_notices(r), "<5 mm", fixed = TRUE)
 })
 
 test_that("C04 (VAL-jwaffle-15): tied Report Template clarifies 'each' for per-category share and count", {
@@ -394,7 +402,7 @@ test_that("IR-jwaffle-03: explicit zero-weight facet cell does not trigger false
         w   = c(60, 40, 0, 50, 30, 20)
     )
     r <- ClinicoPath::jwaffle(data = d, groups = "g", facet = "arm", counts = "w")
-    expect_false(grepl("missing from the chart", r$notices$content, fixed = TRUE))
+    expect_false(grepl("missing from the chart", jw_notices(r), fixed = TRUE))
 })
 
 test_that("IR-jwaffle-04: overflowing finite weights report non-finite overflow rather than 'sums to zero'", {

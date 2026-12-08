@@ -273,10 +273,12 @@ options:
       default: false
       description:
           R: >
-            Whether to display a Bayes factor caption (log_e BF_01) beneath a two-group parametric plot when Statistical results is enabled.
-          ui: >
-            Append a Bayes factor caption (log_e BF_01) below two-group parametric plots when
+            Whether to display a Bayes factor caption (log_e BF_01) beneath a parametric plot (a
+            Bayesian t-test for two groups, a JZS Bayesian one-way ANOVA for three or more) when
             Statistical results is enabled.
+          ui: >
+            Append a Bayes factor caption (log_e BF_01) below parametric plots (two groups or
+            more) when Statistical results is enabled.
 
     - name: k
       title: Decimal places

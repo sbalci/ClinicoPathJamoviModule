@@ -162,6 +162,7 @@ test_that("[C05] 2-way unpaired Pearson chi-square and Bergsma (2013) bias-corre
 
 test_that("[C06] Sparse 2x2 table swaps subtitle to Fisher's exact test with conditional MLE OR", {
   # stats::fisher.test(matrix(c(2, 10, 8, 6), 2, 2)) -> p = 0.0510927, conditional MLE OR = 0.1636050
+  # module audit 2026-12-07 [LOW] (C6): the subtitle now labels it widehat(OR)["CMLE"]; the regex allows the subscript.
   ft_ref <- stats::fisher.test(matrix(c(2, 10, 8, 6), 2, 2))
   opts <- ClinicoPath:::jjpiestatsOptions$new(
     dep = "dep", group = "grp", resultssubtitle = TRUE, digits = 4, conflevel = 0.95
@@ -169,14 +170,14 @@ test_that("[C06] Sparse 2x2 table swaps subtitle to Fisher's exact test with con
   p <- capture_jjpie_plot(opts, d_a5_val, ".plot2")
   sub <- paste(deparse(p$labels$subtitle), collapse = " ")
   expect_equal(extract_sub_num(sub, '\\["Fisher"\\][[:space:]]*==[[:space:]]*\\"([0-9.eE+-]+)\\"'), ft_ref$p.value, tolerance = 1e-3)
-  expect_equal(extract_sub_num(sub, 'italic\\("OR"\\)\\)[[:space:]]*==[[:space:]]*\\"([0-9.eE+-]+)\\"'), unname(ft_ref$estimate), tolerance = 1e-2)
+  expect_equal(extract_sub_num(sub, 'italic\\("OR"\\)\\)[^=]*==[[:space:]]*\\"([0-9.eE+-]+)\\"'), unname(ft_ref$estimate), tolerance = 1e-2)
 
   # Swapping group level order inverts conditional MLE OR (1 / OR = 6.1605)
   d_swap <- d_a5_val
   d_swap$grp <- factor(d_swap$grp, levels = c("ArmB", "ArmA"))
   p_swap <- capture_jjpie_plot(opts, d_swap, ".plot2")
   sub_swap <- paste(deparse(p_swap$labels$subtitle), collapse = " ")
-  expect_equal(extract_sub_num(sub_swap, 'italic\\("OR"\\)\\)[[:space:]]*==[[:space:]]*\\"([0-9.eE+-]+)\\"'), 1 / unname(ft_ref$estimate), tolerance = 1e-3)
+  expect_equal(extract_sub_num(sub_swap, 'italic\\("OR"\\)\\)[^=]*==[[:space:]]*\\"([0-9.eE+-]+)\\"'), 1 / unname(ft_ref$estimate), tolerance = 1e-3)
 
   d_z1 <- data.frame(
     dep = factor(c("Yes", "No", "Yes", "No"), levels = c("Yes", "No")),

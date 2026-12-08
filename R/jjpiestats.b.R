@@ -218,7 +218,9 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         .generateAboutContent = function() {
             preset_info <- switch(private$.effectiveOptionsList()$clinicalpreset,
-                "diagnostic" = .('This analysis is configured for diagnostic test evaluation using 2\u00d72 contingency table association testing and within-group proportion tests (place the reference standard in Grouping Variable and the index test in Dependent Variable so within-group slice proportions represent sensitivity and specificity).'),
+                # module audit 2026-12-07 [LOW] (C1): agree with the Interpretation panel - this
+                # analysis shows proportions and an association test, not diagnostic accuracy.
+                "diagnostic" = .('This analysis is configured for diagnostic test evaluation: it tests whether the index test result (Dependent Variable) is associated with the reference standard (Grouping Variable) and shows the outcome proportions within each group, with no confidence intervals. It does not compute sensitivity, specificity or predictive values; use a diagnostic test accuracy analysis for those.'),
                 "treatment" = .('This analysis is optimized for treatment response comparison across multiple treatment groups.'), 
                 "biomarker" = .('This analysis is configured for biomarker distribution analysis across groups, displaying both counts and percentages with contingency table association testing.'),
                 .('This analysis uses custom settings for pie chart generation with statistical testing.')
@@ -463,8 +465,25 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # chi-square, expected-count and Fisher guidance below does not apply.
             opts <- private$.effectiveOptionsList()
             df <- data %||% self$data
+            # module audit 2026-12-07 [LOW] (C1, C6): on a sparse 2x2 the chart subtitle carries
+            # Fisher's exact test (same condition as .testName()), and the Assumptions panel then
+            # prints no separate p-value. Describe that test and the odds its OR compares.
+            fisher_res <- if (!private$.isMcNemar() && isTRUE(opts$resultssubtitle) &&
+                              !is.null(opts$group) && nzchar(opts$group))
+                private$.fisherResult(df, opts$dep, opts$group, opts$counts, opts$conflevel, opts$digits)
+            else NULL
+            fisher_guidance <- if (!is.null(fisher_res)) {
+                lv <- fisher_res$levels
+                fisher_p_text <- .('Expected cell counts are below 5 in this 2\u00d72 table, so the chart subtitle reports the p-value of Fisher\'s exact test instead of the chi-square.')
+                if (is.null(lv)) fisher_p_text
+                else paste(fisher_p_text, .fmt(
+                    .('The odds ratio in the subtitle (OR, conditional maximum-likelihood estimate) is the odds of \'{row1}\' (rather than \'{row2}\') in \'{col1}\' relative to \'{col2}\'. Above 1, \'{row1}\' is more frequent in \'{col1}\'; below 1, it is less frequent.'),
+                    row1 = htmltools::htmlEscape(lv$row[1]), row2 = htmltools::htmlEscape(lv$row[2]),
+                    col1 = htmltools::htmlEscape(lv$col[1]), col2 = htmltools::htmlEscape(lv$col[2])))
+            } else NULL
             method_guidance <- if (private$.isMcNemar())
                 .('McNemar\'s test compares the pairs that changed in one direction with those that changed in the other. p < 0.05 indicates that the proportion differs between the paired measurements. The expected-count rule does not apply, and no exact p-value replaces the result on the chart.')
+            else if (!is.null(fisher_guidance)) fisher_guidance
             else switch(opts$typestatistics,
                 "parametric" = .('Chi-square test results show whether group differences are statistically significant. Look for p-values < 0.05 for significant associations. Example: \u03c7\u00b2(1) = 5.2, p = 0.023 indicates significant difference between groups.'),
                 # For a contingency table, ggstatsplot computes the SAME Pearson
@@ -473,12 +492,20 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # them to a "Fisher's exact test" that never ran.
                 "nonparametric" = .('For contingency tables this option computes the same Pearson chi-square as Parametric - the plotting package provides no exact test. If expected cell counts are below 5, use the exact p-value reported in the Assumptions panel instead of the chart subtitle.'),
                 "robust" = .('For contingency tables this option computes the same Pearson chi-square as Parametric. Robust estimation applies to continuous outcomes, not to counts.'),
-                "bayes" = .('The chart subtitle reports log_e(BF01), the natural logarithm of the Bayes factor in favor of the null hypothesis (BF01 = 1 / BF10). Negative values favor the alternative hypothesis of a difference (e.g., log_e(BF01) < -1.10 corresponds to BF10 > 3, moderate evidence for a difference; < -2.30 corresponds to BF10 > 10, strong evidence), whereas positive values > 1.10 (BF01 > 3) favor the null hypothesis of no difference.'),
+                # release review 2026-12-06 [LOW]: for a two-way chart, name the sampling plan the Bayes
+                # factor assumes (statsExpressions' contingency_table() default: indepMulti, fixed rows = outcome).
+                # module audit 2026-12-07 [LOW]: trimws() drops the trailing space left when there is no group.
+                "bayes" = trimws(paste(.('The chart subtitle reports log_e(BF01), the natural logarithm of the Bayes factor in favor of the null hypothesis (BF01 = 1 / BF10). Negative values favor the alternative hypothesis of a difference (e.g., log_e(BF01) < -1.10 corresponds to BF10 > 3, moderate evidence for a difference; < -2.30 corresponds to BF10 > 10, strong evidence), whereas positive values > 1.10 (BF01 > 3) favor the null hypothesis of no difference.'),
+                    if (!is.null(opts$group) && nzchar(opts$group))
+                        .("The Bayes factor treats the total of each outcome category as fixed (independent multinomial sampling, the plotting package's default). If the study design fixed the group sizes instead, the Bayes factor would be somewhat different.")
+                    else "")),
                 .('Statistical analysis will be performed based on your data characteristics.')
             )
 
             clinical_context <- switch(opts$clinicalpreset,
-                "diagnostic" = .('For diagnostic tests: Focus on sensitivity (true positive rate) and specificity (true negative rate). Example: Sensitivity = 85% means test correctly identifies 85 out of 100 diseased patients. Specificity = 92% means test correctly identifies 92 out of 100 healthy individuals. PPV and NPV depend on disease prevalence in your population.'),
+                # release review 2026-12-06 [LOW]: this preset used to explain sensitivity and
+                # specificity, which this analysis never computes. Say what it does show.
+                "diagnostic" = .('For diagnostic tests: the pie charts show the outcome proportions within each group, and the test asks whether outcome and group are associated. This analysis does not compute sensitivity, specificity or predictive values; use a diagnostic test accuracy analysis for those.'),
                 "treatment" = .('For treatment response: Look for significant differences between treatment arms. Example: 45% response in Treatment A vs 25% in Treatment B with 100 patients per arm (p = 0.003, Cram\u00e9r\'s V = 0.21) lies between the small (0.10) and medium (0.30) landmarks for a 2 x 2 table. Whether a difference of this magnitude matters for patients is a judgement about the outcome, not a property of the statistic; on the count scale the same contrast is an absolute risk difference of 20 percentage points, i.e. a number needed to treat of 1/0.20 = 5.'),
                 "biomarker" = .('For biomarker analysis: Examine distribution patterns across patient groups. Example: High biomarker expression in 65% of responders vs 30% in non-responders (p < 0.001, OR = 4.3, 95% CI 2.1 to 8.7) describes an association between expression and response in this sample. A cross-sectional association does not establish predictive value; that requires evaluation in an independent cohort.'),
                 .('Interpret results in the context of your specific research question and clinical setting. Focus on effect sizes alongside hypothesis-test statistics for clinical significance assessment.')
@@ -932,8 +959,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # followed by a space, but the entity is unambiguous).
         .fmtP = function(p, html = TRUE) {
             if (!is.finite(p)) return("p = NA")
-            if (p < 0.001) paste0("p ", if (html) "&lt;" else "<", " 0.001")
-            else paste0("p = ", formatC(p, format = "f", digits = 3))
+            # module audit 2026-12-07 [LOW]: same p digits as fisherExactSubtitle() on the chart.
+            d <- max(3L, as.integer(private$.effectiveOptionsList()$digits %||% 2L))
+            if (p < 10^(-d)) paste0("p ", if (html) "&lt;" else "<", " ",
+                                    formatC(10^(-d), format = "f", digits = d))
+            else paste0("p = ", formatC(p, format = "f", digits = d))
         },
 
         # Build a replacement subtitle carrying Fisher's exact test.
@@ -951,6 +981,14 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # McNemar test (see .pairedDiscordant); Fisher assumes independent samples.
         .exactSubtitle = function(data, dep_var, group_var, counts_var = NULL,
                                   conf_level = 0.95, digits = 2L) {
+            private$.fisherResult(data, dep_var, group_var, counts_var, conf_level, digits)$expression
+        },
+
+        # The whole fisherExactSubtitle() result (expression, data row, compared levels) or
+        # NULL, under the gates .exactSubtitle() documents. module audit 2026-12-07 [LOW]:
+        # the Interpretation panel names the levels the odds ratio compares.
+        .fisherResult = function(data, dep_var, group_var, counts_var = NULL,
+                                 conf_level = 0.95, digits = 2L) {
             if (is.null(group_var) || !nzchar(group_var))
                 return(NULL)
             opts <- private$.effectiveOptionsList()
@@ -972,42 +1010,10 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         droplevels(as.factor(data[[group_var]]))
                     )
                 }
-                if (!identical(dim(tb), c(2L, 2L)))
-                    return(NULL)
-
-                expected <- suppressWarnings(chisq.test(tb)$expected)
-                if (!any(expected < 5))
-                    return(NULL)
-
-                ft <- stats::fisher.test(tb, conf.level = conf_level)
-                d  <- max(0L, as.integer(digits))
-                fmt <- function(x) formatC(x, format = "f", digits = d)
-                p_expr <- if (ft$p.value < 0.001) {
-                    bquote(italic("p")["Fisher"] < "0.001")
-                } else {
-                    bquote(italic("p")["Fisher"] == .(formatC(ft$p.value, format = "f", digits = max(3L, d))))
-                }
-
-                # Odds ratio can be 0 or Inf on a zero cell; omit it rather than
-                # print an uninterpretable bound.
-                or <- unname(ft$estimate)
-                has_or <- is.finite(or) && or > 0 && all(is.finite(ft$conf.int))
-
-                if (has_or) {
-                    ci_pct <- sprintf("%g%%", conf_level * 100)
-                    bquote(list(
-                        .(p_expr),
-                        widehat(italic("OR")) == .(fmt(or)),
-                        CI[.(ci_pct)] ~ "[" * .(fmt(ft$conf.int[1])),
-                        .(fmt(ft$conf.int[2])) * "]",
-                        italic("n")["obs"] == .(as.character(sum(tb)))
-                    ))
-                } else {
-                    bquote(list(
-                        .(p_expr),
-                        italic("n")["obs"] == .(as.character(sum(tb)))
-                    ))
-                }
+                # release review 2026-12-06 [LOW]: the test and its subtitle live in the shared
+                # fisherExactSubtitle() (R/utils-ggstatsplot.R), also used by jjbarstats and statsplot2.
+                fisherExactSubtitle(tb, conf.level = conf_level %||% 0.95,
+                                    digits = max(0L, as.integer(digits %||% 2L)))
             }, error = function(e) NULL)
         },
 

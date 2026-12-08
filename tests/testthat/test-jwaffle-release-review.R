@@ -12,10 +12,14 @@ wf_run <- function(dat, ...) {
     tryCatch(a$.__enclos_env__$private$.run(), error = function(e) NULL)
     a
 }
-notices_of <- function(a) {
-    v <- tryCatch(a$results$notices$content, error = function(e) "")
-    if (is.null(v)) "" else v
+# The visible native Notice items, one string each. module audit 2026-12-07 [LOW]: the
+# `notices` Preformatted item these tests read was deleted in f8c44eb (native notices), so
+# the old helper returned "" and every grepl() below proved nothing.
+notice_items <- function(a) {
+    vapply(Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), a$results$items),
+           function(n) as.character(n$content), character(1))
 }
+notices_of <- function(a) paste(notice_items(a), collapse = "\n")
 fills_drawn <- function(dat) {
     ag <- stats::aggregate(list(count = rep(1, nrow(dat))), by = list(g = dat$g), FUN = sum)
     gp <- ggplot2::ggplot(ag, ggplot2::aes(fill = g, values = count)) +
@@ -82,10 +86,11 @@ test_that("a missing weight does not abort the analysis", {
 test_that("the vanishing-category list is capped so the notice stays readable", {
     # A continuous variable coerced to a factor can produce a hundred vanishing levels.
     d <- data.frame(g = factor(c(rep("Big", 900), paste0("tiny", 1:100))))
-    n <- notices_of(wf_run(d))
-    expect_match(n, "missing from the chart", fixed = TRUE)
+    items <- notice_items(wf_run(d))
+    n <- items[grepl("missing from the chart", items, fixed = TRUE)]
+    expect_length(n, 1L)
     expect_match(n, "more", fixed = TRUE)          # "... and N more"
-    expect_lt(nchar(gsub("<[^>]*>", "", n)), 1200) # was 2063 characters unbounded
+    expect_lt(nchar(n), 1200)                      # was 2063 characters unbounded
 })
 
 

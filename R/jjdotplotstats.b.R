@@ -574,8 +574,9 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         # Pure helper for 3+-group Kruskal-Wallis H and ordinal epsilon-squared
-        # with a 1,000-resample i.i.d. bias-corrected and accelerated (BCa)
-        # bootstrap confidence interval clamped to [0, 1] (fixes upward tie bias
+        # with a 1,000-resample group-stratified bootstrap confidence interval:
+        # BCa quantiles, the upper one floored at the percentile level when z0 < 0,
+        # widened to contain the estimate and clamped to [0, 1] (fixes upward tie bias
         # in statsExpressions/effectsize's 100-draw stratified percentile CI).
         .kruskalBcaSubtitle = function(data, group_var, dep_var, opts, seed_val) {
             df_kw <- data.frame(
@@ -834,9 +835,21 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             n_lev <- private$.nGroupLevels(data, group_var)
-            if (is.na(n_lev) || n_lev != 2) {
-                private$.captionUnavailable <- .("the statistics package computes one only for a two-group comparison")
+            if (is.na(n_lev) || n_lev < 2L) {
+                private$.captionUnavailable <- .("fewer than two groups have data")
                 return(NULL)
+            }
+            # release review 2026-12-06 [LOW]: 3+ groups had no caption ("computed only for two
+            #   groups") while jjbetweenstats shows one. Use the same JZS Bayesian ANOVA the
+            #   Bayesian subtitle uses (statsExpressions, else BayesFactor::anovaBF).
+            if (n_lev >= 3L) {
+                cap3 <- private$.bayesAnovaSubtitle(data, group_var, dep_var, opts, private$.seed())
+                err3 <- attr(cap3, "error_msg", exact = TRUE)
+                if (!is.null(err3)) {
+                    private$.captionUnavailable <- err3
+                    return(NULL)
+                }
+                return(cap3)
             }
 
             df_cap <- data.frame(
@@ -892,6 +905,18 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }, character(1))
             grp_summary_txt <- paste(grp_parts, collapse = "; ")
             n_tot <- sum(is.finite(yv) & !is.na(grp))
+
+            # module audit 2026-12-07 [LOW]: on the effect-size fallback path the test IS computable
+            # (the plot draws the package's default subtitle and brackets); the sentence below
+            # used to say the test "could not be evaluated" and no brackets were produced.
+            if (is.null(private$.subtitleUncomputable) && is.null(sub_expr) &&
+                !is.null(private$.subtitleFallback)) {
+                return(.fmt(
+                    .("Across N = {total} complete observations ({groupsummary}), {test} was computed, but the selected effect size could not be ({reason}), so the plot subtitle shows the statistics package default test result and effect size instead."),
+                    total = n_tot, groupsummary = grp_summary_txt,
+                    test = test_line, reason = private$.subtitleFallback
+                ))
+            }
 
             if (!is.null(private$.subtitleUncomputable) || is.null(sub_expr)) {
                 reason_txt <- if (!is.null(private$.subtitleUncomputable)) {
@@ -956,13 +981,21 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     } else {
                         .("not statistically significant at the 0.05 threshold; absence of significance does not establish equivalence")
                     }
+                    # release review 2026-12-06 [LOW]: the Welch-ANOVA omega/eta-squared interval
+                    #   (3+ groups) is one-sided with its upper bound fixed at 1.00; say so. The
+                    #   Kruskal-Wallis BCa and robust xi intervals here are two-sided.
+                    interval_txt <- if (identical(opts$typestatistics, "parametric") && n_groups > 2) {
+                        .fmt(.("one-sided {level} per cent confidence interval"), level = base::format(100 * opts$conflevel))
+                    } else {
+                        .fmt(.("{level} per cent confidence interval"), level = base::format(100 * opts$conflevel))
+                    }
                     .fmt(
-                        .("Across N = {total} complete observations ({groupsummary}), {test} gave {statname} = {statval}, p = {pval} ({verdict}), with {effname} = {effval} ({level} per cent confidence interval {cilow} to {cihigh})."),
+                        .("Across N = {total} complete observations ({groupsummary}), {test} gave {statname} = {statval}, p = {pval} ({verdict}), with {effname} = {effval} ({interval} {cilow} to {cihigh})."),
                         total = n_tot, groupsummary = grp_summary_txt, test = test_line,
                         statname = stat_sym, statval = stat_s, verdict = verdict_txt,
                         # >= 3 decimals so the printed p cannot contradict the 0.05 verdict (0.0548 -> "0.05")
                         pval = if (is.finite(p_num) && p_num >= 0.01) private$.fmtStatVal(p_num, max(opts$digits, 3L)) else p_s,
-                        effname = eff_line, effval = eff_s, level = base::format(100 * opts$conflevel),
+                        effname = eff_line, effval = eff_s, interval = interval_txt,
                         cilow = lo_s, cihigh = hi_s
                     )
                 }
@@ -1026,8 +1059,17 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 else .("posterior Bayesian R-squared"),
                 .("the selected effect size"))
 
-            interval_word <- if (identical(opts$typestatistics, "bayes"))
-                .("credible") else .("confidence")
+            # module audit 2026-12-07 [LOW]: the Methods sentence said a plain "confidence interval"
+            # where the result sentence and model note say the Welch-ANOVA interval (3+ groups) is
+            # one-sided up to 1.00. Whole interval phrases, no one-word splice.
+            ci_level <- base::format(100 * opts$conflevel)
+            interval_phrase <- if (identical(opts$typestatistics, "bayes")) {
+                .fmt(.("{level} per cent credible interval"), level = ci_level)
+            } else if (identical(opts$typestatistics, "parametric") && n_groups > 2) {
+                .fmt(.("one-sided {level} per cent confidence interval"), level = ci_level)
+            } else {
+                .fmt(.("{level} per cent confidence interval"), level = ci_level)
+            }
 
             if (n_groups <= 2) {
                 pw_reading <- ""
@@ -1083,7 +1125,10 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             } else if (identical(opts$typestatistics, "nonparametric") && n_groups == 2) {
                 paste0("<p>", .("The Mann-Whitney p value uses the tie-adjusted normal approximation with continuity correction."), "</p>")
             } else if (identical(opts$typestatistics, "nonparametric") && n_groups > 2) {
-                paste0("<p>", .("Ordinal epsilon-squared is accompanied by a two-sided bias-corrected and accelerated (BCa) bootstrap confidence interval across 1,000 resamples."), "</p>")
+                # module audit 2026-12-07 [LOW]: the interval is not a pure BCa: when z0 < 0 the upper
+                # quantile is kept at least at the percentile level, and the bounds are widened to
+                # contain the estimate. Say so instead of calling it BCa.
+                paste0("<p>", .("Ordinal epsilon-squared is accompanied by a two-sided bootstrap confidence interval across 1,000 group-stratified resamples. Its quantiles are bias-corrected and accelerated (BCa), except that when the bootstrap is biased upward the upper bound is kept at least at the percentile bound, and the interval is widened if needed to contain the estimate."), "</p>")
             } else if (identical(opts$typestatistics, "robust") && n_groups == 2) {
                 paste0("<p>", .("Yuen's test reports an unsigned |t| statistic, while the robust AKP effect size standardizes the trimmed-mean difference by the first group's Winsorized spread."), "</p>")
             } else {
@@ -1119,11 +1164,10 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             } else {
                 paste0(
                     .fmt(
-                        .("A comparison of {outcome} across {groups} groups of {factor} was performed using {test}, with {effect} reported as the effect size and a {level} per cent {interval} interval."),
+                        .("A comparison of {outcome} across {groups} groups of {factor} was performed using {test}, with {effect} reported as the effect size and a {interval}."),
                         outcome = opts$dep, groups = n_groups, factor = opts$group,
                         test = test_line, effect = eff_line,
-                        level = base::format(100 * opts$conflevel),
-                        interval = interval_word),
+                        interval = interval_phrase),
                     pw_methods
                 )
             }
@@ -1589,7 +1633,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # padjustmethod %in% c("fdr" -> "BH", "bonferroni", "none"):
             # compute pairwise unequal-variance Welch t-test p-values across all K*(K-1)/2 pairs
-            y_vec <- as.numeric(sub_data[[dep_var]])
+            y_vec <- jmvcore::toNumeric(sub_data[[dep_var]])
             g_vec <- droplevels(private$.cleanFactor(sub_data[[group_var]]))
             lvls  <- levels(g_vec)
             all_pairs <- utils::combn(lvls, 2L, simplify = FALSE)
@@ -1857,7 +1901,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
             } else {
                 if (nrow(self$data) == 0) {
-                    self$results$todo$setContent("")
+                    self$results$todo$setContent("<div></div>")  # "" is skipped by the jamovi client (module audit 2026-12-07)
                     private$.publishRenderState()
                     jmvcore::reject(.("Data contains no complete rows after filtering. Please check for missing values."))
                 }
@@ -2186,8 +2230,10 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             plot2 <- tryCatch(run_grouped(mydata, pw_disp), error = function(e) e)
 
             # Fallback if a degenerate stratum crashes pairwise comparisons (e.g. WRS2::lincon on singleton)
+            brackets_dropped <- FALSE
             if (inherits(plot2, "condition") && !identical(pw_disp, "none")) {
                 plot2 <- tryCatch(run_grouped(mydata, "none"), error = function(e) e)
+                brackets_dropped <- !inherits(plot2, "condition")
             }
 
             if (inherits(plot2, "condition"))
@@ -2201,6 +2247,13 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )
             grp_lv_all <- levels(droplevels(private$.cleanFactor(base_data[[options_data$group]])))
             plot2 <- private$.applyPalette(plot2, grp_lv_all, theme, options_data)
+
+            # module audit 2026-12-07 [LOW]: the re-run without brackets used to drop them from
+            # every split panel without a word. A renderer cannot add a notice, so the figure says it.
+            if (brackets_dropped && inherits(plot2, "patchwork")) {
+                dropped_txt <- .("Pairwise brackets are not shown: the pairwise comparisons could not be computed in at least one Split By panel.")
+                plot2 <- plot2 + patchwork::plot_annotation(caption = dropped_txt)
+            }
 
             st_fac <- droplevels(private$.cleanFactor(mydata[[grvar]]))
             k_vec <- vapply(levels(st_fac), function(lv) {

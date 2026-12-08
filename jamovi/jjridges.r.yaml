@@ -83,6 +83,7 @@ items:
         - add_boxplot
         - add_points
         - point_alpha
+        - seed
         - add_quantiles
         - quantiles
         - add_mean

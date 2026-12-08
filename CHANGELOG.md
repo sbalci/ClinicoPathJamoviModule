@@ -5,6 +5,66 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-07 — jjstatsplot module audit LOW pass: one convention, one helper
+
+### The same statistic was described three ways in three analyses
+
+- **Failure mode:** r = 0.45 was "moderate" in jjcorrmat, "weak" in jjscatterstats and "moderate" in linechart, which had its own cut-points. jjcorrmat cited Schober 2018 and Cohen 1988 for bands neither source uses. The three Fisher callers printed `OR` without saying it is the conditional MLE or which levels it compares.
+- **Detection signal:** the module audit's cross-cutting table put each analysis's wording side by side. No per-analysis review can see this, because each analysis is consistent with itself.
+- **Prevention rule:** a convention shared by several analyses lives in one top-level helper in `R/utils-ggstatsplot.R` (`.correlationBandKey()`, Mukaka 2012; `fisherExactSubtitle()$levels`). Each analysis maps the key to its own whole sentences and cites the source in its `.r.yaml` `refs`. When a sibling `00refs.yaml` lacks a key that the umbrella has, mirror `jamovi/00refs.yaml` (the "cited keys" route), then `--regen`.
+
+### A sweep runner stopped after 20 of ~120 test files and exited 0
+
+- **Failure mode:** the umbrella group runner called `test_file()` with no per-file `tryCatch`. One file errored outside a `test_that()`, the script stopped, and the wrapper reported success. The output simply ended at `test-statsplot2-arguments.R`.
+- **Detection signal:** counting the `^test-` lines in the output (20) against the files the patterns match.
+- **Prevention rule:** wrap each file of a sweep in `tryCatch` and print an ABORTED line. Check the number of files reported, not only the exit code. Judge failures by test name against a run on clean HEAD with the current tests overlaid (`git archive HEAD | tar -x`, then rsync `tests/testthat`). The result here: 353 failures were already there on HEAD; the 3 new ones were tests pinning `""` or old wording, and were updated.
+
+---
+
+## 2026-12-07 — jjstatsplot module audit: the previous day's fixes were half-wired
+
+### A fix changed what was computed, but a panel still described the old method
+
+- **Failure mode:** the 2026-12-06 release review switched `statsplot2`'s sparse 2 × 2 table to Fisher's exact test (plot and result sentence), but the Explanation panel still described the chi-squared test. In the same round, `jjridges` started reporting a skipped effect size separately, under a notice title ("not computed") that was also used for effect sizes that had been computed. `hullplot`'s `check_range()` allowed concavity 0–10 while `.a.yaml` offered 1–20, so values from 11 up stopped the analysis.
+- **Detection signal:** a fresh-eyes `/audit-module` re-audit of the uncommitted fixes. Five of the 19 analyses came back NEEDS WORK; every test written for the original fixes still passed.
+- **Prevention rule:** when a fix changes the method, statistic or scale, grep the analysis for every panel, note and notice that names the old method, and include them in the same change. A range check in `.b.R` must quote the `.a.yaml` `min`/`max`; write the test as "accepts every value its option declares".
+
+### Two rendering sinks that turn ordinary text into stale or truncated output
+
+- **Failure mode:** (1) `setContent("")` on an always-visible Html panel: the jamovi client skips an empty update, so the previous run's welcome or guidance text stayed on screen (5 analyses). (2) Notice content is parsed as HTML in jamovi 28.x, so a value such as `<LOD` opened a tag and swallowed the rest of the notice.
+- **Detection signal:** the audit brief listed `setContent("")` as a known class to check; the `<LOD` case came from a probe that ran jjbarstats with that level and saw it reach the Notice content raw; the truncation comes from reading the jamovi client source and was not observed in the app.
+- **Prevention rule:** clear an Html item with `"<div></div>"` (or bind `visible:`), never `""`. Every notice sink calls the shared `.noticeText()` (`R/utils-ggstatsplot.R`), which strips tags, decodes entities and breaks any remaining `<` before a letter, `/`, `!` or `?`. Fix the sink, not each caller. Tests: `test-jjstatsplot-library-audit.R`, "Module audit 2026-12-07" section; two older umbrella tests that pinned `""` were rewritten.
+
+---
+
+## 2026-12-07 — jjstatsplot 1.1.9 release review: an upstream bug every same-engine test agreed with
+
+### Robust repeated measures with 3+ conditions printed the wrong effect size
+
+- **Failure mode:** statsExpressions 2.1.1 `oneway_anova(paired = TRUE, type = "robust")` hands `WRS2::wmcpAKP()` a tibble; `listm()` takes `x[, j]`, which on a tibble stays a one-column tibble, so each condition has length 1. `jjwithinstats` and `statsplot2` showed δ(AKP) = -0.10 [-0.45, 0.23] beside F = 22.3, p = 1.7e-07; the matrix value is 0.54 [0.18, 0.87].
+- **Detection signal:** the release profile's independent oracle (`WRS2::wmcpAKP` on the wide matrix). All per-analysis tests passed, because they compared the subtitle with statsExpressions, the engine that carried the bug.
+- **Prevention rule:** an oracle has to compute the statistic by another route, not re-run the engine the analysis wraps. Fixed with `fixRobustPairedAKP()` (`R/utils-ggstatsplot.R`), which recomputes on a numeric matrix and rebuilds the expression with `statsExpressions::add_expression_col()`; with the AKP values unchanged it reproduces statsExpressions' expression exactly. `statsplot2` corrects `plot$plot_env$subtitle_df` too, because `extract_stats()` and the result sentence read it there. Test: `test-jjstatsplot-library-audit.R`.
+
+### LOW follow-ups: six existing tests asserted the defects being fixed
+
+- **Failure mode:** fixing the review's LOW items turned six existing tests red: an `expect_error()` pinned the whole-analysis rejection of an untyped reference range (`advancedraincloud`), a seed test expected "Random seed" on a parametric `jjdotchart` run where nothing is random, two `jjbetweenstats` tests required the "apply to the main figure only" disclosure for Split By, and two `jjdotplotstats` tests required "no Bayes factor caption" for three groups.
+- **Detection signal:** running each analysis's umbrella tests before and after the fix, and comparing failing test names against a HEAD worktree.
+- **Prevention rule:** a test that asserts a refusal, a disclosure or an omission pins a limitation, not a requirement. When the limitation is removed, rewrite the test to assert the new behaviour, with a breadcrumb; never restore the limitation to keep the test green. When writing such a test, name the limitation in its title ("discloses…", "is rejected…") so the next fixer can find it with a grep.
+
+### A test stub's `.fmt(text, ...)` swallowed a `{t}` placeholder
+
+- **Failure mode:** the method-lifting audit tests define a stand-in `.fmt <- function(text, ...)`. A new note called `.fmt(.("... {t}% ..."), t = threshold)`; R's partial matching bound `t =` to the `text` formal, so the "note" was the number 10 and `Table$setNote()` errored ("note must be a character vector"). The real `.fmt(.format_string, ...)` was never affected.
+- **Detection signal:** the installed sibling suite (test A5, 1 error). The analysis's own tests and the umbrella audit file passed.
+- **Prevention rule:** a stub must keep the real function's formals. In particular, a template formal before `...` must be dot-prefixed, like the real one, so no placeholder name can partially match it. Fixed in both module-audit A and B stubs.
+
+### A test that lifts private methods into a stub broke when a method gained a private helper
+
+- **Failure mode:** `test-jjstatsplot-module-audit-A-20261129.R` A5 copies named advancedraincloud private methods into a bare environment; `.fixedNativeRows()` started calling the new `private$.armVar()` and the test errored with "attempt to apply non-function". The analysis itself was fine.
+- **Detection signal:** the installed sibling suite (210 tests, 1 error). Umbrella per-analysis groups, checked against a HEAD worktree baseline, showed failures that were all already present, test for test.
+- **Prevention rule:** when a private method gains a dependency, grep the tests for `.audit_a_method(` and similar method-lifting harnesses and add it to their lists. Judge a red umbrella group against a baseline on clean HEAD, comparing failing test names as well as counts.
+
+---
+
 ## 2026-12-06 — library audit round 4 close (ClinicoPathDescriptives): a WARN sat on top of a crash
 
 ### `chisqposttest`, `crosstable` and `venn` stopped on every Turkish run

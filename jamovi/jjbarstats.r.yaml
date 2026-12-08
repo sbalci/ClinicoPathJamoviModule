@@ -91,6 +91,7 @@ items:
         - grvar
         - counts
         - paired
+        - typestatistics
         - addGGPubrBalloon
         - ggpubrBalloonPalette
 

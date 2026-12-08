@@ -156,7 +156,8 @@ test_that("a numeric with few distinct whole numbers is reported when read as ca
   d <- data.frame(nodes = sample(0:8, 40, TRUE), grp = factor(sample(c("A", "B"), 40, TRUE)))
   n <- sp_notices(statsplot2(data = d, dep = "nodes", group = "grp"))
   expect_match(n, "'nodes' has 9 distinct whole-number values and is analyzed as categorical")
-  expect_match(n, "Plot type: independent_factor_factor")
+  # module audit 2026-12-07 [LOW]: the summary shows the plot-type label, not the internal code.
+  expect_match(n, "Plot type: bar chart")
 })
 
 test_that("forceContinuous restores the continuous comparison", {
@@ -165,7 +166,8 @@ test_that("forceContinuous restores the continuous comparison", {
   set.seed(4)
   d <- data.frame(nodes = sample(0:8, 40, TRUE), grp = factor(sample(c("A", "B"), 40, TRUE)))
   n <- sp_notices(statsplot2(data = d, dep = "nodes", group = "grp", forceContinuous = TRUE))
-  expect_match(n, "Plot type: independent_factor_continuous")
+  # module audit 2026-12-07 [LOW]: the summary shows the plot-type label, not the internal code.
+  expect_match(n, "Plot type: violin plot")
   expect_false(grepl("analyzed as categorical", n))
 })
 
@@ -235,7 +237,8 @@ test_that("missing values in an alluvial diagram are described as an NA stratum"
 # ---- review pass (2026-09-06) ------------------------------------------------
 
 sp_html <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(as.character(x), collapse = " ")))
-sp_empty <- function(x) is.null(x) || !nzchar(paste(x, collapse = ""))
+# module audit 2026-12-07 [LOW] (C2): a reset panel now holds "<div></div>" (the client skips an "" update).
+sp_empty <- function(x) is.null(x) || !nzchar(gsub("^<div></div>$", "", paste(x, collapse = "")))
 sp_fmt <- function(x) format(signif(x, 3), scientific = FALSE, trim = TRUE, big.mark = ",")
 
 test_that("the result sentence is off by default and copy-ready when enabled", {

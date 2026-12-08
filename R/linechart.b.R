@@ -113,24 +113,39 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         .n_excluded_nonfinite = 0L,
         .n_rows_analysed      = 0L,
         .top_notice_pos       = 1L,
+        .pending_notices      = list(),
 
-        # Insert a single-line plain-text jamovi Notice.
-        # STRONG_WARNING and WARNING notices are inserted at the top in order;
-        # INFO notices are appended at the bottom via results$add().
+        # Queue a single-line plain-text jamovi Notice; .flushNotices() emits the queue.
+        # module audit 2026-12-07 [LOW]: notices raised later (.populateAssumptions) were
+        # inserted after the data-quality WARNINGs, so a STRONG_WARNING could sit below a
+        # WARNING. Queuing lets every notice be emitted in one severity-ordered pass.
         .emitNotice = function(name, type, content, position = "top") {
-            clean_text <- trimws(gsub("[\r\n]+", " ", gsub("<[^>]+>", "", as.character(content))))
-            notice <- jmvcore::Notice$new(
-                options = self$options,
-                name = name,
-                type = type
-            )
-            notice$setContent(clean_text)
-            if (identical(position, "bottom")) {
-                self$results$add(notice)
-            } else {
-                self$results$insert(private$.top_notice_pos, notice)
-                private$.top_notice_pos <- private$.top_notice_pos + 1L
+            private$.pending_notices[[length(private$.pending_notices) + 1L]] <-
+                list(name = name, type = type, content = content, position = position)
+        },
+
+        # STRONG_WARNING then WARNING inserted at the top in order (stable within a
+        # severity); INFO appended at the bottom via results$add().
+        .flushNotices = function() {
+            pending <- private$.pending_notices
+            private$.pending_notices <- list()
+            if (length(pending) == 0L) return(invisible(NULL))
+            rank <- vapply(pending, function(n) {
+                if (identical(n$position, "bottom")) 3L
+                else if (identical(n$type, jmvcore::NoticeType$STRONG_WARNING)) 1L
+                else 2L
+            }, integer(1))
+            for (n in pending[order(rank)]) {
+                notice <- jmvcore::Notice$new(options = self$options, name = n$name, type = n$type)
+                notice$setContent(.noticeText(n$content))  # shared sink: strips markup, breaks "<LOD" (module audit 2026-12-07)
+                if (identical(n$position, "bottom")) {
+                    self$results$add(notice)
+                } else {
+                    self$results$insert(private$.top_notice_pos, notice)
+                    private$.top_notice_pos <- private$.top_notice_pos + 1L
+                }
             }
+            invisible(NULL)
         },
 
         # Initialize results and validate dependencies
@@ -196,6 +211,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
         .run = function() {
             private$.top_notice_pos <- 1L
+            private$.pending_notices <- list()
+            on.exit(private$.flushNotices(), add = TRUE)
 
             # Early exits for missing variables or empty data.
             # Validation failures propagate directly via jmvcore::reject() to
@@ -833,11 +850,12 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             if (!is.null(correlation_stats$group_trends) && length(correlation_stats$group_trends) > 0L) {
                 for (gi in seq_along(correlation_stats$group_trends)) {
                     gt <- correlation_stats$group_trends[[gi]]
-                    grp_label <- .fmt(.("Group Trend: {group} (Pearson r)"), group = gt$group)
+                    # module audit 2026-12-07 [LOW] (C3): cell text is HTML-parsed; keep "<LOD" visible.
+                    grp_label <- .fmt(.("Group Trend: {group} (Pearson r)"), group = .safeCellText(gt$group))
                     rk <- paste0("group_", gi)
                     if (isTRUE(gt$valid)) {
                         g_key <- paste(
-                            private$.correlationBandKey(gt$pearson_r),
+                            .correlationBandKey(gt$pearson_r),
                             if (gt$pearson_r >= 0) "pos" else "neg",
                             if (is.finite(gt$pearson_p) && gt$pearson_p < 0.05) "sig" else "ns",
                             sep = "_"
@@ -954,7 +972,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 .("The analysis found a negligible correlation between {xvar} and {yvar} ({stats}). The correlation explains {variance}% of the variance, and the relationship is not statistically significant.")
             } else {
                 cr_key <- paste(
-                    private$.correlationBandKey(r),
+                    .correlationBandKey(r),
                     if (r > 0) "pos" else "neg",
                     if (is_significant) "sig" else "ns",
                     sep = "_"
@@ -985,7 +1003,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             }
             copy_ready <- .fmt(
                 cr_tpl,
-                xvar = self$options$xvar, yvar = self$options$yvar,
+                # module audit 2026-12-07 [LOW] (C3): this sentence goes into a table cell.
+                xvar = .safeCellText(self$options$xvar), yvar = .safeCellText(self$options$yvar),
                 stats = stat_summary, variance = round(r_squared * 100, 1)
             )
 
@@ -1004,43 +1023,21 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             return(copy_ready)
         },
 
-        # Untranslated band key for correlation strength (with FP boundary tolerance).
-        #   |r| < 0.10  negligible
-        #   |r| < 0.30  weak
-        #   |r| < 0.50  moderate
-        #   |r| < 0.70  strong
-        #   |r| >= 0.70 very_strong
-        .correlationBandKey = function(r) {
-            if (is.na(r)) return("undetermined")
-            abs_r <- abs(r)
-            eps <- 1e-12
-            if (abs_r < 0.1 - eps) {
-                "negligible"
-            } else if (abs_r < 0.3 - eps) {
-                "weak"
-            } else if (abs_r < 0.5 - eps) {
-                "moderate"
-            } else if (abs_r < 0.7 - eps) {
-                "strong"
-            } else {
-                "very_strong"
-            }
-        },
-
         # Interpret effect size using complete translatable sentences.
-        # NOTE: this is a variance-explained (R-squared) scale and is deliberately
-        # distinct from .correlationBandKey() (which classifies |r|). The R-squared
-        # thresholds below are intentionally conservative for clinical reporting.
+        # release review 2026-12-06 [LOW]: the R-squared row used its own 0.10/0.25/0.50 bands (neither
+        # Cohen's r nor R-squared conventions), so one fit read "moderate correlation" (r = 0.364) and
+        # "Small effect size" (R-squared = 0.132). R-squared of this simple fit is r squared, so it is
+        # classified as sqrt(R-squared) on the same |r| bands as the correlation row.
+        # module audit 2026-12-07 [LOW]: bands come from the shared Mukaka (2012) convention
+        # (.correlationBandKey, C5), and each band is one whole sentence (no one-word {band} splice).
         .interpretEffectSize = function(r_squared) {
-            if (r_squared >= 0.5) {
-                .("Large effect size. Whether an association of this magnitude matters in a given setting depends on the outcome and the context, and cannot be read off R-squared alone.")
-            } else if (r_squared >= 0.25) {
-                .("Medium effect size. Whether an association of this magnitude matters in a given setting depends on the outcome and the context, and cannot be read off R-squared alone.")
-            } else if (r_squared >= 0.1) {
-                .("Small effect size. Whether an association of this magnitude matters in a given setting depends on the outcome and the context, and cannot be read off R-squared alone.")
-            } else {
-                .("Very small effect size. Whether an association of this magnitude matters in a given setting depends on the outcome and the context, and cannot be read off R-squared alone.")
-            }
+            switch(.correlationBandKey(sqrt(r_squared)),
+                negligible  = .("Strength: negligible, on the same |r| bands as the correlation row (R-squared = r squared). Whether an association of this magnitude matters in a given setting depends on the outcome and the context, and cannot be read off R-squared alone."),
+                weak        = .("Strength: weak, on the same |r| bands as the correlation row (R-squared = r squared). Whether an association of this magnitude matters in a given setting depends on the outcome and the context, and cannot be read off R-squared alone."),
+                moderate    = .("Strength: moderate, on the same |r| bands as the correlation row (R-squared = r squared). Whether an association of this magnitude matters in a given setting depends on the outcome and the context, and cannot be read off R-squared alone."),
+                strong      = .("Strength: strong, on the same |r| bands as the correlation row (R-squared = r squared). Whether an association of this magnitude matters in a given setting depends on the outcome and the context, and cannot be read off R-squared alone."),
+                very_strong = .("Strength: very strong, on the same |r| bands as the correlation row (R-squared = r squared). Whether an association of this magnitude matters in a given setting depends on the outcome and the context, and cannot be read off R-squared alone."),
+                .("Strength: undetermined, because R-squared is not available for this fit."))
         },
 
         # Enhanced correlation interpretation with clinical context
@@ -1060,7 +1057,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 }
             } else {
                 interp_key <- paste(
-                    private$.correlationBandKey(r),
+                    .correlationBandKey(r),
                     if (r > 0) "pos" else "neg",
                     if (is_sig) "sig" else "ns",
                     sep = "_"
@@ -1093,7 +1090,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             # Add clinical context (emit repeated-measures and grouping cautions independently)
             notes <- character()
             if (has_repeated_measures) {
-                notes <- c(notes, .("Caution: Repeated measures detected. Standard correlation assumes independence and may overstate significance."))
+                # release review 2026-12-06 [LOW]: only repeated X values are detected, not repeated subjects
+                notes <- c(notes, .("Caution: Repeated X values detected. This does not identify repeated subjects; if a subject contributes several observations, standard correlation assumes independence and may overstate significance."))
             }
             if (has_grouping) {
                 notes <- c(notes, .("Caution: Grouped data detected. Correlation across groups may mask within-group patterns (Simpson's paradox)."))
@@ -1258,7 +1256,9 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         use_x_ref <- (!has_multigroup && isTRUE(correlation_stats$slope_is_zero)) ||
                             !is.finite(stats::sd(fitted_vals)) || stats::sd(fitted_vals) <= sqrt(.Machine$double.eps) * y_sd
                         spread_ref <- if (use_x_ref) x_data else fitted_vals
-                        spread_lbl <- if (use_x_ref) xvar else .("the fitted value")
+                        # xvar is a user column name going into the assumptions Html: escape it
+                        # (.noticeText() decodes it again for the Notice copy; module audit 2026-12-07).
+                        spread_lbl <- if (use_x_ref) htmltools::htmlEscape(xvar) else .("the fitted value")
                         homoscedasticity_check <- if (length(residuals_vec) >= 4) {
                             bp <- tryCatch(
                                 suppressWarnings(stats::cor.test(abs(residuals_vec), spread_ref,
@@ -1279,7 +1279,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                                 het_msg
                             } else {
                                 .fmt(.("Residual spread looks constant across {ref} (Spearman p {p})."),
-                                     ref = if (use_x_ref) xvar else .("fitted values"),
+                                     ref = if (use_x_ref) htmltools::htmlEscape(xvar) else .("fitted values"),
                                      p = private$.fmtP(bp$p.value))
                             }
                         } else {
@@ -1311,11 +1311,20 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 }
 
                 if (isTRUE(correlation_stats$has_repeated_measures)) {
-                    private$.emitNotice(
-                        name = "independenceCaution",
-                        type = jmvcore::NoticeType$STRONG_WARNING,
-                        content = .("Multiple observations per X value were detected; standard correlation and regression p-values assume independent observations.")
-                    )
+                    # module audit 2026-12-07 [LOW]: repeatedX (WARNING) and independenceCaution
+                    # described the same condition twice; fold them into one STRONG_WARNING.
+                    rep_idx <- which(vapply(private$.pending_notices,
+                                            function(n) identical(n$name, "repeatedX"), logical(1)))
+                    if (length(rep_idx) > 0L) {
+                        private$.pending_notices[[rep_idx[1L]]]$type <- jmvcore::NoticeType$STRONG_WARNING
+                        private$.pending_notices[[rep_idx[1L]]]$content <- .("Several observations share the same X value, so the line joins the mean at each X and the points show the individual values. The line is not an individual trajectory, and standard correlation and regression p-values assume independent observations.")
+                    } else {
+                        private$.emitNotice(
+                            name = "independenceCaution",
+                            type = jmvcore::NoticeType$STRONG_WARNING,
+                            content = .("Multiple observations per X value were detected; standard correlation and regression p-values assume independent observations.")
+                        )
+                    }
                 }
 
                 assumptions_html <- paste0(assumptions_html,
@@ -1345,12 +1354,15 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 "<div class='card'>",
                 "<div class='card-header'><strong>", .("Clinical Interpretation Guidelines"), "</strong></div>",
                 "<div class='card-body'>",
-                "<h6>", .("Effect Size Interpretation (Illustrative Conventions):"), "</h6>",
+                "<h6>", .("Effect Size Interpretation (Mukaka, 2012; a descriptive convention):"), "</h6>",
+                # module audit 2026-12-07 [LOW] (C5): the shared Mukaka (2012) |r| bands the
+                # correlation row uses, with R-squared as their squares.
                 "<ul>",
-                "<li>", .("<strong>R\u00b2 \u2265 0.50:</strong> Large effect - at least 50% of the variance accounted for"), "</li>",
-                "<li>", .("<strong>R\u00b2 = 0.25 to &lt; 0.50:</strong> Medium effect - 25% to under 50% of the variance accounted for"), "</li>",
-                "<li>", .("<strong>R\u00b2 = 0.10 to &lt; 0.25:</strong> Small effect - 10% to under 25% of the variance accounted for"), "</li>",
-                "<li>", .("<strong>R\u00b2 &lt; 0.10:</strong> Very small effect - under 10% of the variance accounted for"), "</li>",
+                "<li>", .("<strong>|r| \u2265 0.90 (R\u00b2 \u2265 0.81):</strong> very strong"), "</li>",
+                "<li>", .("<strong>|r| = 0.70 to &lt; 0.90 (R\u00b2 = 0.49 to &lt; 0.81):</strong> strong"), "</li>",
+                "<li>", .("<strong>|r| = 0.50 to &lt; 0.70 (R\u00b2 = 0.25 to &lt; 0.49):</strong> moderate"), "</li>",
+                "<li>", .("<strong>|r| = 0.30 to &lt; 0.50 (R\u00b2 = 0.09 to &lt; 0.25):</strong> weak"), "</li>",
+                "<li>", .("<strong>|r| &lt; 0.30 (R\u00b2 &lt; 0.09):</strong> negligible"), "</li>",
                 "</ul>",
                 "<h6>", .("Confidence Intervals:"), "</h6>",
                 "<p>", .("When displayed, confidence intervals show the uncertainty around trend lines. Wider intervals indicate greater uncertainty."), "</p>",
@@ -1739,7 +1751,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         }
                     } else {
                         ns_key <- paste(
-                            private$.correlationBandKey(correlation_stats$pearson_r),
+                            .correlationBandKey(correlation_stats$pearson_r),
                             if (correlation_stats$slope > 0) "inc" else "dec",
                             if (has_groups) "grp" else "one",
                             sep = "_"

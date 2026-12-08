@@ -423,7 +423,9 @@ test_that("ggpubr companion test is chosen from the analysed rows, not raw data"
 
   # and the test actually run must be the two-group one
   note <- priv$.ggpubrStatLayer(priv$.nGroupLevels(priv$.prepareData(), "g"))$note
-  expect_match(note, "t\\.test")
+  # module audit 2026-12-07 [LOW]: the note names the test ("Welch's t-test"), not the R function "t.test"
+  expect_match(note, "t-test", fixed = TRUE)
+  expect_false(grepl("Kruskal|ANOVA", note))
 })
 
 # Regression: the .prepareData() memo was keyed on dim()+names() only, so

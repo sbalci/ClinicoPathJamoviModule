@@ -626,6 +626,7 @@ jjridgesResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "add_boxplot",
                     "add_points",
                     "point_alpha",
+                    "seed",
                     "add_quantiles",
                     "quantiles",
                     "add_mean",
@@ -857,8 +858,9 @@ jjridgesBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   ranging from -1 to +1, and Hodges-Lehmann shift estimates the median
 #'   pairwise difference in outcome units.
 #' @param seed Random seed for the bootstrap confidence interval of Cliff's
-#'   delta. The statistical tests table names the seed whenever it was used. The
-#'   default reproduces the previous fixed behavior.
+#'   delta and for the jitter of the data points. The statistical tests table
+#'   names the seed whenever it was used. The default reproduces the previous
+#'   fixed behavior.
 #' @param alpha Transparency level for ridge fills.
 #' @param color_palette Color palette for ridges. 'Clinical' is optimized for
 #'   accessibility and medical publications. Viridis family are also

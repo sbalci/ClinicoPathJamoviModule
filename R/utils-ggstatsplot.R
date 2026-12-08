@@ -110,6 +110,93 @@ statsSeedMatters <- function(type, design, k = 2L) {
         FALSE)
 }
 
+#' Correct the robust repeated-measures effect size for three or more conditions
+#'
+#' statsExpressions 2.1.1 `oneway_anova(paired = TRUE, type = "robust")` hands
+#' `WRS2::wmcpAKP()` a tibble. Its `listm()` takes each column as `x[, j]`,
+#' which on a tibble stays a one-column tibble, so every condition has length 1
+#' and the reported AKP average and its CI are wrong. Measured (n = 60, three
+#' conditions, F = 22.3, p = 1.7e-07): shown -0.10 (CI -0.45 to 0.23), correct
+#' 0.54 (CI 0.18 to 0.87) from the numeric matrix. This recomputes the effect from
+#' the wide numeric matrix (complete subjects, as statsExpressions uses) and
+#' rebuilds the expression with statsExpressions' own formatter. The test
+#' statistic, df and p-value are untouched. Two conditions are not affected and
+#' are returned unchanged. Release review of jjstatsplot 1.1.9, 2026-12-06.
+#'
+#' @param res One-row result of `statsExpressions::oneway_anova()`.
+#' @param data Long data holding `x`, `y` and `subject`.
+#' @param x,y,subject Column names: condition, outcome, subject id.
+#' @param digits Digits used for the expression, as passed to statsExpressions.
+#' @param tr,nboot Trimming and bootstrap draws, statsExpressions' defaults.
+#' @return `res` with corrected `estimate`, `conf.low`, `conf.high` and `expression`.
+#' @noRd
+#' @keywords internal
+fixRobustPairedAKP <- function(res, data, x, y, subject, digits = 2L, tr = 0.2, nboot = 100L) {
+    m <- tapply(data[[y]], list(data[[subject]], droplevels(as.factor(data[[x]]))),
+                function(v) v[1L])
+    m <- m[stats::complete.cases(m), , drop = FALSE]
+    if (ncol(m) < 3L || nrow(m) < 2L) return(res)
+    akp <- WRS2::wmcpAKP(unclass(m), tr = tr, nboot = nboot)
+    res$estimate  <- unname(akp[["Effect.Size"]])
+    res$conf.low  <- unname(akp[["ci.low"]])
+    res$conf.high <- unname(akp[["ci.up"]])
+    res$expression <- NULL
+    statsExpressions::add_expression_col(
+        data = res, paired = TRUE, n = res$n.obs[1L], digits = digits,
+        digits.df = digits, digits.df.error = digits)
+}
+
+#' Fisher's exact test for a sparse 2x2 table, as a ggstatsplot-style subtitle and result row
+#'
+#' ggbarstats has no exact test, so on a 2x2 table with an expected count below 5 its
+#' subtitle shows a Pearson chi-squared that is not valid there. Returns NULL when the
+#' table is not 2x2 or no expected count is below 5. The row carries no statistic, only
+#' the p-value and the odds ratio with its CI (omitted when a zero cell makes it 0 or Inf).
+#' The one implementation behind jjbarstats/jjpiestats `.exactSubtitle()` and statsplot2's
+#' bar chart. Release review 2026-12-06.
+#'
+#' @param tb A 2x2 table of counts.
+#' @param conf.level Confidence level for the odds ratio.
+#' @param digits Digits for the odds ratio and its CI (the p-value uses at least 3).
+#' @return NULL, or `list(expression = <plotmath>, data = <one-row data.frame>)`.
+#' @noRd
+#' @keywords internal
+fisherExactSubtitle <- function(tb, conf.level = 0.95, digits = 2L) {
+    if (!identical(dim(tb), c(2L, 2L))) return(NULL)
+    expected <- tryCatch(suppressWarnings(stats::chisq.test(tb)$expected), error = function(e) NULL)
+    if (is.null(expected) || !any(expected < 5)) return(NULL)
+    ft <- stats::fisher.test(tb, conf.level = conf.level)
+    fmt <- function(x) formatC(x, format = "f", digits = digits)
+    p_digits <- max(3L, digits)
+    p_part <- if (ft$p.value < 10^(-p_digits))
+        bquote(italic("p")["Fisher"] < .(formatC(10^(-p_digits), format = "f", digits = p_digits)))
+    else
+        bquote(italic("p")["Fisher"] == .(formatC(ft$p.value, format = "f", digits = p_digits)))
+    # A zero cell sends the odds ratio to 0 or Inf: leave it out rather than print it.
+    or <- unname(ft$estimate)
+    has_or <- is.finite(or) && or > 0 && all(is.finite(ft$conf.int))
+    n <- as.character(sum(tb))
+    expr <- if (has_or)
+        bquote(list(.(p_part), widehat(italic("OR"))["CMLE"] == .(fmt(or)),
+                    CI[.(sprintf("%g%%", conf.level * 100))] ~ "[" * .(fmt(ft$conf.int[1])),
+                    .(fmt(ft$conf.int[2])) * "]", italic("n")["obs"] == .(n)))
+    else
+        bquote(list(.(p_part), italic("n")["obs"] == .(n)))
+    row <- data.frame(statistic = NA_real_, p.value = ft$p.value, method = "Fisher's exact test",
+                      effectsize = if (has_or) "odds ratio (conditional MLE)" else NA_character_,
+                      estimate = if (has_or) or else NA_real_, conf.level = conf.level,
+                      conf.low = if (has_or) ft$conf.int[1] else NA_real_,
+                      conf.high = if (has_or) ft$conf.int[2] else NA_real_,
+                      n.obs = sum(tb), stringsAsFactors = FALSE)
+    # Which odds the OR compares (module audit 2026-12-07 C6): fisher.test()'s estimate is the
+    # conditional MLE of (a*d)/(b*c), i.e. the odds of row 1 (vs row 2) in column 1 relative to
+    # column 2. Callers name these levels next to any "OR > 1" sentence.
+    dn <- dimnames(tb)
+    levels <- if (!is.null(dn) && length(dn) == 2L && length(dn[[1]]) == 2L && length(dn[[2]]) == 2L)
+        list(row = as.character(dn[[1]]), col = as.character(dn[[2]])) else NULL
+    list(expression = expr, data = row, levels = if (has_or) levels else NULL)
+}
+
 #' Does the Bayes-factor CAPTION under a plot depend on the random seed?
 #'
 #' ggstatsplot writes a `bf.message` caption only for a PARAMETRIC test (and
@@ -178,6 +265,43 @@ addSeedCaption <- function(plot, self, seed) {
     plot + ggplot2::labs(caption = caption)
 }
 
+# One correlation-strength convention for the module (module audit 2026-12-07 C5): Mukaka MM,
+# Malawi Med J 2012;24(3):69-71 (refs key Mukaka2012). |r| < 0.30 negligible, < 0.50 weak,
+# < 0.70 moderate, < 0.90 strong, otherwise very strong. Returns an untranslated key; callers
+# map it to whole translated sentences. A tolerance keeps 0.3 itself out of "negligible".
+.correlationBandKey <- function(r) {
+    if (length(r) != 1L || is.na(r)) return("undetermined")
+    a <- abs(r) + 1e-12
+    if (a < 0.30) "negligible" else if (a < 0.50) "weak" else if (a < 0.70) "moderate"
+    else if (a < 0.90) "strong" else "very_strong"
+}
+
+# Table cells and superTitles are HTML-parsed by the jamovi client: break any "<" that could
+# open a tag so a level such as "<LOD" is shown, not swallowed (module audit 2026-12-07 C3).
+.safeCellText <- function(x) gsub("<(?=[A-Za-z/!?])", "< ", as.character(x), perl = TRUE)
+
+# Plain text for a jmvcore::Notice. Notices are plain text by project rule, but the jamovi
+# 28.x client inserts Notice content as HTML (template.innerHTML, no sanitiser), so a level
+# such as "<LOD" or an escaped name decoded back to "<b>" opened a tag and swallowed the rest
+# of the notice. Strip real markup, decode entities, then break every "<" that could open a
+# tag ("<LOD" -> "< LOD"; "<5" and "< 0.05" are untouched). Idempotent. Same rule as
+# raincloud's .safeCellText() (module audit 2026-12-07).
+.noticeText <- function(x) {
+    if (is.null(x) || length(x) == 0L) return("")
+    s <- paste(as.character(x), collapse = " ")
+    s <- gsub("<br\\s*/?>|</p>|<hr\\s*/?>|</li>", " ", s, ignore.case = TRUE)
+    # Strip real HTML tags only (<letter, </letter, <!); preserve "<5" and "< 0.05".
+    s <- gsub("</?[A-Za-z!][^>]*>", "", s)
+    s <- gsub("&nbsp;", " ", s, fixed = TRUE)
+    s <- gsub("&lt;", "<", s, fixed = TRUE)
+    s <- gsub("&gt;", ">", s, fixed = TRUE)
+    s <- gsub("&quot;", "\"", s, fixed = TRUE)
+    s <- gsub("&#0?39;", "'", s)
+    s <- gsub("&amp;", "&", s, fixed = TRUE)
+    s <- gsub("<(?=[A-Za-z/!?])", "< ", s, perl = TRUE)
+    trimws(gsub("[ \t\r\n]+", " ", s))
+}
+
 # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: single shared native jmvcore::Notice
 #   renderer for all jjstatsplot analyses; sorts by severity, deduplicates, strips legacy
 #   HTML markup/entities to plain text, and hides stale notices on reruns (guide §13).
@@ -202,20 +326,7 @@ addSeedCaption <- function(plot, self, seed) {
         return(invisible(NULL))
     }
 
-    clean_text <- function(x) {
-        if (is.null(x) || length(x) == 0L) return("")
-        s <- paste(as.character(x), collapse = " ")
-        s <- gsub("<br\\s*/?>|</p>|<hr\\s*/?>|</li>", " ", s, ignore.case = TRUE)
-        # Strip real HTML tags only (<letter, </letter, <!); preserve "<5" and "< 0.05".
-        s <- gsub("</?[A-Za-z!][^>]*>", "", s)
-        s <- gsub("&nbsp;", " ", s, fixed = TRUE)
-        s <- gsub("&lt;", "<", s, fixed = TRUE)
-        s <- gsub("&gt;", ">", s, fixed = TRUE)
-        s <- gsub("&quot;", "\"", s, fixed = TRUE)
-        s <- gsub("&#0?39;", "'", s)
-        s <- gsub("&amp;", "&", s, fixed = TRUE)
-        trimws(gsub("[ \t\r\n]+", " ", s))
-    }
+    clean_text <- .noticeText
 
     entries <- list()
     for (item in notices) {
@@ -257,8 +368,8 @@ addSeedCaption <- function(plot, self, seed) {
 
     severity_rank <- c(ERROR = 1L, STRONG_WARNING = 2L, WARNING = 3L, INFO = 4L)
     ranks <- vapply(entries, function(e) {
-        r <- severity_rank[[e$type]]
-        if (is.null(r)) 4L else r
+        r <- unname(severity_rank[e$type])  # `[[` errors on an unknown type; `[` gives NA (module audit 2026-12-07)
+        if (is.na(r)) 4L else r
     }, integer(1))
     entries <- entries[order(ranks, seq_along(ranks))]
 

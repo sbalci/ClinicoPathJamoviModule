@@ -140,7 +140,6 @@
 #'
 #' @importFrom R6 R6Class
 #' @importFrom magrittr %>%
-#' @importFrom glue glue
 #' @importFrom rlang sym
 #' @importFrom digest digest
 jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
@@ -156,14 +155,6 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .options_hash = NULL,
         .cached_plot = NULL,
         .cached_palette = NULL,
-        .messages = NULL,
-        # Highest severity seen across the accumulated data-quality messages.
-        # .accumulateMessage() collapses them into ONE notice block, so the block's
-        # type must be the MAXIMUM severity, never the latest caller's - otherwise a
-        # plain WARNING raised after a STRONG_WARNING silently downgrades the whole
-        # block (severity must escalate only).
-        .max_severity = "",
-
         # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: emit notices via shared native jmvcore::Notice helper (guide §13)
         .noticeList = list(),
 
@@ -210,32 +201,17 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
         },
 
-        # Enhanced message management system (dual output: HTML + Notice)
-        .severityRank = function(type) {
-            switch(type, ERROR = 4L, STRONG_WARNING = 3L, WARNING = 2L, INFO = 1L, 0L)
-        },
-
+        # Each data-quality message becomes its own native Notice (one per message, each keeping
+        # its own severity). module audit 2026-12-07 [LOW]: the .messages / .max_severity fields
+        # were written and never read after the native-notice migration, and a failing addNotice
+        # was swallowed, so a STRONG_WARNING could vanish without trace; it now raises.
         .accumulateMessage = function(message, notice_type = "WARNING") {
-            if (is.null(private$.messages)) {
-                private$.messages <- character()
-            }
-            private$.messages <- append(private$.messages, message)
-            if (private$.severityRank(notice_type) >
-                private$.severityRank(private$.max_severity))
-                private$.max_severity <- notice_type
-
-            tryCatch({
-                private$.addNotice(notice_type, "", message)
-            }, error = function(e) {
-                # Silent fail if notice system unavailable
-            })
+            private$.addNotice(notice_type, "", message)
         },
 
         # Reset messages for new analysis run
         .resetMessages = function() {
-            private$.messages <- character()
             private$.noticeList <- list()
-            private$.max_severity <- ""
             private$.renderNotices()
         },
 
@@ -502,7 +478,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 sprintf("%.2g", units_per_square)
             }
             pct_str <- sprintf("%.1f", pct_per_square)
-            total_str <- sprintf("%g", total_cases)
+            total_str <- private$.fmtCount(total_cases)
 
             # Generate base caption
             if (!is.null(facet_var) && !is.null(facet_level)) {
@@ -862,7 +838,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     sub_cnt <- sub_cnt[!is.na(sub_cnt) & as.numeric(sub_cnt) > 0]
                     sub_tot <- sum(as.numeric(sub_cnt))
                     if (sub_tot < 30) {
-                        small_panels <- c(small_panels, sprintf("%s (n=%g)", htmltools::htmlEscape(flv), sub_tot))
+                        small_panels <- c(small_panels, sprintf("%s (n=%s)", htmltools::htmlEscape(flv), private$.fmtCount(sub_tot)))
                     } else if (length(sub_cnt) > 0 && min(as.numeric(sub_cnt)) < 5) {
                         rc <- names(sub_cnt)[as.numeric(sub_cnt) < 5]
                         rare_panel_items <- c(
@@ -1128,6 +1104,15 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             list(label = labels[idx], value = proportions[idx], tied = FALSE)
         },
 
+        # module audit 2026-12-07 [LOW]: counts and totals were printed with sprintf("%g"), which
+        # switches to scientific notation at 1e6 ("n=1.52346e+06", reachable with a Counts
+        # variable), and a raw total passed to .fmt() printed "3e+05". Plain digits with a
+        # thousands separator; weighted (non-integer) counts keep their decimals.
+        .fmtCount = function(x) {
+            vapply(as.numeric(x), function(v) base::format(v, big.mark = ",", scientific = FALSE, trim = TRUE),
+                   character(1), USE.NAMES = FALSE)
+        },
+
         .generateSummary = function(plotdata, groups_var, facet_var = NULL, total_cases, is_weighted = FALSE) {
             # Generate natural language summary of waffle chart results
             if (is.null(plotdata) || nrow(plotdata) == 0 || total_cases == 0) {
@@ -1179,14 +1164,14 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                     # Create breakdown showing all categories within this facet.
                     # Aggregated counts are doubles when a numeric weight
-                    # variable is used, so format with %g rather than %d (sprintf
+                    # variable is used, so format with .fmtCount() rather than %d (sprintf
                     # "%d" errors on non-integer doubles).
                     category_breakdown <- paste(
-                        sprintf("%s %s: %.1f%% (n=%g)",
+                        sprintf("%s %s: %.1f%% (n=%s)",
                                groups_var_safe,
                                facet_data[[groups_var]],
                                proportions,
-                               private$.countVec(facet_data)),
+                               private$.fmtCount(private$.countVec(facet_data))),
                         collapse = "; "
                     )
 
@@ -1198,18 +1183,21 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             .("<b>Among {facetVar} {facetLevel}</b> (n={n}): {breakdown} \u2192 <i>{groupsVar} {domLabel} are tied for the largest share ({pct}%)</i>"),
                             facetVar = facet_var_safe,
                             facetLevel = facet_level,
-                            n = sprintf("%g", facet_total),
+                            n = private$.fmtCount(facet_total),
                             breakdown = category_breakdown,
                             groupsVar = groups_var_safe,
                             domLabel = dom$label,
                             pct = sprintf("%.1f", dom$value)
                         )
                     } else {
+                        # module audit 2026-12-07 [LOW]: "predominates" was written for any untied
+                        # largest category (34% of a three-way split), against the panel's own
+                        # ">60% suggests predominance"; neutral wording as in the unfaceted branch.
                         .fmt(
-                            .("<b>Among {facetVar} {facetLevel}</b> (n={n}): {breakdown} \u2192 <i>{groupsVar} {domLabel} predominates ({pct}%)</i>"),
+                            .("<b>Among {facetVar} {facetLevel}</b> (n={n}): {breakdown} \u2192 <i>{groupsVar} {domLabel} is the largest share ({pct}%)</i>"),
                             facetVar = facet_var_safe,
                             facetLevel = facet_level,
-                            n = sprintf("%g", facet_total),
+                            n = private$.fmtCount(facet_total),
                             breakdown = category_breakdown,
                             groupsVar = groups_var_safe,
                             domLabel = dom$label,
@@ -1222,7 +1210,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 overall_sample_txt <- if (is_weighted) {
                     .fmt(
                         .("{total} weighted units showing {groupsVar} distribution across {nFacets} {facetVar} groups."),
-                        total = total_cases,
+                        total = private$.fmtCount(total_cases),
                         groupsVar = groups_var_safe,
                         nFacets = n_facet_groups,
                         facetVar = facet_var_safe
@@ -1230,7 +1218,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 } else {
                     .fmt(
                         .("{total} cases showing {groupsVar} distribution across {nFacets} {facetVar} groups."),
-                        total = total_cases,
+                        total = private$.fmtCount(total_cases),
                         groupsVar = groups_var_safe,
                         nFacets = n_facet_groups,
                         facetVar = facet_var_safe
@@ -1266,18 +1254,18 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 max_proportion <- dom$value
 
                 # Create simple breakdown (counts are doubles for weighted data, so
-                # format with %g rather than %d to avoid a sprintf crash).
+                # format with .fmtCount() rather than %d to avoid a sprintf crash).
                 breakdown_list <- paste(
-                    sprintf("%s: %.1f%% (n=%g)",
+                    sprintf("%s: %.1f%% (n=%s)",
                            plotdata[[groups_var]],
                            proportions,
-                           private$.countVec(plotdata)),
+                           private$.fmtCount(private$.countVec(plotdata))),
                     collapse = ", "
                 )
 
-                total_str <- sprintf("%g", total_cases)
+                total_str <- private$.fmtCount(total_cases)
                 max_prop_str <- sprintf("%.1f", max_proportion)
-                max_n_str <- sprintf("%g", private$.countVec(plotdata)[max_prop_idx])
+                max_n_str <- private$.fmtCount(private$.countVec(plotdata)[max_prop_idx])
 
                 sample_line <- if (is_weighted) {
                     .fmt(
@@ -1472,7 +1460,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.validateInputs()
             }, error = function(e) {
                 private$.cached_plot <- NULL
-                self$results$todo$setContent("")
+                self$results$todo$setContent("<div></div>")  # "" is skipped by the jamovi client (module audit 2026-12-07)
                 stop(e)
             })
 
@@ -1618,7 +1606,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                   na.rm = TRUE)
                 panel_n <- panel_n[!is.na(panel_n)]
                 panel_labels <- stats::setNames(
-                    sprintf("%s (n=%g)", names(panel_n), as.numeric(panel_n)),
+                    sprintf("%s (n=%s)", names(panel_n), private$.fmtCount(panel_n)),
                     names(panel_n))
 
                 p <- p +

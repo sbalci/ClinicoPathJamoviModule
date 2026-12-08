@@ -51,6 +51,9 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # ever read, so a blank NA row appeared with no reason given. Collected here and
         # emitted as one summarized notice in .generateTests. Reset in .generateTests.
         .testWarnings = character(0),
+        # release review 2026-12-06 [LOW]: effect-size-only skips (the test itself ran) kept apart from
+        # .testWarnings so they are not headed "Some comparisons could not be computed". Reset in .generateTests.
+        .effectSizeWarnings = character(0),
         # Cached repeated-ID warning captured in .init() before jmvcore::Analysis$run()
         # subsets self$data to only the selected OptionVariable columns.
         .repeatedIdWarning = NULL,
@@ -458,10 +461,12 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     grp_lbl <- paste0(grp_lbl, " [", as.character(row$fill), "]")
                 if ("facet" %in% names(stats_by_group))
                     grp_lbl <- paste0(grp_lbl, " (", as.character(row$facet), ")")
+                # release review 2026-12-06 [LOW]: SD of a one-observation group printed "SD=NA"
+                sd_txt <- if (is.finite(row$sd)) sprintf("%.2f", row$sd) else .("not estimable")
                 text_summary <- paste0(text_summary, "<p>", .fmt(
                     .("{group} (n={n}): Mean={mean} (SD={sd}), Median={median} (IQR: {q1}-{q3})"),
                     group = htmltools::htmlEscape(grp_lbl), n = row$n,
-                    mean = sprintf("%.2f", row$mean), sd = sprintf("%.2f", row$sd),
+                    mean = sprintf("%.2f", row$mean), sd = sd_txt,
                     median = sprintf("%.2f", row$median), q1 = sprintf("%.2f", row$q1),
                     q3 = sprintf("%.2f", row$q3)), "</p>")
             }
@@ -535,7 +540,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "<li>", .("Only 2 groups \u2192 Use violin plots or density plots side-by-side"), "</li>",
                 "<li>", .("Focus on summary statistics only \u2192 Use box plots or error bars"), "</li>",
                 "<li>", .("Categorical data \u2192 Use bar charts or mosaic plots"), "</li>",
-                "<li>", .("Very small groups (e.g., n<10 as a rough guideline) \u2192 Enable 'Add data points' or use dot/strip plots alongside densities"), "</li>",
+                "<li>", .("Very small groups (e.g., n<10 as a rough guideline) \u2192 Enable 'Data points' or use dot/strip plots alongside densities"), "</li>",
                 "</ul>",
 
                 "<h4 style='color:#2e7d32;'>", .("Plot Type Options"), "</h4>",
@@ -559,7 +564,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "<ul>",
                 "<li>", .("Export at high resolution with right-click \u2192 Save image as (jamovi sets the resolution there)"), "</li>",
                 "<li>", .("Use colorblind-safe palettes (Clinical or Viridis)"), "</li>",
-                "<li>", .("Add boxplots inside ridges to show medians and quartiles (enable 'Add data points' to inspect outliers)"), "</li>",
+                "<li>", .("Add boxplots inside ridges to show medians and quartiles (enable 'Data points' to inspect outliers)"), "</li>",
                 "<li>", .("Label axes clearly with units (e.g., 'Ki-67 Index (%)', 'Tumor Size (mm)')"), "</li>",
                 "<li>", .("Report statistical test choice and justification in figure legend"), "</li>",
                 "</ul>",
@@ -579,7 +584,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 html <- paste0(
                     "<div style='background-color: rgba(255, 202, 33, 0.23); border-left:4px solid #ffc107; padding:15px; margin:10px 0; color: inherit;'>",
                     "<h4 style='color:#856404; margin-top:0;'> ", .("Statistical Testing Disabled"), "</h4>",
-                    "<p>", .("Enable 'Show Statistics' to view statistical assumptions and methodological notes."), "</p>",
+                    "<p>", .("Enable 'Statistics' to view statistical assumptions and methodological notes."), "</p>",
                     "</div>"
                 )
                 return(html)
@@ -867,6 +872,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.generateStatistics(plot_data)
             
             # Generate statistical tests if requested
+            tests_failed <- FALSE
             if (private$.option("show_stats")) {
                 private$.checkpoint()
 
@@ -892,9 +898,10 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     private$.generateTests(plot_data),
                     error = function(e) {
                         if (identical(e$code, "restart")) stop(e)
+                        tests_failed <<- TRUE
                         private$.addNotice(
                             'ERROR', .("Statistical tests could not be computed"),
-                            .fmt(.("{error}. The ridge plot below is unaffected; switch off 'Show statistics' to remove this message."),
+                            .fmt(.("{error}. The ridge plot below is unaffected; switch off 'Statistics' to remove this message."),
                                  error = conditionMessage(e))
                         )
                     }
@@ -945,10 +952,15 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             n_obs <- nrow(plot_data)
             n_groups <- length(unique(plot_data$y))
             n_switches <- length(private$.assumptionSwitches)
-            # Name the requested test, and flag when the analysis did not actually use it
-            # throughout -- .performSingleTest switches a comparison to Wilcoxon whenever
-            # its normality/variance check fails, so "parametric" alone can be untrue.
-            notice_msg <- if (!private$.option("show_stats")) {
+            # Name the requested test, and count the comparisons whose normality diagnostics
+            # were flagged (Welch is retained; module audit 2026-12-07 [LOW]: there is no
+            # auto-switch to Wilcoxon any more).
+            # module audit 2026-12-07 [LOW]: a failed tests step no longer reports
+            # "Statistical tests: ..." under "Analysis Complete" beside its own ERROR.
+            notice_msg <- if (tests_failed) {
+                .fmt(.("Ridge plot drawn \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType} \u2022 Statistical tests were not computed; see the error above."),
+                     nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"))
+            } else if (!private$.option("show_stats")) {
                 .fmt(.("Ridge plot analysis completed successfully \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType}"),
                      nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"))
             } else if (n_switches == 0L) {
@@ -966,7 +978,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             private$.addNotice(
                 type = "INFO",
-                title = .("Analysis Complete"),
+                title = if (tests_failed) .("Plot Complete") else .("Analysis Complete"),
                 content = notice_msg
             )
 
@@ -1365,7 +1377,10 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         
         # Quantile probabilities for the primary ridge layer. Always safe to pass:
         # stat_density_ridges only draws them when quantile_lines is TRUE.
+        # module audit 2026-12-07 [LOW]: validate (and warn about) the Quantiles string only when
+        # quantile lines are on; a stale invalid string behind a disabled control drew nothing.
         .quantileValues = function() {
+            if (!isTRUE(private$.option("add_quantiles"))) return(c(0.25, 0.5, 0.75))
             private$.validateQuantiles(private$.option("quantiles"))
         },
 
@@ -1590,9 +1605,11 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 bw <- if (method == "nrd") {
                     stats::bw.nrd(v)
                 } else {
+                    # module audit 2026-12-07 [LOW]: the fallback notice names nrd0, so an
+                    # SJ error falls back to nrd0 too (it used bw.nrd, Scott's rule).
                     tryCatch(stats::bw.SJ(v), error = function(e) {
                         used_fb_one <<- TRUE
-                        stats::bw.nrd(v)
+                        stats::bw.nrd0(v)
                     })
                 }
                 if (is.finite(bw) && bw > 0) {
@@ -1626,7 +1643,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (used_fb && isTRUE(emit_notice)) {
                     private$.addNotice(
                         'WARNING', .("Bandwidth fallback applied"),
-                        .fmt(.("Bandwidth method '{method}' yielded a non-positive bandwidth in one or more groups (e.g., zero IQR from tied/zero-inflated values). Fell back to Silverman's nrd0 rule where needed (joint bw={bw})."),
+                        .fmt(.("Bandwidth method '{method}' failed or yielded a non-positive bandwidth in one or more groups (e.g., zero IQR from tied/zero-inflated values). Fell back to Silverman's nrd0 rule where needed (joint bw={bw})."),
                              method = method, bw = round(bw_joint, 4))
                     )
                 }
@@ -1850,7 +1867,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 stats_table$addRow(
                     rowKey = i,
                     values = private$.blankNA(list(
-                        group = group_label,
+                        # module audit 2026-12-07 [LOW]: cells are parsed as HTML ("<LOD" rendered blank)
+                        group = .safeCellText(group_label),
                         n = stats$n[i],
                         mean = stats$mean[i],
                         sd = stats$sd[i],
@@ -1862,6 +1880,9 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     ))
                 )
             }
+            # module audit 2026-12-07 [LOW]: say why an n = 1 SD cell is blank.
+            stats_table$setNote("n1_sd", if (any(stats$n < 2L))
+                .("SD is not estimable for groups with n = 1 (left blank).") else NULL)
         },
 
         # Helper method: Perform a single statistical test with proper warnings
@@ -2145,7 +2166,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Calculate effect size with proper CIs
             effect_result <- private$.calculateEffectSizeWithCI(data1, data2)
             if (!is.null(effect_result$warning)) {
-                private$.testWarnings <- c(private$.testWarnings, paste0(
+                private$.effectSizeWarnings <- c(private$.effectSizeWarnings, paste0(
                     group1, " vs ", group2,
                     if (stratum_label != "") paste0(" (", stratum_label, ")") else "",
                     ": ", effect_result$warning))
@@ -2414,9 +2435,12 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(adjusted)
         },
 
-        # Double NA cells -> "" (jamovi prints a double NA as "NaN"; $asDF still reads NA).
+        # Missing scalar cells -> "" (jamovi prints a double NA as "NaN"; $asDF still reads NA).
+        # module audit 2026-12-07 [LOW]: logical NA (Bayesian p, not-testable and effect-size
+        # failure rows) rendered "." because only doubles were blanked; blank every non-character NA.
         .blankNA = function(values) {
-            lapply(values, function(v) if (is.double(v) && length(v) == 1L && is.na(v)) "" else v)
+            lapply(values, function(v)
+                if (length(v) == 1L && !is.character(v) && is.atomic(v) && is.na(v)) "" else v)
         },
 
         # Helper method: Add test row to table
@@ -2430,9 +2454,10 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             tests_table$addRow(
                 rowKey = row_key,
                 values = private$.blankNA(list(
-                    comparison = test_result$comparison,
+                    # module audit 2026-12-07 [LOW]: cells are parsed as HTML ("<LOD" rendered blank)
+                    comparison = .safeCellText(test_result$comparison),
                     # Method label disambiguates the shared Statistic column: a Bayesian
-                    # BF10, a Yuen statistic, an auto-switched Wilcoxon and a t all land
+                    # BF10, a Yuen statistic, a Wilcoxon W and a t all land
                     # in the same numeric column, so name the test that produced it.
                     method = test_result$test_method,
                     statistic = test_result$statistic,
@@ -2474,6 +2499,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.assumptionSwitches <- character(0)
             private$.assumptionNotes <- character(0)
             private$.testWarnings <- character(0)
+            private$.effectSizeWarnings <- character(0)
 
             # Build stratification variables (facet and fill if present).
             #
@@ -2535,7 +2561,10 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     for (sv in strata_vars) {
                         stratum_val <- strata_combinations[[sv]][s]
                         stratum_data <- stratum_data[stratum_data[[sv]] == stratum_val, ]
-                        stratum_label <- paste0(stratum_label, if(stratum_label != "") " / " else "", sv, "=", stratum_val)
+                        # module audit 2026-12-07 [LOW]: name the user's variable, not the
+                        # internal column ("facet=Male" -> "Sex=Male").
+                        sv_name <- if (identical(sv, "facet")) self$options$facet_var else self$options$fill_var
+                        stratum_label <- paste0(stratum_label, if(stratum_label != "") " / " else "", sv_name, "=", stratum_val)
                     }
 
                     # Perform pairwise comparisons within this stratum in factor-level order
@@ -2610,6 +2639,15 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.addNotice(
                     'WARNING', .("Some comparisons could not be computed"),
                     paste(unique(private$.testWarnings), collapse = " | ")
+                )
+            }
+            if (length(private$.effectSizeWarnings) > 0) {
+                # The entries mix "not computed" with "computed, but the CI method changed or the
+                # CI is unbounded" (complete separation, Hodges-Lehmann), so the headline must not
+                # claim non-computation (module audit 2026-12-07).
+                private$.addNotice(
+                    'WARNING', .("Effect size notes for some comparisons"),
+                    paste(unique(private$.effectSizeWarnings), collapse = " | ")
                 )
             }
 

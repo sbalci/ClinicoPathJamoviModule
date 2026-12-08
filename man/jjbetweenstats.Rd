@@ -104,7 +104,8 @@ statistic, p-value, effect size, confidence interval, and sample size in
 the plot subtitle.}
 
 \item{bfmessage}{Whether to display a Bayes factor caption (log_e BF_01)
-beneath a two-group parametric plot when Statistical results is enabled.}
+beneath a parametric plot (a Bayesian t-test for two groups, a JZS Bayesian
+one-way ANOVA for three or more) when Statistical results is enabled.}
 
 \item{k}{Number of decimal places for displaying statistics in the
 subtitle.}

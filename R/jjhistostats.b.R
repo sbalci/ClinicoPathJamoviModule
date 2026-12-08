@@ -743,6 +743,8 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
             # Clinical assumption checking and warnings
             .generateClinicalWarnings = function(data, variables) {
                 warnings <- c()
+                # release review 2026-12-06 [LOW]: a message is named with its notice severity where it
+                #   is created (STRONG_WARNING / WARNING; unnamed = INFO); .run() reads the names.
 
                 # WARN WHENEVER THE SUBTITLE WILL REPORT A TEST AGAINST A NULL OF 0.
                 #
@@ -786,7 +788,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                                robust        = .("one-sample bootstrap-t test"),
                                bayes         = .("one-sample Bayesian t-test"),
                                .("one-sample test"))
-                        warnings <- c(warnings, paste0(
+                        warnings <- c(warnings, STRONG_WARNING = paste0(
                             .fmt(
                                 .("<strong>The statistical subtitle is testing against zero.</strong><br>The subtitle on the histogram is a <strong>{test}</strong> asking whether the center of your data differs from <strong>0</strong>."),
                                 test = test_name),
@@ -811,7 +813,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     bf_active <- identical(stat_type, "bayes") ||
                         (identical(stat_type, "parametric") && isTRUE(private$.option("bfMessage")))
                     if (bf_active) {
-                        warnings <- c(warnings, .fmt(
+                        warnings <- c(warnings, WARNING = .fmt(
                             .("<strong>Bayes factor prior:</strong> the Bayes factor is computed under a Cauchy prior on standardized effect size with scale r = {r} (the displayed posterior difference is on the original measurement scale). A Bayes factor is only interpretable against the prior that produced it, so report this value alongside it, and vary the Bayes prior scale to check how sensitive your conclusion is to the choice."),
                             r = base::format(self$options$bfprior)))
                     }
@@ -831,8 +833,10 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                                     .("{var}: {k} of {total} at each tail"),
                                     var = htmltools::htmlEscape(var), k = k_trim, total = n_used))
                             }
+                            # module audit 2026-12-07 [LOW]: a robust test that cannot be computed is a
+                            # failed statistical step, so both messages are STRONG_WARNING (were INFO).
                             if (n_used - 2L * k_trim < 3L) {
-                                warnings <- c(warnings, .fmt(
+                                warnings <- c(warnings, STRONG_WARNING = .fmt(
                                     .("<strong>Insufficient observations after trimming '{var}':</strong> trimming {pct}% from each tail of n = {total} leaves fewer than 3 observations, so the robust bootstrap-t test cannot be computed. Lower Trim proportion or switch to Nonparametric."),
                                     var = htmltools::htmlEscape(var),
                                     pct = base::format(100 * tr), total = n_used))
@@ -840,14 +844,14 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                                 x_u <- data[[var]][is.finite(data[[var]])]
                                 se_chk <- tryCatch(WRS2::trimse(x_u, tr), error = function(e) NA_real_)
                                 if (length(unique(x_u)) > 1L && (!is.finite(se_chk) || se_chk <= 0)) {
-                                    warnings <- c(warnings, .fmt(
+                                    warnings <- c(warnings, STRONG_WARNING = .fmt(
                                         .("<strong>Zero Winsorized variance in '{var}':</strong> heavy ties in the trimmed core make the robust standard error 0, so the robust test cannot be computed. Lower Trim proportion or switch to Nonparametric."),
                                         var = htmltools::htmlEscape(var)))
                                 }
                             }
                         }
                         nboot_label <- if (identical(self$options$alternative, "two.sided")) 200L else 2000L
-                        warnings <- c(warnings, .fmt(
+                        warnings <- c(warnings, WARNING = .fmt(
                             .("<strong>Robust test trim level:</strong> the robust test uses a bootstrap-t on a trimmed mean (B = {nboot} resamples), discarding the highest and lowest {pct}% of observations ({detail}). If a genuine high- or low-value subgroup matters clinically, that subgroup is being trimmed away - lower the trim proportion or use the nonparametric test instead."),
                             nboot = nboot_label,
                             pct = base::format(100 * tr),
@@ -881,11 +885,11 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                         dir_word <- if (identical(self$options$alternative, "greater"))
                             .("greater") else .("less")
                         if (identical(stat_type, "bayes")) {
-                            warnings <- c(warnings, .fmt(
+                            warnings <- c(warnings, STRONG_WARNING = .fmt(
                                 .("<strong>One-sided test in use.</strong> The reported Bayes factor tests the directional hypothesis that the center is {direction} than the test value (while the posterior difference and ETI summarize the unconstrained posterior). A one-sided test is only valid if the direction was chosen before seeing these data."),
                                 direction = dir_word))
                         } else {
-                            warnings <- c(warnings, .fmt(
+                            warnings <- c(warnings, STRONG_WARNING = .fmt(
                                 .("<strong>One-sided test in use.</strong> The reported p-value and confidence interval test only whether the center is {direction} than the test value, not whether it differs in either direction. A one-sided test is only valid if the direction was chosen before seeing these data."),
                                 direction = dir_word))
                         }
@@ -905,14 +909,14 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     # out blank -- and that warning goes to stderr, which jamovi does not show.
                     # So the user is left looking at an empty plot with no explanation.
                     if (length(var_data) == 0) {
-                        warnings <- c(warnings, .fmt(
+                        warnings <- c(warnings, STRONG_WARNING = .fmt(
                             .("<strong>No data to plot for '{var}'.</strong> Every value in this variable is missing, so the histogram is empty. Check the variable selection, and any row filters that may be active."),
                             var = htmltools::htmlEscape(var)))
                         next
                     }
 
                     if (length(var_data) < 3) {
-                        warnings <- c(warnings, if (length(var_data) == 1)
+                        warnings <- c(warnings, WARNING = if (length(var_data) == 1)
                             .fmt(
                                 .("<strong>Only 1 finite numeric value for '{var}'.</strong> A histogram needs a range of values to bin; the panel will be empty or near-empty, and any test statistic based on it is not interpretable."),
                                 var = htmltools::htmlEscape(var))
@@ -939,7 +943,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                         sw_p <- tryCatch(stats::shapiro.test(var_data)$p.value,
                                          error = function(e) NA_real_)
                         if (!is.na(sw_p) && sw_p <= 0.05) {
-                            warnings <- c(warnings, paste0(
+                            warnings <- c(warnings, STRONG_WARNING = paste0(
                                 .fmt(
                                     .("<strong>'{var}' is not normally distributed</strong> (Shapiro-Wilk {p}), but the subtitle is reporting a <strong>parametric one-sample t-test</strong>, which assumes approximate normality."),
                                     var = htmltools::htmlEscape(var),
@@ -960,7 +964,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
 
                     # Sample size warnings
                     if (length(var_data) < 30) {
-                        warnings <- c(warnings, .fmt(
+                        warnings <- c(warnings, WARNING = .fmt(
                             .("Small sample size (n = {n}) for '{var}'. Interpret the estimates and tests with their uncertainty and design assumptions."),
                             n = length(var_data), var = htmltools::htmlEscape(var)))
                     }
@@ -988,7 +992,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     # (stat_bin() cannot build breaks over a zero range and its error only
                     # reaches stderr), so say so rather than leaving the user to guess.
                     if (length(unique(var_data)) == 1) {
-                        warnings <- c(warnings, .fmt(
+                        warnings <- c(warnings, STRONG_WARNING = .fmt(
                             .("<strong>Variable '{var}' has constant values</strong> (every row is {value}). There is no range to bin, so the histogram panel for this variable will be empty. Check the variable selection and any active row filters."),
                             var = htmltools::htmlEscape(var),
                             value = htmltools::htmlEscape(base::format(var_data[1]))))
@@ -1030,13 +1034,13 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                             }
                         }
                         if (length(empty_lvls) > 0) {
-                            warnings <- c(warnings, .fmt(
+                            warnings <- c(warnings, WARNING = .fmt(
                                 .("<strong>Subgroup(s) omitted from grouped histogram:</strong> '{var}' has no finite values in {groups}, so those subgroup panel(s) were skipped."),
                                 var = htmltools::htmlEscape(var),
                                 groups = htmltools::htmlEscape(paste(empty_lvls, collapse = ", "))))
                         }
                         if (length(tiny_lvls) > 0 && isTRUE(private$.option("resultssubtitle"))) {
-                            warnings <- c(warnings, .fmt(
+                            warnings <- c(warnings, WARNING = .fmt(
                                 .("<strong>Subgroup(s) too small for statistical testing:</strong> '{var}' has fewer than 3 finite values in {groups}, so their statistical subtitles were omitted."),
                                 var = htmltools::htmlEscape(var),
                                 groups = htmltools::htmlEscape(paste(tiny_lvls, collapse = ", "))))
@@ -1045,7 +1049,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
 
                     small_groups <- unique(small_groups)
                     if (length(small_groups) > 0) {
-                        warnings <- c(warnings, if (length(small_groups) == 1)
+                        warnings <- c(warnings, WARNING = if (length(small_groups) == 1)
                             .fmt(
                                 .("Small group size detected: {groups} (n < 10). Results may be unreliable for this group."),
                                 groups = htmltools::htmlEscape(small_groups))
@@ -1115,7 +1119,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                             pct = base::format(round(100 * (n_g_total - n_g_used) / n_g_total, 1))))
                 }
                 if (length(dropped) > 0)
-                    warnings <- c(warnings, .fmt(
+                    warnings <- c(warnings, WARNING = .fmt(
                         .("<strong>Rows with missing values were excluded.</strong> Every statistic and histogram below is computed on the remaining observations - {detail}."),
                         detail = paste(dropped, collapse = "; ")))
 
@@ -1125,13 +1129,15 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
             # Generate performance warnings
             .generatePerformanceWarnings = function(data, options) {
                 warnings <- c()
+                # release review 2026-12-06 [LOW]: a message is named with its notice severity where it
+                #   is created (STRONG_WARNING / WARNING; unnamed = INFO); .run() reads the names.
                 
                 # Bayesian analysis performance warning
                 if (!is.null(options$typestatistics) && options$typestatistics == "bayes") {
                     n_rows <- nrow(data)
                     
                     if (n_rows > 1000) {
-                        warnings <- c(warnings, .fmt(
+                        warnings <- c(warnings, WARNING = .fmt(
                             .("<strong>Slow computation:</strong> a Bayesian analysis of {n} rows may take several minutes. Consider the parametric or nonparametric method for faster results."),
                             n = n_rows))
                     } else if (n_rows > 500) {
@@ -1325,17 +1331,27 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 }
             },
             
+            # release review 2026-12-06 [MEDIUM]: a mistyped colour (e.g. in Bin fill) stopped the plot
+            #   with a raw ggplot error. A colour typed into a String option is used only if R can parse
+            #   it; otherwise the default is drawn and .run() names the rejected value (as jjscatterstats).
+            .safeColor = function(name, default) {
+                val <- self$options[[name]]
+                ok <- is.character(val) && length(val) == 1L && nzchar(val) &&
+                    tryCatch({ grDevices::col2rgb(val); TRUE }, error = function(e) FALSE)
+                if (ok) val else default
+            },
+
             .prepareAesthetics = function() {
                 # Process bin.args
                 bin.args <- list(
-                    fill = self$options$binfill,
-                    color = self$options$bincolor,
+                    fill = private$.safeColor("binfill", "skyblue"),
+                    color = private$.safeColor("bincolor", "black"),
                     alpha = self$options$binalpha
                 )
                 
                 # Process centrality.line.args
                 centrality.line.args <- list(
-                    color = self$options$centralitylinecolor,
+                    color = private$.safeColor("centralitylinecolor", "blue"),
                     linewidth = self$options$centralitylinewidth,
                     linetype = self$options$centralitylinetype
                 )
@@ -1471,26 +1487,40 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     performance_warnings <- private$.generatePerformanceWarnings(mydata, private$.prepareOptions())
                     
                     all_warnings <- c(warnings, performance_warnings)
+                    # module audit 2026-12-07 [LOW]: check a colour only when its control is enabled
+                    # (the u.yaml `enable:` conditions), so nothing is said about a colour that is
+                    # not drawn, and name the control the value belongs to.
+                    color_controls <- list(
+                        binfill             = list(label = .("Bin fill color"), on = TRUE),
+                        bincolor            = list(label = .("Bin border color"), on = TRUE),
+                        centralitylinecolor = list(label = .("Centrality line color"),
+                                                   on = isTRUE(private$.option("centralityline"))),
+                        ggpubrPalette       = list(label = .("Fill color"),
+                                                   on = isTRUE(self$options$addGGPubrPlot)),
+                        ggpubrDensityColor  = list(label = .("Density plot fill color"),
+                                                   on = isTRUE(self$options$addDistributionDiagnostics)))
+                    for (nm in names(color_controls)) {
+                        if (!color_controls[[nm]]$on || !is.na(private$.safeColor(nm, NA_character_))) next
+                        all_warnings <- c(all_warnings, WARNING = .fmt(
+                            .("The color '{value}' entered for {control} was not recognized, so the default color is drawn instead. Use a color name such as 'darkred' or a hex code such as '#1F77B4'."),
+                            value = as.character(self$options[[nm]]),
+                            control = color_controls[[nm]]$label))
+                    }
 
                     # SEVERITY ORDER + NATIVE NOTICES. Rank by how much the message undermines
                     # the result, mapping bands 1/2/3+ to STRONG_WARNING / WARNING / INFO and
                     # delivering them through jamovi's native Notice channel (matching the other
                     # 18 shipped jjstatsplot analyses; .renderNativeNotices strips legacy HTML
                     # tags, deduplicates, and hides stale notices on reruns).
-                    # i18n-exempt: regex patterns below classify already-translated warning strings by severity
-                    severity_type <- function(w) {
-                        if (grepl(paste0("testing against zero|is not normally distributed|",
-                                         "No data to plot|constant values|One-sided test in use"),
-                                  w, fixed = FALSE)) "STRONG_WARNING"
-                        else if (grepl(paste0("Bayes factor prior|Robust test trim level|",
-                                              "Only [0-9]+ finite|Small sample size|Small group size|",
-                                              "were excluded|Subgroup\\(s\\) omitted|Subgroup\\(s\\) too small|",
-                                              "Slow computation"),
-                                       w)) "WARNING"
-                        else "INFO"
-                    }
-                    notice_entries <- lapply(all_warnings, function(w) {
-                        list(type = severity_type(w), content = w)
+                    # release review 2026-12-06 [LOW]: the severity is the name each message was given
+                    #   where it was created (unnamed = INFO). It used to be guessed by an English regex
+                    #   over the TRANSLATED text, so in any other locale every notice fell to INFO.
+                    types <- names(all_warnings)
+                    if (is.null(types)) types <- rep("", length(all_warnings))
+                    types <- sub("\\..*$", "", types)  # c(x, WARNING = named) names it "WARNING.<name>"
+                    notice_entries <- lapply(seq_along(all_warnings), function(i) {
+                        list(type = if (nzchar(types[i])) types[i] else "INFO",
+                             content = unname(all_warnings[i]))
                     })
                     .renderNativeNotices(self, notice_entries)
                     
@@ -1731,7 +1761,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     args <- list(
                         data = plot_df,
                         x = ".x",
-                        fill = self$options$ggpubrPalette,
+                        fill = private$.safeColor("ggpubrPalette", "#0073C2FF"),  # module audit 2026-12-07: the 5th colour option
                         add_density = self$options$ggpubrAddDensity,
                         xlab = depvar
                     )
@@ -1809,7 +1839,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     args <- list(
                         data = plot_df,
                         x = ".x",
-                        fill = self$options$ggpubrPalette,
+                        fill = private$.safeColor("ggpubrPalette", "#0073C2FF"),  # module audit 2026-12-07: the 5th colour option
                         add_density = self$options$ggpubrAddDensity,
                         facet.by = ".g",
                         xlab = depvar
@@ -1870,7 +1900,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 build <- function(v) {
                     plot_df <- data.frame(.x = mydata[[v]])
                     ggpubr::ggdensity(
-                        plot_df, x = ".x", fill = self$options$ggpubrDensityColor,
+                        plot_df, x = ".x", fill = private$.safeColor("ggpubrDensityColor", "#0073C2FF"),
                         add = "mean", rug = TRUE, xlab = v,
                         title = if (length(dep) > 1) v else NULL
                     ) + ggpubr::theme_pubr()
@@ -1902,7 +1932,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 build <- function(v) {
                     plot_df <- data.frame(.x = mydata[[v]])
                     ggpubr::ggqqplot(
-                        plot_df, x = ".x", color = self$options$ggpubrDensityColor,
+                        plot_df, x = ".x", color = private$.safeColor("ggpubrDensityColor", "#0073C2FF"),
                         ylab = v,
                         title = if (length(dep) > 1) v else NULL
                     ) + ggpubr::theme_pubr()
@@ -1934,7 +1964,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 build <- function(v) {
                     plot_df <- data.frame(.x = mydata[[v]])
                     ggpubr::ggecdf(
-                        plot_df, x = ".x", color = self$options$ggpubrDensityColor,
+                        plot_df, x = ".x", color = private$.safeColor("ggpubrDensityColor", "#0073C2FF"),
                         xlab = v,
                         title = if (length(dep) > 1) v else NULL
                     ) + ggpubr::theme_pubr()

@@ -638,24 +638,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ))
             }
 
-            # Disclose Split-By differences whenever Equal variances or a non-default
-            # effect size is chosen, OR when parametric subtitles are active with the
-            # biased default (main plot shows Cohen's d / partial eta-squared whereas
-            # grouped_ggbetweenstats computes Hedges' g / partial omega-squared).
-            split_disclose <- !is.null(self$options$grvar) && (
-                isTRUE(self$options$varequal) ||
-                !identical(self$options$effsizetype, "biased") ||
-                (isTRUE(self$options$resultssubtitle) &&
-                 identical(self$options$typestatistics, "parametric") &&
-                 !identical(self$options$effsizetype, "unbiased"))
-            )
-            if (isTRUE(split_disclose)) {
-                out <- c(out, paste0(
-                    "<br>",
-                    .("Note: Grouped ('Split By') plots are computed per panel by ggstatsplot, which always uses the Welch variant and unbiased effect sizes (Hedges' g or partial omega-squared). 'Equal variances' and 'Parametric effect size' apply to the main figure only."),
-                    "<br>"
-                ))
-            }
+            # release review 2026-12-06 [LOW]: the Split By disclosure ("'Equal variances' and
+            #   'Parametric effect size' apply to the main figure only") is gone: the panel
+            #   subtitles are now the main figure's (.fillGroupedBayesSubtitles).
 
             # Disclose any Split-By strata dropped from stratified plots due to < 2 groups with data
             if (!is.null(self$options$grvar) && self$options$grvar %in% names(mydata)) {
@@ -746,7 +731,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             msgs <- unique(Filter(nzchar, messages))
 
             if (length(msgs) > 0L) {
-                msg_plain <- paste(msgs, collapse = " ")
+                msg_plain <- .noticeText(paste(msgs, collapse = " "))  # shared sink (module audit 2026-12-07)
                 if (is.na(idx)) {
                     notice <- jmvcore::Notice$new(
                         options = self$options,
@@ -955,15 +940,28 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             args <- list(method = method)
             if (identical(ts, "parametric") && two)
                 args$method.args <- list(var.equal = isTRUE(self$options$varequal))
+            # module audit 2026-12-07 [LOW]: the note showed R function names ("t.test",
+            # "kruskal.test") and the raw option code ("robust", "bayes"); name the tests instead.
+            method_lbl <- switch(method,
+                "t.test"       = if (isTRUE(self$options$varequal)) .("Student's t-test") else .("Welch's t-test"),
+                "anova"        = .("one-way ANOVA"),
+                "wilcox.test"  = .("Mann-Whitney U test"),
+                "kruskal.test" = .("Kruskal-Wallis test"),
+                method)
             list(
                 layer = do.call(ggpubr::stat_compare_means, args),
-                note  = if (ts %in% c("robust", "bayes"))
+                note  = if (identical(ts, "robust"))
                             .fmt(
-                                .("Companion panel test: {method} (ggpubr provides no {ts} equivalent; the main figure carries the {ts} result)"),
-                                method = method, ts = ts
+                                .("Companion panel test: {method} (ggpubr provides no robust equivalent; the main figure carries the robust result)"),
+                                method = method_lbl
+                            )
+                        else if (identical(ts, "bayes"))
+                            .fmt(
+                                .("Companion panel test: {method} (ggpubr provides no Bayesian equivalent; the main figure carries the Bayesian result)"),
+                                method = method_lbl
                             )
                         else
-                            .fmt(.("Companion panel test: {method}"), method = method)
+                            .fmt(.("Companion panel test: {method}"), method = method_lbl)
             )
         },
 
@@ -1273,18 +1271,38 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         # grouped_ggbetweenstats builds each panel's K >= 3 Bayesian subtitle itself and
         # fails (see .subtitleExpr); fill the empty panels from the anovaBF fallback.
+        # release review 2026-12-06 [LOW]: its parametric panel subtitles also ignored
+        #   'Equal variances' and 'Parametric effect size' (always Welch / Hedges' g or partial
+        #   omega-squared). Replace each parametric panel subtitle with the one the main figure
+        #   uses, computed on that panel's data, so both figures report the same test.
+        # module audit 2026-12-07 [LOW]: robust and nonparametric panels kept ggstatsplot's own
+        #   subtitle (robust xi not clamped to [0, 1] as on the main figure), and a panel whose
+        #   subtitle could not be recomputed kept the package default silently. Every non-Bayes
+        #   panel now gets the main figure's subtitle; a panel left on the package default says so.
         .fillGroupedBayesSubtitles = function(grouped_plot, group_var, dep_var, opts) {
-            if (!inherits(grouped_plot, "patchwork") || !isTRUE(opts$resultssubtitle) ||
-                !identical(opts$typestatistics, "bayes"))
+            is_bayes <- identical(opts$typestatistics, "bayes")
+            if (!inherits(grouped_plot, "patchwork") || !isTRUE(opts$resultssubtitle))
                 return(grouped_plot)
             for (i in seq_along(grouped_plot)) {
                 panel_i <- grouped_plot[[i]]
-                if (!inherits(panel_i, "gg") || !is.null(panel_i$labels$subtitle) ||
+                if (!inherits(panel_i, "gg") || (is_bayes && !is.null(panel_i$labels$subtitle)) ||
                     !all(c(group_var, dep_var) %in% names(panel_i$data)))
                     next
                 sub_expr <- private$.subtitleExpr(panel_i$data, group_var, dep_var, opts)
-                if (!is.null(sub_expr))
+                if (!is.null(sub_expr)) {
                     grouped_plot[[i]] <- panel_i + ggplot2::labs(subtitle = sub_expr)
+                } else if (!is_bayes && !is.null(panel_i$labels$subtitle)) {
+                    note <- .("Subtitle: statistics package default for this panel; the selected test settings could not be computed here.")
+                    old <- panel_i$labels$caption
+                    cap <- if (is.null(old) || (is.character(old) && !any(nzchar(old)))) {
+                        note
+                    } else if (is.character(old)) {
+                        paste(c(old, note), collapse = "\n")
+                    } else {
+                        as.expression(bquote(atop(.(if (is.expression(old)) old[[1]] else old), .(note))))
+                    }
+                    grouped_plot[[i]] <- panel_i + ggplot2::labs(caption = cap)
+                }
             }
             grouped_plot
         },
@@ -1840,9 +1858,11 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
                 private$.syncValidityNotice(character())
                 self$results$todo$setContent(todo)
-                self$results$mecGuidance$setContent("")
-                self$results$diagnostics$setContent("")
-                self$results$clinicalSummary$setContent("")
+                # Non-empty blank markup: the jamovi client skips an Html update whose content is
+                # "", so the previous run's panels stayed beside the welcome (module audit 2026-12-07).
+                self$results$mecGuidance$setContent("<div></div>")
+                self$results$diagnostics$setContent("<div></div>")
+                self$results$clinicalSummary$setContent("<div></div>")
                 self$results$about$setContent("")
                 self$results$summary$setContent("")
                 self$results$assumptions$setContent("")
@@ -1851,7 +1871,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 return()
             }
 
-            self$results$todo$setContent("")
+            self$results$todo$setContent("<div></div>")  # "" is skipped by the client; the welcome stayed on screen
 
             if (!private$.validateInputs())
                 return()
@@ -1861,12 +1881,15 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             mydata <- private$.prepareData()
             private$.syncValidityNotice(private$.strongNoticeMessages)
 
-            self$results$mecGuidance$setContent(private$.endpointGuidanceHtml())
+            mec_html <- private$.endpointGuidanceHtml()
+            self$results$mecGuidance$setContent(if (nzchar(mec_html)) mec_html else "<div></div>")
 
             diag_html <- if (is.null(private$.diagnosticsHtml)) "" else private$.diagnosticsHtml
             sub_html <- if (is.null(mydata)) "" else private$.subtitleDiagnosticsHtml(mydata)
             diag_html <- private$.mergeDiagnosticsHtml(diag_html, sub_html)
-            self$results$diagnostics$setContent(diag_html)
+            # release review 2026-12-06 [LOW]: with the Split By disclosure gone this panel is often
+            #   empty; the jamovi client skips an "" update and would keep the previous run's text.
+            self$results$diagnostics$setContent(if (nzchar(diag_html)) diag_html else "<div></div>")
 
             private$.generateClinicalSummary()
 
@@ -2049,7 +2072,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "<ul>",
                     "<li><strong>p &lt; 0.05:</strong> ", .("Statistically significant difference between groups at the conventional 5% level."), "</li>",
                     "<li><strong>p \u2265 0.05:</strong> ", non_sig_note, "</li>",
-                    "<li>", .("When the Bayes factor caption is enabled for two-group parametric tests, negative log_e(BF_01) favors H1 (difference) and positive log_e(BF_01) favors H0 (null)."), "</li>",
+                    "<li>", .("When the Bayes factor caption is enabled for parametric tests, negative log_e(BF_01) favors H1 (difference) and positive log_e(BF_01) favors H0 (null)."), "</li>",
                     "</ul>"
                 )
             }
@@ -2172,6 +2195,16 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 "effect size"
             )
 
+            # release review 2026-12-06 [LOW]: partial eta/omega-squared and Kruskal-Wallis epsilon-squared
+            #   come from effectsize with alternative = "greater", a one-sided interval whose upper bound
+            #   is fixed at 1 ("95% CI: 0.40 to 1.00" beside "two-sided significance"). Decided by the
+            #   effect-size type, not conf.high == 1: the robust xi bootstrap interval is two-sided but is
+            #   clamped to 1 above. Two-group effect sizes are two-sided.
+            ci_label <- if (n_lev >= 3L && opts$typestatistics %in% c("parametric", "nonparametric")) {
+                .fmt(.("one-sided {ci}% CI"), ci = ci_pct)
+            } else {
+                .fmt(.("{ci}% CI"), ci = ci_pct)
+            }
             ci_lo_str <- if (is.finite(ci_lo)) private$.fmtStatVal(ci_lo, opts$k) else as.character(ci_lo)
             ci_hi_str <- if (is.finite(ci_hi)) private$.fmtStatVal(ci_hi, opts$k) else as.character(ci_hi)
             # >= 3 decimals: p = 0.0548 printed as "0.05" beside "no significant difference" reads as a contradiction
@@ -2186,19 +2219,19 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             line <- if (p_verdict < 0.05) {
                 .fmt(
-                    .("{method} showed a statistically significant difference in {var} across the {nGroups} groups ({statLabel} = {statVal}, p = {pVal}, {effLabel} = {effVal}, {ci}% CI: {ciLo} to {ciHi}, n = {nObs})."),
+                    .("{method} showed a statistically significant difference in {var} across the {nGroups} groups ({statLabel} = {statVal}, p = {pVal}, {effLabel} = {effVal}, {ciLabel}: {ciLo} to {ciHi}, n = {nObs})."),
                     method = method_lbl, var = var_esc, nGroups = n_lev,
                     statLabel = stat_label, statVal = private$.fmtStatVal(stat_val, opts$k),
                     pVal = p_str, effLabel = eff_label, effVal = private$.fmtStatVal(est_val, opts$k),
-                    ci = ci_pct, ciLo = ci_lo_str, ciHi = ci_hi_str, nObs = n_obs
+                    ciLabel = ci_label, ciLo = ci_lo_str, ciHi = ci_hi_str, nObs = n_obs
                 )
             } else {
                 .fmt(
-                    .("{method} showed no statistically significant difference in {var} across the {nGroups} groups ({statLabel} = {statVal}, p = {pVal}, {effLabel} = {effVal}, {ci}% CI: {ciLo} to {ciHi}, n = {nObs})."),
+                    .("{method} showed no statistically significant difference in {var} across the {nGroups} groups ({statLabel} = {statVal}, p = {pVal}, {effLabel} = {effVal}, {ciLabel}: {ciLo} to {ciHi}, n = {nObs})."),
                     method = method_lbl, var = var_esc, nGroups = n_lev,
                     statLabel = stat_label, statVal = private$.fmtStatVal(stat_val, opts$k),
                     pVal = p_str, effLabel = eff_label, effVal = private$.fmtStatVal(est_val, opts$k),
-                    ci = ci_pct, ciLo = ci_lo_str, ciHi = ci_hi_str, nObs = n_obs
+                    ciLabel = ci_label, ciLo = ci_lo_str, ciHi = ci_hi_str, nObs = n_obs
                 )
             }
             attr(line, "p_raw") <- pval
@@ -2279,6 +2312,15 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     ci = round(100 * self$options$conflevel)
                 )
             }
+            # module audit 2026-12-07 [LOW]: the Results line says the 3+-group parametric and
+            # Kruskal-Wallis effect-size intervals are one-sided (alternative = "greater", upper bound
+            # 1); the Methods sentence and the fill-in template still described a plain two-sided CI.
+            one_sided_ci <- !is_bayes && any(valid_ng >= 3L) &&
+                self$options$typestatistics %in% c("parametric", "nonparametric")
+            if (one_sided_ci)
+                methods_tail <- paste(methods_tail, .fmt(
+                    .("For comparisons of three or more groups, the {ci}% confidence interval of the effect size is one-sided, with its upper bound fixed at 1."),
+                    ci = round(100 * self$options$conflevel)))
 
             auto_lines <- character()
             if (isTRUE(self$options$resultssubtitle)) {
@@ -2322,6 +2364,16 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "<p>", .fmt(.("Insert Bayesian summary from {src}: log_e(BF_01), posterior Bayesian R\u00b2, and credible interval."), src = stats_source), "</p>",
                     "<p>", .fmt(
                         .("Template: \"{method} comparing (dependent variable) across {nGroups} groups yielded log_e(BF_01) = (value), posterior Bayesian R\u00b2 = (value) ({ci}% ETI: lower to upper).\""),
+                        method = htmltools::htmlEscape(test_method),
+                        nGroups = n_groups,
+                        ci = round(100 * self$options$conflevel)
+                    ), "</p>"
+                )
+            } else if (one_sided_ci && all(valid_ng >= 3L)) {
+                paste0(
+                    "<p>", .fmt(.("Insert test statistics from {src}: statistic, degrees of freedom, p-value, and effect size with CI."), src = stats_source), "</p>",
+                    "<p>", .fmt(
+                        .("Template: \"{method} showed (a / no) statistically significant difference in (dependent variable) across the {nGroups} groups (statistic = value, p = value, effect size = value, one-sided {ci}% CI: lower to 1.00).\""),
                         method = htmltools::htmlEscape(test_method),
                         nGroups = n_groups,
                         ci = round(100 * self$options$conflevel)

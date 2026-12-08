@@ -246,7 +246,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
         #   Cramer's V; its statistic on a table larger than 2x2; a failed test) is a blank cell (""),
         #   not a double NA, which jamovi prints as "NaN". $asDF still reads it back as NA.
         .addTestRow = function(rowKey, values) {
-            values <- lapply(values, function(v) if (is.double(v) && length(v) == 1L && is.na(v)) "" else v)
+            # module audit 2026-12-07 [LOW] (C4): blank every missing non-character cell
+            # (the error row's NA_integer_ df rendered "."), not only doubles.
+            values <- lapply(values, function(v) if (length(v) == 1L && !is.character(v) && is.na(v)) "" else v)
             self$results$statistical_tests$addRow(rowKey = rowKey, values = values)
         },
 
@@ -296,6 +298,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             }
 
             private$.clearTableRows(self$results$composition_table)
+            self$results$composition_table$setNote("summed_value", NULL)
 
             for (key in names(private$.detailedStatsLabels())) {
                 self$results$detailed_stats$setRow(
@@ -310,14 +313,16 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 self$results$statistical_tests$setNote("stdres_note", NULL)
             }
 
+            # module audit 2026-12-07 [LOW] (C2): "" is skipped by the client, so a panel left ticked
+            # kept the previous text; "<div></div>" actually clears it.
             if (!is.null(self$results$interpretation)) {
-                self$results$interpretation$setContent("")
+                self$results$interpretation$setContent("<div></div>")
             }
             if (!is.null(self$results$clinical_summary)) {
-                self$results$clinical_summary$setContent("")
+                self$results$clinical_summary$setContent("<div></div>")
             }
             if (!is.null(self$results$explanations) && !isTRUE(self$options$showExplanations)) {
-                self$results$explanations$setContent("")
+                self$results$explanations$setContent("<div></div>")
             }
         },
 
@@ -445,18 +450,20 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             # (chi2 = 277.5 on random costs in dollars, 27750.5 on the same money
             # in cents). The GUI disables the test until y_is_count is ticked;
             # this branch also covers callers coming in through the R wrapper.
+            # module audit 2026-12-07 [LOW]: variable names in notices are htmlEscape()d so the
+            # notice sink's tag stripper cannot remove a tag-like name such as "<Age>".
             if (self$options$show_statistical_tests) {
                 if (!isTRUE(private$.optionOr("y_is_count", FALSE))) {
                     private$.addNotice("STRONG_WARNING", "Chi-square not run",
                         .fmt(
                             .("The chi-square test needs the summed values to be frequencies. Tick 'Value Variable counts cases' to confirm that '{var}' counts cases, not a measurement such as cost, size or score. The test manufactures significance on a measurement because its value depends on the unit you measured in."),
-                            var = self$options$y_var
+                            var = htmltools::htmlEscape(self$options$y_var)
                         ))
                 } else if (!private$.isCountData()) {
                     private$.addNotice("STRONG_WARNING", "Chi-square not run",
                         .fmt(
                             .("'{var}' was declared to be a count, but its category totals are fractional or negative, so they cannot be frequencies. The chi-square test was skipped."),
-                            var = self$options$y_var
+                            var = htmltools::htmlEscape(self$options$y_var)
                         ))
                 } else {
                     if (identical(self$options$analysis_preset, "temporal")) {
@@ -486,7 +493,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         cats = n_categories,
                         segs = n_segments,
                         tot = private$.fmtTotal(n_total),
-                        var = self$options$y_var
+                        var = htmltools::htmlEscape(self$options$y_var)
                     ))
             }
 
@@ -605,11 +612,11 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 if (na_count > 0) {
                     if (isTRUE(self$options$exclude_missing)) {
                         private$.addNotice("WARNING", "Missing Data",
-                            .fmt(.("Found {n} NA values in {var} - these will be removed"), n = na_count, var = cv))
+                            .fmt(.("Found {n} NA values in {var} - these will be removed"), n = na_count, var = htmltools::htmlEscape(cv)))
                         data <- data[!is.na(data[[cv]]), , drop = FALSE]
                     } else {
                         private$.addNotice("INFO", "Missing Data Present",
-                            .fmt(.("Found {n} NA values in {var} - these will be included as '(Missing)'"), n = na_count, var = cv))
+                            .fmt(.("Found {n} NA values in {var} - these will be included as '(Missing)'"), n = na_count, var = htmltools::htmlEscape(cv)))
                     }
                 }
             }
@@ -1162,6 +1169,26 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
             if (is.null(data)) {
                 return()
+            }
+
+            # release review 2026-12-06 [LOW]: the column was titled "Count" while a measurement
+            #   Value Variable fills it with sums (58.97 "Count"); title and note now say what it holds.
+            tbl <- self$results$composition_table
+            if (isTRUE(private$.optionOr("y_is_count", FALSE))) {
+                tbl$getColumn("count")$setTitle(.("Count"))
+                tbl$setNote("summed_value", NULL)
+            } else {
+                tbl$getColumn("count")$setTitle(.("Summed Value"))
+                tbl$setNote(
+                    "summed_value",
+                    .fmt(
+                        # module audit 2026-12-07 [LOW]: the box defaults to unticked, so frequency
+                        # data must not be told it is "not numbers of cases"; hedge as the summary note does.
+                        .("Summed Value and Category Total are sums of '{var}'. They equal numbers of cases only when that variable counts cases; if it does, tick 'Value Variable counts cases'."),
+                        var = private$.safeLabel(self$options$y_var, note = TRUE)
+                    ),
+                    init = FALSE
+                )
             }
 
             for (i in seq_len(nrow(data))) {
@@ -2151,13 +2178,22 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 or_val <- NA_real_
                 or_clause <- ""
                 if (nrow(mat) == 2L && ncol(mat) == 2L && !is.null(ft$estimate) && length(ft$estimate) == 1L) {
-                    or_val <- as.numeric(ft$estimate[[1]])
-                    if (!is.null(ft$conf.int) && length(ft$conf.int) == 2L) {
-                        ci_pct <- round(conf_lvl * 100)
+                    or_est <- as.numeric(ft$estimate[[1]])
+                    # release review 2026-12-06 [LOW]: a zero cell sends the conditional OR to 0 or Inf,
+                    #   which printed "Inf" in the numeric Statistic cell and "OR = Inf (95% CI: 5.33-Inf)".
+                    #   Leave the cell blank (.addTestRow) and the OR out of the text, as jjbarstats does.
+                    if (is.finite(or_est) && or_est > 0 &&
+                        length(ft$conf.int) == 2L && all(is.finite(ft$conf.int))) {
+                        or_val <- or_est
+                        # module audit 2026-12-07 [LOW]: round() + %d printed "98% CI" for a
+                        # 97.5% interval; format() keeps the level the user chose.
+                        ci_pct <- base::format(100 * conf_lvl)
                         or_clause <- paste0("; ", sprintf(
-                            .("conditional OR = %.2f (%d%% CI: %.2f-%.2f)"),
+                            .("conditional OR = %.2f (%s%% CI: %.2f-%.2f)"),
                             or_val, ci_pct, ft$conf.int[1], ft$conf.int[2]
                         ))
+                    } else {
+                        or_clause <- paste0("; ", .("conditional odds ratio not estimable: a zero cell makes it 0 or infinite"))
                     }
                 }
                 prefix_lbl <- if (is.null(panel_lbl_safe)) "" else paste0(.fmt(.("Panel {panel}:"), panel = panel_lbl_safe), " ")
@@ -2506,7 +2542,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     interpretation = private$.safeLabel(paste("Test failed:", e$message), note = FALSE)
                 )
 
-                private$.addTestRow(rowKey = 1L, values = error_row)
+                # module audit 2026-12-07 [LOW]: a fixed key 1 duplicated (and accumulated
+                # with) a row already added before the failure; the error row has its own key.
+                private$.addTestRow(rowKey = "test_error", values = error_row)
             })
             # Notices are rendered once at the end of .run() (not here), so they
             # appear whether or not statistical tests are requested.

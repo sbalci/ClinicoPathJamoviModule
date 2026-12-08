@@ -204,7 +204,9 @@ options:
           name: custom
         - title: Lab Values Analysis (parametric, centrality line)
           name: lab_values
-        - title: Biomarker Distribution (nonparametric, robust)
+        # release review 2026-12-06 [LOW]: said "robust", but the preset sets nonparametric only
+        #   (and the centrality line, as Lab Values says); see .applyClinicalPreset().
+        - title: Biomarker Distribution (nonparametric, centrality line)
           name: biomarkers
         - title: Patient Characteristics (age, BMI - parametric)
           name: patient_chars

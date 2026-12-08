@@ -155,6 +155,10 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     private = list(
         # Set by .subtitleExpr when the takeover was attempted and failed.
         .subtitleFallback = NULL,
+        # module audit 2026-12-07 [LOW]: TRUE when the robust 3+-measurement AKP recomputation
+        # failed or was not finite. ggwithinstats' own subtitle would then print the uncorrected
+        # AKP this takeover exists to remove, so the subtitle is omitted instead of falling back.
+        .subtitleSuppressed = FALSE,
 
         # Fixed seed for the sampling-based paths (Bayesian MCMC, robust
         # bootstrap), so the same analysis reports the same numbers on every
@@ -219,7 +223,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.prepareOptions()
                 
                 # Clear any welcome message when variables are selected
-                self$results$todo$setContent("")
+                self$results$todo$setContent("<div></div>")  # "" is skipped by the jamovi client (module audit 2026-12-07)
             } else {
                 # Hide plot when insufficient variables selected
                 self$results$plot$setVisible(visible = FALSE)
@@ -348,12 +352,14 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
                 table$addRow(rowKey = i, values = list(
                     contrast = paste(e$second, if (e$ratio) "/" else "\u2212", e$first),
-                    effect = .(e$effect), pairs = e$n,
+                    # module audit 2026-12-07 [LOW]: effect/method/note are already translated by the
+                    # paired-effects helper; the outer .() re-translated them (and translated "").
+                    effect = e$effect, pairs = e$n,
                     units = if (e$ratio) .("ratio") else self$options$pairedUnits,
                     estimate = if (is.finite(e$estimate)) e$estimate else NULL,
                     lower = if (is.finite(e$lower)) e$lower else NULL,
                     upper = if (is.finite(e$upper)) e$upper else NULL,
-                    method = .(e$method), test = test, p = p, note = .(e$note)))
+                    method = e$method, test = test, p = p, note = e$note))
             }
             used_boot <- any(grepl("bootstrap", effects$method, ignore.case = TRUE))
             boot_caution <- if (used_boot && nrow(wide) < 15L)
@@ -418,12 +424,15 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                          num_measurements, sep = "|")
             if (identical(private$.subtitle_cache_key, key)) {
                 private$.subtitleFallback <- private$.subtitle_cache$fallback
+                private$.subtitleSuppressed <- isTRUE(private$.subtitle_cache$suppressed)
                 return(private$.subtitle_cache$expr)
             }
             private$.subtitleFallback <- NULL
+            private$.subtitleSuppressed <- FALSE
             expr <- private$.computeSubtitleExpr(long_data, opts, num_measurements)
             private$.subtitle_cache <- list(expr = expr,
-                                            fallback = private$.subtitleFallback)
+                                            fallback = private$.subtitleFallback,
+                                            suppressed = private$.subtitleSuppressed)
             private$.subtitle_cache_key <- key
             expr
         },
@@ -512,6 +521,26 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (any(!is.finite(unlist(res[intersect(c("statistic", "estimate"), names(res))])))) {
                 private$.subtitleFallback <- "paired differences are essentially constant"
                 return(NULL)
+            }
+            # statsExpressions 2.1.1 computes the robust AKP average for 3+ measurements on
+            # one value per condition (see fixRobustPairedAKP); recompute it on the data.
+            if (identical(opts$typestatistics, "robust") && num_measurements >= 3) {
+                res <- tryCatch(
+                    fixRobustPairedAKP(res, long_data, "measurement", "value", "rowid",
+                                       digits = opts$digits),
+                    error = function(e) e)
+                # module audit 2026-12-07 [LOW]: an error here, or a non-finite recomputed AKP
+                # (zero winsorized variance of one pairwise difference; the finiteness guard above
+                # ran before this step), used to return NULL and let ggwithinstats print the
+                # uncorrected AKP, with a note blaming 'Effect size type'. Omit the subtitle instead.
+                failed <- inherits(res, "condition") ||
+                    any(!is.finite(unlist(res[intersect(c("estimate", "conf.low", "conf.high"), names(res))])))
+                if (failed) {
+                    private$.subtitleSuppressed <- TRUE
+                    private$.subtitleFallback <- if (inherits(res, "condition")) conditionMessage(res)
+                        else .("the robust effect size is not finite for these data")
+                    return(NULL)
+                }
             }
             res$expression[[1]]
         },
@@ -1177,7 +1206,10 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "</ul>",
                 "<p><strong>", .("Contrast direction and effect-size intervals:"), "</strong> ",
                 .("Two-measurement plot subtitle statistics (t, V, Cohen's d, Hedges' g, rank-biserial r, and Bayesian posterior delta) evaluate First Measurement minus Second Measurement (negative when values increase over time), whereas the Paired Changes table reports Later minus Earlier (Second minus First, positive when values increase)."),
-                " ", .("For three or more measurements, confidence intervals reported in the plot subtitle for partial eta-squared, partial omega-squared, and Kendall's W (100 bootstrap iterations) are one-sided lower-bound intervals with fixed upper bound 1.00."), "</p>",
+                " ", .("For three or more measurements, confidence intervals reported in the plot subtitle for partial eta-squared, partial omega-squared, and Kendall's W (100 bootstrap iterations) are one-sided lower-bound intervals with fixed upper bound 1.00."),
+                # module audit 2026-12-07 [LOW]: the robust 3+-measurement effect size had no
+                # disclosure of its direction, its averaging, or its fixed interval level.
+                " ", .("For the robust test with three or more measurements, the effect size is the mean of the signed AKP effects over every pair of measurements, each taken as earlier minus later, so it is positive when values fall, and changes in opposite directions can cancel to about 0 beside a large F. Its interval is a 100-draw percentile bootstrap at a fixed 95% level, whatever the Confidence level option."), "</p>",
                 "<p><strong>", .("Missing data:"), "</strong> ",
                 .("Only subjects with finite values across every selected measurement are analyzed (complete-case listwise deletion, which assumes missingness is unrelated to unobserved outcome changes)."), "</p>",
                 "<p><strong>", .("Note on the Wilcoxon p-value:"), "</strong> ",
@@ -1254,6 +1286,13 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     private$.accumulateMessage(paste0(
                         "<br><strong>", .("No within-subject change:"), "</strong> ",
                         .("Every subject has the same value at every measurement. The plot subtitle is omitted because the paired test and standardized effect size are unavailable."),
+                        "<br>"))
+                } else if (isTRUE(private$.subtitleSuppressed)) {
+                    private$.accumulateMessage(paste0(
+                        "<br><strong>", .("Robust effect size unavailable:"), "</strong> ",
+                        .fmt(
+                            .("The plot subtitle is omitted because the robust AKP effect size across three or more measurements could not be computed ({reason})."),
+                            reason = private$.safeHtmlOutput(private$.subtitleFallback)),
                         "<br>"))
                 } else if (!is.null(private$.subtitleFallback)) {
                     is_const_err <- grepl("essentially constant", private$.subtitleFallback, ignore.case = TRUE)
@@ -1375,16 +1414,10 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
             }
 
-            # Additional validation
-            if (nrow(long_data) == 0) {
-                warning_msg <- paste0(
-                    "<br>", .("No complete data rows available after removing missing values."),
-                    "<br>", .("Please check your data for missing values in the selected variables."),
-                    "<br><hr>"
-                )
-                self$results$todo$setContent(warning_msg)
+            # module audit 2026-12-07 [LOW]: this branch wrote to `todo` from the renderer, which
+            # jamovi discards, and .prepareData() already returns NULL (with the message) first.
+            if (nrow(long_data) == 0)
                 return()
-            }
 
 
             # Checkpoint before expensive plot creation
@@ -1409,6 +1442,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # test statistic or effect size when differences are constant.
             if (!no_change && is.null(sub_expr) && !is.null(private$.subtitleFallback) &&
                 grepl("essentially constant", private$.subtitleFallback, fixed = TRUE))
+                no_change <- TRUE
+            if (!no_change && is.null(sub_expr) && isTRUE(private$.subtitleSuppressed))
                 no_change <- TRUE
 
             tryCatch({

@@ -475,8 +475,10 @@ test_that("C16 [VAL-linechart-15]: .correlationStrength() is sign-symmetric at e
   skip_if_not_installed("ggplot2")
   i_pos <- lc_val_cor(ClinicoPath::linechart(data = lc_val_make_r(30,  0.50), xvar = "x", yvar = "y", trendline = TRUE), "Pearson Correlation")$interpretation
   i_neg <- lc_val_cor(ClinicoPath::linechart(data = lc_val_make_r(30, -0.50), xvar = "x", yvar = "y", trendline = TRUE), "Pearson Correlation")$interpretation
-  expect_true(startsWith(i_pos, "strong "))
-  expect_true(startsWith(i_neg, "strong "))
+  # module audit 2026-12-07 [LOW] (C5): |r| = 0.50 is "moderate" on the shared Mukaka (2012) bands
+  # (was "strong" on linechart's old private bands); the sign symmetry is what this test pins.
+  expect_true(startsWith(i_pos, "moderate "))
+  expect_true(startsWith(i_neg, "moderate "))
 })
 
 test_that("C23 [VAL-linechart-16]: Unequal X spacing detected on small-scale (1e-12) numeric X", {
