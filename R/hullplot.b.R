@@ -32,6 +32,19 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             .renderNativeNotices(self, private$.noticeList)
         },
 
+        .sourcifyOption = function(option) {
+            name <- option$name
+            if (identical(name, "data")) return(super$.sourcifyOption(option))
+            if (!name %in% names(formals(hullplot))) return("")
+            value <- option$value
+            if (is.character(value)) {
+                if (length(value) != 1L || is.na(value) || identical(value, option$default))
+                    return("")
+                return(paste0(name, " = ", encodeString(value, quote = '"')))
+            }
+            super$.sourcifyOption(option)
+        },
+
         .validate_numeric_options = function() {
             check_range <- function(val, label, lo, hi) {
                 if (is.null(val)) return()
@@ -56,19 +69,21 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
             eligible <- character(0)
             for (lv in lvls) {
                 sub <- plot_data[plot_data[[group_var]] == lv, , drop = FALSE]
-                if (nrow(sub) < 4L) {
+                gx <- sub[[x_var]]
+                gy <- sub[[y_var]]
+                finite <- is.finite(gx) & is.finite(gy)
+                if (sum(finite) < 4L) {
                     too_small <- c(too_small, lv)
                     next
                 }
-                gx <- sub[[x_var]]
-                gy <- sub[[y_var]]
-                vx <- stats::var(gx, na.rm = TRUE)
-                vy <- stats::var(gy, na.rm = TRUE)
-                cov_mat <- tryCatch(stats::cov(cbind(gx, gy), use = "complete.obs"), error = function(e) NULL)
-                is_ok <- is.finite(vx) && is.finite(vy) && vx > 0 && vy > 0 && !is.null(cov_mat) &&
-                    all(is.finite(cov_mat)) &&
-                    (det(cov_mat) > 1e-12 * max(1, (vx + vy)^2))
-                if (is_ok) {
+                gx <- gx[finite]
+                gy <- gy[finite]
+                # Check the rank of centered, unit-free coordinates. Squaring the
+                # correlation and subtracting from 1 loses precision near collinearity.
+                gx <- gx / max(abs(gx), .Machine$double.xmin)
+                gy <- gy / max(abs(gy), .Machine$double.xmin)
+                centered <- cbind(gx - mean(gx), gy - mean(gy))
+                if (qr(centered, tol = sqrt(.Machine$double.eps))$rank == 2L) {
                     eligible <- c(eligible, lv)
                 } else {
                     degenerate <- c(degenerate, lv)
@@ -477,9 +492,9 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                 if (length(el_info$degenerate) > 0L) {
                     private$.addNotice(
                         "WARNING",
-                        .("Data ellipse omitted for collinear or constant group(s)"),
+                        .("Data ellipse omitted for groups with insufficient variation"),
                         .fmt(
-                            .("Group(s) {groups} have zero variance on an axis or strictly collinear points (singular 2D covariance), so no 95 percent data ellipse can be computed for them. Their hulls and points remain shown."),
+                            .("Group(s) {groups} have zero variance on an axis or points too close to a straight line to fit a 95 percent data ellipse reliably. Their hulls and points remain shown."),
                             groups = paste(el_info$degenerate, collapse = ", ")
                         )
                     )

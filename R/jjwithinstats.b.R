@@ -351,11 +351,11 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                 }
                 table$addRow(rowKey = i, values = list(
-                    contrast = paste(e$second, if (e$ratio) "/" else "\u2212", e$first),
+                    contrast = .safeCellText(paste(e$second, if (e$ratio) "/" else "\u2212", e$first)),
                     # module audit 2026-12-07 [LOW]: effect/method/note are already translated by the
                     # paired-effects helper; the outer .() re-translated them (and translated "").
                     effect = e$effect, pairs = e$n,
-                    units = if (e$ratio) .("ratio") else self$options$pairedUnits,
+                    units = if (e$ratio) .("ratio") else .safeCellText(self$options$pairedUnits),
                     estimate = if (is.finite(e$estimate)) e$estimate else NULL,
                     lower = if (is.finite(e$lower)) e$lower else NULL,
                     upper = if (is.finite(e$upper)) e$upper else NULL,
@@ -1576,7 +1576,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             ggplot2::aes(group = .data[["Subject_ID"]]),
                             colour = "grey", linewidth = 0.4)
                     }
-                    plot <- plot + ggplot2::geom_point(size = 1.2)
+                    if (isTRUE(self$options$ggpubrAddPoints))
+                        plot <- plot + ggplot2::geom_point(size = 1.2)
 
                 } else if (self$options$ggpubrPlotType == "boxplot") {
                     args <- list(
@@ -1698,9 +1699,23 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 p_str,
                                 length(unique(long_data$Subject_ID))))
                         } else {
-                            plot <- plot + ggplot2::labs(subtitle = sprintf(
-                                .("%s - see the main figure for the test statistic"),
-                                private$.testLabel(self$options$typestatistics, length(deps))))
+                            test_name <- private$.testLabel(self$options$typestatistics, length(deps))
+                            subtitle <- if (!isTRUE(self$options$resultssubtitle)) {
+                                .fmt(.("{test}. Enable 'Statistical results' on the main figure to request the test statistic."),
+                                     test = test_name)
+                            } else {
+                                opts <- private$.prepareOptions()
+                                main_expr <- private$.subtitleExpr(prepared, opts, length(deps))
+                                main_available <- !private$.noWithinChange(prepared) &&
+                                    !private$.subtitleSuppressed &&
+                                    !identical(private$.subtitleFallback, "paired differences are essentially constant") &&
+                                    (!is.null(main_expr) || length(rm_res$expression) > 0L)
+                                if (main_available)
+                                    .fmt(.("{test}. To read the test statistic, see the main figure."), test = test_name)
+                                else
+                                    .fmt(.("{test}. A test statistic is unavailable for these data."), test = test_name)
+                            }
+                            plot <- plot + ggplot2::labs(subtitle = subtitle)
                         }
                     }
                 }

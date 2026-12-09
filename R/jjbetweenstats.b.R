@@ -509,6 +509,13 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             out_ok
         },
 
+        .welchAnovaUnavailable = function(data, group_var, dep_var, opts) {
+            if (!identical(opts$typestatistics, "parametric") || isTRUE(opts$varequal) ||
+                !isTRUE(private$.nGroupLevels(data, group_var) >= 3L))
+                return(FALSE)
+            !isTRUE(private$.computeStatsResult(data, group_var, dep_var, opts)$ok)
+        },
+
         # Option-dependent subtitle diagnostics across ALL selected dependent variables.
         .subtitleDiagnosticsHtml = function(mydata) {
             private$.subtitleFallback <- NULL
@@ -551,9 +558,14 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     }
                 } else {
                     empty_sub_vars <- character()
+                    welch_unavailable_vars <- character()
                     fallback_msgs <- character()
                     for (v in deps) {
                         sub_v <- private$.subsetVar(mydata, v, include_grvar = FALSE)
+                        if (private$.welchAnovaUnavailable(sub_v, grp_col, v, opts)) {
+                            welch_unavailable_vars <- c(welch_unavailable_vars, v)
+                            next
+                        }
                         grp_counts <- table(droplevels(private$.cleanFactor(sub_v[[grp_col]])))
                         uncomputable <- length(grp_counts) < 2L ||
                             any(grp_counts < 2L) ||
@@ -568,9 +580,15 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             }
                         }
                     }
-                    private$.noStatisticVars <- empty_sub_vars
+                    private$.noStatisticVars <- c(empty_sub_vars, welch_unavailable_vars)
                     private$.subtitleFallback <- if (length(fallback_msgs) > 0L) fallback_msgs[1] else NULL
 
+                    if (length(welch_unavailable_vars) > 0L) {
+                        out <- c(out, paste0("<br>", .fmt(
+                            .("Welch's ANOVA could not be estimated for {vars}. The affected plots have no omnibus test subtitle."),
+                            vars = htmltools::htmlEscape(paste(welch_unavailable_vars, collapse = ", "))),
+                            "<br>"))
+                    }
                     if (length(empty_sub_vars) > 0L) {
                         out <- c(out, paste0(
                             "<br>",
@@ -1132,7 +1150,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 } else {
                     grp_counts <- table(droplevels(private$.cleanFactor(sub_data[[group_var]])))
                     uncomputable <- is_const || length(grp_counts) < 2L || any(grp_counts < 2L)
-                    if (!is.null(sub_expr) || uncomputable) {
+                    if (!is.null(sub_expr) || uncomputable ||
+                        (isTRUE(args_list$results.subtitle) &&
+                         private$.welchAnovaUnavailable(sub_data, group_var, dep_var, opts))) {
                         args_list$results.subtitle <- FALSE
                     }
                     if (uncomputable) {
@@ -1281,8 +1301,14 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         #   panel now gets the main figure's subtitle; a panel left on the package default says so.
         .fillGroupedBayesSubtitles = function(grouped_plot, group_var, dep_var, opts) {
             is_bayes <- identical(opts$typestatistics, "bayes")
-            if (!inherits(grouped_plot, "patchwork") || !isTRUE(opts$resultssubtitle))
+            if (!isTRUE(opts$resultssubtitle))
                 return(grouped_plot)
+            if (!inherits(grouped_plot, "patchwork")) {
+                if (inherits(grouped_plot, "gg") &&
+                    private$.welchAnovaUnavailable(grouped_plot$data, group_var, dep_var, opts))
+                    return(grouped_plot + ggplot2::labs(subtitle = NULL))
+                return(grouped_plot)
+            }
             for (i in seq_along(grouped_plot)) {
                 panel_i <- grouped_plot[[i]]
                 if (!inherits(panel_i, "gg") || (is_bayes && !is.null(panel_i$labels$subtitle)) ||
@@ -1291,6 +1317,8 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 sub_expr <- private$.subtitleExpr(panel_i$data, group_var, dep_var, opts)
                 if (!is.null(sub_expr)) {
                     grouped_plot[[i]] <- panel_i + ggplot2::labs(subtitle = sub_expr)
+                } else if (private$.welchAnovaUnavailable(panel_i$data, group_var, dep_var, opts)) {
+                    grouped_plot[[i]] <- panel_i + ggplot2::labs(subtitle = NULL)
                 } else if (!is_bayes && !is.null(panel_i$labels$subtitle)) {
                     note <- .("Subtitle: statistics package default for this panel; the selected test settings could not be computed here.")
                     old <- panel_i$labels$caption
@@ -2245,19 +2273,32 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             mydata <- private$.prepareData()
             opts <- private$.prepareOptions()
-            n_per_dep <- vapply(deps, function(v) nrow(private$.subsetVar(mydata, v, FALSE)), integer(1))
+            grp_col <- self$options$group
+            subs <- lapply(deps, function(v) private$.subsetVar(mydata, v, include_grvar = FALSE))
+            show_omnibus <- isTRUE(self$options$resultssubtitle)
+            no_welch <- if (show_omnibus) {
+                vapply(seq_along(deps), function(i) {
+                    private$.welchAnovaUnavailable(subs[[i]], grp_col, deps[i], opts)
+                }, logical(1))
+            } else {
+                rep(FALSE, length(deps))
+            }
+            show_omnibus <- show_omnibus && !all(no_welch)
+            method_deps <- if (show_omnibus) deps[!no_welch] else deps
+            method_subs <- if (show_omnibus) subs[!no_welch] else subs
+            n_per_dep <- vapply(method_subs, nrow, integer(1))
             n_total_str <- if (length(unique(n_per_dep)) <= 1L) {
                 as.character(n_per_dep[1])
             } else {
                 paste0(min(n_per_dep), "\u2013", max(n_per_dep))
             }
-            n_groups_vec <- vapply(deps, function(v) {
-                private$.nGroupLevels(private$.subsetVar(mydata, v, FALSE), self$options$group)
+            n_groups_vec <- vapply(method_subs, function(sub) {
+                private$.nGroupLevels(sub, grp_col)
             }, integer(1))
             valid_ng <- n_groups_vec[is.finite(n_groups_vec) & n_groups_vec >= 2L]
             n_groups <- if (length(valid_ng) > 0L) max(valid_ng) else 0L
 
-            dep_vars <- htmltools::htmlEscape(paste(deps, collapse = ", "))
+            dep_vars <- htmltools::htmlEscape(paste(method_deps, collapse = ", "))
             multi_var_note <- if (length(deps) == 1L) {
                 ""
             } else {
@@ -2274,11 +2315,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             } else {
                 private$.testLabel(n_groups)
             }
-            stats_source <- if (isTRUE(self$options$resultssubtitle)) {
-                .("the plot subtitle")
-            } else {
-                .("the plot subtitle (enable 'Statistical results' to display it)")
-            }
+            stats_source <- .("the plot subtitle")
 
             is_bayes <- identical(self$options$typestatistics, "bayes")
 
@@ -2291,7 +2328,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                                 fdr = "Benjamini-Hochberg", NULL)
             adjust_endpoints <- !is_bayes && length(deps) > 1L && !is.null(adj_method)
 
-            methods_tail <- if (is_bayes && n_groups <= 2L) {
+            methods_tail <- if (!show_omnibus) {
+                ""
+            } else if (is_bayes && n_groups <= 2L) {
                 .fmt(
                     .("Posterior difference estimates are reported with {ci}% equal-tailed credible intervals (ETI) and natural-log Bayes factors (log_e BF_01)."),
                     ci = round(100 * self$options$conflevel)
@@ -2315,7 +2354,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # module audit 2026-12-07 [LOW]: the Results line says the 3+-group parametric and
             # Kruskal-Wallis effect-size intervals are one-sided (alternative = "greater", upper bound
             # 1); the Methods sentence and the fill-in template still described a plain two-sided CI.
-            one_sided_ci <- !is_bayes && any(valid_ng >= 3L) &&
+            one_sided_ci <- show_omnibus && !is_bayes && any(valid_ng >= 3L) &&
                 self$options$typestatistics %in% c("parametric", "nonparametric")
             if (one_sided_ci)
                 methods_tail <- paste(methods_tail, .fmt(
@@ -2323,8 +2362,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     ci = round(100 * self$options$conflevel)))
 
             auto_lines <- character()
-            if (isTRUE(self$options$resultssubtitle)) {
-                subs <- lapply(deps, function(v) private$.subsetVar(mydata, v, include_grvar = FALSE))
+            if (show_omnibus) {
                 lines <- lapply(seq_along(deps), function(i)
                     private$.formatAutoFilledReportLine(deps[i], subs[[i]], opts))
                 if (adjust_endpoints) {
@@ -2347,7 +2385,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 }
             }
 
-            results_fill <- if (length(auto_lines) > 0L) {
+            results_fill <- if (!show_omnibus) {
+                paste0("<p>", .("The plots summarize the distributions by group."), "</p>")
+            } else if (length(auto_lines) > 0L) {
                 paste(auto_lines, collapse = "")
             } else if (is_bayes && n_groups <= 2L) {
                 paste0(
@@ -2391,7 +2431,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
             }
 
-            posthoc_clause <- if (self$options$pairwisecomparisons && n_groups > 2) {
+            posthoc_clause <- if (!all(no_welch) && self$options$pairwisecomparisons && n_groups > 2) {
                 if (identical(self$options$typestatistics, "parametric") && !identical(self$options$padjustmethod, "none")) {
                     paste0(.("Post-hoc pairwise comparisons used the Games-Howell studentized-range procedure."), " ")
                 } else {
@@ -2407,14 +2447,26 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ""
             }
 
-            methods_lead <- .fmt(
-                .("A between-groups analysis was conducted to compare {deps} across {nGroups} independent groups of {group} (n = {nTotal}) using {method}."),
-                deps = dep_vars,
-                nGroups = n_groups,
-                group = htmltools::htmlEscape(self$options$group),
-                nTotal = n_total_str,
-                method = htmltools::htmlEscape(test_method)
-            )
+            methods_lead <- if (!show_omnibus) {
+                .fmt(.("Descriptive summaries were produced for {deps} by {group} (n = {nTotal})."),
+                     deps = dep_vars, group = htmltools::htmlEscape(grp_col), nTotal = n_total_str)
+            } else {
+                .fmt(
+                    .("A between-groups analysis was conducted to compare {deps} across {nGroups} independent groups of {group} (n = {nTotal}) using {method}."),
+                    deps = dep_vars,
+                    nGroups = n_groups,
+                    group = htmltools::htmlEscape(grp_col),
+                    nTotal = n_total_str,
+                    method = htmltools::htmlEscape(test_method)
+                )
+            }
+            welch_note <- if (any(no_welch)) {
+                paste0(" ", .fmt(
+                    .("Welch's ANOVA could not be estimated for {vars}. The test requires a finite, positive variance in each group."),
+                    vars = htmltools::htmlEscape(paste(deps[no_welch], collapse = ", "))))
+            } else {
+                ""
+            }
 
             report_template <- paste0(
                 "<div style='padding: 15px; background-color: rgba(138, 155, 172, 0.06); border: 1px solid #dee2e6; margin: 10px 0; color: inherit;'>",
@@ -2429,6 +2481,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 },
                 posthoc_clause,
                 methods_tail,
+                welch_note,
                 "</p>",
                 multi_var_note,
                 "<h5>", .("Results:"), "</h5>",

@@ -186,6 +186,13 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .addAnalysisNote = function(msg) {
                 private$.analysis_notes <- c(private$.analysis_notes, msg)
             },
+            .zeroLogCutoffNote = function(log_offset) {
+                if (isTRUE(self$options$show_clinical_cutoff) && isTRUE(self$options$log_transform) &&
+                    isTRUE(self$options$clinical_cutoff == 0) && log_offset == 0) {
+                    return(.("A cutoff of 0 has no finite position on the log scale, so the clinical cutoff line was omitted. Use the original scale to display this cutoff."))
+                }
+                NULL
+            },
             # The statistics panels compare Fill levels pooled across X when a Fill
             # variable is set; the plot is drawn by X, so say which grouping was tested.
             .poolingNote = function(x_var, group_var) {
@@ -413,7 +420,6 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 # Get data and variables
-                dataset <- self$data
                 y_var <- self$options$y_var
                 x_var <- self$options$x_var
                 fill_var <- self$options$fill_var
@@ -425,6 +431,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 prep <- private$.prepare_analysis_data(emit_notes = TRUE)
+                dataset <- prep$source_data
                 analysis_data <- prep$data
                 analysis_vars <- prep$analysis_vars
 
@@ -722,15 +729,22 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 }
                 analysis_vars <- unique(analysis_vars[!(is.na(analysis_vars) | analysis_vars == "")])
 
+                # Retain a selected ID for missing-data counts and dependence checks even
+                # when it is optional for the selected outputs.
+                source_vars <- unique(c(analysis_vars, intersect(id_var, names(dataset))))
+                source_data <- dataset[source_vars]
+                for (variable in source_vars)
+                    source_data[[variable]] <- .jjNormalizeFactorNA(source_data[[variable]])
+
                 # Decode y_var before row subsetting so jamovi column attributes (e.g. "values"
                 # on labelled ordinal/integer factors) survive intact.
-                y_decoded_full <- private$.to_numeric_safe(dataset[[y_var]])
-                analysis_data <- as.data.frame(dataset[analysis_vars], stringsAsFactors = FALSE)
+                y_decoded_full <- private$.to_numeric_safe(source_data[[y_var]])
+                analysis_data <- as.data.frame(source_data[analysis_vars], stringsAsFactors = FALSE)
                 cc_mask <- stats::complete.cases(analysis_data)
                 analysis_data <- analysis_data[cc_mask, , drop = FALSE]
                 analysis_data[[y_var]] <- y_decoded_full[cc_mask]
-                if (!is.null(id_var) && id_var != "" && id_var %in% names(dataset) && !(id_var %in% names(analysis_data))) {
-                    analysis_data[[id_var]] <- dataset[[id_var]][cc_mask]
+                if (!is.null(id_var) && id_var %in% setdiff(source_vars, analysis_vars)) {
+                    analysis_data[[id_var]] <- source_data[[id_var]][cc_mask]
                 }
 
                 if (nrow(analysis_data) == 0) {
@@ -809,6 +823,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     analysis_data[[y_var]] <- log(analysis_data[[y_var]] + log_offset)
                 }
                 private$.log_offset <- log_offset
+                if (isTRUE(emit_notes))
+                    private$.addAnalysisNote(private$.zeroLogCutoffNote(log_offset))
 
                 # Handle outliers if requested
                 if (isTRUE(emit_notes)) {
@@ -866,7 +882,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
 
-                list(data = analysis_data, analysis_vars = analysis_vars, change_y = change_y)
+                list(data = analysis_data, analysis_vars = analysis_vars, change_y = change_y,
+                     source_data = source_data)
             },
             .plot = function(image, ggtheme, theme, ...) {
                 # render-route: data - state holds readiness flag and comparison summary only (no raw rows)
@@ -1316,6 +1333,10 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                                 color = "red",
                                 size = 3
                             )
+                    } else {
+                        cutoff_note <- private$.zeroLogCutoffNote(log_offset)
+                        if (!is.null(cutoff_note))
+                            p <- private$.appendPlotNote(p, cutoff_note)
                     }
                 }
 

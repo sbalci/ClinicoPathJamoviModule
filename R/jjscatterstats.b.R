@@ -61,7 +61,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(self$options$grvar)) {
                 mydata <- self$data
                 grvar <-  self$options$grvar
-                num_levels <- nlevels(droplevels(as.factor(mydata[[grvar]])))
+                num_levels <- nlevels(droplevels(as.factor(.jjNormalizeFactorNA(mydata[[grvar]]))))
                 # Cap the sizing multiplier so many-level factors do not blow up
                 # the canvas; the panels themselves still all render.
                 sizing_levels <- max(1, min(num_levels, 16))
@@ -118,19 +118,6 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.warnCorrMethodMismatch()
             private$.generateExplanations()
 
-            # grouped_ggscatterstats() and ggpubrPlot2 have no p-adjustment argument:
-            # each facet's correlation is tested at the nominal level and the raw p is
-            # printed on that panel. Fire whenever grouped statistics are shown on
-            # either plot2 (resultssubtitle) or ggpubrPlot2 (addGGPubrPlot & ggpubrAddCorr).
-            show_grouped_stats <- isTRUE(private$.option("resultssubtitle")) ||
-                (isTRUE(private$.option("addGGPubrPlot")) && isTRUE(self$options$ggpubrAddCorr))
-            if (!is.null(self$options$grvar) && show_grouped_stats) {
-                n_groups <- length(unique(stats::na.omit(self$data[[self$options$grvar]])))
-                if (n_groups > 1)
-                    private$.appendWarning(.fmt(.("<b>One test per group, unadjusted.</b> Each of the {groups} panels shows its own correlation tested at the nominal level, with no correction for the fact that {groups} tests are being read together. If you are screening groups rather than testing one pre-specified comparison, adjust the p-values yourself (Holm or FDR over the {groups} values) before drawing conclusions."),
-                        groups = n_groups))
-            }
-
             # Guard identical x and y variables before correlation calculation.
             same_var <- identical(self$options$dep, self$options$group)
             if (same_var) {
@@ -162,12 +149,16 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(x_vals) && !is.null(y_vals)) {
                 # is.finite(), not complete.cases(): complete.cases() counts an Inf as a
                 # present value, so an all-Inf column looked like perfectly good data.
-                complete <- is.finite(x_vals) & is.finite(y_vals)
+                complete <- private$.completePairs(checkData)
                 n_complete <- sum(complete)
                 degenerate <- n_complete < 3 ||
                     length(unique(x_vals[complete])) < 2 ||
                     length(unique(y_vals[complete])) < 2
-                if (degenerate) {
+                if (n_complete == 0L) {
+                    private$.appendWarning(
+                        .("There are 0 complete pairs of values. A scatter plot requires both measurements on the same row."),
+                        type = "STRONG_WARNING")
+                } else if (degenerate) {
                     # Each branch is a complete translatable clause rather than a glued
                     # fragment, so a translator can reorder it inside the sentence below.
                     reason <- if (n_complete == 1)
@@ -189,16 +180,17 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # detect in .run() so users get an explicit warning instead of a silent blank
             # subtitle and misleading "Completed" INFO notice.
             ty_now <- as.character(private$.option("typestatistics"))
+            show_subtitle <- isTRUE(private$.option("resultssubtitle"))
+            show_frequentist_split <- show_subtitle && ty_now %in% c("parametric", "nonparametric", "robust")
+            show_publication_split <- isTRUE(private$.option("addGGPubrPlot")) &&
+                isTRUE(self$options$ggpubrAddCorr)
             winsor_collapsed <- FALSE
+            win_var_ok <- function(v) {
+                gv <- as.integer(floor(0.2 * length(v)))
+                s <- sort(v)
+                s[gv + 1L] < s[length(s) - gv]
+            }
             if (!degenerate && !same_var && identical(ty_now, "robust") && n_complete >= 3L) {
-                win_var_ok <- function(v) {
-                    nv <- length(v)
-                    gv <- as.integer(floor(0.2 * nv))
-                    s <- sort(v)
-                    lo <- s[gv + 1L]; hi <- s[nv - gv]
-                    v[v < lo] <- lo; v[v > hi] <- hi
-                    length(unique(v)) >= 2L
-                }
                 xw_ok <- win_var_ok(x_vals[complete])
                 yw_ok <- win_var_ok(y_vals[complete])
                 if (!xw_ok || !yw_ok) {
@@ -214,9 +206,11 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Bayesian correlation at the |r| = 1 boundary: .computeCorrStats() declines the
             # pair (no Bayes factor or posterior is defined there); tell the user why the
             # coefficient is missing (module audit 2026-12-07).
+            bayes_boundary <- FALSE
             if (!degenerate && !same_var && identical(ty_now, "bayes") && n_complete >= 3L) {
                 r_obs <- suppressWarnings(stats::cor(x_vals[complete], y_vals[complete]))
-                if (is.finite(r_obs) && abs(r_obs) >= 1 - 1e-12) {
+                bayes_boundary <- is.finite(r_obs) && abs(r_obs) >= 1 - 1e-12
+                if (bayes_boundary) {
                     private$.appendWarning(
                         .("<b>Bayesian correlation not computed:</b> the two variables are perfectly linearly related (|r| = 1), for example the same measurement recorded in two units. No Bayes factor or posterior distribution is defined at this boundary, so the plot shows the points without a coefficient."),
                         type = "STRONG_WARNING")
@@ -224,9 +218,9 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             # Per-subgroup degenerate and tiny-sample guard for grouped plots.
-            has_subgroup_strong <- FALSE
             n_active_groups <- 0L
             n_complete_grouped <- n_complete
+            n_pvalue_groups <- 0L
             if (!degenerate && !is.null(self$options$grvar) && !is.null(checkData[[self$options$grvar]])) {
                 g_col <- checkData[[self$options$grvar]]
                 g_non_na <- !is.na(g_col)
@@ -236,7 +230,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 } else {
                     unique(as.character(g_col[g_non_na]))
                 }
-                n_active_groups <- length(g_lvls)
+                n_active_groups <- length(unique(g_col[complete & g_non_na]))
                 degen_grps <- character(0)
                 tiny_grps <- character(0)
                 for (lv in g_lvls) {
@@ -246,17 +240,28 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     ng <- sum(ok_g)
                     if (ng < 3L || length(unique(xg[ok_g])) < 2L || length(unique(yg[ok_g])) < 2L) {
                         degen_grps <- c(degen_grps, paste0(htmltools::htmlEscape(lv), " (n = ", ng, ")"))
-                    } else if (ng < 10L) {
-                        tiny_grps <- c(tiny_grps, paste0(htmltools::htmlEscape(lv), " (n = ", ng, ")"))
+                        next
                     }
+                    if (ng < 10L)
+                        tiny_grps <- c(tiny_grps, paste0(htmltools::htmlEscape(lv), " (n = ", ng, ")"))
+                    main_reports_p <- show_frequentist_split &&
+                        (!identical(ty_now, "robust") || (win_var_ok(xg[ok_g]) && win_var_ok(yg[ok_g])))
+                    if (!same_var && (main_reports_p || show_publication_split))
+                        n_pvalue_groups <- n_pvalue_groups + 1L
+                }
+                if (n_pvalue_groups > 1L) {
+                    message <- if (show_frequentist_split) {
+                        .("<b>One test per group, unadjusted.</b> Frequentist results in the split plots report raw p-values for {groups} groups. If you are screening groups rather than testing one pre-specified comparison, adjust the p-values (Holm or FDR) before drawing conclusions.")
+                    } else {
+                        .("<b>One test per group, unadjusted.</b> The split publication-ready plot reports raw p-values for {groups} groups. If you are screening groups rather than testing one pre-specified comparison, adjust the p-values (Holm or FDR) before drawing conclusions.")
+                    }
+                    private$.appendWarning(.fmt(message, groups = n_pvalue_groups))
                 }
                 if (length(degen_grps) > 0L) {
-                    has_subgroup_strong <- TRUE
                     private$.appendWarning(.fmt(.("<b>Correlation not computed in subgroup(s):</b> {groups}. A correlation needs at least 3 complete pairs and variation in both variables within each group."),
                         groups = paste(degen_grps, collapse = ", ")), type = "STRONG_WARNING")
                 }
                 if (length(tiny_grps) > 0L) {
-                    has_subgroup_strong <- TRUE
                     private$.appendWarning(.fmt(.("<b>Very small sample in subgroup(s):</b> {groups}. Correlations from fewer than 10 pairs have very wide confidence intervals and should be treated as descriptive only."),
                         groups = paste(tiny_grps, collapse = ", ")), type = "STRONG_WARNING")
                 }
@@ -277,23 +282,27 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ))
             }
 
-            if (!degenerate && !winsor_collapsed && !same_var && n_complete >= 3L) {
-                private$.generateSummary(checkData)
-                ty <- as.character(private$.option("typestatistics"))
-                method_lbl <- switch(
-                    ty,
-                    parametric = .("Pearson correlation"),
-                    nonparametric = .("Spearman correlation"),
-                    robust = .("Winsorized Pearson correlation"),
-                    bayes = .("Bayesian Pearson correlation"),
-                    .("Correlation")
-                )
+            if (!degenerate && !winsor_collapsed && !same_var && n_complete >= 3L &&
+                (show_subtitle || isTRUE(self$options$showSummary))) {
+                pooled <- NULL
+                if (!bayes_boundary) {
+                    private$.checkpoint()
+                    pooled <- withr::with_seed(self$options$seed, private$.computeCorrStats(
+                        x_vals, y_vals, type = ty_now, conf_level = self$options$conflevel,
+                        digits = self$options$k))
+                    if (!isTRUE(pooled$valid) || !isTRUE(is.finite(pooled$estimate)))
+                        pooled <- NULL
+                }
+                private$.generateSummary(checkData, pooled)
+                if (is.null(pooled))
+                    return()
                 info_msg <- if (n_active_groups > 1L) {
-                    .fmt(.("Completed {method} on {n} complete pairs across {groups} groups."),
-                         method = method_lbl, n = n_complete_grouped, groups = n_active_groups)
+                    .fmt(.("Completed pooled {method} on {n} complete pairs. The split plots have {splitN} complete pairs across {groups} groups."),
+                         method = pooled$method, n = pooled$n,
+                         splitN = n_complete_grouped, groups = n_active_groups)
                 } else {
                     .fmt(.("Completed {method} on {n} complete pairs."),
-                         method = method_lbl, n = n_complete)
+                         method = pooled$method, n = pooled$n)
                 }
                 private$.setNativeNotice(
                     name = "analysisComplete",
@@ -662,9 +671,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # match the plot subtitle bit-for-bit. Magnitude/direction interpretation
         # uses one complete .() sentence per band (no spliced adjectives) so
         # translations remain grammatical across languages.
-        # significant = FALSE when the interval includes 0 (or p >= alpha = 1 - conflevel without an
-        # interval): the strength word then describes the point estimate only, and
-        # the sentence says the data are compatible with no association.
+        # The p-value is evaluated at alpha = 1 - conflevel. For a non-significant
+        # result, the strength word describes the point estimate only.
         .summaryBandSentence = function(est, significant = TRUE) {
             if (!is.finite(est)) return("")
             # Bands follow Mukaka (2012) through the module's one shared convention
@@ -675,14 +683,14 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!isTRUE(significant) && band_key != "negligible")
                 return(switch(
                     band_key,
-                    pos_weak        = .("The point estimate is a weak positive association, but the result is not statistically significant: the data are also compatible with no association."),
-                    pos_moderate    = .("The point estimate is a moderate positive association, but the result is not statistically significant: the data are also compatible with no association."),
-                    pos_strong      = .("The point estimate is a strong positive association, but the result is not statistically significant: the data are also compatible with no association."),
-                    pos_very_strong = .("The point estimate is a very strong positive association, but the result is not statistically significant: the data are also compatible with no association."),
-                    neg_weak        = .("The point estimate is a weak negative association, but the result is not statistically significant: the data are also compatible with no association."),
-                    neg_moderate    = .("The point estimate is a moderate negative association, but the result is not statistically significant: the data are also compatible with no association."),
-                    neg_strong      = .("The point estimate is a strong negative association, but the result is not statistically significant: the data are also compatible with no association."),
-                    neg_very_strong = .("The point estimate is a very strong negative association, but the result is not statistically significant: the data are also compatible with no association."),
+                    pos_weak        = .("The point estimate is a weak positive association, but the result is not statistically significant under the p-value criterion."),
+                    pos_moderate    = .("The point estimate is a moderate positive association, but the result is not statistically significant under the p-value criterion."),
+                    pos_strong      = .("The point estimate is a strong positive association, but the result is not statistically significant under the p-value criterion."),
+                    pos_very_strong = .("The point estimate is a very strong positive association, but the result is not statistically significant under the p-value criterion."),
+                    neg_weak        = .("The point estimate is a weak negative association, but the result is not statistically significant under the p-value criterion."),
+                    neg_moderate    = .("The point estimate is a moderate negative association, but the result is not statistically significant under the p-value criterion."),
+                    neg_strong      = .("The point estimate is a strong negative association, but the result is not statistically significant under the p-value criterion."),
+                    neg_very_strong = .("The point estimate is a very strong negative association, but the result is not statistically significant under the p-value criterion."),
                     ""))
             switch(
                 band_key,
@@ -734,9 +742,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                               else if (lbf01 <= -log(30)) .("very strong")
                               else if (lbf01 <= -log(10)) .("strong")
                               else .("moderate")
-                    dir_str <- if (st$estimate > 0) .("positive") else .("negative")
-                    .fmt(.("The Bayes factor provides {ev} evidence for a {dir} association."),
-                         ev = ev_str, dir = dir_str)
+                    .fmt(.("The Bayes factor provides {ev} evidence for a correlation under the two-sided alternative."),
+                         ev = ev_str)
                 } else if (is.finite(lbf01) && lbf01 >= log(3)) {
                     ev_str <- if (lbf01 >= log(100)) .("extreme")
                               else if (lbf01 >= log(30)) .("very strong")
@@ -758,15 +765,15 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             p_dp <- max(dp, 3L)
             p_cut <- 10^(-p_dp)
+            alpha_sig <- round(1 - st$conf_level, 10)
             # Use structural entity &lt; because summary is rendered inside HTML <p>.
             p_txt <- if (!is.finite(st$p.value)) {
                 "p = NA"
             } else if (st$p.value < p_cut) {
                 sprintf(paste0("p &lt; %.", p_dp, "f"), p_cut)
             } else {
-                sprintf(paste0("p = %.", p_dp, "f"), st$p.value)
+                paste0("p = ", private$.fmtStatVal(st$p.value, p_dp, cutoff = alpha_sig))
             }
-            alpha_sig <- round(1 - st$conf_level, 10)
             significant <- is.finite(st$p.value) && st$p.value < alpha_sig
             band_sentence <- private$.summaryBandSentence(st$estimate, significant)
             if (!is.na(alpha_sig) && abs(alpha_sig - 0.05) > 1e-9 && nzchar(band_sentence)) {
@@ -799,7 +806,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             as.integer(strtoi(substr(h, 1L, 7L), base = 16L) %% 2147483629L) + 1L
         },
 
-        .generateSummary = function(d) {
+        .generateSummary = function(d, st_all) {
             if (!isTRUE(self$options$showSummary)) return(invisible(NULL))
 
             dep <- self$options$dep
@@ -809,14 +816,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             x_lbl <- htmltools::htmlEscape(dep)
             y_lbl <- htmltools::htmlEscape(grp)
 
-            st_all <- withr::with_seed(
-                self$options$seed,
-                private$.computeCorrStats(
-                    d[[dep]], d[[grp]],
-                    type = ty, conf_level = self$options$conflevel, digits = dp
-                )
-            )
-            if (!isTRUE(st_all$valid)) {
+            if (is.null(st_all)) {
                 # Say so rather than leave the panel blank or showing the previous run's text
                 # (module audit 2026-12-07; the reason is in the notice above the plot).
                 self$results$summary$setContent(paste0("<p>",
@@ -940,6 +940,10 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             d[[dep]] <- jmvcore::toNumeric(d[[dep]])
             d[[group]] <- jmvcore::toNumeric(d[[group]])
 
+            grvar <- self$options$grvar
+            if (!is.null(grvar) && grvar %in% names(d))
+                d[[grvar]] <- .jjNormalizeFactorNA(d[[grvar]])
+
             if (!is.numeric(d[[dep]]) || !is.numeric(d[[group]]))
                 jmvcore::reject(.('Both scatterplot variables must be numeric.'))
 
@@ -963,6 +967,10 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             d
         },
 
+        .completePairs = function(data) {
+            is.finite(data[[self$options$dep]]) & is.finite(data[[self$options$group]])
+        },
+
         # Statistically validated correlation engine shared across .plot, .plot2 and .plot3.
         # Resolves upstream correlation 0.8.8 defects:
         #   (1) Bayesian HDI now honours conf_level directly via BayesFactor::posterior()
@@ -984,10 +992,14 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             c(s[idx], s[idx + w])
         },
 
-        .fmtStatVal = function(val, dp = 2L) {
+        .fmtStatVal = function(val, dp = 2L, cutoff = NULL) {
             if (is.null(val) || length(val) != 1L || !is.finite(val))
                 return("NA")
             dp <- max(0L, min(5L, as.integer(dp)))
+            if (!is.null(cutoff)) {
+                near <- .jjPValueNearCutoff(val, cutoff, dp)
+                if (!is.null(near)) return(near)
+            }
             if (val != 0 && abs(val) < 10^(-dp) && dp > 0L) {
                 sprintf(paste0("%.", dp, "e"), val)
             } else {
@@ -1167,7 +1179,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )))
             }
 
-            p_s <- private$.fmtStatVal(st$p.value, dp)
+            p_s <- private$.fmtStatVal(st$p.value, dp, cutoff = round(1 - st$conf_level, 10))
             # module audit 2026-12-07 [LOW]: an exact p = 0 (|r| = 1, or t = +/-Inf under the
             # robust method) printed "p = 0.00"; show it as p < 10^-dp, as the Summary does.
             p_term <- if (isTRUE(st$p.value == 0)) {
@@ -1212,6 +1224,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
 
             plotData <- private$.prepData()
+            if (!any(private$.completePairs(plotData))) return(FALSE)
 
             # Prepare arguments for ggscatterstats
             labels <- private$.resolveLabels(includeGrvar = FALSE)
@@ -1323,6 +1336,10 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
 
             plotData <- private$.prepData()
+            split_values <- plotData[[self$options$grvar]]
+            plotData <- plotData[!is.na(split_values) & private$.completePairs(plotData), , drop = FALSE]
+            if (nrow(plotData) == 0L)
+                return(FALSE)
 
             # Prepare arguments for grouped_ggscatterstats
             labels <- private$.resolveLabels(includeGrvar = TRUE)
@@ -1471,6 +1488,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
 
             plotData <- private$.prepData()
+            if (!any(private$.completePairs(plotData))) return(FALSE)
 
             # Prepare title and labels
             labels <- private$.resolveLabels(includeGrvar = FALSE)
@@ -1769,7 +1787,8 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Guard against degenerate x or y (ggpubr:::StatCor checks only unique(x) < 2,
             # leaving constant y to render literal "R = NA, NA").
             x_v <- mydata[[dep]]; y_v <- mydata[[group]]
-            ok_v <- is.finite(x_v) & is.finite(y_v)
+            ok_v <- private$.completePairs(mydata)
+            if (!any(ok_v)) return(FALSE)
             can_corr <- !identical(dep, group) && sum(ok_v) >= 3L &&
                 length(unique(x_v[ok_v])) >= 2L && length(unique(y_v[ok_v])) >= 2L
 
@@ -1844,9 +1863,10 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Exclude rows with missing grouping variable so ggpubrPlot2 matches
             # plot2 (grouped_ggscatterstats) and does not create a spurious "NA" facet.
-            mydata <- mydata[!is.na(mydata[[grvar]]), , drop = FALSE]
+            keep <- !is.na(mydata[[grvar]]) & private$.completePairs(mydata)
+            mydata <- mydata[keep, , drop = FALSE]
             if (nrow(mydata) == 0L)
-                return()
+                return(FALSE)
 
             # Determine which strata have enough variation to compute a valid correlation
             # (prevents ggpubr:::StatCor from printing "R = NA, NA" on constant-y facets).

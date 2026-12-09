@@ -112,10 +112,10 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .run = function() {
 
             private$.noticeList <- list()
-            # This Html result persists on the R6 object across option changes.
-            # Render the empty list immediately so a notice from the previous
-            # run cannot survive when the new run has nothing to report.
+            # Clear results from the previous network before validating the new inputs.
             private$.renderNotices()
+            for (name in c("todo", "networkStats", "assumptions", "reportSentence", "glossary"))
+                self$results[[name]]$setContent("<div></div>")
 
             # Check for required variables
             if (is.null(self$options$source) || is.null(self$options$target) || 
@@ -136,10 +136,6 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     sep = "\n"
                 )
                 self$results$todo$setContent(todo)
-                # module audit 2026-12-07 [LOW] (C2): "" is skipped by the client, so a panel left ticked
-                # kept the previous text; "<div></div>" actually clears it.
-                # Clear report sentence when no variables selected
-                self$results$reportSentence$setContent("<div></div>")
                 return()
             }
 
@@ -163,9 +159,6 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (!is.null(ov_msg))
                     private$.addNotice('INFO', .('Analysis Preset Active'), ov_msg)
             }
-            # Update assumptions panel when variables change
-            private$.updateAssumptionsPanel()
-
             # Prepare and validate the network data
             private$.checkpoint()  # Before expensive network data processing
             network_data <- private$.prepareNetworkData()
@@ -173,6 +166,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (is.null(network_data)) {
                 jmvcore::reject(.("The network could not be prepared from the selected data."))
             }
+            private$.updateAssumptionsPanel()
             
             # Generate network statistics
             if (self$options$showStats) {
@@ -917,7 +911,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             if (n_nodes > 1 && !igraph::is_connected(g, mode = "weak")) {
                 private$.addNotice("WARNING", .("Disconnected Network"),
-                    .("This network contains isolated components. Betweenness is computed only within a component, so nodes unreachable from others are assigned zero centrality and the reported hub describes its own component rather than the whole network."))
+                    .("This network has disconnected components. Betweenness counts shortest paths within components. The reported hub ranking covers nodes across the whole network."))
             }
 
             # Info for sparse networks (helpful guidance, not a problem)

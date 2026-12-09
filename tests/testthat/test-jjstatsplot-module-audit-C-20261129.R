@@ -43,10 +43,12 @@
         x
     }
     env$`%>%` <- magrittr::`%>%`
-    env$.parsed <- parse(file.path(.audit_c_root(), "R", paste0(name, ".b.R")))
+    source_dir <- file.path(.audit_c_root(), "R")
+    sys.source(file.path(source_dir, "utils-ggstatsplot.R"), envir = env)
+    env$.parsed <- parse(file.path(source_dir, paste0(name, ".b.R")))
     # Bind optional new helpers as well, so each fixture exercises the unchanged original too.
     helpers <- c(".metricName", ".metricVec", ".countColumn", ".countVec",
-                 ".normalizeFactorNA", ".logScaleAllowed")
+                 ".normalizeFactorNA", ".logScaleAllowed", ".clearComparisonNotices")
     for (method in unique(c(helpers, methods))) {
         expr <- .audit_c_method(env$.parsed, method)
         if (!is.null(expr)) env$private[[method]] <- eval(expr, envir = env)

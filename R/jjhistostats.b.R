@@ -682,15 +682,15 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 use_bw <- isTRUE(private$.option("changebinwidth"))
                 bw_val <- private$.option("binwidth")
 
-                # Check if binwidth is positive when manually or preset specified
-                if (use_bw && (!is.null(bw_val) && bw_val <= 0)) {
-                    return(list(valid = FALSE, message = .("Bin width must be a positive number.")))
+                if (use_bw && (!is.numeric(bw_val) || length(bw_val) != 1L ||
+                               !is.finite(bw_val) || bw_val <= 0)) {
+                    return(list(valid = FALSE, message = .("Bin width must be a finite positive number.")))
                 }
 
                 # A positive but tiny bin width is fully enterable in the GUI (or via a preset
                 # like pathology_scores on a wide-range variable) and produces an EMPTY panel:
                 # ggplot2 refuses more than 1,000,000 bins, and that error goes to stderr.
-                if (use_bw && !is.null(bw_val) && bw_val > 0) {
+                if (use_bw) {
                     max_bins <- 5000
                     for (v in self$options$dep) {
                         if (!v %in% names(self$data)) next
@@ -992,8 +992,13 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     # (stat_bin() cannot build breaks over a zero range and its error only
                     # reaches stderr), so say so rather than leaving the user to guess.
                     if (length(unique(var_data)) == 1) {
+                        constant_msg <- if (isTRUE(private$.option("changebinwidth"))) {
+                            .("<strong>Variable '{var}' has constant values</strong> (every row is {value}). The manual bin width can display their count, but there is no spread to summarize and no statistical test is run.")
+                        } else {
+                            .("<strong>Variable '{var}' has constant values</strong> (every row is {value}). There is no range to bin, so the histogram panel for this variable will be empty. Check the variable selection and any active row filters.")
+                        }
                         warnings <- c(warnings, STRONG_WARNING = .fmt(
-                            .("<strong>Variable '{var}' has constant values</strong> (every row is {value}). There is no range to bin, so the histogram panel for this variable will be empty. Check the variable selection and any active row filters."),
+                            constant_msg,
                             var = htmltools::htmlEscape(var),
                             value = htmltools::htmlEscape(base::format(var_data[1]))))
                     }
@@ -1999,6 +2004,22 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
             }
         ), # End of private list
         public = list(
+            #' @description Initialize the analysis before validating a custom bin width.
+            #' @param noThrow Whether initialization errors are stored in the results.
+            init = function(noThrow = FALSE) {
+                # jmvcore checks Number bounds before .run() and cannot compare NA
+                # or NaN. Defer their validation to the enabled custom-binwidth check.
+                option <- self$options$option("binwidth")
+                width <- option$value
+                if (length(width) == 1L && is.na(width)) {
+                    option$value <- option$default
+                    on.exit({
+                        option$value <- width
+                        private$overrides$binwidth <- NULL
+                    }, add = TRUE)
+                }
+                super$init(noThrow = noThrow)
+            },
             #' @description
             #' Generate R source code for Histogram Statistics analysis
             #' @return Character string with R syntax for reproducible analysis

@@ -673,10 +673,23 @@ children:
     assert 'bad.u.yaml:4' in warns, warns                             # CollapseBox (ggpubr)
     assert 'bad.r.yaml:25' in warns and 'bad.b.R:20' in warns, warns  # Cramer's V in YAML and R string
     assert 'bad.b.R:21' not in warns, warns                           # accented Cram\u00e9r's V is clean
-    # Clean menuIcons passes
+    # An empty map, a draft-only key, and a different registered asset leave icon.svg unused.
     rg.WARN.clear()
     os.remove(os.path.join(m, 'inst/jamovi/icon.svg'))
+    write(m, 'jamovi/figure.svg', '<svg/>\n')
+    for mapping in ('menuIcons: {}\n', 'menuIcons:\n  JJStatsPlotD: icon.svg\n',
+                    'menuIcons:\n  JJStatsPlot: figure.svg\n'):
+        write(m, 'jamovi/0000.yaml', mapping)
+        rg.check_menu_icons()
+        assert any('no shipped menuGroup references jamovi/icon.svg' in w for w in rg.WARN), rg.WARN
+        rg.WARN.clear()
+
+    # A correctly mapped ribbon icon and an unrelated SVG asset may coexist.
     write(m, 'jamovi/0000.yaml', 'name: fake\nversion: 1.1.9\nminApp: 28.0.0\nmenuIcons:\n  JJStatsPlot: icon.svg\n')
+    rg.check_menu_icons()
+    assert not rg.WARN, rg.WARN
+    os.remove(os.path.join(m, 'jamovi/icon.svg'))
+    write(m, 'jamovi/0000.yaml', 'name: fake\n')
     rg.check_menu_icons()
     assert not rg.WARN, rg.WARN
     # Round-10 post-implement refinements: .renderNativeNotices(), easyalluvial/RColorBrewer, minApp float & ggforce floor
@@ -763,4 +776,41 @@ with tempfile.TemporaryDirectory() as m:
     assert 'bad.b.R:1' in fails and 'bad.b.R:2' in fails and 'bad.b.R:8' in fails, fails   # b spans lines 2-4
     assert 'bad.b.R:5' not in fails and 'bad.b.R:6' not in fails and 'bad.b.R:7' not in fails, fails
 print('multi-line .() padding check: ok')
+
+# Round 10's word-order forms must survive line wrapping without reading quoted code or comments.
+with tempfile.TemporaryDirectory() as m:
+    write(m, 'jamovi/splices.a.yaml', 'name: splices\nmenuGroup: Exploration\noptions: []\n')
+    write(m, 'R/splices.b.R', r'''label <- paste0(
+    .("Count #1: "),                  # parentheses and commas in comments: ),
+    NROW(df[keep, "cases (selected)"]),
+    .(" observations")
+)
+density <- ifelse(
+    d > 0.5,
+    .("highly"),
+    .("sparsely")
+)
+note <- paste(
+    .("Density:"),
+    density,
+    sprintf(.("(%s connected)"), description)
+)
+literal <- 'paste(.("Count:"), n, .("observations"))'
+# commented <- paste(.("Count:"), n, .("observations"))
+html <- paste0(.("<b>Label:</b>"), " ", .("A complete sentence."))
+paragraphs <- paste(.("See the table."), html, .("Read the instructions."), sep = "\n")
+description <- ifelse(has_edges, .("Connected network"), .("Disconnected network"))
+sentences <- paste(.("See the table."), sprintf(.("There are %d results."), n), .("Read the instructions."))
+list_items <- paste(c(.("Fill by"), .("Weight variable"), .("Node labels")), collapse = ", ")
+layout <- paste0(.("Introductory text"), paste0("</p><h3>", .("Next section"), "</h3><p>"), .("New text"))
+''')
+    sys.argv = ['release_gate.py', '--root', m]
+    spec = importlib.util.spec_from_file_location('release_gate', GATE)
+    rg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rg)
+    rg.check_i18n_splices()
+    assert len(rg.WARN) == 1 and '3 shipped sites splice' in rg.WARN[0], rg.WARN
+    assert rg.WARN[0].endswith('splices.b.R:1, splices.b.R:6, splices.b.R:11'), rg.WARN
+    assert not rg.FAIL, rg.FAIL
+print('multi-line .() splice check: ok')
 

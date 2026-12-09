@@ -635,6 +635,12 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         .("Counts variable '{}' contains {} non-finite value(s) (Inf or -Inf). All counts must be finite numbers. Please check your data."),
                         self$options$counts, n_nonfinite)
                 }
+                if (all(is.na(counts_data))) {
+                    jmvcore::reject(
+                        code = NULL,
+                        .("Counts variable '{}' has no observed values. Check missing values and active row filters."),
+                        self$options$counts)
+                }
                 if (sum(counts_data, na.rm = TRUE) <= 0) {
                     jmvcore::reject(
                         code = NULL,

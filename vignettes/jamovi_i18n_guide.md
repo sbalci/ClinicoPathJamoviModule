@@ -797,15 +797,15 @@ literal that starts or ends on whitespace is a FAIL like a padded one.
 call `.()` only where the text is displayed.
 
 **Write symbols as `\uXXXX`, never `\u{XXXX}`, inside `.()`.** The extractor decodes only the
-four-digit form; a braced escape reaches the catalog literally and never matches at run time
-
-**Pseudo-translator test (`«…»`) in `testthat`:** `testthat::with_mocked_bindings(. = ..., .package = "jmvcore")`
-does **not** intercept bare `.()` calls inside a loaded jamovi package because the package's imports
-environment holds a copied binding of `jmvcore::.`. Patch `.` in `parent.env(get("<fn>Class")$parent_env)`
-(with `on.exit()` restoration) to return `paste0("\u00ab", s, "\u00bb")`: any spliced fragment
-renders multiple `«...»` pairs instead of one frame around the complete sentence (worked example:
-`tests/testthat/test-jjstatsplot-library-audit.R`).
+four-digit form. A braced escape reaches the catalog literally and never matches at run time
 (`check_i18n_braced_escape`).
+
+**Pseudo-translator test (`«…»`) in `testthat`.** Set `.package` in `with_mocked_bindings()` to
+the analysis module, whose imports environment holds its copy of `jmvcore::.`. Use
+`function(s) paste0("\u00ab", s, "\u00bb")` as the mock. Assert one marker pair around the
+complete sentence and check that the interpolated values survive. Run the same branch with the
+real catalog when one ships. `check_i18n_splices` catches direct fragment calls across lines.
+When a translated fragment is assigned to a variable and joined later, exercise the final text.
 
 ---
 

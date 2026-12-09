@@ -371,15 +371,13 @@ test_that("jjpiestats handles many categorical levels", {
 # 14. Same Variable for dep and group
 # ═══════════════════════════════════════════════════════════
 
-test_that("jjpiestats warns when dep and group are the same variable", {
-  # A jamovi analysis reports this in a panel rather than signalling a condition,
-  # so expect_condition() passed only if something was thrown. The table is
-  # diagonal by construction and the p-value is ~0 from the setup, not the data.
-  res <- jjpiestats(data = jjpiestats_test,
-                    dep = "treatment_response", group = "treatment_response")
-  n <- gsub("[[:space:]]+", " ", paste(as.character(res$notices$content), collapse = " "))
-  expect_match(n, "Variable compared with itself")
-  expect_match(n, "diagonal by construction")
+test_that("jjpiestats rejects a variable compared with itself", {
+  expect_error(
+    jjpiestats(data = jjpiestats_test,
+      dep = "treatment_response", group = "treatment_response"),
+    "Select different outcome and grouping variables",
+    fixed = TRUE
+  )
 })
 
 # ═══════════════════════════════════════════════════════════

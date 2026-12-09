@@ -320,6 +320,8 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
             },
 
             .methodDescription = function(data) {
+                if (isFALSE(private$.option("resultssubtitle")))
+                    return(.("Descriptive statistics"))
                 # Bayes first: statsExpressions ignores `paired` for type = "bayes".
                 if (identical(private$.option("typestatistics"), "bayes"))
                     return(.("Bayesian contingency table analysis"))
@@ -576,6 +578,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 if (self$options$group %in% names(analysis_data) &&
                     !isTRUE(private$.option("paired")) &&
                     !identical(private$.option("typestatistics"), "bayes")) {
+                    show_omnibus <- isTRUE(private$.option("resultssubtitle"))
                     for (dep_var_check in self$options$dep) {
                         if (!(dep_var_check %in% names(analysis_data)))
                             next
@@ -588,7 +591,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                                 .fmt(.("{low} of {total} cells ({pct}%) have expected counts < 5."),
                                      low = fc$low_count_cells, total = fc$total_cells, pct = fc$pct_low)
                             ))
-                            if (isTRUE(fc$is_2x2)) {
+                            if (show_omnibus && isTRUE(fc$is_2x2)) {
                                 # NOT "using Fisher's exact test". ggbarstats has no
                                 # exact-test option: measured on a 2x2 with minimum
                                 # expected count 1.5, type="parametric" and
@@ -611,8 +614,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                                     # subtitle was replaced with the exact test,
                                     # telling the reader to disregard it would
                                     # recreate the contradiction being fixed.
-                                    if (isTRUE(private$.option("resultssubtitle")) &&
-                                        !is.null(private$.exactSubtitle(analysis_data, dep_var_check)))
+                                    if (!is.null(private$.exactSubtitle(analysis_data, dep_var_check)))
                                         paste0(
                                             " <strong>", .("Exact test used:"), "</strong> ",
                                             .("a chi-squared is unreliable at these expected counts, so the chart subtitle reports Fisher's exact test instead."))
@@ -623,11 +625,11 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                                                     private$.fmtP(fisher_p))
                                         else
                                             .("an uncorrected Pearson chi-squared is unreliable at these expected counts. Fisher's exact test could not be computed for this table."))))
-                            } else {
+                            } else if (show_omnibus) {
                                 # For non-2\u00d72 tables, warn but don't auto-switch
                                 recommendations <- c(recommendations, paste0(
                                     " <strong>", .("Recommendation:"), "</strong> ",
-                                    .("Consider combining categories or using non-parametric methods. Fisher's exact test is only available for 2\u00d72 tables.")
+                                    .("Consider combining categories or using an exact test. This chart substitutes Fisher's exact test automatically only for 2\u00d72 tables.")
                                 ))
                             }
                         }
@@ -645,8 +647,10 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                                             htmltools::htmlEscape(dep_var_check),
                                             htmltools::htmlEscape(self$options$grvar)),
                                     "</strong> ",
-                                    sprintf(.("Subgroup(s) %s have expected cell counts < 5; split-by panels report uncorrected Pearson chi-squared p-values."),
-                                            htmltools::htmlEscape(paste(sparse_strata, collapse = ", ")))
+                                    sprintf(.("Subgroup(s) %s have expected cell counts < 5."),
+                                            htmltools::htmlEscape(paste(sparse_strata, collapse = ", "))),
+                                    if (show_omnibus)
+                                        paste0(" ", .("Split-by panels report uncorrected Pearson chi-squared p-values."))
                                 ))
                             }
                         }
@@ -861,12 +865,19 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 dep_vars <- htmltools::htmlEscape(paste(self$options$dep, collapse = " and "))
 
                 ci_pct <- round(100 * (self$options$conflevel %||% 0.95), 1)
+                show_omnibus <- isTRUE(private$.option("resultssubtitle"))
                 is_bayes <- identical(private$.option("typestatistics"), "bayes")
                 is_paired_mcnemar <- isTRUE(private$.option("paired")) && !is_bayes
-                any_fisher <- !is_bayes && !is_paired_mcnemar && any(vapply(self$options$dep, function(dv) {
-                    !is.null(private$.exactSubtitle(analysis_data, dv))
-                }, logical(1)))
-                results_prompt <- if (is_bayes) {
+                show_proportion <- isTRUE(private$.option("proportiontest")) && !is_bayes
+                any_fisher <- show_omnibus && !is_bayes && !is_paired_mcnemar &&
+                    any(vapply(self$options$dep, function(dv) {
+                        !is.null(private$.exactSubtitle(analysis_data, dv))
+                    }, logical(1)))
+                results_prompt <- if (!show_omnibus && show_proportion) {
+                    paste0("<p>", .("[Enter the within-group goodness-of-fit results shown on the charts.]"), "</p>")
+                } else if (!show_omnibus) {
+                    paste0("<p>", .("[Enter the observed counts and proportions from the charts.]"), "</p>")
+                } else if (is_bayes) {
                     paste0("<p>[", sprintf(.("Insert specific results here: log<sub>e</sub>(BF<sub>01</sub>), posterior Cram\u00e9r's V with %s%% credible interval"), ci_pct), "]</p>")
                 } else if (is_paired_mcnemar) {
                     paste0("<p>[", sprintf(.("Insert specific results here: McNemar's \u03c7\u00b2, p-value, Cohen's g with %s%% CI"), ci_pct), "]</p>")
@@ -875,7 +886,9 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 } else {
                     paste0("<p>[", sprintf(.("Insert specific results here: test statistic, p-value, Cram\u00e9r's V with %s%% CI"), ci_pct), "]</p>")
                 }
-                results_template <- if (is_bayes) {
+                results_template <- if (!show_omnibus) {
+                    ""
+                } else if (is_bayes) {
                     .fmt(
                         .("\"Bayesian contingency analysis provided {strength} evidence {direction} between {var1} and {var2} (log<sub>e</sub>(BF<sub>01</sub>) = {bf}, posterior Cram\u00e9r's V = {v}, {ci}% HDI {bounds}).\""),
                         strength = paste0("[", .("anecdotal / moderate / strong"), "]"),
@@ -924,17 +937,23 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     )
                 }
 
-                methods_s1 <- .fmt(
-                    .("Bar chart analysis was performed to examine the association between {dep} and {group} using {method}."),
-                    dep = dep_vars,
-                    group = htmltools::htmlEscape(self$options$group),
-                    method = private$.methodDescription(analysis_data)
-                )
-                methods_prop <- if (isTRUE(private$.option("proportiontest")) &&
-                                    !identical(private$.option("typestatistics"), "bayes")) {
-                    paste0(" ", .("Proportion tests were carried out within each group; their p-values are not adjusted for multiple testing."))
+                methods_s1 <- if (show_omnibus) {
+                    .fmt(
+                        .("Bar chart analysis was performed to examine the association between {dep} and {group} using {method}."),
+                        dep = dep_vars,
+                        group = htmltools::htmlEscape(self$options$group),
+                        method = private$.methodDescription(analysis_data)
+                    )
+                } else {
+                    .fmt(.("Bar charts summarized {dep} across {group} using descriptive statistics."),
+                         dep = dep_vars, group = htmltools::htmlEscape(self$options$group))
+                }
+                methods_prop <- if (show_proportion) {
+                    paste0(" ", .("Within-group goodness-of-fit tests were displayed with unadjusted p-values."))
                 } else ""
-                methods_ci <- if (is_bayes) {
+                methods_ci <- if (!show_omnibus) {
+                    ""
+                } else if (is_bayes) {
                     .fmt(.("The credible level was {ci}%."), ci = ci_pct)
                 } else {
                     .fmt(.("The confidence level was {ci}%."), ci = ci_pct)
@@ -957,9 +976,9 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     results_prompt,
                     # The example used to assert a significant association
                     # unconditionally - wrong whenever the result was null.
-                    "<p>", .("Template (state the direction only if the result supports a difference):"), " ",
-                    results_template,
-                    "</p>",
+                    if (show_omnibus) paste0("<p>",
+                        .("Template (state the direction only if the result supports a difference):"),
+                        " ", results_template, "</p>") else "",
                     
                     "<h5>", .("Conclusion:"), "</h5>",
                     "<p>[", .("Interpret findings in clinical context, considering both statistical significance and clinical relevance"), "]</p>",
@@ -1019,6 +1038,19 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 }
             },
 
+            .splitAssociationData = function(data, dep_var, paired = FALSE) {
+                counts_var <- self$options$counts
+                group_var <- self$options$group
+                if (!is.null(counts_var))
+                    data <- data[data[[counts_var]] > 0, , drop = FALSE]
+                if (paired)
+                    return(private$.alignPairedLevels(data, dep_var, group_var))
+
+                for (variable in c(dep_var, group_var))
+                    data[[variable]] <- droplevels(as.factor(data[[variable]]))
+                data
+            },
+
             # Helper function to get weighted group counts
             .getWeightedGroupCounts = function(data, group_var) {
                 if (!is.null(self$options$counts) && self$options$counts %in% names(data)) {
@@ -1064,14 +1096,13 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         next
                     fc <- private$.computeFisherDecision(data, dep_var)
                     if (isTRUE(fc$assumption_violated)) {
-                        if (isTRUE(fc$is_2x2)) {
+                        if (isTRUE(fc$is_2x2) && isTRUE(private$.option("resultssubtitle"))) {
                             # One notice for a sparse 2x2, in step with the figure: the main
                             # chart's subtitle is swapped to Fisher's exact test when a subtitle
                             # is requested; split-by panels are a patchwork and keep the chi-squared.
                             fisher_p <- tryCatch(stats::fisher.test(cross_table)$p.value,
                                                  error = function(e) NA_real_)
-                            swapped <- isTRUE(private$.option("resultssubtitle")) &&
-                                !is.null(private$.exactSubtitle(data, dep_var))
+                            swapped <- !is.null(private$.exactSubtitle(data, dep_var))
                             private$.addNotice("STRONG_WARNING", .("Chi-squared assumption violated"), paste0(
                                 fc$fisher_reason, " ",
                                 if (swapped)
@@ -1094,9 +1125,12 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     if (!is.null(self$options$grvar) && self$options$grvar %in% names(data)) {
                         strata <- split(data, data[[self$options$grvar]], drop = TRUE)
                         sparse_strata <- names(Filter(function(st_df) {
-                            isTRUE(private$.computeFisherDecision(st_df, dep_var)$assumption_violated)
+                            observed <- private$.splitAssociationData(st_df, dep_var)
+                            nlevels(observed[[dep_var]]) >= 2L &&
+                                nlevels(observed[[group_var]]) >= 2L &&
+                                isTRUE(private$.computeFisherDecision(observed, dep_var)$assumption_violated)
                         }, strata))
-                        if (length(sparse_strata) > 0) {
+                        if (length(sparse_strata) > 0 && isTRUE(private$.option("resultssubtitle"))) {
                             private$.addNotice("WARNING", .("Subgroup Low Expected Counts"), sprintf(
                                 .("Variable '%s' vs '%s' stratified by '%s': subgroup(s) %s have expected cell counts below 5. Split-by panels report uncorrected Pearson chi-squared p-values that are unreliable in sparse strata."),
                                 dep_var, group_var, self$options$grvar, paste(sparse_strata, collapse = ", ")
@@ -1152,15 +1186,29 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                                 m, paired_valid$b, paired_valid$c, dep_var))
 
                         # Check split-by (grvar) strata for paired validity / discordant counts
-                        if (!is.null(self$options$grvar) && self$options$grvar %in% names(data)) {
+                        if (isTRUE(private$.option("resultssubtitle")) &&
+                            !is.null(self$options$grvar) && self$options$grvar %in% names(data)) {
                             strata <- split(data, data[[self$options$grvar]], drop = TRUE)
-                            problem_strata <- names(Filter(function(st_df) {
-                                st_v <- private$.validatePairedData(st_df, dep_var)
-                                !isTRUE(st_v$valid) || st_v$discordant < 10
-                            }, strata))
+                            checks <- lapply(strata, function(st_df) {
+                                observed <- private$.splitAssociationData(st_df, dep_var, paired = TRUE)
+                                private$.validatePairedData(observed, dep_var)
+                            })
+                            invalid <- Filter(function(check) !isTRUE(check$valid), checks)
+                            if (length(invalid) > 0L) {
+                                details <- vapply(names(invalid), function(panel) {
+                                    paste0(htmltools::htmlEscape(panel), ": ", invalid[[panel]]$message)
+                                }, character(1))
+                                private$.addNotice("WARNING", .("McNemar test omitted in split panels"),
+                                    .fmt(.("Outcome '{outcome}'. {details}"),
+                                         outcome = htmltools::htmlEscape(dep_var),
+                                         details = paste(details, collapse = " ")))
+                            }
+                            problem_strata <- names(Filter(function(check) {
+                                isTRUE(check$valid) && check$discordant < 10
+                            }, checks))
                             if (length(problem_strata) > 0) {
                                 private$.addNotice("WARNING", .("Subgroup Paired Data Limitation"), sprintf(
-                                    .("Variable '%s' vs '%s' stratified by '%s': subgroup(s) %s have fewer than 10 pairs, zero discordant pairs, or fewer than 10 discordant pairs, limiting McNemar test validity or power in those split-by panels."),
+                                    .("Variable '%s' vs '%s' stratified by '%s': subgroup(s) %s have fewer than 10 discordant pairs, limiting McNemar test power in those split-by panels."),
                                     dep_var, self$options$group, self$options$grvar, paste(problem_strata, collapse = ", ")
                                 ))
                             }
@@ -1300,6 +1348,54 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 ))
             },
 
+            .createGroupedBarPlot = function(args, dep_var) {
+                group_var <- self$options$group
+                paired <- isTRUE(args$paired) && !identical(args$type, "bayes")
+                outcome_levels <- levels(droplevels(as.factor(args$data[[dep_var]])))
+                strata <- split(args$data, args$data[[self$options$grvar]], drop = TRUE)
+                plots <- lapply(names(strata), function(panel) {
+                    private$.checkpoint()
+                    observed <- private$.splitAssociationData(strata[[panel]], dep_var, paired)
+                    if (nrow(observed) == 0L)
+                        return(NULL)
+                    panel_args <- args
+                    panel_args$data <- observed
+                    panel_args$title <- panel
+                    can_test <- if (paired) {
+                        isTRUE(private$.validatePairedData(observed, dep_var)$valid)
+                    } else {
+                        nlevels(as.factor(observed[[dep_var]])) >= 2L &&
+                            nlevels(as.factor(observed[[group_var]])) >= 2L
+                    }
+                    panel_args$results.subtitle <- isTRUE(args$results.subtitle) && can_test
+
+                    if (all(outcome_levels %in% levels(observed[[dep_var]])))
+                        return(do.call(ggstatsplot::ggbarstats, panel_args))
+
+                    # Whole-analysis levels keep colors consistent and define the scope
+                    # of both default and supplied goodness-of-fit nulls. They must not
+                    # add zero-marginal categories to the association test.
+                    display_args <- panel_args
+                    display_args$data[[dep_var]] <- factor(observed[[dep_var]], levels = outcome_levels)
+                    display_args$results.subtitle <- FALSE
+                    plot <- do.call(ggstatsplot::ggbarstats, display_args)
+                    if (panel_args$results.subtitle) {
+                        panel_args["ratio"] <- list(NULL)
+                        panel_args$proportion.test <- FALSE
+                        omnibus <- do.call(ggstatsplot::ggbarstats, panel_args)
+                        plot <- plot + ggplot2::labs(subtitle = omnibus$labels$subtitle,
+                                                    caption = omnibus$labels$caption)
+                        for (field in c("subtitle_df", "caption_df", "mpc_df")) {
+                            if (exists(field, envir = omnibus$plot_env, inherits = FALSE))
+                                assign(field, get(field, envir = omnibus$plot_env, inherits = FALSE),
+                                       envir = plot$plot_env)
+                        }
+                    }
+                    plot
+                })
+                ggstatsplot::combine_plots(plotlist = Filter(Negate(is.null), plots))
+            },
+
             .createBarPlot = function(data, dep_var, ggtheme, grouped = FALSE, progress_label = NULL) {
                 # Progress indicator
                 if (!is.null(progress_label)) {
@@ -1328,9 +1424,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 ratio_vec <- private$.computeRatioDecision(data, dep_var)$ratio
 
                 # Swap in Fisher's exact test when the chi-squared on the subtitle
-                # would be invalid. Only for the ungrouped chart: grouped_ggbarstats
-                # returns a combined patchwork whose per-panel subtitles cannot be
-                # replaced this way, so that path keeps the notice instead.
+                # would be invalid. Split panels retain their separate Pearson method.
                 want_subtitle <- if (!is.null(private$.option("resultssubtitle")))
                     private$.option("resultssubtitle") else TRUE
                 exact_sub <- if (!grouped && isTRUE(want_subtitle))
@@ -1376,13 +1470,8 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 # Enhanced error handling with context preservation
                 tryCatch({
                     if (grouped) {
-                        # Add grouping variable for grouped analysis
-                        base_args$grouping.var <- rlang::sym(self$options$grvar)
                         base_args$ggtheme <- private$.selectTheme(ggtheme)
-
-                        # Checkpoint before expensive grouped_ggbarstats call
-                        private$.checkpoint()
-                        return(do.call(ggstatsplot::grouped_ggbarstats, base_args))
+                        return(private$.createGroupedBarPlot(base_args, dep_var))
                     } else {
                         # Standard bar chart
                         # Checkpoint before expensive ggbarstats call
@@ -1613,13 +1702,13 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                             }
                             private$.addNotice("INFO", .("Proportion tests are unadjusted"), prop_msg)
                         }
-                        if (n_dep > 1)
+                        if (isTRUE(private$.option("resultssubtitle")) && n_dep > 1)
                             private$.addNotice("INFO", .("Several outcomes tested"), sprintf(
-                                .("%d outcome variables were each tested against '%s'; the %d test results are not adjusted for multiple testing."),
-                                n_dep, self$options$group, n_dep))
-                        if (n_grvar > 1)
-                            private$.addNotice("INFO", .("Multiple subgroup panels tested"), sprintf(
-                                .("Separate omnibus tests are shown across %d subgroup panels of '%s' without multiplicity adjustment across panels."),
+                                .("%d outcome variables were selected for '%s'. Any omnibus tests shown are unadjusted for multiplicity across outcomes."),
+                                n_dep, self$options$group))
+                        if (isTRUE(private$.option("resultssubtitle")) && n_grvar > 1)
+                            private$.addNotice("INFO", .("Multiplicity across subgroup panels"), sprintf(
+                                .("The subgroup analysis has %d panels for '%s'. Any omnibus tests shown are unadjusted for multiplicity across panels."),
                                 n_grvar, self$options$grvar))
                         if (isTRUE(self$options$addGGPubrBalloon) && n_dep > 1)
                             private$.addNotice("INFO", .("Balloon Plot Single Variable"), sprintf(

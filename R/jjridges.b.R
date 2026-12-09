@@ -829,13 +829,12 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .run = function() {
-            # Check requirements
-            if (is.null(self$options$x_var) || is.null(self$options$y_var))
-                return()
-
             # Reset notice list and hide stale native notices from any previous run
             private$.noticeList <- list()
             private$.renderNotices()
+
+            if (is.null(self$options$x_var) || is.null(self$options$y_var))
+                return()
 
             # Apply clinical preset if selected (must be done before other processing)
             private$.applyClinicalPreset(emit_notices = TRUE)
@@ -872,8 +871,10 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.generateStatistics(plot_data)
             
             # Generate statistical tests if requested
+            show_stats <- private$.option("show_stats")
             tests_failed <- FALSE
-            if (private$.option("show_stats")) {
+            has_test_result <- FALSE
+            if (show_stats) {
                 private$.checkpoint()
 
                 # CRITICAL FIX: Check for potential repeated measures before running tests
@@ -894,7 +895,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # the statistics used to destroy the figure as well as the table. A failed
                 # table is a bad outcome; a failed table that also removes the ridge plot the
                 # user actually asked for is a worse one.
-                tryCatch(
+                has_test_result <- tryCatch(
                     private$.generateTests(plot_data),
                     error = function(e) {
                         if (identical(e$code, "restart")) stop(e)
@@ -904,6 +905,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             .fmt(.("{error}. The ridge plot below is unaffected; switch off 'Statistics' to remove this message."),
                                  error = conditionMessage(e))
                         )
+                        FALSE
                     }
                 )
             }
@@ -957,10 +959,14 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # auto-switch to Wilcoxon any more).
             # module audit 2026-12-07 [LOW]: a failed tests step no longer reports
             # "Statistical tests: ..." under "Analysis Complete" beside its own ERROR.
+            plot_only <- show_stats && !isTRUE(has_test_result)
             notice_msg <- if (tests_failed) {
                 .fmt(.("Ridge plot drawn \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType} \u2022 Statistical tests were not computed; see the error above."),
                      nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"))
-            } else if (!private$.option("show_stats")) {
+            } else if (plot_only) {
+                .fmt(.("Ridge plot drawn \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType} \u2022 No statistical tests produced a result."),
+                     nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"))
+            } else if (!show_stats) {
                 .fmt(.("Ridge plot analysis completed successfully \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType}"),
                      nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"))
             } else if (n_switches == 0L) {
@@ -978,7 +984,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             private$.addNotice(
                 type = "INFO",
-                title = if (tests_failed) .("Plot Complete") else .("Analysis Complete"),
+                title = if (plot_only) .("Plot Complete") else .("Analysis Complete"),
                 content = notice_msg
             )
 
@@ -2542,6 +2548,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Track non-NA p-values so multiplicity warning only fires when >1 frequentist p-value exists
             observed_p_values <- numeric(0)
+            reported_tests <- list()
 
             # If there are strata, perform comparisons within each stratum
             if (length(strata_vars) > 0) {
@@ -2590,6 +2597,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
 
                 observed_p_values <- all_p_values
+                reported_tests <- all_test_results
 
                 # Apply p-value adjustment across all tests
                 adjusted_p <- private$.adjustPValues(all_p_values)
@@ -2622,6 +2630,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
 
                     observed_p_values <- p_values
+                    reported_tests <- test_results
 
                     # Apply p-value adjustment using helper method
                     adjusted_p <- private$.adjustPValues(p_values)
@@ -2701,6 +2710,11 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                          count = n_valid_p, percent = round(100 * (1 - 0.95^n_valid_p)))
                 )
             }
+
+            is_bayesian <- identical(private$.option("test_type"), "bayes")
+            any(vapply(reported_tests, function(result) {
+                is.finite(result$statistic) && (is_bayesian || is.finite(result$p_value))
+            }, logical(1)))
         },
 
         .generateInterpretation = function(data) {

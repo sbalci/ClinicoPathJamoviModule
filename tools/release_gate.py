@@ -2077,7 +2077,7 @@ def check_dotted_options():
 # ---- 2026-12-05 jjstatsplot 1.1.9 (round 10) checks. WARN until swept to 0 across all five siblings.
 
 def check_menu_icons():
-    """A ribbon icon in jamovi/*.svg is ignored by jamovi unless jamovi/0000.yaml declares it
+    """The canonical jamovi/icon.svg is unused unless jamovi/0000.yaml declares it
     under `menuIcons:` keyed by exact menuGroup name (2026-12-05 jjstatsplot [LOW]: jamovi/icon.svg
     present, no menuIcons: key, plus duplicate inst/jamovi/icon.svg; all five siblings share this).
     Older jamovi versions ignore menuIcons:, so minApp does not need to change."""
@@ -2088,9 +2088,14 @@ def check_menu_icons():
     mi = zz.get('menuIcons')
     groups = {str((_safe_yaml(p) or {}).get('menuGroup', '')).strip()
               for p in glob.glob('jamovi/*.a.yaml') if _shipped(os.path.basename(p)[:-7])} - {''}
-    if svgs and not isinstance(mi, dict):
-        issues.append('jamovi/%s exists but jamovi/0000.yaml has no menuIcons: mapping' % svgs[0])
+    has_ribbon_icon = 'icon.svg' in svgs
+    if has_ribbon_icon and not isinstance(mi, dict):
+        issues.append('jamovi/icon.svg exists but jamovi/0000.yaml has no menuIcons: mapping')
     elif isinstance(mi, dict):
+        if has_ribbon_icon and groups and not any(
+            grp in groups and os.path.normpath(str(icon)) == 'icon.svg' for grp, icon in mi.items()
+        ):
+            issues.append('no shipped menuGroup references jamovi/icon.svg in menuIcons:')
         for grp, icon in sorted(mi.items()):
             icon_path = os.path.join('jamovi', str(icon))
             if not os.path.exists(icon_path):
@@ -2163,34 +2168,79 @@ def check_notice_channels():
     print('  notice channels (shipped): %s' % (', '.join('%s %d' % kv for kv in sorted(active.items())) or 'none'))
 
 
-# paste/paste0 splicing two .() fragments around a non-literal expression (variable/call) —
-# invisible to check_i18n_padding because paste() adds the spaces outside .().
-# Allows one-level calls like nrow(df) between .() calls, while ignoring literal HTML separators
-# such as `paste0("<b>", .("Label:"), "</b> ", .("Full sentence."))`.
-_PASTE_SPLICE = re.compile(
-    r'\bpaste0?\s*\([^#\n]*\.\(\s*["\'][^"\']+["\']\s*\)\s*,\s*'
-    r'(?![\'"\s]*["\'])[^,()\n]+(?:\([^()\n]*\))?\s*,\s*\.\(\s*["\'][^"\']+["\']\s*\)'
-)
-_WORD_IFELSE = re.compile(r'\bifelse\s*\([^#\n]*\.\(\s*["\'][a-z]+["\']\s*\)')
-_PASTE_SPRINTF_SPLICE = re.compile(r'\bpaste\s*\(\s*\.\(\s*["\'][^"\']+["\']\s*\)\s*,[^#\n]*sprintf\s*\(\s*\.\(')
+_SPLICE_CALL = re.compile(r'(?<![\w.$:@])(?:base::)?(paste0?|ifelse)\s*\(')
+_SPLICE_TRANSLATION = re.compile(r'\.\s*\(\s*(.+?)\s*\)', re.S)
+_SPLICE_SPRINTF = re.compile(r'(?:base::)?sprintf\s*\(\s*\.\s*\(')
+_SPLICE_NAMED = re.compile(r'[\w.]+\s*=(?!=)')
+_SPLICE_LINE_BREAK = re.compile(r'sep\s*=\s*(["\'])(?:\\[nr]|\r|\n)+\1')
+_SPLICE_BLOCK_END = r'</(?:div|p|li|ol|ul|h[1-6]|table|dl|dt|dd)\s*>'
+_SPLICE_COMPLETE = re.compile(r'[.!?](?:[)"\']|</[^>]+>)*\s*$|' + _SPLICE_BLOCK_END + r'\s*$', re.I)
+_SPLICE_LAYOUT = re.compile(r'(?:base::)?paste0?\s*\(\s*["\']\s*'
+                            r'(?:' + _SPLICE_BLOCK_END + r'|<br\s*/?>)', re.I)
+
+
+def _splice_arguments(src, masked, open_end):
+    """Read the direct arguments of a call using code with strings and comments masked."""
+    depth, start = 1, open_end
+    args = []
+    for pos in range(open_end, len(masked)):
+        char = masked[pos]
+        depth += (char in '([{') - (char in ')]}')
+        if (char == ',' and depth == 1) or depth == 0:
+            args.append(src[start:pos].strip())
+            start = pos + 1
+        if depth == 0:
+            return args
+    return []
+
+
+def _translated_splice_arg(arg):
+    translated = _SPLICE_TRANSLATION.fullmatch(arg)
+    if translated:
+        literal = translated.group(1)
+        if literal.startswith(('"', "'")) and _R_TOKEN.fullmatch(literal):
+            return literal[1:-1]
+    return None
 
 
 def check_i18n_splices():
     """Translatable sentences assembled with paste(.('...'), x, .('...')), ifelse(..., .('word'), ...),
     or paste(.('<li>...'), x, sprintf(.('(%s ...)'))) carry no leading/trailing space inside .() and
     therefore read 0 under check_i18n_padding, yet still give translators disconnected fragments and
-    broken word order (2026-12-05 jjstatsplot [LOW]: jjpiestats, lollipop, jjarcdiagram; section 9)."""
+    broken word order (2026-12-05 jjstatsplot [LOW]: jjpiestats, lollipop, jjarcdiagram; section 9).
+    Inspect direct arguments across lines. A complete first sentence, a literal separator, or a
+    visible HTML/newline boundary is evidence that the call joins independent units."""
     hits = []
     for p in sorted(glob.glob('R/*.R')):
         base = os.path.basename(p)
         if base.endswith('.h.R') or base == '00jmv.R':
             continue
-        for i, line in enumerate(open(p, encoding='utf-8', errors='replace'), 1):
-            code = line.split('#', 1)[0]
-            if not code.strip():
-                continue
-            if _PASTE_SPLICE.search(code) or _WORD_IFELSE.search(code) or _PASTE_SPRINTF_SPLICE.search(code):
-                hits.append((_file_shipped(p), '%s:%d' % (base, i)))
+        src = open(p, encoding='utf-8', errors='replace').read()
+        src = _R_TOKEN.sub(lambda t: ' ' * len(t.group()) if t.group().startswith('#') else t.group(), src)
+        masked = _R_TOKEN.sub(lambda t: re.sub(r'[^\n]', 'x', t.group()), src)
+        lines = set()
+        for call in _SPLICE_CALL.finditer(masked):
+            args = _splice_arguments(src, masked, call.end())
+            if call.group(1) == 'ifelse':
+                splice = any(re.fullmatch('[a-z]+', _translated_splice_arg(arg) or '') for arg in args[1:])
+            else:
+                if not args or any(_SPLICE_LINE_BREAK.fullmatch(arg) for arg in args):
+                    continue
+                fragments = [_translated_splice_arg(arg) for arg in args]
+                splice = any(
+                    before and after and fragments[i + 1] is None and middle
+                    and not _SPLICE_COMPLETE.search(before)
+                    and not _SPLICE_NAMED.match(middle)
+                    and not _SPLICE_LAYOUT.match(middle)
+                    and not (middle.startswith(('"', "'")) and _R_TOKEN.fullmatch(middle))
+                    for i, (before, middle, after) in enumerate(zip(fragments, args[1:], fragments[2:]))
+                )
+                splice = splice or (call.group(1) == 'paste' and fragments[0]
+                                    and not _SPLICE_COMPLETE.search(fragments[0])
+                                    and any(_SPLICE_SPRINTF.match(arg) for arg in args[1:]))
+            if splice:
+                lines.add(src.count('\n', 0, call.start()) + 1)
+        hits.extend((_file_shipped(p), '%s:%d' % (base, i)) for i in sorted(lines))
     _report('i18n_splices', '.() word-order splices (paste / ifelse-word)', hits,
             'sites splice .() fragments with paste() or single-word ifelse() (use one .() template with {})')
 

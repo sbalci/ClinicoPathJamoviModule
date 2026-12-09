@@ -36,11 +36,10 @@ continuous or categorical.}
 \item{grvar}{Optional grouping variable for creating grouped plots across
 multiple panels.}
 
-\item{subjectID}{Subject identifier for long-format repeated measures
-(required for repeated continuous outcomes; optional for long-format
-repeated categorical data, which is automatically reshaped across all
-timepoints into wide format for alluvial diagrams). Leave NULL when
-categorical repeated data is already in wide format.}
+\item{subjectID}{Subject identifier required for long-format repeated
+measures with continuous or categorical outcomes. For categorical
+transitions, each subject needs a complete record at every timepoint. Leave
+NULL when categorical repeated data is already in wide format.}
 
 \item{direction}{Measurement design type. "independent" for
 between-subjects comparisons,  "repeated" for within-subjects/repeated

@@ -66,9 +66,11 @@ test_that("jjpiestats Interpretation and About agree with the rest of the output
   # no trailing space before </p> when the Bayes sentence has no group sentence after it
   by <- lowA_run("jjpiestats", d, dep = "y", typestatistics = "bayes", showInterpretation = TRUE)
   expect_false(grepl("no difference. </p>", lowA_html(by$results$interpretation), fixed = TRUE))
-  # p digits follow Decimal places like the chart subtitle (was fixed at 3)
-  a4 <- lowA_run("jjpiestats", d, dep = "y", group = "g", digits = 4, showAssumptions = TRUE)
-  expect_match(lowA_html(a4$results$assumptions), "p = 0\\.[0-9]{4}\\.")
+  # A sparse 3x2 table shows the exact fallback in Assumptions with an enabled subtitle.
+  d3 <- rbind(d, data.frame(y = "Borderline", g = c("A", "B")))
+  a4 <- lowA_run("jjpiestats", d3, dep = "y", group = "g", digits = 4,
+                 showAssumptions = TRUE, resultssubtitle = TRUE)
+  expect_match(lowA_html(a4$results$assumptions), "p = 0\\.[0-9]{4}</b>")
 })
 
 # jjbarstats: Credible level under Bayes; label code; empty error handler; balloon clearWith; C2 blanks.

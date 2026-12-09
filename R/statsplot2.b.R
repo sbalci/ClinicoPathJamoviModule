@@ -1212,10 +1212,14 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         stats::complete.cases(prepared_data$data[, .dg_vars, drop = FALSE])
                     else rep(TRUE, nrow(prepared_data$data))
 
-                    if (isTRUE(prepared_data$reshaped_wide) && !is.null(prepared_data$tp_cols) &&
-                        all(prepared_data$tp_cols %in% names(prepared_data$data))) {
-                        .all_tp_vals <- unlist(lapply(prepared_data$tp_cols, function(col) {
-                            as.character(prepared_data$data[[col]])
+                    if (identical(analysis_info$plot_type, "repeated_factor_factor")) {
+                        time_columns <- if (isTRUE(prepared_data$reshaped_wide)) {
+                            prepared_data$tp_cols
+                        } else {
+                            .dg_vars
+                        }
+                        .all_tp_vals <- unlist(lapply(time_columns, function(col) {
+                            as.character(prepared_data$data[[col]][.cc_dg])
                         }), use.names = FALSE)
                         .all_tp_vals <- .all_tp_vals[!is.na(.all_tp_vals)]
                         if (length(unique(.all_tp_vals)) < 2) {
@@ -1272,7 +1276,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     # constant numeric outcome (one unique value) is read as a
                     # factor and the whole analysis silently switches from a
                     # continuous comparison to a categorical one.
-                    if (!isTRUE(prepared_data$reshaped_wide) && !is.null(.dv) && .dv %in% names(prepared_data$data)) {
+                    if (!identical(analysis_info$plot_type, "repeated_factor_factor") &&
+                        !is.null(.dv) && .dv %in% names(prepared_data$data)) {
                         .vals <- prepared_data$data[[.dv]][.cc_dg]
                         if (length(.vals) > 0 && length(unique(.vals)) < 2) {
                             jmvcore::reject(.fmt(
@@ -1287,13 +1292,15 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     # vanish from the panel grid without a word (the render path
                     # cannot post notices).
                     .sv <- analysis_info$grvar
+                    .is_split <- !is.null(.sv) && .sv %in% names(prepared_data$data)
                     .viable_panels <- character(0)
                     .degenerate_panels <- character(0)
-                    if (!is.null(.sv) && .sv %in% names(prepared_data$data)) {
-                        .present <- levels(droplevels(as.factor(prepared_data$data[[.sv]])))
-                        .per_level <- table(factor(as.character(prepared_data$data[[.sv]])[.cc_dg], levels = .present))
-                        .thin <- names(.per_level)[.per_level < 2]
-                        .viable_panels <- setdiff(.present, .thin)
+                    split_subjects <- NULL
+                    if (.is_split) {
+                        .per_level <- prepared_data$split_panel_counts
+                        .thin <- names(.per_level)[.per_level < 2L]
+                        .viable_panels <- names(.per_level)[.per_level >= 2L]
+                        n_used <- sum(.per_level[.viable_panels])
                         if (length(.viable_panels) == 0) {
                             jmvcore::reject(.fmt(
                                 .("Every level of '{var}' has fewer than 2 complete observations, so a split analysis cannot be computed. Choose a categorical split variable with at least 2 observations per level, or clear 'Split By'."),
@@ -1310,8 +1317,13 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                                 )
                             )
                         }
+                        if (!is.null(prepared_data$subject_id) &&
+                            prepared_data$subject_id %in% names(prepared_data$data)) {
+                            in_eligible_panel <- prepared_data$data[[.sv]] %in% .viable_panels
+                            split_subjects <- length(unique(prepared_data$data[[prepared_data$subject_id]][in_eligible_panel]))
+                        }
                         for (.vp in .viable_panels) {
-                            .vp_mask <- .cc_dg & (as.character(prepared_data$data[[.sv]]) == .vp)
+                            .vp_mask <- .cc_dg & (as.character(prepared_data$data[[.sv]]) %in% .vp)
                             if (identical(analysis_info$plot_type, "repeated_factor_continuous") &&
                                 !is.null(prepared_data$subject_id) &&
                                 prepared_data$subject_id %in% names(prepared_data$data)) {
@@ -1333,7 +1345,10 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             'STRONG_WARNING',
                             .("Statistics computed on a random subsample"),
                             paste(
-                                .fmt(
+                                if (.is_split) .fmt(
+                                    .("Random subsampling retained {nDrawn} prepared records for plotting speed. The split panels and any tests use this draw."),
+                                    nDrawn = base::format(nrow(prepared_data$data), big.mark = ',')
+                                ) else .fmt(
                                     .("Only {nUsed} of {nTotal} rows were analyzed. The rows were drawn at RANDOM for plotting speed - they were not excluded for missing data."),
                                     nUsed = base::format(n_used, big.mark = ','),
                                     nTotal = base::format(n_total, big.mark = ',')
@@ -1448,12 +1463,24 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         # nrow(self$data) counts long-format rows; compare subjects with subjects.
                         n_subj_total <- prepared_data$n_subjects_total %||% (n_used + n_dropped_na)
                         .fmt(
-                            if (is_sampled)
+                            if (.is_split)
+                                .("Subjects with complete histories in eligible split panels: {nUsed} of {nSubj} (long-format data, {nRows} rows)")
+                            else if (is_sampled)
                                 .("Subjects used: {nUsed} of {nSubj} (long-format data, {nRows} rows, reshaped to one row per subject) (RANDOM SUBSAMPLE - see warning above)")
                             else
                                 .("Subjects used: {nUsed} of {nSubj} (long-format data, {nRows} rows, reshaped to one row per subject)"),
                             nUsed = n_used_fmt, nSubj = base::format(n_subj_total, big.mark = ','),
                             nRows = n_total_fmt
+                        )
+                    } else if (!is.null(split_subjects)) {
+                        .fmt(
+                            .("Complete observations in eligible split panels: {nUsed} of {nTotal} ({nSubj} subjects)"),
+                            nUsed = n_used_fmt, nTotal = n_total_fmt, nSubj = split_subjects
+                        )
+                    } else if (.is_split) {
+                        .fmt(
+                            .("Complete observations in eligible split panels: {nUsed} of {nTotal}"),
+                            nUsed = n_used_fmt, nTotal = n_total_fmt
                         )
                     } else if (has_subj && is_sampled) {
                         .fmt(
@@ -1484,12 +1511,15 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             #   to one row per complete subject, so no 'NA' stratum is drawn and 'Exclude
                             #   missing values' changes nothing; the count here is of subjects left out.
                             paste0(" - ", .fmt(
-                                .("{nDropped} subject(s) without a value at every timepoint are left out of the diagram."),
+                                .("{nDropped} subject(s) without a complete record at every timepoint are left out of the diagram."),
                                 nDropped = n_drop_fmt
                             ))
                         } else if (identical(analysis_info$plot_type, "repeated_factor_factor") && !isTRUE(self$options$excl)) {
                             paste0(" - ", .fmt(
-                                .("{nDropped} row(s) carried a missing value in the analyzed variables and appear as an 'NA' stratum in the diagram (enable 'Exclude missing values' to drop them)."),
+                                if (.is_split)
+                                    .("{nDropped} row(s) carried a missing value. Eligible split panels can show missing outcomes as an 'NA' stratum (enable 'Exclude missing values' to drop them).")
+                                else
+                                    .("{nDropped} row(s) carried a missing value in the analyzed variables and appear as an 'NA' stratum in the diagram (enable 'Exclude missing values' to drop them)."),
                                 nDropped = n_drop_fmt
                             ))
                         } else {
@@ -1649,6 +1679,78 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 x
             },
 
+            .reshapeRepeatedCategorical = function(data, analysis_info, subject_id) {
+                time <- analysis_info$group_var
+                outcome <- analysis_info$dep_var
+                split <- analysis_info$grvar
+
+                # An observed timepoint still belongs to the design if every outcome at it is missing.
+                labels <- levels(droplevels(data[[time]]))
+                if (length(labels) < 2L) {
+                    jmvcore::reject(.fmt(
+                        .("Repeated categorical analysis requires at least 2 timepoints in '{var}' (found {n})."),
+                        var = time, n = length(labels)
+                    ))
+                }
+
+                ids <- as.character(data[[subject_id]])
+                total_subjects <- length(unique(ids[!is.na(ids)]))
+                n_missing_ids <- sum(is.na(ids))
+                if (n_missing_ids > 0L) {
+                    private$.addNotice(
+                        "WARNING", .("Missing Subject ID"),
+                        .fmt(.("{n} row(s) with missing Subject ID were excluded from the alluvial diagram."),
+                             n = n_missing_ids)
+                    )
+                }
+                complete <- data[stats::complete.cases(data), , drop = FALSE]
+                if (anyDuplicated(complete[c(subject_id, time)]) > 0L) {
+                    jmvcore::reject(.("Repeated categorical analysis in long format requires at most one observation per subject and timepoint."))
+                }
+                if (!is.null(split)) {
+                    n_panels <- tapply(as.character(complete[[split]]), complete[[subject_id]],
+                                       function(x) length(unique(x)))
+                    if (any(n_panels > 1L, na.rm = TRUE)) {
+                        jmvcore::reject(.("Each subject must belong to one split panel."))
+                    }
+                }
+
+                by_time <- lapply(labels, function(label) complete[complete[[time]] == label, , drop = FALSE])
+                ids_by_time <- lapply(by_time, function(rows) as.character(rows[[subject_id]]))
+                common_ids <- Reduce(intersect, ids_by_time)
+                n_complete <- length(common_ids)
+                if (n_complete < 2L) {
+                    jmvcore::reject(.fmt(
+                        .("Repeated categorical analysis requires at least two complete subjects observed across all timepoints. Found {nComplete} of {nTotal} subjects with complete records."),
+                        nComplete = n_complete, nTotal = total_subjects
+                    ))
+                }
+
+                outcomes <- levels(droplevels(complete[[outcome]]))
+                wide <- data.frame(row.names = seq_along(common_ids))
+                # Reserve every selected name, including ones already using a generated suffix.
+                tp_cols <- utils::tail(make.unique(c(names(data), paste0(".tp_", seq_along(labels)))),
+                                       length(labels))
+                for (i in seq_along(labels)) {
+                    index <- match(common_ids, ids_by_time[[i]])
+                    wide[[tp_cols[i]]] <- factor(as.character(by_time[[i]][[outcome]][index]),
+                                                 levels = outcomes)
+                }
+                wide[[time]] <- wide[[tp_cols[1L]]]
+                wide[[outcome]] <- wide[[tp_cols[length(labels)]]]
+                if (!is.null(split)) {
+                    wide[[split]] <- droplevels(by_time[[1L]][[split]][match(common_ids, ids_by_time[[1L]])])
+                }
+
+                private$.addNotice(
+                    "WARNING", .("Long-format repeated categorical data reshaped"),
+                    .fmt(.("Detected repeated Subject ID records across {nTime} timepoints ({timepoints}). Reshaped {n} complete subjects into wide format across all {nTime} timepoints for the alluvial transition diagram."),
+                         n = n_complete, nTime = length(labels),
+                         timepoints = paste(sQuote(labels, FALSE), collapse = " -> "))
+                )
+                list(data = wide, tp_cols = tp_cols, tp_labels = labels, total_subjects = total_subjects)
+            },
+
             # Prepare data for plotting (handle NA exclusion, term composition)
             .prepareDataForPlot = function(analysis_info) {
                 if (identical(analysis_info$dep_var, analysis_info$group_var)) {
@@ -1668,9 +1770,14 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 repeated_factor <- identical(analysis_info$plot_type, "repeated_factor_factor")
                 raw_subject_id <- self$options$subjectID
                 has_subject_id <- !is.null(raw_subject_id) && nzchar(raw_subject_id)
-                subject_id <- if (repeated_continuous || (repeated_factor && has_subject_id)) raw_subject_id else NULL
+                long_categorical <- repeated_factor && has_subject_id
+                subject_id <- if (repeated_continuous || long_categorical) raw_subject_id else NULL
                 if (repeated_continuous && !has_subject_id)
                     jmvcore::reject(.("Select a Subject ID for repeated continuous outcomes, or use Repeated Measurements (jjwithinstats) for wide-format data."))
+                if (!is.null(subject_id) &&
+                    subject_id %in% c(analysis_info$dep_var, analysis_info$group_var, analysis_info$grvar)) {
+                    jmvcore::reject(.("Subject ID must differ from the outcome, condition and split variables."))
+                }
                 selected <- unique(c(analysis_info$dep_var, analysis_info$group_var, analysis_info$grvar, subject_id))
                 mydata <- self$data[, selected, drop = FALSE]
                 for (.vname in selected)
@@ -1730,19 +1837,23 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     mydata[[analysis_info$grvar]] <- as.factor(mydata[[analysis_info$grvar]])
                 }
                 
-                # Handle NA exclusion if requested
-                if (self$options$excl) {
-                    before_n <- nrow(mydata)
+                # Long categorical data always needs complete histories. Process it before
+                # optional row-wise exclusion so missing records count toward the exclusions.
+                before_n <- nrow(mydata)
+                tp_cols <- NULL
+                tp_labels <- NULL
+                if (long_categorical) {
+                    wide <- private$.reshapeRepeatedCategorical(mydata, analysis_info, subject_id)
+                    mydata <- wide$data
+                    tp_cols <- wide$tp_cols
+                    tp_labels <- wide$tp_labels
+                    before_n <- wide$total_subjects
+                } else if (self$options$excl) {
                     mydata <- jmvcore::naOmit(mydata)
-                    after_n <- nrow(mydata)
-                } else {
-                    before_n <- nrow(mydata)
-                    after_n <- before_n
                 }
+                after_n <- nrow(mydata)
                 
                 if (repeated_continuous) {
-                    if (subject_id %in% c(analysis_info$dep_var, analysis_info$group_var, analysis_info$grvar))
-                        jmvcore::reject(.("Subject ID must differ from the outcome, condition and split variables."))
                     mydata <- mydata[stats::complete.cases(mydata) &
                         is.finite(mydata[[analysis_info$dep_var]]), , drop = FALSE]
                     if (anyDuplicated(mydata[c(subject_id, analysis_info$group_var)]) > 0)
@@ -1761,92 +1872,6 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     if (length(conditions) < 2 || length(complete_ids) < 3)
                         jmvcore::reject(.("Repeated analysis requires at least three complete subjects and two conditions."))
                     after_n <- nrow(mydata)
-                }
-
-                reshaped_wide <- FALSE
-                tp_cols <- NULL
-                tp_labels <- NULL
-                if (repeated_factor) {
-                    if (!is.null(subject_id) && subject_id %in% names(mydata)) {
-                        if (subject_id %in% c(analysis_info$dep_var, analysis_info$group_var, analysis_info$grvar)) {
-                            jmvcore::reject(.("Subject ID must differ from the outcome, condition and split variables."))
-                        }
-                        if (anyDuplicated(stats::na.omit(mydata[[subject_id]])) > 0L) {
-                            mydata_cc <- mydata[stats::complete.cases(mydata), , drop = FALSE]
-                            cond_levels <- levels(droplevels(as.factor(mydata_cc[[analysis_info$group_var]])))
-                            if (anyDuplicated(mydata_cc[c(subject_id, analysis_info$group_var)]) > 0) {
-                                jmvcore::reject(.("Repeated categorical analysis in long format requires at most one observation per subject and timepoint."))
-                            }
-                            if (!is.null(analysis_info$grvar) && analysis_info$grvar %in% names(mydata_cc)) {
-                                n_panels_cat <- tapply(
-                                    as.character(mydata_cc[[analysis_info$grvar]]),
-                                    mydata_cc[[subject_id]],
-                                    function(x) length(unique(x))
-                                )
-                                if (any(n_panels_cat > 1)) {
-                                    jmvcore::reject(.("Each subject must belong to one split panel."))
-                                }
-                            }
-                            if (length(cond_levels) >= 2L) {
-                                d_by_tp <- lapply(cond_levels, function(tl) {
-                                    mydata_cc[mydata_cc[[analysis_info$group_var]] == tl, , drop = FALSE]
-                                })
-                                common_ids <- Reduce(intersect, lapply(d_by_tp, function(dt) as.character(dt[[subject_id]])))
-                                if (length(common_ids) < 2L) {
-                                    jmvcore::reject(.("Repeated categorical analysis requires at least two complete subjects observed across all timepoints."))
-                                }
-                                dep_lvls <- levels(droplevels(as.factor(mydata_cc[[analysis_info$dep_var]])))
-                                wide_df <- data.frame(
-                                    row.names = seq_along(common_ids),
-                                    stringsAsFactors = FALSE
-                                )
-                                idx_first <- match(common_ids, as.character(d_by_tp[[1]][[subject_id]]))
-                                idx_last  <- match(common_ids, as.character(d_by_tp[[length(cond_levels)]][[subject_id]]))
-                                wide_df[[analysis_info$group_var]] <- factor(as.character(d_by_tp[[1]][[analysis_info$dep_var]][idx_first]), levels = dep_lvls)
-                                wide_df[[analysis_info$dep_var]]   <- factor(as.character(d_by_tp[[length(cond_levels)]][[analysis_info$dep_var]][idx_last]), levels = dep_lvls)
-                                if (!is.null(analysis_info$grvar) && analysis_info$grvar %in% names(d_by_tp[[1]])) {
-                                    wide_df[[analysis_info$grvar]] <- droplevels(as.factor(d_by_tp[[1]][[analysis_info$grvar]][idx_first]))
-                                }
-                                tp_cols <- paste0(".tp_", seq_along(cond_levels))
-                                tp_labels <- cond_levels
-                                for (ti in seq_along(cond_levels)) {
-                                    idx_t <- match(common_ids, as.character(d_by_tp[[ti]][[subject_id]]))
-                                    wide_df[[tp_cols[ti]]] <- factor(as.character(d_by_tp[[ti]][[analysis_info$dep_var]][idx_t]), levels = dep_lvls)
-                                }
-                                # module audit 2026-12-07 [LOW]: a missing Subject ID is not a subject.
-                                total_subj <- length(unique(stats::na.omit(as.character(mydata[[subject_id]]))))
-                                mydata <- wide_df
-                                before_n <- total_subj
-                                after_n <- nrow(mydata)
-                                reshaped_wide <- TRUE
-                                if (length(cond_levels) == 2L) {
-                                    private$.addNotice(
-                                        "WARNING",
-                                        .("Long-format repeated categorical data reshaped"),
-                                        .fmt(
-                                            .("Detected repeated Subject ID records across '{tp1}' and '{tp2}'. Reshaped {n} complete subjects into wide format (Timepoint 1 = '{tp1}', Timepoint 2 = '{tp2}') for the alluvial transition diagram."),
-                                            tp1 = cond_levels[1], tp2 = cond_levels[2], n = after_n
-                                        )
-                                    )
-                                } else {
-                                    .tp_list <- paste(sQuote(cond_levels, FALSE), collapse = " -> ")
-                                    private$.addNotice(
-                                        "WARNING",
-                                        .("Long-format repeated categorical data reshaped"),
-                                        .fmt(
-                                            .("Detected repeated Subject ID records across {nTp} timepoints ({tpList}). Reshaped {n} complete subjects into wide format across all {nTp} timepoints for the alluvial transition diagram."),
-                                            nTp = length(cond_levels), tpList = .tp_list, n = after_n
-                                        )
-                                    )
-                                }
-                            } else {
-                                jmvcore::reject(.fmt(
-                                    .("Repeated categorical analysis requires at least 2 timepoints in '{var}' (found {n})."),
-                                    var = analysis_info$group_var, n = length(cond_levels)
-                                ))
-                            }
-                        }
-                    }
                 }
 
                 # Handle large dataset sampling if requested
@@ -1894,10 +1919,16 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 
                 n_subjects <- if (repeated_continuous && !is.null(subject_id) && subject_id %in% names(mydata)) {
                     length(unique(mydata[[subject_id]]))
-                } else if (isTRUE(reshaped_wide)) {
+                } else if (long_categorical) {
                     nrow(mydata)
                 } else {
                     NULL
+                }
+
+                split_panel_counts <- if (!is.null(grvar)) {
+                    split <- droplevels(mydata[[grvar]])
+                    complete <- stats::complete.cases(mydata[, c(dep_var, group_var), drop = FALSE])
+                    table(split[complete])
                 }
 
                 # Return prepared data and variable names
@@ -1907,14 +1938,15 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     subject_id = subject_id,
                     group = group_var,
                     grvar = grvar,
+                    split_panel_counts = split_panel_counts,
                     distribution = analysis_info$distribution,
                     alluvsty = analysis_info$alluvsty,
                     dropped = before_n - after_n,
                     sampled = sampled_flag,
-                    reshaped_wide = reshaped_wide,
+                    reshaped_wide = long_categorical,
                     n_subjects = n_subjects,
-                    # subjects with a Subject ID before the reshape (before_n is total_subj there)
-                    n_subjects_total = if (isTRUE(reshaped_wide)) before_n else NULL,
+                    # Subjects with a recorded ID, including incomplete histories, before reshaping.
+                    n_subjects_total = if (long_categorical) before_n else NULL,
                     tp_cols = tp_cols,
                     tp_labels = tp_labels
                 )
@@ -2260,13 +2292,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 # Pre-filter out thin split levels (< 2 complete observations in dep/group),
                 # which are already reported by .run() via 'Split panel(s) omitted'
                 grvar_col_all <- prepared_data$data[[prepared_data$grvar]]
-                dg_vars <- intersect(c(prepared_data$dep, prepared_data$group), names(prepared_data$data))
-                cc_dg <- if (length(dg_vars))
-                    stats::complete.cases(prepared_data$data[, dg_vars, drop = FALSE])
-                else rep(TRUE, nrow(prepared_data$data))
-                present_levels <- unique(stats::na.omit(as.character(grvar_col_all)))
-                per_level_n <- table(factor(as.character(grvar_col_all)[cc_dg], levels = present_levels))
-                viable_levels <- names(per_level_n)[per_level_n >= 2]
+                per_level_n <- prepared_data$split_panel_counts
+                viable_levels <- names(per_level_n)[per_level_n >= 2L]
                 if (length(viable_levels) == 0) {
                     return(NULL)
                 }

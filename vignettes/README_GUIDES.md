@@ -59,6 +59,7 @@ in §31 and the [external audit learning guide](jamovi_external_audit_learning_g
 **Use this guide for:**
 - The pre-submission checklist (runnable commands, one per finding class)
 - The findings that recur across modules, and why each round's still came back (§18)
+- [jjstatsplot Round 10 follow-up](jamovi_library_review_guide.md#round-10-follow-up-2026-12-08), with audited and current gate counts, plus R-side notice and table checks
 - Knowing which fixes the reviewer treats as MEDIUM/HIGH vs. polish
 - **Promoting an analysis out of a `D`/`P`/`T` menuGroup (§24)** — promotion is a release, and
   the debt lives there, not in the shipped surface

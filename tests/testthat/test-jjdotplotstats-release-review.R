@@ -359,19 +359,18 @@ test_that("post-hoc pairwise comparisons are under the user's control", {
 
 test_that("switching multiplicity control off is called out", {
     d <- dp_data3()
-    # 3 groups -> 3 pairs -> ~14 percent chance of a spurious hit
-    expect_match(dp_notices(jjdotplotstats(data = d, dep = "v", group = "g",
-                                           padjustmethod = "none")),
-                 "without any adjustment for multiple testing")
-    expect_match(dp_notices(jjdotplotstats(data = d, dep = "v", group = "g",
-                                           padjustmethod = "none")), "14 percent")
+    notices <- function(...) {
+        results <- jjdotplotstats(data = d, dep = "v", group = "g", ...)
+        items <- Filter(function(item) inherits(item, "Notice") && isTRUE(item$visible), results$items)
+        paste(vapply(items, function(item) item$content, character(1)), collapse = "\n")
+    }
+    # The three pairwise comparisons share groups, so no independent-tests risk applies.
+    expect_match(notices(padjustmethod = "none"), "without any adjustment for multiple testing")
+    expect_match(notices(padjustmethod = "none"), "p-values are dependent")
     # ...and not when there are no brackets to correct, or Holm is in force
-    expect_no_match(dp_notices(jjdotplotstats(data = d, dep = "v", group = "g",
-                                              pairwisedisplay = "none",
-                                              padjustmethod = "none")),
+    expect_no_match(notices(pairwisedisplay = "none", padjustmethod = "none"),
                     "without any adjustment")
-    expect_no_match(dp_notices(jjdotplotstats(data = d, dep = "v", group = "g")),
-                    "without any adjustment")
+    expect_no_match(notices(), "without any adjustment")
 })
 
 test_that("the seed is a user option that moves only the resampled intervals", {

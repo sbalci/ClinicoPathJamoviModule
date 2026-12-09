@@ -5,6 +5,14 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-08 — library audit round 10 follow-up (jjstatsplot)
+
+- **Failure mode.** An empty `menuIcons` map passed the icon check, and line breaks inside a direct translation splice hid it from the gate. A separate source version bump left the release notes under the previous version heading.
+- **Detection signal.** The release gate fixtures reproduced both detector gaps. Running the release workflow's extraction against the 1.2.0 checkout returned an empty section. The audited 1.1.9 source, local tag and 1.2.0 checkout identify different revisions.
+- **Prevention rule.** Verify the exact shipped `menuGroup` mapping and scan direct translation calls across line breaks. Exercise indirect string assembly with a pseudo-translator. Run the workflow's `NEWS.md` extraction against the candidate version. For a native notice lifecycle claim, restore the prior results into a fresh analysis and compare a warning-to-clean input change against a fresh run. See [the Round 10 follow-up](vignettes/jamovi_library_review_guide.md#round-10-follow-up-2026-12-08).
+
+---
+
 ## 2026-12-07 — jjstatsplot module audit LOW pass: one convention, one helper
 
 ### The same statistic was described three ways in three analyses

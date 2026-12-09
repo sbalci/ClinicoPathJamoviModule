@@ -553,6 +553,12 @@ to find. The fix is `""` plus `addFootnote()` on that cell (in that order: `setR
 clear footnotes). A `NULL` cell is sent as MISSING, which the 28.13 client renders as `"."`
 rather than a blank (read from `resultsview-*.js`, not yet observed in the app).
 
+Cover each route that creates a missing statistic. For the Round 10 follow-up, `jjsegmentedtotalbar`
+needed separate 2 × 2 and larger Fisher tables. Its 2 × 2 odds ratio and the p-value remained
+numeric while the inapplicable cells became blank. `advancedraincloud` needed identical inputs and
+`jjridges` needed constant groups to exercise their separate comparison paths. See the
+[jjstatsplot audit follow-up](jamovi_library_review_guide.md#round-10-follow-up-2026-12-08).
+
 ### Table Population Methods
 
 #### Method 1: `addRow()` - Row-by-Row Addition

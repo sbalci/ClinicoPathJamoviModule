@@ -1080,18 +1080,15 @@ template using `{}` placeholders and `jmvcore::format()` (or `.fmt()`), and tran
 (`"highly connected"`, `"moderately connected"`, `"sparsely connected"`) rather than standalone
 adverbs.
 
-**Enforce it:** `check_i18n_splices` (WARN, added 2026-12-05) — catches `paste()`/`paste0()`
+**Enforce it:** `check_i18n_splices` (WARN, added 2026-12-05) catches `paste()`/`paste0()`
 splicing two `.()` literals around a non-literal expression (ignoring literal HTML separators like
 `"</b> "` between a bold label and a complete sentence), single-word lowercase `.()` inside
-`ifelse()`, and `paste(.("..."), val, sprintf(.("...")))`. Post-implement 2026-12-05: jjstatsplot
-**0** (down from 7), ClinicoPathDescriptives 2 (`alluvial.b.R:1049`, `checkdata.b.R:984`),
-OncoPath/meddecide/jsurvival 0. Note: still blind to multi-line `paste()` splices across separate
-variables — keep running a pseudo-catalog test (`«…»`) for full coverage. **Test recipe (2026-12-05):**
-`testthat::with_mocked_bindings(. = ..., .package = "jmvcore")` does **not** intercept bare `.()`
-calls inside a jamovi package because the package's imports environment holds a copied binding of
-`jmvcore::.`. Mock `.` in `imp <- parent.env(get("<fn>Class")$parent_env)` (unlock/assign/restore
-via `on.exit()`) to return `paste0("\u00ab", s, "\u00bb")`: a spliced sentence renders multiple
-`«...»` pairs, whereas a whole-sentence `.fmt(.(...), ...)` template renders one continuous frame.
+`ifelse()`, and `paste(.("..."), val, sprintf(.("...")))`. The check covers direct calls across
+line breaks. Trace strings held in variables and run a pseudo-translator to detect splices that
+depend on data flow. Configure `testthat::with_mocked_bindings()` with `.package` set to the module
+and a translator that wraps each msgid in `«…»`. Check that the complete sentence has one pair of
+markers and retains every interpolated value. See the
+[i18n guide](jamovi_i18n_guide.md#5-best-practices-for-translatable-strings).
 
 ---
 
@@ -2438,23 +2435,22 @@ the six the gate on the audited build (daefb1e) read 0.
 ### Round 10 (2026-12-05 jjstatsplot, release 1.1.9)
 
 A fourth "on its way" email (report dated 2026-12-03, commit `cfe895f`, email received 2026-12-04).
-Every round-2/4 correctness, export, state, `requiresData`, `clearWith`, `NAMESPACE`, `Remotes:`,
-citation, `TODO`, and preset finding held — the reviewer praised all 14 areas in "What's Already
-Working Well". Eight findings remained (1 HIGH, 1 MEDIUM, 6 LOW), focused on result presentation,
-UI polish, and icon metadata.
+The reviewer credited the earlier work on correctness, export, state, `requiresData`, `clearWith`,
+imports, citations and presets in "What's Already Working Well". Eight findings remained
+(1 HIGH, 1 MEDIUM, 6 LOW), focused on result presentation, UI polish, and icon metadata.
 
 | # | Finding | Class | Recurrence | Root cause | Detector (audited `cfe895f`) | Docs updated |
 |---|---|---|---|---|---|---|
 | 1 | Raincloud HTML tables (HIGH) | Tabular data as HTML (§26) | RECURRED (4th module: OP, MD, JS, JJ) | WARN-SKIMMED, INSTANCE (`advancedraincloud` migrated, `raincloud` deferred) | `check_html_tables` (existing WARN): **3/3 methods, 4/4 tables exact** (`raincloud`) | §2, §18, §26; tables guide |
 | 2 | Four notice systems, mostly bypassing `jmvcore::Notice` (MEDIUM) | Notice consolidation & bare severity prefixes (§13) | RECURRED (escalated LOW → MEDIUM) | NO-CHANNEL (draft feature request unfiled), INSTANCE, NO-CHECK (bare 1–2 word prefixes < 4-word threshold) | `check_notice_channels` (new WARN): **3 presentations** (`html 10, native 3, preformatted 7`), **3 dual-channel** (`jwaffle` + `jjridges`, `jjscatterstats` missed by reviewer), **21 bare prefixes** across 7 analyses | §1, §2, §13, §18; notices guide; commands/skills |
 | 3 | `jamovi/icon.svg` not declared in `menuIcons:` + duplicate `inst/jamovi/icon.svg` (LOW) | Ribbon icon metadata (§30) | NEW | NO-RULE, NO-CHECK (all 5 siblings + umbrella affected) | `check_menu_icons` (new WARN): **2/2 issues exact** in JJ; 5/5 siblings + umbrella hit | §1, §2, §18, §30; module patterns guide; commands/skills |
-| 4 | Numeric summary values sent as `type: text` (LOW) | R-formatted numbers in text columns (§6) | RECURRED (first raised R2 `2026-08-18` on the exact same two tables) | NO-CHANNEL (R2 marked DONE while deferring column split with no breadcrumb) + NO-CHECK (`check_text_number_cells` was single-line only and missed `.fmtNum()`) | `check_text_number_cells` (upgraded WARN): **6/6 cells exact** (`linechart:647, 650, 653`, `lollipop:895, 898, 901`), 0 in OP/CPD/MD/JS | §1, §6, §18; tables guide; commands/skills |
+| 4 | Numeric summary values sent as `type: text` (LOW) | R-formatted numbers in text columns (§6) | WRONG-DONE (R2 `2026-08-18` explicitly left the column split open) | NO-CHANNEL (partial fix marked DONE without a breadcrumb) + NO-CHECK (`check_text_number_cells` was single-line only and missed `.fmtNum()`) | `check_text_number_cells` (upgraded WARN): **6/6 cells exact** (`linechart:647, 650, 653`, `lollipop:895, 898, 901`), 0 in OP/CPD/MD/JS | §1, §6, §18; tables guide; commands/skills |
 | 5 | Translatable sentences spliced from fragments + 3 unwrapped `statsplot2` notes (LOW) | Spliced `.()` fragments & untranslated prose (§9) | RECURRED (3rd JJ round: R2, R4, R10; `jjpiestats` splice added in `3c1825d` after R4) | INSTANCE, NO-CHECK (`paste()`/`ifelse()` carry no interior space, so `check_i18n_padding` read 0) + WARN-SKIMMED (`statsplot2` already flagged by `check_untranslated_prose`) | `check_i18n_splices` (new WARN): **7/7 sites exact** (`jjarcdiagram:1220,1249,1250`, `jjpiestats:297,299,302`, `lollipop:1200`); `check_untranslated_prose` flags `statsplot2::.generateExplanationMessage (23)` | §1, §2, §9, §18; i18n guide; commands/skills |
 | 6 | Control labels: Title Case (~90) and R package names (`ggpubr`, `theme_minimal`) (LOW) | UI label case & implementation jargon (§12) | Title Case: RECURRED (R2 swept `.u.yaml` only); package names: NEW sub-class | INSTANCE + NO-CHECK (inherited `.a.yaml` `title:` unchecked) + TAUGHT (`jamovi_a_yaml_guide.md` showed Title Case `title:`; `check_collapsebox_titlecase` condoned `(ggpubr)`/`(visdat)`) | `check_control_sentencecase` (new WARN): **10/10 analyses, 90 labels**; `check_label_notation` (extended WARN): **30 package/theme hits** (incl. `.r.yaml` `ggpubr` titles; `ggstatsplot` exempt) | §1, §2, §12, §18; a.yaml & u.yaml guides; commands/skills |
 | 7 | `Cramér's V` missing its accent in 2 files / 3 sites (LOW) | Accented statistical eponyms (§12) | NEW sub-class | NO-RULE, NO-CHECK (`check_label_notation` checked only non-possessive `Fleiss`/`Cohen kappa` inside `.()`) | `check_label_notation` (extended WARN): **3/3 exact** in JJ (`jjsegmentedtotalbar.r.yaml:215`, `statsplot2.b.R:349,:354`), plus OP 1, CPD 1 | §1, §12, §18; i18n & u.yaml guides |
-| 8 | Function lengths keep growing (~80+ >120 lines; `.plot()` ~690) (LOW) | Maintainability (§2) | NO-CHANNEL / standing DEFERRED (4th JJ round: 30+ → 45 → 55 → 84) | Standing decision (no length FAIL gate; risk of drift from line-count-only splits) | None by decision (84 methods >120 lines measured on `cfe895f`) | §18; `recurring-classes.md` |
+| 8 | Function lengths keep growing (~80+ >120 lines; `.plot()` ~690) (LOW) | Maintainability (§2) | Recurring observation, standing DEFERRED | Revisit along existing phase boundaries during feature or bug-fix work | Historical scan reported 84 methods >120 lines on `cfe895f`. See the later matched parse-based comparison below. | §18; `recurring-classes.md` |
 
-**Dated six-tree sweep (2026-12-05, after adding/upgrading Round 10 checks; all new/upgraded checks WARN):**
+**Dated sibling sweep (2026-12-05, after adding/upgrading Round 10 checks; all new/upgraded checks WARN):**
 
 | Tree (HEAD at 2026-12-05) | `html_tables` | `notice_channels` (kinds / dual / bare) | `menu_icons` issues | `text_number_cells` | `i18n_splices` | `control_sentencecase` (analyses) | `label_notation` (pkg / theme / eponym) |
 |---|---|---|---|---|---|---|---|
@@ -2464,11 +2460,12 @@ UI polish, and icon metadata.
 | `meddecide` (`a73b89c`) | 0 | 3 / 0 / 0 | 2 | 0 | 0 | 0 | 0 |
 | `jsurvival` (`c6207cb`) | 0 | 1 / 0 / 0 | 2 | 0 | 0 | 6 (40 labels) | 2 |
 
-**Strengths retained.** Every round-2/4 correctness, export, state, `requiresData`, `clearWith`,
-`NAMESPACE`, `Remotes:`, citation, security, `.events.js`, panel layout, fast `.init()`, dataset
-presence, and test-coverage gain held on `cfe895f` (0 blocking findings in the gate). This learn
-pass touched only detectors, self-tests, guides, commands, skills, `CHANGELOG.md`, and `STATUS.md`;
-no runtime analysis, schema, or sibling repository was modified.
+**Strengths recorded by the reviewer.** The report credits dataset and schema coverage, dependency
+declarations, safer presets, tests, panel layout, export and state handling. The initial gate
+found zero blockers on `cfe895f` under its rules at the time. The existing R plot tests inject data
+and state into fresh instances and call their renderers. This is evidence for cache-free drawing
+in those fixtures. State size measured by `serialize()` is a separate property from loading a
+saved image in jamovi.
 
 **What to do differently (round 10):**
 
@@ -2524,10 +2521,10 @@ Five lessons discovered while implementing the fixes:
     `testthat::with_mocked_bindings(. = ..., .package = "jmvcore")` does not affect bare `.()` inside a loaded package because `parent.env(ns)` holds a copied binding. Patching `.` in `parent.env(get("<fn>Class")$parent_env)` with `on.exit()` restoration exposes every fragment splice in `«...»` guillemets (`test-jjstatsplot-library-audit.R`).
 
 **Third learn pass (2026-12-06): evidence refreshed, three lessons corrected.**
-Gate counts at today's HEADs (`python3 tools/release_gate.py --root <sibling>`). The only change
-from the post-implement table is `jjstatsplot` notices: `native 19`, because `f8c44eb` migrated
-`jjhistostats` too (the Finding 2 response, written before that commit, says 18 of 19). Also,
-`ClinicoPathDescriptives` `html_tables` fell from 11 to 2 through that module's own work.
+Gate counts in the sibling checkouts on 2026-12-06 (`python3 tools/release_gate.py --root <sibling>`).
+`jjstatsplot` reached `native 19` after `f8c44eb` migrated `jjhistostats`. The original Finding 2
+response counted 18 of 19. `ClinicoPathDescriptives` `html_tables` fell from 11 to 2 through its
+own remediation.
 
 | Tree (HEAD, 2026-12-06) | `html_tables` | `notice_channels` (kinds / dual / bare) | `menu_icons` | `text_number_cells` | `i18n_splices` | `control_sentencecase` | `label_notation` | advisories |
 |---|---|---|---|---|---|---|---|---|
@@ -2564,11 +2561,56 @@ Corrections to the lessons above:
   package (`ClinicoPath` in the umbrella; read it from `DESCRIPTION`) instead of hand-patching
   `parent.env(...)` with `on.exit()`.
 
-**Release note.** `jjstatsplot` 1.1.9 was published from `cfe895f`, whose `NEWS.md` had no 1.1.9
-heading. The fixes above are listed under a `1.1.9` heading added afterwards (`f8c44eb`, 113 R/jamovi
-files changed since tag `v1.1.9`). The library publishes only on a version change (§30), so they reach
-users only after a version bump, which is the maintainer's call. `check_news` passes at HEAD because the
-heading exists; it cannot tell that the version was already published.
+**Release provenance.** The audit email identifies `cfe895f` as the 1.1.9 build on its way to the
+library. The local `v1.1.9` tag points to `70deb0e`. `NEWS.md` gained its 1.1.9 heading in
+`f8c44eb`, after the audited commit. The next check below records what is in the 1.2.0 checkout.
+
+### Round 10 follow-up (2026-12-08)
+
+The audit covers eight findings. The responses record seven DONE and one standing DEFERRED.
+The counts above describe past sweeps. This pass replayed the current gate on the audited source
+and on the current sibling checkouts. The current gate flags the old six formatted-number cells
+and the `ggforce`/`minApp` mismatch as blockers on `cfe895f`. Its expanded notation detector finds
+37 sites there (34 package/theme/label sites and three eponyms).
+
+| Sibling (clean source) | HTML-table methods | Notice kinds / dual / bare | Icon issues | Formatted cells | Splices | Title Case analyses | Notation | Gate blockers / advisories |
+|---|---:|---|---:|---:|---:|---:|---:|---:|
+| jjstatsplot `da67510` | 0 | 1 (`native 19`) / 0 / 0 | 0 | 0 | 0 | 0 | 0 | 0 / 2 |
+| OncoPath `3d7b828` | 0 | 1 / 0 / 0 | 2 | 0 | 0 | 0 | 1 | 0 / 10 |
+| ClinicoPathDescriptives `63bfdcb` | 2 | 2 / 0 / 6 | 2 | 0 | 0 | 0 | 25 | 0 / 16 |
+| meddecide `0ed8d42` | 0 | 3 / 0 / 0 | 2 | 0 | 0 | 0 | 0 | 0 / 4 |
+| jsurvival `c6207cb` | 0 | 1 / 0 / 0 | 2 | 0 | 0 | 6 (40 controls) | 2 | 0 / 3 |
+
+The multiline splice scan preserves all seven audited hits. It drops the `alluvial` false
+positive in ClinicoPathDescriptives, where a list of translated labels fills one placeholder in a
+whole sentence. It adds two genuine multiline splices in the umbrella's `riverplot`. Both the
+ribbon mapping check and the splice check retain advisory severity.
+
+| Finding | Classification | Current jjstatsplot evidence at `da67510` (1.2.0) |
+|---|---|---|
+| 1. Raincloud tables | RECURRED / WARN-SKIMMED, INSTANCE | Zero HTML-table methods. Typed tables pass cell and ProtoBuf checks for constant groups and groups with two observations. Later edge fixtures exercise `advancedraincloud`, `jjsegmentedtotalbar` and `jjridges`, with checks that valid Fisher results survive. |
+| 2. Notice channels | RECURRED / INSTANCE, NO-CHECK | The detector recognizes native notices in all 19 analyses, including `jjhistostats`; zero dual channels and bare prefixes. See the run-cycle probe below. |
+| 3. Ribbon icon | NEW / NO-RULE, NO-CHECK | One SVG and zero mapping or duplicate issues. Gate fixtures catch an empty mapping and a mapping that leaves the canonical icon without a shipped group. |
+| 4. Formatted values in text columns | WRONG-DONE / NO-CHANNEL, NO-CHECK | Zero direct formatter-to-text hits. The class test checks raw precision and typed columns for `linechart`, `lollipop` and the indirect-list variant in `jjsegmentedtotalbar`. |
+| 5. Translation fragments | RECURRED / INSTANCE, NO-CHECK, WARN-SKIMMED | The current sweep and pseudo-translator exercise direct splices, including the audited call shapes. The prose detector has separate coverage for unwrapped notes. The sibling has no translation catalog for a locale-specific run. |
+| 6. Control case and package names | RECURRED for inherited titles, NEW sub-class for implementation labels / INSTANCE, NO-CHECK, TAUGHT | Zero effective Title Case and label-notation hits. Check nested choice titles and `LevelSelector` labels separately from the gate's `TextBox`, `ComboBox` and `CheckBox` scan. The notation check uses a finite package list. Guide examples use sentence case for individual controls and choices. |
+| 7. Cramér’s V | NEW sub-class / NO-RULE, NO-CHECK | Three audited spellings across two files. The class test inspects the R result table heading and both `statsplot2` explanation branches. |
+| 8. Long methods | Standing DEFERRED | A matched R parse of 19 backends counts 81 function expressions over 120 physical lines on `cfe895f` and 87 on `da67510`. `advancedraincloud::.plot()` spans 690 and 689 lines respectively. Historical scans used a different counting method. |
+
+The sibling audit test and dependency guard passed 473 expectations in a vanilla R source session
+with `ClinicoPath` absent. One pending-analysis test skipped as expected. The namespace scanner found
+zero foreign umbrella resolutions in 29 test files. The notice class test clears the private queue
+directly, and its byte-length check establishes serialization. A separate `jjcorrmat` probe restored
+each preceding results message into a fresh analysis before `run()`. The small sample warning
+appeared once in A, was absent in B, and returned once on A again. Restored B matched fresh B.
+This exercises R-side result restoration and regeneration. Desktop save/reopen, ribbon display,
+clipboard/export and alternate-locale behavior remain outside this verification.
+
+The sibling's `DESCRIPTION` and `jamovi/0000.yaml` show 1.2.0 with `minApp: 28.0.0`. No local
+`v1.2.0` tag was present during the check. `check_news` reports that the release workflow would
+fall back to `Release 1.2.0.` because `NEWS.md` stops at a 1.1.9 heading. Check the workflow's
+actual release-note extraction against the candidate version during release review. The other
+jjstatsplot advisory covers four analyses with local plot theme overrides.
 
 ### External learning (2026-10-03 jYS; remediation account 2026-10-10)
 
@@ -3537,10 +3579,12 @@ Rules:
 - **`minApp` does not need to change:** `jamovi-compiler` (`0.3.5`) deep-copies top-level keys in
   `0000.yaml` into `jamovi.yaml` and `jamovi-full.yaml`, and older jamovi builds (verified against
   local jamovi `28.19.0.0` `modules.py`) safely ignore `menuIcons:`.
-- **Sweep (2026-12-05):** all five sibling modules and the umbrella currently carry both
-  `jamovi/icon.svg` and an identical `inst/jamovi/icon.svg` with no `menuIcons:` key.
-- **Enforce it:** `tools/release_gate.py` `check_menu_icons` (WARN until all five siblings declare
-  `menuIcons:` and drop `inst/jamovi/icon.svg`).
+- **Sweep (2026-12-05, before the jjstatsplot fix):** all five siblings and the umbrella carried
+  both copies and lacked `menuIcons:`. The [2026-12-08 follow-up](#round-10-follow-up-2026-12-08)
+  verified the jjstatsplot declaration in source.
+- **Enforce it:** `tools/release_gate.py` `check_menu_icons` (WARN). A shipped module with the
+  canonical `jamovi/icon.svg` needs a mapping from a shipped group to that file. An empty map
+  leaves the icon unused. The gate checks source metadata and assets. Use jamovi to verify the ribbon.
 
 ### `minApp` format and CRAN-snapshot dependency floors (2026-12-05 jamovi 2.7 build feedback)
 

@@ -66,7 +66,7 @@ options:
       type: Data
     
     - name: option1
-      title: Option Title
+      title: Option title
       type: OptionType
       # ... option-specific properties
     
@@ -322,7 +322,7 @@ Specific level selection from a factor variable.
 
 ```yaml
 - name: eventLevel
-  title: Event Level
+  title: Event level
   type: Level
   variable: (event)  # References another Variable option
   description:
@@ -343,7 +343,7 @@ Numeric input with decimal precision.
 
 ```yaml
 - name: significanceLevel
-  title: Significance Level
+  title: Significance level
   type: Number
   default: 0.05
   min: 0.001
@@ -365,7 +365,7 @@ Whole number input only.
 
 ```yaml
 - name: bootstrapReps
-  title: Bootstrap Repetitions
+  title: Bootstrap repetitions
   type: Integer
   default: 1000
   min: 100
@@ -388,7 +388,7 @@ Short text input field.
 
 ```yaml
 - name: analysisTitle
-  title: Analysis Title
+  title: Analysis title
   type: String
   default: ""
   description:
@@ -410,7 +410,7 @@ Checkbox for true/false options.
 
 ```yaml
 - name: includeConfidenceIntervals
-  title: Include 95% Confidence Intervals
+  title: Include 95% confidence intervals
   type: Bool
   default: true
   description:
@@ -432,17 +432,17 @@ Single selection from predefined options.
 
 ```yaml
 - name: survivalMethod
-  title: Survival Analysis Method
+  title: Survival analysis method
   type: List
   options:
     - name: kaplan_meier
-      title: Kaplan-Meier Estimator
+      title: Kaplan-Meier estimator
     - name: cox_ph
-      title: Cox Proportional Hazards
+      title: Cox proportional hazards
     - name: parametric
-      title: Parametric Survival Models
+      title: Parametric survival models
     - name: competing_risks
-      title: Competing Risks Analysis
+      title: Competing risks analysis
   default: kaplan_meier
   description:
       ui: Choose the primary survival analysis method.
@@ -462,7 +462,7 @@ Multiple selection list (Non-Mutual eXclusive).
 
 ```yaml
 - name: summaryStatistics
-  title: Summary Statistics to Include
+  title: Summary statistics to include
   type: NMXList
   options:
     - name: mean_sd
@@ -470,9 +470,9 @@ Multiple selection list (Non-Mutual eXclusive).
     - name: median_iqr  
       title: Median (IQR)
     - name: min_max
-      title: Min, Max
+      title: Min, max
     - name: n_missing
-      title: N, Missing
+      title: N, missing
   default: [mean_sd, median_iqr]
   description:
       ui: Select which summary statistics to calculate.
@@ -493,7 +493,7 @@ Creates new columns in the dataset.
 
 ```yaml
 - name: calculatedRisk
-  title: Add Risk Score to Data
+  title: Add risk score to data
   type: Output
   description:
       ui: Create new variable with calculated risk scores.
@@ -580,13 +580,13 @@ Options can be made conditional based on other option values (implemented in `.u
 ```yaml
 # Base option
 - name: performBootstrap
-  title: Bootstrap Validation
+  title: Bootstrap validation
   type: Bool
   default: false
 
 # Dependent option (visibility controlled in .u.yaml)  
 - name: bootstrapReps
-  title: Bootstrap Repetitions
+  title: Bootstrap repetitions
   type: Integer
   default: 1000
   min: 100
@@ -601,29 +601,29 @@ For complex analyses with multiple levels:
 
 ```yaml
 - name: analysisType
-  title: Analysis Complexity
+  title: Analysis complexity
   type: List
   options:
     - name: basic
-      title: Basic Analysis
+      title: Basic analysis
     - name: standard
-      title: Standard Analysis
+      title: Standard analysis
     - name: comprehensive
-      title: Comprehensive Analysis
+      title: Comprehensive analysis
   default: standard
 
 - name: advancedOptions
-  title: Advanced Statistical Methods
+  title: Advanced statistical methods
   type: NMXList
   options:
     - name: bootstrap_validation
-      title: Bootstrap Validation
+      title: Bootstrap validation
     - name: cross_validation
-      title: Cross-Validation  
+      title: Cross-validation
     - name: sensitivity_analysis
-      title: Sensitivity Analysis
+      title: Sensitivity analysis
     - name: multiple_imputation
-      title: Multiple Imputation
+      title: Multiple imputation
   default: []
 ```
 
@@ -633,7 +633,7 @@ For complex analyses with multiple levels:
 
 ```yaml
 - name: timePoints
-  title: Analysis Time Points (months)
+  title: Analysis time points (months)
   type: String
   default: "12, 24, 36, 60"
   description:
@@ -641,7 +641,7 @@ For complex analyses with multiple levels:
       R: Parsed as numeric vector of time points.
 
 - name: followUpPeriod
-  title: Maximum Follow-up (months)
+  title: Maximum follow-up (months)
   type: Number
   default: 120
   min: 12
@@ -652,14 +652,14 @@ For complex analyses with multiple levels:
 
 ```yaml
 - name: riskThresholds
-  title: Clinical Risk Thresholds
+  title: Clinical risk thresholds
   type: String
   default: "0.1, 0.25, 0.5, 0.75"
   description:
       ui: Comma-separated risk thresholds for clinical decisions.
       
 - name: costPerQALY
-  title: Cost per QALY Threshold
+  title: Cost per QALY threshold
   type: Number
   default: 50000
   min: 10000
@@ -670,11 +670,11 @@ For complex analyses with multiple levels:
 
 ```yaml
 - name: multipleTestingCorrection
-  title: Multiple Testing Correction
+  title: Multiple testing correction
   type: List
   options:
     - name: none
-      title: No Correction
+      title: No correction
     - name: bonferroni
       title: Bonferroni
     - name: holm
@@ -692,7 +692,7 @@ For complex analyses with multiple levels:
 
 ```yaml
 - name: confidenceLevel
-  title: Confidence Level
+  title: Confidence level
   type: Number
   default: 0.95
   min: 0.80
@@ -717,7 +717,7 @@ For complex analyses with multiple levels:
   permitted: [factor, numeric]
 
 - name: eventLevel
-  title: Event Level
+  title: Event level
   type: Level
   variable: (eventIndicator)
 ```
@@ -757,33 +757,33 @@ options:
       permitted: [factor, numeric]
       
     - name: eventLevel
-      title: Event Level
+      title: Event level
       type: Level
       variable: (eventVar)
       
     # Analysis Methods
     - name: survivalMethods
-      title: Analysis Methods
+      title: Analysis methods
       type: NMXList
       options:
         - name: kaplan_meier
-          title: Kaplan-Meier Curves
+          title: Kaplan-Meier curves
         - name: cox_regression
-          title: Cox Proportional Hazards
+          title: Cox proportional hazards
         - name: competing_risks
-          title: Competing Risks Analysis
+          title: Competing risks analysis
         - name: frailty_models
-          title: Frailty Models
+          title: Frailty models
       default: [kaplan_meier, cox_regression]
       
     # Advanced Options
     - name: performBootstrap
-      title: Bootstrap Validation
+      title: Bootstrap validation
       type: Bool
       default: false
       
     - name: bootstrapReps
-      title: Bootstrap Repetitions
+      title: Bootstrap repetitions
       type: Integer
       default: 1000
       min: 100
@@ -806,46 +806,46 @@ options:
       type: Data
       
     - name: studyDesign
-      title: Study Design
+      title: Study design
       type: List
       options:
         - name: two_sample_ttest
-          title: Two-Sample t-test
+          title: Two-sample t-test
         - name: chi_square
-          title: Chi-Square Test
+          title: Chi-square test
         - name: survival_logrank
-          title: Survival (Log-Rank)
+          title: Survival (log-rank)
         - name: correlation
-          title: Correlation Analysis
+          title: Correlation analysis
       default: two_sample_ttest
       
     - name: powerLevel
-      title: Desired Power
+      title: Desired power
       type: Number
       default: 0.80
       min: 0.50
       max: 0.99
       
     - name: significanceLevel
-      title: Type I Error Rate (α)
+      title: Type I error rate (α)
       type: Number
       default: 0.05
       min: 0.01
       max: 0.10
       
     - name: effectSize
-      title: Expected Effect Size
+      title: Expected effect size
       type: Number
       default: 0.5
       min: 0.1
       max: 3.0
       
     - name: allocationRatio
-      title: Allocation Ratio (Control:Treatment)
+      title: Allocation ratio (control:treatment)
       type: List
       options:
         - name: "1:1"
-          title: "1:1 (Equal)"
+          title: "1:1 (equal)"
         - name: "2:1"
           title: "2:1"
         - name: "3:1"
@@ -881,33 +881,33 @@ options:
       permitted: [factor]
       
     - name: positiveLevel
-      title: Positive Result Level
+      title: Positive result level
       type: Level
       variable: (testResult)
       
     - name: diseaseLevel
-      title: Disease Present Level  
+      title: Disease present level
       type: Level
       variable: (goldStandard)
       
     - name: analysisMetrics
-      title: Diagnostic Metrics
+      title: Diagnostic metrics
       type: NMXList
       options:
         - name: sensitivity_specificity
-          title: Sensitivity & Specificity
+          title: Sensitivity & specificity
         - name: predictive_values
-          title: Predictive Values (PPV/NPV)
+          title: Predictive values (PPV/NPV)
         - name: likelihood_ratios
-          title: Likelihood Ratios
+          title: Likelihood ratios
         - name: diagnostic_odds_ratio
-          title: Diagnostic Odds Ratio
+          title: Diagnostic odds ratio
         - name: auc_roc
-          title: AUC-ROC Analysis
+          title: AUC-ROC analysis
       default: [sensitivity_specificity, predictive_values]
       
     - name: confidenceLevel
-      title: Confidence Level
+      title: Confidence level
       type: Number
       default: 0.95
       min: 0.90
@@ -941,12 +941,12 @@ options:
       
     # Analysis options
     - name: method
-      title: Analysis Method
+      title: Analysis method
       type: List
       
     # Advanced options last
     - name: performBootstrap
-      title: Bootstrap Validation
+      title: Bootstrap validation
       type: Bool
 ```
 
@@ -976,7 +976,7 @@ Provide helpful descriptions for complex options:
 
 ```yaml
 - name: multipleTestingCorrection
-  title: Multiple Testing Correction
+  title: Multiple testing correction
   type: List
   options:
     - name: benjamini_hochberg
@@ -1047,17 +1047,17 @@ Structure options from basic to advanced:
   type: Variable
   
 - name: method
-  title: Analysis Method
+  title: Analysis method
   type: List
   
 # Advanced options later (can be hidden in UI)
 - name: performSensitivityAnalysis
-  title: Sensitivity Analysis
+  title: Sensitivity analysis
   type: Bool
   default: false
   
 - name: customBootstrapMethod
-  title: Custom Bootstrap Method
+  title: Custom bootstrap method
   type: List
 ```
 
@@ -1069,17 +1069,17 @@ Include options that validate analysis assumptions:
 
 ```yaml
 - name: checkAssumptions
-  title: Check Model Assumptions
+  title: Check model assumptions
   type: Bool
   default: true
   
 - name: residualAnalysis
-  title: Residual Analysis
+  title: Residual analysis
   type: Bool
   default: false
   
 - name: goodnessOfFit
-  title: Goodness-of-Fit Tests
+  title: Goodness-of-fit tests
   type: Bool
   default: false
 ```
@@ -1090,17 +1090,17 @@ Allow customization while maintaining simplicity:
 
 ```yaml
 - name: analysisComplexity
-  title: Analysis Level
+  title: Analysis level
   type: List
   options:
     - name: basic
-      title: Basic Analysis
+      title: Basic analysis
     - name: standard  
-      title: Standard Analysis
+      title: Standard analysis
     - name: comprehensive
-      title: Comprehensive Analysis
+      title: Comprehensive analysis
     - name: custom
-      title: Custom Configuration
+      title: Custom configuration
   default: standard
 ```
 
@@ -1110,7 +1110,7 @@ Include clinically meaningful parameters:
 
 ```yaml
 - name: clinicalSignificanceThreshold
-  title: Minimum Clinically Important Difference
+  title: Minimum clinically important difference
   type: Number
   default: 0.5
   description:
@@ -1161,7 +1161,7 @@ name: myanalysis    # ✓ Correct
 # Check required properties
 - name: option1      # ✓ Required for all options
   type: List         # ✓ Required for all options
-  title: My Option   # ✓ Recommended for UI
+  title: My option   # ✓ Recommended for UI
 
 # Check option-specific requirements  
 - name: myList
@@ -1281,21 +1281,21 @@ options:
           ui: Select the grouping variable (should have exactly 2 levels).
 
     - name: equalVariances
-      title: Assume Equal Variances
+      title: Assume equal variances
       type: Bool
       default: true
       description:
           ui: Check if group variances can be assumed equal (Student's t-test vs Welch's t-test).
 
     - name: confidenceLevel
-      title: Confidence Level
+      title: Confidence level
       type: Number
       default: 0.95
       min: 0.80
       max: 0.99
 
     - name: alternative
-      title: Alternative Hypothesis
+      title: Alternative hypothesis
       type: List
       options:
         - name: two.sided
@@ -1360,7 +1360,7 @@ options:
           ui: Variable indicating whether event occurred (1/TRUE) or was censored (0/FALSE).
 
     - name: eventLevel
-      title: Event Level
+      title: Event level
       type: Level
       variable: (event)
       description:
@@ -1377,7 +1377,7 @@ options:
 
     # Analysis Options
     - name: confidenceLevel
-      title: Confidence Level
+      title: Confidence level
       type: Number
       default: 0.95
       min: 0.80
@@ -1386,14 +1386,14 @@ options:
           ui: Confidence level for survival curve confidence bands.
 
     - name: performLogRank
-      title: Log-Rank Test
+      title: Log-rank test
       type: Bool
       default: true
       description:
           ui: Perform log-rank test when grouping variable is specified.
 
     - name: riskTable
-      title: Show Risk Table
+      title: Show risk table
       type: Bool
       default: true
       description:
@@ -1401,28 +1401,28 @@ options:
 
     # Advanced Options
     - name: censoringMarks
-      title: Show Censoring Marks
+      title: Show censoring marks
       type: Bool
       default: true
       description:
           ui: Mark censored observations on survival curves.
 
     - name: survivalTable
-      title: Life Table
+      title: Life table
       type: Bool
       default: false
       description:
           ui: Generate detailed life table with survival estimates.
 
     - name: medianSurvival
-      title: Median Survival Times
+      title: Median survival times
       type: Bool
       default: true
       description:
           ui: Calculate median survival time for each group.
 
     - name: plotTimeRange
-      title: Plot Time Range
+      title: Plot time range
       type: String
       default: ""
       description:
@@ -1483,7 +1483,7 @@ options:
       permitted: [factor, numeric]
 
     - name: eventLevel
-      title: Event Level
+      title: Event level
       type: Level
       variable: (event)
 
@@ -1497,17 +1497,17 @@ options:
 
     # ===== MODEL SPECIFICATION =====
     - name: modelType
-      title: Model Type
+      title: Model type
       type: List
       options:
         - name: standard
-          title: Standard Cox Model
+          title: Standard Cox model
         - name: stratified
-          title: Stratified Cox Model
+          title: Stratified Cox model
         - name: frailty
-          title: Frailty Model (Random Effects)
+          title: Frailty model (random effects)
         - name: extended
-          title: Extended Cox Model
+          title: Extended Cox model
       default: standard
       description:
           ui: Type of Cox model to fit.
@@ -1532,38 +1532,38 @@ options:
 
     # ===== VARIABLE SELECTION =====
     - name: performSelection
-      title: Variable Selection
+      title: Variable selection
       type: Bool
       default: false
 
     - name: selectionMethod
-      title: Selection Method
+      title: Selection method
       type: List
       options:
         - name: forward
-          title: Forward Selection
+          title: Forward selection
         - name: backward
-          title: Backward Elimination
+          title: Backward elimination
         - name: bidirectional
-          title: Bidirectional (Forward/Backward)
+          title: Bidirectional (forward/backward)
         - name: lasso
-          title: LASSO Regularization
+          title: LASSO regularization
       default: backward
 
     - name: selectionCriteria
-      title: Selection Criteria
+      title: Selection criteria
       type: List
       options:
         - name: aic
-          title: Akaike Information Criterion (AIC)
+          title: Akaike information criterion (AIC)
         - name: bic
-          title: Bayesian Information Criterion (BIC)
+          title: Bayesian information criterion (BIC)
         - name: pvalue
-          title: P-value Based
+          title: P-value based
       default: aic
 
     - name: pEntry
-      title: Entry P-value
+      title: Entry p-value
       type: Number
       default: 0.05
       min: 0.01
@@ -1572,7 +1572,7 @@ options:
           ui: P-value threshold for variable entry (forward/bidirectional selection).
 
     - name: pRemoval
-      title: Removal P-value
+      title: Removal p-value
       type: Number
       default: 0.10
       min: 0.01
@@ -1582,41 +1582,41 @@ options:
 
     # ===== MODEL DIAGNOSTICS =====
     - name: performDiagnostics
-      title: Model Diagnostics
+      title: Model diagnostics
       type: Bool
       default: true
 
     - name: diagnosticTests
-      title: Diagnostic Tests
+      title: Diagnostic tests
       type: NMXList
       options:
         - name: proportional_hazards
-          title: Proportional Hazards Assumption
+          title: Proportional hazards assumption
         - name: influential_observations
-          title: Influential Observations
+          title: Influential observations
         - name: nonlinearity
-          title: Non-linearity Assessment
+          title: Non-linearity assessment
         - name: interactions
-          title: Interaction Effects
+          title: Interaction effects
       default: [proportional_hazards, influential_observations]
 
     - name: residualPlots
-      title: Residual Plots
+      title: Residual plots
       type: NMXList
       options:
         - name: schoenfeld
-          title: Schoenfeld Residuals
+          title: Schoenfeld residuals
         - name: martingale
-          title: Martingale Residuals
+          title: Martingale residuals
         - name: deviance
-          title: Deviance Residuals
+          title: Deviance residuals
         - name: dfbeta
-          title: DfBeta Residuals
+          title: DfBeta residuals
       default: [schoenfeld, martingale]
 
     # ===== ADVANCED FEATURES =====
     - name: timeVaryingEffects
-      title: Time-Varying Coefficients
+      title: Time-varying coefficients
       type: Bool
       default: false
       description:
@@ -1631,7 +1631,7 @@ options:
           ui: Variables with potentially time-varying effects.
 
     - name: robustVariance
-      title: Robust Variance Estimation
+      title: Robust variance estimation
       type: Bool
       default: false
       description:
@@ -1648,30 +1648,30 @@ options:
 
     # ===== OUTPUT OPTIONS =====
     - name: outputOptions
-      title: Output Components
+      title: Output components
       type: NMXList
       options:
         - name: coefficients_table
-          title: Coefficients Table
+          title: Coefficients table
         - name: hazard_ratios
-          title: Hazard Ratios with CI
+          title: Hazard ratios with CI
         - name: model_summary
-          title: Model Summary Statistics
+          title: Model summary statistics
         - name: concordance_index
-          title: Concordance Index (C-statistic)
+          title: Concordance index (C-statistic)
         - name: likelihood_ratio_test
-          title: Likelihood Ratio Test
+          title: Likelihood ratio test
       default: [coefficients_table, hazard_ratios, model_summary]
 
     - name: confidenceLevel
-      title: Confidence Level
+      title: Confidence level
       type: Number
       default: 0.95
       min: 0.80
       max: 0.99
 
     - name: showCorrelations
-      title: Covariate Correlations
+      title: Covariate correlations
       type: Bool
       default: false
       description:
@@ -1679,7 +1679,7 @@ options:
 
     # ===== PRESENTATION =====
     - name: roundingDigits
-      title: Rounding Digits
+      title: Rounding digits
       type: Integer
       default: 3
       min: 1
@@ -1688,13 +1688,13 @@ options:
           ui: Number of decimal places for results.
 
     - name: formatPValues
-      title: P-value Formatting
+      title: P-value formatting
       type: List
       options:
         - name: exact
-          title: Exact Values
+          title: Exact values
         - name: scientific
-          title: Scientific Notation  
+          title: Scientific notation
         - name: threshold
           title: Threshold (< 0.001)
       default: threshold

@@ -485,8 +485,8 @@ jjpiestatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   be carried out for each level of y.
 #' @param bfmessage Display Bayes Factor in favor of the null hypothesis in
 #'   the plot caption during frequentist analyses.
-#' @param messages Display statistical messages in console.  Disabling
-#'   improves performance.
+#' @param messages Show the effective statistical method, pairing setting, and
+#'   confidence level in a results notice.
 #' @param clinicalpreset Predefined configurations for common clinical
 #'   scenarios. In jamovi, choosing a preset sets the related options in the
 #'   panel, which can then be changed individually. From R, set those options

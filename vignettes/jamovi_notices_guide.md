@@ -2948,6 +2948,14 @@ retains the target item instead of dropping it): never call `$remove()` to clear
 and hide unused slots via `$setVisible(FALSE)` (see `R/utils-ggstatsplot.R::.renderNativeNotices()`,
 recognised as native by `check_notice_channels`). See section 13.1 above.
 
+**Verify a notice across runs.** Choose an input A that triggers a named warning and an input B
+that clears it. Run A, restore its results ProtoBuf into a fresh B analysis, and call `run()` on B.
+Compare the visible notice names and text with fresh B. Restore B into a fresh A analysis and run
+it again to check the warning returns exactly once. The [jjstatsplot audit follow-up](jamovi_library_review_guide.md#round-10-follow-up-2026-12-08)
+used this R-side path. A private renderer call exercises slot clearing, and serializing a notice
+exercises ProtoBuf encoding. Use a desktop save and reopen check when persistence in `.omv` is part
+of the claim.
+
 Also note `jmvcore::NoticeType` is `ERROR = 0`, `STRONG_WARNING = 1`,
 `WARNING = 2`, `INFO = 3`. Hand-written `switch()` mappings in `.addNotice()`
 helpers have been off by one in this codebase before, rendering a

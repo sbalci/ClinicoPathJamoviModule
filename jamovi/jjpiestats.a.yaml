@@ -222,13 +222,13 @@ options:
             caption during frequentist analyses.
 
     - name: messages
-      title: Console messages
+      title: Analysis settings notice
       type: Bool
       default: false
       description:
           R: >
-            Display statistical messages in console. 
-            Disabling improves performance.
+            Show the effective statistical method, pairing setting, and confidence level
+            in a results notice.
 
     - name: clinicalpreset
       title: Clinical Analysis Preset

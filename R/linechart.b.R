@@ -112,7 +112,6 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         .n_excluded_missing   = 0L,
         .n_excluded_nonfinite = 0L,
         .n_rows_analysed      = 0L,
-        .top_notice_pos       = 1L,
         .pending_notices      = list(),
 
         # Queue a single-line plain-text jamovi Notice; .flushNotices() emits the queue.
@@ -135,14 +134,24 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 else if (identical(n$type, jmvcore::NoticeType$STRONG_WARNING)) 1L
                 else 2L
             }, integer(1))
+            top_notice_pos <- 1L
             for (n in pending[order(rank)]) {
-                notice <- jmvcore::Notice$new(options = self$options, name = n$name, type = n$type)
-                notice$setContent(.noticeText(n$content))  # shared sink: strips markup, breaks "<LOD" (module audit 2026-12-07)
-                if (identical(n$position, "bottom")) {
-                    self$results$add(notice)
+                content <- .noticeText(n$content)
+                existing <- self$results$items[[n$name]]
+                if (inherits(existing, "Notice")) {
+                    existing$set(n$type, content)
+                    existing$setVisible(TRUE)
                 } else {
-                    self$results$insert(private$.top_notice_pos, notice)
-                    private$.top_notice_pos <- private$.top_notice_pos + 1L
+                    notice <- jmvcore::Notice$new(options = self$options, name = n$name, type = n$type)
+                    notice$setContent(content)
+                    if (identical(n$position, "bottom") || top_notice_pos > length(self$results$items))
+                        self$results$add(notice)
+                    else
+                        self$results$insert(top_notice_pos, notice)
+                }
+                if (!identical(n$position, "bottom")) {
+                    index <- match(n$name, names(self$results$items))
+                    top_notice_pos <- max(top_notice_pos, index + 1L)
                 }
             }
             invisible(NULL)
@@ -210,14 +219,17 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         },
 
         .run = function() {
-            private$.top_notice_pos <- 1L
             private$.pending_notices <- list()
+            for (item in self$results$items) {
+                if (inherits(item, "Notice")) item$setVisible(FALSE)
+            }
             on.exit(private$.flushNotices(), add = TRUE)
 
             # Early exits for missing variables or empty data.
             # Validation failures propagate directly via jmvcore::reject() to
             # jamovi's native error banner without catching or hiding panels.
             if (is.null(self$options$xvar) || is.null(self$options$yvar)) {
+                .deleteTableRows(self$results$correlation)
                 return()
             }
 
@@ -255,12 +267,9 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             # Generate natural language summary (reuses correlation_stats)
             private$.generateNaturalSummary(summary_stats, data, correlation_stats)
 
+            private$.populateCorrelation(correlation_stats)
             if (isTRUE(self$options$trendline)) {
-                private$.populateCorrelation(correlation_stats)
                 private$.populateAssumptions(data, correlation_stats)
-                if (self$results$correlation$rowCount == 0L) {
-                    self$results$correlation$setVisible(FALSE)
-                }
             }
 
             # Save plot data for rendering
@@ -550,19 +559,26 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 correlation_stats$spearman_has_ties <- has_spearman_ties
                 correlation_stats$spearman_asymptotic_large_n <- !has_spearman_ties && n_observations >= 1290L
 
-                # Linear regression statistics
-                lm_result <- stats::lm(y_data ~ x_data)
-                correlation_stats$slope_naive <- stats::coef(lm_result)[2]
-                correlation_stats$intercept_naive <- stats::coef(lm_result)[1]
-                correlation_stats$r_squared_naive <- summary(lm_result)$r.squared
-                correlation_stats$regression_p_naive <- summary(lm_result)$coefficients[2, 4]
-                # A Date X enters lm() in days and a POSIXct X in seconds; the slope is per that unit.
+                # Center X so a large origin such as epoch seconds does not erase the slope.
+                x_origin <- mean(x_data)
+                x_centered <- x_data - x_origin
+                lm_result <- stats::lm(y_data ~ x_centered)
+                coefficients <- stats::coef(lm_result)
+                slope <- unname(coefficients[2L])
+                correlation_stats$slope_naive <- slope
+                correlation_stats$intercept_naive <- unname(coefficients[1L]) - slope * x_origin
+                correlation_stats$r_squared_naive <- unname(cor_result$estimate)^2
+                correlation_stats$regression_p_naive <- if (lm_result$rank == 2L) {
+                    summary(lm_result)$coefficients["x_centered", "Pr(>|t|)"]
+                } else {
+                    NA_real_
+                }
+                # Translating X preserves the slope's units of days or seconds.
                 correlation_stats$x_unit <- if (inherits(x_raw, "POSIXt")) "second" else if (inherits(x_raw, "Date")) "day" else NULL
                 slope_scale <- stats::sd(y_data) / stats::sd(x_data)
                 correlation_stats$slope_is_zero <-
-                    is.finite(slope_scale) &&
-                    abs(correlation_stats$slope_naive) <=
-                        sqrt(.Machine$double.eps) * slope_scale
+                    is.finite(slope) && is.finite(slope_scale) &&
+                    abs(slope) <= sqrt(.Machine$double.eps) * slope_scale
 
                 # Set "display" values - use naive with clear labeling
                 correlation_stats$pearson_r <- correlation_stats$pearson_r_naive
@@ -591,8 +607,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                             y_has_var <- length(unique(yg)) >= 2L && is.finite(stats::var(yg)) && stats::var(yg) > 0
                             if (ng >= 3L && x_has_var && y_has_var) {
                                 cg <- tryCatch(stats::cor.test(xg, yg, method = "pearson"), error = function(e) NULL)
-                                lg <- tryCatch(stats::lm(yg ~ xg), error = function(e) NULL)
-                                if (!is.null(cg) && !is.null(lg)) {
+                                lg <- tryCatch(stats::lm(yg ~ I(xg - mean(xg))), error = function(e) NULL)
+                                if (!is.null(cg) && !is.null(lg) && lg$rank == 2L) {
                                     ci_low <- if (!is.null(cg$conf.int) && length(cg$conf.int) == 2L && is.finite(cg$conf.int[1])) cg$conf.int[1] else NULL
                                     ci_high <- if (!is.null(cg$conf.int) && length(cg$conf.int) == 2L && is.finite(cg$conf.int[2])) cg$conf.int[2] else NULL
                                     group_trends[[lvl]] <- list(
@@ -674,7 +690,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 table$setRow(rowKey = "group_names", values = list(
                     count = "",
                     value = "",
-                    details = as.character(summary_stats$group_names)))
+                    details = .safeCellText(summary_stats$group_names)))
 
             table$setRow(rowKey = "y_mean", values = list(
                 count = "",
@@ -702,18 +718,9 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         .populateCorrelation = function(correlation_stats) {
             table <- self$results$correlation
             has_pearson <- !is.null(correlation_stats$pearson_r)
-            existing_keys <- unlist(table$rowKeys)
-            # Only tear down if the table carries stale rows from an earlier run or mismatched X type
-            if (!has_pearson && length(existing_keys) > 0L) {
-                .deleteTableRows(table)
-                existing_keys <- character(0)
-            }
+            rows <- list()
             fill_row <- function(rk, vals) {
-                if (rk %in% unlist(table$rowKeys)) {
-                    table$setRow(rowKey = rk, values = vals)
-                } else {
-                    table$addRow(rowKey = rk, values = vals)
-                }
+                rows[[rk]] <<- vals
             }
             n_written <- 0L
 
@@ -747,17 +754,19 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 ))
 
                 # Enhanced slope interpretation
-                slope_is_zero <- isTRUE(correlation_stats$slope_is_zero)
-                slope_interpretation <- if (slope_is_zero) {
+                slope <- correlation_stats$slope
+                slope_interpretation <- if (!is.finite(slope)) {
+                    .("The regression slope could not be estimated.")
+                } else if (isTRUE(correlation_stats$slope_is_zero)) {
                     .("No linear trend: The estimated regression slope is effectively zero at numerical precision.")
-                } else if (correlation_stats$slope > 0) {
+                } else if (slope > 0) {
                     .fmt(
                         .("Positive trend: Each unit increase in X corresponds to an average {slope} unit increase in Y."),
-                        slope = private$.fmtNum(abs(correlation_stats$slope)))
+                        slope = private$.fmtNum(abs(slope)))
                 } else {
                     .fmt(
                         .("Negative trend: Each unit increase in X corresponds to an average {slope} unit decrease in Y."),
-                        slope = private$.fmtNum(abs(correlation_stats$slope)))
+                        slope = private$.fmtNum(abs(slope)))
                 }
                 unit_note <- switch(correlation_stats$x_unit %||% "",
                     day    = .("X is a date, so one unit of X is one day."),
@@ -768,8 +777,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
                 fill_row("slope", list(
                     measure = .("Regression Slope"),
-                    value = correlation_stats$slope,
-                    pvalue = correlation_stats$regression_p,
+                    value = if (is.finite(slope)) slope else "",
+                    pvalue = if (is.finite(correlation_stats$regression_p)) correlation_stats$regression_p else "",
                     interpretation = slope_interpretation
                 ))
                 fill_row("copy", list(
@@ -924,6 +933,13 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     interpretation = correlation_stats$independence_note
                 ))
             }
+
+            # Row identities change when filtering removes a group or the X-axis type changes.
+            if (!identical(as.character(unlist(table$rowKeys)), as.character(names(rows))))
+                .deleteTableRows(table)
+            for (key in names(rows))
+                .fillRow(table, key, rows[[key]])
+            table$setVisible(length(rows) > 0L)
         },
 
         # Generate copy-ready correlation interpretation
@@ -1177,6 +1193,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 # Fit group-stratified interaction model when groupby has >= 2 levels
                 # so between-group shifts do not masquerade as non-linearity or non-normality.
                 lm_model <- if (!is.null(x_data) && !is.null(correlation_stats$pearson_r)) {
+                    x_data <- x_data - mean(x_data)
                     if (has_multigroup) {
                         tryCatch(stats::lm(y_data ~ x_data * group_data), error = function(e) stats::lm(y_data ~ x_data))
                     } else {
@@ -1711,7 +1728,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 if (is.null(correlation_stats)) {
                     correlation_stats <- private$.calculateCorrelation(data)
                 }
-                if (!is.null(correlation_stats$slope)) {
+                if (is.finite(correlation_stats$slope %||% NA_real_)) {
                     slope_is_zero <- isTRUE(correlation_stats$slope_is_zero)
                     p_val <- correlation_stats$pearson_p
                     is_sig <- is.finite(p_val) && p_val < 0.05
@@ -1828,7 +1845,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 v <- v[is.finite(v)]
                 n <- length(v)
                 m <- if (n > 0L) mean(v) else NA_real_
-                if (n < 2L) return(data.frame(y = m, ymin = m, ymax = m))
+                # Leave an explicit gap so the ribbon cannot bridge a singleton category.
+                if (n < 2L) return(data.frame(y = m, ymin = NA_real_, ymax = NA_real_))
                 se <- stats::sd(v) / sqrt(n)
                 hw <- stats::qt(0.975, df = n - 1L) * se
                 data.frame(y = m, ymin = m - hw, ymax = m + hw)
@@ -1876,13 +1894,14 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                             # Draw shaded CI ribbon only (colour = NA suppresses an unrequested solid regression line)
                             p <- p + ggplot2::geom_smooth(
                                 ggplot2::aes(fill = .data[[groupby]]),
-                                method = "lm", se = TRUE, alpha = 0.2, colour = NA
+                                method = "lm", formula = y ~ stats::poly(x, 1L),
+                                se = TRUE, alpha = 0.2, colour = NA
                             ) + ggplot2::scale_fill_manual(values = colors, guide = "none")
                         } else if (repeated_x) {
                             p <- p + ggplot2::stat_summary(
                                 ggplot2::aes(fill = .data[[groupby]]),
                                 fun.data = mean_t_ci, geom = "ribbon",
-                                alpha = 0.2, colour = NA
+                                alpha = 0.2, colour = NA, na.rm = TRUE
                             ) + ggplot2::scale_fill_manual(values = colors, guide = "none")
                         }
                     }
@@ -1920,13 +1939,13 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         private$.checkpoint(flush = FALSE)
                         if (x_cont) {
                             p <- p + ggplot2::geom_smooth(
-                                method = "lm", se = TRUE, alpha = 0.2,
+                            method = "lm", formula = y ~ stats::poly(x, 1L), se = TRUE, alpha = 0.2,
                                 colour = NA, fill = color
                             )
                         } else if (repeated_x) {
                             p <- p + ggplot2::stat_summary(
                                 fun.data = mean_t_ci, geom = "ribbon",
-                                alpha = 0.2, colour = NA, fill = color
+                                alpha = 0.2, colour = NA, fill = color, na.rm = TRUE
                             )
                         }
                     }
@@ -1951,10 +1970,14 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
             # Only add trend lines for continuous (numeric, Date, or POSIXt) X variables
             if (private$.isContinuousX(plot_data[[xvar]])) {
+                # The degree-one basis preserves the fitted origin when ggplot predicts new X.
+                fit_formula <- y ~ stats::poly(x, 1L)
                 if (!is.null(groupby)) {
-                    p <- p + ggplot2::geom_smooth(method = "lm", se = FALSE, linetype = "dashed", alpha = 0.7, linewidth = 0.8)
+                    p <- p + ggplot2::geom_smooth(method = "lm", formula = fit_formula,
+                                                 se = FALSE, linetype = "dashed", alpha = 0.7, linewidth = 0.8)
                 } else {
-                    p <- p + ggplot2::geom_smooth(method = "lm", se = FALSE, linetype = "dashed",
+                    p <- p + ggplot2::geom_smooth(method = "lm", formula = fit_formula,
+                                                 se = FALSE, linetype = "dashed",
                                                  color = "black", alpha = 0.7, linewidth = 0.8)
                 }
             }

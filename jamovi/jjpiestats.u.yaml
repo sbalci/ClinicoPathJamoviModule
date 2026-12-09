@@ -114,7 +114,7 @@ children:
                 label: Statistics in plot subtitle
               - type: CheckBox
                 name: messages
-                label: Console messages
+                label: Analysis settings notice
               - type: CheckBox
                 name: addGGPubrDonut
                 label: Donut chart

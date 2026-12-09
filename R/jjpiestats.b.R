@@ -366,7 +366,8 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                         # fisher.test() enumerates tables and can hang on a large
                         # sparse one; cap it and say so rather than freeze jamovi.
-                        fisher_p <- if (prod(dim(contingency_table)) <= 30)
+                        fisher_p <- if (isTRUE(opts$resultssubtitle) && !swapped &&
+                                       prod(dim(contingency_table)) <= 30)
                             tryCatch(stats::fisher.test(contingency_table)$p.value,
                                      error = function(e) NA_real_)
                         else NA_real_
@@ -379,8 +380,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             if (swapped)
                                 .('The chart subtitle therefore reports Fisher\'s exact test instead of the chi-square.')
                             else if (!isTRUE(opts$resultssubtitle))
-                                paste0("Statistical subtitles are disabled. Fisher's exact test on this table: ",
-                                    if (is.finite(fisher_p)) private$.fmtP(fisher_p) else "not computed", ".")
+                                .('Consider collapsing sparse categories.')
                             else if (is.finite(fisher_p))
                                 sprintf(.('The chart subtitle still reports an uncorrected Pearson chi-square - no statistic option changes that, as the plotting package offers no exact test. Fisher\'s exact test on this table gives <b>%s</b>; quote that value, not the subtitle.'),
                                         private$.fmtP(fisher_p))
@@ -421,9 +421,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         }
                         if (length(sparse_strata) > 0) {
                             warnings_list <- c(warnings_list,
-                                sprintf(.('In Split By (%s), expected cell counts are below 5 in: %s. Check the notices panel for exact p-values per stratum.'),
+                                paste0(sprintf(.('In Split By (%s), expected cell counts are below 5 in: %s.'),
                                         htmltools::htmlEscape(grvar),
-                                        htmltools::htmlEscape(paste(sparse_strata, collapse = ", ")))
+                                        htmltools::htmlEscape(paste(sparse_strata, collapse = ", "))),
+                                    if (isTRUE(opts$resultssubtitle))
+                                        paste0(" ", .('Check the notices panel for exact p-values per stratum.')))
                             )
                         }
                     }
@@ -465,10 +467,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # chi-square, expected-count and Fisher guidance below does not apply.
             opts <- private$.effectiveOptionsList()
             df <- data %||% self$data
+            subtitle_on <- isTRUE(opts$resultssubtitle)
             # module audit 2026-12-07 [LOW] (C1, C6): on a sparse 2x2 the chart subtitle carries
             # Fisher's exact test (same condition as .testName()), and the Assumptions panel then
             # prints no separate p-value. Describe that test and the odds its OR compares.
-            fisher_res <- if (!private$.isMcNemar() && isTRUE(opts$resultssubtitle) &&
+            fisher_res <- if (!private$.isMcNemar() && subtitle_on &&
                               !is.null(opts$group) && nzchar(opts$group))
                 private$.fisherResult(df, opts$dep, opts$group, opts$counts, opts$conflevel, opts$digits)
             else NULL
@@ -490,17 +493,20 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # chi-square for parametric, nonparametric and robust - it offers no
                 # exact test. Telling the user these buttons change the method sent
                 # them to a "Fisher's exact test" that never ran.
-                "nonparametric" = .('For contingency tables this option computes the same Pearson chi-square as Parametric - the plotting package provides no exact test. If expected cell counts are below 5, use the exact p-value reported in the Assumptions panel instead of the chart subtitle.'),
+                "nonparametric" = .('For contingency tables this option computes the same Pearson chi-square as Parametric. The Assumptions panel describes when sparse expected counts make that approximation unreliable.'),
                 "robust" = .('For contingency tables this option computes the same Pearson chi-square as Parametric. Robust estimation applies to continuous outcomes, not to counts.'),
                 # release review 2026-12-06 [LOW]: for a two-way chart, name the sampling plan the Bayes
                 # factor assumes (statsExpressions' contingency_table() default: indepMulti, fixed rows = outcome).
                 # module audit 2026-12-07 [LOW]: trimws() drops the trailing space left when there is no group.
-                "bayes" = trimws(paste(.('The chart subtitle reports log_e(BF01), the natural logarithm of the Bayes factor in favor of the null hypothesis (BF01 = 1 / BF10). Negative values favor the alternative hypothesis of a difference (e.g., log_e(BF01) < -1.10 corresponds to BF10 > 3, moderate evidence for a difference; < -2.30 corresponds to BF10 > 10, strong evidence), whereas positive values > 1.10 (BF01 > 3) favor the null hypothesis of no difference.'),
+                "bayes" = trimws(paste(.('A Bayesian subtitle gives log_e(BF01), the natural logarithm of the Bayes factor in favor of the null hypothesis (BF01 = 1 / BF10). Negative values favor the alternative hypothesis of a difference (e.g., log_e(BF01) < -1.10 corresponds to BF10 > 3, moderate evidence for a difference; < -2.30 corresponds to BF10 > 10, strong evidence), whereas positive values > 1.10 (BF01 > 3) favor the null hypothesis of no difference.'),
                     if (!is.null(opts$group) && nzchar(opts$group))
                         .("The Bayes factor treats the total of each outcome category as fixed (independent multinomial sampling, the plotting package's default). If the study design fixed the group sizes instead, the Bayes factor would be somewhat different.")
                     else "")),
                 .('Statistical analysis will be performed based on your data characteristics.')
             )
+            if (!subtitle_on) {
+                method_guidance <- .fmt(.("Statistical subtitles are disabled. {guide}"), guide = method_guidance)
+            }
 
             clinical_context <- switch(opts$clinicalpreset,
                 # release review 2026-12-06 [LOW]: this preset used to explain sensitivity and
@@ -513,7 +519,9 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Effect size interpretation guide matched to the active test family.
             has_group <- !is.null(self$options$group) && nzchar(self$options$group)
-            effect_size_guide <- if (identical(opts$typestatistics, "bayes")) {
+            effect_size_guide <- if (!is.null(fisher_guidance)) {
+                ""
+            } else if (identical(opts$typestatistics, "bayes")) {
                 paste0(
                     "<p><strong>", .('Evidence Strength Interpretation (Bayes Factor, log_e(BF01)):'), "</strong></p>",
                     "<ul>",
@@ -536,7 +544,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             } else if (!has_group) {
                 paste0(
                     "<p><strong>", .('Effect Size Interpretation (One-Way Goodness-of-Fit - Pearson\'s C):'), "</strong> ",
-                    .('For a single-variable pie chart, the subtitle reports Pearson\'s contingency coefficient (Pearson\'s C), which measures departure from expected proportions on a scale from 0 (exact match to expected proportions) toward 1 (larger departure).'),
+                    .('For a single-variable pie chart, an enabled statistical subtitle gives Pearson\'s contingency coefficient (Pearson\'s C), which measures departure from expected proportions on a scale from 0 (exact match to expected proportions) toward 1 (larger departure).'),
                     "</p>"
                 )
             } else {
@@ -566,7 +574,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "<li>", .fmt(.('Large effect: V = {v} (strong association)'), v = sprintf("%.2f", v_cut[3])), "</li>",
                     "</ul>",
                     v_scale_note,
-                    "<p><em>", .('Note: the chart subtitle reports the bias-corrected Cram\u00e9r\'s V (Bergsma 2013), which is smaller than the classical statistic these landmarks describe - especially in small samples and larger tables. Treat the thresholds as approximate, and read the confidence interval next to V rather than the point estimate alone.'), "</em></p>"
+                    "<p><em>", .('A Pearson association subtitle gives the bias-corrected Cram\u00e9r\'s V (Bergsma 2013), which is smaller than the classical statistic these landmarks describe - especially in small samples and larger tables. Treat the thresholds as approximate and consider the confidence interval alongside V.'), "</em></p>"
                 )
             }
 
@@ -602,27 +610,32 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # from the number shown. statsExpressions::contingency_table() routes
             # every frequentist type to chi-square; there is no exact-test option.
             opts <- private$.effectiveOptionsList()
+            has_group <- !is.null(opts$group) && nzchar(opts$group)
+            is_bayes <- identical(opts$typestatistics, "bayes")
+            paired_plot <- !private$.isMcNemar() ||
+                (has_group && isTRUE(private$.validatePairedData(df, opts$dep, opts$group)$valid))
+            show_omnibus <- isTRUE(opts$resultssubtitle) && paired_plot &&
+                (has_group || !isTRUE(opts$paired))
+            show_proportion <- has_group && isTRUE(opts$proportiontest) && !is_bayes && paired_plot
             # Bayes first: statsExpressions ignores `paired` for type = "bayes".
-            method_name <- if (identical(opts$typestatistics, "bayes"))
+            method_name <- if (!show_omnibus || !has_group)
+                NULL
+            else if (is_bayes)
                 .('a Bayesian contingency table analysis')
             else if (isTRUE(opts$paired))
                 # statsExpressions runs mcnemar.test(correct = FALSE) while base R
                 # defaults to correct = TRUE, so an unqualified "McNemar's test" does
                 # not reproduce in base R. Name the correction.
                 .("McNemar's test without continuity correction")
-            else if (isTRUE(opts$resultssubtitle) &&
-                     !is.null(private$.exactSubtitle(df, opts$dep, opts$group,
+            else if (!is.null(private$.exactSubtitle(df, opts$dep, opts$group,
                                                     opts$counts, opts$conflevel, opts$digits)))
                 .("Fisher's exact test for the sparse two-way chart")
             else .("Pearson's chi-squared test")
             # library-audit 2026-09-16 jjstatsplot [LOW] DONE: whole-sentence .fmt() template, no spliced semicolon fragment
-            if (!is.null(opts$grvar) && !isTRUE(opts$paired) &&
-                !identical(opts$typestatistics, "bayes"))
-                method_name <- if (isTRUE(opts$resultssubtitle)) .fmt(
+            if (show_omnibus && has_group && !is.null(opts$grvar) &&
+                !isTRUE(opts$paired) && !is_bayes)
+                method_name <- .fmt(
                     .("{method}; split-panel subtitles use Fisher's exact test for sparse unpaired 2 \u00d7 2 tables and Pearson's chi-squared test otherwise"),
-                    method = method_name
-                ) else .fmt(
-                    .("{method}; statistical subtitles are disabled for the split panels"),
                     method = method_name
                 )
 
@@ -630,13 +643,17 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Interpolate the {outcome}/{groups}/{method} placeholders with glue.
             # (paste() only honors sep/collapse, so named args were previously
             # treated as positional values and the placeholders never filled.)
-            sample_description <- if (!is.null(self$options$group) && self$options$group != "") {
+            sample_description <- if (has_group && show_omnibus) {
                 glue::glue(.('We compared {outcome} distributions across {groups} using {method}.'),
                      outcome = htmltools::htmlEscape(self$options$dep),
                      groups = htmltools::htmlEscape(self$options$group),
                      method = method_name)
-            } else if (isTRUE(opts$resultssubtitle)) {
-                one_way_method <- if (identical(opts$typestatistics, "bayes"))
+            } else if (has_group) {
+                glue::glue(.('We compared {outcome} distributions across {groups} using descriptive statistics.'),
+                     outcome = htmltools::htmlEscape(self$options$dep),
+                     groups = htmltools::htmlEscape(self$options$group))
+            } else if (show_omnibus) {
+                one_way_method <- if (is_bayes)
                     .('a Bayesian goodness-of-fit proportion analysis')
                 else
                     .("Pearson's chi-squared goodness-of-fit test")
@@ -647,7 +664,19 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 glue::glue(.('We analyzed the distribution of {outcome} using descriptive statistics.'),
                      outcome = htmltools::htmlEscape(self$options$dep))
             }
-            
+
+            if (show_proportion) {
+                sample_description <- paste(sample_description,
+                    .("Within-group goodness-of-fit tests were displayed with unadjusted p-values."))
+            }
+            results_placeholder <- if (show_omnibus) {
+                .('[Enter the test statistic, effect estimate, confidence interval and p-value or Bayes factor from the relevant chart.]')
+            } else if (show_proportion) {
+                .('[Enter the within-group goodness-of-fit results shown on the charts.]')
+            } else {
+                .('[Enter the observed counts and proportions from the charts.]')
+            }
+
             glue::glue(
                 "<h4>{report_title}</h4>
                 <div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border: 1px solid #dee2e6; border-radius: 5px; color: inherit;'>
@@ -661,8 +690,10 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 report_title = .('Copy-Ready Report Template'),
                 methods_title = .('Methods'),
                 results_title = .('Results'),
-                additional_details = .('All analyses were performed using jamovi statistical software. Specify your prespecified significance threshold when reporting frequentist tests.'),
-                results_placeholder = .('[Enter the test statistic, effect estimate, confidence interval and p-value or Bayes factor from the relevant chart.]'),
+                additional_details = if (show_omnibus || show_proportion)
+                    .('All analyses were performed using jamovi statistical software. Specify your prespecified significance threshold when reporting frequentist tests.')
+                else .('All analyses were performed using jamovi statistical software.'),
+                results_placeholder = results_placeholder,
                 note = .('Copy the text above and modify as needed for your manuscript or report.')
             )
         },
@@ -673,14 +704,13 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (inherits(col, "haven_labelled") && requireNamespace("haven", quietly = TRUE)) {
                 col <- haven::as_factor(col)
             }
-            if (is.factor(col)) {
-                lv <- levels(col)
-                bad <- is.na(lv) | lv == "<NA>"
-                if (any(bad)) {
-                    col <- factor(as.character(col), levels = lv[!bad])
-                }
-            } else if (is.character(col)) {
-                col[col == "<NA>"] <- NA_character_
+            if (is.factor(col) && anyNA(levels(col))) {
+                factor_levels <- levels(col)
+                values <- attr(col, "values", exact = TRUE)
+                # levels<- removes a true NA level and recodes its rows as missing.
+                levels(col) <- factor_levels
+                if (length(values) == length(factor_levels))
+                    attr(col, "values") <- values[!is.na(factor_levels)]
             }
             col
         },
@@ -700,7 +730,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 jmvcore::reject(.('Variables not found in data: {vars}'),
                                 vars = paste(missing_vars, collapse = ', '))
             }
-            
+
+            if (!is.null(group) && identical(dep, group)) {
+                jmvcore::reject(.('Select different outcome and grouping variables.'))
+            }
+
             # Validate that variables are appropriate for pie charts (categorical)
             for (var in all_vars) {
                 if (!is.null(var) && var != "") {
@@ -1192,7 +1226,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             mydata <- self$data
 
-            # Normalize explicit <NA> factor levels (from addNA / factor(exclude = NULL))
+            # Normalize explicit NA factor levels (from addNA / factor(exclude = NULL))
             # and haven_labelled vectors before complete.cases() so missing values are
             # excluded rather than treated as an active category level.
             for (v in c(self$options$dep, self$options$group, self$options$grvar)) {
@@ -1241,7 +1275,14 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 is.numeric(mydata[[counts_var]])
 
             if (has_counts) {
-                mydata[[counts_var]] <- as.integer(round(mydata[[counts_var]]))
+                rounded_counts <- round(mydata[[counts_var]])
+                # ggpiestats expands the frequencies into rows, as ggbarstats does.
+                if (sum(rounded_counts) > 1e7) {
+                    jmvcore::reject(
+                        .("Total frequency count exceeds the maximum supported for plot expansion (10,000,000). Verify that the counts variable contains frequency weights.")
+                    )
+                }
+                mydata[[counts_var]] <- as.integer(rounded_counts)
                 if (!isTRUE(self$options$paired)) {
                     mydata <- mydata[mydata[[counts_var]] > 0L, , drop = FALSE]
                 } else if (!is.null(self$options$group) && nzchar(self$options$group) &&
@@ -1441,7 +1482,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         if (any(exp_counts < 5)) {
                             n_low <- sum(exp_counts < 5)
                             n_tot <- length(exp_counts)
-                            fp <- if (prod(dim(tb)) <= 30) {
+                            fp <- if (isTRUE(opts$resultssubtitle) && prod(dim(tb)) <= 30) {
                                 tryCatch(stats::fisher.test(tb)$p.value, error = function(e) NA_real_)
                             } else NA_real_
                             private$.addNotice("WARNING", .('Low expected cell counts in contingency table'),
@@ -1459,12 +1500,6 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }, error = function(e) NULL)
             }
 
-            # Split By panels with a sparse table: give the exact p-value for each
-            # one here. .plot4 builds each panel itself and, when the subtitle is
-            # on, already prints Fisher's exact test on a sparse 2x2 panel (same
-            # table, same p); a larger sparse panel still shows a chi-square, and
-            # with the subtitle off no test is shown. The wording must hold in all
-            # three cases, so it must not claim a chi-square is on the panel.
             grvar <- opts$grvar
             if (!is.null(grvar) && grvar %in% names(prepared_data) &&
                 !is.null(group) && nzchar(group) && isTRUE(opts$proportiontest) &&
@@ -1481,10 +1516,12 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 paste(names(outcomes)[absent], collapse = ", ")))
             }
 
+            # Only 2x2 panels can show an exact result on the chart itself.
             if (!is.null(grvar) && !is.null(group) && nzchar(grvar) && nzchar(group) &&
                 grvar %in% names(prepared_data) && !isTRUE(opts$paired) &&
                 !identical(opts$typestatistics, "bayes")) {
 
+                show_omnibus <- isTRUE(opts$resultssubtitle)
                 lines <- character()
                 for (lv in levels(droplevels(as.factor(prepared_data[[grvar]])))) {
                     sub_df <- prepared_data[!is.na(prepared_data[[grvar]]) &
@@ -1502,7 +1539,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         if (nrow(tb) < 2L || ncol(tb) < 2L) NULL
                         else if (!any(suppressWarnings(chisq.test(tb)$expected) < 5)) NULL
                         else {
-                            fp <- if (prod(dim(tb)) <= 30) {
+                            fp <- if (show_omnibus && prod(dim(tb)) <= 30) {
                                 tryCatch(stats::fisher.test(tb)$p.value, error = function(e) NA_real_)
                             } else NA_real_
                             if (is.finite(fp))
@@ -1514,11 +1551,14 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     if (!is.null(r)) lines <- c(lines, r)
                 }
 
-                if (length(lines))
+                if (length(lines) && show_omnibus)
                     private$.addNotice("WARNING", .('Split By panels: use these exact p-values'),
                         paste0(sprintf(.('In %d of the Split By panels the expected cell counts are below 5, so a chi-square test is unreliable there. Fisher\'s exact test gives:'),
                                        length(lines)),
                                " ", paste(lines, collapse = "; "), "."))
+                else if (length(lines))
+                    private$.addNotice("WARNING", .('Low expected cell counts in Split By panels'),
+                        paste0(paste(lines, collapse = "; "), "."))
             }
 
             # paired disables the single-variable chart; say so where it is seen.
@@ -1588,14 +1628,6 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
-            # A variable crossed with itself yields a perfectly diagonal table, so
-            # the association test is a tautology: every off-diagonal cell is 0 and
-            # the p-value is ~0 by construction, not by any finding in the data.
-            if (!is.null(group) && !is.null(dep) && identical(dep, group))
-                private$.addNotice("STRONG_WARNING", .('Variable compared with itself'),
-                    sprintf(.('\'%s\' is used as both the outcome and the grouping variable. The contingency table is then diagonal by construction, so the association test reports a near-zero p-value that reflects the setup rather than the data. Choose a different grouping variable.'),
-                            dep))
-
             if (!is.null(grvar) && nzchar(grvar) &&
                 grvar %in% c(dep, if (!is.null(group) && nzchar(group)) group)) {
                 private$.addNotice("STRONG_WARNING", .('Split variable duplicates another role'),
@@ -1645,14 +1677,13 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.noticeList <- list()
             private$.renderNotices()
 
-            # Generate clinical interpretation panels
-            private$.generateClinicalPanels()
-
             # Initial Message ----
             # CRITICAL FIX: Check for zero-length character vectors
             if ( is.null(self$options$dep) ||
                  length(self$options$dep) == 0 ||
                  (length(self$options$dep) == 1 && self$options$dep == "") ) {
+
+                private$.generateClinicalPanels()
 
                 # Welcome panel (self$results$todo) ----
                 todo <- glue::glue(
@@ -1754,6 +1785,9 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     private$.processedData <- NULL
                     private$.validation_passed <- FALSE
                     private$.droppedInfo <- NULL
+                    if (identical(e$code, "restart")) stop(e)
+                    for (name in c("todo", "summary", "assumptions", "interpretation", "report"))
+                        self$results[[name]]$setContent("<div></div>")
                     stop(e)
                 })
                 
@@ -1895,11 +1929,6 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             dep <- options_data$dep
             group <- options_data$group
 
-            if (identical(dep, group))
-                return()
-
-
-
             # ggpiestats ----
             # https://www.indrapatil.com/ggstatsplot/reference/ggpiestats.html
 
@@ -2025,7 +2054,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             grvar <- options_data$grvar
             has_group <- !is.null(group) && length(group) > 0 && nzchar(group)
 
-            if ((has_group && identical(dep, group)) || grvar %in% c(dep, if (has_group) group))
+            if (grvar %in% c(dep, if (has_group) group))
                 return()
 
             if (!grvar %in% names(mydata))
@@ -2033,6 +2062,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Establish the intended null using the full analysis outcome levels
             # before removing cases with no split value.
             full_ratio <- private$.applyRatioLengthGuard(options_data$ratio, mydata, dep)
+            if (!has_group && is.null(full_ratio) && isTRUE(options_data$resultssubtitle)) {
+                n_categories <- nlevels(mydata[[dep]])
+                if (n_categories > 1L)
+                    full_ratio <- rep.int(1 / n_categories, n_categories)
+            }
             mydata <- mydata[!is.na(mydata[[grvar]]), , drop = FALSE]
             if (nrow(mydata) == 0)
                 return()
@@ -2177,9 +2211,6 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             
             dep <- options_data$dep
             group <- options_data$group
-            if (!is.null(group) && group != "" && identical(dep, group)) {
-                return()
-            }
             if (private$.isMcNemar()) {
                 validation <- private$.validatePairedData(mydata, dep, group)
                 if (!validation$valid) {

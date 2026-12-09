@@ -92,8 +92,8 @@ be carried out for each level of y.}
 \item{bfmessage}{Display Bayes Factor in favor of the null hypothesis in
 the plot caption during frequentist analyses.}
 
-\item{messages}{Display statistical messages in console.  Disabling
-improves performance.}
+\item{messages}{Show the effective statistical method, pairing setting, and
+confidence level in a results notice.}
 
 \item{clinicalpreset}{Predefined configurations for common clinical
 scenarios. In jamovi, choosing a preset sets the related options in the

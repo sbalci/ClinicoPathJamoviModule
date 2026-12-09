@@ -970,6 +970,11 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     lo_s   <- as.character(ex[[5]][[3]][[3]])
                     hi_s   <- as.character(ex[[6]][[2]])
                     p_num  <- if (is.finite(private$.lastExactP)) private$.lastExactP else suppressWarnings(as.numeric(p_s))
+                    p_dp <- max(opts$digits, 3L)
+                    p_display <- .jjPValueNearCutoff(p_num, 0.05, p_dp)
+                    if (is.null(p_display))
+                        p_display <- if (is.finite(p_num) && p_num >= 0.01)
+                            private$.fmtStatVal(p_num, p_dp) else p_s
                     stat_sym <- switch(opts$typestatistics,
                         parametric    = if (n_groups == 2) "t" else "F",
                         nonparametric = if (n_groups == 2) "W" else "chi-squared",
@@ -993,8 +998,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         .("Across N = {total} complete observations ({groupsummary}), {test} gave {statname} = {statval}, p = {pval} ({verdict}), with {effname} = {effval} ({interval} {cilow} to {cihigh})."),
                         total = n_tot, groupsummary = grp_summary_txt, test = test_line,
                         statname = stat_sym, statval = stat_s, verdict = verdict_txt,
-                        # >= 3 decimals so the printed p cannot contradict the 0.05 verdict (0.0548 -> "0.05")
-                        pval = if (is.finite(p_num) && p_num >= 0.01) private$.fmtStatVal(p_num, max(opts$digits, 3L)) else p_s,
+                        pval = p_display,
                         effname = eff_line, effval = eff_s, interval = interval_txt,
                         cilow = lo_s, cihigh = hi_s
                     )
@@ -1830,11 +1834,25 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (!inherits(p_one, "gg")) {
                     return(p_one)
                 }
-                suppressMessages(
-                    p_one +
-                        ggplot2::scale_color_manual(values = cols) +
-                        ggplot2::scale_fill_manual(values = cols)
-                )
+                # Upstream ggstatsplot supplies a fixed violin fill. Map the
+                # plotted grouping column, which may be a collision-safe alias.
+                violin_layers <- which(vapply(p_one$layers, function(layer)
+                    inherits(layer$geom, "GeomViolin"), logical(1)))
+                for (i in violin_layers) {
+                    layer <- p_one$layers[[i]]
+                    mapping <- layer$mapping
+                    mapping$fill <- p_one$mapping$x
+                    aes_params <- layer$aes_params
+                    aes_params$fill <- NULL
+                    p_one$layers[[i]] <- ggplot2::ggproto(
+                        NULL, layer, mapping = mapping, aes_params = aes_params)
+                }
+                suppressMessages({
+                    p_one <- p_one + ggplot2::scale_color_manual(values = cols)
+                    if (length(violin_layers) > 0L)
+                        p_one <- p_one + ggplot2::scale_fill_manual(values = cols)
+                    p_one
+                })
             }
             if (inherits(plot_obj, "patchwork")) {
                 for (i in seq_along(plot_obj)) {
@@ -1922,17 +1940,6 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     if (isTRUE(private$.inputsValid)) {
                         n_obs <- nrow(mydata)
                         n_groups <- private$.nGroupLevels(mydata, options_data$group)
-                        test_name <- switch(options_data$typestatistics,
-                            "parametric" = "parametric (t-test/ANOVA)",
-                            "nonparametric" = "nonparametric (Mann-Whitney/Kruskal-Wallis)",
-                            "robust" = "robust (trimmed means)",
-                            "bayes" = "Bayesian",
-                            "selected"
-                        )
-                        private$.addNotice(.fmt(
-                            .("Comparing {groups} groups with N = {n} observations using a {test} test."),
-                            groups = n_groups, n = n_obs, test = test_name), "INFO")
-
                         private$.checkpoint()
                         need_omnibus <- isTRUE(options_data$resultssubtitle) ||
                             isTRUE(self$options$showexplanation)
@@ -1943,6 +1950,21 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         private$.captionCache <- private$.captionExpr(
                             mydata, options_data$group, options_data$dep, options_data)
                         private$.publishRenderState()
+
+                        overview <- if (need_omnibus && !is.null(computed_sub)) {
+                            test_name <- switch(options_data$typestatistics,
+                                parametric = .("parametric (t-test/ANOVA)"),
+                                nonparametric = .("nonparametric (Mann-Whitney/Kruskal-Wallis)"),
+                                robust = .("robust (trimmed means)"),
+                                bayes = .("Bayesian"),
+                                .("selected"))
+                            .fmt(.("Comparing {groups} groups with N = {n} observations using a {test} test."),
+                                 groups = n_groups, n = n_obs, test = test_name)
+                        } else {
+                            .fmt(.("Comparing {groups} groups with N = {n} observations."),
+                                 groups = n_groups, n = n_obs)
+                        }
+                        private$.addNotice(overview, "INFO")
 
                         if (!is.null(private$.subtitleUncomputable) &&
                             (isTRUE(self$options$resultssubtitle) || isTRUE(self$options$showexplanation))) {
@@ -2015,9 +2037,8 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             !identical(self$options$pairwisedisplay, "none") &&
                             identical(self$options$padjustmethod, "none"))
                             private$.addNotice(.fmt(
-                                .("Pairwise comparisons are shown without any adjustment for multiple testing. With {groups} groups that is {pairs} comparisons, so even if no groups truly differ there is about a {risk} percent chance that at least one of them reaches significance. Use Holm unless you have a specific reason not to."),
-                                groups = n_groups, pairs = choose(n_groups, 2),
-                                risk = round(100 * (1 - 0.95 ^ choose(n_groups, 2)))), "STRONG_WARNING")
+                                .("Pairwise comparisons are shown without any adjustment for multiple testing. The {pairs} comparisons across {groups} groups share groups, so their p-values are dependent. Testing multiple pairs increases the chance of at least one false positive. Use Holm to control that chance across the comparisons."),
+                                groups = n_groups, pairs = choose(n_groups, 2)), "STRONG_WARNING")
 
                         private$.renderExplanation(mydata, options_data, n_groups, computed_sub)
 

@@ -202,7 +202,9 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 # Add grouping variable if present
                 if (!is.null(self$options$grvar)) {
-                    relevant_cols <- c(relevant_cols, resolve_name(self$options$grvar))
+                    grp_col <- resolve_name(self$options$grvar)
+                    mydata[[grp_col]] <- .jjNormalizeFactorNA(mydata[[grp_col]])
+                    relevant_cols <- c(relevant_cols, grp_col)
                 }
 
                 private$.checkpoint()
@@ -301,7 +303,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Validate grouping variable has at least one non-missing row
             if (!is.null(self$options$grvar)) {
                 grp_col <- resolve_name(self$options$grvar)
-                if (grp_col %in% names(mydata) && all(is.na(mydata[[grp_col]]))) {
+                split_values <- .jjNormalizeFactorNA(mydata[[grp_col]])
+                if (grp_col %in% names(mydata) && all(is.na(split_values))) {
                     jmvcore::reject(.fmt(
                         .('Grouping variable "{var}" contains only missing values. Remove Split By or select a grouping variable with valid levels.'),
                         var = self$options$grvar))
@@ -319,8 +322,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     sub_fin[[cc]] <- v
                 }
                 if (!is.null(self$options$grvar)) {
-                    grp_col <- resolve_name(self$options$grvar)
-                    if (grp_col %in% names(mydata)) sub_fin[[grp_col]] <- mydata[[grp_col]]
+                    if (grp_col %in% names(mydata)) sub_fin[[grp_col]] <- split_values
                 }
                 n_complete <- sum(stats::complete.cases(sub_fin))
                 if (n_complete < 3) {
@@ -510,11 +512,12 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 is_notable <- p_value < alpha
                 # Format p with enough precision to distinguish p vs alpha even
                 # when the user sets alpha < 0.001.
-                pv <- if (p_value < 0.001 && alpha < 0.001) {
-                    base::format(signif(p_value, 3), scientific = p_value < 1e-4)
-                } else {
-                    sprintf("%.3f", p_value)
-                }
+                pv <- .jjPValueNearCutoff(p_value, alpha, 3L)
+                if (is.null(pv))
+                    pv <- if (p_value < 0.001 && alpha < 0.001)
+                        base::format(signif(p_value, 3), scientific = p_value < 1e-4)
+                    else
+                        sprintf("%.3f", p_value)
                 significance <-
                     if (is_notable) {
                         if (p_value < 0.001 && alpha >= 0.001) {
@@ -539,7 +542,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Add clinical guidance (wording matches the Mukaka band above)
             if (abs_r >= 0.3 - 1e-12 && is_notable) {
-                guidance <- .("<br><strong>Clinical Note:</strong> This suggests a meaningful association that may warrant further investigation.")
+                guidance <- .("<br><strong>Clinical Note:</strong> Clinical importance depends on the outcome, the study context, the interval estimate, and a prespecified criterion for a meaningful association.")
             } else if (abs_r < 0.3 - 1e-12) {
                 guidance <- .("<br><strong>Clinical Note:</strong> The estimated correlation is negligible by this descriptive convention. Clinical importance depends on context, uncertainty and a prespecified clinical criterion.")
             } else {
@@ -566,6 +569,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             dep_cols <- dep_cols[dep_cols %in% names(self$data)]
             grp_col <- if (!is.null(self$options$grvar)) private$.resolveName(self$options$grvar) else NULL
             has_grp <- !is.null(grp_col) && grp_col %in% names(self$data)
+            if (has_grp) split_values <- .jjNormalizeFactorNA(self$data[[grp_col]])
 
             effective_n <- tryCatch({
                 if (length(dep_cols) >= 2) {
@@ -576,6 +580,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         x[!is.finite(x)] <- NA_real_
                         sub[[cc]] <- x
                     }
+                    if (has_grp) sub[[grp_col]] <- split_values
                     if (identical(self$options$naHandling, "pairwise") && !isTRUE(self$options$partial)) {
                         sub_p <- if (has_grp) sub[!is.na(sub[[grp_col]]), dep_cols, drop = FALSE] else sub[, dep_cols, drop = FALSE]
                         min_n <- Inf
@@ -611,7 +616,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         x[!is.finite(x)] <- NA_real_
                         sub[[cc]] <- x
                     }
-                    grp_vals <- sub[[grp_col]]
+                    grp_vals <- split_values
                     lvls <- unique(grp_vals[!is.na(grp_vals)])
                     if (is.factor(grp_vals)) lvls <- lvls[order(as.integer(lvls))]
                     out_small <- character(0)
@@ -723,6 +728,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # opposite directions cancel: +0.99 and -0.99 pool to +0.38, so the
             # narrative could report a weak, non-significant association over a
             # figure showing two near-perfect ones. Summarise each group.
+            is_bayes <- identical(options_data$typestatistics, "bayes")
+            notable_bands <- c("moderate", "strong", "very_strong")
             if (!is.null(self$options$grvar)) {
                 grp_var  <- private$.resolveName(self$options$grvar, mydata)
                 grp_vals <- mydata[[grp_var]]
@@ -742,19 +749,22 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                     valid_idx <- !is.na(sub_res$r)
                     n_valid <- sum(valid_idx)
-                    sig <- if (identical(options_data$typestatistics, "bayes"))
+                    sig <- if (is_bayes)
                                (!is.na(sub_res$bf) & sub_res$bf >= 3)
                            else (!is.na(sub_res$p_adj) & sub_res$p_adj < options_data$siglevel)
-                    strong <- valid_idx & abs(sub_res$r) >= 0.5
+                    notable <- vapply(sub_res$r, .correlationBandKey, character(1)) %in% notable_bands
                     n_lo <- min(sub_res$n[valid_idx], na.rm = TRUE)
                     n_hi <- max(sub_res$n[valid_idx], na.rm = TRUE)
                     n_str <- if (n_lo == n_hi) base::format(n_hi) else sprintf("%d to %d", n_lo, n_hi)
                     best_i <- which.max(abs(sub_res$r))
                     parts <- c(parts, sprintf(
-                        .("<li><strong>%s</strong> (n = %s): %d of %d pairs strong (|%s| \u2265 0.5), %d meeting the significance threshold. Strongest: %s = %s (%s vs %s).</li>"),
+                        if (is_bayes)
+                            .("<li><strong>%s</strong> (n = %s): %d of %d pairs moderate or stronger (|%s| \u2265 0.5), %d meeting the Bayes factor threshold. Largest magnitude: %s = %s (%s vs %s).</li>")
+                        else
+                            .("<li><strong>%s</strong> (n = %s): %d of %d pairs moderate or stronger (|%s| \u2265 0.5), %d meeting the significance threshold. Largest magnitude: %s = %s (%s vs %s).</li>"),
                         htmltools::htmlEscape(as.character(lvl)),
                         n_str,
-                        sum(strong), n_valid,
+                        sum(notable), n_valid,
                         private$.coefSymbol(options_data$typestatistics),
                         sum(sig),
                         private$.coefSymbol(options_data$typestatistics),
@@ -769,7 +779,10 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                    htmltools::htmlEscape(self$options$grvar)), "</p>",
                     "<ul>", paste(parts, collapse = ""), "</ul>",
                     "<p><strong>", .("Interpretation Notes:"), "</strong><br>",
-                    "\u2022 ", .("Compare the groups deliberately: a correlation present in one group and absent (or reversed) in another is a finding in itself, not noise."),
+                    "\u2022 ", if (is_bayes)
+                        .("Each Bayes factor describes evidence within its group. A conclusion that correlations differ requires a direct between-group contrast.")
+                    else
+                        .("Each p-value tests the correlation within its group. A difference in statistical significance can occur even when the correlations are equal. A conclusion that correlations differ requires a direct between-group contrast."),
                     "<br>\u2022 ", .("Strength labels follow Mukaka (2012): |r| below 0.30 negligible, 0.30 to 0.50 weak, 0.50 to 0.70 moderate, 0.70 to 0.90 strong, 0.90 or above very strong. These bands and the Bayes factor thresholds (BF<sub>10</sub> \u2265 3; Jeffreys, 1961) are descriptive conventions, not clinical decision cut-offs."),
                     "<br>\u2022 ", .("Remember that correlation does not imply causation."), "</p>"))
                 return()
@@ -787,7 +800,6 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return()
             }
 
-            is_bayes   <- options_data$typestatistics == "bayes"
             alpha      <- options_data$siglevel
             # correlation::correlation reports the method it actually ran, so
             # the label cannot drift from the computation.
@@ -805,7 +817,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # conventional threshold for "moderate evidence".
             sig <- if (is_bayes) (!is.na(res$bf) & res$bf >= 3)
                    else (!is.na(res$p_adj) & res$p_adj < alpha)
-            strong <- !is.na(res$r) & abs(res$r) >= 0.5
+            notable <- vapply(res$r, .correlationBandKey, character(1)) %in% notable_bands
 
             sig_label <- if (is_bayes)
                 .("Pairs with at least moderate evidence (BF<sub>10</sub> \u2265 3)")
@@ -849,13 +861,13 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 correlation_type_info,
 
                 "<p><strong>", .("Key Findings:"), "</strong><br>",
-                "\u2022 ", sprintf(.("Strong correlations (|%s| \u2265 0.5): %d"), symbol, sum(strong)), "<br>",
+                "\u2022 ", sprintf(.("Moderate or stronger correlations (|%s| \u2265 0.5): %d"), symbol, sum(notable)), "<br>",
                 "\u2022 ", sig_label, ": ", sum(sig), "</p>"
             )
 
             # Details for the strongest correlations
-            if (any(strong)) {
-                top <- res[strong, , drop = FALSE]
+            if (any(notable)) {
+                top <- res[notable, , drop = FALSE]
                 top <- top[order(abs(top$r), decreasing = TRUE), , drop = FALSE]
                 top <- utils::head(top, 5)
 
@@ -1627,8 +1639,8 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             table$addRow(
                 rowKey = row_key,
                 values = list(
-                    var1      = res$var1[i],
-                    var2      = res$var2[i],
+                    var1      = .safeCellText(res$var1[i]),
+                    var2      = .safeCellText(res$var2[i]),
                     n         = res$n[i],
                     r         = res$r[i],
                     conf_low  = res$conf_low[i],
@@ -1639,7 +1651,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     p_adj     = res$p_adj[i],
                     bf        = res$bf[i],
                     method    = res$method[i],
-                    group     = grp_label
+                    group     = .safeCellText(grp_label)
                 )
             )
             # release review 2026-12-06 [LOW]: a NA in a shown numeric cell renders "NaN" (CI at n = 3,

@@ -76,6 +76,22 @@ test_that("Split Pie Charts test the specified support, including an unobserved 
   expect_equal(observed_p / oracle$p.value, 1, tolerance = 0.001)
 })
 
+test_that("Split one-way Pie Charts use the pooled outcome levels for an equal null", {
+  d <- expand.grid(outcome = c("A", "B", "C"), stratum = c("First", "Second"))
+  d$n <- c(20L, 25L, 35L, 30L, 20L, 0L)
+  d <- d[d$n > 0L, ]
+  oracle <- stats::chisq.test(c(30L, 20L, 0L))
+  for (ratio in c("", ".333333333333,.333333333333,.333333333334")) {
+    analysis <- .release_audit_analysis("jjpiestats", d, dep = "outcome", grvar = "stratum",
+      counts = "n", ratio = ratio, resultssubtitle = TRUE, digits = 4L)
+    plot <- .release_audit_plot(analysis, "plot4")
+    subtitle <- plot[[2L]]$labels$subtitle
+    expect_match(paste(deparse(subtitle), collapse = " "), "28.0000", fixed = TRUE)
+    observed_p <- as.numeric(subtitle[[3L]][[3L]])
+    expect_equal(observed_p / oracle$p.value, 1, tolerance = 0.001)
+  }
+})
+
 test_that("A split two-way pie reports when its within-group custom null cannot be shown", {
   d <- data.frame(
     stratum = factor(rep(c("First", "Second"), c(6L, 4L))),

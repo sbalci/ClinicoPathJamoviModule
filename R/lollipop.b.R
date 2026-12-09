@@ -104,6 +104,8 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # Placed before the missing-package early return below so every rowKey
             # exists on every path (setRow() on a missing rowKey aborts the run).
             summaryTable <- self$results$summary
+            summaryTable$deleteRows()
+            summaryTable$setNote("aggregation", NULL)
             # Under aggregation each plotted point is a group summary, not an
             # observation, so "Number of Observations" would report 4 for a
             # 20-row dataset. Name the row for what the number actually counts.
@@ -196,11 +198,15 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # library-audit 2026-09-16 jjstatsplot [LOW] DONE: let jmvcore::reject() present validation errors without catch-all tryCatch or failure-path setVisible(FALSE) (guide sections 5, 16)
         .run = function() {
             private$.noticeList <- list()
+            private$.renderNotices()
+            self$results$plot$setState(NULL)
 
             # Early exit when required variables are not yet selected
             if (is.null(self$options$dep) || is.null(self$options$group)) {
                 return()
             }
+            self$results$todo$setContent("<div></div>")
+            self$results$todo$setVisible(FALSE)
 
             if (!is.numeric(self$options$baseline) || length(self$options$baseline) != 1L || !is.finite(self$options$baseline)) {
                 jmvcore::reject(.("Baseline must be a single finite number."))
@@ -213,9 +219,6 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             if (is.null(self$data) || nrow(self$data) == 0) {
                 jmvcore::reject(.("The dataset has no rows, so there is nothing to chart. If a row filter is active, it may be excluding every case."))
             }
-
-            # Hide welcome message while running; summary/plot visibility is declarative in lollipop.r.yaml
-            self$results$todo$setVisible(FALSE)
 
             # Checkpoint before expensive data cleaning
             private$.checkpoint()
@@ -267,10 +270,6 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # Save plot data for rendering
             private$.savePlotData(data)
 
-            # Render notices at the end of the run. .renderNotices() sets the
-            # content to "" for an empty queue, so a run that emits zero notices
-            # clears any stale text left over from a previous run.
-            private$.renderNotices()
         },
         
         # The level to highlight, or NULL when highlighting is off or unset.
@@ -316,6 +315,9 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # Coerce for real, then judge.
             dep_raw <- data[[dep_var]]
             dep_data <- jmvcore::toNumeric(dep_raw)
+            if (is.numeric(dep_data) && all(is.na(dep_data))) {
+                jmvcore::reject(.("The selected numeric variable has no observed values. Check missing values and active row filters."))
+            }
             if (!is.numeric(dep_data))
                 dep_data <- suppressWarnings(as.numeric(as.character(dep_data)))
             if (all(is.na(dep_data))) {
@@ -592,8 +594,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # which.max also broke ties silently by position; name every tied
             # group instead, so equal values are visible rather than arbitrated.
             .tied_groups <- function(values, groups, target) {
-                scale_mag <- max(abs(values), abs(target), na.rm = TRUE)
-                tol <- if (is.finite(scale_mag) && scale_mag > 0) 1e-8 * scale_mag else 0
+                tol <- 1e-8 * pmax(abs(values), abs(target))
                 hits <- unique(as.character(groups[!is.na(values) & abs(values - target) <= tol]))
                 paste(hits, collapse = ", ")
             }
@@ -1032,10 +1033,10 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             
             # Always create color_category column, determine coloring strategy
             if (conditional_color) {
-                # Conditional coloring based on threshold (data-scaled IEEE-754 tolerance)
-                scale_mag <- max(abs(plot_data$dependent), abs(color_threshold), na.rm = TRUE)
-                thr_tol <- if (is.finite(scale_mag) && scale_mag > 0) 1e-8 * scale_mag else 0
-                plot_data$color_category <- ifelse(plot_data$dependent > color_threshold + thr_tol, "above_threshold", "below_threshold")
+                # Compare each point with the threshold at their own numerical scale.
+                thr_tol <- 1e-8 * pmax(abs(plot_data$dependent), abs(color_threshold))
+                above <- plot_data$dependent - color_threshold > thr_tol
+                plot_data$color_category <- ifelse(above, "above_threshold", "below_threshold")
                 use_color_mapping <- TRUE
             } else if (has_highlight) {
                 # Highlight-based coloring

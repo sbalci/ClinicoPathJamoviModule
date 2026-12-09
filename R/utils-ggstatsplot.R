@@ -276,6 +276,30 @@ addSeedCaption <- function(plot, self, seed) {
     else if (a < 0.90) "strong" else "very_strong"
 }
 
+# Preserve the side of a reporting threshold when ordinary rounding obscures it.
+.jjPValueNearCutoff <- function(p, cutoff, digits) {
+    if (!is.finite(p) || !is.finite(cutoff) || p == cutoff ||
+        round(p, digits) != round(cutoff, digits))
+        return(NULL)
+    places <- max(digits, ceiling(-log10(abs(p - cutoff))))
+    if (places > 15L)
+        return(base::format(p, digits = 16L, trim = TRUE))
+    sprintf("%.*f", as.integer(places), p)
+}
+
+.jjNormalizeFactorNA <- function(x) {
+    if (!is.factor(x) || !anyNA(levels(x))) return(x)
+    metadata <- attributes(x)
+    old_levels <- metadata$levels
+    # Factor replacement recodes a true NA level to missing and preserves the literal label "NA".
+    levels(x) <- old_levels
+    metadata$levels <- levels(x)
+    if (!is.null(metadata$values) && length(metadata$values) == length(old_levels))
+        metadata$values <- metadata$values[!is.na(old_levels)]
+    attributes(x) <- metadata
+    x
+}
+
 # Table cells and superTitles are HTML-parsed by the jamovi client: break any "<" that could
 # open a tag so a level such as "<LOD" is shown, not swallowed (module audit 2026-12-07 C3).
 .safeCellText <- function(x) gsub("<(?=[A-Za-z/!?])", "< ", as.character(x), perl = TRUE)

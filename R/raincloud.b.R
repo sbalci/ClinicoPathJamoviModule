@@ -178,18 +178,17 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             # Strip explicit NA factor levels (e.g. from addNA() or factor(..., exclude = NULL))
             # so missing values are genuinely NA for complete.cases() and missing counts
             # rather than being analysed as a real category named "NA".
-            strip_na_level <- function(x) {
-                if (is.factor(x) && any(is.na(levels(x)))) {
-                    lv <- levels(x)
-                    factor(as.character(x), levels = lv[!is.na(lv)], ordered = is.ordered(x))
-                } else {
-                    x
-                }
-            }
-
             raw_subset <- dataset[required_vars]
             for (v in required_vars) {
-                raw_subset[[v]] <- strip_na_level(raw_subset[[v]])
+                raw_subset[[v]] <- .jjNormalizeFactorNA(raw_subset[[v]])
+            }
+
+            # Decode jamovi's stored numeric values before row subsetting can drop
+            # the factor metadata. Ordinary R factors can still use numeric labels.
+            dep_values <- jmvcore::toNumeric(raw_subset[[dep_var]])
+            if (!is.numeric(dep_values)) {
+                if (is.factor(dep_values)) dep_values <- as.character(dep_values)
+                dep_values <- suppressWarnings(as.numeric(dep_values))
             }
 
             # Keep statistical tables on complete cases of (dep_var, group_var) so
@@ -206,20 +205,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 jmvcore::reject(.("Error: No complete cases found for the selected variables."))
             }
 
-            # Convert variables to appropriate types.
-            #
-            # as.numeric() on a FACTOR returns the level INDICES (1, 2, 3 ...),
-            # not the numbers the labels spell - a factor of "10","20","30"
-            # silently becomes 1,2,3 and every statistic below is computed on
-            # rank codes. The GUI's `permitted: numeric` keeps factors out of the
-            # picker, but an R-API caller reaches here. as.character() first is
-            # exact for both factors and numerics.
-            coerce_dep <- function(x) {
-                if (is.factor(x)) suppressWarnings(as.numeric(as.character(x)))
-                else suppressWarnings(as.numeric(x))
-            }
-
-            stats_data[[dep_var]] <- coerce_dep(stats_data[[dep_var]])
+            stats_data[[dep_var]] <- dep_values[stats_cc]
 
             # complete.cases() follows is.na(), which is TRUE for NaN but FALSE
             # for Inf, so an infinite value survives the filter above and then
@@ -253,7 +239,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             # Build plot_data (also filtering on optional facet_var / color_var)
             plot_cc <- complete.cases(raw_subset[required_vars])
             plot_data <- raw_subset[plot_cc, c(required_vars, row_id), drop = FALSE]
-            plot_data[[dep_var]] <- coerce_dep(plot_data[[dep_var]])
+            plot_data[[dep_var]] <- dep_values[plot_cc]
             plot_data <- plot_data[is.finite(plot_data[[dep_var]]), , drop = FALSE]
             if (nrow(plot_data) == 0)
                 jmvcore::reject(.("Error: No complete cases found for the selected variables."))
@@ -293,9 +279,18 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
         },
 
         .run = function() {
+            # Native notices persist across option changes, including when the
+            # comparison is disabled and its generator does not run.
+            private$.clearComparisonNotices()
 
             # Check if required variables have been selected
             if (is.null(self$options$dep_var) || is.null(self$options$group_var)) {
+                self$results$plot$setState(NULL)
+                for (name in c("statistics", "normality", "comparison", "pairwise"))
+                    private$.clearTable(self$results[[name]])
+                for (name in c("outliers", "comparisonReport", "interpretation"))
+                    self$results[[name]]$setContent("<div></div>")
+
                 intro_msg <- paste0(
                     "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>",
                     "<h3 style='color: #1976d2; margin-top: 0;'> ", .("Welcome to Raincloud Plot Visualization!"), "</h3>",
@@ -1063,7 +1058,6 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             pw_tbl <- if (!is.null(self$results)) self$results$pairwise else NULL
             report_item <- if (!is.null(self$results)) self$results$comparisonReport else NULL
 
-            private$.clearComparisonNotices()
             if (!is.null(comp_tbl)) {
                 for (nk in c("variance", "auto", "independence", "adjust_info")) {
                     comp_tbl$setNote(nk, NULL)

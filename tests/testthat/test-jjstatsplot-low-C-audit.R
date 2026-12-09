@@ -138,17 +138,17 @@ test_that("jjdotplotstats bfmessage description no longer limits the caption to 
 
 # ---- jjbetweenstats ---------------------------------------------------------
 
-test_that("jjbetweenstats report: Methods and template call the 3+-group interval one-sided", {
+test_that("jjbetweenstats reports a one-sided interval for 3+ groups when inference is shown", {
   set.seed(12)
   d <- data.frame(y = rnorm(90, rep(c(10, 11, 12), each = 30)), g = factor(rep(c("a", "b", "c"), each = 30)))
   a <- lowC_run("jjbetweenstats", d, dep = "y", group = "g", typestatistics = "parametric",
-                showexplanations = TRUE, resultssubtitle = FALSE)
+                showexplanations = TRUE, resultssubtitle = TRUE)
   txt <- lowC_text(a$results$report$content)
   expect_match(txt, "the 95% confidence interval of the effect size is one-sided", fixed = TRUE)
-  expect_match(txt, "one-sided 95% CI: lower to 1.00", fixed = TRUE)
+  expect_match(txt, "one-sided 95% CI: [0-9.]+ to 1[.]00")
 
   a2 <- lowC_run("jjbetweenstats", d[d$g != "c", ], dep = "y", group = "g",
-                 typestatistics = "parametric", showexplanations = TRUE, resultssubtitle = FALSE)
+                 typestatistics = "parametric", showexplanations = TRUE, resultssubtitle = TRUE)
   t2 <- lowC_text(a2$results$report$content)
   expect_false(grepl("one-sided", t2, fixed = TRUE))
 })

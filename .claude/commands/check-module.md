@@ -205,6 +205,8 @@ dependency API floors, inert `Remotes:` entries, ribbon icon declarations, and t
 the umbrella. Run `python3 tools/release_gate.py --root ../<sibling>` from the umbrella and record
 the root, date, and commit or working-tree fingerprint alongside the counts. Keep audited-build
 counts separate from the current tree; a historical detector hit is not an open finding (§18).
+For a version bump, check that the sibling's release workflow extracts the matching `NEWS.md`
+section for the new version. A matching manifest version establishes the source version.
 
 ## Execution Order & Workflow
 

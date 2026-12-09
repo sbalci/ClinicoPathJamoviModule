@@ -486,7 +486,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 n_segments <- length(unique(private$.processed_data[[self$options$fill_var]]))
                 n_rows_val <- if (is.null(private$.n_rows_analysed)) NA_real_ else private$.n_rows_analysed
 
-                private$.addNotice("INFO", "Analysis Info",
+                private$.addNotice("INFO", .("Analysis Info"),
                     .fmt(
                         .("Analyzed {rows} rows across {cats} categories and {segs} segments. The bars total {tot} of '{var}' - a summed quantity, which is the sample size only if that variable counts cases."),
                         rows = private$.fmtTotal(n_rows_val),
@@ -2147,9 +2147,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             build_fisher_row <- function(mat, alpha_lvl, conf_lvl, panel_lbl = NULL) {
                 panel_lbl_safe <- if (is.null(panel_lbl)) NULL else private$.safeLabel(panel_lbl, note = FALSE)
                 t_name <- if (is.null(panel_lbl_safe)) {
-                    "Fisher's Exact Test"
+                    .("Fisher's Exact Test")
                 } else {
-                    paste0("Fisher's Exact Test (", panel_lbl_safe, ")")
+                    .fmt(.("Fisher's Exact Test ({panel})"), panel = panel_lbl_safe)
                 }
                 ft <- tryCatch(
                     stats::fisher.test(mat, workspace = 2e7, conf.level = conf_lvl),
@@ -2275,7 +2275,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                             private$.addTestRow(
                                 rowKey = row_idx,
                                 values = list(
-                                    test_name = "Cochran-Mantel-Haenszel",
+                                    test_name = .("Cochran-Mantel-Haenszel"),
                                     statistic = as.numeric(cmh_test$statistic[[1]]),
                                     df = as.integer(cmh_test$parameter[[1]]),
                                     p_value = as.numeric(cmh_test$p.value),
@@ -2290,9 +2290,13 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                             if (dim(xt3)[1] == 2L && dim(xt3)[2] == 2L) {
                                 log_ors <- vapply(seq_len(dim(xt3)[3]), function(kk) {
                                     m_k <- xt3[, , kk]
-                                    if (all(m_k > 0)) log((m_k[1, 1] * m_k[2, 2]) / (m_k[1, 2] * m_k[2, 1])) else NA_real_
+                                    if (any(rowSums(m_k) == 0) || any(colSums(m_k) == 0))
+                                        return(NA_real_)
+                                    # With positive margins, boundary odds ratios of zero or
+                                    # infinity still identify the direction of association.
+                                    sum(log(diag(m_k))) - sum(log(c(m_k[1, 2], m_k[2, 1])))
                                 }, numeric(1))
-                                log_ors <- log_ors[is.finite(log_ors)]
+                                log_ors <- log_ors[!is.na(log_ors)]
                                 if (length(log_ors) >= 2L && any(log_ors > 0.25) && any(log_ors < -0.25)) {
                                     private$.addNotice(
                                         "WARNING",
@@ -2328,7 +2332,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                             private$.addTestRow(
                                 rowKey = row_idx,
                                 values = list(
-                                    test_name = paste0("Pearson's Chi-square (", p_lbl_cell, ")"),
+                                    test_name = .fmt(.("Pearson's Chi-square ({panel})"), panel = p_lbl_cell),
                                     # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (2026-12-06): untestable
                                     #   panel -> blank cells (""); a double NA prints "NaN" in jamovi.
                                     statistic = "",
@@ -2359,7 +2363,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         private$.addTestRow(
                             rowKey = row_idx,
                             values = list(
-                                test_name = paste0("Pearson's Chi-square (", p_lbl_cell, ")"),
+                                test_name = .fmt(.("Pearson's Chi-square ({panel})"), panel = p_lbl_cell),
                                 statistic = as.numeric(chi_k$statistic[[1]]),
                                 df = as.integer(chi_k$parameter[[1]]),
                                 p_value = as.numeric(chi_k$p.value),
@@ -2437,7 +2441,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
                 next_row_key <- 1L
                 test_row <- list(
-                    test_name = "Pearson's Chi-square",
+                    test_name = .("Pearson's Chi-square"),
                     statistic = chi_test$statistic[[1]],
                     df = as.integer(chi_test$parameter[[1]]),
                     p_value = chi_test$p.value,
@@ -2502,7 +2506,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         }
 
                         residual_row <- list(
-                            test_name = "Standardized Residuals",
+                            test_name = .("Standardized Residuals"),
                             statistic = residual_value,
                             df = "",
                             p_value = "",
@@ -2534,7 +2538,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     )
                 )
                 error_row <- list(
-                    test_name = "Chi-square Test",
+                    test_name = .("Chi-square Test"),
                     statistic = NA_real_,
                     df = NA_integer_,
                     p_value = NA_real_,

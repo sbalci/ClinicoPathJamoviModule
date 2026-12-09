@@ -12,6 +12,7 @@ jj_roles_source <- local({
         testthat::skip("These regressions require the package's source backends.")
       env <- new.env(parent = globalenv())
       env$. <- jmvcore::`.`
+      sys.source(file.path(root, "R", "utils-ggstatsplot.R"), envir = env)
       sys.source(header, envir = env)
       sys.source(backend, envir = env)
       cached <<- env  # assign only after sourcing succeeds, so a failure is not cached

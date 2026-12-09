@@ -334,11 +334,10 @@ statsplot2Base <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   continuous or categorical.
 #' @param grvar Optional grouping variable for creating grouped plots across
 #'   multiple panels.
-#' @param subjectID Subject identifier for long-format repeated measures
-#'   (required for repeated continuous outcomes; optional for long-format
-#'   repeated categorical data, which is automatically reshaped across all
-#'   timepoints into wide format for alluvial diagrams). Leave NULL when
-#'   categorical repeated data is already in wide format.
+#' @param subjectID Subject identifier required for long-format repeated
+#'   measures with continuous or categorical outcomes. For categorical
+#'   transitions, each subject needs a complete record at every timepoint. Leave
+#'   NULL when categorical repeated data is already in wide format.
 #' @param direction Measurement design type. "independent" for
 #'   between-subjects comparisons,  "repeated" for within-subjects/repeated
 #'   measures comparisons.
