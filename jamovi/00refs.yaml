@@ -2229,10 +2229,11 @@ refs:
 
     dplyr:
         type: software
-        author: Hadley Wickham
-        year: 2023
+        author: "Wickham, H., François, R., Henry, L., Müller, K., & Vaughan, D."
+        year: 2026
         title: "dplyr: A Grammar of Data Manipulation"
-        publisher: "[R package version 1.1.4]. Retrieved from https://CRAN.R-project.org/package=dplyr"
+        publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=dplyr"
+        doi: 10.32614/CRAN.package.dplyr
         url: "https://CRAN.R-project.org/package=dplyr"
 
     dunn.test:
@@ -4754,12 +4755,16 @@ refs:
         url: "https://CRAN.R-project.org/package=visR"
 
     visdat:
-        type: software
-        author: Nicholas Tierney
-        year: 2023
-        title: "visdat: R package"
-        publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=visdat"
-        url: "https://CRAN.R-project.org/package=visdat"
+        type: article
+        author: "Tierney, N."
+        year: 2017
+        title: "visdat: Visualising Whole Data Frames"
+        publisher: "Journal of Open Source Software"
+        volume: 2
+        issue: 16
+        pages: 355
+        doi: 10.21105/joss.00355
+        url: "https://doi.org/10.21105/joss.00355"
 
     vtree:
         type: software
@@ -5724,5 +5729,17 @@ refs:
         pages: 66-87
         doi: 10.1214/aoms/1177731494
         url: "https://doi.org/10.1214/aoms/1177731494"
+
+    White2011:
+        type: article
+        author: "White, I. R., Royston, P., & Wood, A. M."
+        year: 2011
+        title: "Multiple imputation using chained equations: Issues and guidance for practice"
+        publisher: "Statistics in Medicine"
+        volume: 30
+        issue: 4
+        pages: 377-399
+        doi: 10.1002/sim.4067
+        url: "https://doi.org/10.1002/sim.4067"
 
 ...

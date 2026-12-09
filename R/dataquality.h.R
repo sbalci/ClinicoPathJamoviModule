@@ -135,6 +135,10 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "ClinicoPathJamoviModule",
                     "visdat",
                     "naniar",
+                    "little1988",
+                    "tukey1977",
+                    "Riley2020",
+                    "White2011",
                     "dplyr",
                     "ggplot2",
                     "caret",
@@ -295,8 +299,7 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 visible="(plot_data_overview)",
                 requiresData=TRUE,
                 clearWith=list(
-                    "vars",
-                    "missing_threshold_visual")))
+                    "vars")))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plotMissingPatterns",

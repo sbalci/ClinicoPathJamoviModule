@@ -151,7 +151,6 @@ items:
       requiresData: true
       clearWith:
           - vars
-          - missing_threshold_visual
 
     - name: plotMissingPatterns
       title: Missing Patterns
@@ -193,6 +192,10 @@ refs:
     - ClinicoPathJamoviModule
     - visdat
     - naniar
+    - little1988
+    - tukey1977
+    - Riley2020
+    - White2011
     - dplyr
     - ggplot2
     - caret
