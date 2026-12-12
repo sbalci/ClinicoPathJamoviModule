@@ -1,7 +1,7 @@
 ---
 name:  alluvial
 title: Alluvial Diagrams
-menuGroup: Exploration
+menuGroup: ExplorationT
 menuSubgroup: ClinicoPath Descriptive Plots
 version: '1.1.6'
 jas: '1.2'
@@ -95,11 +95,10 @@ options:
             represented by color. Default is 'first_variable'.
 
     - name: fillGgalluvial
-      title: Fill by (ggalluvial)
+      title: Fill by (GG Alluvial)
       type: Variable
       default: NULL
       suggested: [ ordinal, nominal ]
-      permitted: [ factor ]
       description:
           R: >
             A string naming the categorical variable from `data` that will be
@@ -169,12 +168,14 @@ options:
       description:
           R: >
             Add a table of every path through the plotted variables with the number of
-            cases on it and its percentage of all cases; with a weight variable under the
-            GG Alluvial engine the weight total is listed as well. Rows are ordered by
-            frequency, so the first row is the commonest path.
+            cases on it and its percentage of all plotted cases; with a weight variable
+            under the GG Alluvial engine, the weight total and percentage of total weight
+            are listed as well. Rows are ordered by frequency (commonest first), or by
+            weight total (largest weight first) when weighted under the GG Alluvial engine.
           jamovi: >
             Table of every path through the plotted variables with its number of cases,
-            percentage and, when weighted, weight total, commonest first.
+            percentage and, when weighted, weight total and percent of weight (commonest
+            first unweighted; largest weight first when weighted).
 
     - name: colorPalette
       title: Color palette
@@ -182,6 +183,8 @@ options:
       options:
         - title: Default
           name: default
+        - title: jamovi (follow global)
+          name: jamovi
         - title: Viridis
           name: viridis
         - title: Plasma
@@ -195,9 +198,11 @@ options:
       default: default
       description:
           R: >
-            Color palette for the diagram flows.
+            Color palette for the diagram flows. Choose 'jamovi' to follow jamovi's
+            global palette.
           jamovi: >
-            Color palette for the diagram flows.
+            Color palette for the diagram flows. Choose jamovi (follow global) to match
+            the document palette.
 
     - name: showCounts
       title: Counts on nodes
@@ -213,7 +218,9 @@ options:
       title: Theme style
       type: List
       options:
-        - title: Default (easyalluvial)
+        - title: jamovi (follow global)
+          name: jamovi
+        - title: Default
           name: default
         - title: Minimal
           name: minimal
@@ -223,22 +230,25 @@ options:
           name: grey
         - title: Black & White
           name: bw
-      default: default
+      default: jamovi
       description:
           R: >
-            Theme style for the plot background and elements.
+            Theme style for the plot background and elements. Choose 'jamovi' to follow
+            jamovi's global plot theme.
           jamovi: >
             Theme style for the plot background and elements.
 
     - name: enhancedGradients
-      title: Enhanced edge gradients
+      title: Translucent flow shading
       type: Bool
       default: false
       description:
           R: >
-            Apply sophisticated color gradients to flow edges for better visual appeal.
+            Apply translucent flow shading with softened edges using a perceptually
+            uniform palette (when Color palette is set to Default).
           jamovi: >
-            Apply sophisticated color gradients to flow edges for better visual appeal.
+            Apply translucent flow shading with softened edges when Color palette is
+            Default.
 
     - name: plotSubtitle
       title: Plot subtitle

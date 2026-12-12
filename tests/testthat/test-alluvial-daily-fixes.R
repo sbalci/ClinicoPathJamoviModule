@@ -8,10 +8,10 @@ test_that('explicit NA factor levels follow the missing-value option in both pan
     expect_equal(sum(r$flowTable$asDF$n), n)
     expect_equal(sum(r$flowTable$asDF$pct), 1)
     expect_false(anyNA(as.character(r$plot$state$data$A)))
-    expect_false(anyNA(as.character(r$plot2$state$data$A)))
-    expect_equal(nrow(r$plot2$state$data), n)
+    expect_false(anyNA(r$plot2$state$var_levels$A))
+    expect_equal(r$plot2$state$n_rows, n)
     expect_true('NA' %in% as.character(r$plot$state$data$A))
-    expect_true(is.ordered(r$plot2$state$data$A))
+    expect_true(isTRUE(r$plot2$state$var_ordered[['A']]))
     expect_match(r$notices$content, '1 of 4 rows had a missing value')
     if(engine=='ggalluvial') expect_equal(sum(r$flowTable$asDF$w), if(excl) 8 else 10)
   }

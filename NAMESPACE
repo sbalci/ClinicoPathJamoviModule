@@ -535,6 +535,7 @@ export(waterfallrecist)
 export(weightedlogrank)
 export(winratio)
 export(winratioClass)
+export(wsiaccuracy)
 import(jmvcore)
 importFrom(ComplexUpset,
   get_size_mode,
@@ -693,8 +694,7 @@ importFrom(dplyr,
 importFrom(e1071,svm)
 importFrom(easyalluvial,
   add_marginal_histograms,
-  alluvial_wide,
-  plot_condensation
+  alluvial_wide
 )
 importFrom(effectsize,
   F_to_eta2,

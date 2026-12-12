@@ -101,9 +101,9 @@ test_that("the condensation panel draws numeric variables as their recorded valu
   a$.__enclos_env__$private$.run()
   st <- a$results$plot2$state
   expect_false(is.null(st))
-  expect_true(all(vapply(st$data, is.factor, logical(1))))
-  expect_equal(levels(st$data$Gn), c("1", "2", "3"))
-  # plot_condensation() no longer bins, so its "bins ... are empty" warning is gone
+  expect_false(is.null(st$cond_data))
+  expect_equal(st$var_levels$Gn, c("1", "2", "3"))
+  # Condensation plot no longer bins numeric variables, so no empty-bin warnings occur
   expect_no_warning(draw(a, "plot2", ".plot2"))
 })
 

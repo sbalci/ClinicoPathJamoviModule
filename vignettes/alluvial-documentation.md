@@ -14,6 +14,8 @@
 
 ## 1a. Changelog
 
+- **Date**: 2026-12-12
+- **Summary**: Post-validation and independent-review hardening: monotonic greedy condensation on 0-100% scale, compact `plot2` and unweighted `ggalluvial` state payloads, zero-weight and missingness accounting fixes, `jamovi` global theme/palette support, continuous `fillGgalluvial` guard, non-overlapping node/count labels, and updated citations.
 - **Date**: 2026-08-29
 - **Summary**: Comprehensive documentation suite created & verified against active schemas and backend implementation.
 
@@ -27,16 +29,16 @@
 | `excl` | `Bool` | `FALSE` | Missing-value exclusion (NA) |
 | `marg` | `Bool` | `FALSE` | Marginal plots |
 | `fill` | `List` | `first_variable` | Fill by |
-| `fillGgalluvial` | `Variable` | `NULL` | Fill by (ggalluvial) |
+| `fillGgalluvial` | `Variable` | `NULL` | Fill by (GG Alluvial) |
 | `orient` | `List` | `vert` | Plot orientation |
 | `usetitle` | `Bool` | `FALSE` | Custom title |
 | `mytitle` | `String` | `Alluvial Plot` | Title |
 | `maxvars` | `Integer` | `8` | Maximum variables |
-| `showFlowTable` | `Bool` | `false` | Flow table: one row per path with cases, percent of cases and, when weighted, weight total; commonest first |
-| `colorPalette` | `List` | `default` | Color palette |
+| `showFlowTable` | `Bool` | `false` | Flow table: one row per path with cases, percent of cases and, when weighted, weight total and percent of weight (commonest first unweighted; largest weight first when weighted) |
+| `colorPalette` | `List` | `default` | Color palette (including jamovi global palette) |
 | `showCounts` | `Bool` | `FALSE` | Counts on nodes |
-| `themeStyle` | `List` | `default` | Theme style |
-| `enhancedGradients` | `Bool` | `FALSE` | Enhanced edge gradients |
+| `themeStyle` | `List` | `jamovi` | Theme style (defaults to jamovi global theme) |
+| `enhancedGradients` | `Bool` | `FALSE` | Translucent flow shading |
 | `plotSubtitle` | `String` | `` | Plot subtitle |
 | `weight` | `Variable` | `NULL` | Weight variable |
 | `sankeyStyle` | `Bool` | `FALSE` | Sankey styling |

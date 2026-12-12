@@ -86,7 +86,7 @@ analyses:
   - title: Alluvial Diagrams
     name: alluvial
     ns: ClinicoPath
-    menuGroup: Exploration
+    menuGroup: ExplorationT
     menuSubgroup: ClinicoPath Descriptive Plots
     menuTitle: Alluvial Diagrams
     ribbon: analyses
@@ -5914,6 +5914,25 @@ analyses:
       suggest methods, exact settings, preparation steps and current development
       routes. Does not calculate agreement statistics or run another analysis.
       Questionnaire guidance works with an empty dataset.
+  - title: Imbalance-Aware Classifier Benchmark
+    name: wsiaccuracy
+    ns: ClinicoPath
+    category: analyses
+    menuGroup: OncoPathT
+    menuSubgroup: Model Evaluation
+    menuTitle: Imbalance-Aware Classifier Benchmark
+    menuSubtitle: Balanced accuracy, macro-F1, MCC & baselines
+    description: >
+      Evaluates one or more categorical classifiers on imbalanced pathology and
+      whole-slide image (WSI) benchmarks. Reports raw accuracy alongside the
+      majority-class baseline (with exact one-sided binomial test against the
+      no-information rate), balanced accuracy against the random baseline (1/K),
+      macro-F1, multiclass Matthews correlation coefficient (MCC), per-class
+      support, prediction share, recall, precision and F1, full confusion
+      matrices, multi-model rank-inversion summaries, and optional case- or
+      slide/patient-cluster bootstrap confidence intervals. Automatically
+      distinguishes majority-class collapse from near-chance discrimination and
+      flags unseen predicted classes or excluded missing observations.
 usesNative: true
 minApp: 2.7.27
 

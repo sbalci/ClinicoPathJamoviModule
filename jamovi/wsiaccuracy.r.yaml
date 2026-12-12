@@ -1,0 +1,283 @@
+---
+name: wsiaccuracy
+title: Imbalance-Aware Classifier Benchmark
+jrs: '1.1'
+
+items:
+    - name: todo
+      title: Getting Started
+      type: Html
+      clearWith:
+          - truth
+          - predicted
+
+    - name: notices
+      title: Analysis Messages
+      type: Html
+      clearWith:
+          - truth
+          - predicted
+          - clusterVar
+          - macroF1Scope
+          - zeroDivision
+          - collapseThreshold
+          - minBaccGain
+          - bootstrapCI
+          - bootstrapSamples
+          - confLevel
+          - seed
+          - confusionMatrix
+
+    - name: metrics
+      title: Imbalance-Aware Performance Summary
+      type: Table
+      clearWith:
+          - truth
+          - predicted
+          - macroF1Scope
+          - nirTest
+          - collapseThreshold
+          - minBaccGain
+      columns:
+          - name: model
+            title: Model
+            type: text
+          - name: n
+            title: N
+            type: integer
+          - name: excluded
+            title: Excluded
+            type: integer
+          - name: classes
+            title: Classes (K)
+            type: integer
+          - name: acc
+            title: Accuracy
+            type: number
+            format: zto
+          - name: maj_baseline
+            title: Majority Baseline
+            type: number
+            format: zto
+          - name: acc_gain
+            title: Accuracy Gain
+            type: number
+            format: zto
+          - name: nir_p
+            title: p (Acc > Maj)
+            type: number
+            format: zto,pvalue
+            visible: (nirTest)
+          - name: bacc
+            title: Balanced Accuracy
+            type: number
+            format: zto
+          - name: rnd_baseline
+            title: Random Baseline (1/K)
+            type: number
+            format: zto
+          - name: bacc_gain
+            title: BAcc Gain
+            type: number
+            format: zto
+          - name: macro_f1
+            title: Macro-F1
+            type: number
+            format: zto
+          - name: mcc
+            title: Multiclass MCC
+            type: number
+            format: zto
+
+    - name: ranking
+      title: Multi-Model Ranking Comparison
+      type: Table
+      visible: (rankingComparison)
+      clearWith:
+          - truth
+          - predicted
+          - macroF1Scope
+          - rankingComparison
+      columns:
+          - name: model
+            title: Model
+            type: text
+          - name: acc
+            title: Accuracy
+            type: number
+            format: zto
+          - name: acc_rank
+            title: Accuracy Rank
+            type: integer
+          - name: bacc
+            title: Balanced Accuracy
+            type: number
+            format: zto
+          - name: bacc_rank
+            title: BAcc Rank
+            type: integer
+          - name: rank_shift
+            title: Rank Shift (Acc - BAcc)
+            type: integer
+          - name: mcc
+            title: Multiclass MCC
+            type: number
+            format: zto
+          - name: mcc_rank
+            title: MCC Rank
+            type: integer
+
+    - name: bootstrapTable
+      title: Bootstrap Confidence Intervals
+      type: Table
+      visible: (bootstrapCI)
+      clearWith:
+          - truth
+          - predicted
+          - clusterVar
+          - macroF1Scope
+          - bootstrapCI
+          - bootstrapSamples
+          - confLevel
+          - seed
+      columns:
+          - name: model
+            title: Model
+            type: text
+            combineBelow: true
+          - name: metric
+            title: Metric
+            type: text
+          - name: estimate
+            title: Estimate
+            type: number
+            format: zto
+          - name: ci_lower
+            title: Lower
+            superTitle: CI
+            type: number
+            format: zto
+          - name: ci_upper
+            title: Upper
+            superTitle: CI
+            type: number
+            format: zto
+          - name: units
+            title: Sampling Units
+            type: integer
+          - name: valid_draws
+            title: Valid Draws
+            type: integer
+          - name: status
+            title: Status
+            type: text
+
+    - name: perclass
+      title: Per-Class Recall, Precision & F1
+      type: Table
+      visible: (perClassTable)
+      clearWith:
+          - truth
+          - predicted
+          - zeroDivision
+          - perClassTable
+      columns:
+          - name: model
+            title: Model
+            type: text
+            combineBelow: true
+          - name: class_name
+            title: Class
+            type: text
+          - name: support
+            title: Support
+            type: integer
+          - name: prevalence
+            title: Prevalence
+            type: number
+            format: zto
+          - name: predicted_n
+            title: Predicted
+            type: integer
+          - name: pred_share
+            title: Predicted Share
+            type: number
+            format: zto
+          - name: recall
+            title: Recall
+            type: number
+            format: zto
+          - name: precision
+            title: Precision
+            type: number
+            format: zto
+          - name: f1
+            title: F1
+            type: number
+            format: zto
+
+    - name: confusion
+      title: Confusion Matrix
+      type: Table
+      visible: (confusionMatrix)
+      clearWith:
+          - truth
+          - predicted
+          - confusionMatrix
+      columns:
+          - name: model
+            title: Model
+            type: text
+            combineBelow: true
+          - name: truth_class
+            title: Reference Class
+            type: text
+            combineBelow: true
+          - name: pred_class
+            title: Predicted Class
+            type: text
+          - name: count
+            title: Count
+            type: integer
+          - name: row_prop
+            title: Row Proportion
+            type: number
+            format: zto
+          - name: total_prop
+            title: Total Proportion
+            type: number
+            format: zto
+
+    - name: benchmarkPlot
+      title: Imbalance-Aware Metric Comparison
+      type: Image
+      width: 720
+      height: 440
+      renderFun: .benchmarkPlot
+      visible: (benchmarkPlot)
+      clearWith:
+          - truth
+          - predicted
+          - macroF1Scope
+          - benchmarkPlot
+          - colorPalette
+
+    - name: explanations
+      title: Method Notes & Interpretation Guide
+      type: Html
+      visible: (showExplanations)
+      clearWith:
+          - showExplanations
+          - macroF1Scope
+          - zeroDivision
+          - collapseThreshold
+          - minBaccGain
+          - bootstrapCI
+          - confLevel
+
+refs:
+    - Kang2026
+    - Brodersen2010
+    - Gorodkin2004
+    - Chicco2020
+...

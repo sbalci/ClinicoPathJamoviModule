@@ -15,14 +15,14 @@ children:
             name: vars
             isTarget: true
       - type: TargetLayoutBox
-        label: Condensation variable
+        label: Condensation Variable
         children:
           - type: VariablesListBox
             name: condensationvar
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: Weight variable (optional)
+        label: Weight Variable (Optional)
         children:
           - type: VariablesListBox
             name: weight
@@ -30,7 +30,7 @@ children:
             isTarget: true
             enable: (engine:ggalluvial)
       - type: TargetLayoutBox
-        label: Fill variable (ggalluvial)
+        label: Fill Variable (GG Alluvial)
         children:
           - type: VariablesListBox
             name: fillGgalluvial
@@ -171,7 +171,7 @@ children:
                     enable: (engine:ggalluvial)
                   - type: ComboBox
                     name: curveType
-                    enable: (engine:ggalluvial)
+                    enable: (engine:ggalluvial && !sankeyStyle)
           - type: LayoutBox
             cell:
               column: 1

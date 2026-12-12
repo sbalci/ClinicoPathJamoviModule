@@ -2259,9 +2259,10 @@ refs:
     easyalluvial:
         type: software
         author: Bjoern Koneswarakantha
-        year: 2019
+        year: 2026
         title: "easyalluvial: Generate Alluvial Plots with a Single Line of Code."
         publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=easyalluvial"
+        doi: 10.32614/CRAN.package.easyalluvial
         url: "https://CRAN.R-project.org/package=easyalluvial"
 
     effectsize:
@@ -2484,11 +2485,24 @@ refs:
 
     ggalluvial:
         type: software
-        author: Jason Cory Brunson
-        year: 2019
+        author: "Jason Cory Brunson, Quentin D. Read"
+        year: 2026
         title: "ggalluvial: Alluvial Plots in 'ggplot2'."
         publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=ggalluvial"
+        doi: 10.32614/CRAN.package.ggalluvial
         url: "https://CRAN.R-project.org/package=ggalluvial"
+
+    ggalluvialJOSS:
+        type: article
+        author: "Brunson, J. C."
+        year: 2020
+        title: "ggalluvial: Layered Grammar for Alluvial Plots"
+        publisher: "Journal of Open Source Software"
+        volume: 5
+        issue: 49
+        pages: "2017"
+        doi: 10.21105/joss.02017
+        url: "https://doi.org/10.21105/joss.02017"
 
     ggcharts:
         type: software
@@ -5801,5 +5815,46 @@ refs:
         title: "Age Standardization of Rates: A New WHO Standard (GPE Discussion Paper Series: No. 31)"
         publisher: "World Health Organization"
         url: "https://cdn.who.int/media/docs/default-source/gho-documents/global-health-estimates/gpe_discussion_paper_series_paper31_2001_age_standardization_rates.pdf"
+
+    Kang2026:
+        type: article
+        author: "Kang, M., Zhao, B., Huang, G., Ma, J., Bashashati, A., Gao, Z., & Li, X."
+        year: 2026
+        title: "Accuracy on imbalanced whole-slide image benchmarks overstates the diagnostic ability of pathology vision-language models"
+        publisher: "arXiv"
+        url: "https://arxiv.org/abs/2612.08448"
+
+    Brodersen2010:
+        type: article
+        author: "Brodersen, K. H., Ong, C. S., Stephan, K. E., & Buhmann, J. M."
+        year: 2010
+        title: "The balanced accuracy and its posterior distribution"
+        publisher: "20th International Conference on Pattern Recognition (ICPR)"
+        pages: "3121-3124"
+        doi: "10.1109/ICPR.2010.764"
+        url: "https://doi.org/10.1109/ICPR.2010.764"
+
+    Gorodkin2004:
+        type: article
+        author: "Gorodkin, J."
+        year: 2004
+        title: "Comparing two K-category assignments by a K-category correlation coefficient"
+        publisher: "Computational Biology and Chemistry"
+        volume: 28
+        issue: "5-6"
+        pages: "367-374"
+        doi: "10.1016/j.compbiolchem.2004.09.006"
+        url: "https://doi.org/10.1016/j.compbiolchem.2004.09.006"
+
+    Chicco2020:
+        type: article
+        author: "Chicco, D., & Jurman, G."
+        year: 2020
+        title: "The advantages of the Matthews correlation coefficient (MCC) over F1 score and accuracy in binary classification evaluation"
+        publisher: "BMC Genomics"
+        volume: 21
+        pages: "6"
+        doi: "10.1186/s12864-019-6413-7"
+        url: "https://doi.org/10.1186/s12864-019-6413-7"
 
 ...

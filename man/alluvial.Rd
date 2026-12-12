@@ -19,7 +19,7 @@ alluvial(
   showFlowTable = FALSE,
   colorPalette = "default",
   showCounts = FALSE,
-  themeStyle = "default",
+  themeStyle = "jamovi",
   enhancedGradients = FALSE,
   plotSubtitle = "",
   weight = NULL,
@@ -59,19 +59,23 @@ more, so this setting is applied only while flowDirection is 'left_right'.}
 \item{maxvars}{Maximum number of variables to include in the alluvial plot.}
 
 \item{showFlowTable}{Add a table of every path through the plotted
-variables with the number of cases on it and its percentage of all cases;
-with a weight variable under the GG Alluvial engine the weight total is
-listed as well. Rows are ordered by frequency, so the first row is the
-commonest path.}
+variables with the number of cases on it and its percentage of all plotted
+cases; with a weight variable under the GG Alluvial engine, the weight
+total and percentage of total weight are listed as well. Rows are ordered
+by frequency (commonest first), or by weight total (largest weight first)
+when weighted under the GG Alluvial engine.}
 
-\item{colorPalette}{Color palette for the diagram flows.}
+\item{colorPalette}{Color palette for the diagram flows. Choose 'jamovi' to
+follow jamovi's global palette.}
 
 \item{showCounts}{Display count values on nodes.}
 
-\item{themeStyle}{Theme style for the plot background and elements.}
+\item{themeStyle}{Theme style for the plot background and elements. Choose
+'jamovi' to follow jamovi's global plot theme.}
 
-\item{enhancedGradients}{Apply sophisticated color gradients to flow edges
-for better visual appeal.}
+\item{enhancedGradients}{Apply translucent flow shading with softened edges
+using a perceptually uniform palette (when Color palette is set to
+Default).}
 
 \item{plotSubtitle}{Subtitle for the plot (shown below the title).}
 

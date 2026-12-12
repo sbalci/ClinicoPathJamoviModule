@@ -19,7 +19,7 @@ alluvialOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             showFlowTable = FALSE,
             colorPalette = "default",
             showCounts = FALSE,
-            themeStyle = "default",
+            themeStyle = "jamovi",
             enhancedGradients = FALSE,
             plotSubtitle = "",
             weight = NULL,
@@ -66,9 +66,7 @@ alluvialOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 default=NULL,
                 suggested=list(
                     "ordinal",
-                    "nominal"),
-                permitted=list(
-                    "factor"))
+                    "nominal"))
             private$..orient <- jmvcore::OptionList$new(
                 "orient",
                 orient,
@@ -99,6 +97,7 @@ alluvialOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 colorPalette,
                 options=list(
                     "default",
+                    "jamovi",
                     "viridis",
                     "plasma",
                     "set3",
@@ -113,12 +112,13 @@ alluvialOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 "themeStyle",
                 themeStyle,
                 options=list(
+                    "jamovi",
                     "default",
                     "minimal",
                     "classic",
                     "grey",
                     "bw"),
-                default="default")
+                default="jamovi")
             private$..enhancedGradients <- jmvcore::OptionBool$new(
                 "enhancedGradients",
                 enhancedGradients,
@@ -262,7 +262,8 @@ alluvialResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 refs=list(
                     "ClinicoPathJamoviModule",
                     "easyalluvial",
-                    "ggalluvial"))
+                    "ggalluvial",
+                    "ggalluvialJOSS"))
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="notices",
@@ -288,7 +289,8 @@ alluvialResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "labelNodes",
                     "showCounts",
                     "plotSubtitle",
-                    "mytitle")))
+                    "mytitle",
+                    "showFlowTable")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
@@ -319,6 +321,12 @@ alluvialResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="w", 
                         `title`="Weight total", 
                         `type`="number", 
+                        `visible`=FALSE),
+                    list(
+                        `name`="wpct", 
+                        `title`="Percent of weight", 
+                        `type`="number", 
+                        `format`="pc", 
                         `visible`=FALSE)),
                 clearWith=list(
                     "vars",
@@ -364,7 +372,8 @@ alluvialResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 clearWith=list(
                     "vars",
                     "condensationvar",
-                    "excl")))
+                    "excl",
+                    "maxvars")))
             self$add(jmvcore::Image$new(
                 options=options,
                 title="`Condensation Plot ${condensationvar}`",
@@ -436,15 +445,19 @@ alluvialBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param mytitle Title for the plot.
 #' @param maxvars Maximum number of variables to include in the alluvial plot.
 #' @param showFlowTable Add a table of every path through the plotted
-#'   variables with the number of cases on it and its percentage of all cases;
-#'   with a weight variable under the GG Alluvial engine the weight total is
-#'   listed as well. Rows are ordered by frequency, so the first row is the
-#'   commonest path.
-#' @param colorPalette Color palette for the diagram flows.
+#'   variables with the number of cases on it and its percentage of all plotted
+#'   cases; with a weight variable under the GG Alluvial engine, the weight
+#'   total and percentage of total weight are listed as well. Rows are ordered
+#'   by frequency (commonest first), or by weight total (largest weight first)
+#'   when weighted under the GG Alluvial engine.
+#' @param colorPalette Color palette for the diagram flows. Choose 'jamovi' to
+#'   follow jamovi's global palette.
 #' @param showCounts Display count values on nodes.
-#' @param themeStyle Theme style for the plot background and elements.
-#' @param enhancedGradients Apply sophisticated color gradients to flow edges
-#'   for better visual appeal.
+#' @param themeStyle Theme style for the plot background and elements. Choose
+#'   'jamovi' to follow jamovi's global plot theme.
+#' @param enhancedGradients Apply translucent flow shading with softened edges
+#'   using a perceptually uniform palette (when Color palette is set to
+#'   Default).
 #' @param plotSubtitle Subtitle for the plot (shown below the title).
 #' @param weight Optional weight variable for flow thickness. If not provided,
 #'   counts are used.
@@ -487,7 +500,7 @@ alluvial <- function(
     showFlowTable = FALSE,
     colorPalette = "default",
     showCounts = FALSE,
-    themeStyle = "default",
+    themeStyle = "jamovi",
     enhancedGradients = FALSE,
     plotSubtitle = "",
     weight = NULL,
@@ -512,7 +525,6 @@ alluvial <- function(
             `if`( ! missing(fillGgalluvial), fillGgalluvial, NULL),
             `if`( ! missing(weight), weight, NULL))
 
-    for (v in fillGgalluvial) if (v %in% names(data)) data[[v]] <- as.factor(data[[v]])
 
     options <- alluvialOptions$new(
         vars = vars,

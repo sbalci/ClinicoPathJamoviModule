@@ -231,6 +231,58 @@ msgid ""
 "the remaining levels."
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid ""
+"'{model}' achieved Balanced Accuracy {bacc} vs. random baseline {rnd} (gain "
+"{gain}; MCC {mcc}), within or below the configured {margin} margin without "
+"single-class collapse."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"'{model}' assigned {share}% of predictions to '{top}' while failing on "
+"minority classes or baseline-adjusted discrimination (Balanced Accuracy "
+"{bacc} vs. random baseline {rnd}; MCC {mcc}). Raw accuracy ({acc}) "
+"overstates diagnostic performance."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"'{model}' exceeds the random baseline (Balanced Accuracy {bacc} vs. {rnd}; "
+"MCC {mcc}) with no class collapse detected. Because majority prevalence is "
+"{maj}%, prioritize Balanced Accuracy, Macro-F1, and MCC over raw accuracy."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "'{model}' has 0 complete pairs with '{truth}' and was skipped."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"'{model}' is identical to the reference variable '{truth}'; perfect "
+"agreement metrics are tautological."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"'{model}' never predicted the following reference class(es): {missing}. "
+"Overall accuracy ({acc}) may mask complete failure on rare categories."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"'{model}' predicted '{top}' for 100.0% of cases (Accuracy {acc} vs. Majority "
+"Baseline {maj}; Balanced Accuracy {bacc} vs. random baseline {rnd}; MCC "
+"{mcc}). Raw accuracy overstates diagnostic performance on this cohort."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"'{model}' predicted label(s) not present in ground truth: {extra}. Check for "
+"label typos, capitalization mismatches, or out-of-set predictions; see "
+"Per-Class table rows with Support = 0."
+msgstr ""
+
 #: R/vartree.b.R
 msgid ""
 "'{name}' is selected as a prune-below or follow-below variable, but it is "
@@ -1995,6 +2047,14 @@ msgid ""
 "Warnings)."
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid "{n} blank or whitespace-only entries in '{model}' were treated as missing."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "{n} blank or whitespace-only entries in '{var}' were treated as missing."
+msgstr ""
+
 #: R/tableone.b.R
 msgid "{n} case ({percent}) excluded due to missing values. Final N = {retained}"
 msgstr "{n} case ({percent}) excluded due to missing values. Final N = {retained}"
@@ -2387,6 +2447,12 @@ msgid ""
 msgstr ""
 
 #: R/alluvial.b.R
+msgid ""
+"{n} row(s) had a weight of 0 in '{weight}' and were excluded because "
+"zero-weight flows have zero width and are not drawn."
+msgstr ""
+
+#: R/alluvial.b.R
 msgid "{n} row(s) had no value for the weight variable '{weight}' and were removed."
 msgstr ""
 
@@ -2412,6 +2478,10 @@ msgstr ""
 
 #: R/statsplot2.b.R
 msgid "{n} row(s) with missing Subject ID were excluded from the alluvial diagram."
+msgstr ""
+
+#: R/alluvial.b.R
+msgid "{n} row(s) with weight 0 in '{weight}' were excluded from the diagram."
 msgstr ""
 
 #: R/lassocox.b.R
@@ -2914,6 +2984,18 @@ msgstr ""
 
 #: R/enhancedROC.b.R
 msgid "{pct}% of the way from a random ranking to a perfect one (alpha {a})"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"{pct}% percentile bootstrap intervals resampled across independent "
+"observations ({b} replicates, seed = {seed})."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"{pct}% percentile bootstrap intervals resampled across whole clusters ({b} "
+"replicates, seed = {seed})."
 msgstr ""
 
 #: R/jjdotchart.b.R
@@ -7723,6 +7805,12 @@ msgstr ""
 
 #: R/survivalcont.b.R
 msgid "{tooltip}<p><b>Model Metrics:</b> {metrics}</p>"
+msgstr ""
+
+#: R/alluvial.b.R
+msgid ""
+"{total_w} row(s) had no value for the weight variable '{weight}' ({both} "
+"also had a missing plotted variable) and were removed."
 msgstr ""
 
 #: R/jwaffle.b.R
@@ -22643,6 +22731,10 @@ msgid ""
 msgstr ""
 
 #: R/alluvial.b.R
+msgid "A further {n} row(s) had no value for '{weight}' and were removed."
+msgstr ""
+
+#: R/alluvial.b.R
 msgid ""
 "A further {n} row(s) had no value for the weight variable '{weight}' and "
 "were removed."
@@ -23457,6 +23549,13 @@ msgstr ""
 
 #: R/dataquality.b.R
 msgid "A site or surgeon code with almost as many levels as patients"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"A slide/patient cluster ID is selected, but bootstrap confidence intervals "
+"are turned off. Enable bootstrap confidence intervals under Uncertainty & "
+"Resampling to apply cluster resampling."
 msgstr ""
 
 #: R/multisurvival.b.R
@@ -24736,6 +24835,7 @@ msgstr ""
 #: R/decisioncompare.b.R
 #: R/enhancedROC.b.R
 #: R/lassologistic.b.R
+#: R/wsiaccuracy.b.R
 #: biomarkerdiscovery/results/signature_performance.columns.title
 #: biomarkerdiscovery/results/cross_validation_results.columns.title
 #: clinicalprediction/results/model_comparison.columns.title
@@ -24764,6 +24864,8 @@ msgstr ""
 #: psychopdaROC/results/rocComparisonTable.columns.title
 #: treecompare/options/primary_metric/accuracy.title
 #: treecompare/results/comparison_table.columns.title
+#: wsiaccuracy/results/metrics.columns.title
+#: wsiaccuracy/results/ranking.columns.title
 msgid "Accuracy"
 msgstr ""
 
@@ -24818,6 +24920,10 @@ msgstr ""
 msgid "Accuracy case population"
 msgstr ""
 
+#: wsiaccuracy/results/metrics.columns.title
+msgid "Accuracy Gain"
+msgstr ""
+
 #: pathagreement/results/referenceComparison.columns.title
 msgid "Accuracy Level"
 msgstr ""
@@ -24835,12 +24941,20 @@ msgid ""
 "gives PPV 0.32 and NPV 0.99."
 msgstr ""
 
+#: wsiaccuracy/results/ranking.columns.title
+msgid "Accuracy Rank"
+msgstr ""
+
 #: pathagreement/options/compositeReader.title
 msgid "Accuracy reader column name"
 msgstr ""
 
 #: methodvalidation/options/validation_type/accuracy_only.title
 msgid "Accuracy Study Only"
+msgstr ""
+
+#: wsiaccuracy/options/nirTest.title
+msgid "Accuracy vs. majority baseline test (NIR)"
 msgstr ""
 
 #: decisionpanel/ui[2][0][0].label
@@ -29486,6 +29600,10 @@ msgid ""
 "negative, the start and end date columns are probably swapped."
 msgstr ""
 
+#: wsiaccuracy/options/macroF1Scope/all_observed.title
+msgid "All observed classes (reference and predicted union)"
+msgstr ""
+
 #: psychopdaROC/options/allObserved.title
 #: psychopdaROC/ui[5][1][0]/allObserved.label
 msgid "All observed cutpoints"
@@ -29973,8 +30091,8 @@ msgstr ""
 
 #: R/alluvial.b.R
 msgid ""
-"Alluvial diagrams require at least 2 variables. Select additional variables "
-"from the left panel."
+"Alluvial diagrams require at least 2 distinct variables. Select additional "
+"variables from the left panel."
 msgstr ""
 
 #: R/riverplot.b.R
@@ -31076,6 +31194,7 @@ msgstr ""
 #: outlierdetection/results/warnings.title
 #: pathagreement/results/warnings.title
 #: pcacomponenttest/results/warnings.title
+#: wsiaccuracy/results/notices.title
 msgid "Analysis Messages"
 msgstr ""
 
@@ -32608,10 +32727,6 @@ msgstr ""
 msgid "Apply smoothing to ROC curve estimation"
 msgstr ""
 
-#: alluvial/options/enhancedGradients.description.jamovi
-msgid "Apply sophisticated color gradients to flow edges for better visual appeal."
-msgstr ""
-
 #: economistplots/options/economist_theme.description.jamovi
 msgid "Apply The Economist's signature visual styling."
 msgstr ""
@@ -32632,6 +32747,12 @@ msgstr ""
 
 #: methodcomparison/options/transformation.description
 msgid "Apply transformation to improve normality"
+msgstr ""
+
+#: alluvial/options/enhancedGradients.description.jamovi
+msgid ""
+"Apply translucent flow shading with softened edges when Color palette is "
+"Default."
 msgstr ""
 
 #: effectsize/options/welch_correction.description
@@ -35526,6 +35647,14 @@ msgstr ""
 msgid "Ba (SD)"
 msgstr ""
 
+#: wsiaccuracy/results/metrics.columns.title
+msgid "BAcc Gain"
+msgstr ""
+
+#: wsiaccuracy/results/ranking.columns.title
+msgid "BAcc Rank"
+msgstr ""
+
 #: package/analyses/aeplot.description
 #: aeplot/options.description.main
 msgid ""
@@ -35631,6 +35760,7 @@ msgid "Balance Status"
 msgstr ""
 
 #: R/decisioncombine.b.R
+#: R/wsiaccuracy.b.R
 #: decisioncalculator/results/advancedMetricsTable.columns.title
 #: decisioncombine/results/combinationTable.columns.title
 #: enhancedROC/results/results/diagnosticPerformance.columns.title
@@ -35638,10 +35768,13 @@ msgstr ""
 #: treeadvanced/options/tuning_metric/bacc.title
 #: treecompare/options/primary_metric/bacc.title
 #: treecompare/results/comparison_table.columns.title
+#: wsiaccuracy/results/metrics.columns.title
+#: wsiaccuracy/results/ranking.columns.title
 msgid "Balanced Accuracy"
 msgstr ""
 
 #: R/decisioncalculator.b.R
+#: R/wsiaccuracy.b.R
 #: decisioncombine/options/filterStatistic/balancedAccuracy.title
 msgid "Balanced accuracy"
 msgstr ""
@@ -35666,6 +35799,14 @@ msgid ""
 "false-negative results."
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid ""
+"Balanced accuracy vs. random baseline (1/K): balanced accuracy is the "
+"unweighted average of per-class recall across all K observed reference "
+"classes. Any single-class classifier scores exactly 1/K (BAcc Gain = 0), "
+"regardless of class imbalance."
+msgstr ""
+
 #: R/decisioncompare.b.R
 msgid ""
 "Balanced accuracy weights sensitivity and specificity equally, whereas "
@@ -35673,6 +35814,11 @@ msgid ""
 "prevalence in this sample, so the two rankings can disagree; compare "
 "sensitivity and specificity directly in the Differences with 95% Confidence "
 "Intervals table."
+msgstr ""
+
+#: package/analyses/wsiaccuracy.menuSubtitle
+#: wsiaccuracy/options.menuSubtitle
+msgid "Balanced accuracy, macro-F1, MCC & baselines"
 msgstr ""
 
 #: R/enhancedROC.b.R
@@ -37429,6 +37575,12 @@ msgid ""
 "Because more than 10% of resamples were excluded, the remaining ones are not "
 "a random sample and the corrected C-index may be biased; collapse sparse "
 "factor levels and rerun."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Because the confusion matrix exceeds 200 cells, zero off-diagonal cells are "
+"omitted for readability."
 msgstr ""
 
 #: R/singlearm.b.R
@@ -39491,6 +39643,20 @@ msgid ""
 "{vars}."
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid ""
+"Blank precision cells indicate classes that received 0 predictions (0/0 "
+"undefined)."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Blank predictions excluded"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Blank reference labels excluded"
+msgstr ""
+
 #: jjarcdiagram/options/arcColorMode/gradient.title
 msgid "Blended (source-target midpoint)"
 msgstr ""
@@ -39968,6 +40134,7 @@ msgstr ""
 #: transformationmodels/options/bootstrap_ci.title
 #: treatmentswitching/results/bootstrapTable.title
 #: treeadvanced/options/bootstrap_confidence.title
+#: wsiaccuracy/results/bootstrapTable.title
 msgid "Bootstrap Confidence Intervals"
 msgstr ""
 
@@ -39980,6 +40147,7 @@ msgstr ""
 #: psychopdaROC/ui[9][1][0]/bootstrapCI.label
 #: stagemigration/ui[7][3][0]/clinicalUtilityBootstrap.label
 #: stagemigration/ui[8][10]/intervalCensoringBootstrap.label
+#: wsiaccuracy/options/bootstrapCI.title
 msgid "Bootstrap confidence intervals"
 msgstr ""
 
@@ -40278,6 +40446,10 @@ msgstr ""
 msgid "Bootstrap replications"
 msgstr ""
 
+#: wsiaccuracy/options/bootstrapSamples.title
+msgid "Bootstrap resamples"
+msgstr ""
+
 #: jjdotchart/options/nboot.description.ui
 msgid ""
 "Bootstrap resamples (100 to 5000) for the Robust one-sample trimmed-mean "
@@ -40306,6 +40478,10 @@ msgstr ""
 
 #: R/psychopdaROC.b.R
 msgid "Bootstrap resamples averaged for the cutpoint"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Bootstrap resamples must be between 100 and 5000."
 msgstr ""
 
 #: R/pathsampling.b.R
@@ -40825,6 +41001,13 @@ msgstr ""
 msgid ""
 "Both outcome and exposure must have at least 2 levels. Check your variable "
 "selections."
+msgstr ""
+
+#: R/alluvial.b.R
+msgid ""
+"Both panels use {panel} rows, but on different subsets of observations "
+"because the main diagram and condensation panel require different variables "
+"to be recorded."
 msgstr ""
 
 #: pathologyagreement/options/correlation_method/both.title
@@ -44012,6 +44195,7 @@ msgid "Caseload-weighted summaries (n_g / N)"
 msgstr ""
 
 #: R/agreementintro.b.R
+#: R/alluvial.b.R
 #: R/pathagreement.b.R
 #: agreement/results/krippTableGroup/krippTable.columns.title
 #: agreement/results/lightKappaTableGroup/lightKappaTable.columns.title
@@ -47576,6 +47760,7 @@ msgid "Chronic Disease Cohort"
 msgstr ""
 
 #: competingRisksPower/ui[6][0]/confidenceLevel.suffix
+#: wsiaccuracy/results/bootstrapTable.columns.superTitle
 msgid "CI"
 msgstr ""
 
@@ -47981,6 +48166,7 @@ msgstr ""
 #: multiclassroc/results/classMetricsTable.columns.title
 #: segmentationmetrics/results/multiclassMetricsTable.columns.title
 #: vusanalysis/results/classBreakdown.columns.title
+#: wsiaccuracy/results/perclass.columns.title
 msgid "Class"
 msgstr ""
 
@@ -48099,8 +48285,18 @@ msgstr ""
 msgid "Class-Specific Metrics"
 msgstr ""
 
+#: wsiaccuracy/results/metrics.columns.title
+msgid "Classes (K)"
+msgstr ""
+
 #: vusanalysis/results/stratifiedVUS.columns.title
 msgid "Classes Present"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Classes with 0 predictions have precision displayed as 0 per the "
+"zero-division setting."
 msgstr ""
 
 #: advancedbarplot/options/theme_style/classic.title
@@ -49185,6 +49381,10 @@ msgstr ""
 #: clinmon/ui.title
 #: clinmon/results.title
 msgid "Clinical Hemodynamic Monitoring"
+msgstr ""
+
+#: wsiaccuracy/options/colorPalette/clinical.title
+msgid "Clinical high-contrast"
 msgstr ""
 
 #: labinterpret/options/clinicalHistory.title
@@ -51293,6 +51493,14 @@ msgstr ""
 msgid "Cluster Assignments"
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid ""
+"Cluster bootstrap intervals: when multiple tiles, regions, or VQA prompts "
+"come from the same slide or patient, provide a cluster ID so percentile "
+"bootstrap intervals resample whole slides or patients rather than treating "
+"correlated observations as independent."
+msgstr ""
+
 #: package/analyses/ihccluster.menuSubtitle
 #: ihccluster/options.menuSubtitle
 msgid "Cluster cases by IHC expression patterns"
@@ -51372,6 +51580,10 @@ msgstr ""
 #: multiplexanalysis/results/clusteringtable.columns.title
 #: spatialautocorrelation/results/spatialClusters.columns.title
 msgid "Cluster ID"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Cluster ID inactive"
 msgstr ""
 
 #: ihccluster/options/performMarkerClustering.description
@@ -51526,6 +51738,10 @@ msgstr ""
 
 #: stagemigration/options/frailtyClusterVariable.title
 msgid "Cluster variable"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Cluster variable '{var}' was not found in the dataset."
 msgstr ""
 
 #: advancedimputation/options/cluster_var.title
@@ -52390,6 +52606,15 @@ msgid ""
 "quasi-separation and excessive degrees of freedom"
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid ""
+"Collapse vs. chance diagnostics: a classifier is flagged for majority-class "
+"collapse only when predictions concentrate heavily in one class AND "
+"minority-class recall or baseline-adjusted discrimination fails. A "
+"well-calibrated classifier on a rare-event cohort with high minority recall "
+"is not flagged as collapsed."
+msgstr ""
+
 #: autoeda/results/plots.description
 msgid "Collection of automated plots and charts"
 msgstr ""
@@ -52597,7 +52822,9 @@ msgid "Color palette for the decision tree plot."
 msgstr ""
 
 #: alluvial/options/colorPalette.description.jamovi
-msgid "Color palette for the diagram flows."
+msgid ""
+"Color palette for the diagram flows. Choose jamovi (follow global) to match "
+"the document palette."
 msgstr ""
 
 #: jjpubr/options/palette.description.ui
@@ -52809,6 +53036,7 @@ msgstr ""
 
 #: waterfall/options/colorScheme/colorblind.title
 #: waterfall/options/spiderColorScheme/colorblind.title
+#: wsiaccuracy/options/colorPalette/colorblind.title
 msgid "Color-blind safe (Okabe-Ito)"
 msgstr ""
 
@@ -53648,8 +53876,12 @@ msgstr ""
 
 #: R/alluvial.b.R
 msgid ""
-"Commonest path: {path} ({n} of {total} cases, {pct}%). Switch on 'Flow "
-"table' to list every path."
+"Commonest path: {path} ({n} of {total} cases, {pct}%; tied with {others} "
+"other path(s))."
+msgstr ""
+
+#: R/alluvial.b.R
+msgid "Commonest path: {path} ({n} of {total} cases, {pct}%)."
 msgstr ""
 
 #: factoranalysis/options/communalities.title
@@ -55254,6 +55486,12 @@ msgstr ""
 
 #: R/lassologistic.b.R
 msgid "Complete cases analyzed"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Complete cases for '{model}' contain only one reference class and were "
+"skipped."
 msgstr ""
 
 #: R/tableone.b.R
@@ -57247,13 +57485,26 @@ msgstr ""
 msgid "Condensation panel sample"
 msgstr ""
 
+#: R/alluvial.b.R
+msgid "Condensation panel unweighted"
+msgstr ""
+
 #: alluvial/results/condensationWarning.title
 msgid "Condensation Plot Information"
 msgstr ""
 
 #: alluvial/options/condensationvar.title
-#: alluvial/ui[0][1].label
 msgid "Condensation variable"
+msgstr ""
+
+#: alluvial/ui[0][1].label
+msgid "Condensation Variable"
+msgstr ""
+
+#: R/alluvial.b.R
+msgid ""
+"Condensation variable '{variable}' contains non-finite numeric values (NaN "
+"or Inf), so no condensation plot was drawn."
 msgstr ""
 
 #: R/alluvial.b.R
@@ -58253,6 +58504,7 @@ msgstr ""
 #: stagemigration/ui[8][24]/concordanceProbabilityConfidenceLevel.label
 #: stagemigration/ui[8][27]/winRatioConfidenceLevel.label
 #: weightedlogrank/options/confidence_level.title
+#: wsiaccuracy/options/confLevel.title
 msgid "Confidence level"
 msgstr ""
 
@@ -58437,6 +58689,10 @@ msgstr ""
 
 #: R/timeinterval.b.R
 msgid "Confidence level must be between 90 and 99."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Confidence level must be strictly between 0.5 and 1.0."
 msgstr ""
 
 #: R/jjbarstats.b.R
@@ -58775,10 +59031,12 @@ msgstr ""
 #: treeadvanced/results/confusionmatrix.title
 #: treeensemble/results/confusion_matrix.title
 #: treemedical/results/confusion_matrix.title
+#: wsiaccuracy/results/confusion.title
 msgid "Confusion Matrix"
 msgstr ""
 
 #: classification/results/confusion/matrix.title
+#: wsiaccuracy/options/confusionMatrix.title
 msgid "Confusion matrix"
 msgstr ""
 
@@ -59516,6 +59774,10 @@ msgstr ""
 msgid "Constant bootstrap replicates; Cliff's delta CI could not be estimated."
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid "Constant draws; CI unavailable"
+msgstr ""
+
 #: aalenhazard/options/constant_effects.title
 msgid "Constant Effects Variables"
 msgstr ""
@@ -59782,6 +60044,10 @@ msgstr ""
 
 #: comprehensiveSurvivalPower/options/statistical_method/continuous_exposure.title
 msgid "Continuous Exposure"
+msgstr ""
+
+#: R/alluvial.b.R
+msgid "Continuous Fill Variable Not Allowed"
 msgstr ""
 
 #: ihccluster/options/contVars.title
@@ -61999,6 +62265,7 @@ msgstr ""
 #: stagemigration/results/enhancedMigrationPatternAnalysis.columns.title
 #: swimmerplot/results/eventMarkerTable.columns.title
 #: venn/options/regionLabels/count.title
+#: wsiaccuracy/results/confusion.columns.title
 msgid "Count"
 msgstr ""
 
@@ -65238,6 +65505,10 @@ msgstr ""
 
 #: R/enhancedROC.b.R
 msgid "Curve Type"
+msgstr ""
+
+#: R/alluvial.b.R
+msgid "Curve type (overridden to Sigmoid by Sankey styling)"
 msgstr ""
 
 #: R/riverplot.b.R
@@ -69063,6 +69334,7 @@ msgstr ""
 #: R/agreement.b.R
 #: advancedraincloud/options/journal_style/default.title
 #: alluvial/options/colorPalette/default.title
+#: alluvial/options/themeStyle/default.title
 #: autoeda/options/plot_theme/default.title
 #: basegraphics/options/color_scheme/default.title
 #: basegraphics/options/grid_style/default.title
@@ -69112,10 +69384,6 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid "Default (colorful), Clean (white nodes), or Minimal (one flat tone per level)"
-msgstr ""
-
-#: alluvial/options/themeStyle/default.title
-msgid "Default (easyalluvial)"
 msgstr ""
 
 #: jjhistostats/options/centralitytype/default.title
@@ -76445,6 +76713,10 @@ msgstr ""
 msgid "Duplicate values:"
 msgstr ""
 
+#: R/alluvial.b.R
+msgid "Duplicate Variables"
+msgstr ""
+
 #: R/survivalcont.b.R
 msgid ""
 "Duplicate, non-positive, non-numeric, or out-of-range interval boundaries "
@@ -77347,7 +77619,13 @@ msgid ""
 msgstr ""
 
 #: R/alluvial.b.R
-msgid "Each variable should have 3-7 categories for best readability"
+msgid ""
+"Each variable can appear only once in an alluvial diagram. Remove duplicate "
+"selection(s): {variables}."
+msgstr ""
+
+#: R/alluvial.b.R
+msgid "Each variable works best with about 3-7 categories for readability"
 msgstr ""
 
 #: gradientboosting/options/early_stopping.title
@@ -79393,10 +79671,6 @@ msgstr ""
 msgid "Enhanced distribution visualization with longitudinal connections"
 msgstr ""
 
-#: alluvial/options/enhancedGradients.title
-msgid "Enhanced edge gradients"
-msgstr ""
-
 #: enhancedfactorvariable/ui.title
 msgid "Enhanced Factor Variable Analysis"
 msgstr ""
@@ -81253,6 +81527,7 @@ msgstr ""
 #: treatmentswitching/results/causalEffectTable.columns.title
 #: tumorgrowth/results/modelTable.columns.title
 #: winratio/results/mainTable.columns.title
+#: wsiaccuracy/results/bootstrapTable.columns.title
 msgid "Estimate"
 msgstr ""
 
@@ -81616,6 +81891,21 @@ msgid ""
 "level."
 msgstr ""
 
+#: package/analyses/wsiaccuracy.description
+#: wsiaccuracy/options.description.main
+msgid ""
+"Evaluates one or more categorical classifiers on imbalanced pathology and "
+"whole-slide image (WSI) benchmarks. Reports raw accuracy alongside the "
+"majority-class baseline (with exact one-sided binomial test against the "
+"no-information rate), balanced accuracy against the random baseline (1/K), "
+"macro-F1, multiclass Matthews correlation coefficient (MCC), per-class "
+"support, prediction share, recall, precision and F1, full confusion "
+"matrices, multi-model rank-inversion summaries, and optional case- or "
+"slide/patient-cluster bootstrap confidence intervals. Automatically "
+"distinguishes majority-class collapse from near-chance discrimination and "
+"flags unseen predicted classes or excluded missing observations."
+msgstr ""
+
 #: R/agreement.b.R
 msgid ""
 "Evaluates predictions against all annotators simultaneously. A prediction is "
@@ -81647,6 +81937,10 @@ msgstr ""
 msgid ""
 "Evaluating one test. To compare two tests done on the same cases, use "
 "Compare Medical Decision Tests, which accounts for the pairing."
+msgstr ""
+
+#: wsiaccuracy/ui[1].label
+msgid "Evaluation Settings"
 msgstr ""
 
 #: concordanceindex/options/evaluation_times.title
@@ -84009,6 +84303,7 @@ msgstr ""
 #: pathagreement/results/readerAccuracyTable.columns.title
 #: pathagreement/results/cutoffAgreementTable.columns.title
 #: studydiagram/results/summary.columns.title
+#: wsiaccuracy/results/metrics.columns.title
 msgid "Excluded"
 msgstr ""
 
@@ -85026,14 +85321,12 @@ msgstr ""
 #: package/analyses/summarydata.menuGroup
 #: package/analyses/reportcat.menuGroup
 #: package/analyses/benford.menuGroup
-#: package/analyses/alluvial.menuGroup
 #: package/analyses/venn.menuGroup
 #: package/analyses/vartree.menuGroup
 #: package/analyses/categorize.menuGroup
 #: package/analyses/crosstable.menuGroup
 #: package/analyses/checkdata.menuGroup
 #: package/analyses/chisqposttest.menuGroup
-#: alluvial/options.menuGroup
 #: benford/options.menuGroup
 #: categorize/options.menuGroup
 #: checkdata/options.menuGroup
@@ -85156,9 +85449,11 @@ msgid "ExplorationExtraD"
 msgstr ""
 
 #: package/analyses/agepyramid.menuGroup
+#: package/analyses/alluvial.menuGroup
 #: package/analyses/dataquality.menuGroup
 #: package/analyses/outlierdetection.menuGroup
 #: agepyramid/options.menuGroup
+#: alluvial/options.menuGroup
 #: dataquality/options.menuGroup
 #: outlierdetection/options.menuGroup
 msgid "ExplorationT"
@@ -86392,6 +86687,10 @@ msgstr ""
 
 #: pathagreement/results/iccTable.columns.title
 msgid "F-value"
+msgstr ""
+
+#: wsiaccuracy/results/perclass.columns.title
+msgid "F1"
 msgstr ""
 
 #: R/psychopdaROC.b.R
@@ -87750,6 +88049,10 @@ msgid ""
 "removing exact ties"
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid "Fewer than two sampling units"
+msgstr ""
+
 #: R/agreement.b.R
 msgid "Fewer, more flexible"
 msgstr ""
@@ -87794,7 +88097,7 @@ msgstr ""
 
 #: R/alluvial.b.R
 #: alluvial/options/fillGgalluvial.title
-msgid "Fill by (ggalluvial)"
+msgid "Fill by (GG Alluvial)"
 msgstr ""
 
 #: R/jjhistostats.b.R
@@ -87864,6 +88167,12 @@ msgid "Fill Variable"
 msgstr ""
 
 #: R/alluvial.b.R
+msgid ""
+"Fill variable '{variable}' contains non-finite numeric values (NaN or Inf). "
+"Select a categorical variable or clean the values before plotting."
+msgstr ""
+
+#: R/alluvial.b.R
 msgid "Fill variable '{variable}' does not exist in the data."
 msgstr ""
 
@@ -87873,8 +88182,15 @@ msgid ""
 "colored in that many shades and the legend will be hard to read."
 msgstr ""
 
+#: R/alluvial.b.R
+msgid ""
+"Fill variable '{variable}' has {n} unique numeric values and appears "
+"continuous. Choose a categorical variable or group the values first with the "
+"categorize analysis or Data > Transform."
+msgstr ""
+
 #: alluvial/ui[0][3].label
-msgid "Fill variable (ggalluvial)"
+msgid "Fill Variable (GG Alluvial)"
 msgstr ""
 
 #: advancedbarplot/options/fill_var.title
@@ -89910,6 +90226,25 @@ msgstr ""
 #: cotest/options/fnote.title
 #: decisioncompare/options/fnote.title
 msgid "Footnotes"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"For '{model}', {excluded} of {total} rows ({pct}%) were excluded due to "
+"missing reference, predicted, or cluster values; {n} complete pairs were "
+"evaluated."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"For '{model}', defined reference level(s) with zero observed cases "
+"({levels}) were excluded from K = {k} and the random baseline (1/K = {rnd})."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"For '{model}', the smallest reference class has only {min_n} cases; "
+"percentile bootstrap intervals can be wide or discrete."
 msgstr ""
 
 #: R/outcomeorganizer.b.R
@@ -93413,6 +93748,7 @@ msgstr ""
 #: timeinterval/results/todo.title
 #: treatmentmeta/results/instructions.title
 #: waterfallrecist/results/instructions.title
+#: wsiaccuracy/results/todo.title
 msgid "Getting Started"
 msgstr ""
 
@@ -101127,6 +101463,28 @@ msgstr ""
 msgid "Imbalance warning details"
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+#: package/analyses/wsiaccuracy.title
+#: package/analyses/wsiaccuracy.menuTitle
+#: wsiaccuracy/options.title
+#: wsiaccuracy/options.menuTitle
+#: wsiaccuracy/ui.title
+#: wsiaccuracy/results.title
+msgid "Imbalance-Aware Classifier Benchmark"
+msgstr ""
+
+#: wsiaccuracy/results/benchmarkPlot.title
+msgid "Imbalance-Aware Metric Comparison"
+msgstr ""
+
+#: wsiaccuracy/results/metrics.title
+msgid "Imbalance-Aware Performance Summary"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Imbalanced cohort benchmark"
+msgstr ""
+
 #: R/agreement.b.R
 msgid "Immediately shows which specific disagreements are most common"
 msgstr ""
@@ -106047,6 +106405,10 @@ msgstr ""
 msgid "Interpreting ICC Values"
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid "Interpreting Imbalance-Aware Classification Metrics"
+msgstr ""
+
 #: R/agreement.b.R
 msgid "Interpreting Kappa Values"
 msgstr ""
@@ -107598,6 +107960,8 @@ msgstr ""
 
 #: agepyramid/options/color_palette/jamovi.title
 #: agepyramid/options/ggcharts_colors/jamovi.title
+#: alluvial/options/colorPalette/jamovi.title
+#: alluvial/options/themeStyle/jamovi.title
 #: cotest/options/faganColors/jamovi.title
 #: decision/options/faganColors/jamovi.title
 #: decisioncalculator/options/faganColors/jamovi.title
@@ -107612,6 +107976,7 @@ msgstr ""
 #: swimmerplot/options/colorPalette/jamovi.title
 #: waterfall/options/colorScheme/jamovi.title
 #: waterfall/options/spiderColorScheme/jamovi.title
+#: wsiaccuracy/options/colorPalette/jamovi.title
 msgid "jamovi (follow global)"
 msgstr ""
 
@@ -110314,8 +110679,14 @@ msgstr ""
 
 #: R/alluvial.b.R
 msgid ""
-"Largest weighted path: {path} ({n} of {total} cases, {pct}%; weight total "
-"{weight}). Switch on 'Flow table' to list every path."
+"Largest weighted path: {path} (weight total {weight}, {wpct}% of weight; {n} "
+"of {total} rows, {pct}%; tied with {others} other path(s))."
+msgstr ""
+
+#: R/alluvial.b.R
+msgid ""
+"Largest weighted path: {path} (weight total {weight}, {wpct}% of weight; {n} "
+"of {total} rows, {pct}%)."
 msgstr ""
 
 #: causalmediation/options/hd_penalty/lasso.title
@@ -110701,6 +111072,10 @@ msgstr ""
 
 #: nonparametricregression/options/bandwidth_method/least_squares_cv.title
 msgid "Least Squares CV"
+msgstr ""
+
+#: wsiaccuracy/options/zeroDivision/na.title
+msgid "Leave blank (undefined)"
 msgstr ""
 
 #: ihccluster/options/nClusters.description
@@ -113909,6 +114284,7 @@ msgstr ""
 #: survivalcont/results/survTable.columns.title
 #: survivalcont/results/multipleMedianTable.columns.title
 #: survivalcont/results/multipleSurvTable.columns.title
+#: wsiaccuracy/results/bootstrapTable.columns.title
 msgid "Lower"
 msgstr ""
 
@@ -114686,6 +115062,36 @@ msgstr ""
 msgid "Macro-Average AUC"
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+#: wsiaccuracy/results/metrics.columns.title
+msgid "Macro-F1"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Macro-F1 and Balanced Accuracy are averaged across the K reference classes "
+"present in ground truth."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Macro-F1 and multiclass MCC: macro-F1 weights every class equally via the "
+"harmonic mean of precision and recall; multiclass Matthews correlation "
+"coefficient (Gorodkin's RK) summarizes the full confusion matrix from -1 to "
+"+1, yielding 0 for single-class collapse and +1 only for perfect prediction "
+"across all classes."
+msgstr ""
+
+#: wsiaccuracy/options/macroF1Scope.title
+msgid "Macro-F1 class scope"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Macro-F1 is averaged across the union of observed reference and predicted "
+"classes."
+msgstr ""
+
 #: checkdata/results/outliers.columns.title
 #: jsummarytools/results/descriptive_stats.columns.title
 #: nonparametric/results/descriptives.columns.title
@@ -114901,6 +115307,14 @@ msgstr ""
 msgid "Majority (more than half)"
 msgstr ""
 
+#: wsiaccuracy/results/metrics.columns.title
+msgid "Majority Baseline"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Majority baseline ({val})"
+msgstr ""
+
 #: R/decisioncombine.b.R
 msgid ""
 "Majority can move either way: its 95% interval is Newcombe's hybrid score "
@@ -114924,6 +115338,10 @@ msgstr ""
 
 #: agreement/options/simpleThreshold.title
 msgid "Majority threshold (percent) - simple mode"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Majority-class collapse warning"
 msgstr ""
 
 #: tidyplots/options/colorScheme/mako.title
@@ -115440,8 +115858,8 @@ msgstr ""
 msgid ""
 "Marginal plots are switched on, so the diagram and its histograms are "
 "assembled into a fixed grid that cannot take further styling. These settings "
-"were left out of this plot: color palette, theme style, enhanced edge "
-"gradients, plot orientation, flow direction, plot subtitle and custom title."
+"were left out of this plot: color palette, theme style, translucent flow "
+"shading, plot orientation, flow direction, plot subtitle and custom title."
 msgstr ""
 
 #: ordinalmixedmodel/options/conditionMeans.title
@@ -116681,6 +117099,10 @@ msgstr ""
 
 #: R/decisioncalculator.b.R
 msgid "MCC (Matthews correlation coefficient)"
+msgstr ""
+
+#: wsiaccuracy/results/ranking.columns.title
+msgid "MCC Rank"
 msgstr ""
 
 #: R/outlierdetection.b.R
@@ -120019,6 +120441,14 @@ msgstr ""
 msgid "Method Notes & Caveats"
 msgstr ""
 
+#: wsiaccuracy/options/showExplanations.title
+msgid "Method notes & interpretation guide"
+msgstr ""
+
+#: wsiaccuracy/results/explanations.title
+msgid "Method Notes & Interpretation Guide"
+msgstr ""
+
 #: agepyramid/options/showExplanations.title
 msgid "Method notes and caveats"
 msgstr ""
@@ -120383,6 +120813,7 @@ msgstr ""
 #: R/psychopdaROC.b.R
 #: R/survival.b.R
 #: R/timeinterval.b.R
+#: R/wsiaccuracy.b.R
 #: adaptivelasso/results/performanceMetrics.columns.title
 #: agepyramid/results/dataInfo.columns.title
 #: agreement/results/advancedGroup/bootstrapCITable.columns.title
@@ -120517,11 +120948,16 @@ msgstr ""
 #: waterfall/results/responseDurationTable.columns.title
 #: waterfallrecist/results/recistSummary/orrConfirmed.columns.title
 #: waterfallrecist/results/recistSummary/dcrConfirmed.columns.title
+#: wsiaccuracy/results/bootstrapTable.columns.title
 msgid "Metric"
 msgstr ""
 
 #: groomecompare/results/barplot.title
 msgid "Metric Comparison"
+msgstr ""
+
+#: wsiaccuracy/options/benchmarkPlot.title
+msgid "Metric comparison plot"
 msgstr ""
 
 #: R/decisioncompare.b.R
@@ -122309,6 +122745,10 @@ msgid ""
 "characters are handled automatically and restored in the output."
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid "Missing observations excluded"
+msgstr ""
+
 #: R/agreementintro.b.R
 msgid ""
 "Missing or blank ratings were observed. Review each recommended method's "
@@ -122565,6 +123005,13 @@ msgid ""
 "accuracy estimates (STARD 2015)."
 msgstr ""
 
+#: R/alluvial.b.R
+msgid ""
+"Missing values: {both} of {total} rows had missing values in both a plotted "
+"variable and the weight variable '{weight}' and were removed, so no "
+"'{label}' category is drawn."
+msgstr ""
+
 #: R/reportcat.b.R
 msgid ""
 "Missing values: {count} (weighted). Percentages above are of {valid} "
@@ -122588,6 +123035,21 @@ msgstr ""
 #: R/alluvial.b.R
 msgid ""
 "Missing values: {n} of {total} rows had a missing value in a plotted "
+"variable with a positive weight and are shown as a '{label}' category, which "
+"is drawn like any other category but is not an observed group. Switch on "
+"'Missing-value exclusion (NA)' to drop those rows instead."
+msgstr ""
+
+#: R/alluvial.b.R
+msgid ""
+"Missing values: {n} of {total} rows had a missing value in a plotted "
+"variable with weight 0 in '{weight}' and were removed, so no '{label}' "
+"category is drawn."
+msgstr ""
+
+#: R/alluvial.b.R
+msgid ""
+"Missing values: {n} of {total} rows had a missing value in a plotted "
 "variable. Those cells are shown as a '{label}' category, which is drawn like "
 "any other category but is not an observed group. Switch on 'Missing-value "
 "exclusion (NA)' to drop those rows instead."
@@ -122606,6 +123068,13 @@ msgstr ""
 
 #: R/timeinterval.b.R
 msgid "Missing values: {text}"
+msgstr ""
+
+#: R/alluvial.b.R
+msgid ""
+"Missing values: all {n} of {total} rows with a missing plotted variable also "
+"had missing or zero weight in '{weight}' and were removed, so no '{label}' "
+"category is drawn."
 msgstr ""
 
 #: R/oddsratio.b.R
@@ -123030,6 +123499,7 @@ msgstr ""
 #: R/clinicalscore.b.R
 #: R/decisioncurve.b.R
 #: R/enhancedROC.b.R
+#: R/wsiaccuracy.b.R
 #: aalenhazard/results/modelComparison.columns.title
 #: bayesianclinical/results/model_comparison.columns.title
 #: bayesiandiagnostic/results/modelComparison.columns.title
@@ -123091,6 +123561,11 @@ msgstr ""
 #: timeupdatesurvival/results/modelComparison.columns.title
 #: treatmentmeta/results/pooled_effects.columns.title
 #: tumorgrowth/ui[1].label
+#: wsiaccuracy/results/metrics.columns.title
+#: wsiaccuracy/results/ranking.columns.title
+#: wsiaccuracy/results/bootstrapTable.columns.title
+#: wsiaccuracy/results/perclass.columns.title
+#: wsiaccuracy/results/confusion.columns.title
 msgid "Model"
 msgstr ""
 
@@ -123674,6 +124149,11 @@ msgstr ""
 msgid "Model Estimation Results"
 msgstr ""
 
+#: package/analyses/wsiaccuracy.menuSubgroup
+#: wsiaccuracy/options.menuSubgroup
+msgid "Model Evaluation"
+msgstr ""
+
 #: deeplearningprediction/results/explainabilityAnalysis.title
 msgid "Model Explainability"
 msgstr ""
@@ -123991,6 +124471,17 @@ msgstr ""
 msgid "Model Rank"
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid "Model ranking reversal detected"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Model rankings differ between raw Accuracy and Balanced Accuracy. On "
+"imbalanced cohorts, raw accuracy rankings can favor majority-biased models "
+"over models with stronger minority-class recall."
+msgstr ""
+
 #: reclassmetrics/ui.title
 #: reclassmetrics/results.title
 msgid "Model Reclassification Metrics"
@@ -124114,6 +124605,14 @@ msgstr ""
 
 #: spikeslabpriors/results/modelSizePlot.title
 msgid "Model Size Distribution"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Model skipped: no complete cases"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Model skipped: single reference class"
 msgstr ""
 
 #: ihcpredict/options/useStoredModel.title
@@ -125815,6 +126314,14 @@ msgstr ""
 msgid "Multi-Model Performance Comparison"
 msgstr ""
 
+#: wsiaccuracy/options/rankingComparison.title
+msgid "Multi-model ranking comparison"
+msgstr ""
+
+#: wsiaccuracy/results/ranking.title
+msgid "Multi-Model Ranking Comparison"
+msgstr ""
+
 #: assayoptimization/options/optimization_goal/pareto_optimal.title
 msgid "Multi-objective Optimization"
 msgstr ""
@@ -126000,6 +126507,12 @@ msgstr ""
 
 #: R/pathagreement.b.R
 msgid "Multi-way disagreement ({count} different ratings)"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+#: wsiaccuracy/results/metrics.columns.title
+#: wsiaccuracy/results/ranking.columns.title
+msgid "Multiclass MCC"
 msgstr ""
 
 #: R/lassocox.b.R
@@ -127653,6 +128166,18 @@ msgstr ""
 #: R/pathsampling.b.R
 msgid "Near reference gap (index 0.7-1.3)"
 msgstr "Near reference gap (index 0.7-1.3)"
+
+#: wsiaccuracy/options/minBaccGain.title
+msgid "Near-chance balanced accuracy gain margin"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Near-chance balanced accuracy gain margin must be between 0.0 and 0.5."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Near-chance or below-chance discrimination"
+msgstr ""
 
 #: pathagreement/options/nearCutoffLevels.title
 msgid "Near-cutoff categories (separate with ;)"
@@ -129534,6 +130059,12 @@ msgid ""
 "one selected variable."
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid ""
+"No complete observation pairs remain for '{model}' after excluding missing "
+"values."
+msgstr ""
+
 #: R/checkdata.b.R
 msgid "no complete observations"
 msgstr ""
@@ -130494,6 +131025,10 @@ msgid ""
 "to use established clinical thresholds."
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid "No matching class labels"
+msgstr ""
+
 #: R/ihcheterogeneity.b.R
 msgid ""
 "No material systematic difference: every 90%% CI lies within the %s%% margin "
@@ -130546,6 +131081,10 @@ msgstr ""
 
 #: R/checkdata.b.R
 msgid "No missing values present in this variable"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "No models had valid complete cases with at least two reference classes."
 msgstr ""
 
 #: R/decisioncalculator.b.R
@@ -132045,8 +132584,9 @@ msgstr ""
 
 #: R/alluvial.b.R
 msgid ""
-"Node numbers: the total of the weight variable in that group, rounded to one "
-"decimal place - not a case count."
+"Node numbers: the total of the weight variable in that group (rounded to 1 "
+"decimal place for values >= 1, or 3 significant digits below 1) - not a case "
+"count."
 msgstr ""
 
 #: jjarcdiagram/ui[2][0].label
@@ -132313,12 +132853,20 @@ msgstr ""
 msgid "non-finite Bayes factor or posterior interval"
 msgstr ""
 
+#: R/alluvial.b.R
+msgid "Non-finite Condensation Variable"
+msgstr ""
+
 #: R/survivalcont.b.R
 msgid "Non-Finite Continuous Variable"
 msgstr ""
 
 #: R/decisioncalculator.b.R
 msgid "Non-finite counts"
+msgstr ""
+
+#: R/alluvial.b.R
+msgid "Non-finite Fill Values"
 msgstr ""
 
 #: R/reportcat.b.R
@@ -132355,6 +132903,10 @@ msgstr ""
 
 #: R/jjridges.b.R
 msgid "Non-finite values removed"
+msgstr ""
+
+#: R/alluvial.b.R
+msgid "Non-finite Variable Values"
 msgstr ""
 
 #: R/alluvial.b.R
@@ -132861,6 +133413,13 @@ msgstr ""
 msgid ""
 "None of the custom colors were valid R color names or hex codes; using the "
 "clinical colorblind-safe palette instead."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"None of the predicted labels in '{model}' ({pred_lv}) match the reference "
+"classes ({truth_lv}). Verify label coding and capitalization before "
+"interpreting metrics."
 msgstr ""
 
 #: R/tableone.b.R
@@ -137894,6 +138453,11 @@ msgstr ""
 msgid "OncoPathP"
 msgstr ""
 
+#: package/analyses/wsiaccuracy.menuGroup
+#: wsiaccuracy/options.menuGroup
+msgid "OncoPathT"
+msgstr ""
+
 #: package/analyses/jjoncoplot.menuSubtitle
 #: jjoncoplot/options.menuSubtitle
 msgid "Oncoplot, Mutation Landscape, Clinical Annotations"
@@ -138093,6 +138657,13 @@ msgid ""
 "they disagree"
 msgstr ""
 
+#: R/alluvial.b.R
+msgid ""
+"One row per drawn path through the plotted variables, largest weight first. "
+"Rows and Percent of rows count positive-weight rows; Weight total and "
+"Percent of weight summarize the weight variable, which sets ribbon width."
+msgstr ""
+
 #: R/diagnosticmeta.b.R
 msgid ""
 "One row per independent study: each row is its own 2x2 table from its own "
@@ -138108,15 +138679,7 @@ msgstr ""
 #: R/alluvial.b.R
 msgid ""
 "One row per path through the plotted variables, commonest first. Percentages "
-"are of all plotted cases."
-msgstr ""
-
-#: R/alluvial.b.R
-msgid ""
-"One row per path through the plotted variables, largest weight first. Cases "
-"and percentages count the rows that carry a weight, the rows the diagram is "
-"drawn from; Weight total is the sum of the weight variable over those rows, "
-"which is what the ribbon width shows."
+"are of all plotted rows."
 msgstr ""
 
 #: R/swimmerplot.b.R
@@ -138954,6 +139517,12 @@ msgstr ""
 
 #: R/lassocox.b.R
 msgid "Only one predictor column; collinearity not applicable."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Only one reference class remains in complete cases for '{model}'; at least "
+"two ground-truth classes are required."
 msgstr ""
 
 #: R/nogoldstandard.b.R
@@ -142162,6 +142731,7 @@ msgstr ""
 #: treatmentmeta/ui[5][0].label
 #: tumorbudding/ui[3].label
 #: winratio/ui[4].label
+#: wsiaccuracy/ui[3].label
 msgid "Output Options"
 msgstr ""
 
@@ -142884,6 +143454,16 @@ msgstr ""
 
 #: R/enhancedROC.b.R
 msgid "OVR Macro Average"
+msgstr ""
+
+#: wsiaccuracy/results/metrics.columns.title
+msgid "p (Acc > Maj)"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"p (Acc > Maj) is the exact one-sided binomial test of whether accuracy "
+"exceeds the majority-class baseline (no-information rate)."
 msgstr ""
 
 #: agreement/results/allPairsKappaTable.columns.title
@@ -145954,6 +146534,10 @@ msgstr ""
 msgid "Pathology:"
 msgstr ""
 
+#: R/alluvial.b.R
+msgid "Paths containing '{label}' are included in the percentage denominator."
+msgstr ""
+
 #: biomarkerdiscovery/results/pathway_enrichment.columns.title
 msgid "Pathway"
 msgstr ""
@@ -147540,6 +148124,14 @@ msgstr ""
 msgid "Per-Class Performance Metrics"
 msgstr ""
 
+#: wsiaccuracy/options/perClassTable.title
+msgid "Per-class recall, precision & F1"
+msgstr ""
+
+#: wsiaccuracy/results/perclass.title
+msgid "Per-Class Recall, Precision & F1"
+msgstr ""
+
 #: R/survivalPower.b.R
 msgid ""
 "Per-comparison sequential power is reported. Total study power requires a "
@@ -147697,12 +148289,21 @@ msgstr ""
 msgid "Percent of all observations"
 msgstr ""
 
+#: R/alluvial.b.R
 #: alluvial/results/flowTable.columns.title
 msgid "Percent of cases"
 msgstr ""
 
 #: concordanceindex/results/decomposition.columns.title
 msgid "Percent of Pairs"
+msgstr ""
+
+#: R/alluvial.b.R
+msgid "Percent of rows"
+msgstr ""
+
+#: alluvial/results/flowTable.columns.title
+msgid "Percent of weight"
 msgstr ""
 
 #: enhancedtables/options/stats_categorical/percent_only.title
@@ -148082,6 +148683,10 @@ msgstr ""
 #: R/jjdotchart.b.R
 #: R/pathagreement.b.R
 msgid "percentile"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Percentile bootstrap"
 msgstr ""
 
 #: R/jjdotchart.b.R
@@ -150577,6 +151182,7 @@ msgid "Plot Coefficient Path"
 msgstr ""
 
 #: diagnosticmeta/options/color_palette.title
+#: wsiaccuracy/options/colorPalette.title
 msgid "Plot color palette"
 msgstr ""
 
@@ -151861,6 +152467,10 @@ msgstr ""
 
 #: evalue/options/estimate.title
 msgid "Point Estimate"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Point estimate is undefined"
 msgstr ""
 
 #: R/decision.b.R
@@ -154665,6 +155275,7 @@ msgstr ""
 #: prauc/results/prCurveData.columns.title
 #: prauc/results/performanceAtKey.columns.title
 #: segmentationmetrics/results/instanceMetricsTable.columns.title
+#: wsiaccuracy/results/perclass.columns.title
 msgid "Precision"
 msgstr ""
 
@@ -154911,6 +155522,7 @@ msgstr ""
 #: dynamiccoeff/results/stateEvolution.columns.title
 #: ihcdiagnostic/results/differentialResults.columns.title
 #: pathsampling/results/obsPredTable.columns.title
+#: wsiaccuracy/results/perclass.columns.title
 msgid "Predicted"
 msgstr ""
 
@@ -154940,7 +155552,22 @@ msgstr ""
 
 #: deeplearningprediction/results/predictionResults/classificationResults.columns.title
 #: entropyanalysis/results/caseLevelTable.columns.title
+#: wsiaccuracy/options/predicted.title
+#: wsiaccuracy/ui[0][1].label
+#: wsiaccuracy/results/confusion.columns.title
 msgid "Predicted Class"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Predicted class variable selected. Add a reference / ground truth class "
+"variable to run the benchmark."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Predicted Class: assign one or more model prediction columns to compare "
+"accuracy against balanced accuracy, macro-F1, and multiclass MCC."
 msgstr ""
 
 #: multiclassdiagnostics/options/predicted.title
@@ -154989,6 +155616,10 @@ msgstr ""
 
 #: mlpathology/options/predicted_labels.title
 msgid "Predicted Labels"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Predicted labels absent from ground truth"
 msgstr ""
 
 #: deeplearningprediction/results/predictionResults/cumulativeLogitResults.columns.title
@@ -155118,6 +155749,10 @@ msgstr ""
 msgid "Predicted Segmentation Mask"
 msgstr ""
 
+#: wsiaccuracy/results/perclass.columns.title
+msgid "Predicted Share"
+msgstr ""
+
 #: markovmultistate/results/predictionsTable.columns.title
 msgid "Predicted State"
 msgstr ""
@@ -155156,6 +155791,10 @@ msgstr ""
 
 #: stratifiedparametric/results/predictionTable.title
 msgid "Predicted Values by Strata"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Predicted variable(s) not found in the dataset: {vars}."
 msgstr ""
 
 #: brierscore/results/calibrationTable.description
@@ -156259,6 +156898,7 @@ msgstr ""
 #: screeningcalculator/results/singleTestTable.columns.title
 #: semimarkov/results/stateProbabilities.columns.title
 #: sequentialtests/ui[4][0]/prevalence.label
+#: wsiaccuracy/results/perclass.columns.title
 msgid "Prevalence"
 msgstr ""
 
@@ -160411,6 +161051,14 @@ msgstr ""
 msgid "Random %"
 msgstr ""
 
+#: wsiaccuracy/results/metrics.columns.title
+msgid "Random Baseline (1/K)"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Random baseline 1/K ({val})"
+msgstr ""
+
 #: functionalsampling/results/functional_assessment.columns.title
 msgid "Random Distribution"
 msgstr ""
@@ -160756,6 +161404,7 @@ msgstr ""
 #: survivalcont/options/seed.title
 #: waterfall/options/seed.title
 #: waterfall/ui[2][1][1]/seed.label
+#: wsiaccuracy/options/seed.title
 msgid "Random seed"
 msgstr ""
 
@@ -161140,6 +161789,13 @@ msgstr ""
 msgid "Rank (by Impact)"
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid ""
+"Rank 1 is best. Positive Rank Shift (Acc - BAcc) indicates a model rises "
+"under Balanced Accuracy; negative values indicate rank drop once "
+"majority-class bias is removed."
+msgstr ""
+
 #: friedmantest/options/show_ranks.title
 #: friedmantest/results/rankAnalysis.title
 #: pagetrendtest/options/show_ranks.title
@@ -161199,6 +161855,10 @@ msgstr ""
 
 #: treatmentswitching/options/switchingMethod/rpsft.title
 msgid "Rank Preserving Structural Failure Time (RPSFT)"
+msgstr ""
+
+#: wsiaccuracy/results/ranking.columns.title
+msgid "Rank Shift (Acc - BAcc)"
 msgstr ""
 
 #: biomarkerdiscovery/results/stability_analysis_results.columns.title
@@ -161930,6 +162590,15 @@ msgid ""
 "direction, are left blank as not estimable."
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid ""
+"Raw accuracy vs. majority baseline: on imbalanced pathology benchmarks, "
+"predicting only the dominant class achieves raw accuracy equal to the "
+"majority-class prevalence (the no-information rate). Accuracy gain (Accuracy "
+"- Majority Baseline) and the exact one-sided binomial test assess whether "
+"raw accuracy actually exceeds always guessing the majority class."
+msgstr ""
+
 #: R/psychopdaROC.b.R
 msgid ""
 "Raw and Holm-adjusted pairwise p-values are shown. Holm adjustment controls "
@@ -162442,6 +163111,7 @@ msgstr ""
 #: prauc/results/prCurveData.columns.title
 #: prauc/results/performanceAtKey.columns.title
 #: segmentationmetrics/results/instanceMetricsTable.columns.title
+#: wsiaccuracy/results/perclass.columns.title
 msgid "Recall"
 msgstr ""
 
@@ -163212,6 +163882,17 @@ msgstr ""
 msgid "Reference / Comparator"
 msgstr ""
 
+#: wsiaccuracy/options/truth.title
+#: wsiaccuracy/ui[0][0].label
+msgid "Reference / Ground Truth Class"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Reference / Ground Truth Class: assign the categorical diagnostic gold "
+"standard."
+msgstr ""
+
 #: decision/results/referenceDefinition.title
 #: decisioncompare/results/referenceDefinition.title
 msgid "Reference and Target"
@@ -163237,6 +163918,20 @@ msgstr ""
 
 #: R/lassologistic.b.R
 msgid "Reference class"
+msgstr ""
+
+#: wsiaccuracy/results/confusion.columns.title
+msgid "Reference Class"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Reference class is selected. Add at least one predicted class variable to "
+"run the benchmark."
+msgstr ""
+
+#: wsiaccuracy/options/macroF1Scope/truth_classes.title
+msgid "Reference classes present in ground truth"
 msgstr ""
 
 #: agreementintro/options/reference.title
@@ -163635,6 +164330,10 @@ msgstr ""
 msgid "Reference Segmentation"
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid "Reference selected as prediction"
+msgstr ""
+
 #: imagingcorrelation/results/diagnosticPerformanceTable.columns.title
 msgid "Reference Standard"
 msgstr ""
@@ -163750,8 +164449,22 @@ msgstr ""
 msgid "Reference Value to Test Against"
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid "Reference variable '{var}' was not found in the dataset."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Reference variable contains fewer than two distinct classes; imbalance-aware "
+"classification benchmarking requires at least two ground-truth classes."
+msgstr ""
+
 #: vartree/ui[0][1].label
 msgid "Reference variable for percentages"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Reference variable has no non-missing values."
 msgstr ""
 
 #: samplingerror/options/referenceVolume.title
@@ -167291,14 +168004,15 @@ msgstr ""
 
 #: R/alluvial.b.R
 msgid ""
-"Ribbon width: the number of cases following that path (each case counts "
-"once)."
+"Ribbon width: the number of rows following that path (each row counts once; "
+"patient-level counts require one row per patient)."
 msgstr ""
 
 #: R/alluvial.b.R
 msgid ""
-"Ribbon width: the total of the weight variable '{weight}' over the cases "
-"following that path."
+"Ribbon width: the total of the weight variable '{weight}' over the rows "
+"following that path (each row contributes its weight once; patient-level "
+"counts require one row per patient or per-patient weights)."
 msgstr ""
 
 #: causalmediation/options/hd_penalty/ridge.title
@@ -169578,6 +170292,10 @@ msgstr ""
 msgid "Row percentages"
 msgstr ""
 
+#: wsiaccuracy/results/confusion.columns.title
+msgid "Row Proportion"
+msgstr ""
+
 #: jsummarytools/options/cross_proportions/row.title
 msgid "Row Proportions"
 msgstr ""
@@ -169629,6 +170347,7 @@ msgstr ""
 msgid "RowCluster"
 msgstr ""
 
+#: R/alluvial.b.R
 #: categoricaladvanced/options/rows.title
 #: chisqposttest/options/rows.title
 #: chisqposttest/ui[0][0].label
@@ -169820,6 +170539,12 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid "Rows with missing values were excluded"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Rows with Support = 0 represent predicted labels that did not appear in "
+"ground truth; recall is undefined for those labels."
 msgstr ""
 
 #: R/outcomeorganizer.b.R
@@ -170944,6 +171669,10 @@ msgstr ""
 msgid "Sampling units"
 msgstr ""
 
+#: wsiaccuracy/results/bootstrapTable.columns.title
+msgid "Sampling Units"
+msgstr ""
+
 #: R/ihcheterogeneity.b.R
 #: ihcheterogeneity/results/variabilityplot.title
 msgid "Sampling Variability Analysis"
@@ -171609,6 +172338,7 @@ msgid "Scope:"
 msgstr ""
 
 #: R/enhancedROC.b.R
+#: R/wsiaccuracy.b.R
 #: enhancedROC/options/predictionScale/score.title
 #: explainableai/results/validationmetrics/validationtable.columns.title
 #: hematologicindices/results/gpsTable.columns.title
@@ -172800,7 +173530,7 @@ msgid "Select 2 or more continuous variables."
 msgstr ""
 
 #: R/alluvial.b.R
-msgid "Select 2-5 categorical variables (optimal: 3-4)"
+msgid "Select 2-5 categorical variables (typically 3-4 for clearest layout)"
 msgstr ""
 
 #: R/venn.b.R
@@ -172833,6 +173563,10 @@ msgstr ""
 
 #: R/jjbetweenstats.b.R
 msgid "Select a categorical variable in 'Grouping Variable'."
+msgstr ""
+
+#: R/alluvial.b.R
+msgid "Select a categorical variable, or clean the values before plotting."
 msgstr ""
 
 #: R/alluvial.b.R
@@ -172901,6 +173635,12 @@ msgstr ""
 msgid ""
 "Select a positive reference level and choose a distinct negative reference "
 "level."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Select a reference (ground truth) class variable and one or more predicted "
+"class variables to evaluate classifier performance under class imbalance."
 msgstr ""
 
 #: R/ihcheterogeneity.b.R
@@ -180484,6 +181224,18 @@ msgstr ""
 msgid "Single-Case Values"
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid "Single-class collapse detected"
+msgstr ""
+
+#: wsiaccuracy/options/collapseThreshold.title
+msgid "Single-class prediction share threshold"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Single-class prediction share threshold must be between 0.5 and 1.0."
+msgstr ""
+
 #: package/analyses/intervalsurvival.description
 #: intervalsurvival/options.description.main
 msgid ""
@@ -180780,6 +181532,18 @@ msgstr ""
 msgid "slide"
 msgstr ""
 
+#: wsiaccuracy/options/clusterVar.title
+#: wsiaccuracy/ui[0][2].label
+msgid "Slide / Patient Cluster ID (Optional)"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid ""
+"Slide / Patient Cluster ID (optional): supply a grouping ID to compute "
+"cluster-level bootstrap confidence intervals when multiple patches or "
+"questions come from the same slide or patient."
+msgstr ""
+
 #: R/agreement.b.R
 #: R/pathagreement.b.R
 msgid "Slight"
@@ -181037,6 +181801,10 @@ msgstr ""
 
 #: R/kappaSizePower.b.R
 msgid "Small kappa difference."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Small minority class support"
 msgstr ""
 
 #: R/jjarcdiagram.b.R
@@ -186829,6 +187597,7 @@ msgstr ""
 #: sigmametrics/results/methodValidation.columns.title
 #: survivalbart/results/convergenceDiagnostics.columns.title
 #: survivalcalibration/results/calibrationMetrics.columns.title
+#: wsiaccuracy/results/bootstrapTable.columns.title
 msgid "Status"
 msgstr ""
 
@@ -190026,6 +190795,7 @@ msgstr ""
 
 #: agreement/results/advancedGroup/perClassMetricsTable.columns.title
 #: deeplearningprediction/results/performanceAnalysis/classificationReport.columns.title
+#: wsiaccuracy/results/perclass.columns.title
 msgid "Support"
 msgstr ""
 
@@ -191492,6 +192262,10 @@ msgid ""
 msgstr ""
 
 #: R/alluvial.b.R
+msgid "Switch on 'Flow table' to list every path."
+msgstr ""
+
+#: R/alluvial.b.R
 msgid "Switch on marginal histograms to see individual variable distributions"
 msgstr ""
 
@@ -191981,7 +192755,8 @@ msgstr ""
 #: alluvial/options/showFlowTable.description.jamovi
 msgid ""
 "Table of every path through the plotted variables with its number of cases, "
-"percentage and, when weighted, weight total, commonest first."
+"percentage and, when weighted, weight total and percent of weight (commonest "
+"first unweighted; largest weight first when weighted)."
 msgstr ""
 
 #: package/analyses/tableone.title
@@ -196216,6 +196991,12 @@ msgstr ""
 
 #: R/alluvial.b.R
 msgid ""
+"The condensation panel counts unweighted rows and does not use the weight "
+"variable '{weight}'."
+msgstr ""
+
+#: R/alluvial.b.R
+msgid ""
 "The condensation panel is based on {panel} rows; the diagram above uses "
 "{diagram}. The two panels require different variables to be recorded, so "
 "they drop different rows."
@@ -196987,6 +197768,10 @@ msgstr ""
 
 #: R/decisioncompare.b.R
 msgid "The dataset contains no rows to analyze."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "The dataset contains no rows to evaluate."
 msgstr ""
 
 #: R/diagnosticmeta.b.R
@@ -203373,6 +204158,12 @@ msgid "The weight variable is only supported by the GG Alluvial engine."
 msgstr ""
 
 #: R/alluvial.b.R
+msgid ""
+"The weight variable must contain at least one positive value among the "
+"remaining observations."
+msgstr ""
+
+#: R/alluvial.b.R
 msgid "The weight variable must contain at least one positive value."
 msgstr ""
 
@@ -209733,6 +210524,10 @@ msgstr ""
 msgid "Total potential outliers in assessed groups:"
 msgstr ""
 
+#: wsiaccuracy/results/confusion.columns.title
+msgid "Total Proportion"
+msgstr ""
+
 #: jsummarytools/options/cross_proportions/total.title
 msgid "Total Proportions"
 msgstr ""
@@ -210466,6 +211261,10 @@ msgstr ""
 msgid "Transitions: Probabilities of moving between states"
 msgstr ""
 
+#: alluvial/options/enhancedGradients.title
+msgid "Translucent flow shading"
+msgstr ""
+
 #: coxdiagnostics/options/alpha_level.title
 #: tidyplots/ui[8][2].label
 msgid "Transparency"
@@ -210563,6 +211362,10 @@ msgstr ""
 msgid ""
 "Treat all preset scenarios and examples as illustrative, not as clinical "
 "guidance."
+msgstr ""
+
+#: wsiaccuracy/options/zeroDivision/zero.title
+msgid "Treat as 0"
 msgstr ""
 
 #: circos/options/symmetric.title
@@ -213198,6 +214001,10 @@ msgstr ""
 msgid "Unbounded support"
 msgstr ""
 
+#: wsiaccuracy/ui[2].label
+msgid "Uncertainty & Resampling"
+msgstr ""
+
 #: tidyplots/ui[3].label
 msgid "Uncertainty & Spread"
 msgstr ""
@@ -213336,6 +214143,14 @@ msgstr ""
 
 #: agreement/results/specificAgreementGroup/specificAgreementTable.columns.title
 msgid "Undefined draws"
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Undefined draws; CI unavailable"
+msgstr ""
+
+#: wsiaccuracy/options/zeroDivision.title
+msgid "Undefined per-class precision (0 predictions)"
 msgstr ""
 
 #: R/enhancedROC.b.R
@@ -214393,6 +215208,10 @@ msgstr ""
 msgid "Unpenalized refit after LASSO selection"
 msgstr ""
 
+#: R/wsiaccuracy.b.R
+msgid "Unpredicted reference classes"
+msgstr ""
+
 #: R/checkdata.b.R
 msgid "Unreachable at n<=10: Shiffler bound max |z| = (n-1)/sqrt(n) <= 2.846 < 3"
 msgstr ""
@@ -214504,6 +215323,10 @@ msgstr ""
 
 #: R/tableone.b.R
 msgid "Unused factor levels are not displayed."
+msgstr ""
+
+#: R/wsiaccuracy.b.R
+msgid "Unused reference factor levels"
 msgstr ""
 
 #: R/riverplot.b.R
@@ -214626,6 +215449,7 @@ msgstr ""
 #: survivalcont/results/survTable.columns.title
 #: survivalcont/results/multipleMedianTable.columns.title
 #: survivalcont/results/multipleSurvTable.columns.title
+#: wsiaccuracy/results/bootstrapTable.columns.title
 msgid "Upper"
 msgstr ""
 
@@ -216253,6 +217077,10 @@ msgstr ""
 msgid "Valid draws"
 msgstr ""
 
+#: wsiaccuracy/results/bootstrapTable.columns.title
+msgid "Valid Draws"
+msgstr ""
+
 #: R/reportcat.b.R
 #: enhancedfrequency/results/results/variableSummary.columns.title
 msgid "Valid N"
@@ -217569,6 +218397,12 @@ msgstr ""
 msgid ""
 "Variable '{var}' not found in dataset. Please select a valid variable from "
 "the data."
+msgstr ""
+
+#: R/alluvial.b.R
+msgid ""
+"Variable '{variable}' contains non-finite numeric values (NaN or Inf). "
+"Select a categorical variable or clean the values before plotting."
 msgstr ""
 
 #: R/alluvial.b.R
@@ -221482,13 +222316,10 @@ msgid ""
 "variables."
 msgstr ""
 
+#: alluvial/ui[0][2].label
 #: riverplot/options/weight.title
 #: riverplot/ui[0][3].label
 msgid "Weight Variable (Optional)"
-msgstr ""
-
-#: alluvial/ui[0][2].label
-msgid "Weight variable (optional)"
 msgstr ""
 
 #: R/alluvial.b.R
@@ -222586,6 +223417,13 @@ msgid ""
 "every selected variable is still in the data."
 msgstr ""
 
+#: R/alluvial.b.R
+msgid ""
+"What to try next: switch 'Plot engine' to GG Alluvial; plot fewer variables; "
+"group categories with few cases (Data > Transform); check that every "
+"selected variable is still in the data."
+msgstr ""
+
 #: R/agepyramid.b.R
 msgid ""
 "What to try next: widen the age bin width (or choose a preset) so more than "
@@ -223427,6 +224265,13 @@ msgstr ""
 
 #: R/alluvial.b.R
 msgid ""
+"Why this matters: as a rule of thumb, with more than about 7 categories per "
+"variable the ribbons overlap and individual paths become hard to trace by "
+"eye."
+msgstr ""
+
+#: R/alluvial.b.R
+msgid ""
 "Why this matters: changing any of them will not alter the picture on screen "
 "while marginal plots are on."
 msgstr ""
@@ -223443,12 +224288,6 @@ msgid ""
 "Why this matters: the extra groups are drawn in shades blended between the "
 "published colors, so neighbouring groups can look alike and are hard to tell "
 "apart in the legend."
-msgstr ""
-
-#: R/alluvial.b.R
-msgid ""
-"Why this matters: with more than about 7 categories per variable the ribbons "
-"overlap and individual paths can no longer be traced by eye."
 msgstr ""
 
 #: R/oddsratio.b.R
@@ -226457,6 +227296,10 @@ msgstr ""
 
 #: R/jjcorrmat.b.R
 msgid "Zero-order:"
+msgstr ""
+
+#: R/alluvial.b.R
+msgid "Zero-weight rows excluded"
 msgstr ""
 
 #: causalmediation/results/hdMediatorsTable.columns.title

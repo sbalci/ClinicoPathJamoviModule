@@ -123,15 +123,29 @@ test_that("a continuous variable is refused with an actionable message", {
   expect_match(warn, "categorize")
 })
 
-test_that("the condensation plot uses tidy-eval injection", {
-  # easyalluvial::plot_condensation tidy-evaluates `first`; passing a character
-  # column name errors with "<varname> is not a column in df".
-  src <- readLines("../../R/alluvial.b.R")
-  i <- grep("plot_condensation", src)
-  i <- i[length(i)]                       # the call, not the importFrom
-  window <- paste(src[max(1, i - 4):(i + 4)], collapse = " ")
-  expect_match(window, "rlang::inject")
-  expect_match(window, "!!rlang::sym")
+test_that("the condensation plot handles special-character names and tied variables cleanly", {
+  # Direct greedy condensation avoids easyalluvial::plot_condensation()'s tidy-eval
+  # failure on character names and its stable-sort bar-doubling bug under ties.
+  d_tie <- data.frame(
+    "stage/2020" = factor(c(rep("Low", 6), rep("High", 4))),
+    "grade (1)"  = factor(c(rep("G1", 4), rep("G2", 2), rep("G1", 4))),
+    "grade copy" = factor(c(rep("G1", 4), rep("G2", 2), rep("G1", 4))),
+    "resp%"      = factor(c("CR", "CR", "CR", "PR", "CR", "CR", "CR", "CR", "PR", "PR")),
+    check.names = FALSE
+  )
+  ns <- asNamespace("ClinicoPath")
+  opts <- get("alluvialOptions", ns)$new(
+    vars = names(d_tie), condensationvar = "stage/2020",
+    fillGgalluvial = NULL, weight = NULL
+  )
+  a <- get("alluvialClass", ns)$new(options = opts, data = d_tie)
+  a$run()
+  cd <- a$results$plot2$state$cond_data
+  cd_n <- cd[cd$key == "number of flows", ]
+  expect_equal(nrow(cd_n), 3L)
+  expect_equal(length(unique(cd_n$comb_str)), 3L)
+  expect_equal(cd_n$value, c(3, 3, 5))
+  expect_true(any(grepl("resp%", as.character(cd_n$comb_str), fixed = TRUE)))
 })
 
 # ---- /check-function pass (2026-09-03) ---------------------------------------
@@ -213,4 +227,190 @@ test_that("a weighted flow table carries exact weight totals and orders by weigh
   res_easy <- al(d, vars = c("A", "B"), weight = "w", showFlowTable = TRUE)
   expect_false(res_easy$flowTable$getColumn("w")$visible)
   expect_match(al_txt(res$notices$content), "weight total")
+})
+
+test_that("NaN in a numeric axis variable is rejected rather than plotted as a literal NaN stratum", {
+  d <- data.frame(
+    NumAxis = c(1, 2, NaN, 1, 2, 1),
+    CatAxis = factor(c("A", "B", "A", "B", "A", "B"))
+  )
+  for (excl_flag in c(FALSE, TRUE)) {
+    res <- al(d, vars = c("NumAxis", "CatAxis"), excl = excl_flag, showFlowTable = TRUE)
+    expect_null(res$plot$state)
+    expect_equal(nrow(res$flowTable$asDF), 0L)
+    expect_match(al_txt(res$notices$content), "Non-finite Variable Values")
+    expect_match(al_txt(res$notices$content), "NaN or Inf")
+  }
+})
+
+test_that("NaN in a numeric condensation variable hides plot2 with warning while keeping main plot", {
+  d <- data.frame(
+    A = factor(c("x", "x", "y", "y", "x", "y")),
+    B = factor(c("p", "q", "p", "q", "q", "p")),
+    CondNum = c(10, 20, NaN, 10, 20, 10)
+  )
+  res <- al(d, vars = c("A", "B"), condensationvar = "CondNum", showFlowTable = TRUE)
+  expect_false(is.null(res$plot$state))
+  expect_null(res$plot2$state)
+  expect_true(isTRUE(res$condensationWarning$visible))
+  expect_false(isTRUE(res$plot2$visible))
+  expect_match(res$condensationWarning$content, "Non-finite Condensation Variable")
+})
+
+test_that("state transitions A -> B match a fresh B instance and round-trip render needs zero data reads", {
+  d <- data.frame(
+    Stage = factor(rep(c("I", "II", "III"), each = 8)),
+    Grade = factor(rep(c("G1", "G2"), times = 12)),
+    Resp  = factor(rep(c("CR", "PR", "PD"), times = 8)),
+    AgeCont = seq(20, 80, length.out = 24),
+    Wt = seq(1, 24, by = 1)
+  )
+  opts_a <- ClinicoPath:::alluvialOptions$new(
+    vars = c("Stage", "Grade", "Resp"), condensationvar = "AgeCont",
+    weight = "Wt", engine = "ggalluvial", showFlowTable = TRUE
+  )
+  an <- ClinicoPath:::alluvialClass$new(options = opts_a, data = d)
+  an$run()
+  expect_true(isTRUE(an$results$condensationWarning$visible))
+  expect_false(isTRUE(an$results$plot2$visible))
+  expect_true(isTRUE(an$results$flowTable$getColumn("w")$visible))
+
+  opts_b <- ClinicoPath:::alluvialOptions$new(
+    vars = c("Stage", "Grade", "Resp"), condensationvar = "Stage",
+    weight = "Wt", engine = "easyalluvial", showFlowTable = TRUE
+  )
+  an$.__enclos_env__$private$.options <- opts_b
+  an$run()
+  fresh_b <- al(d, vars = c("Stage", "Grade", "Resp"), condensationvar = "Stage",
+                weight = "Wt", engine = "easyalluvial", showFlowTable = TRUE)
+  expect_true(isTRUE(an$results$plot2$visible))
+  expect_false(isTRUE(an$results$condensationWarning$visible))
+  expect_false(isTRUE(an$results$flowTable$getColumn("w")$visible))
+  expect_equal(an$results$flowTable$asDF, fresh_b$flowTable$asDF)
+  expect_equal(an$results$plot2$state$cond_data, fresh_b$plot2$state$cond_data)
+  expect_identical(an$results$notices$content, fresh_b$notices$content)
+
+  # Serialized state round-trip on fresh instance with data = NULL (no .run())
+  st1 <- unserialize(serialize(fresh_b$plot$state, NULL))
+  st2 <- unserialize(serialize(fresh_b$plot2$state, NULL))
+  fresh_null <- ClinicoPath:::alluvialClass$new(options = opts_b, data = NULL)
+  fresh_null$results$plot$setState(st1)
+  fresh_null$results$plot2$setState(st2)
+  tf1 <- tempfile(fileext = ".png")
+  tf2 <- tempfile(fileext = ".png")
+  on.exit(unlink(c(tf1, tf2)), add = TRUE)
+  grDevices::png(tf1, width = 600, height = 450)
+  ok1 <- fresh_null$.__enclos_env__$private$.plot(
+    fresh_null$results$plot, ggtheme = ggplot2::theme_minimal(), theme = list(palette = "jmv")
+  )
+  grDevices::dev.off()
+  grDevices::png(tf2, width = 600, height = 450)
+  ok2 <- fresh_null$.__enclos_env__$private$.plot2(
+    fresh_null$results$plot2, ggtheme = ggplot2::theme_minimal(), theme = list(palette = "jmv")
+  )
+  grDevices::dev.off()
+  expect_true(isTRUE(ok1) && file.exists(tf1) && file.info(tf1)$size > 1000)
+  expect_true(isTRUE(ok2) && file.exists(tf2) && file.info(tf2)$size > 1000)
+})
+
+test_that("syntax pane (.sourcifyOption) escapes all options, variable names, lists, and undeclared names", {
+  d <- data.frame(
+    A = factor(c("x", "x", "y", "y")),
+    B = factor(c("p", "q", "p", "q")),
+    W = c(1, 2, 3, 4)
+  )
+  all_opts <- setdiff(names(formals(ClinicoPath::alluvial)), "data")
+
+  # 1. Every declared option resists quote-breaking, trailing-backslash, and newline injection (parse-only)
+  for (nm in all_opts) {
+    inj1 <- if (nm == "mytitle") "plotSubtitle" else "mytitle"
+    inj2 <- if (nm == "engine") "fill" else "engine"
+    payloads <- c(
+      sprintf('foo", %s = {stop("X"); "a"}, %s = "bar', inj1, inj2),
+      sprintf('A, %s = {stop("X"); "a"}', inj1),
+      "hello\\",
+      "line1\nline2"
+    )
+    for (p in payloads) {
+      an <- ClinicoPath:::alluvialClass$new(
+        options = ClinicoPath:::alluvialOptions$new(vars = c("A", "B")),
+        data = d
+      )
+      opt_obj <- an$options$option(nm)
+      opt_obj$.__enclos_env__$private$.value <- p
+      src <- an$asSource()
+      ex <- parse(text = src)[[1]]
+      args_list <- as.list(ex)[-1]
+      expect_true(identical(args_list$data, as.name("data")))
+      expect_identical(args_list[[nm]], p)
+      expect_false(inj1 %in% names(args_list))
+      other_vals <- args_list[setdiff(names(args_list), c("data", "vars"))]
+      expect_false(any(vapply(other_vals, is.call, logical(1))))
+    }
+  }
+
+  # 2. Multi-element OptionVariables (vars) escapes every column name cleanly
+  bad_col <- 'A), mytitle = {stop("X"); "a"}, weight = ("B'
+  an_v <- ClinicoPath:::alluvialClass$new(
+    options = ClinicoPath:::alluvialOptions$new(vars = c(bad_col, "B")),
+    data = d
+  )
+  ex_v <- parse(text = an_v$asSource())[[1]]
+  args_v <- as.list(ex_v)[-1]
+  expect_false("mytitle" %in% names(args_v))
+  expect_false("weight" %in% names(args_v))
+  expect_identical(as.character(as.list(args_v$vars)[-1]), c(bad_col, "B"))
+
+  # 3. Undeclared option name carried in a crafted .omv is dropped
+  an_u <- ClinicoPath:::alluvialClass$new(
+    options = ClinicoPath:::alluvialOptions$new(vars = c("A", "B")),
+    data = d
+  )
+  an_u$options$.addOption(
+    jmvcore:::Option$new('mytitle = "x", plotSubtitle = {stop("X"); "y"}, engine', "easyalluvial")
+  )
+  ex_u <- parse(text = an_u$asSource())[[1]]
+  args_u <- as.list(ex_u)[-1]
+  expect_setequal(names(args_u), c("data", "vars"))
+
+  # 4. List value injected into a scalar option is dropped
+  an_l <- ClinicoPath:::alluvialClass$new(
+    options = ClinicoPath:::alluvialOptions$new(vars = c("A", "B")),
+    data = d
+  )
+  o_l <- an_l$options$option("mytitle")
+  o_l$.__enclos_env__$private$.value <- stats::setNames(list(1), 'a = 1), plotSubtitle = {stop("X"); "x"}, list(b')
+  ex_l <- parse(text = an_l$asSource())[[1]]
+  args_l <- as.list(ex_l)[-1]
+  expect_setequal(names(args_l), c("data", "vars"))
+})
+
+test_that("backend backstops block out-of-range maxvars and bogus enum values under run(noThrow = TRUE)", {
+  d <- data.frame(
+    A = factor(c("x", "x", "y", "y")),
+    B = factor(c("p", "q", "p", "q")),
+    C = factor(c("1", "2", "1", "2"))
+  )
+  bad_cases <- list(
+    list(opt = "maxvars", val = 1L),
+    list(opt = "maxvars", val = 25L),
+    list(opt = "engine", val = "bogus_engine"),
+    list(opt = "fill", val = "bogus_fill"),
+    list(opt = "orient", val = "bogus_orient"),
+    list(opt = "colorPalette", val = "bogus_pal"),
+    list(opt = "themeStyle", val = "bogus_theme"),
+    list(opt = "curveType", val = "bogus_curve"),
+    list(opt = "flowDirection", val = "bogus_dir")
+  )
+  for (cs in bad_cases) {
+    an <- ClinicoPath:::alluvialClass$new(
+      options = ClinicoPath:::alluvialOptions$new(vars = c("A", "B", "C")),
+      data = d
+    )
+    opt <- an$options$option(cs$opt)
+    opt$.__enclos_env__$private$.value <- cs$val
+    an$init(noThrow = TRUE)
+    an$run(noThrow = TRUE)
+    expect_null(an$results$plot$state, info = paste("opt =", cs$opt))
+  }
 })

@@ -30,6 +30,7 @@ items:
           - showCounts
           - plotSubtitle
           - mytitle
+          - showFlowTable
 
     - name: todo
       title: To Do
@@ -56,6 +57,11 @@ items:
         - name: w
           title: Weight total
           type: number
+          visible: false
+        - name: wpct
+          title: Percent of weight
+          type: number
+          format: pc
           visible: false
       clearWith:
           - vars
@@ -103,6 +109,7 @@ items:
           - vars
           - condensationvar
           - excl
+          - maxvars
 
     - title: '`Condensation Plot ${condensationvar}`'
       name: plot2
@@ -124,4 +131,5 @@ refs:
     - ClinicoPathJamoviModule
     - easyalluvial
     - ggalluvial
+    - ggalluvialJOSS
 ...

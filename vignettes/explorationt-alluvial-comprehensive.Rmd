@@ -26,9 +26,10 @@ that weight.
 
 ## Key capabilities
 
-- Two drawing engines: Easy Alluvial (automatic layout, marginal histograms,
-  condensation panel) and GG Alluvial (weighted flows, a separate fill variable,
-  node labels and counts, Sankey styling, curve types).
+- Two drawing engines: Easy Alluvial (automatic layout, marginal histograms) and
+  GG Alluvial (weighted flows, a separate fill variable, node labels and counts,
+  Sankey styling, curve types), plus a condensation panel summarizing flow counts
+  and percent condensation across variable combinations.
 - Every axis variable is drawn with its own recorded values as strata. Numeric
   variables with few distinct values (a grade coded 1/2/3) are plotted as
   categories and a note says so; a numeric variable with more than 20 distinct
@@ -89,9 +90,14 @@ alluvial(
 - **How to read this diagram** (notice) states what a ribbon's width counts, how
   missing values were handled and how many rows the picture is based on, and
   which of the options you set the active engine ignores.
-- Under a weight variable the node numbers are weight totals, not case counts.
-- Bands of unequal size within a stratum are counts per path, so a category with
-  more cases is wider for that reason alone.
-- The **condensation panel** (Easy Alluvial only) shows one variable against all
-  the others; it may be based on a different number of rows than the main
-  diagram when exclusion is on, and a notice reports both counts.
+- Under a weight variable the node numbers are weight totals (not case counts),
+  zero-weight rows are excluded from the diagram and flow table with a notice,
+  and the flow table lists both **Weight total** and **Percent of weight**
+  ordered by largest weight first.
+- Bands of unequal size within a stratum are counts (or weight totals) per path,
+  so a category with more cases is wider for that reason alone.
+- The **condensation panel** shows how flow count and percent condensation
+  (`100 * n_flows / N`) change as variables are added to the chosen condensation
+  variable. It counts unweighted rows regardless of the active engine; when it
+  uses a different row count or observation subset than the main diagram, a
+  notice reports the difference.
