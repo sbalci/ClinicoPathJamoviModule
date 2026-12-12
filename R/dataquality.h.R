@@ -137,6 +137,9 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "naniar",
                     "little1988",
                     "tukey1977",
+                    "HyndmanFan1996",
+                    "Hoaglin1986",
+                    "Peduzzi1996",
                     "Riley2020",
                     "White2011",
                     "dplyr",
@@ -159,12 +162,15 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
-                visible=TRUE))
+                visible=TRUE,
+                clearWith=list(
+                    "vars")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="qualitySummary",
                 title="Variable Quality Summary",
                 rows=0,
+                visible="(vars)",
                 columns=list(
                     list(
                         `name`="variable", 
@@ -214,17 +220,13 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                         `type`="number", 
                         `format`="pc")),
                 clearWith=list(
-                    "vars",
-                    "check_duplicates",
-                    "check_missing",
-                    "row_level_duplicates",
-                    "missing_threshold_visual")))
+                    "vars")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="visualOverview",
                 title="Visual Analysis Overview",
                 rows=0,
-                visible="(plot_data_overview || plot_missing_patterns || plot_data_types)",
+                visible="(length(vars) > 0 && (plot_data_overview || plot_missing_patterns || plot_data_types))",
                 columns=list(
                     list(
                         `name`="metric", 
@@ -240,7 +242,6 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                         `type`="text")),
                 clearWith=list(
                     "vars",
-                    "missing_threshold_visual",
                     "plot_data_overview",
                     "plot_missing_patterns",
                     "plot_data_types")))
@@ -261,7 +262,7 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 options=options,
                 name="summary",
                 title="Plain-Language Summary",
-                visible="(showSummary)",
+                visible="(length(vars) > 0 && showSummary)",
                 clearWith=list(
                     "vars",
                     "check_duplicates",
@@ -272,7 +273,7 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 options=options,
                 name="recommendations",
                 title="Recommended Actions",
-                visible="(showRecommendations)",
+                visible="(length(vars) > 0 && showRecommendations)",
                 clearWith=list(
                     "vars",
                     "check_duplicates",
@@ -283,7 +284,7 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 options=options,
                 name="explanations",
                 title="Understanding Quality Metrics",
-                visible="(showExplanations)",
+                visible="(length(vars) > 0 && showExplanations)",
                 clearWith=list(
                     "vars",
                     "plot_data_overview",
@@ -296,7 +297,7 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 width=900,
                 height=600,
                 renderFun=".plotDataOverview",
-                visible="(plot_data_overview)",
+                visible="(length(vars) > 0 && plot_data_overview)",
                 requiresData=TRUE,
                 clearWith=list(
                     "vars")))
@@ -307,7 +308,7 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 width=900,
                 height=600,
                 renderFun=".plotMissingPatterns",
-                visible="(plot_missing_patterns)",
+                visible="(length(vars) > 0 && plot_missing_patterns)",
                 requiresData=TRUE,
                 clearWith=list(
                     "vars",
@@ -319,7 +320,7 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                 width=900,
                 height=600,
                 renderFun=".plotDataTypes",
-                visible="(plot_data_types)",
+                visible="(length(vars) > 0 && plot_data_types)",
                 requiresData=TRUE,
                 clearWith=list(
                     "vars")))}))
@@ -332,7 +333,7 @@ dataqualityBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "dataquality",
-                version = c(1,1,6),
+                version = c(1,2,0),
                 options = options,
                 results = dataqualityResults$new(options=options),
                 data = data,
@@ -347,9 +348,10 @@ dataqualityBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 
 #' Multi-Variable Visual Quality
 #'
-#' This module provides data quality assessment including duplicate detection,
-#' missing value analysis, and data completeness summary (similar to sumvar's 
-#' dup() function).
+#' This analysis provides multi-variable data quality assessment including 
+#' missing value summaries and Little's MCAR test, row-level and value-level 
+#' duplicate detection, constant-variable and outlier screening, complete-case 
+#' completeness reporting, and visual data quality plots.
 #' 
 #'
 #' @examples
@@ -364,8 +366,9 @@ dataqualityBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' )
 #'
 #' @param data The data as a data frame.
-#' @param vars Variables to assess for data quality. At least one variable
-#'   must be selected; the analysis does not fall back to the whole dataset.
+#' @param vars Variables to assess for data quality. In the jamovi interface,
+#'   leaving this empty shows the welcome panel; R callers must supply at least
+#'   one variable name (the analysis does not fall back to the whole dataset).
 #' @param check_duplicates If TRUE, analyzes duplicate values within each
 #'   variable or across the entire dataset.
 #' @param check_missing If TRUE, provides detailed missing value statistics

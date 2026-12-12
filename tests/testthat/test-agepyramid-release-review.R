@@ -384,9 +384,10 @@ test_that("the top bin-width band is labelled by its width, like the presets", {
   labs <- as.character(bands(ap(d, bin_width = 5))$Pop)
   expect_true("70-74" %in% labs, info = paste(labs, collapse = ","))
   expect_false("70-73" %in% labs)
-  # fractional widths cannot name a whole-year top band: fall back to "lower+"
+  # fractional widths use the same half-open fixed-width form ("72.5-<75") as lower bands
   labs2 <- as.character(bands(ap(d, bin_width = 2.5))$Pop)
-  expect_true(any(grepl("\\+$", labs2)), info = paste(labs2, collapse = ","))
+  expect_true("72.5-<75" %in% labs2, info = paste(labs2, collapse = ","))
+  expect_false(any(grepl("\\+$", labs2)), info = paste(labs2, collapse = ","))
 })
 
 test_that("pct_base = 'total' gives gender shares that sum to 100 across both columns", {

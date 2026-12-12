@@ -293,5 +293,5 @@ test_that("the method comparison table reports each method's own flag count", {
   }
   # the agreement sentence counts observations, not flags
   mc_notes <- paste(vapply(r$method_comparison$notes, function(n) n$note, ""), collapse = " ")
-  expect_match(mc_notes, sprintf("Of the %d observations analysed", nrow(cc)))
+  expect_match(mc_notes, sprintf("Of the %d observations analyzed", nrow(cc)))
 })

@@ -36,8 +36,10 @@
 | `show_visualization` | `Bool` | `FALSE` | Outlier visualization |
 | `show_interpretation` | `Bool` | `FALSE` | Analysis interpretation |
 | `sampleThreshold` | `Integer` | `10000` | Subsample above (rows) |
-| `sampleSize` | `Integer` | `5000` | Rows to analyse when subsampling |
+| `sampleSize` | `Integer` | `5000` | Rows to analyze when subsampling |
 | `seed` | `Integer` | `123` | Random seed |
+| `save_outlier_flag` | `Output` | `FALSE` | Outlier flag (`Normal` / `Outlier`) saved to dataset |
+| `save_outlier_score` | `Output` | `FALSE` | Per-observation outlier score saved to dataset |
 
 ## 3. Results Definition (`.r.yaml`)
 
@@ -46,10 +48,14 @@
 | `todo` | `Html` | `Instructions` |  |
 | `warnings` | `Html` | `Analysis Messages` |  |
 | `plot` | `Image` | `Outlier Detection Plot` |  |
-| `outlier_table` | `Html` | `Outlier Detection Results` |  |
-| `method_comparison` | `Html` | `Method Comparison` |  |
-| `exclusion_summary` | `Html` | `Exclusion Recommendations` |  |
+| `outlier_summary` | `Html` | `Outlier Detection Summary` |  |
+| `outlier_table` | `Table` | `Outlier Detection Results` |  |
+| `method_comparison` | `Table` | `Method Comparison` |  |
+| `exclusion_summary` | `Table` | `Exclusion Summary` |  |
+| `exclusion_recommendations` | `Html` | `Exclusion Recommendations` |  |
 | `interpretation` | `Html` | `Analysis Interpretation` |  |
+| `save_outlier_flag` | `Output` | `Outlier Flag` | Nominal (`Normal` / `Outlier`) dataset column |
+| `save_outlier_score` | `Output` | `Outlier Score` | Continuous per-observation score dataset column |
 
 ## 4. Architecture & Data Flow Diagram
 

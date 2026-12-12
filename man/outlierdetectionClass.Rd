@@ -29,8 +29,8 @@ The outlier detection module supports four main categories of methods:
 \strong{Multivariate Methods:}
 \itemize{
 \item \strong{Mahalanobis Distance:} Classical multivariate distance accounting for covariance
-\item \strong{Robust Mahalanobis Distance:} Robust version using minimum covariance determinant
-\item \strong{Minimum Covariance Determinant (MCD):} Robust covariance estimation
+\item \strong{Robust Mahalanobis Distance:} Orthogonalized Gnanadesikan-Kettenring (OGK) robust distance via bigutilsr (Maronna & Zamar, 2002)
+\item \strong{Minimum Covariance Determinant (MCD):} Robust covariance estimation via MASS::cov.mcd (75 percent central subset; resists up to ~25 percent contamination)
 \item \strong{OPTICS Clustering:} Density-based clustering approach
 \item \strong{Local Outlier Factor (LOF):} Local density deviation method
 }
@@ -102,6 +102,10 @@ Journal of Open Source Software, 6(60), 3139. https://doi.org/10.21105/joss.0313
 Wiley Interdisciplinary Reviews: Data Mining and Knowledge Discovery, 8(2), e1236.
 \item Breunig, M. M., Kriegel, H. P., Ng, R. T., & Sander, J. (2000). LOF: identifying
 density-based local outliers. ACM sigmod record, 29(2), 93-104.
+\item Maronna, R. A., & Zamar, R. H. (2002). Robust estimates of location and dispersion
+for high-dimensional datasets. Technometrics, 44(4), 307-317.
+\item Rousseeuw, P. J., & Van Zomeren, B. C. (1990). Unmasking multivariate outliers and
+leverage points. Journal of the American Statistical Association, 85(411), 633-639.
 }
 }
 

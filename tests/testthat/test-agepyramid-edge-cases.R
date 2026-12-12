@@ -212,22 +212,23 @@ test_that("agepyramid handles non-standard gender labels", {
 })
 
 test_that("agepyramid handles negative ages gracefully", {
-  # Invalid data with negative ages
+  # Invalid data with negative ages (deterministic gender assignment)
   negative_age <- data.frame(
     age = c(-5, 10, 20, 30, 40),
-    gender = sample(c("Female", "Male"), 5, replace = TRUE)
+    gender = factor(c("Female", "Male", "Female", "Male", "Female"))
   )
 
-  # Should either error or handle gracefully
-  expect_condition(
-    agepyramid(
-      data = negative_age,
-      age = "age",
-      gender = "gender",
-      female = "Female",
-      male = "Male"
-    )
+  res <- agepyramid(
+    data = negative_age,
+    age = "age",
+    gender = "gender",
+    female = "Female",
+    male = "Male"
   )
+  expect_s3_class(res, "agepyramidResults")
+  expect_match(res$notices$content, "Some ages could not be used", fixed = TRUE)
+  tot <- res$pyramidTable$asDF[res$pyramidTable$asDF$Pop == "Total", ]
+  expect_equal(tot$Female + tot$Male, 4)
 })
 
 test_that("agepyramid handles very large bin widths", {

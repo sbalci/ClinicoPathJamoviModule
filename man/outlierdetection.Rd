@@ -44,10 +44,12 @@ when univariate category is selected.}
 
 \item{multivariate_methods}{Specific multivariate method for outlier
 detection when multivariate category is selected. NOTE:
-"mahalanobis_robust" is computed through the bigutilsr package; where
-bigutilsr is not available the analysis says so and that choice produces no
-result. "mcd" gives a robust multivariate distance through MASS, a
-recommended package that ships with R.}
+"mahalanobis_robust" computes Orthogonalized Gnanadesikan-Kettenring (OGK)
+distances through the bigutilsr package (not MCD); where bigutilsr is not
+available the analysis says so and that choice produces no result. "mcd"
+gives a robust multivariate distance through MASS::cov.mcd (a recommended
+package that ships with R) using a 75 percent central subset, resisting
+masking up to roughly a quarter of the sample.}
 
 \item{composite_threshold}{Threshold for composite outlier score (0.1-1.0).
 Default 0.5 means observations  classified as outliers by at least half of
@@ -71,10 +73,12 @@ and to the IQR component of the composite and all-methods categories.}
 
 \item{confidence_level}{Confidence level for interval-based methods (ETI,
 HDI). Default 99.9 percent identifies the most extreme observations. The
-highest density interval needs at least 1 / (1 - level) observations to be
-estimable, so the 0.999 default requires at least 1000 complete cases;
-below that, lower the level or use the equal-tailed interval. Does not
-apply to the composite category, which uses no interval method.}
+highest density interval needs at least 2 / (1 - level) observations to
+place any observation outside its bounds (below that, the interval covers
+the entire observed range and can flag zero observations regardless of
+extreme values), so the 0.999 default requires at least 2000 complete
+cases; below that, lower the level or use the equal-tailed interval. Does
+not apply to the composite category, which uses no interval method.}
 
 \item{show_outlier_table}{Display a comprehensive table of outlier
 detection results including outlier scores, distances, and classification
@@ -120,6 +124,8 @@ A results object containing:
 \code{results$exclusion_summary} \tab \tab \tab \tab \tab a table \cr
 \code{results$exclusion_recommendations} \tab \tab \tab \tab \tab a html \cr
 \code{results$interpretation} \tab \tab \tab \tab \tab a html \cr
+\code{results$save_outlier_flag} \tab \tab \tab \tab \tab an output \cr
+\code{results$save_outlier_score} \tab \tab \tab \tab \tab an output \cr
 }
 
 Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
@@ -130,14 +136,13 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 }
 \description{
 Outlier detection using multiple statistical methods from the easystats
-performance package.
-This module provides comprehensive outlier detection through univariate
-methods (Z-scores, IQR, confidence intervals),
+performance package. This module provides comprehensive outlier detection
+through univariate methods (Z-scores, IQR, confidence intervals),
 multivariate methods (Mahalanobis distance, MCD, OPTICS, LOF), and
-composite scoring across multiple algorithms.
-Complements existing data quality assessment modules with state-of-the-art
-outlier detection capabilities.
-Perfect for clinical research data quality control and preprocessing.
+composite scoring across multiple algorithms. Complements existing data
+quality assessment modules with state-of-the-art outlier detection
+capabilities. Perfect for clinical research data quality control and
+preprocessing.
 }
 \examples{
 \donttest{

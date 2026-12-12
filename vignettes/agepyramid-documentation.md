@@ -51,7 +51,7 @@
 | :--- | :--- | :--- | :--- |
 | `notices` | `Preformatted` | `Important Information` |  |
 | `welcome` | `Html` | `Getting Started` |  |
-| `dataInfo` | `Html` | `Data Summary` |  |
+| `dataInfo` | `Table` | `Data Summary` |  |
 | `pyramidTable` | `Table` | `Population Data` |  |
 | `plot` | `Image` | `Age Pyramid` |  |
 | `plotGGCharts` | `Image` | `Age Pyramid (ggcharts)` |  |

@@ -27,36 +27,51 @@ summary that accounts for every excluded row.
 
 - Age bands from a fixed bin width, from typed break points, or from presets:
   WHO/UN five-year groups (0-4, 5-9, ... 85+), the WHO abridged grouping with
-  infants separated (<1, 1-4, 5-9, ...), paediatric, reproductive, geriatric
+  infants separated (<1, 1-4, 5-9, ...), pediatric, reproductive, geriatric
   and life-course groupings.
 - Left-closed bands by default, the WHO/UN convention: an age on a boundary
   starts the band named for it, so a 65-year-old is in 65-69, not 60-64.
-- Gender levels read from the level names (Female/Male, F/M, K/E and similar)
-  when the level selectors are left empty, with a note stating the assignment.
-  Unrecognised labels fall back to level order and are flagged as a strong
-  warning because the whole pyramid would be reversed by the wrong guess.
+- Gender levels must be chosen explicitly under `female` and `male`
+  (they are never guessed from the level names or their order). Passing
+  `NULL` leaves the analysis in a waiting state that lists the observed
+  levels and their counts and draws nothing, unless one level is set and
+  no other level is observed (a single-gender cohort).
+- Percentages within each gender (`pct_base = "within_gender"`, default)
+  or of all analyzed observations (`pct_base = "total"`), displayed in
+  the table (formatted to one decimal place) and optionally on the bars
+  (`plot_values = "percent"`).
+- Optional empty intermediate age bands (`show_empty_bands = TRUE`) to keep
+  zero-count bands between the youngest and oldest occupied groups visible
+  across age gaps in bimodal or sparse cohorts.
+- Color palettes including `standard`, `jamovi` (follows jamovi's global plot
+  palette), `colorblind`, `grayscale`, and `custom` hex/named colors.
+- Native dataset weight support (`attr(data, "jmv-weights")`) for both integer
+  and fractional weights.
 - Notices for implausible ages (over 120), unusable ages, unequal band widths,
-  very small bands, single-gender data and large exclusions.
-- An optional second pyramid drawn with `ggcharts::pyramid_chart()`.
+  very small bands, single-gender data, large exclusions, and invalid custom colors.
+- Optional split-panel pyramid drawn with `ggcharts::pyramid_chart()`, plus
+  opt-in natural-language summary (`showSummary = TRUE`) and method notes &
+  caveats (`showExplanations = TRUE`) panels.
 
 # Example workflow in R
 
 The `female` and `male` arguments are jamovi Level options, so they are
-required arguments of the R function. Pass `NULL` to have the levels read from
-their names.
+required arguments of the R function. Supply the exact level names from
+your gender column (pass `NULL` only for the absent side of a
+single-gender cohort).
 
 ```r
 library(ClinicoPath)
 
 data("histopathology", package = "ClinicoPath")
 
-# Default: five-year bands from the bin width, levels read from the level names
+# Default: five-year left-closed bands from the bin width
 agepyramid(
   data = histopathology,
   age = "Age",
   gender = "Sex",
-  female = NULL,
-  male = NULL
+  female = "Female",
+  male = "Male"
 )
 
 # WHO/UN standard groups with the levels stated explicitly
@@ -69,8 +84,8 @@ agepyramid(
   age_groups = "who"
 )
 
-# Custom break points (top band is open-ended), colour-blind palette,
-# plus the ggcharts pyramid
+# Custom break points (top band is open-ended), colorblind palette,
+# percentage bars of total cohort, plus the ggcharts pyramid
 agepyramid(
   data = histopathology,
   age = "Age",
@@ -79,6 +94,8 @@ agepyramid(
   male = "Male",
   age_groups = "custom",
   custom_breaks = "0,18,45,65",
+  pct_base = "total",
+  plot_values = "percent",
   color_palette = "colorblind",
   enableGGCharts = TRUE
 )
@@ -91,8 +108,8 @@ The package also ships `agepyramid_test`, `agepyramid_cancer`,
 # Reading the output
 
 - **Population Data** lists the bands from oldest to youngest with counts and
-  column percentages. Percentages compare the age distribution of one gender
-  with itself, not the two genders with each other.
+  percentages (within each gender by default, or of all analyzed observations
+  when `pct_base = "total"`).
 - **Data Summary** reconciles the initial and final row counts: source missing
   values, unusable ages, gender values matching neither level, and ages outside
   the typed break range.

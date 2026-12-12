@@ -76,7 +76,7 @@ analyses:
   - title: Age Pyramid
     name: agepyramid
     ns: ClinicoPath
-    menuGroup: Exploration
+    menuGroup: ExplorationT
     menuTitle: Age Pyramid
     menuSubgroup: ClinicoPath Descriptive Plots
     ribbon: analyses
@@ -418,34 +418,28 @@ analyses:
     menuSubgroup: ClinicoPath Data Quality
     menuTitle: Multi-Variable Visual Quality
     description: >
-      This module provides data quality assessment including duplicate
-      detection,
-
-      missing value analysis, and data completeness summary (similar to sumvar's
-      dup() function).
+      This analysis provides multi-variable data quality assessment including
+      missing value summaries and Little's MCAR test, row-level and value-level
+      duplicate detection, constant-variable and outlier screening,
+      complete-case completeness reporting, and visual data quality plots.
     ribbon: analyses
     category: analyses
   - title: Outlier Detection
     name: outlierdetection
     ns: ClinicoPath
-    menuGroup: Exploration
+    menuGroup: ExplorationT
     menuSubgroup: ClinicoPath Data Quality
     menuTitle: Outlier Detection
     menuSubtitle: easystats Performance Package
     description: >
       Outlier detection using multiple statistical methods from the easystats
-      performance package.
-
-      This module provides comprehensive outlier detection through univariate
-      methods (Z-scores, IQR, confidence intervals),
-
+      performance package. This module provides comprehensive outlier detection
+      through univariate methods (Z-scores, IQR, confidence intervals),
       multivariate methods (Mahalanobis distance, MCD, OPTICS, LOF), and
-      composite scoring across multiple algorithms.
-
-      Complements existing data quality assessment modules with state-of-the-art
-      outlier detection capabilities.
-
-      Perfect for clinical research data quality control and preprocessing.
+      composite scoring across multiple algorithms. Complements existing data
+      quality assessment modules with state-of-the-art outlier detection
+      capabilities. Perfect for clinical research data quality control and
+      preprocessing.
     ribbon: analyses
     category: analyses
   - title: Batch Effect Control & Quality Assessment
@@ -1125,7 +1119,7 @@ analyses:
   - title: Odds Ratio Table and Plot
     name: oddsratio
     ns: ClinicoPath
-    menuGroup: Survival
+    menuGroup: SurvivalT
     menuSubgroup: General Statistics
     menuTitle: Odds Ratio Table and Plot
     menuSubtitle: Odds Ratio for Binary Outcomes

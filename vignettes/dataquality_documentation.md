@@ -7,18 +7,18 @@
 
 | Feature / Option | UI Binding | Backend Handler | Target Result Item |
 | :--- | :--- | :--- | :--- |
-| `data` | UI Control `data` | `self$options$data` | Output item / Table |
-| `vars` | UI Control `vars` | `self$options$vars` | Output item / Table |
-| `check_duplicates` | UI Control `check_duplicates` | `self$options$check_duplicates` | Output item / Table |
-| `check_missing` | UI Control `check_missing` | `self$options$check_missing` | Output item / Table |
-| `row_level_duplicates` | UI Control `row_level_duplicates` | `self$options$row_level_duplicates` | Output item / Table |
-| `plot_data_overview` | UI Control `plot_data_overview` | `self$options$plot_data_overview` | Output item / Table |
-| `plot_missing_patterns` | UI Control `plot_missing_patterns` | `self$options$plot_missing_patterns` | Output item / Table |
-| `plot_data_types` | UI Control `plot_data_types` | `self$options$plot_data_types` | Output item / Table |
-| `missing_threshold_visual` | UI Control `missing_threshold_visual` | `self$options$missing_threshold_visual` | Output item / Table |
-| `showSummary` | UI Control `showSummary` | `self$options$showSummary` | Output item / Table |
-| `showRecommendations` | UI Control `showRecommendations` | `self$options$showRecommendations` | Output item / Table |
-| `showExplanations` | UI Control `showExplanations` | `self$options$showExplanations` | Output item / Table |
+| `data` | Implicit dataset input | `self$data` | All outputs (`qualitySummary`, `visualOverview`, `text`, `summary`, `recommendations`, `plot*`) |
+| `vars` | `VariablesListBox` (`vars`) | `self$options$vars` | `qualitySummary`, `visualOverview`, `text`, `summary`, `recommendations`, `plotDataOverview`, `plotMissingPatterns`, `plotDataTypes` |
+| `check_duplicates` | `CheckBox` (`check_duplicates`) | `self$options$check_duplicates` | `text`, `summary`, `recommendations` |
+| `row_level_duplicates` | `CheckBox` (`row_level_duplicates`, enabled when `check_duplicates`) | `self$options$row_level_duplicates` | `text`, `summary`, `recommendations` |
+| `check_missing` | `CheckBox` (`check_missing`) | `self$options$check_missing` | `text` (per-variable missing, case-level summary, Little's MCAR), `summary`, `recommendations` |
+| `missing_threshold_visual` | `TextBox` (`missing_threshold_visual`) | `self$options$missing_threshold_visual` | `text`, `summary`, `recommendations`, `plotMissingPatterns` |
+| `plot_data_overview` | `CheckBox` (`plot_data_overview`) | `self$options$plot_data_overview` | `visualOverview`, `text`, `explanations`, `plotDataOverview` |
+| `plot_missing_patterns` | `CheckBox` (`plot_missing_patterns`) | `self$options$plot_missing_patterns` | `visualOverview`, `text`, `explanations`, `plotMissingPatterns` |
+| `plot_data_types` | `CheckBox` (`plot_data_types`) | `self$options$plot_data_types` | `visualOverview`, `text`, `explanations`, `plotDataTypes` |
+| `showSummary` | `CheckBox` (`showSummary`) | `self$options$showSummary` | `summary` |
+| `showRecommendations` | `CheckBox` (`showRecommendations`) | `self$options$showRecommendations` | `recommendations` |
+| `showExplanations` | `CheckBox` (`showExplanations`) | `self$options$showExplanations` | `explanations` |
 
 ## Verification Checklist
 

@@ -13,10 +13,11 @@ data(dataquality_test)
 # ═══════════════════════════════════════════════════════════
 # EXAMPLE 1: Basic Data Quality Overview
 # ═══════════════════════════════════════════════════════════
-# Check all variables for basic quality metrics
+# Check selected clinical variables for basic quality metrics
 
 dataquality(
-  data = dataquality_test
+  data = dataquality_test,
+  vars = c('age_perfect', 'sex_perfect', 'tumor_size_low_missing', 'stage_duplicates')
 )
 
 # ═══════════════════════════════════════════════════════════
@@ -78,9 +79,10 @@ dataquality(
 )
 
 # ═══════════════════════════════════════════════════════════
-# EXAMPLE 6: Near-Zero Variance Detection
+# EXAMPLE 6: Constant (Zero-Variance) Variable Detection
 # ═══════════════════════════════════════════════════════════
-# Identify variables with very little variation
+# Identify constant variables (zero variation); note that low but non-zero
+# variation variables are intentionally not flagged here (use caret::nearZeroVar)
 
 dataquality(
   data = dataquality_test,
@@ -279,6 +281,8 @@ dataquality(
 
 dataquality(
   data = dataquality_test,
+  vars = c('age_perfect', 'sex_perfect', 'tumor_size_low_missing',
+           'stage_duplicates', 'tumor_grade_duplicates'),
   check_duplicates = TRUE,
   check_missing = TRUE,
   row_level_duplicates = TRUE,  # Find duplicate patient records
@@ -347,13 +351,13 @@ dataquality(
 
 # DUPLICATES:
 #   - High duplicates in categorical variables are expected (e.g., sex, grade)
-#   - Constant variables (100% duplicates) provide no information
-#   - Complete duplicate rows suggest data entry errors
+#   - Constant variables have (n - 1) / n duplicates (e.g., 99% in n=100) and provide no variation
+#   - Complete duplicate rows suggest data entry errors or repeated measurements
 
-# NEAR-ZERO VARIANCE:
-#   - Variables with <1% variance are uninformative
-#   - Constant variables should be removed before modeling
-#   - Very low variance may indicate measurement error
+# CONSTANT (ZERO-VARIANCE) VARIABLES:
+#   - Variables with exactly one observed value (zero variation) are flagged
+#   - Constant variables should be excluded before regression modeling
+#   - For low but non-zero variance ("near-zero variance"), use caret::nearZeroVar()
 
 # HIGH CARDINALITY:
 #   - >50 unique values in categorical variables

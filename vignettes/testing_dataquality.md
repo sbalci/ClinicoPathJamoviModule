@@ -13,11 +13,17 @@
 
 ## 2. Automated Test Execution
 
-Run the dedicated test suite for `dataquality`:
+Run the full `dataquality` test suite (covering unit, release-review, daily-fixes, and exhaustive validation regressions):
 
 ```r
-testthat::test_file("tests/testthat/test-dataquality.R")
+devtools::test(filter = "^dataquality(-|$)")
 ```
+
+Included test files:
+- `tests/testthat/test-dataquality.R`
+- `tests/testthat/test-dataquality-release-review.R`
+- `tests/testthat/test-dataquality-daily-fixes.R`
+- `tests/testthat/test-dataquality-validation.R`
 
 ## 3. QA Sign-Off Criteria
 

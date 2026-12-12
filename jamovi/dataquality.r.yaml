@@ -20,6 +20,8 @@ items:
     - name: todo
       type: Html
       visible: true
+      clearWith:
+          - vars
 
     # Every one of these four blocks reports numbers derived from the selected
     # variables and the enabled checks, so all of them must be discarded when any
@@ -30,6 +32,7 @@ items:
       title: Variable Quality Summary
       type: Table
       rows: 0
+      visible: (vars)
       columns:
         - name: variable
           title: Variable
@@ -69,16 +72,12 @@ items:
           format: pc
       clearWith:
           - vars
-          - check_duplicates
-          - check_missing
-          - row_level_duplicates
-          - missing_threshold_visual
 
     - name: visualOverview
       title: Visual Analysis Overview
       type: Table
       rows: 0
-      visible: (plot_data_overview || plot_missing_patterns || plot_data_types)
+      visible: (length(vars) > 0 && (plot_data_overview || plot_missing_patterns || plot_data_types))
       columns:
         - name: metric
           title: Metric
@@ -91,7 +90,6 @@ items:
           type: text
       clearWith:
           - vars
-          - missing_threshold_visual
           - plot_data_overview
           - plot_missing_patterns
           - plot_data_types
@@ -112,7 +110,7 @@ items:
     - name: summary
       title: "Plain-Language Summary"
       type: Html
-      visible: (showSummary)
+      visible: (length(vars) > 0 && showSummary)
       clearWith:
           - vars
           - check_duplicates
@@ -123,7 +121,7 @@ items:
     - name: recommendations
       title: "Recommended Actions"
       type: Html
-      visible: (showRecommendations)
+      visible: (length(vars) > 0 && showRecommendations)
       clearWith:
           - vars
           - check_duplicates
@@ -134,7 +132,7 @@ items:
     - name: explanations
       title: "Understanding Quality Metrics"
       type: Html
-      visible: (showExplanations)
+      visible: (length(vars) > 0 && showExplanations)
       clearWith:
           - vars
           - plot_data_overview
@@ -147,7 +145,7 @@ items:
       width: 900
       height: 600
       renderFun: .plotDataOverview
-      visible: (plot_data_overview)
+      visible: (length(vars) > 0 && plot_data_overview)
       requiresData: true
       clearWith:
           - vars
@@ -158,7 +156,7 @@ items:
       width: 900
       height: 600
       renderFun: .plotMissingPatterns
-      visible: (plot_missing_patterns)
+      visible: (length(vars) > 0 && plot_missing_patterns)
       requiresData: true
       clearWith:
           - vars
@@ -170,7 +168,7 @@ items:
       width: 900
       height: 600
       renderFun: .plotDataTypes
-      visible: (plot_data_types)
+      visible: (length(vars) > 0 && plot_data_types)
       requiresData: true
       clearWith:
           - vars
@@ -194,6 +192,9 @@ refs:
     - naniar
     - little1988
     - tukey1977
+    - HyndmanFan1996
+    - Hoaglin1986
+    - Peduzzi1996
     - Riley2020
     - White2011
     - dplyr

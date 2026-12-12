@@ -5,6 +5,22 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-10 — tutorial recorder and player
+
+### The exported tutorial image grew with the window and could not be zoomed out
+
+- **Failure mode:** the player sized the screenshot to the window width (`width:100%`), so on any window it was taller than the screen, and zooming out made it larger. Hotspots are placed in percent of the frame, so the frame also had to keep the image's shape.
+- **Detection signal:** the user's report. The click-through check only asserted that the last step was reached, never that the page fits. Measuring `scrollHeight` against the window at six sizes showed an overflow at every one.
+- **Prevention rule:** check a generated page at more than one window size, and assert the layout (page fits, hotspot lands on the image), not only that the script reaches the end.
+
+### The recorder kept recording after `finish()`
+
+- **Failure mode:** `attach()` left its listener live after `finish()`. The Cross Tables script then exported and clicked through the player in the same browser context, and those 17 clicks were appended to `project.json` (34 steps). The exported page was written before that and was correct, which hid it.
+- **Detection signal:** `project.json` was 6.3 MB against a 2.8 MB export of the "same" content. It was noticed and explained away; a re-export from the file showed "Step 17 of 34".
+- **Prevention rule:** a size that does not match its source is a finding, not a curiosity: count the records before moving on. `finish()` now stops the recorder, and the self-test clicks once after it.
+
+---
+
 ## 2026-12-08 — library audit round 10 follow-up (jjstatsplot)
 
 - **Failure mode.** An empty `menuIcons` map passed the icon check, and line breaks inside a direct translation splice hid it from the gate. A separate source version bump left the release notes under the previous version heading.

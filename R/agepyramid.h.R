@@ -14,6 +14,7 @@ agepyramidOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             age_interval = "left",
             bin_width = 5,
             custom_breaks = "",
+            show_empty_bands = FALSE,
             pct_base = "within_gender",
             plot_values = "count",
             plot_title = "Age Pyramid",
@@ -26,8 +27,10 @@ agepyramidOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             ggcharts_colors = "default",
             ggcharts_color1 = "#1F77B4",
             ggcharts_color2 = "#FF7F0E",
-            ggcharts_title = "Age Pyramid (ggcharts)",
-            ggcharts_xlab = "Population", ...) {
+            ggcharts_title = "Age Pyramid (Split-Panel)",
+            ggcharts_xlab = "Population",
+            showSummary = FALSE,
+            showExplanations = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -91,6 +94,10 @@ agepyramidOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 "custom_breaks",
                 custom_breaks,
                 default="")
+            private$..show_empty_bands <- jmvcore::OptionBool$new(
+                "show_empty_bands",
+                show_empty_bands,
+                default=FALSE)
             private$..pct_base <- jmvcore::OptionList$new(
                 "pct_base",
                 pct_base,
@@ -114,6 +121,7 @@ agepyramidOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 color_palette,
                 options=list(
                     "standard",
+                    "jamovi",
                     "colorblind",
                     "grayscale",
                     "custom"),
@@ -147,6 +155,7 @@ agepyramidOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 ggcharts_colors,
                 options=list(
                     "default",
+                    "jamovi",
                     "standard",
                     "colorblind",
                     "grayscale",
@@ -163,11 +172,19 @@ agepyramidOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             private$..ggcharts_title <- jmvcore::OptionString$new(
                 "ggcharts_title",
                 ggcharts_title,
-                default="Age Pyramid (ggcharts)")
+                default="Age Pyramid (Split-Panel)")
             private$..ggcharts_xlab <- jmvcore::OptionString$new(
                 "ggcharts_xlab",
                 ggcharts_xlab,
                 default="Population")
+            private$..showSummary <- jmvcore::OptionBool$new(
+                "showSummary",
+                showSummary,
+                default=FALSE)
+            private$..showExplanations <- jmvcore::OptionBool$new(
+                "showExplanations",
+                showExplanations,
+                default=FALSE)
 
             self$.addOption(private$..age)
             self$.addOption(private$..gender)
@@ -177,6 +194,7 @@ agepyramidOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..age_interval)
             self$.addOption(private$..bin_width)
             self$.addOption(private$..custom_breaks)
+            self$.addOption(private$..show_empty_bands)
             self$.addOption(private$..pct_base)
             self$.addOption(private$..plot_values)
             self$.addOption(private$..plot_title)
@@ -191,6 +209,8 @@ agepyramidOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..ggcharts_color2)
             self$.addOption(private$..ggcharts_title)
             self$.addOption(private$..ggcharts_xlab)
+            self$.addOption(private$..showSummary)
+            self$.addOption(private$..showExplanations)
         }),
     active = list(
         age = function() private$..age$value,
@@ -201,6 +221,7 @@ agepyramidOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         age_interval = function() private$..age_interval$value,
         bin_width = function() private$..bin_width$value,
         custom_breaks = function() private$..custom_breaks$value,
+        show_empty_bands = function() private$..show_empty_bands$value,
         pct_base = function() private$..pct_base$value,
         plot_values = function() private$..plot_values$value,
         plot_title = function() private$..plot_title$value,
@@ -214,7 +235,9 @@ agepyramidOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ggcharts_color1 = function() private$..ggcharts_color1$value,
         ggcharts_color2 = function() private$..ggcharts_color2$value,
         ggcharts_title = function() private$..ggcharts_title$value,
-        ggcharts_xlab = function() private$..ggcharts_xlab$value),
+        ggcharts_xlab = function() private$..ggcharts_xlab$value,
+        showSummary = function() private$..showSummary$value,
+        showExplanations = function() private$..showExplanations$value),
     private = list(
         ..age = NA,
         ..gender = NA,
@@ -224,6 +247,7 @@ agepyramidOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..age_interval = NA,
         ..bin_width = NA,
         ..custom_breaks = NA,
+        ..show_empty_bands = NA,
         ..pct_base = NA,
         ..plot_values = NA,
         ..plot_title = NA,
@@ -237,7 +261,9 @@ agepyramidOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..ggcharts_color1 = NA,
         ..ggcharts_color2 = NA,
         ..ggcharts_title = NA,
-        ..ggcharts_xlab = NA)
+        ..ggcharts_xlab = NA,
+        ..showSummary = NA,
+        ..showExplanations = NA)
 )
 
 agepyramidResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -249,7 +275,9 @@ agepyramidResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         dataInfo = function() private$.items[["dataInfo"]],
         pyramidTable = function() private$.items[["pyramidTable"]],
         plot = function() private$.items[["plot"]],
-        plotGGCharts = function() private$.items[["plotGGCharts"]]),
+        plotGGCharts = function() private$.items[["plotGGCharts"]],
+        summary = function() private$.items[["summary"]],
+        explanations = function() private$.items[["explanations"]]),
     private = list(),
     public=list(
         initialize=function(options) {
@@ -259,7 +287,7 @@ agepyramidResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="Age Pyramid",
                 refs=list(
                     "ClinicoPathJamoviModule",
-                    "ggcharts"))
+                    "Ahmad2001"))
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="notices",
@@ -273,7 +301,15 @@ agepyramidResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "age_interval",
                     "bin_width",
                     "custom_breaks",
-                    "enableGGCharts")))
+                    "show_empty_bands",
+                    "plot_values",
+                    "color_palette",
+                    "female_color",
+                    "male_color",
+                    "enableGGCharts",
+                    "ggcharts_colors",
+                    "ggcharts_color1",
+                    "ggcharts_color2")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="welcome",
@@ -332,11 +368,13 @@ agepyramidResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     list(
                         `name`="Female_Pct", 
                         `title`="Female (%)", 
-                        `type`="number"),
+                        `type`="number", 
+                        `format`="dp:1"),
                     list(
                         `name`="Male_Pct", 
                         `title`="Male (%)", 
-                        `type`="number")),
+                        `type`="number", 
+                        `format`="dp:1")),
                 clearWith=list(
                     "age",
                     "gender",
@@ -346,6 +384,7 @@ agepyramidResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "age_interval",
                     "bin_width",
                     "custom_breaks",
+                    "show_empty_bands",
                     "pct_base")))
             self$add(jmvcore::Image$new(
                 options=options,
@@ -363,6 +402,7 @@ agepyramidResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "age_interval",
                     "bin_width",
                     "custom_breaks",
+                    "show_empty_bands",
                     "pct_base",
                     "plot_values",
                     "plot_title",
@@ -373,7 +413,7 @@ agepyramidResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plotGGCharts",
-                title="Age Pyramid (ggcharts)",
+                title="Age Pyramid (Split-Panel)",
                 width=700,
                 height=500,
                 renderFun=".plotGGCharts",
@@ -389,14 +429,51 @@ agepyramidResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "age_interval",
                     "bin_width",
                     "custom_breaks",
+                    "show_empty_bands",
                     "pct_base",
                     "plot_values",
+                    "enableGGCharts",
                     "ggcharts_sort",
                     "ggcharts_colors",
                     "ggcharts_color1",
                     "ggcharts_color2",
                     "ggcharts_title",
-                    "ggcharts_xlab")))}))
+                    "ggcharts_xlab")))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="summary",
+                title="Summary",
+                visible="(showSummary)",
+                clearWith=list(
+                    "age",
+                    "gender",
+                    "female",
+                    "male",
+                    "age_groups",
+                    "age_interval",
+                    "bin_width",
+                    "custom_breaks",
+                    "show_empty_bands",
+                    "pct_base",
+                    "showSummary")))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="explanations",
+                title="Method Notes & Caveats",
+                visible="(showExplanations)",
+                clearWith=list(
+                    "age",
+                    "gender",
+                    "female",
+                    "male",
+                    "age_groups",
+                    "age_interval",
+                    "bin_width",
+                    "custom_breaks",
+                    "show_empty_bands",
+                    "pct_base",
+                    "plot_values",
+                    "showExplanations")))}))
 
 agepyramidBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "agepyramidBase",
@@ -406,7 +483,7 @@ agepyramidBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "agepyramid",
-                version = c(1,1,6),
+                version = c(1,2,0),
                 options = options,
                 results = agepyramidResults$new(options=options),
                 data = data,
@@ -416,7 +493,7 @@ agepyramidBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 pause = NULL,
                 completeWhenFilled = FALSE,
                 requiresMissings = FALSE,
-                weightsSupport = 'auto')
+                weightsSupport = 'full')
         }))
 
 #' Age Pyramid
@@ -439,11 +516,16 @@ agepyramidBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'     age_groups = "who"
 #' )
 #'}
-#' @param data The data as a data frame.
-#' @param age a string naming the variable from \code{data} that contains the
-#'   continuous values used for the report
-#' @param gender a string naming the variable from \code{data} that contains
-#'   the categorical values used for the report
+#' @param data The data as a data frame (one row per independent subject;
+#'   deduplicate multiple specimens per patient beforehand). Dataset weights
+#'   attached via jamovi (\code{attr(data, "jmv-weights")}) are supported
+#'   natively for both integer and fractional weights.
+#' @param age Patient age in years (continuous numeric variable). Negative,
+#'   non-finite, non-numeric, and time-difference (\code{difftime}) values are
+#'   guarded explicitly.
+#' @param gender Categorical variable identifying gender or biological sex
+#'   (e.g., Female/Male). Choose which levels represent Female and Male
+#'   explicitly below.
 #' @param female a string naming the level of \code{gender} that identifies
 #'   female subjects. It must be chosen: it is never read from the level names
 #'   or their order. The argument has no default (jamovi does not allow one on a
@@ -460,29 +542,34 @@ agepyramidBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   single-gender cohort is drawn on the female side only.
 #' @param age_groups Predefined age group categories. Choose 'custom' to use
 #'   bin_width, or select a preset. 'who' gives the WHO/UN standard five-year
-#'   groups (0-4, 5-9, ... 85+) used by the WHO World Standard Population and UN
-#'   population pyramids; 'who_infant' is the WHO abridged life-table grouping,
+#'   groups (0-4, 5-9, ... 85+) used for UN population pyramids and the WHO
+#'   World Standard Population (Ahmad et al., 2001, with ages 85+ combined into
+#'   one terminal group); 'who_infant' is the WHO abridged life-table grouping,
 #'   which reports infants (<1) separately from children aged 1-4. All bands are
 #'   left-closed, so an age on a boundary starts the band named for it.
 #' @param age_interval Which end of an age band is closed. 'left' gives
-#'   [lower, upper) bands, the WHO/UN and demographic convention: a person aged
-#'   exactly 65 starts the 65-69 band, and equal-width bands hold equal numbers
-#'   of single years. 'right' gives (lower, upper] bands, where age 65 closes
-#'   the band below it; this reproduces the behavior of releases before 1.0.52
-#'   and makes the lowest band one year wider than the others, which inflates
-#'   the youngest bar of the pyramid. Applies to the custom age grouping only:
-#'   the named presets are defined by their sources as left-closed bands, so a
-#'   right-closed setting is ignored for them and a note says so.
+#'   \code{[lower, upper)} bands, the WHO/UN and demographic convention: a
+#'   person aged exactly 65 starts the 65-69 band, and equal-width bands hold
+#'   equal numbers of single years. 'right' gives \code{(lower, upper]} bands,
+#'   where age 65 closes the band below it; this reproduces the behavior of
+#'   releases before 1.0.52 and makes the lowest band one year wider than the
+#'   others, which inflates the youngest bar of the pyramid. Applies to the
+#'   custom age grouping only: the named presets are defined by their sources as
+#'   left-closed bands, so a right-closed setting is ignored for them and a note
+#'   says so.
 #' @param bin_width The width of the age bins in years. Adjust this to change
 #'   the granularity of the age groups. Ignored while \code{custom_breaks} is
 #'   filled in. A width that would produce more than 200 age bands is refused
-#'   with an explanatory note, and more than 25 bands raises a warning about how
-#'   thin the bars become.
+#'   with an explanatory error notice, and more than 25 bands raises a warning
+#'   about how thin the bars become.
 #' @param custom_breaks Comma-separated age break points (e.g.,
 #'   "0,18,25,50,65,100"). Only used when age_groups is set to 'custom'. When
 #'   filled in these override bin_width; leave empty to use bin_width. Entries
-#'   that are not numbers are reported in a note and left out, and the top band
-#'   is always open-ended.
+#'   that are not finite non-negative numbers are reported in a note and left
+#'   out, and the top band is always open-ended.
+#' @param show_empty_bands Retain empty age bands that fall between the
+#'   youngest and oldest occupied age bands (with zero counts and percentages)
+#'   so gaps in bimodal or sparse cohorts remain visible on the age axis.
 #' @param pct_base Denominator of the percentage columns and of the percent
 #'   axis of the plots. 'within_gender' divides each band by the number of that
 #'   gender, so the Female and Male columns each sum to 100 and the two sides
@@ -496,27 +583,37 @@ agepyramidBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   ggcharts pyramid.
 #' @param plot_title The title displayed on the age pyramid plot.
 #' @param color_palette Color palette for gender visualization. Choose
-#'   'custom' to specify your own colors.
+#'   'jamovi' to follow jamovi's global plot palette, or 'custom' to specify
+#'   your own colors.
 #' @param female_color Custom color for female bars (hex code). Only used when
 #'   color_palette is 'custom'.
 #' @param male_color Custom color for male bars (hex code). Only used when
 #'   color_palette is 'custom'.
 #' @param originaltheme Whether to apply the original custom theme
 #'   (theme_minimal with custom tweaks) instead of jamovi's default theme.
-#' @param enableGGCharts Enable the ggcharts pyramid_chart() visualization as
-#'   a second plot. This provides an alternative visualization style using the
-#'   ggcharts package.
+#' @param enableGGCharts Enable the split-panel pyramid visualization (drawn
+#'   with \code{ggcharts::pyramid_chart()}) as a second plot.
 #' @param ggcharts_sort Sort bars by population count. Options: 'no' (default
 #'   order), 'ascending' (smallest to largest), 'descending' (largest to
 #'   smallest).
-#' @param ggcharts_colors Color scheme for ggcharts pyramid. 'default' uses
-#'   ggcharts defaults, or select from preset palettes or custom colors.
+#' @param ggcharts_colors Color scheme for the split-panel pyramid. 'default'
+#'   uses the split-panel blue/orange palette, 'jamovi' follows jamovi's global
+#'   plot palette, or select from preset palettes or custom colors.
 #' @param ggcharts_color1 Custom color for first group (hex code). Used when
 #'   ggcharts_colors is 'custom'.
 #' @param ggcharts_color2 Custom color for second group (hex code). Used when
 #'   ggcharts_colors is 'custom'.
-#' @param ggcharts_title Title for the ggcharts pyramid plot.
-#' @param ggcharts_xlab X-axis label for ggcharts pyramid.
+#' @param ggcharts_title Title for the split-panel pyramid plot.
+#' @param ggcharts_xlab X-axis label for the split-panel pyramid. When left at
+#'   the default 'Population' while \code{plot_values} is 'percent', this
+#'   automatically updates to 'Percent within gender' or 'Percent of all
+#'   observations' to match the plotted scale.
+#' @param showSummary Display a copy-ready natural-language summary paragraph
+#'   describing cohort size, sex distribution, observed age range, median/IQR
+#'   age, and modal age bands.
+#' @param showExplanations Display an explanatory panel describing age band
+#'   boundary conventions, percentage denominators, clinical assumptions,
+#'   caveats, and a brief glossary.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
@@ -525,6 +622,8 @@ agepyramidBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$pyramidTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$plotGGCharts} \tab \tab \tab \tab \tab an image \cr
+#'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$explanations} \tab \tab \tab \tab \tab a html \cr
 #' }
 #'
 #' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
@@ -544,6 +643,7 @@ agepyramid <- function(
     age_interval = "left",
     bin_width = 5,
     custom_breaks = "",
+    show_empty_bands = FALSE,
     pct_base = "within_gender",
     plot_values = "count",
     plot_title = "Age Pyramid",
@@ -556,8 +656,10 @@ agepyramid <- function(
     ggcharts_colors = "default",
     ggcharts_color1 = "#1F77B4",
     ggcharts_color2 = "#FF7F0E",
-    ggcharts_title = "Age Pyramid (ggcharts)",
-    ggcharts_xlab = "Population") {
+    ggcharts_title = "Age Pyramid (Split-Panel)",
+    ggcharts_xlab = "Population",
+    showSummary = FALSE,
+    showExplanations = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("agepyramid requires jmvcore to be installed (restart may be required)")
@@ -581,6 +683,7 @@ agepyramid <- function(
         age_interval = age_interval,
         bin_width = bin_width,
         custom_breaks = custom_breaks,
+        show_empty_bands = show_empty_bands,
         pct_base = pct_base,
         plot_values = plot_values,
         plot_title = plot_title,
@@ -594,7 +697,9 @@ agepyramid <- function(
         ggcharts_color1 = ggcharts_color1,
         ggcharts_color2 = ggcharts_color2,
         ggcharts_title = ggcharts_title,
-        ggcharts_xlab = ggcharts_xlab)
+        ggcharts_xlab = ggcharts_xlab,
+        showSummary = showSummary,
+        showExplanations = showExplanations)
 
     analysis <- agepyramidClass$new(
         options = options,

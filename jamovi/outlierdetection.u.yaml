@@ -9,7 +9,7 @@ children:
     stretchFactor: 1
     children:
       - type: TargetLayoutBox
-        label: "Variables for analysis (lab values, biomarkers, etc.)"
+        label: "Variables for Analysis"
         children:
           - type: VariablesListBox
             name: vars
@@ -55,21 +55,21 @@ children:
           - type: TextBox
             name: zscore_threshold
             format: number
-            enable: (method_category:univariate || method_category:composite || method_category:all)
+            enable: ((method_category:univariate && (univariate_methods:zscore || univariate_methods:zscore_robust)) || method_category:composite || method_category:all)
       - type: LayoutBox
         margin: large
         children:
           - type: TextBox
             name: iqr_multiplier
             format: number
-            enable: (method_category:univariate || method_category:composite || method_category:all)
+            enable: ((method_category:univariate && univariate_methods:iqr) || method_category:composite || method_category:all)
       - type: LayoutBox
         margin: large
         children:
           - type: TextBox
             name: confidence_level
             format: number
-            enable: (method_category:univariate || method_category:all)
+            enable: ((method_category:univariate && (univariate_methods:eti || univariate_methods:hdi)) || method_category:all)
       - type: LayoutBox
         margin: large
         children:
@@ -100,9 +100,23 @@ children:
             name: show_outlier_table
           - type: CheckBox
             name: show_method_comparison
+            enable: (method_category:composite || method_category:all)
           - type: CheckBox
             name: show_exclusion_summary
           - type: CheckBox
             name: show_visualization
           - type: CheckBox
             name: show_interpretation
+
+  # Save to Dataset Section
+  - type: CollapseBox
+    label: "Save to Dataset"
+    collapsed: true
+    children:
+      - type: LayoutBox
+        margin: large
+        children:
+          - type: Output
+            name: save_outlier_flag
+          - type: Output
+            name: save_outlier_score

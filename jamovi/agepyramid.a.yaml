@@ -1,10 +1,11 @@
 ---
 name:  agepyramid
 title: Age Pyramid
-menuGroup: Exploration
+menuGroup: ExplorationT
 menuSubgroup: ClinicoPath Descriptive Plots
-version: '1.1.6'
+version: '1.2.0'
 jas: '1.2'
+weightsSupport: full
 
 description:
     main: >
@@ -30,9 +31,13 @@ options:
       type: Data
       description:
           R: >
-            The data as a data frame.
+            The data as a data frame (one row per independent subject; deduplicate
+            multiple specimens per patient beforehand). Dataset weights attached via
+            jamovi (`attr(data, "jmv-weights")`) are supported natively for both
+            integer and fractional weights.
           jamovi: >
-            The data as a data frame.
+            The data as a data frame (one row per independent subject). Dataset
+            weights are supported natively.
 
     - name: age
       title: Age
@@ -42,11 +47,10 @@ options:
       permitted: [ numeric, factor ]
       description:
           R: >
-            a string naming the variable from `data` that contains the
-            continuous values used for the report
+            Patient age in years (continuous numeric variable). Negative, non-finite,
+            non-numeric, and time-difference (`difftime`) values are guarded explicitly.
           jamovi: >
-            a string naming the variable from `data` that contains the
-            continuous values used for the report
+            Patient age in years (continuous numeric variable).
 
     - name: gender
       title: Gender
@@ -56,11 +60,10 @@ options:
       permitted: [ factor ]
       description:
           R: >
-            a string naming the variable from `data` that contains the
-            categorical values used for the report
+            Categorical variable identifying gender or biological sex (e.g., Female/Male).
+            Choose which levels represent Female and Male explicitly below.
           jamovi: >
-            a string naming the variable from `data` that contains the
-            categorical values used for the report
+            Categorical variable identifying gender or biological sex.
             
     # allowNone: without it the jamovi client pre-fills a Level option with the
     # variable's first level (levels[0]), so BOTH selectors started on the same
@@ -124,7 +127,7 @@ options:
         - name: pediatric
           title: Pediatric (<18)
         - name: reproductive
-          title: Reproductive (15-50)
+          title: Reproductive (15-49)
         - name: geriatric
           title: Geriatric (65+)
         - name: lifecourse
@@ -134,10 +137,11 @@ options:
           R: >
             Predefined age group categories. Choose 'custom' to use bin_width, or select a
             preset. 'who' gives the WHO/UN standard five-year groups (0-4, 5-9, ... 85+) used
-            by the WHO World Standard Population and UN population pyramids; 'who_infant' is
-            the WHO abridged life-table grouping, which reports infants (<1) separately from
-            children aged 1-4. All bands are left-closed, so an age on a boundary starts the
-            band named for it.
+            for UN population pyramids and the WHO World Standard Population (Ahmad et al.,
+            2001, with ages 85+ combined into one terminal group); 'who_infant' is the WHO
+            abridged life-table grouping, which reports infants (<1) separately from children
+            aged 1-4. All bands are left-closed, so an age on a boundary starts the band named
+            for it.
           jamovi: >
             Predefined age group categories.
 
@@ -152,10 +156,10 @@ options:
       default: left
       description:
           R: >
-            Which end of an age band is closed. 'left' gives [lower, upper) bands, the
+            Which end of an age band is closed. 'left' gives `[lower, upper)` bands, the
             WHO/UN and demographic convention: a person aged exactly 65 starts the 65-69
             band, and equal-width bands hold equal numbers of single years. 'right' gives
-            (lower, upper] bands, where age 65 closes the band below it; this reproduces
+            `(lower, upper]` bands, where age 65 closes the band below it; this reproduces
             the behavior of releases before 1.0.52 and makes the lowest band one year
             wider than the others, which inflates the youngest bar of the pyramid.
             Applies to the custom age grouping only: the named presets are defined by
@@ -178,8 +182,8 @@ options:
           R: >
             The width of the age bins in years. Adjust this to change the granularity
             of the age groups. Ignored while `custom_breaks` is filled in. A width that
-            would produce more than 200 age bands is refused with an explanatory note, and
-            more than 25 bands raises a warning about how thin the bars become.
+            would produce more than 200 age bands is refused with an explanatory error
+            notice, and more than 25 bands raises a warning about how thin the bars become.
           jamovi: >
             The width of the age bins in years. Ignored when Custom age breaks is filled in.
 
@@ -191,11 +195,25 @@ options:
           R: >
             Comma-separated age break points (e.g., "0,18,25,50,65,100").
             Only used when age_groups is set to 'custom'. When filled in these override
-            bin_width; leave empty to use bin_width. Entries that are not numbers are
-            reported in a note and left out, and the top band is always open-ended.
+            bin_width; leave empty to use bin_width. Entries that are not finite
+            non-negative numbers are reported in a note and left out, and the top band
+            is always open-ended.
           jamovi: >
             Comma-separated age break points (e.g., 0,18,25,50,65,100).
             When filled in, these override the bin width.
+
+    - name: show_empty_bands
+      title: Empty intermediate age bands
+      type: Bool
+      default: false
+      description:
+          R: >
+            Retain empty age bands that fall between the youngest and oldest occupied
+            age bands (with zero counts and percentages) so gaps in bimodal or sparse
+            cohorts remain visible on the age axis.
+          jamovi: >
+            Keep empty age bands between the youngest and oldest occupied bands so
+            age gaps remain visible.
 
     - name: pct_base
       title: Percentage base
@@ -251,6 +269,8 @@ options:
       options:
         - name: standard
           title: Standard (pink/blue)
+        - name: jamovi
+          title: jamovi (follow global)
         - name: colorblind
           title: Colorblind-friendly
         - name: grayscale
@@ -260,7 +280,8 @@ options:
       default: standard
       description:
           R: >
-            Color palette for gender visualization. Choose 'custom' to specify your own colors.
+            Color palette for gender visualization. Choose 'jamovi' to follow jamovi's
+            global plot palette, or 'custom' to specify your own colors.
           jamovi: >
             Color palette for gender visualization.
 
@@ -295,18 +316,18 @@ options:
           jamovi: >
             Use original custom theme instead of jamovi's default theme.
 
-    # ---- GGCharts Pyramid Options ----
+    # ---- Split-Panel (ggcharts) Pyramid Options ----
 
     - name: enableGGCharts
-      title: ggcharts pyramid
+      title: Split-panel pyramid
       type: Bool
       default: false
       description:
           R: >
-            Enable the ggcharts pyramid_chart() visualization as a second plot.
-            This provides an alternative visualization style using the ggcharts package.
+            Enable the split-panel pyramid visualization (drawn with `ggcharts::pyramid_chart()`)
+            as a second plot.
           jamovi: >
-            Show ggcharts pyramid as a second plot option.
+            Add an alternative split-panel pyramid visualization as a second plot.
 
     - name: ggcharts_sort
       title: Bar order
@@ -332,6 +353,8 @@ options:
       options:
         - name: default
           title: Default (blue/orange)
+        - name: jamovi
+          title: jamovi (follow global)
         - name: standard
           title: Standard (pink/blue)
         - name: colorblind
@@ -343,10 +366,11 @@ options:
       default: default
       description:
           R: >
-            Color scheme for ggcharts pyramid. 'default' uses ggcharts defaults,
-            or select from preset palettes or custom colors.
+            Color scheme for the split-panel pyramid. 'default' uses the split-panel
+            blue/orange palette, 'jamovi' follows jamovi's global plot palette, or
+            select from preset palettes or custom colors.
           jamovi: >
-            Color scheme for the ggcharts pyramid.
+            Color scheme for the split-panel pyramid.
 
     - name: ggcharts_color1
       title: First group color
@@ -369,14 +393,14 @@ options:
             Custom color for second group (hex code).
 
     - name: ggcharts_title
-      title: ggcharts plot title
+      title: Split-panel plot title
       type: String
-      default: "Age Pyramid (ggcharts)"
+      default: "Age Pyramid (Split-Panel)"
       description:
           R: >
-            Title for the ggcharts pyramid plot.
+            Title for the split-panel pyramid plot.
           jamovi: >
-            Title for the ggcharts pyramid plot.
+            Title for the split-panel pyramid plot.
 
     - name: ggcharts_xlab
       title: X-axis label
@@ -384,9 +408,35 @@ options:
       default: "Population"
       description:
           R: >
-            X-axis label for ggcharts pyramid.
+            X-axis label for the split-panel pyramid. When left at the default 'Population'
+            while `plot_values` is 'percent', this automatically updates to 'Percent
+            within gender' or 'Percent of all observations' to match the plotted scale.
           jamovi: >
-            X-axis label for ggcharts pyramid.
+            X-axis label for the split-panel pyramid (auto-updated for percentages when left at Population).
+
+    # ---- Explanatory Outputs ----
+
+    - name: showSummary
+      title: Natural-language summary
+      type: Bool
+      default: false
+      description:
+          R: >
+            Display a copy-ready natural-language summary paragraph describing cohort size,
+            sex distribution, observed age range, median/IQR age, and modal age bands.
+          jamovi: >
+            Display a plain-language summary paragraph of the analyzed cohort.
+
+    - name: showExplanations
+      title: Method notes and caveats
+      type: Bool
+      default: false
+      description:
+          R: >
+            Display an explanatory panel describing age band boundary conventions,
+            percentage denominators, clinical assumptions, caveats, and a brief glossary.
+          jamovi: >
+            Display methodology notes, assumptions, caveats, and a short glossary.
 
 
 

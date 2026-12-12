@@ -5,7 +5,7 @@
 | Scenario ID | Test Description | Input Data Conditions | Expected Outcome |
 | :--- | :--- | :--- | :--- |
 | **TC-01** | Default options execution | Standard valid dataset | Clean table and plot outputs populated |
-| **TC-02** | Missing values handling | Dataset with 5-15% NAs | Proper omission/imputation notice and valid calculations |
+| **TC-02** | Missing values handling | Dataset with 5-15% NAs | Complete-case omission with exact exclusion breakdown in Data Summary |
 | **TC-03** | Single-level factor / edge case | Factor with 1 observed level | Graceful advisory notice, no fatal crash |
 | **TC-04** | Empty dataset / zero rows | Dataset with 0 rows | Error notice shown, results hidden gracefully |
 | **TC-05** | Special characters in variable names | Column names with spaces, hyphens, parentheses | Correctly escaped, executed without parsing errors |
@@ -13,11 +13,16 @@
 
 ## 2. Automated Test Execution
 
-Run the dedicated test suite for `agepyramid`:
+Run the dedicated test suites for `agepyramid`:
 
 ```r
-testthat::test_file("tests/testthat/test-agepyramid.R")
+lapply(
+  sort(list.files("tests/testthat", pattern = "^test-agepyramid.*\\.R$", full.names = TRUE)),
+  testthat::test_file
+)
 ```
+
+Suites: `test-agepyramid.R`, `test-agepyramid-arguments.R`, `test-agepyramid-audit-2026-09.R`, `test-agepyramid-basic.R`, `test-agepyramid-daily-fixes.R`, `test-agepyramid-edge-cases.R`, `test-agepyramid-pending-gender-levels.R`, `test-agepyramid-release-review.R`, and `test-agepyramid-validation.R`.
 
 ## 3. QA Sign-Off Criteria
 

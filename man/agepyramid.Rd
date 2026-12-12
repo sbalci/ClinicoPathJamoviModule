@@ -14,6 +14,7 @@ agepyramid(
   age_interval = "left",
   bin_width = 5,
   custom_breaks = "",
+  show_empty_bands = FALSE,
   pct_base = "within_gender",
   plot_values = "count",
   plot_title = "Age Pyramid",
@@ -26,18 +27,25 @@ agepyramid(
   ggcharts_colors = "default",
   ggcharts_color1 = "#1F77B4",
   ggcharts_color2 = "#FF7F0E",
-  ggcharts_title = "Age Pyramid (ggcharts)",
-  ggcharts_xlab = "Population"
+  ggcharts_title = "Age Pyramid (Split-Panel)",
+  ggcharts_xlab = "Population",
+  showSummary = FALSE,
+  showExplanations = FALSE
 )
 }
 \arguments{
-\item{data}{The data as a data frame.}
+\item{data}{The data as a data frame (one row per independent subject;
+deduplicate multiple specimens per patient beforehand). Dataset weights
+attached via jamovi (\code{attr(data, "jmv-weights")}) are supported
+natively for both integer and fractional weights.}
 
-\item{age}{a string naming the variable from \code{data} that contains the
-continuous values used for the report}
+\item{age}{Patient age in years (continuous numeric variable). Negative,
+non-finite, non-numeric, and time-difference (\code{difftime}) values are
+guarded explicitly.}
 
-\item{gender}{a string naming the variable from \code{data} that contains
-the categorical values used for the report}
+\item{gender}{Categorical variable identifying gender or biological sex
+(e.g., Female/Male). Choose which levels represent Female and Male
+explicitly below.}
 
 \item{female}{a string naming the level of \code{gender} that identifies
 female subjects. It must be chosen: it is never read from the level names
@@ -57,36 +65,38 @@ single-gender cohort is drawn on the female side only.}
 
 \item{age_groups}{Predefined age group categories. Choose 'custom' to use
 bin_width, or select a preset. 'who' gives the WHO/UN standard five-year
-groups (0-4, 5-9, ... 85+) used by the WHO World Standard Population and UN
-population pyramids; 'who_infant' is the WHO abridged life-table grouping,
+groups (0-4, 5-9, ... 85+) used for UN population pyramids and the WHO
+World Standard Population (Ahmad et al., 2001, with ages 85+ combined into
+one terminal group); 'who_infant' is the WHO abridged life-table grouping,
 which reports infants (<1) separately from children aged 1-4. All bands are
 left-closed, so an age on a boundary starts the band named for it.}
 
 \item{age_interval}{Which end of an age band is closed. 'left' gives
-[lower, upper) bands, the WHO/UN and demographic convention: a person aged
-exactly 65 starts the 65-69 band, and equal-width bands hold equal numbers
-of single years. 'right' gives (lower, upper] bands, where age 65 closes
-the band below it; this reproduces the behavior of releases before 1.0.52
-and makes the lowest band one year wider than the others, which inflates
-the youngest bar of the pyramid. Applies to the custom age grouping only:
-the named presets are defined by their sources as left-closed bands, so a
-right-closed setting is ignored for them and a note says so.
-
-[lower, upper) bands, the WHO/UN and demographic convention: a person aged
-exactly 65 starts the 65-69 band, and equal-width bands hold equal numbers
-of single years. 'right' gives (lower, upper]: R:lower,\%20upper)\%20bands,\%20the\%20WHO/UN\%20and\%20demographic\%20convention:\%20a\%20person\%20aged\%0Aexactly\%2065\%20starts\%20the\%2065-69\%20band,\%20and\%20equal-width\%20bands\%20hold\%20equal\%20numbers\%0Aof\%20single\%20years.\%20'right'\%20gives\%20(lower,\%20upper}
+\code{[lower, upper)} bands, the WHO/UN and demographic convention: a
+person aged exactly 65 starts the 65-69 band, and equal-width bands hold
+equal numbers of single years. 'right' gives \code{(lower, upper]} bands,
+where age 65 closes the band below it; this reproduces the behavior of
+releases before 1.0.52 and makes the lowest band one year wider than the
+others, which inflates the youngest bar of the pyramid. Applies to the
+custom age grouping only: the named presets are defined by their sources as
+left-closed bands, so a right-closed setting is ignored for them and a note
+says so.}
 
 \item{bin_width}{The width of the age bins in years. Adjust this to change
 the granularity of the age groups. Ignored while \code{custom_breaks} is
 filled in. A width that would produce more than 200 age bands is refused
-with an explanatory note, and more than 25 bands raises a warning about how
-thin the bars become.}
+with an explanatory error notice, and more than 25 bands raises a warning
+about how thin the bars become.}
 
 \item{custom_breaks}{Comma-separated age break points (e.g.,
 "0,18,25,50,65,100"). Only used when age_groups is set to 'custom'. When
 filled in these override bin_width; leave empty to use bin_width. Entries
-that are not numbers are reported in a note and left out, and the top band
-is always open-ended.}
+that are not finite non-negative numbers are reported in a note and left
+out, and the top band is always open-ended.}
+
+\item{show_empty_bands}{Retain empty age bands that fall between the
+youngest and oldest occupied age bands (with zero counts and percentages)
+so gaps in bimodal or sparse cohorts remain visible on the age axis.}
 
 \item{pct_base}{Denominator of the percentage columns and of the percent
 axis of the plots. 'within_gender' divides each band by the number of that
@@ -104,7 +114,8 @@ ggcharts pyramid.}
 \item{plot_title}{The title displayed on the age pyramid plot.}
 
 \item{color_palette}{Color palette for gender visualization. Choose
-'custom' to specify your own colors.}
+'jamovi' to follow jamovi's global plot palette, or 'custom' to specify
+your own colors.}
 
 \item{female_color}{Custom color for female bars (hex code). Only used when
 color_palette is 'custom'.}
@@ -115,16 +126,16 @@ color_palette is 'custom'.}
 \item{originaltheme}{Whether to apply the original custom theme
 (theme_minimal with custom tweaks) instead of jamovi's default theme.}
 
-\item{enableGGCharts}{Enable the ggcharts pyramid_chart() visualization as
-a second plot. This provides an alternative visualization style using the
-ggcharts package.}
+\item{enableGGCharts}{Enable the split-panel pyramid visualization (drawn
+with \code{ggcharts::pyramid_chart()}) as a second plot.}
 
 \item{ggcharts_sort}{Sort bars by population count. Options: 'no' (default
 order), 'ascending' (smallest to largest), 'descending' (largest to
 smallest).}
 
-\item{ggcharts_colors}{Color scheme for ggcharts pyramid. 'default' uses
-ggcharts defaults, or select from preset palettes or custom colors.}
+\item{ggcharts_colors}{Color scheme for the split-panel pyramid. 'default'
+uses the split-panel blue/orange palette, 'jamovi' follows jamovi's global
+plot palette, or select from preset palettes or custom colors.}
 
 \item{ggcharts_color1}{Custom color for first group (hex code). Used when
 ggcharts_colors is 'custom'.}
@@ -132,9 +143,20 @@ ggcharts_colors is 'custom'.}
 \item{ggcharts_color2}{Custom color for second group (hex code). Used when
 ggcharts_colors is 'custom'.}
 
-\item{ggcharts_title}{Title for the ggcharts pyramid plot.}
+\item{ggcharts_title}{Title for the split-panel pyramid plot.}
 
-\item{ggcharts_xlab}{X-axis label for ggcharts pyramid.}
+\item{ggcharts_xlab}{X-axis label for the split-panel pyramid. When left at
+the default 'Population' while \code{plot_values} is 'percent', this
+automatically updates to 'Percent within gender' or 'Percent of all
+observations' to match the plotted scale.}
+
+\item{showSummary}{Display a copy-ready natural-language summary paragraph
+describing cohort size, sex distribution, observed age range, median/IQR
+age, and modal age bands.}
+
+\item{showExplanations}{Display an explanatory panel describing age band
+boundary conventions, percentage denominators, clinical assumptions,
+caveats, and a brief glossary.}
 }
 \value{
 A results object containing:
@@ -145,6 +167,8 @@ A results object containing:
 \code{results$pyramidTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 \code{results$plotGGCharts} \tab \tab \tab \tab \tab an image \cr
+\code{results$summary} \tab \tab \tab \tab \tab a html \cr
+\code{results$explanations} \tab \tab \tab \tab \tab a html \cr
 }
 
 Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:

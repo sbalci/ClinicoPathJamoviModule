@@ -8,6 +8,8 @@ items:
       title: Instructions
       type: Html
       visible: true
+      clearWith:
+        - vars
 
     - name: warnings
       title: Analysis Messages
@@ -48,7 +50,7 @@ items:
         - sampleThreshold
         - sampleSize
 
-    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Tables for outlier_table, method_comparison, exclusion_summary (guide §26)
+    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): native Tables for outlier_table, method_comparison, exclusion_summary (guide Section 26)
     - name: outlier_summary
       title: Outlier Detection Summary
       type: Html
@@ -180,10 +182,51 @@ items:
         - sampleThreshold
         - sampleSize
 
+    - name: save_outlier_flag
+      title: Outlier Flag
+      type: Output
+      varTitle: Outlier_Flag
+      varDescription: Outlier classification (Normal / Outlier) from outlier detection.
+      measureType: nominal
+      clearWith:
+        - vars
+        - method_category
+        - univariate_methods
+        - multivariate_methods
+        - composite_threshold
+        - zscore_threshold
+        - iqr_multiplier
+        - confidence_level
+        - seed
+        - sampleThreshold
+        - sampleSize
+
+    - name: save_outlier_score
+      title: Outlier Score
+      type: Output
+      varTitle: Outlier_Score
+      varDescription: Per-observation outlier score from outlier detection.
+      measureType: continuous
+      clearWith:
+        - vars
+        - method_category
+        - univariate_methods
+        - multivariate_methods
+        - composite_threshold
+        - zscore_threshold
+        - iqr_multiplier
+        - confidence_level
+        - seed
+        - sampleThreshold
+        - sampleSize
+
 refs:
     - ClinicoPathJamoviModule
     - performance
+    - bayestestR
     - dbscan
-    - robustbase
     - MASS
+    - bigutilsr
+    - ICS
+    - ICSOutlier
 ...

@@ -999,12 +999,12 @@ refs:
         url: "https://doi.org/10.2307/2531201"
 
     MASS:
-        type: software
-        author: "Ripley, B., Venables W., Bates, D. M., Hornik, K., Gebhardt, A., & Firth, D."
-        year: 2018
-        title: "MASS: Support Functions and Datasets for Venables and Ripley's MASS"
-        publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=MASS"
-        url: "https://CRAN.R-project.org/package=MASS"
+        type: book
+        author: "Venables, W. N., & Ripley, B. D."
+        year: 2002
+        title: "Modern Applied Statistics with S (4th ed.)"
+        publisher: Springer
+        url: "https://www.stats.ox.ac.uk/pub/MASS4/"
 
     MacKinnonWhite1985:
         type: article
@@ -1867,12 +1867,16 @@ refs:
         url: "https://CRAN.R-project.org/package=car"
 
     caret:
-        type: software
-        author: Max Kuhn
-        year: 2020
-        title: "caret: Classification and Regression Training"
-        publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=caret"
-        url: "https://CRAN.R-project.org/package=caret"
+        type: article
+        author: "Kuhn, M."
+        year: 2008
+        title: "Building Predictive Models in R Using the caret Package"
+        publisher: "Journal of Statistical Software"
+        volume: 28
+        issue: 5
+        pages: 1-26
+        doi: 10.18637/jss.v028.i05
+        url: "https://doi.org/10.18637/jss.v028.i05"
 
     carvalho2011:
         type: article
@@ -2490,7 +2494,7 @@ refs:
         type: software
         author: Thomas Neitmann
         year: 2020
-        title: "ggcharts: R package"
+        title: "ggcharts: Shorten the Distance from Data Visualization Idea to Actual Plot"
         publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=ggcharts"
         url: "https://CRAN.R-project.org/package=ggcharts"
 
@@ -2585,13 +2589,12 @@ refs:
         url: "https://CRAN.R-project.org/package=ggpattern"
 
     ggplot2:
-        type: software
-        author: "Wickham, H., Chang, W., Henry, L., Pedersen, T. L., Takahashi, K., Wilke, C., Woo, K., Yutani, H., Dunnington, D., & van den Brand, T."
-        year: 2026
-        title: "ggplot2: Create Elegant Data Visualisations Using the Grammar of Graphics"
-        publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=ggplot2"
-        doi: 10.32614/CRAN.package.ggplot2
-        url: "https://CRAN.R-project.org/package=ggplot2"
+        type: book
+        author: "Wickham, H."
+        year: 2016
+        title: "ggplot2: Elegant Graphics for Data Analysis"
+        publisher: "Springer-Verlag New York"
+        url: "https://ggplot2.tidyverse.org"
 
     ggprism:
         type: software
@@ -3394,12 +3397,16 @@ refs:
         url: "https://CRAN.R-project.org/package=metafor"
 
     mice:
-        type: software
-        author: Stef van Buuren, Karin Groothuis-Oudshoorn
-        year: 2025
-        title: "mice: R package"
-        publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=mice"
-        url: "https://CRAN.R-project.org/package=mice"
+        type: article
+        author: "van Buuren, S., & Groothuis-Oudshoorn, K."
+        year: 2011
+        title: "mice: Multivariate Imputation by Chained Equations in R"
+        publisher: "Journal of Statistical Software"
+        volume: 45
+        issue: 3
+        pages: 1-67
+        doi: 10.18637/jss.v045.i03
+        url: "https://doi.org/10.18637/jss.v045.i03"
 
     mixOmics:
         type: software
@@ -5656,6 +5663,18 @@ refs:
         doi: 10.1080/00031305.1996.10473566
         url: "https://doi.org/10.1080/00031305.1996.10473566"
 
+    Hoaglin1986:
+        type: article
+        author: "Hoaglin, D. C., Iglewicz, B., & Tukey, J. W."
+        year: 1986
+        title: "Performance of Some Resistant Rules for Outlier Labeling"
+        publisher: "Journal of the American Statistical Association"
+        volume: 81
+        issue: 396
+        pages: 991-999
+        doi: 10.1080/01621459.1986.10478363
+        url: "https://doi.org/10.1080/01621459.1986.10478363"
+
     JoanesGill1998:
         type: article
         author: "Joanes, D. N., & Gill, C. A."
@@ -5741,5 +5760,46 @@ refs:
         pages: 377-399
         doi: 10.1002/sim.4067
         url: "https://doi.org/10.1002/sim.4067"
+
+    bigutilsr:
+        type: software
+        author: "Privé, F."
+        year: 2025
+        title: "bigutilsr: Utility Functions for Large-scale Data"
+        publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=bigutilsr"
+        doi: 10.32614/CRAN.package.bigutilsr
+        url: "https://CRAN.R-project.org/package=bigutilsr"
+
+    ICS:
+        type: article
+        author: "Nordhausen, K., Oja, H., & Tyler, D. E."
+        year: 2008
+        title: "Tools for Exploring Multivariate Data: The Package ICS"
+        publisher: "Journal of Statistical Software"
+        volume: 28
+        issue: 6
+        pages: 1-31
+        doi: 10.18637/jss.v028.i06
+        url: "https://doi.org/10.18637/jss.v028.i06"
+
+    ICSOutlier:
+        type: article
+        author: "Archimbaud, A., Nordhausen, K., & Ruiz-Gazen, A."
+        year: 2018
+        title: "ICSOutlier: Unsupervised Outlier Detection for Low-Dimensional Contamination Structure"
+        publisher: "The R Journal"
+        volume: 10
+        issue: 1
+        pages: 234-250
+        doi: 10.32614/RJ-2018-034
+        url: "https://doi.org/10.32614/RJ-2018-034"
+
+    Ahmad2001:
+        type: report
+        author: "Ahmad, O. B., Boschi-Pinto, C., Lopez, A. D., Murray, C. J. L., Lozano, R., & Inoue, M."
+        year: 2001
+        title: "Age Standardization of Rates: A New WHO Standard (GPE Discussion Paper Series: No. 31)"
+        publisher: "World Health Organization"
+        url: "https://cdn.who.int/media/docs/default-source/gho-documents/global-health-estimates/gpe_discussion_paper_series_paper31_2001_age_standardization_rates.pdf"
 
 ...

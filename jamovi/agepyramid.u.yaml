@@ -48,6 +48,8 @@ children:
             format: string
             enable: (age_groups:custom)
             width: largest
+          - type: CheckBox
+            name: show_empty_bands
   - type: LayoutBox
     margin: large
     children:
@@ -83,7 +85,7 @@ children:
           - type: CheckBox
             name: originaltheme
   - type: CollapseBox
-    label: GGCharts Pyramid Options
+    label: Split-Panel Pyramid Options
     collapsed: true
     children:
       - type: LayoutBox
@@ -117,3 +119,14 @@ children:
             format: string
             enable: (enableGGCharts)
             width: largest
+  - type: CollapseBox
+    label: Explanatory Outputs
+    collapsed: true
+    children:
+      - type: LayoutBox
+        margin: large
+        children:
+          - type: CheckBox
+            name: showSummary
+          - type: CheckBox
+            name: showExplanations

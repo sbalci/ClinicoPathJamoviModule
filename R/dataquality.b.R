@@ -16,6 +16,32 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
     # is used by project convention for multi-line plain-text notices. ====
     .noticeList = list(),
 
+    # Escape syntax-pane code generation so crafted column names, forced
+    # strings, undeclared option names, or list values from saved files cannot
+    # inject executable R expressions into asSource().
+    .sourcifyOption = function(option) {
+        if (option$name == "data")
+            return("data = data")
+        if (!option$name %in% names(formals(dataquality)))
+            return("")
+        value <- option$value
+        if (is.list(value))
+            return("")
+        if (option$name == "vars") {
+            if (!is.character(value) || length(value) == 0L || anyNA(value) || identical(value, option$default))
+                return("")
+            quoted <- encodeString(value, quote = '"')
+            val_src <- if (length(quoted) == 1L) quoted else paste0("c(", paste(quoted, collapse = ", "), ")")
+            return(paste0("vars = ", val_src))
+        }
+        if (is.character(value)) {
+            if (length(value) == 1L && !is.na(value) && !identical(value, option$default))
+                return(paste0(option$name, " = ", encodeString(value, quote = '"')))
+            return("")
+        }
+        super$.sourcifyOption(option)
+    },
+
     # HTML assembly for the translated report. Tags and styles stay outside
     # .(); a translated sentence is escaped BEFORE its {placeholders} are
     # filled, so a placeholder may carry trusted inline markup (<em>, <code>)
@@ -34,10 +60,17 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
     },
     .lip = function(text) paste0("<li>", htmltools::htmlEscape(text), "</li>"),
 
-    # Missingness-threshold test on a summary row. Integer cross-multiplication
-    # with a small floating-point tolerance avoids both pre-rounding mismatches
-    # (251/2500 = 10.04% vs 10%) and IEEE-754 boundary breaches (323/1000 == 32.3%
-    # vs 1000 * 32.3 / 100 = 322.99999999999994).
+    # Missingness-threshold backstop and test on a summary row. Integer
+    # cross-multiplication with a small floating-point tolerance avoids both
+    # pre-rounding mismatches (251/2500 = 10.04% vs 10%) and IEEE-754 boundary
+    # breaches (323/1000 == 32.3% vs 1000 * 32.3 / 100 = 322.99999999999994).
+    .validatedThreshold = function() {
+        thr <- self$options$missing_threshold_visual
+        if (!is.numeric(thr) || length(thr) != 1L || !is.finite(thr) || thr < 0 || thr > 100)
+            jmvcore::reject(.("Missing-data flag threshold must be a finite number between 0 and 100."), code = "invalid_threshold")
+        as.numeric(thr)
+    },
+
     .missingAbove = function(row, pct) {
         if (row$n <= 0)
             return(FALSE)
@@ -45,6 +78,65 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         rhs <- as.numeric(row$n) * as.numeric(pct)
         eps <- 64 * .Machine$double.eps * max(1, abs(lhs), abs(rhs))
         lhs > rhs + eps
+    },
+
+    # Format a variable's missing percentage so a value that strictly exceeds a
+    # decision boundary (e.g., 12501/25000 = 50.004% > 50% or 251/2500 = 10.04%
+    # > 10%) never rounds back down to the boundary in displayed prose.
+    .formatPctAboveBoundary = function(row, boundaries = numeric(0), fixed_1dp = FALSE) {
+        if (row$n <= 0)
+            return("NA")
+        pct <- as.numeric(row$missing) / as.numeric(row$n) * 100
+        disp <- if (fixed_1dp) sprintf("%.1f", pct) else as.character(round(pct, 1))
+        crossed <- boundaries[vapply(boundaries, function(b) {
+            is.finite(b) && private$.missingAbove(row, b)
+        }, logical(1))]
+        if (length(crossed) > 0L) {
+            max_b <- max(crossed)
+            if (is.finite(suppressWarnings(as.numeric(disp))) && as.numeric(disp) <= max_b) {
+                for (dp in 2:6) {
+                    cand <- sprintf(paste0("%.", dp, "f"), pct)
+                    if (as.numeric(cand) > max_b) {
+                        disp <- cand
+                        break
+                    }
+                    if (dp == 6L)
+                        disp <- paste0(">", max_b)
+                }
+            }
+        }
+        disp
+    },
+
+    # jmvcore's ggtheme is a list(theme, ScaleDiscrete(colour), ScaleDiscrete(fill)).
+    # Appending the full list to visdat plots replaces visdat's fill scales, wiping
+    # vis_miss's Present/Missing % legend, collapsing 0% and 100% missing to one
+    # color, and setting na.value = NA in vis_dat/vis_guess while coloring an
+    # observed type gray. Keep only ggplot2 theme elements so visdat scales stay intact.
+    .themeOnly = function(ggtheme) {
+        if (inherits(ggtheme, "theme"))
+            return(ggtheme)
+        if (is.list(ggtheme)) {
+            themes <- Filter(function(el) inherits(el, "theme"), ggtheme)
+            if (length(themes) > 0L)
+                return(themes)
+        }
+        NULL
+    },
+
+    .visdatTheme = function(ggtheme, legend_bottom = FALSE) {
+        th <- ggplot2::theme(
+            axis.text.x = ggplot2::element_text(
+                angle = 45,
+                hjust = 0,
+                vjust = 0.5,
+                margin = ggplot2::margin(t = 5)
+            ),
+            plot.margin = ggplot2::margin(t = 5, r = 5, b = 40, l = 5)
+        )
+        if (legend_bottom)
+            th <- th + ggplot2::theme(legend.position = "bottom")
+        list(private$.themeOnly(ggtheme), th)
     },
 
     # Normalize factors that carry an explicit NA level (e.g. addNA() or
@@ -84,7 +176,9 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
     },
 
     .renderNotices = function() {
-        if (length(private$.noticeList) == 0) {
+        has_notices <- length(private$.noticeList) > 0L
+        self$results$notices$setVisible(has_notices)
+        if (!has_notices) {
             self$results$notices$setContent("")
             return()
         }
@@ -184,20 +278,87 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             return(.("Little's MCAR test was not run because more than 53 varying numeric variables were selected (exceeding naniar::mcar_test's bitmask precision limit). Select 53 or fewer numeric variables."))
         }
 
+        # Check structural identifiability of Little (1988)'s MVN EM model before
+        # invoking naniar::mcar_test(): norm::em.norm() can emit finite-looking
+        # chi-square statistics on rank-deficient (n <= p), single-overlap (1
+        # complete case), or collinear matrices due to numerical residuals.
+        obs_mat <- !is.na(as.matrix(numeric_data))
+        non_empty <- rowSums(obs_mat) > 0L
+        obs_ne <- obs_mat[non_empty, , drop = FALSE]
+        p_num <- ncol(numeric_data)
+        n_eff <- nrow(obs_ne)
+
+        pat_keys <- apply(obs_ne, 1L, function(r) paste0(as.integer(r), collapse = ""))
+        uniq_pat_rows <- obs_ne[!duplicated(pat_keys), , drop = FALSE]
+        df_expected <- sum(uniq_pat_rows) - p_num
+        if (df_expected <= 0L) {
+            return(paste0(
+                .("Little's MCAR test could not be computed because the missing-data patterns provide zero degrees of freedom (for example, variables are missing on identical rows or no complete cases exist across them)."),
+                excluded_note
+            ))
+        }
+
+        if (n_eff <= p_num + 1L) {
+            return(paste0(
+                .fmt(
+                    .("Little's MCAR test was not run because there are too few non-empty observations ({nEff}) relative to the {pNum} numeric variables to identify a full covariance matrix (requires more than {minRows} non-empty rows)."),
+                    nEff = n_eff,
+                    pNum = p_num,
+                    minRows = p_num + 1L
+                ),
+                excluded_note
+            ))
+        }
+
+        co_obs <- crossprod(obs_ne)
+        if (any(co_obs[lower.tri(co_obs)] < 2L)) {
+            return(paste0(
+                .("Little's MCAR test was not run because at least one pair of numeric variables shares fewer than two co-observed rows, so their pairwise covariance cannot be identified from the data."),
+                excluded_note
+            ))
+        }
+
+        pw_cor <- suppressWarnings(stats::cor(numeric_data, use = "pairwise.complete.obs"))
+        pw_mask <- lower.tri(pw_cor) & (co_obs >= 3L) & is.finite(pw_cor)
+        is_collinear <- any(pw_mask) && any(abs(pw_cor[pw_mask]) >= 1 - 1e-8)
+        if (!is_collinear) {
+            cc_num <- stats::na.omit(numeric_data)
+            if (nrow(cc_num) >= 3L) {
+                cc_sds <- vapply(cc_num, stats::sd, numeric(1))
+                cc_var <- cc_num[, is.finite(cc_sds) & cc_sds > 0, drop = FALSE]
+                if (ncol(cc_var) >= 2L && nrow(cc_var) > ncol(cc_var)) {
+                    cc_cor <- suppressWarnings(stats::cor(cc_var))
+                    if (any(!is.finite(cc_cor)) || rcond(cc_cor) < 1e-8)
+                        is_collinear <- TRUE
+                }
+            }
+        }
+        if (is_collinear) {
+            return(paste0(
+                .("Little's MCAR test was not run because the selected numeric variables are linearly dependent (collinear / singular covariance matrix), so Little's quadratic form is not identifiable. Remove duplicate or linearly derived numeric columns and re-run."),
+                excluded_note
+            ))
+        }
+
         if (!requireNamespace("naniar", quietly = TRUE)) {
             return(.("Little's MCAR test is unavailable because the optional naniar package is not installed."))
         }
 
+        # Unbiased adjusted Fisher-Pearson sample skewness G1 (Joanes & Gill 1998 Type 2)
         skew_vars <- names(numeric_data)[vapply(numeric_data, function(x) {
             obs <- x[!is.na(x)]
-            if (length(obs) < 10L) return(FALSE)
-            s <- stats::sd(obs)
-            if (!is.finite(s) || s <= 0) return(FALSE)
-            abs(mean(((obs - mean(obs)) / s)^3)) > 2
+            n_obs <- length(obs)
+            if (n_obs < 10L) return(FALSE)
+            m <- mean(obs)
+            m2 <- mean((obs - m)^2)
+            if (!is.finite(m2) || m2 <= 0) return(FALSE)
+            g1 <- mean((obs - m)^3) / (m2^(3 / 2))
+            G1 <- sqrt(n_obs * (n_obs - 1)) / (n_obs - 2) * g1
+            is.finite(G1) && abs(G1) > 2
         }, logical(1))]
         skew_note <- if (length(skew_vars) > 0L) {
             paste0(" ", .fmt(
-                .("Caution: {names} show(s) pronounced skewness (|skewness| > 2), which violates Little's multivariate normality assumption and may inflate false-positive rejections."),
+                .("Caution: {names} show(s) pronounced skewness (|G1| > 2), which violates Little's multivariate normality assumption and may inflate false-positive rejections (heavy tails or multimodality can also inflate rejections)."),
                 names = paste(skew_vars, collapse = ", ")
             ))
         } else {
@@ -245,12 +406,12 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         })
     },
 
-    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): scaffold fixed rows in .init() for native summary Tables (guide §6, §26)
+    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): scaffold fixed rows in .init() for native summary Tables (guide section 6, section 26)
     .init = function() {
-        vars <- self$options$vars
-        if (!is.null(vars) && length(vars) > 0L) {
+        vars <- unique(as.character(self$options$vars))
+        if (length(vars) > 0L) {
             qs <- self$results$qualitySummary
-            for (v in as.character(vars)) {
+            for (v in vars) {
                 qs$addRow(rowKey = v, values = list(variable = v))
             }
         }
@@ -264,6 +425,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
     .blankQualityTables = function() {
         qs <- self$results$qualitySummary
         qs$setNote("flags", NULL)
+        qs$setNote("iqr_zero", NULL)
         for (i in seq_len(qs$rowCount)) {
             qs$setRow(rowNo = i, values = list(
                 type = "", n = "", missing = "", missing_pct = "",
@@ -271,13 +433,18 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 outliers = "", outlier_pct = ""
             ))
         }
+        qs$setVisible(FALSE)
         vo <- self$results$visualOverview
         for (i in seq_len(vo$rowCount)) {
             vo$setRow(rowNo = i, values = list(count = "", details = ""))
         }
+        vo$setVisible(FALSE)
     },
 
     .run = function() {
+        # Validate numeric options before blanking any result panels so a
+        # rejected option preserves jamovi's greyed error presentation.
+        validated_threshold <- private$.validatedThreshold()
 
         # Reset notices so the same message is not appended once per run cycle
         private$.noticeList <- list()
@@ -298,11 +465,14 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
 
         h <- private$.h
         li <- private$.li
-        lip <- private$.lip
         esc <- htmltools::htmlEscape
 
+        # Deduplicate requested variables so repeated names (e.g. vars=c("Age","Age"))
+        # never produce duplicate rowKeys or duplicate column names (.1 suffix).
+        var_list <- unique(as.character(self$options$vars))
+
         # Check if variables have been selected. If not, display a welcoming message.
-        if (length(self$options$vars) == 0) {
+        if (length(var_list) == 0L) {
             self$results$todo$setContent(paste0(
                 "<div style='background-color: rgba(33, 159, 33, 0.1); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>",
                 "<h3 style='color: inherit; margin-top: 0;'>", h(.("Welcome to Enhanced Data Quality Assessment!")), "</h3>",
@@ -330,8 +500,13 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             self$results$todo$setContent("")
         }
 
-        # Validate that the dataset contains rows (rendered as styled HTML in todo).
+        # Validate that the dataset contains rows (rendered as styled HTML in todo and plain text in notices).
         if (nrow(self$data) == 0) {
+            private$.addNotice(
+                "ERROR",
+                .("Dataset contains no rows"),
+                .("Dataset contains no rows. Please provide data with at least one observation.")
+            )
             self$results$todo$setContent(paste0(
                 "<div style='padding: 15px; background-color: rgba(216, 33, 50, 0.18); border-left: 4px solid #dc3545; color: inherit; border-radius: 5px;'><strong>",
                 .("Error"), ":</strong> ",
@@ -344,15 +519,20 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         dataset <- self$data
 
         # Determine variables to analyze
-        if (length(self$options$vars) > 0) {
-            # Use raw variable names from self$options$vars for subsetting.
+        if (length(var_list) > 0L) {
+            # Use raw deduplicated variable names for subsetting.
             # jmvcore::composeTerm is typically for constructing formulas, not for direct dataframe subsetting,
             # as it can add backticks that might prevent correct column selection.
-            var_list <- self$options$vars
 
             # Validate that all requested variables exist in the dataset
             missing_vars <- var_list[!var_list %in% names(dataset)]
             if (length(missing_vars) > 0) {
+                private$.addNotice(
+                    "ERROR",
+                    .("Variables not found in dataset"),
+                    .fmt(.("Variables not found in dataset: {vars}. Please check variable names and try again."),
+                         vars = paste(missing_vars, collapse = ", "))
+                )
                 missing_safe <- paste(vapply(missing_vars, htmltools::htmlEscape, character(1)), collapse = ", ")
                 self$results$todo$setContent(paste0(
                     "<div style='padding: 15px; background-color: rgba(216, 33, 50, 0.18); border-left: 4px solid #dc3545; color: inherit; border-radius: 5px;'><strong>",
@@ -383,6 +563,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             near_zero_var <- FALSE
             high_card <- FALSE
             outlier_n <- NA
+            iqr_zero <- FALSE
             # Constant = a single observed value, for numeric and categorical
             # alike. This detects EXACTLY constant variables, not "near-zero
             # variance" in the caret::nearZeroVar sense: a variable with
@@ -403,6 +584,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                     q <- stats::quantile(data_vec, probs = c(0.25, 0.75), na.rm = TRUE, names = FALSE)
                     iqr <- q[2] - q[1]
                     if (!is.na(iqr) && is.finite(iqr)) {
+                        iqr_zero <- (iqr == 0 && !near_zero_var)
                         lower <- q[1] - 1.5 * iqr
                         upper <- q[2] + 1.5 * iqr
                         scale_ref <- max(abs(q[1]), abs(q[2]), abs(iqr))
@@ -428,11 +610,11 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 dup_pct = dup_pct,
                 near_zero_var = near_zero_var,
                 high_card = high_card,
+                iqr_zero = iqr_zero,
                 outlier_n = outlier_n,
                 # An outlier COUNT cannot be read without the sample size behind
-                # it: Tukey's 1.5xIQR rule puts about 0.7% of normally
-                # distributed observations outside the fences, so 7 outliers in
-                # n=1000 is expected while 3 in n=15 is 20% of the data.
+                # it: Tukey's 1.5xIQR rule has an asymptotic Normal outside rate
+                # of 0.698%, rising in finite samples (~2% at n=30, ~3.5% at n=11).
                 outlier_pct = if (!is.na(outlier_n) && n_nonmiss > 0) {
                     round(outlier_n / n_nonmiss * 100, 1)
                 } else {
@@ -455,8 +637,14 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }, character(1))
         high_missing_vars <- high_missing_vars[!is.na(high_missing_vars)]
 
-        # Total sample size (used for small-sample checks and downstream reporting)
+        # Total and effective sample size (accounting for missingness so scattered
+        # missing data across variables is flagged consistently across notices,
+        # summary, and recommendations)
         n_total <- nrow(analysis_data)
+        n_complete <- sum(stats::complete.cases(analysis_data))
+        obs_counts <- vapply(summary_rows, function(r) as.integer(r$n - r$missing), integer(1))
+        min_obs <- if (length(obs_counts) > 0L) min(obs_counts) else n_total
+        eff_n <- min(n_total, min_obs, as.integer(n_complete))
 
         # Check for constant (zero variance), high cardinality, and severe outliers (>5%)
         near_zero_vars <- vapply(summary_rows, function(r) {
@@ -469,9 +657,12 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }, character(1))
         high_card_vars <- high_card_vars[!is.na(high_card_vars)]
 
+        # Exclude zero-IQR variables (where Tukey fences collapse to [Q1, Q1],
+        # e.g. 0/1 binary indicators or zero-inflated counts) and require at least
+        # 2 flagged observations to avoid small-sample single-point false alarms.
         high_outlier_vars <- vapply(summary_rows, function(r) {
             n_nonmiss_r <- r$n - r$missing
-            if (!is.na(r$outlier_n) && n_nonmiss_r > 0 &&
+            if (!isTRUE(r$iqr_zero) && !is.na(r$outlier_n) && r$outlier_n >= 2L && n_nonmiss_r > 0 &&
                 (r$outlier_n * 100 > n_nonmiss_r * 5 + 64 * .Machine$double.eps * max(1, n_nonmiss_r * 5))) {
                 r$variable
             } else {
@@ -480,23 +671,57 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }, character(1))
         high_outlier_vars <- high_outlier_vars[!is.na(high_outlier_vars)]
 
-        # Surface critical warnings in the `text` output so they persist even
-        # when the plain-language summary and recommendations panels are toggled off.
+        iqr_zero_vars <- vapply(summary_rows, function(r) {
+            if (isTRUE(r$iqr_zero)) r$variable else NA_character_
+        }, character(1))
+        iqr_zero_vars <- iqr_zero_vars[!is.na(iqr_zero_vars)]
+
+        # Surface critical warnings in both `notices` (plain-text banner) and
+        # `text` so they persist even when summary/recommendations are toggled off.
         critical_warnings <- character(0)
         if (length(high_missing_vars) > 0) {
+            private$.addNotice(
+                "STRONG_WARNING",
+                .("High missingness (>50%)"),
+                .fmt(.("Variables exceeding 50% missingness: {vars}. Complete-case analysis may be severely biased."),
+                     vars = paste(high_missing_vars, collapse = ", "))
+            )
             critical_warnings <- c(critical_warnings, paste0(
                 "<strong>", h(.("High missingness (>50%):")), "</strong> ",
                 esc(paste(high_missing_vars, collapse = ", "))))
         }
         if (length(near_zero_vars) > 0) {
+            private$.addNotice(
+                "STRONG_WARNING",
+                .("Constant (zero-variance) variables"),
+                .fmt(.("Variables with no variation at all: {vars}. Exclude from predictive models."),
+                     vars = paste(near_zero_vars, collapse = ", "))
+            )
             critical_warnings <- c(critical_warnings, paste0(
                 "<strong>", h(.("Constant (zero variance):")), "</strong> ",
                 esc(paste(near_zero_vars, collapse = ", "))))
         }
         if (n_total < 20) {
+            private$.addNotice(
+                "STRONG_WARNING",
+                .("Very small sample size"),
+                .fmt(.("Dataset has n={n} observations; statistical estimates may be unstable."),
+                     n = n_total)
+            )
             critical_warnings <- c(critical_warnings, paste0(
                 "<strong>", h(.("Very small sample size (n={n}):"), n = n_total), "</strong> ",
                 h(.("estimates may be unstable"))))
+        } else if (eff_n < 20) {
+            private$.addNotice(
+                "STRONG_WARNING",
+                .("Very small effective sample size"),
+                .fmt(.("Dataset has n={n} rows, but missing values reduce the effective sample to {eff} (complete cases: {complete}; minimum non-missing per variable: {minObs}); statistical estimates may be unstable."),
+                     n = n_total, eff = eff_n, complete = as.integer(n_complete), minObs = as.integer(min_obs))
+            )
+            critical_warnings <- c(critical_warnings, paste0(
+                "<strong>", h(.("Very small effective sample size (n={n} rows; complete cases: {complete}):"),
+                              n = n_total, complete = as.integer(n_complete)), "</strong> ",
+                h(.("missing values reduce the effective sample below 20; estimates may be unstable"))))
         }
         if (length(critical_warnings) > 0) {
             quality_results$critical_warnings <- paste0(
@@ -510,11 +735,13 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
 
         # Missing value analysis
         if (self$options$check_missing) {
+            threshold <- validated_threshold
             # OPTIMIZED: Extract directly from summary_rows instead of re-iterating
             missing_summary <- setNames(
                 vapply(summary_rows, function(row) {
+                    pct_str <- private$.formatPctAboveBoundary(row, c(threshold, 50), fixed_1dp = FALSE)
                     h(.("Missing: {missing}/{n} ({pct}%)"),
-                      missing = row$missing, n = row$n, pct = row$missing_pct)
+                      missing = row$missing, n = row$n, pct = pct_str)
                 }, character(1)),
                 vapply(summary_rows, function(r) r$variable, character(1))
             )
@@ -532,7 +759,6 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             mcar_msg <- private$.mcarTestMessage(analysis_data)
 
             # Threshold flagging
-            threshold <- self$options$missing_threshold_visual
             flags <- vapply(summary_rows, function(row) {
                 if (private$.missingAbove(row, threshold)) row$variable else NA_character_
             }, character(1))
@@ -541,6 +767,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             flag_html <- if (length(flags) > 0) {
                 paste0("<p><strong>", h(.("Variables exceeding {threshold}% missing:"), threshold = threshold),
                        "</strong> ", esc(paste(flags, collapse = ", ")), "</p>")
+            } else if (threshold > 50 && length(high_missing_vars) > 0) {
+                paste0("<p><em>", h(.("Note: 0 variables exceed the custom {threshold}% threshold, but the fixed >50% critical missingness warning above still applies."), threshold = threshold), "</em></p>")
             } else {
                 ""
             }
@@ -597,7 +825,12 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                     group_id <- match(row_keys, unique(row_keys))
                     first_rows <- which(!duplicated(group_id))
                     patterns <- do.call(paste, c(unname(lapply(analysis_data, function(x) {
-                        values <- as.character(x[first_rows])
+                        vals_sub <- x[first_rows]
+                        na_mask <- is.na(vals_sub)
+                        values <- as.character(vals_sub)
+                        lit_na <- !na_mask & values == "NA"
+                        values[na_mask] <- "<NA>"
+                        values[lit_na] <- "\"NA\""
                         if (any(grepl("||", values, fixed = TRUE), na.rm = TRUE))
                             values <- encodeString(values, quote = '"')
                         values
@@ -605,7 +838,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                     key_freq <- data.frame(Var1 = patterns, Freq = tabulate(group_id))
                     key_freq <- key_freq[key_freq$Freq > 1, ]
                     key_freq <- key_freq[order(-key_freq$Freq), ]
-                    top_keys <- head(key_freq, 5)
+                    top_keys <- utils::head(key_freq, 5)
                     top_lines <- vapply(seq_len(nrow(top_keys)), function(i) {
                         h(.("{pattern} (n={n})"),
                           pattern = esc(as.character(top_keys$Var1[i])),
@@ -619,8 +852,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                     paste0(
                         "<p style='margin-top: 8px; font-size: 0.9em; color: inherit; opacity: 0.85;'>",
                         "<em>", h(.("Missing-Value Duplicate Note:")), "</em> ",
-                        h(.("{na_dups} of the {dups} duplicate row(s) contain missing values (NA). Distinct patients who share the same unmeasured fields match as duplicate rows; verify patient identifiers before deduplicating."),
-                          na_dups = na_dup_rows, dups = duplicate_rows),
+                        h(.("{naDups} of the {dups} duplicate row(s) contain missing values (NA). Distinct patients who share the same unmeasured fields match as duplicate rows; verify patient identifiers before deduplicating."),
+                          naDups = na_dup_rows, dups = duplicate_rows),
                         "</p>"
                     )
                 } else {
@@ -669,9 +902,9 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             }
         }
 
-        # Complete cases analysis
-        if (length(var_list) > 1) {
-            complete_cases <- sum(complete.cases(analysis_data))
+        # Complete cases analysis (n_complete already computed above)
+        if (length(var_list) > 1L) {
+            complete_cases <- n_complete
             total_cases <- nrow(analysis_data)
             complete_pct <- round(complete_cases / total_cases * 100, 1)
 
@@ -700,7 +933,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             quality_results$visual <- visdat_results
         }
 
-        # Populate native Variable Quality Summary Table (guide §26)
+        # Populate native Variable Quality Summary Table (guide section 26)
         if (length(summary_rows) > 0) {
             qs <- self$results$qualitySummary
             existing_keys <- unlist(qs$rowKeys)
@@ -732,13 +965,20 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                     qs$addRow(rowKey = r$variable, values = vals)
                 }
             }
+            qs$setVisible(TRUE)
             qs$setNote("flags", paste(
                 .("Flags: constant (zero-variance) variables, high cardinality (many unique values), and IQR-based outlier counts for numeric variables."),
                 .("The constant flag identifies variables with no variation at all; it does not screen for the broader near-zero variance case (very low but non-zero variation), for which caret::nearZeroVar() is the appropriate tool."),
                 .("The high-cardinality flag is applied to categorical and text variables only (>50 unique values and >50% of non-missing observations); numeric, date/time, and logical variables are deliberately not flagged."),
                 .("A high %Duplicates is expected for categorical variables with few levels (a binary variable in n=500 reads about 99.6%) and only signals a problem for identifier variables."),
-                .fmt(.("Read %Outliers rather than the raw count: under Tukey's 1.5{times}IQR rule (computed with Hyndman-Fan type-7 quartiles, which can differ from boxplot hinges in small samples), about 0.7% of normally distributed observations fall outside the fences (the expected proportion does not grow with sample size, though it is estimated imprecisely in small samples, and the rule is not applied at all to variables with 10 or fewer non-missing values)."), times = "\u00d7")
+                .fmt(.("Read %Outliers rather than the raw count: under Tukey's 1.5{times}IQR rule (computed with Hyndman-Fan type-7 quartiles, which can differ from boxplot hinges in small samples), the asymptotic Normal outside rate is 0.698% (n -> Inf), whereas finite Normal samples have higher expected rates (~2% at n=30 and ~3.5% at n=11; Hoaglin, Iglewicz & Tukey, 1986). The rule is not applied to variables with 10 or fewer non-missing values, and the >5% summary warning requires at least 2 flagged values and IQR > 0."), times = "\u00d7")
             ))
+            if (length(iqr_zero_vars) > 0L) {
+                qs$setNote("iqr_zero", .fmt(
+                    .("Zero-IQR variables ({vars}): at least 75% of observed values are identical (typical for 0/1 binary indicators or zero-inflated counts), collapsing Tukey fences to the single point Q1 (Q1 = Q3) so every differing value is counted in Outliers; these variables are excluded from the >5% elevated-outlier warning."),
+                    vars = paste(iqr_zero_vars, collapse = ", ")
+                ))
+            }
         }
 
         # Combine all results and hide the HTML summary block when nothing populated it
@@ -751,7 +991,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         #   renderer rebuilds the frame from self$data, which jamovi re-reads for it (requiresData: true).
         plotData <- list(
             vars = var_list,
-            threshold = self$options$missing_threshold_visual
+            threshold = validated_threshold
         )
 
         if (self$options$plot_data_overview) {
@@ -790,14 +1030,16 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         if (self$options$showSummary) {
             private$.generateSummary(
                 summary_rows, n_total, high_missing_vars, near_zero_vars,
-                duplicate_rows, high_card_vars, high_outlier_vars
+                duplicate_rows, high_card_vars, high_outlier_vars,
+                iqr_zero_vars = iqr_zero_vars, n_complete = n_complete
             )
         }
 
         if (self$options$showRecommendations) {
             private$.generateRecommendations(
                 summary_rows, n_total, high_missing_vars, near_zero_vars,
-                duplicate_rows, high_card_vars, high_outlier_vars, na_dup_rows
+                duplicate_rows, high_card_vars, high_outlier_vars, na_dup_rows,
+                n_complete = n_complete
             )
         }
 
@@ -808,39 +1050,14 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
     },
 
     .generate_visdat_analysis = function(data) {
-        # Generate visdat analysis based on individual plot selections
+        h <- private$.h
 
-        # Safely require visdat
-        if (!requireNamespace("visdat", quietly = TRUE)) {
-            return(paste0(
-                "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-left: 4px solid #ffc107; margin: 10px 0; color: inherit;'>",
-                "<strong> Warning:</strong> visdat package not installed. Visual exploration disabled.<br>",
-                "Install via: <code>install.packages('visdat')</code>",
-                "</div>"
-            ))
-        }
-
-        missing_threshold <- self$options$missing_threshold_visual
-
-        # Determine which analyses are enabled
-        enabled_analyses <- c()
-        if (self$options$plot_data_overview) enabled_analyses <- c(enabled_analyses, "Data Overview")
-        if (self$options$plot_missing_patterns) enabled_analyses <- c(enabled_analyses, "Missing Patterns")
-        if (self$options$plot_data_types) enabled_analyses <- c(enabled_analyses, "Data Types")
-
-        # Generate visual analysis summary
-        header_html <- paste0(
-            "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-            "<h3 style='color: #1976d2; margin-top: 0;'>Visual Data Exploration (visdat)</h3>",
-            "<p>Visual data quality assessment via visdat (Tierney, 2017, Journal of Open Source Software)</p>",
-            "<p><strong>Enabled Analyses:</strong> ", paste(enabled_analyses, collapse = ", "), "</p>",
-            "</div>"
-        )
-
-        # Populate native Visual Analysis Overview Table (guide §26)
+        # Populate native Visual Analysis Overview Table (guide section 26) before checking
+        # visdat availability: these counts use base R only and should never remain
+        # blank when visual plot options are enabled.
         n_vars <- as.integer(ncol(data))
         n_obs <- as.integer(nrow(data))
-        missing_vars <- as.integer(sum(sapply(data, function(x) any(is.na(x)))))
+        missing_vars <- as.integer(sum(vapply(data, function(x) any(is.na(x)), logical(1))))
         complete_vars <- as.integer(n_vars - missing_vars)
 
         vo <- self$results$visualOverview
@@ -856,6 +1073,35 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 details = paste0(missing_vars, " / ", n_vars))
         fill_vo("complete_vars", .("Complete Variables"), complete_vars,
                 details = paste0(complete_vars, " / ", n_vars))
+        vo$setVisible(TRUE)
+
+        # Safely require visdat for plot narrative
+        if (!requireNamespace("visdat", quietly = TRUE)) {
+            return(paste0(
+                "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 15px; border-left: 4px solid #ffc107; margin: 10px 0; color: inherit;'>",
+                "<strong>", h(.("Warning:")), "</strong> ",
+                h(.("visdat package not installed. Visual exploration disabled.")), "<br>",
+                h(.("Install via: {cmd}"), cmd = "<code>install.packages('visdat')</code>"),
+                "</div>"
+            ))
+        }
+
+        missing_threshold <- private$.validatedThreshold()
+
+        # Determine which analyses are enabled
+        enabled_analyses <- character(0)
+        if (self$options$plot_data_overview) enabled_analyses <- c(enabled_analyses, .("Data Overview"))
+        if (self$options$plot_missing_patterns) enabled_analyses <- c(enabled_analyses, .("Missing Patterns"))
+        if (self$options$plot_data_types) enabled_analyses <- c(enabled_analyses, .("Data Types"))
+
+        # Generate visual analysis summary
+        header_html <- paste0(
+            "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
+            "<h3 style='color: inherit; margin-top: 0;'>", h(.("Visual Data Exploration (visdat)")), "</h3>",
+            "<p>", h(.("Visual data quality assessment via visdat (Tierney, 2017, Journal of Open Source Software)")), "</p>",
+            "<p><strong>", h(.("Enabled Analyses:")), "</strong> ", htmltools::htmlEscape(paste(enabled_analyses, collapse = ", ")), "</p>",
+            "</div>"
+        )
 
         # Analysis insights based on enabled plots
         insights_html <- private$.generate_visdat_insights(data, missing_threshold)
@@ -864,27 +1110,35 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
     },
 
     .generate_visdat_insights = function(data, threshold) {
-        # Generate insights based on enabled plot types
+        h <- private$.h
+        lip <- private$.lip
+        esc <- htmltools::htmlEscape
 
+        # Generate insights based on enabled plot types
         insights_html <- paste0(
             "<div style='background-color: rgba(255, 203, 33, 0.14); padding: 15px; border-radius: 8px; margin-bottom: 15px; color: inherit;'>",
-            "<h4 style='color: #f57f17; margin-top: 0;'>Visual Analysis Insights</h4>"
+            "<h4 style='color: inherit; margin-top: 0;'>", h(.("Visual Analysis Insights")), "</h4>"
         )
 
         if (self$options$plot_data_overview) {
-            # Data overview insights
             # Collapse multiple classes into single string to avoid length mismatch errors
-            var_types <- sapply(data, function(x) paste(class(x), collapse = "/"))
+            var_types <- vapply(data, function(x) paste(class(x), collapse = "/"), character(1))
             type_summary <- table(var_types)
 
             insights_html <- paste0(insights_html,
-                "<p><strong>Data Type Distribution:</strong></p>",
+                "<p><strong>", h(.("Data Type Distribution:")), "</strong></p>",
                 "<ul>"
             )
 
             for (type in names(type_summary)) {
+                cnt <- as.integer(type_summary[type])
+                cnt_label <- if (cnt == 1L) {
+                    h(.("{cnt} variable"), cnt = cnt)
+                } else {
+                    h(.("{cnt} variables"), cnt = cnt)
+                }
                 insights_html <- paste0(insights_html,
-                    "<li><strong>", type, ":</strong> ", type_summary[type], " variables</li>"
+                    "<li><strong>", esc(type), ":</strong> ", cnt_label, "</li>"
                 )
             }
             insights_html <- paste0(insights_html, "</ul>")
@@ -898,10 +1152,11 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             }, logical(1)))
 
             insights_html <- paste0(insights_html,
-                "<p><strong>Missing Value Patterns:</strong></p>",
+                "<p><strong>", h(.("Missing Value Patterns:")), "</strong></p>",
                 "<ul>",
-                "<li>Variables above ", threshold, "% missing threshold: ", vars_above_threshold, "</li>",
-                "<li>Total missing values: ", sum(missing_counts), "</li>",
+                "<li>", h(.("Variables above {threshold}% missing threshold: {count}"),
+                          threshold = threshold, count = vars_above_threshold), "</li>",
+                "<li>", h(.("Total missing values: {count}"), count = sum(missing_counts)), "</li>",
                 "</ul>"
             )
         }
@@ -917,16 +1172,16 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             other_vars <- ncol(data) - (char_vars + numeric_vars + factor_vars + date_vars + logical_vars)
 
             type_items <- paste0(
-                "<li>Character variables: ", char_vars, " (may need conversion)</li>",
-                "<li>Numeric variables: ", numeric_vars, " (ready for analysis)</li>",
-                "<li>Factor variables: ", factor_vars, " (categorical analysis ready)</li>",
-                "<li>Date/Time variables: ", date_vars, "</li>",
-                "<li>Logical variables: ", logical_vars, "</li>",
-                if (other_vars > 0L) paste0("<li>Other variable types: ", other_vars, "</li>") else ""
+                "<li>", h(.("Character variables: {count} (may need conversion)"), count = char_vars), "</li>",
+                "<li>", h(.("Numeric variables: {count} (ready for analysis)"), count = numeric_vars), "</li>",
+                "<li>", h(.("Factor variables: {count} (categorical analysis ready)"), count = factor_vars), "</li>",
+                "<li>", h(.("Date/Time variables: {count}"), count = date_vars), "</li>",
+                "<li>", h(.("Logical variables: {count}"), count = logical_vars), "</li>",
+                if (other_vars > 0L) paste0("<li>", h(.("Other variable types: {count}"), count = other_vars), "</li>") else ""
             )
 
             insights_html <- paste0(insights_html,
-                "<p><strong>Type Detection Results (Storage Types; see vis_guess plot below for cell-level inference):</strong></p>",
+                "<p><strong>", h(.("Type Detection Results (Storage Types; see vis_guess plot below for cell-level inference):")), "</strong></p>",
                 "<ul>",
                 type_items,
                 "</ul>"
@@ -935,11 +1190,11 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
 
         # Add recommendations
         insights_html <- paste0(insights_html,
-            "<p><strong>Recommendations:</strong></p>",
+            "<p><strong>", h(.("Recommendations:")), "</strong></p>",
             "<ul>",
-            "<li>Review visual plots below for detailed patterns</li>",
-            "<li>Address missing value issues before analysis</li>",
-            "<li>Validate data types match analysis requirements</li>",
+            lip(.("Review visual plots below for detailed patterns")),
+            lip(.("Address missing value issues before analysis")),
+            lip(.("Validate data types match analysis requirements")),
             "</ul>",
             "</div>"
         )
@@ -974,25 +1229,17 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }
 
         tryCatch({
-            # Create data overview plot
+            # Create data overview plot; apply theme elements only so vis_dat's
+            # fill scale (with na.value = "grey50") is preserved intact.
             plot <- .quietly(visdat::vis_dat(plotFrame)) +
-                ggtheme +
-                ggplot2::theme(
-                    axis.text.x = ggplot2::element_text(
-                        angle = 45,
-                        hjust = 0,
-                        vjust = 0.5,
-                        margin = ggplot2::margin(t = 5)
-                    ),
-                    plot.margin = ggplot2::margin(t = 5, r = 5, b = 40, l = 5)
-                )
+                private$.visdatTheme(ggtheme)
 
             print(plot)
             return(TRUE)
 
         }, error = function(e) {
             private$.placeholderPlot(.fmt(
-                .("The data overview plot could not be drawn for the {n} selected variable(s). Every other data quality check above is unaffected - only this picture is missing. This usually means one of the selected variables has a type the overview cannot display, such as a wide free-text field, a date/time column or a list column. Try removing those variables from the selection, or turn off 'Data overview plot' and read the Variable Quality Summary table instead. Technical detail: {detail}"),
+                .("The data overview plot could not be drawn for the {n} selected variable(s). Every other data quality check above is unaffected - only this picture is missing. This usually means the selection exceeds visdat's 900,000-cell display limit or contains a variable type the overview cannot display (such as a list column). Try selecting fewer variables, filtering rows, or turning off 'Data overview plot' and reading the Variable Quality Summary table instead. Technical detail: {detail}"),
                 n = ncol(plotFrame), detail = conditionMessage(e)
             ))
         })
@@ -1016,35 +1263,45 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }
 
         tryCatch({
-            # Create missing patterns plot
-            # Note: visdat::vis_miss doesn't have threshold highlighting capability
-            # It shows all missing values with sort_miss option
-            plot <- .quietly(visdat::vis_miss(
+            # Create missing patterns plot.
+            # visdat::vis_miss() uses an unnamed manual fill scale, which maps
+            # 100%-missing frames to grey80 (same as 0% missing), and jamovi's
+            # full ggtheme replaces the fill scale altogether. Pin named FALSE/TRUE
+            # colors while preserving vis_miss's Present/Missing % labels, and
+            # apply only theme elements from ggtheme with bottom legend preserved.
+            base_plot <- .quietly(visdat::vis_miss(
                 plotFrame,
                 sort_miss = TRUE,  # Sort by missingness for clarity
                 show_perc = TRUE,  # Show percentage missing
                 show_perc_col = TRUE  # Show percentage by column
-            )) +
+            ))
+            orig_fill <- base_plot$scales$get_scales("fill")
+            miss_labels <- if (!is.null(orig_fill) && is.character(orig_fill$labels) && length(orig_fill$labels) == 2L) {
+                orig_fill$labels
+            } else {
+                c("Present", "Missing")
+            }
+
+            plot <- .quietly(
+                base_plot +
+                    ggplot2::scale_fill_manual(
+                        name = "",
+                        values = c("FALSE" = "grey80", "TRUE" = "grey20"),
+                        limits = c(FALSE, TRUE),
+                        labels = miss_labels
+                    )
+            ) +
                 ggplot2::labs(
                     subtitle = .fmt(.("Missing value patterns (threshold for warnings: {threshold}%)"), threshold = plotData$threshold)
                 ) +
-                ggtheme +
-                ggplot2::theme(
-                    axis.text.x = ggplot2::element_text(
-                        angle = 45,
-                        hjust = 0,
-                        vjust = 0.5,
-                        margin = ggplot2::margin(t = 5)
-                    ),
-                    plot.margin = ggplot2::margin(t = 5, r = 5, b = 40, l = 5)
-                )
+                private$.visdatTheme(ggtheme, legend_bottom = TRUE)
 
             print(plot)
             return(TRUE)
 
         }, error = function(e) {
             private$.placeholderPlot(.fmt(
-                .("The missing-values pattern plot could not be drawn for the {n} selected variable(s). The missing-value counts and percentages in the summary table above are unaffected - only this picture is missing, so you cannot see how the gaps line up across variables. This usually means a selected variable has a type the plot cannot display, or that no value is missing at all. Try removing wide free-text or date variables from the selection and running again. Technical detail: {detail}"),
+                .("The missing-values pattern plot could not be drawn for the {n} selected variable(s). The missing-value counts and percentages in the summary table above are unaffected - only this picture is missing, so you cannot see how the gaps line up across variables. This usually means the selection exceeds visdat's 900,000-cell display limit or a selected variable has an unsupported type. Try selecting fewer variables or filtering rows and running again. Technical detail: {detail}"),
                 n = ncol(plotFrame), detail = conditionMessage(e)
             ))
         })
@@ -1074,18 +1331,10 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }
 
         tryCatch({
-            # Create data types plot
+            # Create data types plot; apply theme elements only so vis_guess's
+            # fill scale (with na.value = "grey50") is preserved intact.
             plot <- .quietly(visdat::vis_guess(plotFrame)) +
-                ggtheme +
-                ggplot2::theme(
-                    axis.text.x = ggplot2::element_text(
-                        angle = 45,
-                        hjust = 0,
-                        vjust = 0.5,
-                        margin = ggplot2::margin(t = 5)
-                    ),
-                    plot.margin = ggplot2::margin(t = 5, r = 5, b = 40, l = 5)
-                )
+                private$.visdatTheme(ggtheme)
 
             print(plot)
             return(TRUE)
@@ -1100,31 +1349,49 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
 
     .generateSummary = function(summary_rows, n_total, high_missing_vars, near_zero_vars,
                                 duplicate_rows, high_card_vars = character(0),
-                                high_outlier_vars = character(0)) {
-        # Generate plain-language summary of data quality assessment
+                                high_outlier_vars = character(0),
+                                iqr_zero_vars = character(0),
+                                n_complete = n_total) {
+        h <- private$.h
+        esc <- htmltools::htmlEscape
 
         n_vars_analyzed <- length(summary_rows)
-        threshold <- self$options$missing_threshold_visual
+        threshold <- private$.validatedThreshold()
 
         # Identify the single worst variable for missingness using UNROUNDED
         # proportions (VAL-dataquality-04) so 50.04% always beats 49.96% and
-        # agrees with high_missing_vars.
+        # agrees with high_missing_vars. Format with extra decimals whenever
+        # rounding would collapse a strictly-above-threshold value to the boundary.
         miss_props <- vapply(summary_rows, function(r) {
             if (r$n > 0) r$missing / r$n else 0
         }, numeric(1))
         worst_idx <- if (length(miss_props) > 0) which.max(miss_props) else integer(0)
         worst_missing_var <- if (length(worst_idx) > 0) summary_rows[[worst_idx]]$variable else NA_character_
-        max_missing_pct_exact <- if (length(worst_idx) > 0) miss_props[worst_idx] * 100 else 0
-        max_missing_pct_str <- if (max_missing_pct_exact > 50 && round(max_missing_pct_exact, 1) == 50) {
-            sprintf("%.2f%%", max_missing_pct_exact)
+        max_missing_pct_str <- if (length(worst_idx) > 0) {
+            paste0(private$.formatPctAboveBoundary(summary_rows[[worst_idx]], c(threshold, 50), fixed_1dp = TRUE), "%")
         } else {
-            sprintf("%.1f%%", max_missing_pct_exact)
+            "0.0%"
         }
 
+        # Effective sample size accounts for missingness so a table with 100 rows
+        # and 95% missing values is never rated as having a large sample.
+        obs_counts <- vapply(summary_rows, function(r) as.integer(r$n - r$missing), integer(1))
+        min_obs <- if (length(obs_counts) > 0L) min(obs_counts) else n_total
+        eff_n <- min(n_total, min_obs, as.integer(n_complete))
+
         # Get duplicate info
-        dup_count <- if (!is.null(duplicate_rows) && !is.na(duplicate_rows)) duplicate_rows else 0
+        dup_count <- if (!is.null(duplicate_rows) && !is.na(duplicate_rows)) as.integer(duplicate_rows) else 0L
         row_level_dupes <- isTRUE(self$options$row_level_duplicates)
-        dup_type <- if (row_level_dupes) "rows" else "values"
+
+        # Disabled optional checks so users never mistake an unchecked run for an all-clear
+        unchecked <- character(0)
+        if (!isTRUE(self$options$check_missing))
+            unchecked <- c(unchecked, .("Missing value analysis (including Little's MCAR test)"))
+        if (!isTRUE(self$options$check_duplicates)) {
+            unchecked <- c(unchecked, .("Duplicate detection (row-level and value-level)"))
+        } else if (!row_level_dupes) {
+            unchecked <- c(unchecked, .("Row-level duplicate detection"))
+        }
 
         # Count variables exceeding the user's own stated missingness tolerance
         vars_above_threshold <- sum(vapply(summary_rows, function(r) {
@@ -1132,137 +1399,210 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }, logical(1)))
 
         # Shared "no flags" criterion covering every flag raised in the summary
-        # table and Recommended Actions (including high cardinality and >5% outliers).
+        # table and Recommended Actions (including high cardinality, >5% outliers,
+        # and effective sample size after missingness).
         no_flags_raised <- length(high_missing_vars) == 0 &&
             vars_above_threshold == 0 &&
-            (!row_level_dupes || dup_count == 0) &&
+            (!row_level_dupes || dup_count == 0L) &&
             length(near_zero_vars) == 0 &&
             length(high_card_vars) == 0 &&
             length(high_outlier_vars) == 0 &&
-            n_total >= 30
+            eff_n >= 30
 
         # Determine overall assessment. This describes what the checks found, not
         # whether the data are fit for any particular purpose.
         overall_assessment <- if (no_flags_raised) {
-            "No quality flags raised by the checks that were run"
-        } else if (n_total < 20 || length(high_missing_vars) > 0) {
-            "Quality flags raised - see Recommended Actions below"
+            h(.("No quality flags raised by the checks that were run"))
+        } else if (eff_n < 20 || length(high_missing_vars) > 0) {
+            h(.("Quality flags raised - see Recommended Actions below"))
         } else {
-            "Minor quality flags raised - see Recommended Actions below"
+            h(.("Minor quality flags raised - see Recommended Actions below"))
+        }
+
+        # Intro sentence (complete translatable sentences for singular/plural)
+        vars_strong <- if (n_vars_analyzed == 1L) {
+            paste0("<strong>", h(.("{n} variable"), n = n_vars_analyzed), "</strong>")
+        } else {
+            paste0("<strong>", h(.("{n} variables"), n = n_vars_analyzed), "</strong>")
+        }
+        obs_strong <- if (n_total == 1L) {
+            paste0("<strong>", h(.("{n} observation"), n = n_total), "</strong>")
+        } else {
+            paste0("<strong>", h(.("{n} observations"), n = n_total), "</strong>")
+        }
+        analyzed_sentence <- h(.("Analyzed {vars} from {obs}."), vars = vars_strong, obs = obs_strong)
+
+        # Missing data bullet
+        missing_item <- ""
+        if (self$options$check_missing || vars_above_threshold > 0L || length(high_missing_vars) > 0L) {
+            n_high <- length(high_missing_vars)
+            worst_em <- if (!is.na(worst_missing_var)) paste0("<em>", esc(worst_missing_var), "</em>") else ""
+            if (threshold > 50 && n_high > 0L && vars_above_threshold < n_high) {
+                crit_part <- if (n_high == 1L) {
+                    h(.("{nHigh} variable exceeds the fixed >50% critical missingness threshold"), nHigh = n_high)
+                } else {
+                    h(.("{nHigh} variables exceed the fixed >50% critical missingness threshold"), nHigh = n_high)
+                }
+                custom_part <- if (vars_above_threshold == 1L) {
+                    h(.("{nCustom} exceeds the custom {threshold}% threshold"), nCustom = vars_above_threshold, threshold = threshold)
+                } else {
+                    h(.("{nCustom} exceed the custom {threshold}% threshold"), nCustom = vars_above_threshold, threshold = threshold)
+                }
+                missing_body <- h(.("{crit} ({custom}; highest: {var} at {pct} missing)"),
+                                  crit = crit_part, custom = custom_part, var = worst_em, pct = esc(max_missing_pct_str))
+            } else {
+                base_part <- if (vars_above_threshold == 1L) {
+                    h(.("{n} variable exceeds {threshold}% missing threshold"), n = vars_above_threshold, threshold = threshold)
+                } else {
+                    h(.("{n} variables exceed {threshold}% missing threshold"), n = vars_above_threshold, threshold = threshold)
+                }
+                if (n_high > 0L && !is.na(worst_missing_var)) {
+                    missing_body <- h(.("{base} (highest: {var} at {pct} missing)"),
+                                      base = base_part, var = worst_em, pct = esc(max_missing_pct_str))
+                } else {
+                    missing_body <- base_part
+                }
+            }
+            missing_item <- paste0("<li><strong>", h(.("Missing Data:")), "</strong> ", missing_body, "</li>")
+        }
+
+        # Duplicate bullet
+        dup_item <- ""
+        if (self$options$check_duplicates) {
+            dup_body <- if (row_level_dupes) {
+                if (dup_count == 0L) {
+                    h(.("{n} duplicate rows detected"), n = dup_count)
+                } else if (dup_count == 1L) {
+                    h(.("{n} duplicate row detected - review for data entry errors, valid repetitions, or shared missingness patterns"), n = dup_count)
+                } else {
+                    h(.("{n} duplicate rows detected - review for data entry errors, valid repetitions, or shared missingness patterns"), n = dup_count)
+                }
+            } else {
+                if (dup_count == 0L) {
+                    h(.("{n} duplicate values detected"), n = dup_count)
+                } else if (dup_count == 1L) {
+                    h(.("{n} duplicate value detected - expected for categorical variables; only diagnostic for identifier variables"), n = dup_count)
+                } else {
+                    h(.("{n} duplicate values detected - expected for categorical variables; only diagnostic for identifier variables"), n = dup_count)
+                }
+            }
+            dup_item <- paste0("<li><strong>", h(.("Duplicates:")), "</strong> ", dup_body, "</li>")
+        }
+
+        # Constant variables bullet
+        const_item <- ""
+        if (length(near_zero_vars) > 0L) {
+            const_em <- paste0("<em>", paste(esc(near_zero_vars), collapse = ", "), "</em>")
+            const_body <- if (length(near_zero_vars) == 1L) {
+                h(.("{n} variable has no variation at all ({vars})"), n = length(near_zero_vars), vars = const_em)
+            } else {
+                h(.("{n} variables have no variation at all ({vars})"), n = length(near_zero_vars), vars = const_em)
+            }
+            const_item <- paste0("<li><strong>", h(.("Constant Variables:")), "</strong> ", const_body, "</li>")
+        }
+
+        # High cardinality bullet
+        hc_item <- ""
+        if (length(high_card_vars) > 0L) {
+            hc_em <- paste0("<em>", paste(esc(high_card_vars), collapse = ", "), "</em>")
+            hc_body <- if (length(high_card_vars) == 1L) {
+                h(.("{n} categorical/text variable flagged ({vars})"), n = length(high_card_vars), vars = hc_em)
+            } else {
+                h(.("{n} categorical/text variables flagged ({vars})"), n = length(high_card_vars), vars = hc_em)
+            }
+            hc_item <- paste0("<li><strong>", h(.("High Cardinality:")), "</strong> ", hc_body, "</li>")
+        }
+
+        # Outliers (>5%) bullet
+        out_item <- ""
+        if (length(high_outlier_vars) > 0L) {
+            out_em <- paste0("<em>", paste(esc(high_outlier_vars), collapse = ", "), "</em>")
+            out_body <- if (length(high_outlier_vars) == 1L) {
+                h(.("{n} numeric variable exceeds 5% outside Tukey 1.5\u00d7IQR fences ({vars})"),
+                  n = length(high_outlier_vars), vars = out_em)
+            } else {
+                h(.("{n} numeric variables exceed 5% outside Tukey 1.5\u00d7IQR fences ({vars})"),
+                  n = length(high_outlier_vars), vars = out_em)
+            }
+            out_item <- paste0("<li><strong>", h(.("Outliers (>5%):")), "</strong> ", out_body, "</li>")
+        }
+
+        # Zero-IQR numeric variables disclosure
+        iqr_zero_item <- ""
+        if (length(iqr_zero_vars) > 0L) {
+            iz_em <- paste0("<em>", paste(esc(iqr_zero_vars), collapse = ", "), "</em>")
+            iz_body <- if (length(iqr_zero_vars) == 1L) {
+                h(.("{n} numeric variable ({vars}) has IQR = 0 (typical for 0/1 binary indicators or zero-inflated counts); Tukey fences collapse to the single point Q1 (Q1 = Q3), so it is excluded from the >5% outlier warning"),
+                  n = length(iqr_zero_vars), vars = iz_em)
+            } else {
+                h(.("{n} numeric variables ({vars}) have IQR = 0 (typical for 0/1 binary indicators or zero-inflated counts); Tukey fences collapse to the single point Q1 (Q1 = Q3), so they are excluded from the >5% outlier warning"),
+                  n = length(iqr_zero_vars), vars = iz_em)
+            }
+            iqr_zero_item <- paste0("<li><strong>", h(.("Zero-IQR Numeric Variables:")), "</strong> ", iz_body, "</li>")
+        }
+
+        # Sample size assessment bullet
+        size_prefix <- if (eff_n < n_total) {
+            h(.("n={n} rows (complete cases: {complete}; minimum non-missing per variable: {minObs})"),
+              n = n_total, complete = as.integer(n_complete), minObs = as.integer(min_obs))
+        } else {
+            h(.("n={n} rows"), n = n_total)
+        }
+        size_band <- if (eff_n < 20) {
+            h(.("very small effective sample, estimates may be unstable"))
+        } else if (eff_n < 30) {
+            h(.("small effective sample, use caution with complex analyses"))
+        } else if (eff_n < 100) {
+            h(.("moderate row count for basic descriptive comparisons; verify outcome event counts before multivariable modeling"))
+        } else {
+            h(.("larger row count; statistical power and model feasibility still depend on outcome event counts, predictors, and independent patients"))
+        }
+        size_caveat <- h(.("counts rows; if multiple cores, slides, or visits exist per patient, effective sample size is the number of independent patients"))
+        sample_size_item <- paste0(
+            "<li><strong>", h(.("Sample Size:")), "</strong> ",
+            size_prefix, " - ", size_band, " (", size_caveat, ")</li>"
+        )
+
+        # Disabled optional checks bullet
+        unchecked_item <- if (length(unchecked) > 0L) {
+            paste0("<li><strong>", h(.("Checks Not Enabled:")), "</strong> ",
+                   esc(paste(unchecked, collapse = "; ")), "</li>")
+        } else {
+            ""
         }
 
         summary_html <- paste0(
             "<div style='background-color: rgba(33, 159, 43, 0.1); padding: 20px; border-radius: 8px; border-left: 5px solid #4caf50; color: inherit;'>",
-            "<h3 style='color: #2e7d32; margin-top: 0;'> Plain-Language Summary</h3>",
+            "<h3 style='color: inherit; margin-top: 0;'>", h(.("Plain-Language Summary")), "</h3>",
 
             "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-            "<p style='font-size: 1.1em; line-height: 1.6;'>",
-            sprintf("Analyzed <strong>%d variable%s</strong> from <strong>%d observation%s</strong>. ",
-                    n_vars_analyzed, if (n_vars_analyzed == 1) "" else "s",
-                    n_total, if (n_total == 1) "" else "s"),
-            "</p>",
+            "<p style='font-size: 1.1em; line-height: 1.6;'>", analyzed_sentence, "</p>",
 
-            "<h4 style='color: #2e7d32; margin-top: 15px;'>Key Findings:</h4>",
+            "<h4 style='color: inherit; margin-top: 15px;'>", h(.("Key Findings:")), "</h4>",
             "<ul style='line-height: 1.8;'>",
-
-            # Missing data summary: emitted whenever check_missing is on OR any
-            # missingness flag fired (VAL-dataquality-08), so Key Findings always
-            # explains why Overall Assessment raised a flag.
-            if (self$options$check_missing || vars_above_threshold > 0 || length(high_missing_vars) > 0) {
-                paste0(
-                    sprintf("<li><strong>Missing Data:</strong> %d variable%s exceed%s %g%% missing threshold",
-                            vars_above_threshold,
-                            if (vars_above_threshold == 1) "" else "s",
-                            if (vars_above_threshold == 1) "s" else "",
-                            threshold),
-                    if (length(high_missing_vars) > 0 && !is.na(worst_missing_var)) {
-                        sprintf(" (highest: <em>%s</em> at %s missing)",
-                                htmltools::htmlEscape(worst_missing_var), max_missing_pct_str)
-                    } else {
-                        ""
-                    },
-                    "</li>"
-                )
-            } else {
-                ""
-            },
-
-            # Duplicate summary
-            if (self$options$check_duplicates) {
-                sprintf("<li><strong>Duplicates:</strong> %d duplicate %s detected%s</li>",
-                        dup_count, dup_type,
-                        if (dup_count == 0) {
-                            ""
-                        } else if (row_level_dupes) {
-                            " - review for data entry errors, valid repetitions, or shared missingness patterns"
-                        } else {
-                            " - expected for categorical variables; only diagnostic for identifier variables"
-                        })
-            } else {
-                ""
-            },
-
-            # Constant variables flag
-            if (length(near_zero_vars) > 0) {
-                sprintf("<li><strong>Constant Variables:</strong> %d variable%s ha%s no variation at all (<em>%s</em>)</li>",
-                        length(near_zero_vars),
-                        if (length(near_zero_vars) == 1) "" else "s",
-                        if (length(near_zero_vars) == 1) "s" else "",
-                        paste(htmltools::htmlEscape(near_zero_vars), collapse = ", "))
-            } else {
-                ""
-            },
-
-            # High cardinality flag (categorical/text only)
-            if (length(high_card_vars) > 0) {
-                sprintf("<li><strong>High Cardinality:</strong> %d categorical/text variable%s flagged (<em>%s</em>)</li>",
-                        length(high_card_vars),
-                        if (length(high_card_vars) == 1) "" else "s",
-                        paste(htmltools::htmlEscape(high_card_vars), collapse = ", "))
-            } else {
-                ""
-            },
-
-            # Severe outliers (>5% outside Tukey 1.5xIQR fences)
-            if (length(high_outlier_vars) > 0) {
-                sprintf("<li><strong>Outliers (&gt;5%%):</strong> %d numeric variable%s exceed 5%% outside Tukey 1.5\u00d7IQR fences (<em>%s</em>)</li>",
-                        length(high_outlier_vars),
-                        if (length(high_outlier_vars) == 1) "" else "s",
-                        paste(htmltools::htmlEscape(high_outlier_vars), collapse = ", "))
-            } else {
-                ""
-            },
-
-            # Sample size assessment (rows; clustering caveat included)
-            sprintf("<li><strong>Sample Size:</strong> n=%d ", n_total),
-            if (n_total < 20) {
-                "- very small, estimates may be unstable"
-            } else if (n_total < 30) {
-                "- small, use caution with complex analyses"
-            } else if (n_total < 100) {
-                "- adequate for basic analyses"
-            } else {
-                "- good for most statistical analyses"
-            },
-            " (counts rows; if multiple cores, slides, or visits exist per patient, effective sample size is the number of independent patients)</li>",
-
+            missing_item,
+            dup_item,
+            const_item,
+            hc_item,
+            out_item,
+            iqr_zero_item,
+            sample_size_item,
+            unchecked_item,
             "</ul>",
             "</div>",
 
-            # Overall assessment box. Translucent tints (they composite to the
-            # former #d1f2eb / #fff3cd over a white ground) plus an explicit
-            # color: inherit, so the text stays readable in jamovi's dark theme.
+            # Overall assessment box. Translucent tints plus explicit color: inherit
+            # keep text legible in jamovi's dark theme.
             sprintf(
                 "<div style='background-color: %s; color: inherit; padding: 15px; border-radius: 5px; border-left: 4px solid %s;'>",
                 if (no_flags_raised) "rgba(25, 190, 155, 0.2)" else "rgba(255, 195, 5, 0.2)",
                 if (no_flags_raised) "#00695c" else "#ff8f00"
             ),
-            "<p style='margin: 0; font-weight: bold;'>Overall Assessment: ", overall_assessment, "</p>",
+            "<p style='margin: 0; font-weight: bold;'>", h(.("Overall Assessment:")), " ", overall_assessment, "</p>",
             "</div>",
 
             "<p style='margin-top: 15px; font-size: 0.9em; color: inherit; opacity: 0.75;'>",
-            "<em> This summary is written in plain language for clinical documentation. ",
-            "Copy this text for inclusion in study reports, quality control logs, or data management plans.</em>",
+            "<em>", h(.("This summary is written in plain language for clinical documentation. Copy this text for inclusion in study reports, quality control logs, or data management plans.")), "</em>",
             "</p>",
 
             "</div>"
@@ -1273,51 +1613,57 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
 
     .generateRecommendations = function(summary_rows, n_total, high_missing_vars, near_zero_vars,
                                         duplicate_rows, high_card_vars = character(0),
-                                        high_outlier_vars = character(0), na_dup_rows = 0L) {
-        # Generate actionable recommendations for addressing quality issues
+                                        high_outlier_vars = character(0), na_dup_rows = 0L,
+                                        n_complete = n_total) {
+        h <- private$.h
+        li <- private$.li
+        lip <- private$.lip
+        esc <- htmltools::htmlEscape
 
         recs_html <- paste0(
             "<div style='background-color: rgba(255, 169, 33, 0.14); padding: 20px; border-radius: 8px; border-left: 5px solid #ff8f00; color: inherit;'>",
-            "<h3 style='color: #e65100; margin-top: 0;'> Recommended Actions</h3>",
+            "<h3 style='color: inherit; margin-top: 0;'>", h(.("Recommended Actions")), "</h3>",
 
             "<p style='font-size: 1.05em; margin-bottom: 20px;'>",
-            "Based on the quality assessment, here are specific actions to improve your data before analysis:",
+            h(.("Based on the quality assessment, here are specific actions to improve your data before analysis:")),
             "</p>"
         )
 
         has_recommendations <- FALSE
 
         # High missingness recommendations
-        if (length(high_missing_vars) > 0) {
+        if (length(high_missing_vars) > 0L) {
             has_recommendations <- TRUE
+            pct_incomplete <- if (n_total > 0) ceiling((n_total - as.integer(n_complete)) / n_total * 100) else 60
+            m_rec <- max(51L, as.integer(pct_incomplete))
+            mice_code <- paste0("<code>mice::mice(data, m=", m_rec, ")</code>")
             recs_html <- paste0(recs_html,
                 "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-                "<h4 style='color: #e65100; margin-top: 0;'> High Missingness (>50%)</h4>",
-                "<p><strong>Variables affected:</strong> ", paste(htmltools::htmlEscape(high_missing_vars), collapse = ", "), "</p>",
-                "<p><strong>Actions:</strong></p>",
+                "<h4 style='color: inherit; margin-top: 0;'>", h(.("High Missingness (>50%)")), "</h4>",
+                "<p><strong>", h(.("Variables affected:")), "</strong> ", paste(esc(high_missing_vars), collapse = ", "), "</p>",
+                "<p><strong>", h(.("Actions:")), "</strong></p>",
                 "<ol style='line-height: 1.8;'>",
-                "<li><strong>Investigate root cause:</strong> Why is data missing? (not collected, measurement failure, data entry error)</li>",
-                "<li><strong>Consider exclusion:</strong> Variables with >50% missing often provide limited information</li>",
-                "<li><strong>If retaining, use imputation:</strong>",
+                li(.("Investigate root cause:"), .("Why is data missing? (not collected, measurement failure, data entry error)")),
+                li(.("Consider exclusion:"), .("Variables with >50% missing often provide limited information")),
+                "<li><strong>", h(.("If retaining, use imputation:")), "</strong>",
                 "<ul>",
-                "<li>Multiple imputation (mice package): <code>mice::mice(data, m=50)</code> (uses variable-type-appropriate defaults such as pmm for numeric and logreg/polyreg for factors; White, Royston &amp; Wood 2011 recommend setting m at least equal to the percentage of incomplete cases)</li>",
-                "<li>Review Little's MCAR test when available, but do not infer MAR solely from this test</li>",
-                "<li>Report imputation method and sensitivity analysis in your manuscript</li>",
+                "<li>", h(.("Multiple imputation (mice package): {code} (uses variable-type-appropriate defaults such as pmm for numeric, logreg/polyreg for unordered factors, and polr for ordered factors; White, Royston & Wood 2011 recommend setting m at least equal to the percentage of incomplete cases, here ~{pct}%)"),
+                          code = mice_code, pct = m_rec), "</li>",
+                lip(.("Review Little's MCAR test when available, but do not infer MAR solely from this test")),
+                lip(.("Report imputation method and sensitivity analysis in your manuscript")),
                 "</ul></li>",
-                "<li><strong>Alternative:</strong> Restrict to complete cases but report potential selection bias</li>",
+                li(.("Alternative:"), .("Restrict to complete cases but report potential selection bias")),
                 "</ol>",
                 "<p style='background-color: rgba(255, 202, 33, 0.23); padding: 10px; border-radius: 4px; margin-top: 10px; color: inherit;'>",
-                "<strong> Warning:</strong> Listwise deletion (complete-case analysis) with >50% missing can severely bias results. ",
-                "Consult a statistician if you're uncertain about the best approach.",
+                "<strong>", h(.("Warning:")), "</strong> ",
+                h(.("Listwise deletion (complete-case analysis) with >50% missing can severely bias results. Consult a statistician if you're uncertain about the best approach.")),
                 "</p>",
                 "</div>"
             )
         }
 
-        # Moderate missingness: above the user's flag threshold, up to 50%. The
-        # lower bound used to be a fixed 10, so the summary and this panel could
-        # flag different variables for the same data.
-        threshold <- self$options$missing_threshold_visual
+        # Moderate missingness: above the user's flag threshold, up to 50%.
+        threshold <- private$.validatedThreshold()
         moderate_missing_vars <- vapply(summary_rows, function(r) {
             if (private$.missingAbove(r, threshold) && !private$.missingAbove(r, 50)) {
                 r$variable
@@ -1327,177 +1673,259 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }, character(1))
         moderate_missing_vars <- moderate_missing_vars[!is.na(moderate_missing_vars)]
 
-        if (length(moderate_missing_vars) > 0) {
+        if (length(moderate_missing_vars) > 0L) {
             has_recommendations <- TRUE
             recs_html <- paste0(recs_html,
                 "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-                sprintf("<h4 style='color: #ff8f00; margin-top: 0;'> Moderate Missingness (%g-50%%)</h4>", threshold),
-                "<p><strong>Variables affected:</strong> ", paste(htmltools::htmlEscape(moderate_missing_vars), collapse = ", "), "</p>",
-                "<p><strong>Recommended approach:</strong></p>",
+                "<h4 style='color: inherit; margin-top: 0;'>",
+                h(.("Moderate Missingness ({threshold}-50%)"), threshold = threshold), "</h4>",
+                "<p><strong>",
+                h(.("Variables affected (>{threshold}% to \u226450% missing):"), threshold = threshold),
+                "</strong> ", paste(esc(moderate_missing_vars), collapse = ", "), "</p>",
+                "<p><strong>", h(.("Recommended approach:")), "</strong></p>",
                 "<ul style='line-height: 1.8;'>",
-                "<li><strong>Preferred:</strong> Multiple imputation with sensitivity analysis</li>",
-                "<li><strong>Complete-case analysis:</strong> Consider only when MCAR is substantively plausible; a non-significant Little's test does not prove MCAR</li>",
-                "<li><strong>Report:</strong> Compare baseline characteristics between complete vs. incomplete cases</li>",
-                "<li><strong>Document:</strong> State missingness mechanism and handling method in Methods section</li>",
+                li(.("Preferred:"), .("Multiple imputation with sensitivity analysis")),
+                li(.("Complete-case analysis:"), .("Consider only when MCAR is substantively plausible; a non-significant Little's test does not prove MCAR")),
+                li(.("Report:"), .("Compare baseline characteristics between complete vs. incomplete cases")),
+                li(.("Document:"), .("State missingness mechanism and handling method in Methods section")),
                 "</ul>",
                 "</div>"
             )
         }
 
-        # Duplicate recommendations
-        dup_count <- if (!is.null(duplicate_rows) && !is.na(duplicate_rows)) duplicate_rows else 0
-        if (dup_count > 0) {
+        # Duplicate recommendations (row-level duplicates are a flag; value-level
+        # repetition is styled as a neutral informational note so it never clashes
+        # with the all-clear card below).
+        dup_count <- if (!is.null(duplicate_rows) && !is.na(duplicate_rows)) as.integer(duplicate_rows) else 0L
+        if (dup_count > 0L) {
             row_level_dupes <- isTRUE(self$options$row_level_duplicates)
-            if (row_level_dupes)
+            if (row_level_dupes) {
                 has_recommendations <- TRUE
-            dup_type <- if (row_level_dupes) "duplicate rows" else "duplicate values"
-            recs_html <- paste0(recs_html,
-                "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-                "<h4 style='color: #e65100; margin-top: 0;'> ", dup_count, " ", dup_type, " Detected</h4>",
-                "<p><strong>Actions:</strong></p>",
-                "<ol style='line-height: 1.8;'>",
-                if (row_level_dupes) {
-                    paste0(
-                        "<li><strong>Review patient identifiers:</strong> Check if duplicates represent same patient (data entry error), repeated specimens/visits, or distinct patients sharing missing values (NA)</li>",
-                        if (na_dup_rows > 0L) {
-                            sprintf("<li><strong>Check missing-value matches:</strong> %d of the %d duplicate row(s) contain NA values; do not run <code>dplyr::distinct()</code> blindly or distinct patients with unmeasured fields will be dropped</li>", na_dup_rows, dup_count)
-                        } else {
-                            ""
-                        },
-                        "<li><strong>If same patient:</strong> Merge records, keeping most complete/recent data</li>",
-                        "<li><strong>If different patients:</strong> Check for ID assignment errors or add patient ID to the selection before deduplicating</li>",
-                        "<li><strong>Remove confirmed duplicates only:</strong> Use <code>dplyr::distinct()</code> after verifying patient identifiers</li>"
-                    )
+                dup_head <- if (dup_count == 1L) {
+                    h(.("{n} Duplicate Row Detected"), n = dup_count)
                 } else {
-                    paste0(
-                        "<li><strong>For categorical variables:</strong> High duplicates are normal (e.g., many patients with 'Male' gender)</li>",
-                        "<li><strong>For continuous variables:</strong> Investigate if duplicates are biologically plausible</li>",
-                        "<li><strong>For ID variables:</strong> Duplicates likely indicate data errors - review source data</li>"
-                    )
-                },
-                "</ol>",
-                "</div>"
-            )
+                    h(.("{n} Duplicate Rows Detected"), n = dup_count)
+                }
+                na_dup_li <- if (na_dup_rows > 0L) {
+                    paste0("<li><strong>", h(.("Check missing-value matches:")), "</strong> ",
+                           h(.("{naDups} of the {dups} duplicate row(s) contain NA values; do not run {code} blindly or distinct patients with unmeasured fields will be dropped"),
+                             naDups = na_dup_rows, dups = dup_count, code = "<code>dplyr::distinct()</code>"),
+                           "</li>")
+                } else {
+                    ""
+                }
+                recs_html <- paste0(recs_html,
+                    "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
+                    "<h4 style='color: inherit; margin-top: 0;'>", dup_head, "</h4>",
+                    "<p><strong>", h(.("Actions:")), "</strong></p>",
+                    "<ol style='line-height: 1.8;'>",
+                    li(.("Review patient identifiers:"), .("Check if duplicates represent same patient (data entry error), repeated specimens/visits, or distinct patients sharing missing values (NA)")),
+                    na_dup_li,
+                    li(.("If same patient:"), .("Merge records, keeping most complete/recent data")),
+                    li(.("If different patients:"), .("Check for ID assignment errors or add patient ID to the selection before deduplicating")),
+                    "<li><strong>", h(.("Remove confirmed duplicates only:")), "</strong> ",
+                    h(.("Use {code} after verifying patient identifiers"), code = "<code>dplyr::distinct()</code>"), "</li>",
+                    "</ol>",
+                    "</div>"
+                )
+            } else {
+                val_head <- if (dup_count == 1L) {
+                    h(.("Value-Level Repetition Context ({n} repeated value)"), n = dup_count)
+                } else {
+                    h(.("Value-Level Repetition Context ({n} repeated values)"), n = dup_count)
+                }
+                recs_html <- paste0(recs_html,
+                    "<div style='background-color: rgba(33, 152, 239, 0.10); color: inherit; padding: 15px; border-left: 4px solid #1976d2; border-radius: 5px; margin-bottom: 15px;'>",
+                    "<h4 style='color: inherit; margin-top: 0;'>", val_head, "</h4>",
+                    "<p><strong>", h(.("Interpretation (informational - not a quality flag by itself):")), "</strong></p>",
+                    "<ul style='line-height: 1.8;'>",
+                    li(.("For categorical variables:"), .("High repetition is expected (e.g., many patients sharing 'Male' or 'Stage II')")),
+                    li(.("For continuous variables:"), .("Check whether repeated values reflect normal rounding or sensor/entry artifacts")),
+                    li(.("For ID variables:"), .("Repeated identifiers likely indicate duplicate records - enable 'Duplicate rows' to audit row signatures")),
+                    "</ul>",
+                    "</div>"
+                )
+            }
         }
 
         # High cardinality recommendations (categorical/text variables)
-        if (length(high_card_vars) > 0) {
+        if (length(high_card_vars) > 0L) {
             has_recommendations <- TRUE
             recs_html <- paste0(recs_html,
                 "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-                "<h4 style='color: #ff8f00; margin-top: 0;'> High-Cardinality Categorical/Text Variables</h4>",
-                "<p><strong>Variables affected:</strong> ", paste(htmltools::htmlEscape(high_card_vars), collapse = ", "), "</p>",
-                "<p><strong>Actions:</strong></p>",
+                "<h4 style='color: inherit; margin-top: 0;'>", h(.("High-Cardinality Categorical/Text Variables")), "</h4>",
+                "<p><strong>", h(.("Variables affected:")), "</strong> ", paste(esc(high_card_vars), collapse = ", "), "</p>",
+                "<p><strong>", h(.("Actions:")), "</strong></p>",
                 "<ul style='line-height: 1.8;'>",
-                "<li><strong>Identifier or free-text fields:</strong> Exclude patient/specimen IDs and unstructured notes from statistical models</li>",
-                "<li><strong>Sparse categories:</strong> Collapse rare levels before regression or cross-tabulation to avoid quasi-separation and excessive degrees of freedom</li>",
-                "<li><strong>Check spelling/formatting:</strong> High cardinality can stem from inconsistent capitalization or trailing spaces</li>",
+                li(.("Identifier or free-text fields:"), .("Exclude patient/specimen IDs and unstructured notes from statistical models")),
+                li(.("Sparse categories:"), .("Collapse rare levels before regression or cross-tabulation to avoid quasi-separation and excessive degrees of freedom")),
+                li(.("Check spelling/formatting:"), .("High cardinality can stem from inconsistent capitalization or trailing spaces")),
                 "</ul>",
                 "</div>"
             )
         }
 
         # Severe outlier (>5%) recommendations
-        if (length(high_outlier_vars) > 0) {
+        if (length(high_outlier_vars) > 0L) {
             has_recommendations <- TRUE
             recs_html <- paste0(recs_html,
                 "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-                "<h4 style='color: #ff8f00; margin-top: 0;'> Elevated Outlier Proportion (&gt;5% Outside Tukey 1.5\u00d7IQR Fences)</h4>",
-                "<p><strong>Variables affected:</strong> ", paste(htmltools::htmlEscape(high_outlier_vars), collapse = ", "), "</p>",
-                "<p><strong>Actions:</strong></p>",
+                "<h4 style='color: inherit; margin-top: 0;'>", h(.("Elevated Outlier Proportion (>5% Outside Tukey 1.5\u00d7IQR Fences)")), "</h4>",
+                "<p><strong>", h(.("Variables affected:")), "</strong> ", paste(esc(high_outlier_vars), collapse = ", "), "</p>",
+                "<p><strong>", h(.("Actions:")), "</strong></p>",
                 "<ul style='line-height: 1.8;'>",
-                "<li><strong>Check for missing-value sentinels:</strong> Verify whether extreme values (e.g. 999, -99) represent uncoded missing data or unit-entry errors</li>",
-                "<li><strong>Assess distribution shape:</strong> Skewed clinical biomarkers (e.g. PSA, CRP, length of stay) naturally exceed 5% outside symmetric IQR fences without being errors</li>",
-                "<li><strong>Do not delete automatically:</strong> Verify against source records and run sensitivity analyses or use robust/rank-based methods</li>",
+                li(.("Check for missing-value sentinels:"), .("Verify whether extreme values (e.g. 999, -99) represent uncoded missing data or unit-entry errors")),
+                li(.("Assess distribution shape:"), .("Skewed clinical biomarkers (e.g. PSA, CRP, length of stay) naturally exceed 5% outside symmetric IQR fences without being errors")),
+                li(.("Do not delete automatically:"), .("Verify against source records and run sensitivity analyses or use robust/rank-based methods")),
                 "</ul>",
                 "</div>"
             )
         }
 
-        # Near-zero variance recommendations
-        if (length(near_zero_vars) > 0) {
+        # Constant (zero-variance) recommendations
+        if (length(near_zero_vars) > 0L) {
             has_recommendations <- TRUE
             recs_html <- paste0(recs_html,
                 "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-                "<h4 style='color: #ff8f00; margin-top: 0;'> Constant (Zero-Variance) Variables</h4>",
-                "<p><strong>Variables affected:</strong> ", paste(htmltools::htmlEscape(near_zero_vars), collapse = ", "), "</p>",
-                "<p><strong>Actions:</strong></p>",
+                "<h4 style='color: inherit; margin-top: 0;'>", h(.("Constant (Zero-Variance) Variables")), "</h4>",
+                "<p><strong>", h(.("Variables affected:")), "</strong> ", paste(esc(near_zero_vars), collapse = ", "), "</p>",
+                "<p><strong>", h(.("Actions:")), "</strong></p>",
                 "<ul style='line-height: 1.8;'>",
-                "<li><strong>Exclude from models:</strong> Variables with no variation cannot predict outcomes</li>",
-                "<li><strong>Investigate:</strong> Is lack of variation a data quality issue or a true population characteristic?</li>",
-                "<li><strong>Consider:</strong> May still be useful for descriptive statistics or subgroup identification</li>",
-                "<li><strong>Wider screen:</strong> This flag catches only variables with <em>no</em> variation. For the broader near-zero-variance case (very low but non-zero variation, which can destabilise models just as badly), use <code>caret::nearZeroVar()</code></li>",
+                li(.("Exclude from models:"), .("Variables with no variation cannot predict outcomes")),
+                li(.("Investigate:"), .("Is lack of variation a data quality issue or a true population characteristic?")),
+                li(.("Consider:"), .("May still be useful for descriptive statistics or subgroup identification")),
+                "<li><strong>", h(.("Wider screen:")), "</strong> ",
+                h(.("This flag catches only variables with {noEm} variation. For the broader near-zero-variance case (very low but non-zero variation, which can destabilize models just as badly), use {code}"),
+                  noEm = paste0("<em>", h(.("no")), "</em>"), code = "<code>caret::nearZeroVar()</code>"), "</li>",
                 "</ul>",
                 "</div>"
             )
         }
 
-        # Small sample recommendations
+        # Small sample / effective sample size recommendations
+        obs_counts <- vapply(summary_rows, function(r) as.integer(r$n - r$missing), integer(1))
+        min_obs <- if (length(obs_counts) > 0L) min(obs_counts) else n_total
+        eff_n <- min(n_total, min_obs, as.integer(n_complete))
+
         if (n_total < 20) {
             has_recommendations <- TRUE
             recs_html <- paste0(recs_html,
                 "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-                "<h4 style='color: #e65100; margin-top: 0;'> Very Small Sample Size (n=", n_total, ")</h4>",
-                "<p><strong>Critical limitations:</strong></p>",
+                "<h4 style='color: inherit; margin-top: 0;'>", h(.("Very Small Sample Size (n={n})"), n = n_total), "</h4>",
+                "<p><strong>", h(.("Critical limitations:")), "</strong></p>",
                 "<ul style='line-height: 1.8;'>",
-                "<li><strong>Statistical power:</strong> Severely underpowered for most analyses</li>",
-                "<li><strong>Model stability:</strong> Regression models may not converge or produce unreliable estimates</li>",
-                "<li><strong>Generalizability:</strong> Results may not generalize beyond this specific sample</li>",
+                li(.("Statistical power:"), .("Severely underpowered for most analyses")),
+                li(.("Model stability:"), .("Regression models may not converge or produce unreliable estimates")),
+                li(.("Generalizability:"), .("Results may not generalize beyond this specific sample")),
                 "</ul>",
-                "<p><strong>Recommended actions:</strong></p>",
+                "<p><strong>", h(.("Recommended actions:")), "</strong></p>",
                 "<ol style='line-height: 1.8;'>",
-                "<li><strong>Primary recommendation:</strong> Increase sample size if possible (target n\u{2265}30 minimum)</li>",
-                "<li><strong>If sample size fixed:</strong>",
+                li(.("Primary recommendation:"), .("Increase sample size if possible, guided by a formal sample-size calculation for the planned analysis or prediction model (Riley et al. 2020) rather than an arbitrary minimum row count")),
+                "<li><strong>", h(.("If sample size fixed:")), "</strong>",
                 "<ul>",
-                "<li>Limit to descriptive statistics only</li>",
-                "<li>Use exact tests instead of asymptotic (e.g., Fisher's exact vs. chi-square)</li>",
-                "<li>Avoid multivariable regression (rule of thumb: need \u{2265}10 events per predictor)</li>",
-                "<li>Consider case series or qualitative analysis instead</li>",
+                lip(.("Limit to descriptive statistics only")),
+                lip(.("Use exact tests instead of asymptotic (e.g., Fisher's exact vs. chi-square)")),
+                lip(.("Avoid multivariable regression (the historical 10 events-per-variable heuristic of Peduzzi et al. 1996 is only an informal lower bound; follow Riley et al. 2020 for formal sample-size criteria)")),
+                lip(.("Consider case series or qualitative analysis instead")),
                 "</ul></li>",
-                "<li><strong>Reporting:</strong> Clearly state sample size limitation in Discussion section</li>",
+                li(.("Reporting:"), .("Clearly state sample size limitation in Discussion section")),
                 "</ol>",
+                "</div>"
+            )
+        } else if (eff_n < 20) {
+            has_recommendations <- TRUE
+            recs_html <- paste0(recs_html,
+                "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
+                "<h4 style='color: inherit; margin-top: 0;'>",
+                h(.("Very Small Effective Sample Size (n={n} rows; {eff} effective)"), n = n_total, eff = eff_n), "</h4>",
+                "<p>",
+                h(.("Although the dataset has {n} rows, missing values reduce complete cases to {complete} (minimum non-missing per variable: {minObs}). Any multivariable or complete-case analysis will run on fewer than 20 observations."),
+                  n = n_total, complete = as.integer(n_complete), minObs = as.integer(min_obs)),
+                "</p>",
+                "<p><strong>", h(.("Recommended actions:")), "</strong></p>",
+                "<ul style='line-height: 1.8;'>",
+                li(.("Address cumulative missingness:"), .("Consider multiple imputation or narrowing the variable set rather than relying on listwise deletion")),
+                li(.("Avoid complex models on complete cases:"), .("With fewer than 20 complete cases, multivariable regression estimates are unreliable; follow formal sample-size criteria (Riley et al. 2020)")),
+                li(.("Prefer exact descriptive methods:"), .("Use exact tests and report both total N and complete-case N transparently")),
+                "</ul>",
                 "</div>"
             )
         } else if (n_total < 30) {
             has_recommendations <- TRUE
             recs_html <- paste0(recs_html,
                 "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-                "<h4 style='color: #ff8f00; margin-top: 0;'> Small Sample Size (n=", n_total, ")</h4>",
-                "<p><strong>Recommendations:</strong></p>",
+                "<h4 style='color: inherit; margin-top: 0;'>", h(.("Small Sample Size (n={n})"), n = n_total), "</h4>",
+                "<p><strong>", h(.("Recommendations:")), "</strong></p>",
                 "<ul style='line-height: 1.8;'>",
-                "<li><strong>Prefer exact tests:</strong> Use exact methods when possible (Fisher's exact, permutation tests)</li>",
-                "<li><strong>Limit model complexity:</strong> Base predictor count on outcome events and formal sample-size criteria (Riley et al. 2020), not total row count N; binary or survival studies with few events may not support multivariable regression at all</li>",
-                "<li><strong>Account for clustering:</strong> If multiple specimens, cores, or visits exist per patient, effective sample size is the number of independent patients</li>",
-                "<li><strong>Use cross-validation:</strong> LOOCV (leave-one-out) or bootstrap optimism correction instead of a single train/test split</li>",
-                "<li><strong>Report uncertainty:</strong> Always include confidence intervals, not just p-values</li>",
-                "<li><strong>Consider pilot study:</strong> Frame results as preliminary findings requiring validation</li>",
+                li(.("Prefer exact tests:"), .("Use exact methods when possible (Fisher's exact, permutation tests)")),
+                li(.("Limit model complexity:"), .("Base predictor count on outcome events and formal sample-size criteria (Riley et al. 2020), not total row count N; binary or survival studies with few events may not support multivariable regression at all")),
+                li(.("Account for clustering:"), .("If multiple specimens, cores, or visits exist per patient, effective sample size is the number of independent patients")),
+                li(.("Use cross-validation:"), .("LOOCV (leave-one-out) or bootstrap optimism correction instead of a single train/test split")),
+                li(.("Report uncertainty:"), .("Always include confidence intervals, not just p-values")),
+                li(.("Consider pilot study:"), .("Frame results as preliminary findings requiring validation")),
+                "</ul>",
+                "</div>"
+            )
+        } else if (eff_n < 30) {
+            has_recommendations <- TRUE
+            recs_html <- paste0(recs_html,
+                "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
+                "<h4 style='color: inherit; margin-top: 0;'>",
+                h(.("Small Effective Sample Size (n={n} rows; {eff} effective)"), n = n_total, eff = eff_n), "</h4>",
+                "<p>",
+                h(.("Missing values across selected variables reduce complete cases to {complete} out of {n} rows (minimum non-missing per variable: {minObs})."),
+                  complete = as.integer(n_complete), n = n_total, minObs = as.integer(min_obs)),
+                "</p>",
+                "<p><strong>", h(.("Recommendations:")), "</strong></p>",
+                "<ul style='line-height: 1.8;'>",
+                li(.("Recover information where valid:"), .("Consider multiple imputation with sensitivity analysis instead of listwise deletion")),
+                li(.("Use caution with complex models:"), .("Limit predictor count using formal sample-size criteria (Riley et al. 2020) and report confidence intervals alongside exact or cross-validated estimates")),
                 "</ul>",
                 "</div>"
             )
         }
 
-        # If no issues detected
+        # If no issues detected by enabled checks
         if (!has_recommendations) {
+            unchecked <- character(0)
+            if (!isTRUE(self$options$check_missing))
+                unchecked <- c(unchecked, .("Missing value analysis (including Little's MCAR test)"))
+            if (!isTRUE(self$options$check_duplicates)) {
+                unchecked <- c(unchecked, .("Duplicate detection (row-level and value-level)"))
+            } else if (!isTRUE(self$options$row_level_duplicates)) {
+                unchecked <- c(unchecked, .("Row-level duplicate detection"))
+            }
+            unchecked_html <- if (length(unchecked) > 0L) {
+                paste0(
+                    "<p style='line-height: 1.6; margin-top: 8px;'>",
+                    "<strong>", h(.("Checks not enabled:")), "</strong> ",
+                    h(.("{checks}. Enable these options in Analysis Options before concluding the dataset is free of duplicate records or non-random missingness."),
+                      checks = esc(paste(unchecked, collapse = "; "))),
+                    "</p>"
+                )
+            } else {
+                ""
+            }
             recs_html <- paste0(recs_html,
                 "<div style='background-color: rgba(33, 192, 159, 0.21); padding: 15px; border-radius: 5px; color: inherit;'>",
-                "<h4 style='color: inherit; margin-top: 0;'> No Critical Issues Detected</h4>",
+                "<h4 style='color: inherit; margin-top: 0;'>", h(.("No Critical Issues Detected")), "</h4>",
                 "<p style='line-height: 1.8;'>",
-                "Your data quality appears acceptable for analysis. However, always:",
+                h(.("No issues were flagged by the checks that were run. However, always:")),
                 "</p>",
                 "<ul style='line-height: 1.8;'>",
-                "<li>Check assumptions specific to your planned analysis (normality, homoscedasticity, etc.)</li>",
-                "<li>Visualize distributions and relationships before modeling</li>",
-                "<li>Screen for outliers that may influence results</li>",
-                "<li>Document any data transformations or exclusions in your analysis plan</li>",
+                lip(.("Check assumptions specific to your planned analysis (normality, homoscedasticity, etc.)")),
+                lip(.("Visualize distributions and relationships before modeling")),
+                lip(.("Screen for outliers that may influence results")),
+                lip(.("Document any data transformations or exclusions in your analysis plan")),
                 "</ul>",
+                unchecked_html,
                 "</div>"
             )
         }
 
         recs_html <- paste0(recs_html,
             "<p style='margin-top: 20px; font-size: 0.9em; color: inherit; opacity: 0.75;'>",
-            "<em> These recommendations are based on general statistical best practices. ",
-            "Consult with a biostatistician for guidance specific to your research question and study design.</em>",
+            "<em>", h(.("These recommendations are based on general statistical best practices. Consult with a biostatistician for guidance specific to your research question and study design.")), "</em>",
             "</p>",
             "</div>"
         )
@@ -1506,212 +1934,225 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
     },
 
     .generateExplanations = function() {
-        # Generate educational explanations of quality metrics
+        h <- private$.h
+        li <- private$.li
+        lip <- private$.lip
+
+        visual_section <- if (self$options$plot_data_overview || self$options$plot_missing_patterns || self$options$plot_data_types) {
+            paste0(
+                "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
+                "<h4 style='color: inherit; margin-top: 0;'>", h(.("Visual Data Exploration (visdat)")), "</h4>",
+
+                "<p><strong>", h(.("Package background:")), "</strong> ",
+                h(.("visdat provides visual exploratory data analysis for whole data frames (Tierney, 2017, Journal of Open Source Software, 2(16):355; doi:10.21105/joss.00355).")), "</p>",
+
+                "<p><strong>", h(.("Plot interpretations:")), "</strong></p>",
+                "<ul style='line-height: 1.8;'>",
+                if (self$options$plot_data_overview) {
+                    li(.("Data Overview (vis_dat):"), .("Shows data types and missing patterns in matrix format. Each row = observation, each column = variable. Colors indicate data type. Gray = missing."))
+                } else {
+                    ""
+                },
+                if (self$options$plot_missing_patterns) {
+                    li(.("Missing Patterns (vis_miss):"), .("Shows where values are missing in the dataset's current row order, with variables sorted by missingness; the subtitle quotes the flag threshold used in the report. Useful for spotting co-missingness across columns or block gaps (e.g., after a protocol change), though random-looking scatter in unsorted row order does not prove MCAR (sort by key predictors or inspect Little's test and subgroup tables to evaluate MAR/MNAR)."))
+                } else {
+                    ""
+                },
+                if (self$options$plot_data_types) {
+                    paste0("<li><strong>", h(.("Data Types (vis_guess):")), "</strong> ",
+                           h(.("Uses {code} on each individual cell to infer scalar value types (such as integer, double, logical, date/datetime, or character; it does not predict R factors). Useful for spotting numeric or date columns accidentally imported as text, or mixed value formats within a column."),
+                             code = "<code>readr::guess_parser()</code>"), "</li>")
+                } else {
+                    ""
+                },
+                "</ul>",
+
+                "<p><strong>", h(.("Clinical applications:")), "</strong></p>",
+                "<ul style='line-height: 1.8;'>",
+                lip(.("Quickly spot data collection issues (e.g., missing Stage for all patients after certain date)")),
+                lip(.("Identify variables that should be recoded (e.g., '999' used as missing indicator)")),
+                lip(.("Verify data types match intended analysis (factors for categorical, numeric for continuous)")),
+                "</ul>",
+                "</div>"
+            )
+        } else {
+            ""
+        }
 
         expl_html <- paste0(
             "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; border-left: 5px solid #1976d2; color: inherit;'>",
-            "<h3 style='color: inherit; margin-top: 0;'> Understanding Quality Metrics</h3>",
+            "<h3 style='color: inherit; margin-top: 0;'>", h(.("Understanding Quality Metrics")), "</h3>",
 
             "<p style='font-size: 1.05em; margin-bottom: 20px;'>",
-            "This guide explains the quality metrics used in this analysis and how to interpret them.",
+            h(.("This guide explains the quality metrics used in this analysis and how to interpret them.")),
             "</p>",
 
             # Missing Data section
             "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-            "<h4 style='color: #1976d2; margin-top: 0;'>Missing Data Analysis</h4>",
+            "<h4 style='color: inherit; margin-top: 0;'>", h(.("Missing Data Analysis")), "</h4>",
 
-            "<p><strong>What it measures:</strong> Percentage of observations with missing values for each variable.</p>",
+            "<p><strong>", h(.("What it measures:")), "</strong> ", h(.("Percentage of observations with missing values for each variable.")), "</p>",
 
-            "<p><strong>Heuristic conventions (context-dependent; even &lt;5% missingness can bias results under MNAR or in rare subgroups):</strong></p>",
+            "<p><strong>", h(.("Heuristic conventions (context-dependent; even <5% missingness can bias results under MNAR or in rare subgroups):")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            "<li><strong>&lt;5% missing:</strong> Generally low - still check mechanism and rare subgroups</li>",
-            "<li><strong>5% to \u{2264}10% missing:</strong> Mild - document and address appropriately</li>",
-            "<li><strong>&gt;10% to \u{2264}20% missing:</strong> Moderate concern - consider multiple imputation</li>",
-            "<li><strong>&gt;20% to \u{2264}50% missing:</strong> Serious concern - complete-case results may be biased</li>",
-            "<li><strong>&gt;50% missing:</strong> Critical - consider excluding variable or using sensitivity analyses</li>",
+            li(.("<5% missing:"), .("Generally low - still check mechanism and rare subgroups")),
+            li(.("5% to \u226410% missing:"), .("Mild - document and address appropriately")),
+            li(.(">10% to \u226420% missing:"), .("Moderate concern - consider multiple imputation")),
+            li(.(">20% to \u226450% missing:"), .("Serious concern - complete-case results may be biased")),
+            li(.(">50% missing:"), .("Critical - consider excluding variable or using sensitivity analyses")),
             "</ul>",
 
-            "<p><strong>Little's MCAR Test (Little, 1988):</strong></p>",
+            "<p><strong>", h(.("Little's MCAR Test (Little, 1988):")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            "<li><strong>What it tests:</strong> Whether missing data are consistent with Missing Completely at Random (MCAR) vs. systematic missingness (MAR/MNAR)</li>",
-            "<li><strong>Scope:</strong> Computed on the selected varying <em>numeric</em> variables only (all-missing and constant numeric columns are excluded); missingness in factor, text, logical, and date variables is reported in the table above but is not part of the test</li>",
-            "<li><strong>Assumptions &amp; implementation:</strong> Assumes multivariate normality within each missing-data pattern and has low power when patterns contain few cases. <code>naniar::mcar_test()</code> uses the MLE covariance (denominator n), so test statistics differ by factor n/(n-1) from SPSS MVA in small samples</li>",
-            "<li><strong>Interpretation:</strong>",
+            li(.("What it tests:"), .("Whether missing data are consistent with Missing Completely at Random (MCAR) vs. systematic missingness (MAR/MNAR)")),
+            "<li><strong>", h(.("Scope:")), "</strong> ",
+            h(.("Computed on the selected varying {numEm} variables only (all-missing and constant numeric columns are excluded); missingness in factor, text, logical, and date variables is reported in the table above but is not part of the test"),
+              numEm = paste0("<em>", h(.("numeric")), "</em>")), "</li>",
+            "<li><strong>", h(.("Assumptions & implementation:")), "</strong> ",
+            h(.("Assumes multivariate normality within each missing-data pattern and has low power when patterns contain few cases. {code} uses the MLE covariance (denominator n), so test statistics differ by factor n/(n-1) from SPSS MVA in small samples"),
+              code = "<code>naniar::mcar_test()</code>"), "</li>",
+            "<li><strong>", h(.("Interpretation:")), "</strong>",
             "<ul>",
-            "<li>p \u{2265} 0.05: The test does not reject MCAR; it does not prove MCAR</li>",
-            "<li>p &lt; 0.05: The data provide evidence against MCAR; use caution with complete-case analysis</li>",
+            lip(.("p \u2265 0.05: The test does not reject MCAR; it does not prove MCAR")),
+            lip(.("p < 0.05: The data provide evidence against MCAR; use caution with complete-case analysis")),
             "</ul></li>",
-            "<li><strong>Clinical relevance:</strong> Even when MCAR is plausible, deleting cases reduces power and should be reported</li>",
+            li(.("Clinical relevance:"), .("Even when MCAR is plausible, deleting cases reduces power and should be reported")),
             "</ul>",
             "</div>",
 
             # Duplicate Detection section
             "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-            "<h4 style='color: #1976d2; margin-top: 0;'>Duplicate Detection</h4>",
+            "<h4 style='color: inherit; margin-top: 0;'>", h(.("Duplicate Detection")), "</h4>",
 
-            "<p><strong>Two types checked:</strong></p>",
+            "<p><strong>", h(.("Two types checked:")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            "<li><strong>Duplicate rows:</strong> Identical combinations across all selected variables (may indicate data entry errors or repeated measurements)</li>",
-            "<li><strong>Duplicate values:</strong> Repeated values within each variable (normal for categorical data, unusual for IDs)</li>",
+            li(.("Duplicate rows:"), .("Identical combinations across all selected variables (may indicate data entry errors or repeated measurements)")),
+            li(.("Duplicate values:"), .("Repeated values within each variable (normal for categorical data, unusual for IDs)")),
             "</ul>",
 
-            "<p><strong>When duplicates are concerning:</strong></p>",
+            "<p><strong>", h(.("When duplicates are concerning:")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            "<li>Patient ID variables should have ~0% duplicates</li>",
-            "<li>Exact matches across many variables may indicate copy-paste errors</li>",
-            "<li>Unexpected patterns (e.g., same tumor size for multiple patients)</li>",
+            lip(.("Patient ID variables should have ~0% duplicates")),
+            lip(.("Exact matches across many variables may indicate copy-paste errors")),
+            lip(.("Unexpected patterns (e.g., same tumor size for multiple patients)")),
             "</ul>",
 
-            "<p><strong>When duplicates are normal:</strong></p>",
+            "<p><strong>", h(.("When duplicates are normal:")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            "<li>Categorical variables (Gender, Stage, etc.) expected to have many duplicates</li>",
-            "<li>Rounded measurements (e.g., age in years)</li>",
-            "<li>Binary outcomes (yes/no, positive/negative)</li>",
+            lip(.("Categorical variables (Gender, Stage, etc.) expected to have many duplicates")),
+            lip(.("Rounded measurements (e.g., age in years)")),
+            lip(.("Binary outcomes (yes/no, positive/negative)")),
             "</ul>",
             "</div>",
 
             # Constant / zero-variance section
             "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-            "<h4 style='color: #1976d2; margin-top: 0;'>Constant (Zero-Variance) Variables</h4>",
+            "<h4 style='color: inherit; margin-top: 0;'>", h(.("Constant (Zero-Variance) Variables")), "</h4>",
 
-            "<p><strong>What it means:</strong> Every observation of the variable has the same value, so its standard deviation is zero.</p>",
+            "<p><strong>", h(.("What it means:")), "</strong> ",
+            h(.("Every non-missing observation of the variable has the same value (standard deviation is zero when 2 or more values are observed, or undefined/NA when only 1 value is observed).")), "</p>",
 
-            "<p><strong>What this check does NOT cover:</strong> variables with very low but non-zero variation (\"near-zero variance\"). Those can destabilise a model just as badly but are not flagged here, because any absolute cut-off on the standard deviation depends on the measurement scale - the same quantity in metres and millimetres differs by a factor of 1000. Use caret::nearZeroVar(), which screens on the frequency ratio and percent-unique instead, if you need that wider check.</p>",
+            "<p><strong>", h(.("What this check does NOT cover:")), "</strong> ",
+            h(.("variables with very low but non-zero variation (\"near-zero variance\"). Those can destabilize a model just as badly but are not flagged here, because any absolute cut-off on the standard deviation depends on the measurement scale - the same quantity in meters and millimeters differs by a factor of 1000. Use caret::nearZeroVar(), which screens on the frequency ratio and percent-unique instead, if you need that wider check.")), "</p>",
 
-            "<p><strong>Why it matters:</strong></p>",
+            "<p><strong>", h(.("Why it matters:")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            "<li>Cannot predict outcomes if predictor doesn't vary</li>",
-            "<li>May cause numerical instability in regression models</li>",
-            "<li>Often indicates all patients have same value (e.g., all 'Stage IV')</li>",
+            lip(.("Cannot predict outcomes if predictor doesn't vary")),
+            lip(.("May cause numerical instability in regression models")),
+            lip(.("Often indicates all patients have same value (e.g., all 'Stage IV')")),
             "</ul>",
 
-            "<p><strong>Actions:</strong></p>",
+            "<p><strong>", h(.("Actions:")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            "<li><strong>For analysis:</strong> Exclude from regression models</li>",
-            "<li><strong>For reporting:</strong> State as constant in descriptive statistics</li>",
-            "<li><strong>For study design:</strong> May indicate homogeneous sample (affects generalizability)</li>",
+            li(.("For analysis:"), .("Exclude from regression models")),
+            li(.("For reporting:"), .("State as constant in descriptive statistics")),
+            li(.("For study design:"), .("May indicate homogeneous sample (affects generalizability)")),
             "</ul>",
             "</div>",
 
             # High Cardinality section
             "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-            "<h4 style='color: #1976d2; margin-top: 0;'>High Cardinality</h4>",
+            "<h4 style='color: inherit; margin-top: 0;'>", h(.("High Cardinality")), "</h4>",
 
-            "<p><strong>Definition:</strong> Variable has &gt;50 unique non-missing values AND these represent &gt;50% of non-missing observations. ",
-            "This flag is applied to categorical (factor) and text (character) variables only - many distinct values are expected and normal for continuous numeric measurements and dates, ",
-            "so numeric, date/time, and logical variables are deliberately never flagged and the High card column reads \"No\" for all of them.</p>",
+            "<p><strong>", h(.("Definition:")), "</strong> ",
+            h(.("Variable has >50 unique non-missing values AND these represent >50% of non-missing observations. This flag is applied to categorical (factor) and text (character) variables only - many distinct values are expected and normal for continuous numeric measurements and dates, so numeric, date/time, and logical variables are deliberately never flagged and the High card column reads \"No\" for all of them.")), "</p>",
 
-            "<p><strong>Examples that are flagged:</strong></p>",
+            "<p><strong>", h(.("Examples that are flagged:")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            "<li>Patient ID stored as text (each patient unique) - very high cardinality</li>",
-            "<li>Free-text fields such as a diagnosis comment or specimen description</li>",
-            "<li>A site or surgeon code with almost as many levels as patients</li>",
+            lip(.("Patient ID stored as text (each patient unique) - very high cardinality")),
+            lip(.("Free-text fields such as a diagnosis comment or specimen description")),
+            lip(.("A site or surgeon code with almost as many levels as patients")),
             "</ul>",
 
-            "<p><strong>Implications:</strong></p>",
+            "<p><strong>", h(.("Implications:")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            "<li><strong>For categorical variables:</strong> May need to collapse categories (e.g., group age into bands)</li>",
-            "<li><strong>For continuous variables:</strong> Normal and expected - a tumour size in mm or an age in years has many distinct values by construction, which is why the flag is not raised for them</li>",
-            "<li><strong>For factors in regression:</strong> High cardinality increases parameters and reduces power</li>",
+            li(.("For categorical variables:"), .("May need to collapse categories (e.g., group age into bands)")),
+            li(.("For continuous variables:"), .("Normal and expected - a tumor size in mm or an age in years has many distinct values by construction, which is why the flag is not raised for them")),
+            li(.("For factors in regression:"), .("High cardinality increases parameters and reduces power")),
             "</ul>",
             "</div>",
 
             # Outliers section
             "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-            "<h4 style='color: #1976d2; margin-top: 0;'>Outlier Detection (IQR Method)</h4>",
+            "<h4 style='color: inherit; margin-top: 0;'>", h(.("Outlier Detection (IQR Method)")), "</h4>",
 
-            "<p><strong>Method used:</strong> Tukey's IQR (Interquartile Range) rule (Tukey, 1977), computed with Hyndman-Fan type-7 quartiles (<code>stats::quantile(..., type = 7)</code>, which can differ from boxplot hinges in small samples)</p>",
+            "<p><strong>", h(.("Method used:")), "</strong> ",
+            h(.("Tukey's IQR (Interquartile Range) rule (Tukey, 1977), computed with Hyndman-Fan type-7 quartiles ({code}, which can differ from boxplot hinges in small samples)"),
+              code = "<code>stats::quantile(..., type = 7)</code>"), "</p>",
 
-            "<p><strong>Formula:</strong></p>",
+            "<p><strong>", h(.("Formula:")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            "<li>Lower bound = Q1 - 1.5 \u{D7} IQR</li>",
-            "<li>Upper bound = Q3 + 1.5 \u{D7} IQR</li>",
-            "<li>Values strictly outside these bounds are flagged as outliers</li>",
+            lip(.("Lower bound = Q1 - 1.5 \u00d7 IQR")),
+            lip(.("Upper bound = Q3 + 1.5 \u00d7 IQR")),
+            lip(.("Values strictly outside these bounds are flagged as outliers")),
             "</ul>",
 
-            "<p><strong>Heuristic interpretation:</strong> judge the <em>proportion</em> (%Outliers column), not the raw count. ",
-            "Under this rule roughly 0.7% (exact: 0.698%) of observations drawn from a normal distribution fall outside the fences at any sample size (the expected proportion is the same, though estimated imprecisely when n is small), ",
-            "so about 7 flagged values in n=1000 is expected for a clean normal variable, while 3 flagged values in n=15 is 20% of the data.</p>",
+            "<p><strong>", h(.("Heuristic interpretation:")), "</strong> ",
+            h(.("judge the {propEm} (%Outliers column), not the raw count. Under this rule, the asymptotic (large-sample) outside rate for a normal distribution is 0.698%, but in finite normal samples the expected outside rate is higher (roughly 2% at n=30 and 3.5% at n=11; Hoaglin, Iglewicz & Tukey, 1986). Thus about 7 flagged values in n=1000 is expected for a clean normal variable, whereas 1 flagged value in n=15 (6.7%) occurs frequently by chance alone; therefore the summary >5% warning requires at least 2 flagged values and a non-zero IQR."),
+              propEm = paste0("<em>", h(.("proportion")), "</em>")), "</p>",
             "<ul style='line-height: 1.8;'>",
-            "<li><strong>\u{2264}1%:</strong> typical for an approximately normal distribution</li>",
-            "<li><strong>&gt;1% to \u{2264}5%:</strong> suggests mild skew or heavier tails than normal</li>",
-            "<li><strong>&gt;5%:</strong> suggests marked skew, a mixture of subpopulations, or a coding problem (e.g. 999 entered as a missing indicator)</li>",
-            "<li><strong>Blank cell (NA in R):</strong> the variable is non-numeric, or has 10 or fewer non-missing values, so the rule was not applied to it</li>",
+            li(.("\u22641%:"), .("typical for a large approximately normal distribution")),
+            li(.(">1% to \u22645%:"), .("common in small normal samples or mild skew / heavier tails")),
+            li(.(">5% (with \u22652 flagged values and IQR > 0):"), .("suggests marked skew, a mixture of subpopulations, or a coding problem (e.g. 999 entered as a missing indicator)")),
+            li(.("Zero IQR (IQR = 0):"), .("when at least 75% of values are identical (e.g., 0/1 binary indicators or zero-inflated counts), both fences collapse to Q1 and every differing value is counted in the table; these variables are noted and excluded from the >5% elevated-outlier warning")),
+            li(.("Blank cell (NA in R):"), .("the variable is non-numeric, or has 10 or fewer non-missing values, so the rule was not applied to it")),
             "</ul>",
 
-            "<p><strong>Actions:</strong></p>",
+            "<p><strong>", h(.("Actions:")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            "<li><strong>Don't automatically delete outliers</strong> - may represent true biological variation</li>",
-            "<li>Verify against source data for transcription errors</li>",
-            "<li>Consider robust statistical methods (median-based, trimmed means)</li>",
-            "<li>Run sensitivity analysis with/without outliers</li>",
+            li(.("Don't automatically delete outliers"), .("- may represent true biological variation")),
+            lip(.("Verify against source data for transcription errors")),
+            lip(.("Consider robust statistical methods (median-based, trimmed means)")),
+            lip(.("Run sensitivity analysis with/without outliers")),
             "</ul>",
             "</div>",
 
             # Sample Size section
             "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-            "<h4 style='color: #1976d2; margin-top: 0;'>Sample Size Guidelines</h4>",
+            "<h4 style='color: inherit; margin-top: 0;'>", h(.("Sample Size Guidelines")), "</h4>",
 
-            "<p><strong>Heuristic conventions (assuming independent patients; repeated slides, cores, blocks, or visits reduce effective sample size):</strong></p>",
+            "<p><strong>", h(.("Heuristic conventions (assuming independent patients; repeated slides, cores, blocks, or visits reduce effective sample size):")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            "<li><strong>n &lt; 20 (Very small):</strong> Descriptive only; avoid complex inference</li>",
-            "<li><strong>n = 20\u{2013}29 (Small):</strong> Simple comparisons; prefer exact tests</li>",
-            "<li><strong>n = 30\u{2013}99 (Adequate for basic):</strong> Basic analyses acceptable; check event counts before multivariable modeling</li>",
-            "<li><strong>n = 100\u{2013}499 (Larger series):</strong> Multivariable regression may be feasible depending on outcome events and predictors</li>",
-            "<li><strong>n \u{2265} 500 (Large series):</strong> Complex models may be feasible if event counts and predictor complexity satisfy formal sample-size criteria</li>",
+            li(.("n < 20 (Very small):"), .("Descriptive only; avoid complex inference")),
+            li(.("n = 20\u201329 (Small):"), .("Simple comparisons; prefer exact tests")),
+            li(.("n = 30\u201399 (Adequate for basic):"), .("Basic analyses acceptable; check event counts before multivariable modeling")),
+            li(.("n = 100\u2013499 (Larger series):"), .("Multivariable regression may be feasible depending on outcome events and predictors")),
+            li(.("n \u2265 500 (Large series):"), .("Complex models may be feasible if event counts and predictor complexity satisfy formal sample-size criteria")),
             "</ul>",
 
-            "<p style='margin-top: 15px;'><strong>Events per variable (EPV) and modern sample-size criteria:</strong></p>",
+            "<p style='margin-top: 15px;'><strong>", h(.("Events per variable (EPV) and modern sample-size criteria:")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            "<li><strong>Historical rule of thumb:</strong> 10 events per predictor variable (Peduzzi et al., 1996) is an informal lower heuristic, not a guarantee of model stability</li>",
-            "<li><strong>Recommended standard:</strong> Use formal sample-size calculations based on outcome prevalence, candidate parameters, and expected performance (Riley et al., 2020, BMJ)</li>",
-            "<li><strong>Survival and binary outcomes:</strong> Effective information depends on the number of events (or smaller outcome group), not total row count N</li>",
+            li(.("Historical rule of thumb:"), .("10 events per predictor variable (Peduzzi et al., 1996) is an informal lower heuristic, not a guarantee of model stability")),
+            li(.("Recommended standard:"), .("Use formal sample-size calculations based on outcome prevalence, candidate parameters, and expected performance (Riley et al., 2020, BMJ)")),
+            li(.("Survival and binary outcomes:"), .("Effective information depends on the number of events (or smaller outcome group), not total row count N")),
             "</ul>",
             "</div>",
 
-            # Visual exploration section
-            if (self$options$plot_data_overview || self$options$plot_missing_patterns || self$options$plot_data_types) {
-                paste0(
-                    "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
-                    "<h4 style='color: #1976d2; margin-top: 0;'>Visual Data Exploration (visdat)</h4>",
-
-                    "<p><strong>Package background:</strong> visdat provides visual exploratory data analysis for whole data frames (Tierney, 2017, Journal of Open Source Software, 2(16):355; doi:10.21105/joss.00355).</p>",
-
-                    "<p><strong>Plot interpretations:</strong></p>",
-                    "<ul style='line-height: 1.8;'>",
-                    if (self$options$plot_data_overview) {
-                        "<li><strong>Data Overview (vis_dat):</strong> Shows data types and missing patterns in matrix format. Each row = observation, each column = variable. Colors indicate data type. Gray = missing.</li>"
-                    } else {
-                        ""
-                    },
-                    if (self$options$plot_missing_patterns) {
-                        "<li><strong>Missing Patterns (vis_miss):</strong> Shows where values are missing, with variables sorted by missingness; the subtitle quotes the flag threshold used in the report. Look for systematic patterns (MAR) vs. random scatter (MCAR).</li>"
-                    } else {
-                        ""
-                    },
-                    if (self$options$plot_data_types) {
-                        "<li><strong>Data Types (vis_guess):</strong> Shows R's guess at appropriate data type. Useful for validating that character variables should be factors, numeric variables aren't accidentally stored as text, etc.</li>"
-                    } else {
-                        ""
-                    },
-                    "</ul>",
-
-                    "<p><strong>Clinical applications:</strong></p>",
-                    "<ul style='line-height: 1.8;'>",
-                    "<li>Quickly spot data collection issues (e.g., missing Stage for all patients after certain date)</li>",
-                    "<li>Identify variables that should be recoded (e.g., '999' used as missing indicator)</li>",
-                    "<li>Verify data types match intended analysis (factors for categorical, numeric for continuous)</li>",
-                    "</ul>",
-                    "</div>"
-                )
-            } else {
-                ""
-            },
+            visual_section,
 
             # Footer
             "<p style='margin-top: 20px; font-size: 0.9em; color: inherit; opacity: 0.75;'>",
-            "<em> These explanations provide general guidance for clinical researchers. ",
-            "For detailed statistical consultation, work with a biostatistician familiar with your research domain.</em>",
+            "<em>", h(.("These explanations provide general guidance for clinical researchers. For detailed statistical consultation, work with a biostatistician familiar with your research domain.")), "</em>",
             "</p>",
 
             "</div>"

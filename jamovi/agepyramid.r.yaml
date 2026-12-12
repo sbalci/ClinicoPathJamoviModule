@@ -17,7 +17,15 @@ items:
           - age_interval
           - bin_width
           - custom_breaks
+          - show_empty_bands
+          - plot_values
+          - color_palette
+          - female_color
+          - male_color
           - enableGGCharts
+          - ggcharts_colors
+          - ggcharts_color1
+          - ggcharts_color2
 
     - name: welcome
       title: 'Getting Started'
@@ -67,6 +75,8 @@ items:
         - name: Pop
           title: "Age Group"
           type: text
+        # type: number (rather than integer) preserves exact fractional weighted
+        # counts when dataset weights are active (weightsSupport: full).
         - name: Female
           title: "Female (n)"
           type: number
@@ -76,9 +86,11 @@ items:
         - name: Female_Pct
           title: "Female (%)"
           type: number
+          format: dp:1
         - name: Male_Pct
           title: "Male (%)"
           type: number
+          format: dp:1
       clearWith:
           - age
           - gender
@@ -88,6 +100,7 @@ items:
           - age_interval
           - bin_width
           - custom_breaks
+          - show_empty_bands
           - pct_base
 
     - name: plot
@@ -105,6 +118,7 @@ items:
           - age_interval
           - bin_width
           - custom_breaks
+          - show_empty_bands
           - pct_base
           - plot_values
           - plot_title
@@ -114,7 +128,7 @@ items:
           - originaltheme
 
     - name: plotGGCharts
-      title: 'Age Pyramid (ggcharts)'
+      title: 'Age Pyramid (Split-Panel)'
       type: Image
       width:  700
       height: 500
@@ -130,8 +144,10 @@ items:
           - age_interval
           - bin_width
           - custom_breaks
+          - show_empty_bands
           - pct_base
           - plot_values
+          - enableGGCharts
           - ggcharts_sort
           - ggcharts_colors
           - ggcharts_color1
@@ -139,7 +155,42 @@ items:
           - ggcharts_title
           - ggcharts_xlab
 
+    - name: summary
+      title: 'Summary'
+      type: Html
+      visible: (showSummary)
+      clearWith:
+          - age
+          - gender
+          - female
+          - male
+          - age_groups
+          - age_interval
+          - bin_width
+          - custom_breaks
+          - show_empty_bands
+          - pct_base
+          - showSummary
+
+    - name: explanations
+      title: 'Method Notes & Caveats'
+      type: Html
+      visible: (showExplanations)
+      clearWith:
+          - age
+          - gender
+          - female
+          - male
+          - age_groups
+          - age_interval
+          - bin_width
+          - custom_breaks
+          - show_empty_bands
+          - pct_base
+          - plot_values
+          - showExplanations
+
 refs:
     - ClinicoPathJamoviModule
-    - ggcharts
+    - Ahmad2001
 ...

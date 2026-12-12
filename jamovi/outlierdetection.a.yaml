@@ -1,13 +1,13 @@
 ---
 name: outlierdetection
 title: Outlier Detection
-menuGroup: Exploration
+menuGroup: ExplorationT
 menuSubgroup: ClinicoPath Data Quality
-version: '1.1.6'
+version: '1.2.0'
 jas: '1.2'
 
 description:
-  main: |
+  main: >
     Outlier detection using multiple statistical methods from the easystats performance package.
     This module provides comprehensive outlier detection through univariate methods (Z-scores, IQR, confidence intervals),
     multivariate methods (Mahalanobis distance, MCD, OPTICS, LOF), and composite scoring across multiple algorithms.
@@ -111,9 +111,11 @@ options:
       description:
           R: >
             Specific multivariate method for outlier detection when multivariate category is selected.
-            NOTE: "mahalanobis_robust" is computed through the bigutilsr package; where bigutilsr
-            is not available the analysis says so and that choice produces no result. "mcd" gives a
-            robust multivariate distance through MASS, a recommended package that ships with R.
+            NOTE: "mahalanobis_robust" computes Orthogonalized Gnanadesikan-Kettenring (OGK) distances
+            through the bigutilsr package (not MCD); where bigutilsr is not available the analysis says
+            so and that choice produces no result. "mcd" gives a robust multivariate distance through
+            MASS::cov.mcd (a recommended package that ships with R) using a 75 percent central subset,
+            resisting masking up to roughly a quarter of the sample.
 
     - name: composite_threshold
       title: Composite score threshold
@@ -167,8 +169,10 @@ options:
           R: >
             Confidence level for interval-based methods (ETI, HDI). Default 99.9 percent identifies
             the most extreme observations. The highest density interval needs at least
-            1 / (1 - level) observations to be estimable, so the 0.999 default requires at least
-            1000 complete cases; below that, lower the level or use the equal-tailed interval.
+            2 / (1 - level) observations to place any observation outside its bounds (below that,
+            the interval covers the entire observed range and can flag zero observations regardless
+            of extreme values), so the 0.999 default requires at least 2000 complete cases; below
+            that, lower the level or use the equal-tailed interval.
             Does not apply to the composite category, which uses no interval method.
 
     - name: show_outlier_table
@@ -245,6 +249,8 @@ options:
       title: Random seed
       type: Integer
       default: 123
+      min: 1
+      max: 2147483647
       description:
           R: >
             Random seed for the random subsample drawn when the dataset exceeds the
@@ -252,3 +258,22 @@ options:
             random subsets; ICS simulates its cutoff). The outlier table names the seed
             whenever it affected the result. Change it to draw a different sample; the
             default of 123 reproduces the previous fixed behavior.
+
+    - name: save_outlier_flag
+      title: Outlier flag
+      type: Output
+      description:
+          R: >
+            Save the per-observation outlier classification (Normal / Outlier) back to the
+            dataset. Observations excluded for missing or infinite values, or not included
+            in a subsample, receive NA.
+
+    - name: save_outlier_score
+      title: Outlier score
+      type: Output
+      description:
+          R: >
+            Save the per-observation outlier score (proportion of active methods flagging
+            the observation for composite/all modes, or 0/1 indicator for single-method
+            modes) back to the dataset. Observations excluded for missing or infinite
+            values, or not included in a subsample, receive NA.

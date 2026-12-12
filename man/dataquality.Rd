@@ -22,8 +22,9 @@ dataquality(
 \arguments{
 \item{data}{The data as a data frame.}
 
-\item{vars}{Variables to assess for data quality. At least one variable
-must be selected; the analysis does not fall back to the whole dataset.}
+\item{vars}{Variables to assess for data quality. In the jamovi interface,
+leaving this empty shows the welcome panel; R callers must supply at least
+one variable name (the analysis does not fall back to the whole dataset).}
 
 \item{check_duplicates}{If TRUE, analyzes duplicate values within each
 variable or across the entire dataset.}
@@ -81,9 +82,10 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 \code{as.data.frame(results$qualitySummary)}
 }
 \description{
-This module provides data quality assessment including duplicate detection,
-missing value analysis, and data completeness summary (similar to sumvar's
-dup() function).
+This analysis provides multi-variable data quality assessment including
+missing value summaries and Little's MCAR test, row-level and value-level
+duplicate detection, constant-variable and outlier screening, complete-case
+completeness reporting, and visual data quality plots.
 }
 \examples{
 data('histopathology', package = 'ClinicoPath')

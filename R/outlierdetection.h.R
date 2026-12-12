@@ -125,7 +125,13 @@ outlierdetectionOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
             private$..seed <- jmvcore::OptionInteger$new(
                 "seed",
                 seed,
-                default=123)
+                default=123,
+                min=1,
+                max=2147483647)
+            private$..save_outlier_flag <- jmvcore::OptionOutput$new(
+                "save_outlier_flag")
+            private$..save_outlier_score <- jmvcore::OptionOutput$new(
+                "save_outlier_score")
 
             self$.addOption(private$..vars)
             self$.addOption(private$..method_category)
@@ -143,6 +149,8 @@ outlierdetectionOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
             self$.addOption(private$..sampleThreshold)
             self$.addOption(private$..sampleSize)
             self$.addOption(private$..seed)
+            self$.addOption(private$..save_outlier_flag)
+            self$.addOption(private$..save_outlier_score)
         }),
     active = list(
         vars = function() private$..vars$value,
@@ -160,7 +168,9 @@ outlierdetectionOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
         show_interpretation = function() private$..show_interpretation$value,
         sampleThreshold = function() private$..sampleThreshold$value,
         sampleSize = function() private$..sampleSize$value,
-        seed = function() private$..seed$value),
+        seed = function() private$..seed$value,
+        save_outlier_flag = function() private$..save_outlier_flag$value,
+        save_outlier_score = function() private$..save_outlier_score$value),
     private = list(
         ..vars = NA,
         ..method_category = NA,
@@ -177,7 +187,9 @@ outlierdetectionOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
         ..show_interpretation = NA,
         ..sampleThreshold = NA,
         ..sampleSize = NA,
-        ..seed = NA)
+        ..seed = NA,
+        ..save_outlier_flag = NA,
+        ..save_outlier_score = NA)
 )
 
 outlierdetectionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -192,7 +204,9 @@ outlierdetectionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
         method_comparison = function() private$.items[["method_comparison"]],
         exclusion_summary = function() private$.items[["exclusion_summary"]],
         exclusion_recommendations = function() private$.items[["exclusion_recommendations"]],
-        interpretation = function() private$.items[["interpretation"]]),
+        interpretation = function() private$.items[["interpretation"]],
+        save_outlier_flag = function() private$.items[["save_outlier_flag"]],
+        save_outlier_score = function() private$.items[["save_outlier_score"]]),
     private = list(),
     public=list(
         initialize=function(options) {
@@ -203,14 +217,19 @@ outlierdetectionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 refs=list(
                     "ClinicoPathJamoviModule",
                     "performance",
+                    "bayestestR",
                     "dbscan",
-                    "robustbase",
-                    "MASS"))
+                    "MASS",
+                    "bigutilsr",
+                    "ICS",
+                    "ICSOutlier"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
                 title="Instructions",
-                visible=TRUE))
+                visible=TRUE,
+                clearWith=list(
+                    "vars")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="warnings",
@@ -386,6 +405,44 @@ outlierdetectionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     "confidence_level",
                     "seed",
                     "sampleThreshold",
+                    "sampleSize")))
+            self$add(jmvcore::Output$new(
+                options=options,
+                name="save_outlier_flag",
+                title="Outlier Flag",
+                varTitle="Outlier_Flag",
+                varDescription="Outlier classification (Normal / Outlier) from outlier detection.",
+                measureType="nominal",
+                clearWith=list(
+                    "vars",
+                    "method_category",
+                    "univariate_methods",
+                    "multivariate_methods",
+                    "composite_threshold",
+                    "zscore_threshold",
+                    "iqr_multiplier",
+                    "confidence_level",
+                    "seed",
+                    "sampleThreshold",
+                    "sampleSize")))
+            self$add(jmvcore::Output$new(
+                options=options,
+                name="save_outlier_score",
+                title="Outlier Score",
+                varTitle="Outlier_Score",
+                varDescription="Per-observation outlier score from outlier detection.",
+                measureType="continuous",
+                clearWith=list(
+                    "vars",
+                    "method_category",
+                    "univariate_methods",
+                    "multivariate_methods",
+                    "composite_threshold",
+                    "zscore_threshold",
+                    "iqr_multiplier",
+                    "confidence_level",
+                    "seed",
+                    "sampleThreshold",
                     "sampleSize")))}))
 
 outlierdetectionBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -396,7 +453,7 @@ outlierdetectionBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             super$initialize(
                 package = "ClinicoPath",
                 name = "outlierdetection",
-                version = c(1,1,6),
+                version = c(1,2,0),
                 options = options,
                 results = outlierdetectionResults$new(options=options),
                 data = data,
@@ -406,20 +463,19 @@ outlierdetectionBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 pause = NULL,
                 completeWhenFilled = FALSE,
                 requiresMissings = FALSE,
-                weightsSupport = 'auto')
+                weightsSupport = 'none')
         }))
 
 #' Outlier Detection
 #'
 #' Outlier detection using multiple statistical methods from the easystats 
-#' performance package.
-#' This module provides comprehensive outlier detection through univariate 
-#' methods (Z-scores, IQR, confidence intervals),
+#' performance package. This module provides comprehensive outlier detection 
+#' through univariate methods (Z-scores, IQR, confidence intervals), 
 #' multivariate methods (Mahalanobis distance, MCD, OPTICS, LOF), and 
-#' composite scoring across multiple algorithms.
-#' Complements existing data quality assessment modules with state-of-the-art 
-#' outlier detection capabilities.
-#' Perfect for clinical research data quality control and preprocessing.
+#' composite scoring across multiple algorithms. Complements existing data 
+#' quality assessment modules with state-of-the-art outlier detection 
+#' capabilities. Perfect for clinical research data quality control and 
+#' preprocessing.
 #' 
 #'
 #' @examples
@@ -451,10 +507,12 @@ outlierdetectionBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 #'   when univariate category is selected.
 #' @param multivariate_methods Specific multivariate method for outlier
 #'   detection when multivariate category is selected. NOTE:
-#'   "mahalanobis_robust" is computed through the bigutilsr package; where
-#'   bigutilsr is not available the analysis says so and that choice produces no
-#'   result. "mcd" gives a robust multivariate distance through MASS, a
-#'   recommended package that ships with R.
+#'   "mahalanobis_robust" computes Orthogonalized Gnanadesikan-Kettenring (OGK)
+#'   distances through the bigutilsr package (not MCD); where bigutilsr is not
+#'   available the analysis says so and that choice produces no result. "mcd"
+#'   gives a robust multivariate distance through MASS::cov.mcd (a recommended
+#'   package that ships with R) using a 75 percent central subset, resisting
+#'   masking up to roughly a quarter of the sample.
 #' @param composite_threshold Threshold for composite outlier score (0.1-1.0).
 #'   Default 0.5 means observations  classified as outliers by at least half of
 #'   the methods are considered outliers. Applies to the composite and
@@ -474,10 +532,12 @@ outlierdetectionBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 #'   and to the IQR component of the composite and all-methods categories.
 #' @param confidence_level Confidence level for interval-based methods (ETI,
 #'   HDI). Default 99.9 percent identifies the most extreme observations. The
-#'   highest density interval needs at least 1 / (1 - level) observations to be
-#'   estimable, so the 0.999 default requires at least 1000 complete cases;
-#'   below that, lower the level or use the equal-tailed interval. Does not
-#'   apply to the composite category, which uses no interval method.
+#'   highest density interval needs at least 2 / (1 - level) observations to
+#'   place any observation outside its bounds (below that, the interval covers
+#'   the entire observed range and can flag zero observations regardless of
+#'   extreme values), so the 0.999 default requires at least 2000 complete
+#'   cases; below that, lower the level or use the equal-tailed interval. Does
+#'   not apply to the composite category, which uses no interval method.
 #' @param show_outlier_table Display a comprehensive table of outlier
 #'   detection results including outlier scores, distances, and classification
 #'   for each observation.
@@ -513,6 +573,8 @@ outlierdetectionBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 #'   \code{results$exclusion_summary} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$exclusion_recommendations} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$interpretation} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$save_outlier_flag} \tab \tab \tab \tab \tab an output \cr
+#'   \code{results$save_outlier_score} \tab \tab \tab \tab \tab an output \cr
 #' }
 #'
 #' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:

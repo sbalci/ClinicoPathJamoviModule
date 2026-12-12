@@ -16,6 +16,8 @@
 | `age_interval` | UI Control `age_interval` | `self$options$age_interval` | Output item / Table |
 | `bin_width` | UI Control `bin_width` | `self$options$bin_width` | Output item / Table |
 | `custom_breaks` | UI Control `custom_breaks` | `self$options$custom_breaks` | Output item / Table |
+| `pct_base` | UI Control `pct_base` | `self$options$pct_base` | Output item / Table / Plots |
+| `plot_values` | UI Control `plot_values` | `self$options$plot_values` | Plots |
 | `plot_title` | UI Control `plot_title` | `self$options$plot_title` | Output item / Table |
 | `color_palette` | UI Control `color_palette` | `self$options$color_palette` | Output item / Table |
 | `female_color` | UI Control `female_color` | `self$options$female_color` | Output item / Table |

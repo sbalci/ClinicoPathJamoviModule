@@ -3,13 +3,15 @@ name: dataquality
 title: Multi-Variable Visual Quality
 menuGroup: ExplorationT
 menuSubgroup: ClinicoPath Data Quality
-version: '1.1.6'
+version: '1.2.0'
 jas: '1.2'
 
 description:
-  main: |
-    This module provides data quality assessment including duplicate detection,
-    missing value analysis, and data completeness summary (similar to sumvar's dup() function).
+  main: >
+    This analysis provides multi-variable data quality assessment including
+    missing value summaries and Little's MCAR test, row-level and value-level
+    duplicate detection, constant-variable and outlier screening, complete-case
+    completeness reporting, and visual data quality plots.
   R:
     dontrun: false
     usage: |
@@ -40,8 +42,10 @@ options:
       default: NULL
       description:
           R: >
-            Variables to assess for data quality. At least one variable must be
-            selected; the analysis does not fall back to the whole dataset.
+            Variables to assess for data quality. In the jamovi interface,
+            leaving this empty shows the welcome panel; R callers must supply
+            at least one variable name (the analysis does not fall back to the
+            whole dataset).
 
     - name: check_duplicates
       title: "Duplicate values"
@@ -75,7 +79,7 @@ options:
           Has no effect unless check_duplicates is TRUE.
 
     - name: plot_data_overview
-      title: "Data overview plot (vis_dat)"
+      title: "Data overview plot"
       type: Bool
       default: false
       description:
@@ -83,7 +87,7 @@ options:
           Show data overview visualization displaying variable types and missing values.
 
     - name: plot_missing_patterns
-      title: "Missing patterns plot (vis_miss)"
+      title: "Missing patterns plot"
       type: Bool
       default: false
       description:
@@ -91,7 +95,7 @@ options:
           Show missing value patterns visualization.
 
     - name: plot_data_types
-      title: "Data types plot (vis_guess)"
+      title: "Data types plot"
       type: Bool
       default: false
       description:
