@@ -87,13 +87,13 @@ items:
         - maxwidth
         - showInterpretation
 
-    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): Pattern Table uses native Table instead of printed console text (guide §26)
+    # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): Pattern Table uses native Table instead of printed console text (guide section 26)
     - name:  text2
       title: Pattern Table
       type:  Table
       rows:  0
       columns: []
-      visible: (ptable)
+      visible: (pattern && ptable)
       clearWith:
         - vars
         - percvar

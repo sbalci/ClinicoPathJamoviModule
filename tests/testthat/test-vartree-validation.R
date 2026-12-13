@@ -197,7 +197,7 @@ test_that("C05: subgroup mean, sample SD (n-1), SD=NA at n=1, and mv match base 
                     grepl("SD=10.0", flats, fixed = TRUE)))
   expect_true(any(grepl("Low, 1", flats, fixed = TRUE) & grepl("mean=40.0", flats, fixed = TRUE) &
                     grepl("SD=NA", flats, fixed = TRUE)))
-  expect_true(any(grepl("mean=NaN mv=1", flats, fixed = TRUE) & grepl("SD=NA mv=1", flats, fixed = TRUE)))
+  expect_true(any(grepl("mean=NA mv=1", flats, fixed = TRUE) & grepl("SD=NA mv=1", flats, fixed = TRUE)))
 })
 
 test_that("C06: hierarchical summarylocation switches cleanly between leafonly (7) and allnodes (12)", {
@@ -333,8 +333,8 @@ test_that("C18 & C22: result visibility, bundled histopathology defaults, and as
     Stage = factor(c(rep("Stage I", 30), rep("Stage II", 20), rep("Stage III", 10))),
     Grade = factor(rep(c("Low", "High"), 30))
   )
-  res_off <- .vt_call(d, vars = "Stage", ptable = FALSE, showInterpretation = FALSE)
-  res_on  <- .vt_call(d, vars = "Stage", ptable = TRUE,  showInterpretation = TRUE)
+  res_off <- .vt_call(d, vars = "Stage", pattern = FALSE, ptable = FALSE, showInterpretation = FALSE)
+  res_on  <- .vt_call(d, vars = "Stage", pattern = TRUE,  ptable = TRUE,  showInterpretation = TRUE)
   expect_false(isTRUE(res_off$text2$visible))
   expect_true(isTRUE(res_on$text2$visible))
   expect_false(isTRUE(res_off$reportSentence$visible))
@@ -942,14 +942,196 @@ test_that("CF-full: notices are ordered by severity priority and omit Analysis C
   expect_false(grepl("Analysis Complete", not_txt, fixed = TRUE))
 })
 
-test_that("CF-full: maxwidth below 100 pt warns and clamps to 100 pt", {
+test_that("CF-full: maxwidth below 100 pt is rejected by OptionInteger and clamped defensively in backend", {
   skip_if_not_installed("vtree")
   skip_if_not_installed("DiagrammeRsvg")
   d <- data.frame(
     Stage = factor(rep(c("Stage I", "Stage II", "Stage III"), each = 20)),
     Grade = factor(rep(c("Low", "High"), 30))
   )
-  res <- .vt_call(d, vars = c("Stage", "Grade"), maxwidth = 50L)
-  expect_match(as.character(res$notices$content), "Maximum Width Adjusted", fixed = TRUE)
-  expect_match(as.character(res$text1$content), 'width="100pt"', fixed = TRUE)
+  expect_error(.vt_call(d, vars = c("Stage", "Grade"), maxwidth = 50L), "between 100 and Inf")
+  expect_error(.vt_call(d, vars = c("Stage", "Grade"), useprunesmaller = TRUE, prunesmaller = 1L), "between 2 and Inf")
+
+  # Defense-in-depth for legacy .omv files carrying stored maxwidth < 100
+  opts <- ClinicoPath:::vartreeOptions$new(vars = c("Stage", "Grade"), maxwidth = 600L)
+  opts$option("maxwidth")$value <- 50L
+  an <- ClinicoPath:::vartreeClass$new(options = opts, data = d)
+  suppressMessages(an$run())
+  expect_match(as.character(an$results$notices$content), "Maximum Width Adjusted", fixed = TRUE)
+  expect_match(as.character(an$results$text1$content), 'width="100pt"', fixed = TRUE)
+})
+
+test_that("RF-review: high-cardinality prod(levels) > 1e6 still reports pruning and All Branches Hidden", {
+  skip_if_not_installed("vtree")
+  skip_if_not_installed("DiagrammeRsvg")
+  set.seed(1)
+  d_wide <- data.frame(
+    V1 = factor(paste0("L", rep(1:20, each = 5))),
+    V2 = factor(paste0("M", rep(1:20, times = 5))),
+    V3 = factor(paste0("N", sample(1:20, 100, replace = TRUE))),
+    V4 = factor(paste0("P", sample(1:20, 100, replace = TRUE))),
+    V5 = factor(paste0("Q", sample(1:20, 100, replace = TRUE)))
+  )
+  res <- .vt_call(d_wide, vars = c("V1", "V2", "V3", "V4", "V5"),
+                  useprunesmaller = TRUE, prunesmaller = 10L)
+  nt <- as.character(res$notices$content)
+  expect_match(nt, "Strong warning: All Branches Hidden", fixed = TRUE)
+  expect_match(nt, "Warning: Branches hidden by the minimum-size setting", fixed = TRUE)
+  expect_false(grepl("Analysis Complete", nt, fixed = TRUE))
+})
+
+test_that("RF-review: ptable stays hidden and empty when pattern mode is off", {
+  skip_if_not_installed("vtree")
+  skip_if_not_installed("DiagrammeRsvg")
+  d <- data.frame(
+    Stage = factor(c(rep("I", 30), rep("II", 20))),
+    Grade = factor(rep(c("Low", "High"), 25))
+  )
+  res <- .vt_call(d, vars = c("Stage", "Grade"), pattern = FALSE, ptable = TRUE,
+                  prunebelow = "Stage", pruneLevel1 = "I")
+  expect_false(isTRUE(res$text2$visible))
+  expect_equal(res$text2$rowCount, 0L)
+})
+
+test_that("RF-review: non-finite summaryvar warns, excludes Inf/NaN, and prints NA instead of NaN", {
+  skip_if_not_installed("vtree")
+  skip_if_not_installed("DiagrammeRsvg")
+  d <- data.frame(
+    G = factor(c(rep("WithInf", 4), rep("OnlyInf", 2), rep("AllNA", 2)),
+               levels = c("WithInf", "OnlyInf", "AllNA")),
+    Val = c(10, 20, Inf, 30, -Inf, Inf, NA, NA)
+  )
+  r_mean <- .vt_call(d, vars = "G", summaryvar = "Val", summarystat = "meansd",
+                     summarylocation = "leafonly")
+  nt_m <- as.character(r_mean$notices$content)
+  fl_m <- vapply(.vt_nodes(r_mean), `[[`, character(1), "text_flat")
+  expect_match(nt_m, "Non-Finite Summary Values", fixed = TRUE)
+  expect_match(nt_m, "Mean and SD Shown for Very Small Subgroups", fixed = TRUE)
+  expect_true(any(grepl("WithInf, 4", fl_m, fixed = TRUE) & grepl("mean=20.0 mv=1", fl_m, fixed = TRUE) &
+                    grepl("SD=10.0 mv=1", fl_m, fixed = TRUE)))
+  expect_true(any(grepl("OnlyInf, 2", fl_m, fixed = TRUE) & grepl("mean=NA mv=2", fl_m, fixed = TRUE)))
+  expect_true(any(grepl("AllNA, 2", fl_m, fixed = TRUE) & grepl("mean=NA mv=2", fl_m, fixed = TRUE)))
+  expect_false(any(grepl("NaN", fl_m, fixed = TRUE)))
+
+  r_med <- .vt_call(d, vars = "G", summaryvar = "Val", summarystat = "medianiqr",
+                    summarylocation = "leafonly", pattern = TRUE, ptable = TRUE)
+  fl_q <- vapply(.vt_nodes(r_med), `[[`, character(1), "text_flat")
+  expect_true(any(grepl("WithInf, 4", fl_q, fixed = TRUE) & grepl("median=20.0 mv=1", fl_q, fixed = TRUE) &
+                    grepl("IQR=15.0, 25.0 mv=1", fl_q, fixed = TRUE)))
+  expect_true(any(grepl("OnlyInf, 2", fl_q, fixed = TRUE) & grepl("median=NA mv=2", fl_q, fixed = TRUE)))
+  expect_false(any(grepl("NaN", fl_q, fixed = TRUE)))
+  expect_false(any(grepl("NaN", as.character(r_med$text2$asDF[[4]]), fixed = TRUE)))
+})
+
+test_that("RF-review: showInterpretation defaults to FALSE so educational prose stays hidden by default", {
+  skip_if_not_installed("vtree")
+  skip_if_not_installed("DiagrammeRsvg")
+  d <- data.frame(Stage = factor(c(rep("I", 30), rep("II", 30))))
+  res <- suppressMessages(ClinicoPath::vartree(
+    data = d, vars = "Stage",
+    percvarLevel = NULL, pruneLevel1 = NULL, pruneLevel2 = NULL,
+    followLevel1 = NULL, followLevel2 = NULL
+  ))
+  expect_false(isTRUE(res$reportSentence$visible))
+  expect_false(isTRUE(res$interpretation$visible))
+})
+
+test_that("SEC-G1: .sourcifyOption escapes strings/vars and drops undeclared names and list payloads", {
+  d <- data.frame(
+    Stage = factor(c("I", "II", "I", "II")),
+    Grade = factor(c("Low", "High", "Low", "High")),
+    Resp = factor(c("Yes", "No", "Yes", "No"))
+  )
+
+  # 1. Free-text mytitle: quote breakout, trailing backslash, and newline (parse only, never eval)
+  for (payload in c(
+    'Cohort", pct = {stop("CANARY"); TRUE}, legend = "x',
+    'Cohort\\',
+    "Cohort\n# injected"
+  )) {
+    opts <- ClinicoPath:::vartreeOptions$new(vars = "Stage", mytitle = payload)
+    ex <- parse(text = ClinicoPath:::vartreeClass$new(options = opts, data = d)$asSource())[[1]]
+    expect_identical(ex$mytitle, payload)
+    expect_false("pct" %in% names(ex))
+    expect_false("legend" %in% names(ex))
+  }
+
+  # 2. OptionLevel (percvarLevel) quote breakout
+  lvl_payload <- 'Yes", pct = {stop("CANARY"); TRUE}, legend = "x'
+  opts_lv <- ClinicoPath:::vartreeOptions$new(vars = "Stage", percvar = "Resp", percvarLevel = lvl_payload)
+  ex_lv <- parse(text = ClinicoPath:::vartreeClass$new(options = opts_lv, data = d)$asSource())[[1]]
+  expect_identical(ex_lv$percvarLevel, lvl_payload)
+  expect_false("pct" %in% names(ex_lv))
+
+  # 3. OptionVariables (vars) comma-code breakout and multi-variable vector
+  col_payload <- 'Stage, pct = {stop("CANARY"); TRUE}'
+  opts_v1 <- ClinicoPath:::vartreeOptions$new(vars = col_payload)
+  ex_v1 <- parse(text = ClinicoPath:::vartreeClass$new(options = opts_v1, data = d)$asSource())[[1]]
+  expect_identical(ex_v1$vars, col_payload)
+  expect_false("pct" %in% names(ex_v1))
+
+  opts_v2 <- ClinicoPath:::vartreeOptions$new(vars = c("Stage", col_payload))
+  ex_v2 <- parse(text = ClinicoPath:::vartreeClass$new(options = opts_v2, data = d)$asSource())[[1]]
+  expect_identical(as.character(ex_v2$vars)[-1], c("Stage", col_payload))
+  expect_false("pct" %in% names(ex_v2))
+
+  # 4. Poisoned string on a List option (via saved .omv deserialization)
+  opts_st <- ClinicoPath:::vartreeOptions$new(vars = "Stage")
+  o_st <- opts_st$option("style")
+  st_payload <- 'clean", pct = {stop("CANARY"); TRUE}, horizontal = "x'
+  o_st$value <- st_payload
+  ex_st <- parse(text = ClinicoPath:::vartreeClass$new(options = opts_st, data = d)$asSource())[[1]]
+  expect_identical(ex_st$style, st_payload)
+  expect_false("pct" %in% names(ex_st))
+  expect_false("horizontal" %in% names(ex_st))
+
+  # 5. Undeclared option name added via .omv is dropped completely
+  opts_u <- ClinicoPath:::vartreeOptions$new(vars = "Stage")
+  opts_u$.addOption(jmvcore:::Option$new('pct = TRUE, legend = {stop("CANARY"); TRUE}, horizontal', FALSE))
+  ex_u <- parse(text = ClinicoPath:::vartreeClass$new(options = opts_u, data = d)$asSource())[[1]]
+  expect_false("pct" %in% names(ex_u))
+  expect_false("legend" %in% names(ex_u))
+  expect_false("horizontal" %in% names(ex_u))
+
+  # 6. List value assigned to an option is dropped cleanly
+  opts_l <- ClinicoPath:::vartreeOptions$new(vars = "Stage")
+  o_mt <- opts_l$option("mytitle")
+  o_mt$value <- list('a" = {stop("CANARY"); 1}, b' = 1)
+  ex_l <- parse(text = ClinicoPath:::vartreeClass$new(options = opts_l, data = d)$asSource())[[1]]
+  expect_false("mytitle" %in% names(ex_l))
+})
+
+test_that("SEC-I: non-scalar mytitle runs without warning under run(noThrow = TRUE)", {
+  skip_if_not_installed("vtree")
+  skip_if_not_installed("DiagrammeRsvg")
+  d <- data.frame(Stage = factor(c(rep("I", 30), rep("II", 30))))
+  for (bad_title in list(c("A", "B"), list(a = 1))) {
+    opts <- ClinicoPath:::vartreeOptions$new(vars = "Stage")
+    o <- opts$option("mytitle")
+    o$value <- bad_title
+    an <- ClinicoPath:::vartreeClass$new(options = opts, data = d)
+    expect_no_warning(suppressMessages(an$run(noThrow = TRUE)))
+    expect_match(as.character(an$results$text1$content), "<svg", fixed = TRUE)
+  }
+})
+
+test_that("FF-apply: duplicate vars warns cleanly and updated vartree_test percvar example renders reference percentages", {
+  skip_if_not_installed("vtree")
+  skip_if_not_installed("DiagrammeRsvg")
+  d <- data.frame(Stage = factor(c(rep("I", 30), rep("II", 30))))
+  r_dup <- .vt_call(d, vars = c("Stage", "Stage"))
+  expect_match(as.character(r_dup$notices$content), "Duplicate Variables Selected", fixed = TRUE)
+
+  data("vartree_test", package = "ClinicoPath", envir = environment())
+  r_ex <- suppressMessages(ClinicoPath::vartree(
+    data = vartree_test,
+    vars = c("treatment", "stage"),
+    percvar = "vital_status",
+    percvarLevel = "Deceased",
+    pct = TRUE,
+    pruneLevel1 = NULL, pruneLevel2 = NULL,
+    followLevel1 = NULL, followLevel2 = NULL
+  ))
+  expect_false(grepl("Reference Level Not Selected", as.character(r_ex$notices$content), fixed = TRUE))
+  expect_match(as.character(r_ex$text1$content), "vital_status=Deceased:", fixed = TRUE)
 })

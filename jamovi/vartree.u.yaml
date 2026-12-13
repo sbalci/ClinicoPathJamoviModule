@@ -79,7 +79,7 @@ children:
                   - type: TextBox
                     name: pctdigits
                     format: number
-                    enable: (pct || ptable)
+                    enable: (pct || (pattern && ptable))
                   - type: CheckBox
                     name: vp
                     enable: (!excl)

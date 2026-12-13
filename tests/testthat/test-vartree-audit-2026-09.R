@@ -51,7 +51,8 @@ test_that("pattern and sequence mode pruning report whole patterns, NA patterns 
   skip_if_not_installed("vtree")
   d <- audit_data()
   for (mode in c("pattern", "sequence")) {
-    args <- list(d, vars = c("A", "B"), useprunesmaller = TRUE, prunesmaller = 10, pct = TRUE)
+    args <- list(d, vars = c("A", "B"), useprunesmaller = TRUE, prunesmaller = 10,
+                 pct = TRUE, showInterpretation = TRUE)
     args[[mode]] <- TRUE
     res <- do.call(vt, args)
     notices <- as.character(res$notices$content)
@@ -128,7 +129,7 @@ test_that("the report sentence keeps its plural forms and exclusion figure", {
   skip_if_not_installed("vtree")
   d <- data.frame(G = factor(c(rep("a", 30), rep("b", 20), NA)), age = stats::rnorm(51))
   s <- as.character(vt(d, vars = "G", excl = TRUE, summaryvar = "age",
-                       summarylocation = "allnodes")$reportSentence$content)
+                       summarylocation = "allnodes", showInterpretation = TRUE)$reportSentence$content)
   expect_match(s, "examined 1 categorical variable ('G') across N=50 observations, in which 2 distinct subgroup combinations occurred.", fixed = TRUE)
   expect_match(s, "Missing value exclusion removed 1 case (2.0%).", fixed = TRUE)
   expect_match(s, "for 'age' were displayed at all nodes.", fixed = TRUE)

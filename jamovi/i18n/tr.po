@@ -202,10 +202,6 @@ msgstr "..."
 msgid "... and {more} more (showing the first {shown} of {total})"
 msgstr "... ve {more} tane daha ({total} taneden ilk {shown} tanesi gösteriliyor)"
 
-#: R/vartree.b.R
-msgid "... and {n} more"
-msgstr "... ve {n} tane daha"
-
 #: R/agepyramid.b.R
 msgid ""
 "'{column}' is a time-difference (difftime) variable in {units}, not numeric "
@@ -323,12 +319,27 @@ msgid ""
 "so the tree is drawn in full below every level. Pick Level 1 (and optionally "
 "Level 2) from: {levels}."
 msgstr ""
+"'{name}' altını izleme değişkeni olarak seçildi ancak düzey seçilmediği için "
+"ağaç her düzeyin altında eksiksiz çizildi. Şunlar arasından Düzey 1'i (ve "
+"isteğe bağlı olarak Düzey 2'yi) seçin: {levels}."
 
 #: R/vartree.b.R
 msgid ""
 "'{name}' is selected as the prune-below variable, but no level is chosen, so "
 "no branch is pruned. Pick Level 1 (and optionally Level 2) from: {levels}."
 msgstr ""
+"'{name}' altını budama değişkeni olarak seçildi ancak düzey seçilmediği için "
+"hiçbir dal budanmadı. Şunlar arasından Düzey 1'i (ve isteğe bağlı olarak "
+"Düzey 2'yi) seçin: {levels}."
+
+#: R/vartree.b.R
+msgid ""
+"'{name}' is the last variable in the tree, so there are no branches below it "
+"to prune or follow. Move it earlier in Variables or clear the setting."
+msgstr ""
+"'{name}' ağaçtaki son değişkendir; bu nedenle altında budanacak veya "
+"izlenecek dal yoktur. Değişkenler listesinde daha öne taşıyın veya ayarı "
+"temizleyin."
 
 #: R/jjdotplotstats.b.R
 msgid ""
@@ -415,6 +426,23 @@ msgid ""
 "'{var}' was declared to be a count, but its category totals are fractional "
 "or negative, so they cannot be frequencies. The chi-square test was skipped."
 msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"'{variable}' contains {n} non-finite value(s) (Inf, -Inf, or NaN), which "
+"were excluded from continuous summaries."
+msgstr ""
+"'{variable}' değişkeni sonlu olmayan {n} değer (Inf, -Inf veya NaN) "
+"içeriyor; bu değerler sürekli özet istatistiklerden hariç tutuldu."
+
+#: R/vartree.b.R
+msgid ""
+"'{variable}' is selected as the reference variable, but no level is chosen, "
+"so no reference-level percentage is drawn. Pick a level from: {available}."
+msgstr ""
+"'{variable}' referans değişken olarak seçildi ancak düzey seçilmediği için "
+"referans düzeyi yüzdesi çizilmedi. Şunlar arasından bir düzey seçin: "
+"{available}."
 
 #: R/alluvial.b.R
 msgid ""
@@ -2580,6 +2608,10 @@ msgstr ""
 msgid "{n} missing time intervals due to missing dates"
 msgstr "Eksik tarihler nedeniyle {n} eksik zaman aralığı"
 
+#: R/vartree.b.R
+msgid "{n} more hidden"
+msgstr "{n} dal daha gizli"
+
 #: R/timeinterval.b.R
 msgid "{n} negative time intervals detected (end date before start date)"
 msgstr "{n} negatif zaman aralığı saptandı (bitiş tarihi başlangıç tarihinden önce)"
@@ -3018,7 +3050,7 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid "{name} ({n} levels)"
-msgstr ""
+msgstr "{name} ({n} düzey)"
 
 #: R/advancedraincloud.b.R
 msgid "{name} must be a numeric value between {min} and {max}."
@@ -3318,15 +3350,23 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid "{node} (n={count})"
-msgstr ""
+msgstr "{node} (n={count})"
 
 #: R/vartree.b.R
 msgid ""
-"{nodes} node(s) holding {cases} case(s) are not shown, because 'Prune nodes "
-"smaller than' is set to {threshold}."
+"{nodes} node(s) holding {cases} case(s) are not shown, because 'Prune counts "
+"<' is set to {threshold}."
 msgstr ""
-"{nodes} düğüm ({cases} olgu) gösterilmiyor, çünkü 'Şundan küçük düğümleri "
-"buda' {threshold} olarak ayarlı."
+"'Sayısı < olanları buda' ayarı {threshold} olarak belirlendiği için toplam "
+"{cases} olgu içeren {nodes} düğüm gösterilmiyor."
+
+#: R/vartree.b.R
+msgid ""
+"{nodes} pattern(s) holding {cases} case(s) in total are not shown, because "
+"'Prune counts <' is set to {threshold}."
+msgstr ""
+"'Sayısı < olanları buda' ayarı {threshold} olarak belirlendiği için toplam "
+"{cases} olgu içeren {nodes} örüntü gösterilmiyor."
 
 #: R/vartree.b.R
 msgid ""
@@ -3335,24 +3375,34 @@ msgid ""
 "setting removes every complete combination held by fewer cases than that, "
 "including combinations with a missing value."
 msgstr ""
+"'Sayısı < olanları buda' ayarı {threshold} olarak belirlendiği için toplam "
+"{cases} olgu içeren {nodes} örüntü gösterilmiyor. Örüntü / sıra kipinde bu "
+"ayar, eksik değer içeren kombinasyonlar dahil olmak üzere bu sayıdan daha az "
+"olguya sahip tüm tam kombinasyonları kaldırır."
 
 #: R/vartree.b.R
 msgid ""
 "{nodes} subgroup holding fewer than {threshold} cases was not displayed "
 "({cases} case in total)."
 msgstr ""
+"{threshold} olgudan az içeren {nodes} alt grup gösterilmedi (toplam {cases} "
+"olgu)."
 
 #: R/vartree.b.R
 msgid ""
 "{nodes} subgroup holding fewer than {threshold} cases was not displayed "
 "({cases} cases in total)."
 msgstr ""
+"{threshold} olgudan az içeren {nodes} alt grup gösterilmedi (toplam {cases} "
+"olgu)."
 
 #: R/vartree.b.R
 msgid ""
 "{nodes} subgroups holding fewer than {threshold} cases were not displayed "
 "({cases} cases in total)."
 msgstr ""
+"{threshold} olgudan az içeren {nodes} alt grup gösterilmedi (toplam {cases} "
+"olgu)."
 
 #: R/benford.b.R
 msgid "{nonpos} of these are zero or negative (only {pos} are strictly positive)."
@@ -3598,7 +3648,7 @@ msgstr "{response} oranı ({n}/{N})"
 
 #: R/vartree.b.R
 msgid "{rest}, and {last}"
-msgstr ""
+msgstr "{rest} ve {last}"
 
 #: R/decisioncompare.b.R
 msgid ""
@@ -27064,13 +27114,6 @@ msgstr ""
 "0 ila 1 değer aralığı kalibrasyonu kanıtlamaz; kalibrasyon hedef "
 "popülasyonda ayrıca değerlendirilmelidir."
 
-#: R/vartree.b.R
-msgid ""
-"A variable name or level written with *text*, **text**, ^text^ or ~text~ is "
-"drawn in italics, bold, superscript or subscript, and the marker characters "
-"themselves are not shown"
-msgstr ""
-
 #: R/chisqposttest.b.R
 msgid ""
 "A variable with only two categories is not split into pairs. Its single pair "
@@ -28706,8 +28749,10 @@ msgid ""
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Add a continuous variable for statistical summaries"
-msgstr "İstatistiksel özetler için sürekli bir değişken ekleyin"
+msgid "Add a continuous variable for statistical summaries (mean/SD or median/IQR)"
+msgstr ""
+"İstatistiksel özetler (ortalama/SS veya medyan/IQR) için bir sürekli "
+"değişken ekleyin"
 
 #: waterfall/options/showResponseDuration.description.jamovi
 msgid ""
@@ -32919,6 +32964,10 @@ msgstr ""
 #: tinytable/options/style_borders/all.title
 msgid "All Borders"
 msgstr ""
+
+#: R/vartree.b.R
+msgid "All Branches Hidden"
+msgstr "Tüm Dallar Gizlendi"
 
 #: R/agreement.b.R
 msgid "All cases by same raters (fixed panel)"
@@ -37754,6 +37803,42 @@ msgstr ""
 "bu az sayıdaki olgunun katlara nasıl dağıldığına bağlıdır ve bunu rastgele "
 "tohum belirler."
 
+#: R/vartree.b.R
+msgid ""
+"At least one displayed subgroup has only {n} non-missing observation(s) for "
+"'{variable}', and Mean and SD are printed there in the same form as for "
+"large nodes. SD is undefined for a single case (printed as SD=NA) and a "
+"summary over two cases carries almost no precision. Summaries describe only "
+"the non-missing values of '{variable}' within each node, independently of "
+"the missing-value exclusion setting. Read the node count and mv=N next to "
+"each summary before using it."
+msgstr ""
+"Gösterilen en az bir alt grupta '{variable}' için yalnızca {n} eksik olmayan "
+"gözlem bulunuyor; buna karşın Ortalama ve SS büyük düğümlerle aynı biçimde "
+"yazdırılıyor. Tek bir olgu için SS tanımsızdır (SS=NA olarak yazdırılır) ve "
+"iki olgu üzerinden özet neredeyse hiç kesinlik taşımaz. Özetler, eksik değer "
+"dışlama ayarından bağımsız olarak her düğüm içindeki '{variable}' "
+"değişkeninin yalnızca eksik olmayan değerlerini tanımlar. Kullanmadan önce "
+"her özetin yanındaki düğüm sayısını ve mv=N değerini okuyun."
+
+#: R/vartree.b.R
+msgid ""
+"At least one displayed subgroup has only {n} non-missing observation(s) for "
+"'{variable}', and Median and IQR (Q1, Q3) are printed there in the same form "
+"as for large nodes. For a single case the quartiles collapse to that one "
+"value, and a summary over two cases carries very low precision. Summaries "
+"describe only the non-missing values of '{variable}' within each node, "
+"independently of the missing-value exclusion setting. Read the node count "
+"and mv=N next to each summary before using it."
+msgstr ""
+"Gösterilen en az bir alt grupta '{variable}' için yalnızca {n} eksik olmayan "
+"gözlem bulunuyor; buna karşın Medyan ve IQR (Q1, Q3) büyük düğümlerle aynı "
+"biçimde yazdırılıyor. Tek bir olgu için çeyrekler o tek değere çöker ve iki "
+"olgu üzerinden özet çok düşük kesinlik taşır. Özetler, eksik değer dışlama "
+"ayarından bağımsız olarak her düğüm içindeki '{variable}' değişkeninin "
+"yalnızca eksik olmayan değerlerini tanımlar. Kullanmadan önce her özetin "
+"yanındaki düğüm sayısını ve mv=N değerini okuyun."
+
 #: R/nogoldstandard.b.R
 msgid ""
 "at least one estimate is at 0% or 100%. Perfect agreement between tests does "
@@ -38760,6 +38845,10 @@ msgstr ""
 #: categorize/options/labels/auto.title
 msgid "Auto (numeric ranges)"
 msgstr "Otomatik (sayısal aralıklar)"
+
+#: vartree/options/cdigits/auto.title
+msgid "Auto (scale-aware)"
+msgstr "Otomatik (ölçeğe duyarlı)"
 
 #: cohenskappa/options/multi_rater_method/auto.title
 msgid "Auto (Select based on data)"
@@ -45212,6 +45301,18 @@ msgstr ""
 "yoğunlaştırma paneli farklı değişkenlerin kayıtlı olmasını gerektirdiğinden "
 "farklı gözlem alt kümelerine dayanıyor."
 
+#: R/vartree.b.R
+msgid "Both Pattern and Sequence Mode Selected"
+msgstr "Hem Örüntü Hem Sıra Kipi Seçili"
+
+#: R/vartree.b.R
+msgid ""
+"Both Pattern tree and Sequence tree were enabled simultaneously. Pattern "
+"mode takes precedence; switch off one mode to avoid ambiguity."
+msgstr ""
+"Hem Örüntü ağacı hem de Sıra ağacı aynı anda etkinleştirildi. Örüntü kipi "
+"önceliklidir; belirsizliği önlemek için kiplerden birini kapatın."
+
 #: pathologyagreement/options/correlation_method/both.title
 msgid "Both Pearson and Spearman (Recommended)"
 msgstr ""
@@ -45606,6 +45707,10 @@ msgstr ""
 #: R/vartree.b.R
 msgid "Branch:"
 msgstr "Dal:"
+
+#: R/vartree.b.R
+msgid "Branches below '{variable}' = {levels} were pruned from display."
+msgstr "'{variable}' = {levels} altındaki dallar görünümden budandı."
 
 #: R/vartree.b.R
 msgid "Branches hidden by the minimum-size setting"
@@ -48219,6 +48324,16 @@ msgstr ""
 #: missingdataexplorer/options/case_completeness.title
 msgid "Case Completeness Analysis"
 msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Case counts (n) are shown as text within each node (not encoded by node "
+"size) and reflect rows in the dataset, not unique patients if multiple "
+"specimens per patient are present"
+msgstr ""
+"Olgu sayıları (n) her düğüm içinde metin olarak gösterilir (düğüm boyutuyla "
+"kodlanmaz) ve veri kümesindeki satırları yansıtır; hasta başına birden fazla "
+"örnek varsa tekil hastaları göstermez"
 
 #: outbreakanalysis/options/case_definition.title
 msgid "Case Definition Analysis"
@@ -53052,8 +53167,12 @@ msgid "Clean & Modern"
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Clean style applied: minimal colors, focus on data structure"
-msgstr "Sade stil uygulandı: en az renk, veri yapısına odaklanma"
+msgid ""
+"Clean style applied: white nodes and uncolored labels, focus on data "
+"structure"
+msgstr ""
+"Temiz stil uygulandı: beyaz düğümler ve renksiz etiketler, veri yapısına "
+"odaklanma"
 
 #: R/hullplot.b.R
 msgid "Clear visual communication of group boundaries to clinical audiences"
@@ -65214,7 +65333,7 @@ msgid ""
 msgstr ""
 
 #: vartree/ui[0][2].label
-msgid "Continuous variable (for summary statistics)"
+msgid "Continuous Variable (for summary statistics)"
 msgstr "Sürekli değişken (özet istatistikler için)"
 
 #: stagemigration/options/continuousStageVariable.title
@@ -67543,6 +67662,15 @@ msgid ""
 msgstr ""
 "Alt grup başına sayılar ve yüzdeler ile isteğe bağlı olarak her alt grupta "
 "bir sürekli değişkenin ortalaması ve SS'si. Model kurmaz ve test yapmaz."
+
+#: R/vartree.b.R
+msgid ""
+"Counts and percentages per subgroup, and optionally the median and IQR of "
+"one continuous variable within each subgroup. It fits no model and performs "
+"no test."
+msgstr ""
+"Alt grup başına sayılar ve yüzdeler ile isteğe bağlı olarak her alt grupta "
+"bir sürekli değişkenin medyanı ve IQR'si. Model kurmaz ve test yapmaz."
 
 #: R/sequentialtests.b.R
 msgid ""
@@ -74808,6 +74936,7 @@ msgstr ""
 #: tidyplots/options/plotTheme/default.title
 #: tidyplots/options/fontFamily/default.title
 #: vartree/options/style/default.title
+#: vartree/options/palette/default.title
 #: venn/options/colorPalette/default.title
 msgid "Default"
 msgstr "Varsayılan"
@@ -74853,10 +74982,6 @@ msgstr ""
 #: tidyplots/options/legendPosition/default.title
 msgid "Default (Right)"
 msgstr ""
-
-#: vartree/options/palette/default.title
-msgid "Default (vtree)"
-msgstr "Varsayılan (vtree)"
 
 #: jointmodeling/options/prior_specification/default.title
 msgid "Default (Weakly Informative)"
@@ -82522,6 +82647,10 @@ msgstr ""
 msgid "Duplicate Variables"
 msgstr "Yinelenen Değişkenler"
 
+#: R/vartree.b.R
+msgid "Duplicate Variables Selected"
+msgstr "Yinelenen Değişkenler Seçildi"
+
 #: R/survivalcont.b.R
 msgid ""
 "Duplicate, non-positive, non-numeric, or out-of-range interval boundaries "
@@ -82833,8 +82962,8 @@ msgid ""
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Each branch represents a unique combination of patient characteristics"
-msgstr "Her dal, hasta özelliklerinin benzersiz bir kombinasyonunu temsil eder"
+msgid "Each branch represents a unique combination of categorical characteristics"
+msgstr "Her dal kategorik özelliklerin benzersiz bir kombinasyonunu temsil eder"
 
 #: R/agreement.b.R
 msgid "Each case rated by different raters"
@@ -83040,8 +83169,32 @@ msgid "Each model needs a unique name."
 msgstr "Her modelin benzersiz bir ada ihtiyacı vardır."
 
 #: R/vartree.b.R
-msgid "Each node shows counts and percentages for variable combinations"
-msgstr "Her düğüm, değişken kombinasyonları için sayıları ve yüzdeleri gösterir"
+msgid "Each node shows case counts and percentages for variable combinations"
+msgstr "Her düğüm değişken kombinasyonları için olgu sayılarını ve yüzdeleri gösterir"
+
+#: R/vartree.b.R
+msgid ""
+"Each node shows case counts for variable combinations (percentages are "
+"currently off)"
+msgstr ""
+"Her düğüm değişken kombinasyonları için olgu sayılarını gösterir (yüzdeler "
+"şu anda kapalı)"
+
+#: R/vartree.b.R
+msgid ""
+"Each node shows category labels only (both counts and percentages are "
+"currently off)"
+msgstr ""
+"Her düğüm yalnızca kategori etiketlerini gösterir (hem sayılar hem yüzdeler "
+"şu anda kapalı)"
+
+#: R/vartree.b.R
+msgid ""
+"Each node shows percentages for variable combinations (counts are currently "
+"off)"
+msgstr ""
+"Her düğüm değişken kombinasyonları için yüzdeleri gösterir (sayılar şu anda "
+"kapalı)"
 
 #: R/jjridges.b.R
 msgid ""
@@ -89749,6 +89902,16 @@ msgstr ""
 "Aralıktaki her eşik eşit sayılır, bu nedenle değer seçtiğiniz aralığa "
 "bağlıdır - aralığı onunla birlikte raporlayın."
 
+#: R/vartree.b.R
+msgid ""
+"Every top-level branch has fewer than {threshold} cases, so the figure is "
+"blank. Lower 'Prune counts <' or disable small-node pruning to display the "
+"tree."
+msgstr ""
+"Her üst düzey dalda {threshold} olgudan az bulunduğu için şekil boştur. "
+"Ağacı görüntülemek için 'Sayısı < olanları buda' eşiğini düşürün veya küçük "
+"düğüm budamasını kapatın."
+
 #: R/enhancedROC.b.R
 msgid ""
 "Every value of %1$s lies between 0 and 1. Prediction scale is Score, so "
@@ -91812,7 +91975,6 @@ msgstr "Açıkça belirtilmiş negatif referans düzeyi"
 #: package/analyses/reportcat.menuGroup
 #: package/analyses/benford.menuGroup
 #: package/analyses/venn.menuGroup
-#: package/analyses/vartree.menuGroup
 #: package/analyses/categorize.menuGroup
 #: package/analyses/crosstable.menuGroup
 #: package/analyses/checkdata.menuGroup
@@ -91825,7 +91987,6 @@ msgstr "Açıkça belirtilmiş negatif referans düzeyi"
 #: reportcat/options.menuGroup
 #: summarydata/options.menuGroup
 #: tableone/options.menuGroup
-#: vartree/options.menuGroup
 #: venn/options.menuGroup
 msgid "Exploration"
 msgstr "Keşif"
@@ -91940,12 +92101,14 @@ msgstr ""
 
 #: package/analyses/agepyramid.menuGroup
 #: package/analyses/alluvial.menuGroup
+#: package/analyses/vartree.menuGroup
 #: package/analyses/dataquality.menuGroup
 #: package/analyses/outlierdetection.menuGroup
 #: agepyramid/options.menuGroup
 #: alluvial/options.menuGroup
 #: dataquality/options.menuGroup
 #: outlierdetection/options.menuGroup
+#: vartree/options.menuGroup
 msgid "ExplorationT"
 msgstr "KeşifT"
 
@@ -95248,6 +95411,14 @@ msgid ""
 "the scalar IQR width."
 msgstr ""
 
+#: R/vartree.b.R
+msgid ""
+"First and third quartiles (interquartile interval) computed with R's default "
+"type 7 quantile method"
+msgstr ""
+"R'nin varsayılan tip 7 yüzdelik yöntemiyle hesaplanan birinci ve üçüncü "
+"çeyrekler (çeyrekler arası aralık)"
+
 #: irecist/options/baselineReference/baseline.title
 msgid "First assessment"
 msgstr ""
@@ -96650,8 +96821,11 @@ msgstr ""
 "değildir."
 
 #: vartree/options/follow.title
-#: vartree/ui[0][4].label
 msgid "Follow below"
+msgstr "Altını izle"
+
+#: vartree/ui[0][4].label
+msgid "Follow Below"
 msgstr "Altını izle"
 
 #: R/decisiongraph.b.R
@@ -96670,7 +96844,15 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid "Follow-Below Level Not Selected"
+msgstr "Altını İzleme Düzeyi Seçilmedi"
+
+#: R/vartree.b.R
+msgid ""
+"Follow-below level(s) '{bad}' not found in '{name}'. Available levels: "
+"{levels}."
 msgstr ""
+"Altını izleme düzeyi '{bad}', '{name}' değişkeninde bulunamadı. Mevcut "
+"düzeyler: {levels}."
 
 #: studydiagram/options/step4_label.default
 msgid "Follow-up"
@@ -109594,6 +109776,26 @@ msgstr ""
 msgid "In Legend"
 msgstr ""
 
+#: R/vartree.b.R
+msgid ""
+"In multi-variable pattern/sequence mode, every pattern (including "
+"combinations with missing values) carries a percentage of the total sample "
+"size (N={n}), regardless of the 'Valid percentages' setting. Percentages are "
+"rounded to {d} decimal place(s)."
+msgstr ""
+"Çok değişkenli örüntü/sıra kipinde, 'Geçerli yüzdeler' ayarından bağımsız "
+"olarak her örüntü (eksik değer içeren kombinasyonlar dahil) toplam örneklem "
+"büyüklüğü (N={n}) üzerinden yüzde alır. Yüzdeler {d} ondalık basamağa "
+"yuvarlanır."
+
+#: R/vartree.b.R
+msgid ""
+"In multi-variable pattern/sequence mode, percentages are calculated relative "
+"to the total sample size N"
+msgstr ""
+"Çok değişkenli örüntü/sıra kipinde yüzdeler toplam örneklem büyüklüğü N'ye "
+"göre hesaplanır"
+
 #: R/agreement.b.R
 msgid "In original units, clinically interpretable"
 msgstr ""
@@ -114615,6 +114817,10 @@ msgstr "Geçersiz incelenen lenf nodu sayıları"
 msgid "Invalid foci counts"
 msgstr "Geçersiz odak sayıları"
 
+#: R/vartree.b.R
+msgid "Invalid Follow-Below Level"
+msgstr "Geçersiz Altını İzleme Düzeyi"
+
 #: R/chisqposttest.b.R
 msgid "Invalid frequency counts"
 msgstr ""
@@ -114685,6 +114891,10 @@ msgstr "Geçersiz Prevalans Değeri"
 #: R/decisioncurve.b.R
 msgid "Invalid Probabilities: {model}"
 msgstr "Geçersiz Olasılıklar: {model}"
+
+#: R/vartree.b.R
+msgid "Invalid Prune-Below Level"
+msgstr "Geçersiz Altını Budama Düzeyi"
 
 #: R/jjridges.b.R
 msgid "Invalid quantiles"
@@ -115058,6 +115268,7 @@ msgstr ""
 
 #: R/outlierdetection.b.R
 #: R/raincloud.b.R
+#: R/vartree.b.R
 #: biomarkerresponse/results/groupComparison.columns.title
 #: checkdata/results/outliers.columns.title
 #: friedmantest/results/descriptiveStats.columns.title
@@ -115074,6 +115285,10 @@ msgstr "IQR"
 #: R/checkdata.b.R
 msgid "IQR (1.5{times}IQR)"
 msgstr ""
+
+#: R/vartree.b.R
+msgid "IQR (Q1, Q3):"
+msgstr "IQR (Q1, Q3):"
 
 #: R/raincloud.b.R
 msgid ""
@@ -125255,6 +125470,18 @@ msgstr "En fazla değişken"
 msgid "Maximum width"
 msgstr "En büyük genişlik"
 
+#: R/vartree.b.R
+msgid ""
+"Maximum width ({requested} pt) is below the minimum supported width of 100 "
+"pt and was clamped to 100 pt."
+msgstr ""
+"Maksimum genişlik ({requested} pt), desteklenen en küçük genişlik olan 100 "
+"pt değerinin altındadır ve 100 pt olarak sınırlandırılmıştır."
+
+#: R/vartree.b.R
+msgid "Maximum Width Adjusted"
+msgstr "Maksimum Genişlik Ayarlandı"
+
 #: R/oddsratio.b.R
 msgid ""
 "Maximum-likelihood odds ratios could not be estimated due to separation for: "
@@ -125810,6 +126037,10 @@ msgstr ""
 #: agreement/results/itemModalAgreementTable.columns.title
 msgid "Mean Agreement"
 msgstr "Ortalama Uyum"
+
+#: vartree/options/summarystat/meansd.title
+msgid "Mean and SD"
+msgstr "Ortalama ve SS"
 
 #: R/vartree.b.R
 msgid "Mean and SD Shown for Very Small Subgroups"
@@ -126444,6 +126675,10 @@ msgstr "Ortalama ve medyan karşılaştırması"
 msgid "Mean ρ"
 msgstr "Ortalama ρ"
 
+#: R/vartree.b.R
+msgid "mean, SD"
+msgstr "ortalama, SS"
+
 #: R/categorize.b.R
 msgid "Mean:"
 msgstr "Ortalama:"
@@ -126957,6 +127192,7 @@ msgstr "Medyan"
 #: R/jjdotchart.b.R
 #: R/psychopdaROC.b.R
 #: R/singlearm.b.R
+#: R/vartree.b.R
 #: crosstable/options/cont/median.title
 #: crosstable2/options/cont/median.title
 msgid "median"
@@ -126990,6 +127226,10 @@ msgstr ""
 msgid "Median absolute deviation"
 msgstr ""
 
+#: vartree/options/summarystat/medianiqr.title
+msgid "Median and IQR"
+msgstr "Medyan ve IQR"
+
 #: R/jjhistostats.b.R
 msgid ""
 "Median and IQR describe the sample's center and spread. At n = {n}, "
@@ -127005,6 +127245,10 @@ msgid ""
 "hypothesis. Choose an inferential method that targets your scientific "
 "question and fits the observed shape."
 msgstr ""
+
+#: R/vartree.b.R
+msgid "Median and IQR Shown for Very Small Subgroups"
+msgstr "Çok Küçük Alt Gruplar İçin Medyan ve IQR Gösteriliyor"
 
 #: tidyplots/options/barType/median.title
 msgid "Median Bar"
@@ -127632,6 +127876,10 @@ msgstr ""
 #: R/lollipop.b.R
 msgid "Median Value"
 msgstr ""
+
+#: R/vartree.b.R
+msgid "median, IQR"
+msgstr "medyan, IQR"
 
 #: R/agreement.b.R
 msgid "Median, IQR, outliers, range"
@@ -131330,11 +131578,11 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid "Missing value exclusion removed {n} case ({pct}%)."
-msgstr ""
+msgstr "Eksik değer dışlama {n} olguyu ({pct}%) kaldırdı."
 
 #: R/vartree.b.R
 msgid "Missing value exclusion removed {n} cases ({pct}%)."
-msgstr ""
+msgstr "Eksik değer dışlama {n} olguyu ({pct}%) kaldırdı."
 
 #: enhancedtables/options/missing_handling.title
 msgid "Missing Value Handling"
@@ -140084,6 +140332,14 @@ msgid ""
 "that the raters use the categories at the same rates - check Bhapkar for that"
 msgstr ""
 
+#: R/vartree.b.R
+msgid ""
+"No nodes met the minimum-size threshold, so no continuous summaries were "
+"displayed."
+msgstr ""
+"Hiçbir düğüm en küçük boyut eşiğini karşılamadığı için sürekli özet "
+"istatistikleri gösterilmedi."
+
 #: R/multisurvival.b.R
 msgid ""
 "No nomogram is drawn for a stratified model: each stratum has its own "
@@ -141842,6 +142098,15 @@ msgstr ""
 msgid "Node Count:"
 msgstr "Düğüm Sayısı:"
 
+#: R/vartree.b.R
+msgid ""
+"Node counts are hidden; each node summarizes row-level subgroups in the "
+"dataset (not unique patients if multiple specimens per patient are present)"
+msgstr ""
+"Düğüm sayıları gizlidir; her düğüm veri kümesindeki satır düzeyinde alt "
+"grupları özetler (hasta başına birden fazla örnek varsa tekil hastaları "
+"göstermez)"
+
 #: decisiongraph/results/nodeTable.title
 msgid "Node Details"
 msgstr ""
@@ -141903,24 +142168,26 @@ msgid ""
 "Node percentages use the count in the node directly above as the denominator "
 "(the root node at the first split). 'Valid percentages' is OFF, so cases "
 "with a missing value on the splitting variable are counted in that "
-"denominator and the NA node carries its own percentage."
+"denominator and the NA node carries its own percentage. Percentages are "
+"rounded to {d} decimal place(s)."
 msgstr ""
-"Düğüm yüzdeleri, payda olarak hemen üstteki düğümün sayısını kullanır (ilk "
-"bölünmede kök düğüm). 'Geçerli yüzdeler' KAPALI; bu nedenle bölen değişkende "
-"eksik değeri olan olgular bu paydaya dahil edilir ve NA düğümü kendi "
-"yüzdesini taşır."
+"Düğüm yüzdeleri payda olarak hemen üstteki düğümün sayısını kullanır (ilk "
+"ayrılmada kök düğüm). 'Geçerli yüzdeler' KAPALI olduğundan, bölme "
+"değişkeninde eksik değeri olan olgular paydaya dahil edilir ve NA düğümü "
+"kendi yüzdesini taşır. Yüzdeler {d} ondalık basamağa yuvarlanır."
 
 #: R/vartree.b.R
 msgid ""
 "Node percentages use the count in the node directly above as the denominator "
 "(the root node at the first split). 'Valid percentages' is ON, so cases with "
 "a missing value on the splitting variable are left out of that denominator "
-"and appear in a separate NA node with no percentage."
+"and appear in a separate NA node with no percentage. Percentages are rounded "
+"to {d} decimal place(s)."
 msgstr ""
-"Düğüm yüzdeleri, payda olarak hemen üstteki düğümün sayısını kullanır (ilk "
-"bölünmede kök düğüm). 'Geçerli yüzdeler' AÇIK; bu nedenle bölen değişkende "
-"eksik değeri olan olgular bu paydanın dışında bırakılır ve yüzdesi olmayan "
-"ayrı bir NA düğümünde görünür."
+"Düğüm yüzdeleri payda olarak hemen üstteki düğümün sayısını kullanır (ilk "
+"ayrılmada kök düğüm). 'Geçerli yüzdeler' AÇIK olduğundan, bölme değişkeninde "
+"eksik değeri olan olgular paydadan çıkarılır ve yüzdesiz ayrı bir NA "
+"düğümünde görünür. Yüzdeler {d} ondalık basamağa yuvarlanır."
 
 #: jjarcdiagram/options/nodeSize.title
 msgid "Node size"
@@ -142190,6 +142457,10 @@ msgstr ""
 #: R/lassocox.b.R
 msgid "non-finite Schoenfeld-residual test result"
 msgstr ""
+
+#: R/vartree.b.R
+msgid "Non-Finite Summary Values"
+msgstr "Sonlu Olmayan Özet Değerleri"
 
 #: R/survivalcont.b.R
 msgid "Non-Finite Survival Time"
@@ -145096,8 +145367,8 @@ msgid "Number"
 msgstr "Numara"
 
 #: R/vartree.b.R
-msgid "Number (n) of observations in that subgroup"
-msgstr "O alt gruptaki gözlem sayısı (n)"
+msgid "Number (n) of observations (rows) in that subgroup"
+msgstr "O alt gruptaki gözlem (satır) sayısı (n)"
 
 #: R/singlearm.b.R
 #: singlearm/results/survTable.columns.title
@@ -149370,6 +149641,10 @@ msgstr ""
 msgid "Only a single category was analyzed."
 msgstr ""
 
+#: R/vartree.b.R
+msgid "Only branches below '{variable}' = {levels} were followed."
+msgstr "Yalnızca '{variable}' = {levels} altındaki dallar izlendi."
+
 #: R/agreement.b.R
 msgid ""
 "Only cases read by at least two pathologists count; %d cases here were read "
@@ -150845,10 +151120,6 @@ msgid ""
 msgstr ""
 "Sıralı faktörlerde polinom eğilimler yerine kategorik referans kodlaması "
 "kullanılır: {vars}. Faktör sırasındaki ilk gözlenen düzey referanstır."
-
-#: R/vartree.b.R
-msgid "Ordered progression of variable values (order matters)"
-msgstr "Değişken değerlerinin sıralı ilerleyişi (sıra önemlidir)"
 
 #: R/agreement.b.R
 msgid ""
@@ -156985,14 +157256,6 @@ msgstr ""
 msgid "Patient clustering is inactive"
 msgstr "Hasta kümelemesi etkin değil"
 
-#: R/vartree.b.R
-msgid ""
-"Patient counts (n) are shown as text within each node, not encoded by node "
-"size"
-msgstr ""
-"Hasta sayıları (n) düğüm boyutuyla kodlanmaz, her düğümün içinde metin "
-"olarak gösterilir"
-
 #: differentialdiagnosis/options/demographicVars.title
 #: jjsegmentedtotalbar/options/analysis_preset/demographics.title
 #: labinterpret/options/patientDemo.title
@@ -157661,21 +157924,24 @@ msgid "Pattern Mode"
 msgstr "Örüntü Modu"
 
 #: R/vartree.b.R
-msgid "Pattern mode was used to group cases by unique variable combinations."
+msgid ""
+"Pattern mode displayed each unique ordered variable combination without "
+"directional arrows."
 msgstr ""
+"Örüntü kipi her benzersiz sıralı değişken kombinasyonunu yön okları olmadan "
+"gösterdi."
 
 #: R/vartree.b.R
 msgid ""
-"PATTERN MODE: Tree groups cases by unique variable combinations (patterns) "
-"regardless of order. Each branch represents a distinct pattern. Use this "
-"mode to identify common patient profiles or covariate combinations. Refer to "
-"pattern table for detailed counts."
+"PATTERN MODE: Displays each unique ordered combination of the selected "
+"variables as a single chain without directional arrows, ordered by "
+"frequency. Useful for cross-sectional covariate profiles. Enable Pattern "
+"table for a tabular listing."
 msgstr ""
-"ÖRÜNTÜ MODU: Ağaç, olguları sıradan bağımsız olarak benzersiz değişken "
-"kombinasyonlarına (örüntülere) göre gruplar. Her dal ayrı bir örüntüyü "
-"temsil eder. Yaygın hasta profillerini veya ortak değişken kombinasyonlarını "
-"belirlemek için bu modu kullanın. Ayrıntılı sayılar için örüntü tablosuna "
-"bakın."
+"ÖRÜNTÜ KİPİ: Seçilen değişkenlerin her benzersiz sıralı kombinasyonunu yön "
+"okları olmadan, sıklığa göre sıralı tek bir zincir halinde gösterir. "
+"Kesitsel eşdeğişken profilleri için yararlıdır. Tablo görünümü için Örüntü "
+"tablosunu etkinleştirin."
 
 #: comprehensiveSurvivalPower/options/accrual_distribution.description
 msgid ""
@@ -157696,8 +157962,24 @@ msgid "Pattern table"
 msgstr "Örüntü tablosu"
 
 #: R/vartree.b.R
-msgid "Pattern Table Not Available"
-msgstr "Örüntü Tablosu Kullanılamıyor"
+msgid ""
+"Pattern Table percentages use the non-missing case count as the denominator "
+"because 'Valid percentages' is ON (missing rows appear without a "
+"percentage). Percentages are rounded to {d} decimal place(s)."
+msgstr ""
+"'Geçerli yüzdeler' AÇIK olduğu için Örüntü Tablosu yüzdeleri payda olarak "
+"eksik olmayan olgu sayısını kullanır (eksik satırlar yüzdesiz görünür). "
+"Yüzdeler {d} ondalık basamağa yuvarlanır."
+
+#: R/vartree.b.R
+msgid ""
+"Pattern Table percentages use the total sample size (N={n}) as the "
+"denominator across all observed combinations (including missing-value "
+"combinations). Percentages are rounded to {d} decimal place(s)."
+msgstr ""
+"Örüntü Tablosu yüzdeleri gözlenen tüm kombinasyonlar (eksik değer "
+"kombinasyonları dahil) için payda olarak toplam örneklem büyüklüğünü (N={n}) "
+"kullanır. Yüzdeler {d} ondalık basamağa yuvarlanır."
 
 #: vartree/options/pattern.title
 msgid "Pattern tree"
@@ -158914,6 +159196,10 @@ msgstr "Yüzde ondalık basamakları"
 msgid "Percentage Decimals"
 msgstr ""
 
+#: vartree/options/pctdigits.title
+msgid "Percentage decimals"
+msgstr "Yüzde ondalık basamakları"
+
 #: R/pathagreement.b.R
 msgid "percentage disagreement distance"
 msgstr ""
@@ -158990,10 +159276,12 @@ msgstr ""
 #: R/vartree.b.R
 msgid ""
 "Percentage of the count in the node directly above; at the first split that "
-"node is the root, so the denominator is the whole sample"
+"node is the root, so the denominator is the whole sample (in multi-variable "
+"pattern/sequence mode, the denominator is always the total sample size N)"
 msgstr ""
-"Hemen üstteki düğümün sayısına göre yüzde; ilk bölünmede o düğüm köktür, "
-"dolayısıyla payda tüm örneklemdir"
+"Hemen üstteki düğümdeki sayının yüzdesi; ilk ayrılmada bu düğüm kök "
+"olduğundan payda tüm örneklemdir (çok değişkenli örüntü/sıra kipinde payda "
+"her zaman toplam örneklem büyüklüğü N'dir)"
 
 #: R/ihcheterogeneity.b.R
 msgid ""
@@ -159118,6 +159406,8 @@ msgid ""
 "Percentages are still taken from the full N, so the displayed patterns do "
 "not add up to 100%."
 msgstr ""
+"Yüzdeler yine toplam N üzerinden alındığından gösterilen örüntülerin toplamı "
+"%100 etmez."
 
 #: R/agepyramid.b.R
 msgid ""
@@ -159182,6 +159472,14 @@ msgstr ""
 #: agreement/options/heatmapShowPercentages.title
 msgid "Percentages in cells"
 msgstr "Hücrelerdeki yüzdeler"
+
+#: R/vartree.b.R
+msgid ""
+"Percentages of remaining categories still use all non-missing cases in the "
+"denominator, so displayed percentages do not add up to 100%."
+msgstr ""
+"Kalan kategorilerin yüzdeleri yine tüm eksik olmayan olguları payda olarak "
+"kullandığından gösterilen yüzdelerin toplamı %100 etmez."
 
 #: R/vartree.b.R
 msgid "Percentages Shown for Very Small Subgroups"
@@ -170359,12 +170657,19 @@ msgid "Proximity Threshold (pixels)"
 msgstr ""
 
 #: R/vartree.b.R
+msgid "Prune / Follow Below Last Variable Has No Effect"
+msgstr "Son Değişkenin Altını Budama / İzleme Etkisizdir"
+
+#: R/vartree.b.R
 msgid "Prune / Follow Variable Not in the Tree"
 msgstr "Budama / İzleme Değişkeni Ağaçta Değil"
 
 #: vartree/options/prunebelow.title
-#: vartree/ui[0][3].label
 msgid "Prune below"
+msgstr "Altını buda"
+
+#: vartree/ui[0][3].label
+msgid "Prune Below"
 msgstr "Altını buda"
 
 #: R/vartree.b.R
@@ -170393,7 +170698,15 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid "Prune-Below Level Not Selected"
+msgstr "Altını Budama Düzeyi Seçilmedi"
+
+#: R/vartree.b.R
+msgid ""
+"Prune-below level(s) '{bad}' not found in '{name}'. Available levels: "
+"{levels}."
 msgstr ""
+"Altını budama düzeyi '{bad}', '{name}' değişkeninde bulunamadı. Mevcut "
+"düzeyler: {levels}."
 
 #: treeadvanced/options/pruning_method.title
 msgid "Pruning Method"
@@ -175340,6 +175653,10 @@ msgstr "Referans düzey"
 msgid "Reference level changed"
 msgstr "Referans düzey değişti"
 
+#: R/vartree.b.R
+msgid "Reference Level Not Selected"
+msgstr "Referans Düzeyi Seçilmedi"
+
 #: finegray/options/predictCovariatePattern/reference.title
 msgid "Reference levels"
 msgstr ""
@@ -175762,7 +176079,7 @@ msgid ""
 msgstr ""
 
 #: vartree/ui[0][1].label
-msgid "Reference variable for percentages"
+msgid "Reference Variable for Percentages"
 msgstr "Yüzdeler için referans değişken"
 
 #: R/wsiaccuracy.b.R
@@ -187771,20 +188088,24 @@ msgid "Sequence Mode"
 msgstr "Sıra Modu"
 
 #: R/vartree.b.R
-msgid "Sequence mode preserved variable order for progression analysis."
+msgid ""
+"Sequence mode displayed each unique ordered variable combination with "
+"directional arrows."
 msgstr ""
+"Sıra kipi her benzersiz sıralı değişken kombinasyonunu yön oklarıyla "
+"gösterdi."
 
 #: R/vartree.b.R
 msgid ""
-"SEQUENCE MODE: Tree preserves variable order to show progression patterns. "
-"Same combinations in different orders create separate branches. Use this "
-"mode for temporal sequences (diagnosis to treatment to outcome) or ordered "
-"clinical pathways. Particularly useful for longitudinal or staged data."
+"SEQUENCE MODE: Displays each unique ordered combination of the selected "
+"variables with directional arrows connecting consecutive steps, ordered by "
+"frequency. Useful for temporal clinical pathways (such as diagnosis to "
+"treatment to outcome)."
 msgstr ""
-"SIRA MODU: Ağaç, ilerleme örüntülerini göstermek için değişken sırasını "
-"korur. Farklı sıralardaki aynı kombinasyonlar ayrı dallar oluşturur. Bu modu "
-"zamansal diziler (tanıdan tedaviye, oradan sonuca) veya sıralı klinik yollar "
-"için kullanın. Özellikle boylamsal veya evreli veriler için yararlıdır."
+"SIRA KİPİ: Seçilen değişkenlerin her benzersiz sıralı kombinasyonunu ardışık "
+"adımları birbirine bağlayan yön oklarıyla, sıklığa göre sıralı olarak "
+"gösterir. Zamansal klinik yolaklar (tanıdan tedaviye ve sonuca gibi) için "
+"yararlıdır."
 
 #: vartree/options/sequence.title
 msgid "Sequence tree"
@@ -199664,28 +199985,60 @@ msgid "Statistical subtitles are disabled. {guide}"
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Statistical summaries (mean, SD) are shown for the continuous variable"
-msgstr "Sürekli değişken için istatistiksel özetler (ortalama, SS) gösterilir"
+msgid "Statistical summaries ({stat}) are shown for the continuous variable"
+msgstr "Sürekli değişken için istatistiksel özetler ({stat}) gösterilir"
 
 #: R/vartree.b.R
 msgid ""
-"Statistical summaries (mean, SD) are shown for the continuous variable, "
-"including in nodes that hold only one or two cases"
+"Statistical summaries ({stat}) are shown for the continuous variable, "
+"including in nodes with only one or two non-missing observations"
 msgstr ""
-"Sürekli değişken için istatistiksel özetler (ortalama, SS), yalnızca bir "
-"veya iki olgu içeren düğümler dahil olmak üzere gösterilir"
+"Sürekli değişken için istatistiksel özetler ({stat}), yalnızca bir veya iki "
+"eksik olmayan gözlem içeren düğümler dahil olmak üzere gösterilir"
+
+#: R/vartree.b.R
+msgid "Statistical summaries ({stat}) for '{variable}' were displayed at all nodes."
+msgstr "'{variable}' için istatistiksel özetler ({stat}) tüm düğümlerde gösterildi."
 
 #: R/vartree.b.R
 msgid ""
-"Statistical summaries (mean, SD) for '{variable}' were displayed at all "
+"Statistical summaries ({stat}) for '{variable}' were displayed at leaf nodes "
+"only."
+msgstr ""
+"'{variable}' için istatistiksel özetler ({stat}) yalnızca yaprak "
+"düğümlerinde gösterildi."
+
+#: R/vartree.b.R
+msgid ""
+"Statistical summaries ({stat}) for '{variable}' were displayed at pattern "
 "nodes."
 msgstr ""
+"'{variable}' için istatistiksel özetler ({stat}) örüntü düğümlerinde "
+"gösterildi."
 
 #: R/vartree.b.R
 msgid ""
-"Statistical summaries (mean, SD) for '{variable}' were displayed at leaf "
-"nodes only."
+"Statistical summaries ({stat}) for '{variable}' were displayed at sequence "
+"nodes."
 msgstr ""
+"'{variable}' için istatistiksel özetler ({stat}) sıra düğümlerinde "
+"gösterildi."
+
+#: R/vartree.b.R
+msgid ""
+"Statistical summaries ({stat}) for '{variable}' were displayed at the root "
+"and pattern nodes."
+msgstr ""
+"'{variable}' için istatistiksel özetler ({stat}) kök ve örüntü düğümlerinde "
+"gösterildi."
+
+#: R/vartree.b.R
+msgid ""
+"Statistical summaries ({stat}) for '{variable}' were displayed at the root "
+"and sequence nodes."
+msgstr ""
+"'{variable}' için istatistiksel özetler ({stat}) kök ve sıra düğümlerinde "
+"gösterildi."
 
 #: R/vartree.b.R
 msgid ""
@@ -199694,6 +200047,14 @@ msgid ""
 msgstr ""
 "İstatistiksel özetler, sürekli ölçümler için ortalama ve standart sapmayı "
 "gösterir"
+
+#: R/vartree.b.R
+msgid ""
+"Statistical summaries show median and interquartile interval (Q1, Q3; R type "
+"7 quartiles) for continuous measures"
+msgstr ""
+"İstatistiksel özetler sürekli ölçümler için medyan ve çeyrekler arası "
+"aralığı (Q1, Q3; R tip 7 çeyrekler) gösterir"
 
 #: R/benford.b.R
 #: advancedbarplot/options/stat_type.title
@@ -202962,6 +203323,10 @@ msgstr ""
 msgid "Summary counts (enter 2x2 numbers)"
 msgstr ""
 
+#: vartree/options/cdigits.title
+msgid "Summary decimal places"
+msgstr "Özet ondalık basamakları"
+
 #: jforester/options/summary_estimate.title
 msgid "Summary Estimate"
 msgstr ""
@@ -203168,6 +203533,10 @@ msgstr ""
 msgid "Summary Statistic"
 msgstr ""
 
+#: vartree/options/summarystat.title
+msgid "Summary statistic"
+msgstr "Özet istatistik"
+
 #: advancedbarplot/results/summary_stats.title
 #: advancedraincloud/results/summaryTable.title
 #: advancedraincloud/results/statistics.title
@@ -203343,11 +203712,11 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid ""
-"Summary variable is not numeric. Statistical summaries (mean, SD) may not be "
-"meaningful. Consider selecting a continuous variable."
+"Summary variable '{variable}' must be numeric (got {cls}). Select a "
+"continuous numeric variable for statistical summaries."
 msgstr ""
-"Özet değişkeni sayısal değil. İstatistiksel özetler (ortalama, SS) anlamlı "
-"olmayabilir. Sürekli bir değişken seçmeyi düşünün."
+"Özet değişkeni '{variable}' sayısal olmalıdır ({cls} alındı). İstatistiksel "
+"özetler için sürekli sayısal bir değişken seçin."
 
 #: R/vartree.b.R
 msgid "Summary Variable Not Found"
@@ -203358,10 +203727,6 @@ msgid "Summary variable not found in dataset. Please verify your variable select
 msgstr ""
 "Özet değişkeni veri setinde bulunamadı. Lütfen değişken seçiminizi "
 "doğrulayın."
-
-#: R/vartree.b.R
-msgid "Summary Variable Not Numeric"
-msgstr "Özet Değişkeni Sayısal Değil"
 
 #: aeplot/ui[3].label
 msgid "Summary-Mode Inputs"
@@ -206589,8 +206954,8 @@ msgid "Terminal Node Details"
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Terminal node with no further splits, representing a final patient subgroup"
-msgstr "Daha fazla bölünmeyen, nihai bir hasta alt grubunu temsil eden uç düğüm"
+msgid "Terminal node with no further splits, representing a final subgroup"
+msgstr "Daha fazla ayrılmayan ve son alt grubu temsil eden uç düğüm"
 
 #: jointfrailty/results/terminalCoefficients.title
 msgid "Terminal Process Coefficients"
@@ -208142,10 +208507,6 @@ msgstr ""
 
 #: R/outcomeorganizer.b.R
 msgid "Text dates are read only when written year first (for example 2021-12-31)."
-msgstr ""
-
-#: R/vartree.b.R
-msgid "Text markup:"
 msgstr ""
 
 #: jcomplexupset/options/text_size.title
@@ -213805,18 +214166,6 @@ msgstr ""
 "'Erkek düzeyi' altında seçilen '{level}' düzeyi '{gender}' değişkeninin bir "
 "düzeyi değildir. Kullanılabilir düzeyler: {levels}."
 
-#: R/vartree.b.R
-msgid ""
-"The level '{level}' contains characters that cannot be used in a tree "
-"summary; only letters, digits and the symbols ~ @ # ( ) _ | , . are accepted "
-"there. No reference-level percentage is drawn in the nodes. Recode that "
-"level to a name without '+', '-', '/' or '=' to display it."
-msgstr ""
-"'{level}' düzeyi ağaç özetinde kullanılamayan karakterler içeriyor; orada "
-"yalnızca harfler, rakamlar ve ~ @ # ( ) _ | , . simgeleri kabul edilir. "
-"Düğümlerde referans düzey yüzdesi çizilmedi. Görüntülemek için bu düzeyi "
-"'+', '-', '/' veya '=' içermeyen bir adla yeniden kodlayın."
-
 #: R/agepyramid.b.R
 msgid ""
 "The level '{level}' is selected for BOTH the female and the male side, so "
@@ -215834,16 +216183,6 @@ msgid "The patient ID must be a separate identifier, not an outcome or predictor
 msgstr ""
 "Hasta kimliği bir sonuç veya tahmin edici değil, ayrı bir tanımlayıcı "
 "olmalıdır."
-
-#: R/vartree.b.R
-msgid ""
-"The pattern table could not be built for this combination of variables and "
-"options ({reason}). The tree above is unaffected. Try fewer variables, or "
-"switch the pattern table off."
-msgstr ""
-"Bu değişken ve seçenek kombinasyonu için örüntü tablosu oluşturulamadı "
-"({reason}). Yukarıdaki ağaç etkilenmedi. Daha az değişken deneyin veya "
-"örüntü tablosunu kapatın."
 
 #: R/decisioncombine.b.R
 msgid ""
@@ -218244,33 +218583,15 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid ""
-"The smallest subgroup displayed in this tree holds {n} case(s), and mean/SD "
-"for '{variable}' are printed there in the same form as for the large nodes. "
-"SD is undefined for a single case (vtree prints SD=NA) and a mean over two "
-"cases carries almost no precision. Mean and SD also describe only the "
-"non-missing values of '{variable}' within each node, independently of the "
-"missing-value exclusion setting. Read the node count next to each mean "
-"before using it."
-msgstr ""
-"Bu ağaçta görüntülenen en küçük alt grup {n} olgu içeriyor ve '{variable}' "
-"için ortalama/SS orada büyük düğümlerle aynı biçimde yazdırılıyor. Tek olgu "
-"için SS tanımsızdır (vtree SS=NA yazar) ve iki olgu üzerinden alınan bir "
-"ortalama neredeyse hiç kesinlik taşımaz. Ortalama ve SS ayrıca, eksik değer "
-"dışlama ayarından bağımsız olarak, her düğümde '{variable}' değişkeninin "
-"yalnızca eksik olmayan değerlerini tanımlar. Her ortalamayı kullanmadan önce "
-"yanındaki düğüm sayısını okuyun."
-
-#: R/vartree.b.R
-msgid ""
-"The smallest subgroup with a percentage in this tree holds {n} case(s). A "
+"The smallest subgroup with a percentage in this output holds {n} case(s). A "
 "percentage based on that many cases moves by a large amount with a single "
 "observation, and it is printed in the same form as a percentage from a large "
 "node. Read the count beside each percentage."
 msgstr ""
-"Bu ağaçta yüzdesi olan en küçük alt grup {n} olgu içeriyor. Bu kadar az "
-"olguya dayanan bir yüzde tek bir gözlemle büyük ölçüde değişir ve büyük bir "
-"düğümün yüzdesiyle aynı biçimde yazdırılır. Her yüzdenin yanındaki sayıyı "
-"okuyun."
+"Bu çıktıda yüzdesi bulunan en küçük alt grup {n} olgu içeriyor. Bu kadar az "
+"olguya dayalı bir yüzde tek bir gözlemle büyük ölçüde değişir ve büyük bir "
+"düğümün yüzdesiyle aynı biçimde yazdırılır. Her yüzdelik değerin yanındaki "
+"sayıyı okuyun."
 
 #: R/singlearm.b.R
 msgid ""
@@ -222823,9 +223144,9 @@ msgstr "Bu araç, sürekli sayısal değişkenleri kategorik değişkenlere dön
 #: R/vartree.b.R
 msgid ""
 "This tool creates hierarchical visualizations of categorical variables to "
-"identify patient subgroups and clinical patterns."
+"identify subgroups and clinical patterns."
 msgstr ""
-"Bu araç, hasta alt gruplarını ve klinik örüntüleri belirlemek için kategorik "
+"Bu araç, alt grupları ve klinik örüntüleri belirlemek için kategorik "
 "değişkenlerin hiyerarşik görselleştirmelerini oluşturur."
 
 #: R/waterfall.b.R
@@ -231290,10 +231611,6 @@ msgstr "Birleşim hesaplamaları"
 msgid "Unique"
 msgstr ""
 
-#: R/vartree.b.R
-msgid "Unique combination of variable values regardless of order"
-msgstr "Sıradan bağımsız olarak değişken değerlerinin benzersiz kombinasyonu"
-
 #: waterfallrecist/options/lesionID.description.jamovi
 msgid ""
 "Unique identifier for each lesion within a patient. Examples: L1, L2, "
@@ -231312,6 +231629,22 @@ msgstr ""
 #: venn/options/calculateDiscern.title
 msgid "Unique member calculations"
 msgstr "Benzersiz üye hesaplamaları"
+
+#: R/vartree.b.R
+msgid ""
+"Unique ordered combination of variable values displayed with directional "
+"arrows to emphasize progression"
+msgstr ""
+"İlerlemeyi vurgulamak için yön oklarıyla gösterilen değişken değerlerinin "
+"benzersiz sıralı kombinasyonu"
+
+#: R/vartree.b.R
+msgid ""
+"Unique ordered combination of variable values displayed without directional "
+"arrows"
+msgstr ""
+"Yön okları olmadan gösterilen değişken değerlerinin benzersiz sıralı "
+"kombinasyonu"
 
 #: timedependent/options/id.description.ui
 msgid "Unique patient identifier for linking multiple time intervals"
@@ -235902,34 +236235,42 @@ msgid ""
 "Variable tree analysis examined {n} categorical variable ({vars}) across "
 "N={total} observations, in which {k} distinct subgroup combination occurred."
 msgstr ""
+"Değişken ağacı analizi, N={total} gözlem üzerinde {n} kategorik değişkeni "
+"({vars}) inceledi ve {k} farklı alt grup kombinasyonu gözlendi."
 
 #: R/vartree.b.R
 msgid ""
 "Variable tree analysis examined {n} categorical variable ({vars}) across "
 "N={total} observations, in which {k} distinct subgroup combinations occurred."
 msgstr ""
+"Değişken ağacı analizi, N={total} gözlem üzerinde {n} kategorik değişkeni "
+"({vars}) inceledi ve {k} farklı alt grup kombinasyonu gözlendi."
 
 #: R/vartree.b.R
 msgid ""
 "Variable tree analysis examined {n} categorical variables ({vars}) across "
 "N={total} observations, in which {k} distinct subgroup combination occurred."
 msgstr ""
+"Değişken ağacı analizi, N={total} gözlem üzerinde {n} kategorik değişkeni "
+"({vars}) inceledi ve {k} farklı alt grup kombinasyonu gözlendi."
 
 #: R/vartree.b.R
 msgid ""
 "Variable tree analysis examined {n} categorical variables ({vars}) across "
 "N={total} observations, in which {k} distinct subgroup combinations occurred."
 msgstr ""
+"Değişken ağacı analizi, N={total} gözlem üzerinde {n} kategorik değişkeni "
+"({vars}) inceledi ve {k} farklı alt grup kombinasyonu gözlendi."
 
 #: R/vartree.b.R
 msgid "Variable Tree Interpretation:"
 msgstr "Değişken Ağacı Yorumu:"
 
 #: R/vartree.b.R
-msgid "Variable trees help identify patient subgroups and treatment patterns"
+msgid "Variable trees help identify subgroups and treatment patterns"
 msgstr ""
-"Değişken ağaçları hasta alt gruplarını ve tedavi örüntülerini belirlemeye "
-"yardımcı olur"
+"Değişken ağaçları alt grupları ve tedavi örüntülerini belirlemeye yardımcı "
+"olur"
 
 #: firthregression/results/separationDiagnostics.columns.title
 #: stagemigration/results/forestVariableImportance.columns.title
@@ -236002,6 +236343,14 @@ msgstr ""
 #: clinicaldataintegration/results/consistencyChecks.columns.title
 msgid "Variable(s)"
 msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Variable(s) '{variables}' appear more than once in Variables; each repeated "
+"variable splits into an identical branch beneath itself."
+msgstr ""
+"'{variables}' değişkeni Değişkenler listesinde birden fazla kez yer alıyor; "
+"yinelenen her değişken kendi altında özdeş bir dala ayrılır."
 
 #: R/outlierdetection.b.R
 msgid ""
@@ -236257,7 +236606,7 @@ msgid "Variables for Table"
 msgstr ""
 
 #: vartree/ui[0][0].label
-msgid "Variables for tree analysis"
+msgid "Variables for Tree Analysis"
 msgstr "Ağaç analizi için değişkenler"
 
 #: R/multisurvival.b.R

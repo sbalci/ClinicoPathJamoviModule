@@ -161,7 +161,8 @@ vartree(
   data = vartree_test,
   vars = c('treatment', 'stage'),
   percvar = 'vital_status',
-  percvarLevel = NULL,
+  percvarLevel = 'Deceased',
+  pct = TRUE,
   pruneLevel1 = NULL,
   pruneLevel2 = NULL,
   followLevel1 = NULL,
@@ -173,7 +174,8 @@ vartree(
   data = vartree_test,
   vars = c('stage', 'grade'),
   percvar = 'response',
-  percvarLevel = NULL,
+  percvarLevel = 'Complete Response',
+  pct = TRUE,
   pruneLevel1 = NULL,
   pruneLevel2 = NULL,
   followLevel1 = NULL,
@@ -185,7 +187,8 @@ vartree(
   data = vartree_test,
   vars = c('histology', 'stage'),
   percvar = 'metastasis',
-  percvarLevel = NULL,
+  percvarLevel = 'Yes',
+  pct = TRUE,
   pruneLevel1 = NULL,
   pruneLevel2 = NULL,
   followLevel1 = NULL,
@@ -252,7 +255,7 @@ vartree(
 # CONDITIONAL PRUNING (prunebelow)
 # ═══════════════════════════════════════════════════════════
 
-# Example 19: Show Only Early Stage Patients
+# Example 19: Hide Branches Below Stage I
 vartree(
   data = vartree_test,
   vars = c('stage', 'treatment', 'response'),
@@ -264,7 +267,7 @@ vartree(
   followLevel2 = NULL
 )
 
-# Example 20: Show Only High Grade Tumors
+# Example 20: Hide Branches Below High Grade Tumors
 vartree(
   data = vartree_test,
   vars = c('grade', 'histology', 'metastasis'),
@@ -276,7 +279,7 @@ vartree(
   followLevel2 = NULL
 )
 
-# Example 21: Show Only Surgery Patients
+# Example 21: Hide Branches Below Surgery Patients
 vartree(
   data = vartree_test,
   vars = c('treatment', 'stage', 'vital_status'),
@@ -613,9 +616,10 @@ vartree(
   summaryvar = 'survival_months',
   summarylocation = 'allnodes',
   percvar = 'vital_status',
+  percvarLevel = 'Deceased',
+  pct = TRUE,
   useprunesmaller = TRUE,
   prunesmaller = 5,
-  percvarLevel = NULL,
   pruneLevel1 = NULL,
   pruneLevel2 = NULL,
   followLevel1 = NULL,
@@ -657,10 +661,11 @@ vartree(
   summaryvar = 'survival_months',
   summarylocation = 'leafonly',
   percvar = 'metastasis',
+  percvarLevel = 'Yes',
+  pct = TRUE,
   useprunesmaller = TRUE,
   prunesmaller = 8,
   style = 'clean',
-  percvarLevel = NULL,
   pruneLevel1 = NULL,
   pruneLevel2 = NULL,
   followLevel1 = NULL,
@@ -679,7 +684,8 @@ vartree(
   summaryvar = 'survival_months',
   summarylocation = 'leafonly',
   percvar = 'vital_status',
-  percvarLevel = NULL,
+  percvarLevel = 'Deceased',
+  pct = TRUE,
   pruneLevel1 = NULL,
   pruneLevel2 = NULL,
   followLevel1 = NULL,
@@ -735,8 +741,9 @@ vartree(
   data = vartree_test,
   vars = c('stage', 'histology', 'grade', 'metastasis'),
   percvar = 'metastasis',
+  percvarLevel = 'Yes',
+  pct = TRUE,
   summaryvar = 'tumor_size',
-  percvarLevel = NULL,
   pruneLevel1 = NULL,
   pruneLevel2 = NULL,
   followLevel1 = NULL,
@@ -751,8 +758,9 @@ vartree(
   summaryvar = 'survival_months',
   summarylocation = 'leafonly',
   percvar = 'vital_status',
+  percvarLevel = 'Deceased',
+  pct = TRUE,
   sequence = TRUE,
-  percvarLevel = NULL,
   pruneLevel1 = NULL,
   pruneLevel2 = NULL,
   followLevel1 = NULL,
@@ -766,7 +774,8 @@ vartree(
   vars = c('smoking_status', 'performance_status', 'treatment', 'response'),
   summaryvar = 'survival_months',
   percvar = 'vital_status',
-  percvarLevel = NULL,
+  percvarLevel = 'Deceased',
+  pct = TRUE,
   pruneLevel1 = NULL,
   pruneLevel2 = NULL,
   followLevel1 = NULL,
@@ -779,9 +788,10 @@ vartree(
   data = vartree_test,
   vars = c('insurance', 'treatment', 'stage'),
   percvar = 'response',
+  percvarLevel = 'Complete Response',
+  pct = TRUE,
   useprunesmaller = TRUE,
   prunesmaller = 10,
-  percvarLevel = NULL,
   pruneLevel1 = NULL,
   pruneLevel2 = NULL,
   followLevel1 = NULL,
@@ -797,37 +807,37 @@ vartree(
 # The vartree function produces hierarchical tree visualizations where:
 # 1. **Nodes**: Represent subgroups defined by category combinations
 # 2. **Branches**: Show splits by categorical variable levels
-# 3. **Node size**: Proportional to number of observations
-# 4. **Percentages**: Show distribution within each node
-# 5. **Summaries**: Display mean ± SD for continuous variables
+# 3. **Node counts**: Shown as text (n) inside each node (not encoded by box size)
+# 4. **Percentages**: Show distribution relative to the parent node (or total N in multi-variable pattern/sequence mode)
+# 5. **Summaries**: Display mean & SD (or median & IQR Q1, Q3 via summarystat = 'medianiqr') for continuous variables
 #
 # READING THE TREE:
 # - **Root node** (top): Entire dataset
 # - **Child nodes**: Subgroups created by first variable
 # - **Leaf nodes** (bottom): Final subgroups after all splits
-# - **Numbers**: Count (n) and percentage (%) of observations
+# - **Numbers**: Count (n) and optional percentage (%) of observations
 #
 # SUMMARY VARIABLE INTERPRETATION:
 # - **All nodes**: Shows summary at every split level
 # - **Leaf only**: Shows summary only at terminal nodes
-# - Format: mean ± SD (range: min-max)
+# - Format: mean=... SD=... (or median=... IQR=Q1, Q3)
 #
 # PERCENTAGE VARIABLE (percvar):
-# - Shows percentage of specified category within each node
+# - Shows count and percentage of specified category within each node (requires pct = TRUE and percvarLevel)
 # - Useful for outcome rates (e.g., % deceased, % with metastasis)
 # - Helps identify high-risk subgroups
 #
 # PRUNING INTERPRETATION:
-# - **Prunebelow**: Shows only branches matching condition
-# - **Follow**: Highlights specific pathway through tree
-# - **Prunesmaller**: Removes nodes with insufficient sample size
+# - **Prunebelow**: Hides branches below the selected level(s) of a variable
+# - **Follow**: Expands only branches below the selected level(s) of a variable
+# - **Prunesmaller**: Removes nodes with count below the threshold (min 2)
 # - Helps focus on clinically relevant subgroups
 #
 # PATTERN VS SEQUENCE:
-# - **Pattern**: All combinations of variables (unordered)
-# - **Sequence**: Ordered progression through states
+# - **Pattern**: Unique ordered combinations of variables displayed without directional arrows
+# - **Sequence**: Unique ordered combinations of variables displayed with directional arrows
 # - Use sequence for temporal progressions (treatment lines)
-# - Use pattern for concurrent characteristics
+# - Use pattern for cross-sectional covariate profiles
 #
 
 # ═══════════════════════════════════════════════════════════

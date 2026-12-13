@@ -161,8 +161,8 @@ test_that("a tree whose DOT source exceeds 1024 characters raises no path-length
 test_that("the colour-blind palette changes node fills and the interpretation says so", {
   set.seed(5)
   d <- data.frame(a = factor(sample(c("x", "y"), 80, TRUE)), b = factor(sample(c("p", "q"), 80, TRUE)))
-  def <- vt(d, vars = c("a", "b"))
-  cb  <- vt(d, vars = c("a", "b"), palette = "colorblind")
+  def <- vt(d, vars = c("a", "b"), showInterpretation = TRUE)
+  cb  <- vt(d, vars = c("a", "b"), palette = "colorblind", showInterpretation = TRUE)
   expect_false(identical(as.character(def$text1$content), as.character(cb$text1$content)))
   expect_match(as.character(cb$interpretation$content), "Color-blind-safe palette applied")
   expect_false(grepl("Color-blind-safe", as.character(def$interpretation$content)))

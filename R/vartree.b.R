@@ -4,7 +4,6 @@
 #' @import jmvcore
 #' @importFrom DiagrammeRsvg export_svg
 #' @importFrom labelled set_variable_labels var_label
-#' @importFrom magrittr %>%
 #' @importFrom janitor clean_names
 #' @importFrom vtree vtree
 #'
@@ -16,6 +15,30 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     "vartreeClass",
     inherit = vartreeBase,
     private = list(
+
+        # Escape all character options, drop list payloads, and drop undeclared
+        # option names when rendering the jamovi R syntax pane (Category G1).
+        .sourcifyOption = function(option) {
+            if (identical(option$name, "data"))
+                return("data = data")
+            if (!option$name %in% names(formals(vartree)))
+                return("")
+            value <- option$value
+            if (is.list(value))
+                return("")
+            if (is.character(value)) {
+                if (identical(value, option$default) || length(value) == 0L || anyNA(value))
+                    return("")
+                if (length(value) == 1L)
+                    return(paste0(option$name, " = ", encodeString(value, quote = '"')))
+                return(paste0(
+                    option$name, " = c(",
+                    paste(encodeString(value, quote = '"'), collapse = ", "),
+                    ")"
+                ))
+            }
+            super$.sourcifyOption(option)
+        },
 
         # Internal sentinels used to keep genuine missing values (NA) distinct from
         # a literal observed category named "NA" (e.g. "Not Applicable").
@@ -163,7 +186,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             mydata <- self$data
             original_names <- names(mydata)
             # Clean variable names.
-            mydata <- mydata %>% janitor::clean_names()
+            mydata <- janitor::clean_names(mydata)
             # Normalize any explicit NA factor levels before downstream naOmit/validation.
             for (nm in names(mydata)) {
                 mydata[[nm]] <- private$.stripExplicitNA(mydata[[nm]])
@@ -234,7 +257,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             encoded_cols <- lapply(vars, function(v) private$.encodeKeyCol(data[[v]]))
-            row_keys <- do.call(paste, c(encoded_cols, sep = "\r"))
+            row_keys <- do.call(paste, c(encoded_cols, sep = "\037"))
             groups <- split(seq_len(nrow(data)), row_keys)
 
             n_groups <- length(groups)
@@ -293,7 +316,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             var_mat <- var_mat[keep, , drop = FALSE]
 
             # Sort descending by count, breaking ties deterministically by label tuple.
-            tie_key <- apply(var_mat, 1L, paste, collapse = "\r")
+            tie_key <- apply(var_mat, 1L, paste, collapse = "\037")
             ord <- order(-counts, tie_key)
             groups <- groups[ord]
             counts <- counts[ord]
@@ -329,13 +352,12 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     w <- data[[summaryvar]][idx]
                     w_fin <- w[is.finite(w)]
                     grp_scale <- if (length(w_fin) > 0L) max(abs(w_fin)) else col_scale
-                    mv <- sum(is.na(w))
+                    mv <- sum(!is.finite(w))
                     mv_sfx <- if (mv > 0L) paste0(" mv=", mv) else ""
                     if (identical(summarystat, "medianiqr")) {
-                        wv <- w[!is.na(w)]
-                        med_v <- if (length(wv) > 0L) stats::median(wv) else NaN
-                        q25_v <- if (length(wv) > 0L) unname(stats::quantile(wv, 0.25, names = FALSE)) else NA_real_
-                        q75_v <- if (length(wv) > 0L) unname(stats::quantile(wv, 0.75, names = FALSE)) else NA_real_
+                        med_v <- if (length(w_fin) > 0L) stats::median(w_fin) else NA_real_
+                        q25_v <- if (length(w_fin) > 0L) unname(stats::quantile(w_fin, 0.25, names = FALSE)) else NA_real_
+                        q75_v <- if (length(w_fin) > 0L) unname(stats::quantile(w_fin, 0.75, names = FALSE)) else NA_real_
                         paste0(
                             lbl_median, "=", private$.formatSummaryNum(med_v, digits_mode, grp_scale), mv_sfx,
                             ", ", lbl_iqr, "=",
@@ -343,8 +365,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             private$.formatSummaryNum(q75_v, digits_mode, grp_scale), mv_sfx
                         )
                     } else {
-                        m_v <- mean(w, na.rm = TRUE)
-                        s_v <- stats::sd(w, na.rm = TRUE)
+                        m_v <- if (length(w_fin) > 0L) mean(w_fin) else NA_real_
+                        s_v <- if (length(w_fin) > 1L) stats::sd(w_fin) else NA_real_
                         paste0(
                             lbl_mean, "=", private$.formatSummaryNum(m_v, digits_mode, grp_scale), mv_sfx,
                             ", ", lbl_sd, "=", private$.formatSummaryNum(s_v, digits_mode, grp_scale), mv_sfx
@@ -499,6 +521,12 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                 }
                 if (error_count > 0L) return()
+                if (anyDuplicated(myvars) > 0L) {
+                    dup_vars <- unique(self$options$vars[duplicated(myvars)])
+                    private$.addNotice("WARNING", .("Duplicate Variables Selected"), .fmt(
+                        .("Variable(s) '{variables}' appear more than once in Variables; each repeated variable splits into an identical branch beneath itself."),
+                        variables = paste(dup_vars, collapse = ", ")))
+                }
             }
 
             # Validate percvar and decide BEFORE column selection / naOmit whether it is
@@ -576,7 +604,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Read core display & mode options
             horizontal <- isTRUE(self$options$horizontal)
             sline <- isTRUE(self$options$sline)
-            mytitle <- if (is.null(self$options$mytitle)) "" else as.character(self$options$mytitle)
+            raw_title <- self$options$mytitle
+            mytitle <- if (is.character(raw_title) && length(raw_title) == 1L && !is.na(raw_title)) raw_title else ""
 
             use_pattern <- isTRUE(self$options$pattern)
             use_sequence <- isTRUE(self$options$sequence)
@@ -603,7 +632,17 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
 
             style <- self$options$style
-            if (is.null(style)) style <- "default"
+            if (!is.character(style) || length(style) != 1L || !style %in% c("default", "clean", "minimal")) {
+                style <- "default"
+            }
+            palette_opt <- self$options$palette
+            if (!is.character(palette_opt) || length(palette_opt) != 1L || !palette_opt %in% c("default", "colorblind")) {
+                palette_opt <- "default"
+            }
+            summarylocation <- self$options$summarylocation
+            if (!is.character(summarylocation) || length(summarylocation) != 1L || !summarylocation %in% c("allnodes", "leafonly")) {
+                summarylocation <- "leafonly"
+            }
 
             # Handle small-node pruning option
             xprunesmaller <- NULL
@@ -626,7 +665,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # In pattern/sequence mode, vtree prepends a synthetic "pattern"/"sequence"
             # layer, so xpalette needs length(myvars) + 1 entries to avoid falling back
             # to vtree's default Greens on the final variable.
-            xpalette <- if (identical(self$options$palette, "colorblind")) {
+            xpalette <- if (identical(palette_opt, "colorblind")) {
                 rep_len(c(2L, 4L, 5L, 9L), length(myvars) + as.integer(pattern_mode))
             } else {
                 NULL
@@ -690,7 +729,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             max_combinations <- prod(as.numeric(var_level_counts))
 
             encoded_all <- lapply(myvars1, function(v) private$.encodeKeyCol(mydata[[v]]))
-            combo_counts <- table(do.call(paste, c(encoded_all, sep = "\r")))
+            combo_counts <- table(do.call(paste, c(encoded_all, sep = "\037")))
             observed_combinations <- length(combo_counts)
 
             if (max_combinations > 500) {
@@ -799,41 +838,39 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
-            # Model surviving and pruned nodes across the actual displayed tree
-            pruned <- NULL
-            if (isTRUE(useprunesmaller) && !is.null(xprunesmaller)) {
-                pruned <- private$.prunedByThreshold(
-                    mydata, myvars1, xprunesmaller,
-                    vp = isTRUE(self$options$vp),
-                    pattern = pattern_mode,
-                    prunebelow = eff_prunebelow,
-                    follow = eff_follow
-                )
+            # Continuous summary labels, non-finite check, and scale for auto decimal precision
+            summary_label <- if (!is.null(summaryvar)) private$.varLabel(all_labels, summaryvar) else NULL
+            perc_var_label <- if (isTRUE(perc_active)) private$.varLabel(all_labels, percvar) else NULL
+
+            col_scale <- 1
+            if (!is.null(summaryvar)) {
+                sv_vals <- mydata[[summaryvar]]
+                n_nonfin <- sum(is.infinite(sv_vals) | is.nan(sv_vals))
+                if (n_nonfin > 0L) {
+                    private$.addNotice("WARNING", .("Non-Finite Summary Values"), .fmt(
+                        .("'{variable}' contains {n} non-finite value(s) (Inf, -Inf, or NaN), which were excluded from continuous summaries."),
+                        variable = summary_label, n = n_nonfin))
+                }
+                sv_fin <- sv_vals[is.finite(sv_vals)]
+                if (length(sv_fin) > 0L) col_scale <- max(abs(sv_fin))
             }
 
-            metrics <- private$.treeNodeMetrics(
+            # Single-pass analysis of surviving and pruned nodes across the displayed tree
+            tree_info <- private$.analyzeTreeStructure(
                 data = mydata,
                 vars = myvars1,
-                threshold = xprunesmaller,
+                threshold = if (isTRUE(useprunesmaller)) xprunesmaller else NULL,
                 vp = isTRUE(self$options$vp),
                 pattern = pattern_mode,
                 prunebelow = eff_prunebelow,
                 follow = eff_follow,
                 summaryvar = summaryvar,
-                summarylocation = self$options$summarylocation
+                summarylocation = summarylocation
             )
+            pruned <- if (isTRUE(useprunesmaller) && !is.null(xprunesmaller)) tree_info$pruned else NULL
+            metrics <- tree_info$metrics
 
-            # Small-subgroup warnings based on actual displayed nodes & non-missing summary counts
-            summary_label <- if (!is.null(summaryvar)) private$.varLabel(all_labels, summaryvar) else NULL
-            perc_var_label <- if (isTRUE(perc_active)) private$.varLabel(all_labels, percvar) else NULL
-
-            # Continuous summary scale for auto decimal precision
-            col_scale <- 1
-            if (!is.null(summaryvar)) {
-                sv_fin <- mydata[[summaryvar]][is.finite(mydata[[summaryvar]])]
-                if (length(sv_fin) > 0L) col_scale <- max(abs(sv_fin))
-            }
-
+            # Small-subgroup warnings based on actual displayed nodes & finite summary counts
             small_summary_nodes <- !is.null(summaryvar) &&
                 !is.na(metrics$min_summary_n) && metrics$min_summary_n < 3L
             if (small_summary_nodes) {
@@ -848,29 +885,11 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
+            # Pattern Table is gated on Pattern mode (matching .u.yaml enable and .r.yaml visible)
+            ptable_active <- use_pattern && isTRUE(self$options$ptable)
             shows_tree_pct <- isTRUE(self$options$pct)
-            shows_ptable_pct <- isTRUE(self$options$ptable)
-            min_pct_n_eff <- if (shows_tree_pct) metrics$min_shown_pct_n else 0L
-            if (shows_ptable_pct) {
-                pt_metrics <- if (pattern_mode) {
-                    metrics
-                } else {
-                    private$.treeNodeMetrics(
-                        data = mydata,
-                        vars = myvars1,
-                        threshold = xprunesmaller,
-                        vp = isTRUE(self$options$vp),
-                        pattern = TRUE
-                    )
-                }
-                if (pt_metrics$min_shown_pct_n > 0L) {
-                    min_pct_n_eff <- if (min_pct_n_eff > 0L) {
-                        min(min_pct_n_eff, pt_metrics$min_shown_pct_n)
-                    } else {
-                        pt_metrics$min_shown_pct_n
-                    }
-                }
-            }
+            shows_ptable_pct <- ptable_active
+            min_pct_n_eff <- if (shows_tree_pct || shows_ptable_pct) metrics$min_shown_pct_n else 0L
 
             if ((shows_tree_pct || shows_ptable_pct) && min_pct_n_eff > 0L && min_pct_n_eff < 5L) {
                 private$.addNotice('WARNING', .('Percentages Shown for Very Small Subgroups'), .fmt(
@@ -997,7 +1016,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }), sep = " "))
                 ex_keys <- do.call(paste, c(lapply(vtree_vars, function(vn) {
                     private$.encodeKeyCol(vtree_data[[vn]])
-                }), sep = "\r"))
+                }), sep = "\037"))
                 if (length(unique(sp_keys)) < length(unique(ex_keys))) {
                     for (vn in unique(vtree_vars)) {
                         col_v <- vtree_data[[vn]]
@@ -1072,7 +1091,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     sum_col = vtree_sum_col,
                     sum_label = private$.protectVtreeMarkup(summary_label),
                     summarystat = summarystat,
-                    summarylocation = self$options$summarylocation,
+                    summarylocation = summarylocation,
                     digits_mode = cdigits_mode,
                     col_scale = col_scale,
                     pattern_mode = pattern_mode,
@@ -1118,13 +1137,12 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             w <- u[[args$sum_col]]
                             w_fin <- w[is.finite(w)]
                             node_scale <- if (length(w_fin) > 0L) max(abs(w_fin)) else args$col_scale
-                            mv <- sum(is.na(w))
+                            mv <- sum(!is.finite(w))
                             mv_sfx <- if (mv > 0L) paste0(" mv=", mv) else ""
                             if (identical(args$summarystat, "medianiqr")) {
-                                wv <- w[!is.na(w)]
-                                med_v <- if (length(wv) > 0L) stats::median(wv) else NaN
-                                q25_v <- if (length(wv) > 0L) unname(stats::quantile(wv, 0.25, names = FALSE)) else NA_real_
-                                q75_v <- if (length(wv) > 0L) unname(stats::quantile(wv, 0.75, names = FALSE)) else NA_real_
+                                med_v <- if (length(w_fin) > 0L) stats::median(w_fin) else NA_real_
+                                q25_v <- if (length(w_fin) > 0L) unname(stats::quantile(w_fin, 0.25, names = FALSE)) else NA_real_
+                                q75_v <- if (length(w_fin) > 0L) unname(stats::quantile(w_fin, 0.75, names = FALSE)) else NA_real_
                                 parts <- c(parts, paste0(
                                     "\n\n", args$sum_label, "\n",
                                     args$lbl_median, "=", args$fmt_num(med_v, args$digits_mode, node_scale), mv_sfx, "\n",
@@ -1133,8 +1151,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                     args$fmt_num(q75_v, args$digits_mode, node_scale), mv_sfx
                                 ))
                             } else {
-                                m_v <- mean(w, na.rm = TRUE)
-                                s_v <- stats::sd(w, na.rm = TRUE)
+                                m_v <- if (length(w_fin) > 0L) mean(w_fin) else NA_real_
+                                s_v <- if (length(w_fin) > 1L) stats::sd(w_fin) else NA_real_
                                 parts <- c(parts, paste0(
                                     "\n\n", args$sum_label, "\n",
                                     args$lbl_mean, "=", args$fmt_num(m_v, args$digits_mode, node_scale), mv_sfx, "\n",
@@ -1208,7 +1226,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 shown <- pruned$labels
                 if (length(shown) > 8L)
                     shown <- c(shown[seq_len(8L)],
-                               .fmt(.("... and {n} more"), n = length(shown) - 8L))
+                               .fmt(.("{n} more hidden"), n = length(shown) - 8L))
                 if (pattern_mode) {
                     if (length(myvars1) == 1L && isTRUE(self$options$vp)) {
                         hidden_lines <- c(
@@ -1244,14 +1262,14 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         na_exempt_line,
                         .("Turn the setting off to see every branch.")),
                         collapse = "\n"))
+            }
 
-                if (isTRUE(metrics$all_hidden)) {
-                    private$.addNotice(
-                        "STRONG_WARNING",
-                        .("All Branches Hidden"),
-                        .fmt(.("Every top-level branch has fewer than {threshold} cases, so the figure is blank. Lower 'Prune counts <' or disable small-node pruning to display the tree."),
-                             threshold = xprunesmaller))
-                }
+            if (isTRUE(metrics$all_hidden)) {
+                private$.addNotice(
+                    "STRONG_WARNING",
+                    .("All Branches Hidden"),
+                    .fmt(.("Every top-level branch has fewer than {threshold} cases, so the figure is blank. Lower 'Prune counts <' or disable small-node pruning to display the tree."),
+                         threshold = xprunesmaller))
             }
 
             # Export SVG
@@ -1291,8 +1309,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                results1,
                                '</div>')
 
-            # Build and populate Pattern Table directly from mydata
-            if (isTRUE(self$options$ptable)) {
+            # Build and populate Pattern Table directly from mydata (Pattern mode only)
+            if (ptable_active) {
                 private$.checkpoint()
                 ptable_df <- private$.buildPatternTable(
                     data = mydata,
@@ -1430,11 +1448,20 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     variable = htmltools::htmlEscape(self$options$percvar)), "<br>"))
             }
 
-            if (identical(self$options$palette, "colorblind") && identical(self$options$style, "default")) {
+            style_val <- self$options$style
+            if (!is.character(style_val) || length(style_val) != 1L || !style_val %in% c("default", "clean", "minimal")) {
+                style_val <- "default"
+            }
+            palette_val <- self$options$palette
+            if (!is.character(palette_val) || length(palette_val) != 1L || !palette_val %in% c("default", "colorblind")) {
+                palette_val <- "default"
+            }
+
+            if (identical(palette_val, "colorblind") && identical(style_val, "default")) {
                 interp_parts <- c(interp_parts, paste0("\u2022 ", .("Color-blind-safe palette applied: blue, orange, purple and brown shades in place of the default red/green rotation"), "<br>"))
             }
 
-            style_note <- switch(self$options$style,
+            style_note <- switch(style_val,
                 "clean" = paste0("\u2022 ", .("Clean style applied: white nodes and uncolored labels, focus on data structure"), "<br>"),
                 "minimal" = paste0("\u2022 ", .("Minimal style applied: one flat tone per level instead of a gradient, no label coloring, and more space between nodes"), "<br>"),
                 NULL
@@ -1448,133 +1475,27 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(paste(interp_parts, collapse = ""))
         },
 
-        # Model which nodes/patterns vtree's `prunesmaller` removes, accounting for:
-        #  - real NA vs literal string "NA"
-        #  - 1-variable pattern/sequence NA exemption under vp=TRUE
-        #  - active prunebelow / follow branch truncation (so nodes already omitted
-        #    by prunebelow/follow are not double-counted as hidden by prunesmaller)
-        .prunedByThreshold = function(data, vars, threshold, vp = TRUE, pattern = FALSE,
-                                      prunebelow = NULL, follow = NULL) {
-            empty <- list(nodes = 0L, cases = 0L, labels = character(0), min_shown = 0L, min_shown_pct = 0L)
-            if (is.null(threshold) || !is.finite(threshold) || threshold <= 0)
-                return(empty)
+        # Unified observed-group traversal computing both pruning disclosures and
+        # displayed-node metrics in O(k * N) with hashed ancestor lookups (never
+        # allocating prod(levels) and handling arbitrarily high-cardinality trees).
+        .analyzeTreeStructure = function(data, vars, threshold = NULL, vp = TRUE, pattern = FALSE,
+                                         prunebelow = NULL, follow = NULL,
+                                         summaryvar = NULL, summarylocation = "leafonly") {
+            empty_pruned <- list(nodes = 0L, cases = 0L, labels = character(0), min_shown = 0L, min_shown_pct = 0L)
+            empty_metrics <- list(min_shown_n = 0L, min_shown_pct_n = 0L, min_summary_n = NA_integer_, all_hidden = FALSE)
             vars <- vars[vars %in% names(data)]
-            if (length(vars) == 0L) return(empty)
-            label_tmpl <- .("{node} (n={count})")
-            real_na_key <- private$.REAL_NA_KEY
-
-            if (isTRUE(pattern)) {
-                encoded <- lapply(vars, function(v) private$.encodeKeyCol(data[[v]]))
-                combos <- table(do.call(paste, c(encoded, sep = "\r")))
-                nm_combos <- names(combos)
-                is_1var_na <- (length(vars) == 1L) & (nm_combos == real_na_key)
-
-                # In 1-variable pattern/sequence mode with vp=TRUE, vtree maps real NA
-                # to "NA" and exempts it from prunesmaller.
-                exempt <- is_1var_na & isTRUE(vp)
-                gone_mask <- (combos < threshold) & !exempt
-                kept_mask <- !gone_mask
-                kept_pct_mask <- kept_mask & !exempt
-
-                gone <- combos[gone_mask]
-                kept <- combos[kept_mask]
-                kept_pct <- combos[kept_pct_mask]
-                min_kept <- if (length(kept) > 0L) as.integer(min(kept)) else 0L
-                min_kept_pct <- if (length(kept_pct) > 0L) as.integer(min(kept_pct)) else 0L
-                pretty_name <- function(k) {
-                    parts <- strsplit(k, "\r", fixed = TRUE)[[1]]
-                    parts[parts == real_na_key] <- "NA"
-                    paste(parts, collapse = " > ")
-                }
-                return(list(
-                    nodes = length(gone),
-                    cases = as.integer(sum(gone)),
-                    labels = vapply(seq_along(gone), function(i) .fmt(label_tmpl,
-                        node = pretty_name(names(gone)[i]),
-                        count = as.integer(gone[[i]])), character(1)),
-                    min_shown = min_kept,
-                    min_shown_pct = min_kept_pct))
+            if (nrow(data) == 0L || length(vars) == 0L) {
+                return(list(pruned = empty_pruned, metrics = empty_metrics))
             }
 
-            level_counts <- vapply(vars, function(v) length(unique(private$.encodeKeyCol(data[[v]]))), integer(1))
-            if (prod(as.numeric(level_counts)) > 1e6) return(empty)
-
-            encoded_mat <- lapply(vars, function(v) private$.encodeKeyCol(data[[v]]))
-            pruned_prefixes <- list()
-            stopped_prefixes <- list()
-            n_nodes <- 0L
-            n_cases <- 0L
-            labels <- character(0)
-            min_shown <- Inf
-            min_shown_pct <- Inf
-
-            for (d in seq_along(vars)) {
-                cur_var <- vars[d]
-                keys_d <- if (d == 1L) encoded_mat[[1]] else do.call(paste, c(encoded_mat[seq_len(d)], sep = "\r"))
-                tab <- table(keys_d)
-                for (k_name in names(tab)) {
-                    combo <- strsplit(k_name, "\r", fixed = TRUE)[[1]]
-                    count <- as.integer(tab[[k_name]])
-
-                    # Inside an ancestor already pruned by prunesmaller or stopped by prunebelow/follow?
-                    skip_anc <- any(vapply(pruned_prefixes, function(pp)
-                        length(pp) < d && identical(pp, combo[seq_len(length(pp))]), logical(1))) ||
-                        any(vapply(stopped_prefixes, function(sp)
-                            length(sp) < d && identical(sp, combo[seq_len(length(sp))]), logical(1)))
-                    if (skip_anc) next
-
-                    is_real_na <- identical(combo[d], real_na_key)
-                    if (isTRUE(vp) && is_real_na) {
-                        min_shown <- min(min_shown, count)
-                        # Genuine missing values (NA) cannot be matched by prunebelow
-                        # (which targets non-missing factor levels only), while follow
-                        # restricts expansion to chosen non-missing levels and therefore
-                        # stops below a genuine NA node.
-                        if (!is.null(follow[[cur_var]])) {
-                            stopped_prefixes[[length(stopped_prefixes) + 1L]] <- combo
-                        }
-                        next
-                    }
-
-                    if (count < threshold) {
-                        pruned_prefixes[[length(pruned_prefixes) + 1L]] <- combo
-                        n_nodes <- n_nodes + 1L
-                        n_cases <- n_cases + count
-                        disp_combo <- combo
-                        disp_combo[disp_combo == real_na_key] <- "NA"
-                        labels <- c(labels, .fmt(label_tmpl,
-                            node = paste(disp_combo, collapse = " > "),
-                            count = count))
-                    } else {
-                        min_shown <- min(min_shown, count)
-                        min_shown_pct <- min(min_shown_pct, count)
-                        stopped_here <- if (is_real_na) {
-                            !is.null(follow[[cur_var]])
-                        } else {
-                            (!is.null(prunebelow[[cur_var]]) && combo[d] %in% prunebelow[[cur_var]]) ||
-                                (!is.null(follow[[cur_var]]) && !(combo[d] %in% follow[[cur_var]]))
-                        }
-                        if (stopped_here) stopped_prefixes[[length(stopped_prefixes) + 1L]] <- combo
-                    }
-                }
-            }
-
-            list(
-                nodes = n_nodes,
-                cases = n_cases,
-                labels = labels,
-                min_shown = if (is.finite(min_shown)) as.integer(min_shown) else 0L,
-                min_shown_pct = if (is.finite(min_shown_pct)) as.integer(min_shown_pct) else 0L
-            )
-        },
-
-        # Compute exact minimum counts across displayed nodes (handling NA-parent
-        # non-NA children, sparse summaryvar non-missing counts, and all-hidden detection).
-        .treeNodeMetrics = function(data, vars, threshold = NULL, vp = TRUE, pattern = FALSE,
-                                    prunebelow = NULL, follow = NULL,
-                                    summaryvar = NULL, summarylocation = "leafonly") {
             real_na_key <- private$.REAL_NA_KEY
+            sep_key <- "\037"
             has_thresh <- !is.null(threshold) && is.finite(threshold) && threshold > 0
+            label_tmpl <- .("{node} (n={count})")
+
+            n_pruned <- 0L
+            n_pruned_cases <- 0L
+            pruned_labels <- character(0)
             min_shown_n <- Inf
             min_shown_pct_n <- Inf
             min_summary_n <- Inf
@@ -1582,52 +1503,82 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             if (isTRUE(pattern)) {
                 encoded <- lapply(vars, function(v) private$.encodeKeyCol(data[[v]]))
-                keys <- do.call(paste, c(encoded, sep = "\r"))
+                keys <- do.call(paste, c(encoded, sep = sep_key))
                 groups <- split(seq_len(nrow(data)), keys)
                 if (!is.null(summaryvar) && identical(summarylocation, "allnodes")) {
-                    min_summary_n <- min(min_summary_n, sum(!is.na(data[[summaryvar]])))
+                    min_summary_n <- min(min_summary_n, sum(is.finite(data[[summaryvar]])))
                 }
                 for (k_name in names(groups)) {
                     idx <- groups[[k_name]]
                     cnt <- length(idx)
                     is_1var_na <- (length(vars) == 1L) && identical(k_name, real_na_key)
                     exempt <- is_1var_na && isTRUE(vp)
-                    if (has_thresh && cnt < threshold && !exempt) next
+                    if (has_thresh && cnt < threshold && !exempt) {
+                        n_pruned <- n_pruned + 1L
+                        n_pruned_cases <- n_pruned_cases + cnt
+                        parts <- strsplit(k_name, sep_key, fixed = TRUE)[[1]]
+                        parts[parts == real_na_key] <- "NA"
+                        pruned_labels <- c(pruned_labels, .fmt(label_tmpl,
+                            node = paste(parts, collapse = " > "), count = cnt))
+                        next
+                    }
                     shown_depth1 <- shown_depth1 + 1L
                     min_shown_n <- min(min_shown_n, cnt)
                     if (!exempt) min_shown_pct_n <- min(min_shown_pct_n, cnt)
                     if (!is.null(summaryvar)) {
-                        min_summary_n <- min(min_summary_n, sum(!is.na(data[[summaryvar]][idx])))
+                        min_summary_n <- min(min_summary_n, sum(is.finite(data[[summaryvar]][idx])))
                     }
                 }
-                return(list(
-                    min_shown_n = if (is.finite(min_shown_n)) as.integer(min_shown_n) else 0L,
-                    min_shown_pct_n = if (is.finite(min_shown_pct_n)) as.integer(min_shown_pct_n) else 0L,
+                ms <- if (is.finite(min_shown_n)) as.integer(min_shown_n) else 0L
+                msp <- if (is.finite(min_shown_pct_n)) as.integer(min_shown_pct_n) else 0L
+                pruned_out <- if (has_thresh) {
+                    list(nodes = n_pruned, cases = as.integer(n_pruned_cases),
+                         labels = pruned_labels, min_shown = ms, min_shown_pct = msp)
+                } else {
+                    empty_pruned
+                }
+                metrics_out <- list(
+                    min_shown_n = ms,
+                    min_shown_pct_n = msp,
                     min_summary_n = if (is.finite(min_summary_n)) as.integer(min_summary_n) else NA_integer_,
                     all_hidden = (shown_depth1 == 0L)
-                ))
+                )
+                return(list(pruned = pruned_out, metrics = metrics_out))
             }
 
-            # Hierarchical walk across depths 1..k using observed row groups (O(k * N), never allocates prod(levels))
             encoded_mat <- lapply(vars, function(v) private$.encodeKeyCol(data[[v]]))
-            stopped_prefixes <- list()
-            pruned_prefixes <- list()
+            pruned_env <- new.env(hash = TRUE, parent = emptyenv())
+            stopped_env <- new.env(hash = TRUE, parent = emptyenv())
+            has_blocked_anc <- function(combo, d) {
+                if (d <= 1L) return(FALSE)
+                prefix <- combo[1L]
+                if (exists(prefix, envir = pruned_env, inherits = FALSE) ||
+                    exists(prefix, envir = stopped_env, inherits = FALSE)) {
+                    return(TRUE)
+                }
+                if (d > 2L) {
+                    for (j in seq.int(2L, d - 1L)) {
+                        prefix <- paste0(prefix, sep_key, combo[j])
+                        if (exists(prefix, envir = pruned_env, inherits = FALSE) ||
+                            exists(prefix, envir = stopped_env, inherits = FALSE)) {
+                            return(TRUE)
+                        }
+                    }
+                }
+                FALSE
+            }
 
             if (!is.null(summaryvar) && identical(summarylocation, "allnodes")) {
-                min_summary_n <- min(min_summary_n, sum(!is.na(data[[summaryvar]])))
+                min_summary_n <- min(min_summary_n, sum(is.finite(data[[summaryvar]])))
             }
 
             for (d in seq_along(vars)) {
                 cur_var <- vars[d]
-                keys_d <- if (d == 1L) encoded_mat[[1]] else do.call(paste, c(encoded_mat[seq_len(d)], sep = "\r"))
+                keys_d <- if (d == 1L) encoded_mat[[1L]] else do.call(paste, c(encoded_mat[seq_len(d)], sep = sep_key))
                 groups <- split(seq_len(nrow(data)), keys_d)
                 for (k_name in names(groups)) {
-                    combo <- strsplit(k_name, "\r", fixed = TRUE)[[1]]
-                    skip_anc <- any(vapply(pruned_prefixes, function(pp)
-                        length(pp) < d && identical(pp, combo[seq_len(length(pp))]), logical(1))) ||
-                        any(vapply(stopped_prefixes, function(sp)
-                            length(sp) < d && identical(sp, combo[seq_len(length(sp))]), logical(1)))
-                    if (skip_anc) next
+                    combo <- strsplit(k_name, sep_key, fixed = TRUE)[[1]]
+                    if (has_blocked_anc(combo, d)) next
 
                     idx <- groups[[k_name]]
                     cnt <- length(idx)
@@ -1635,7 +1586,13 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     exempt <- is_real_na && isTRUE(vp)
 
                     if (has_thresh && cnt < threshold && !exempt) {
-                        pruned_prefixes[[length(pruned_prefixes) + 1L]] <- combo
+                        assign(k_name, TRUE, envir = pruned_env)
+                        n_pruned <- n_pruned + 1L
+                        n_pruned_cases <- n_pruned_cases + cnt
+                        disp_combo <- combo
+                        disp_combo[disp_combo == real_na_key] <- "NA"
+                        pruned_labels <- c(pruned_labels, .fmt(label_tmpl,
+                            node = paste(disp_combo, collapse = " > "), count = cnt))
                         next
                     }
 
@@ -1652,23 +1609,55 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 (!is.null(follow[[cur_var]]) && !(combo[d] %in% follow[[cur_var]]))
                         }
                     )
-                    if (stopped_here) stopped_prefixes[[length(stopped_prefixes) + 1L]] <- combo
+                    if (stopped_here) assign(k_name, TRUE, envir = stopped_env)
 
                     if (!is.null(summaryvar)) {
                         is_terminal <- (d == length(vars)) || stopped_here
                         if (identical(summarylocation, "allnodes") || is_terminal) {
-                            min_summary_n <- min(min_summary_n, sum(!is.na(data[[summaryvar]][idx])))
+                            min_summary_n <- min(min_summary_n, sum(is.finite(data[[summaryvar]][idx])))
                         }
                     }
                 }
             }
 
-            list(
-                min_shown_n = if (is.finite(min_shown_n)) as.integer(min_shown_n) else 0L,
-                min_shown_pct_n = if (is.finite(min_shown_pct_n)) as.integer(min_shown_pct_n) else 0L,
+            ms <- if (is.finite(min_shown_n)) as.integer(min_shown_n) else 0L
+            msp <- if (is.finite(min_shown_pct_n)) as.integer(min_shown_pct_n) else 0L
+            pruned_out <- if (has_thresh) {
+                list(nodes = n_pruned, cases = as.integer(n_pruned_cases),
+                     labels = pruned_labels, min_shown = ms, min_shown_pct = msp)
+            } else {
+                empty_pruned
+            }
+            metrics_out <- list(
+                min_shown_n = ms,
+                min_shown_pct_n = msp,
                 min_summary_n = if (is.finite(min_summary_n)) as.integer(min_summary_n) else NA_integer_,
                 all_hidden = (shown_depth1 == 0L)
             )
+            list(pruned = pruned_out, metrics = metrics_out)
+        },
+
+        # Direct wrapper preserved for helper unit tests.
+        .prunedByThreshold = function(data, vars, threshold, vp = TRUE, pattern = FALSE,
+                                      prunebelow = NULL, follow = NULL) {
+            if (is.null(threshold) || !is.finite(threshold) || threshold <= 0) {
+                return(list(nodes = 0L, cases = 0L, labels = character(0), min_shown = 0L, min_shown_pct = 0L))
+            }
+            private$.analyzeTreeStructure(
+                data = data, vars = vars, threshold = threshold, vp = vp,
+                pattern = pattern, prunebelow = prunebelow, follow = follow
+            )$pruned
+        },
+
+        # Direct wrapper preserved for helper unit tests.
+        .treeNodeMetrics = function(data, vars, threshold = NULL, vp = TRUE, pattern = FALSE,
+                                    prunebelow = NULL, follow = NULL,
+                                    summaryvar = NULL, summarylocation = "leafonly") {
+            private$.analyzeTreeStructure(
+                data = data, vars = vars, threshold = threshold, vp = vp,
+                pattern = pattern, prunebelow = prunebelow, follow = follow,
+                summaryvar = summaryvar, summarylocation = summarylocation
+            )$metrics
         },
 
         # Runs vtree::vtree() with console chatter and macOS PATH_MAX == 1024 warning contained.
@@ -1828,18 +1817,19 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     sentence <- paste(sentence, .("No nodes met the minimum-size threshold, so no continuous summaries were displayed."))
                 } else {
                     stat_lbl <- if (identical(summarystat, "medianiqr")) .("median, IQR") else .("mean, SD")
+                    is_allnodes <- identical(self$options$summarylocation, "allnodes")
                     if (isTRUE(use_pattern)) {
-                        summary_tmpl <- if (identical(self$options$summarylocation, "leafonly"))
+                        summary_tmpl <- if (!is_allnodes)
                             .("Statistical summaries ({stat}) for '{variable}' were displayed at pattern nodes.")
                         else
                             .("Statistical summaries ({stat}) for '{variable}' were displayed at the root and pattern nodes.")
                     } else if (isTRUE(use_sequence)) {
-                        summary_tmpl <- if (identical(self$options$summarylocation, "leafonly"))
+                        summary_tmpl <- if (!is_allnodes)
                             .("Statistical summaries ({stat}) for '{variable}' were displayed at sequence nodes.")
                         else
                             .("Statistical summaries ({stat}) for '{variable}' were displayed at the root and sequence nodes.")
                     } else {
-                        summary_tmpl <- if (identical(self$options$summarylocation, "leafonly"))
+                        summary_tmpl <- if (!is_allnodes)
                             .("Statistical summaries ({stat}) for '{variable}' were displayed at leaf nodes only.")
                         else
                             .("Statistical summaries ({stat}) for '{variable}' were displayed at all nodes.")

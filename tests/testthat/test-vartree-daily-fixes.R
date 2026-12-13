@@ -2,7 +2,7 @@ library(testthat)
 test_that('vartree clears computed outputs and recovers across invalid input', {
   d <- data.frame(Stage=factor(c('I','I','II','II','II','I')))
   for (mode in c('empty','unset','excluded')) {
-    opts <- ClinicoPath:::vartreeOptions$new(vars='Stage', ptable=TRUE, excl=TRUE)
+    opts <- ClinicoPath:::vartreeOptions$new(vars='Stage', pattern=TRUE, ptable=TRUE, showInterpretation=TRUE, excl=TRUE)
     a <- ClinicoPath:::vartreeClass$new(options=opts, data=d)
     p <- a$.__enclos_env__$private
     p$.run()

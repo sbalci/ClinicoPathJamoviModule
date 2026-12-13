@@ -192,10 +192,6 @@ msgstr ""
 msgid "... and {more} more (showing the first {shown} of {total})"
 msgstr ""
 
-#: R/vartree.b.R
-msgid "... and {n} more"
-msgstr ""
-
 #: R/agepyramid.b.R
 msgid ""
 "'{column}' is a time-difference (difftime) variable in {units}, not numeric "
@@ -303,6 +299,12 @@ msgid ""
 "no branch is pruned. Pick Level 1 (and optionally Level 2) from: {levels}."
 msgstr ""
 
+#: R/vartree.b.R
+msgid ""
+"'{name}' is the last variable in the tree, so there are no branches below it "
+"to prune or follow. Move it earlier in Variables or clear the setting."
+msgstr ""
+
 #: R/jjdotplotstats.b.R
 msgid ""
 "'{name}' takes the same value ({value}) in every row, so there is no "
@@ -381,6 +383,18 @@ msgstr ""
 msgid ""
 "'{var}' was declared to be a count, but its category totals are fractional "
 "or negative, so they cannot be frequencies. The chi-square test was skipped."
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"'{variable}' contains {n} non-finite value(s) (Inf, -Inf, or NaN), which "
+"were excluded from continuous summaries."
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"'{variable}' is selected as the reference variable, but no level is chosen, "
+"so no reference-level percentage is drawn. Pick a level from: {available}."
 msgstr ""
 
 #: R/alluvial.b.R
@@ -2249,6 +2263,10 @@ msgstr ""
 msgid "{n} missing time intervals due to missing dates"
 msgstr ""
 
+#: R/vartree.b.R
+msgid "{n} more hidden"
+msgstr ""
+
 #: R/timeinterval.b.R
 msgid "{n} negative time intervals detected (end date before start date)"
 msgstr ""
@@ -2868,8 +2886,14 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid ""
-"{nodes} node(s) holding {cases} case(s) are not shown, because 'Prune nodes "
-"smaller than' is set to {threshold}."
+"{nodes} node(s) holding {cases} case(s) are not shown, because 'Prune counts "
+"<' is set to {threshold}."
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"{nodes} pattern(s) holding {cases} case(s) in total are not shown, because "
+"'Prune counts <' is set to {threshold}."
 msgstr ""
 
 #: R/vartree.b.R
@@ -23904,13 +23928,6 @@ msgid ""
 "assessed separately in the target population."
 msgstr ""
 
-#: R/vartree.b.R
-msgid ""
-"A variable name or level written with *text*, **text**, ^text^ or ~text~ is "
-"drawn in italics, bold, superscript or subscript, and the marker characters "
-"themselves are not shown"
-msgstr ""
-
 #: R/chisqposttest.b.R
 msgid ""
 "A variable with only two categories is not split into pairs. Its single pair "
@@ -25433,7 +25450,7 @@ msgid ""
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Add a continuous variable for statistical summaries"
+msgid "Add a continuous variable for statistical summaries (mean/SD or median/IQR)"
 msgstr ""
 
 #: waterfall/options/showResponseDuration.description.jamovi
@@ -29418,6 +29435,10 @@ msgstr ""
 
 #: tinytable/options/style_borders/all.title
 msgid "All Borders"
+msgstr ""
+
+#: R/vartree.b.R
+msgid "All Branches Hidden"
 msgstr ""
 
 #: R/agreement.b.R
@@ -33960,6 +33981,28 @@ msgid ""
 "these few cases fall into folds, which the random seed decides."
 msgstr ""
 
+#: R/vartree.b.R
+msgid ""
+"At least one displayed subgroup has only {n} non-missing observation(s) for "
+"'{variable}', and Mean and SD are printed there in the same form as for "
+"large nodes. SD is undefined for a single case (printed as SD=NA) and a "
+"summary over two cases carries almost no precision. Summaries describe only "
+"the non-missing values of '{variable}' within each node, independently of "
+"the missing-value exclusion setting. Read the node count and mv=N next to "
+"each summary before using it."
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"At least one displayed subgroup has only {n} non-missing observation(s) for "
+"'{variable}', and Median and IQR (Q1, Q3) are printed there in the same form "
+"as for large nodes. For a single case the quartiles collapse to that one "
+"value, and a summary over two cases carries very low precision. Summaries "
+"describe only the non-missing values of '{variable}' within each node, "
+"independently of the missing-value exclusion setting. Read the node count "
+"and mv=N next to each summary before using it."
+msgstr ""
+
 #: R/nogoldstandard.b.R
 msgid ""
 "at least one estimate is at 0% or 100%. Perfect agreement between tests does "
@@ -34811,6 +34854,10 @@ msgstr ""
 
 #: categorize/options/labels/auto.title
 msgid "Auto (numeric ranges)"
+msgstr ""
+
+#: vartree/options/cdigits/auto.title
+msgid "Auto (scale-aware)"
 msgstr ""
 
 #: cohenskappa/options/multi_rater_method/auto.title
@@ -41010,6 +41057,16 @@ msgid ""
 "to be recorded."
 msgstr ""
 
+#: R/vartree.b.R
+msgid "Both Pattern and Sequence Mode Selected"
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Both Pattern tree and Sequence tree were enabled simultaneously. Pattern "
+"mode takes precedence; switch off one mode to avoid ambiguity."
+msgstr ""
+
 #: pathologyagreement/options/correlation_method/both.title
 msgid "Both Pearson and Spearman (Recommended)"
 msgstr ""
@@ -41389,6 +41446,10 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid "Branch:"
+msgstr ""
+
+#: R/vartree.b.R
+msgid "Branches below '{variable}' = {levels} were pruned from display."
 msgstr ""
 
 #: R/vartree.b.R
@@ -43908,6 +43969,13 @@ msgstr ""
 
 #: missingdataexplorer/options/case_completeness.title
 msgid "Case Completeness Analysis"
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Case counts (n) are shown as text within each node (not encoded by node "
+"size) and reflect rows in the dataset, not unique patients if multiple "
+"specimens per patient are present"
 msgstr ""
 
 #: outbreakanalysis/options/case_definition.title
@@ -48499,7 +48567,9 @@ msgid "Clean & Modern"
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Clean style applied: minimal colors, focus on data structure"
+msgid ""
+"Clean style applied: white nodes and uncolored labels, focus on data "
+"structure"
 msgstr ""
 
 #: R/hullplot.b.R
@@ -60202,7 +60272,7 @@ msgid ""
 msgstr ""
 
 #: vartree/ui[0][2].label
-msgid "Continuous variable (for summary statistics)"
+msgid "Continuous Variable (for summary statistics)"
 msgstr ""
 
 #: stagemigration/options/continuousStageVariable.title
@@ -62391,6 +62461,13 @@ msgid ""
 "Counts and percentages per subgroup, and optionally the mean and SD of one "
 "continuous variable within each subgroup. It fits no model and performs no "
 "test."
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Counts and percentages per subgroup, and optionally the median and IQR of "
+"one continuous variable within each subgroup. It fits no model and performs "
+"no test."
 msgstr ""
 
 #: R/sequentialtests.b.R
@@ -69366,6 +69443,7 @@ msgstr ""
 #: tidyplots/options/plotTheme/default.title
 #: tidyplots/options/fontFamily/default.title
 #: vartree/options/style/default.title
+#: vartree/options/palette/default.title
 #: venn/options/colorPalette/default.title
 msgid "Default"
 msgstr ""
@@ -69408,10 +69486,6 @@ msgstr ""
 
 #: tidyplots/options/legendPosition/default.title
 msgid "Default (Right)"
-msgstr ""
-
-#: vartree/options/palette/default.title
-msgid "Default (vtree)"
 msgstr ""
 
 #: jointmodeling/options/prior_specification/default.title
@@ -76717,6 +76791,10 @@ msgstr ""
 msgid "Duplicate Variables"
 msgstr ""
 
+#: R/vartree.b.R
+msgid "Duplicate Variables Selected"
+msgstr ""
+
 #: R/survivalcont.b.R
 msgid ""
 "Duplicate, non-positive, non-numeric, or out-of-range interval boundaries "
@@ -77009,7 +77087,7 @@ msgid ""
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Each branch represents a unique combination of patient characteristics"
+msgid "Each branch represents a unique combination of categorical characteristics"
 msgstr ""
 
 #: R/agreement.b.R
@@ -77166,7 +77244,25 @@ msgid "Each model needs a unique name."
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Each node shows counts and percentages for variable combinations"
+msgid "Each node shows case counts and percentages for variable combinations"
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Each node shows case counts for variable combinations (percentages are "
+"currently off)"
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Each node shows category labels only (both counts and percentages are "
+"currently off)"
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Each node shows percentages for variable combinations (counts are currently "
+"off)"
 msgstr ""
 
 #: R/jjridges.b.R
@@ -83364,6 +83460,13 @@ msgid ""
 "range you chose - report the range with it."
 msgstr ""
 
+#: R/vartree.b.R
+msgid ""
+"Every top-level branch has fewer than {threshold} cases, so the figure is "
+"blank. Lower 'Prune counts <' or disable small-node pruning to display the "
+"tree."
+msgstr ""
+
 #: R/enhancedROC.b.R
 msgid ""
 "Every value of %1$s lies between 0 and 1. Prediction scale is Score, so "
@@ -85322,7 +85425,6 @@ msgstr ""
 #: package/analyses/reportcat.menuGroup
 #: package/analyses/benford.menuGroup
 #: package/analyses/venn.menuGroup
-#: package/analyses/vartree.menuGroup
 #: package/analyses/categorize.menuGroup
 #: package/analyses/crosstable.menuGroup
 #: package/analyses/checkdata.menuGroup
@@ -85335,7 +85437,6 @@ msgstr ""
 #: reportcat/options.menuGroup
 #: summarydata/options.menuGroup
 #: tableone/options.menuGroup
-#: vartree/options.menuGroup
 #: venn/options.menuGroup
 msgid "Exploration"
 msgstr ""
@@ -85450,12 +85551,14 @@ msgstr ""
 
 #: package/analyses/agepyramid.menuGroup
 #: package/analyses/alluvial.menuGroup
+#: package/analyses/vartree.menuGroup
 #: package/analyses/dataquality.menuGroup
 #: package/analyses/outlierdetection.menuGroup
 #: agepyramid/options.menuGroup
 #: alluvial/options.menuGroup
 #: dataquality/options.menuGroup
 #: outlierdetection/options.menuGroup
+#: vartree/options.menuGroup
 msgid "ExplorationT"
 msgstr ""
 
@@ -88601,6 +88704,12 @@ msgid ""
 "the scalar IQR width."
 msgstr ""
 
+#: R/vartree.b.R
+msgid ""
+"First and third quartiles (interquartile interval) computed with R's default "
+"type 7 quantile method"
+msgstr ""
+
 #: irecist/options/baselineReference/baseline.title
 msgid "First assessment"
 msgstr ""
@@ -89938,8 +90047,11 @@ msgid ""
 msgstr ""
 
 #: vartree/options/follow.title
-#: vartree/ui[0][4].label
 msgid "Follow below"
+msgstr ""
+
+#: vartree/ui[0][4].label
+msgid "Follow Below"
 msgstr ""
 
 #: R/decisiongraph.b.R
@@ -89956,6 +90068,12 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid "Follow-Below Level Not Selected"
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Follow-below level(s) '{bad}' not found in '{name}'. Available levels: "
+"{levels}."
 msgstr ""
 
 #: studydiagram/options/step4_label.default
@@ -102232,6 +102350,20 @@ msgstr ""
 msgid "In Legend"
 msgstr ""
 
+#: R/vartree.b.R
+msgid ""
+"In multi-variable pattern/sequence mode, every pattern (including "
+"combinations with missing values) carries a percentage of the total sample "
+"size (N={n}), regardless of the 'Valid percentages' setting. Percentages are "
+"rounded to {d} decimal place(s)."
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"In multi-variable pattern/sequence mode, percentages are calculated relative "
+"to the total sample size N"
+msgstr ""
+
 #: R/agreement.b.R
 msgid "In original units, clinically interpretable"
 msgstr ""
@@ -106967,6 +107099,10 @@ msgstr "Invalid examined-node counts"
 msgid "Invalid foci counts"
 msgstr "Invalid foci counts"
 
+#: R/vartree.b.R
+msgid "Invalid Follow-Below Level"
+msgstr ""
+
 #: R/chisqposttest.b.R
 msgid "Invalid frequency counts"
 msgstr ""
@@ -107036,6 +107172,10 @@ msgstr ""
 
 #: R/decisioncurve.b.R
 msgid "Invalid Probabilities: {model}"
+msgstr ""
+
+#: R/vartree.b.R
+msgid "Invalid Prune-Below Level"
 msgstr ""
 
 #: R/jjridges.b.R
@@ -107387,6 +107527,7 @@ msgstr ""
 
 #: R/outlierdetection.b.R
 #: R/raincloud.b.R
+#: R/vartree.b.R
 #: biomarkerresponse/results/groupComparison.columns.title
 #: checkdata/results/outliers.columns.title
 #: friedmantest/results/descriptiveStats.columns.title
@@ -107402,6 +107543,10 @@ msgstr ""
 
 #: R/checkdata.b.R
 msgid "IQR (1.5{times}IQR)"
+msgstr ""
+
+#: R/vartree.b.R
+msgid "IQR (Q1, Q3):"
 msgstr ""
 
 #: R/raincloud.b.R
@@ -117024,6 +117169,16 @@ msgstr ""
 msgid "Maximum width"
 msgstr ""
 
+#: R/vartree.b.R
+msgid ""
+"Maximum width ({requested} pt) is below the minimum supported width of 100 "
+"pt and was clamped to 100 pt."
+msgstr ""
+
+#: R/vartree.b.R
+msgid "Maximum Width Adjusted"
+msgstr ""
+
 #: R/oddsratio.b.R
 msgid ""
 "Maximum-likelihood odds ratios could not be estimated due to separation for: "
@@ -117567,6 +117722,10 @@ msgstr ""
 
 #: agreement/results/itemModalAgreementTable.columns.title
 msgid "Mean Agreement"
+msgstr ""
+
+#: vartree/options/summarystat/meansd.title
+msgid "Mean and SD"
 msgstr ""
 
 #: R/vartree.b.R
@@ -118174,6 +118333,10 @@ msgstr ""
 msgid "Mean ρ"
 msgstr ""
 
+#: R/vartree.b.R
+msgid "mean, SD"
+msgstr ""
+
 #: R/categorize.b.R
 msgid "Mean:"
 msgstr ""
@@ -118679,6 +118842,7 @@ msgstr ""
 #: R/jjdotchart.b.R
 #: R/psychopdaROC.b.R
 #: R/singlearm.b.R
+#: R/vartree.b.R
 #: crosstable/options/cont/median.title
 #: crosstable2/options/cont/median.title
 msgid "median"
@@ -118712,6 +118876,10 @@ msgstr ""
 msgid "Median absolute deviation"
 msgstr ""
 
+#: vartree/options/summarystat/medianiqr.title
+msgid "Median and IQR"
+msgstr ""
+
 #: R/jjhistostats.b.R
 msgid ""
 "Median and IQR describe the sample's center and spread. At n = {n}, "
@@ -118726,6 +118894,10 @@ msgid ""
 "signed-rank test assumes symmetry about the null value under the null "
 "hypothesis. Choose an inferential method that targets your scientific "
 "question and fits the observed shape."
+msgstr ""
+
+#: R/vartree.b.R
+msgid "Median and IQR Shown for Very Small Subgroups"
 msgstr ""
 
 #: tidyplots/options/barType/median.title
@@ -119335,6 +119507,10 @@ msgstr ""
 
 #: R/lollipop.b.R
 msgid "Median Value"
+msgstr ""
+
+#: R/vartree.b.R
+msgid "median, IQR"
 msgstr ""
 
 #: R/agreement.b.R
@@ -131097,6 +131273,12 @@ msgid ""
 "that the raters use the categories at the same rates - check Bhapkar for that"
 msgstr ""
 
+#: R/vartree.b.R
+msgid ""
+"No nodes met the minimum-size threshold, so no continuous summaries were "
+"displayed."
+msgstr ""
+
 #: R/multisurvival.b.R
 msgid ""
 "No nomogram is drawn for a stratified model: each stratum has its own "
@@ -132552,6 +132734,12 @@ msgstr ""
 msgid "Node Count:"
 msgstr ""
 
+#: R/vartree.b.R
+msgid ""
+"Node counts are hidden; each node summarizes row-level subgroups in the "
+"dataset (not unique patients if multiple specimens per patient are present)"
+msgstr ""
+
 #: decisiongraph/results/nodeTable.title
 msgid "Node Details"
 msgstr ""
@@ -132610,7 +132798,8 @@ msgid ""
 "Node percentages use the count in the node directly above as the denominator "
 "(the root node at the first split). 'Valid percentages' is OFF, so cases "
 "with a missing value on the splitting variable are counted in that "
-"denominator and the NA node carries its own percentage."
+"denominator and the NA node carries its own percentage. Percentages are "
+"rounded to {d} decimal place(s)."
 msgstr ""
 
 #: R/vartree.b.R
@@ -132618,7 +132807,8 @@ msgid ""
 "Node percentages use the count in the node directly above as the denominator "
 "(the root node at the first split). 'Valid percentages' is ON, so cases with "
 "a missing value on the splitting variable are left out of that denominator "
-"and appear in a separate NA node with no percentage."
+"and appear in a separate NA node with no percentage. Percentages are rounded "
+"to {d} decimal place(s)."
 msgstr ""
 
 #: jjarcdiagram/options/nodeSize.title
@@ -132878,6 +133068,10 @@ msgstr ""
 
 #: R/lassocox.b.R
 msgid "non-finite Schoenfeld-residual test result"
+msgstr ""
+
+#: R/vartree.b.R
+msgid "Non-Finite Summary Values"
 msgstr ""
 
 #: R/survivalcont.b.R
@@ -135560,7 +135754,7 @@ msgid "Number"
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Number (n) of observations in that subgroup"
+msgid "Number (n) of observations (rows) in that subgroup"
 msgstr ""
 
 #: R/singlearm.b.R
@@ -139414,6 +139608,10 @@ msgstr ""
 msgid "Only a single category was analyzed."
 msgstr ""
 
+#: R/vartree.b.R
+msgid "Only branches below '{variable}' = {levels} were followed."
+msgstr ""
+
 #: R/agreement.b.R
 msgid ""
 "Only cases read by at least two pathologists count; %d cases here were read "
@@ -140779,10 +140977,6 @@ msgstr ""
 msgid ""
 "Ordered factors use categorical treatment coding, not polynomial trends: "
 "{vars}. The first observed level in the factor order is the reference."
-msgstr ""
-
-#: R/vartree.b.R
-msgid "Ordered progression of variable values (order matters)"
 msgstr ""
 
 #: R/agreement.b.R
@@ -146639,12 +146833,6 @@ msgstr ""
 msgid "Patient clustering is inactive"
 msgstr ""
 
-#: R/vartree.b.R
-msgid ""
-"Patient counts (n) are shown as text within each node, not encoded by node "
-"size"
-msgstr ""
-
 #: differentialdiagnosis/options/demographicVars.title
 #: jjsegmentedtotalbar/options/analysis_preset/demographics.title
 #: labinterpret/options/patientDemo.title
@@ -147261,15 +147449,17 @@ msgid "Pattern Mode"
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Pattern mode was used to group cases by unique variable combinations."
+msgid ""
+"Pattern mode displayed each unique ordered variable combination without "
+"directional arrows."
 msgstr ""
 
 #: R/vartree.b.R
 msgid ""
-"PATTERN MODE: Tree groups cases by unique variable combinations (patterns) "
-"regardless of order. Each branch represents a distinct pattern. Use this "
-"mode to identify common patient profiles or covariate combinations. Refer to "
-"pattern table for detailed counts."
+"PATTERN MODE: Displays each unique ordered combination of the selected "
+"variables as a single chain without directional arrows, ordered by "
+"frequency. Useful for cross-sectional covariate profiles. Enable Pattern "
+"table for a tabular listing."
 msgstr ""
 
 #: comprehensiveSurvivalPower/options/accrual_distribution.description
@@ -147291,7 +147481,17 @@ msgid "Pattern table"
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Pattern Table Not Available"
+msgid ""
+"Pattern Table percentages use the non-missing case count as the denominator "
+"because 'Valid percentages' is ON (missing rows appear without a "
+"percentage). Percentages are rounded to {d} decimal place(s)."
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Pattern Table percentages use the total sample size (N={n}) as the "
+"denominator across all observed combinations (including missing-value "
+"combinations). Percentages are rounded to {d} decimal place(s)."
 msgstr ""
 
 #: vartree/options/pattern.title
@@ -148443,6 +148643,10 @@ msgstr ""
 msgid "Percentage Decimals"
 msgstr ""
 
+#: vartree/options/pctdigits.title
+msgid "Percentage decimals"
+msgstr ""
+
 #: R/pathagreement.b.R
 msgid "percentage disagreement distance"
 msgstr ""
@@ -148516,7 +148720,8 @@ msgstr ""
 #: R/vartree.b.R
 msgid ""
 "Percentage of the count in the node directly above; at the first split that "
-"node is the root, so the denominator is the whole sample"
+"node is the root, so the denominator is the whole sample (in multi-variable "
+"pattern/sequence mode, the denominator is always the total sample size N)"
 msgstr ""
 
 #: R/ihcheterogeneity.b.R
@@ -148663,6 +148868,12 @@ msgstr ""
 
 #: agreement/options/heatmapShowPercentages.title
 msgid "Percentages in cells"
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Percentages of remaining categories still use all non-missing cases in the "
+"denominator, so displayed percentages do not add up to 100%."
 msgstr ""
 
 #: R/vartree.b.R
@@ -159238,12 +159449,19 @@ msgid "Proximity Threshold (pixels)"
 msgstr ""
 
 #: R/vartree.b.R
+msgid "Prune / Follow Below Last Variable Has No Effect"
+msgstr ""
+
+#: R/vartree.b.R
 msgid "Prune / Follow Variable Not in the Tree"
 msgstr ""
 
 #: vartree/options/prunebelow.title
-#: vartree/ui[0][3].label
 msgid "Prune below"
+msgstr ""
+
+#: vartree/ui[0][3].label
+msgid "Prune Below"
 msgstr ""
 
 #: R/vartree.b.R
@@ -159270,6 +159488,12 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid "Prune-Below Level Not Selected"
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Prune-below level(s) '{bad}' not found in '{name}'. Available levels: "
+"{levels}."
 msgstr ""
 
 #: treeadvanced/options/pruning_method.title
@@ -164048,6 +164272,10 @@ msgstr ""
 msgid "Reference level changed"
 msgstr ""
 
+#: R/vartree.b.R
+msgid "Reference Level Not Selected"
+msgstr ""
+
 #: finegray/options/predictCovariatePattern/reference.title
 msgid "Reference levels"
 msgstr ""
@@ -164460,7 +164688,7 @@ msgid ""
 msgstr ""
 
 #: vartree/ui[0][1].label
-msgid "Reference variable for percentages"
+msgid "Reference Variable for Percentages"
 msgstr ""
 
 #: R/wsiaccuracy.b.R
@@ -175678,15 +175906,17 @@ msgid "Sequence Mode"
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Sequence mode preserved variable order for progression analysis."
+msgid ""
+"Sequence mode displayed each unique ordered variable combination with "
+"directional arrows."
 msgstr ""
 
 #: R/vartree.b.R
 msgid ""
-"SEQUENCE MODE: Tree preserves variable order to show progression patterns. "
-"Same combinations in different orders create separate branches. Use this "
-"mode for temporal sequences (diagnosis to treatment to outcome) or ordered "
-"clinical pathways. Particularly useful for longitudinal or staged data."
+"SEQUENCE MODE: Displays each unique ordered combination of the selected "
+"variables with directional arrows connecting consecutive steps, ordered by "
+"frequency. Useful for temporal clinical pathways (such as diagnosis to "
+"treatment to outcome)."
 msgstr ""
 
 #: vartree/options/sequence.title
@@ -187057,31 +187287,59 @@ msgid "Statistical subtitles are disabled. {guide}"
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Statistical summaries (mean, SD) are shown for the continuous variable"
+msgid "Statistical summaries ({stat}) are shown for the continuous variable"
 msgstr ""
 
 #: R/vartree.b.R
 msgid ""
-"Statistical summaries (mean, SD) are shown for the continuous variable, "
-"including in nodes that hold only one or two cases"
+"Statistical summaries ({stat}) are shown for the continuous variable, "
+"including in nodes with only one or two non-missing observations"
+msgstr ""
+
+#: R/vartree.b.R
+msgid "Statistical summaries ({stat}) for '{variable}' were displayed at all nodes."
 msgstr ""
 
 #: R/vartree.b.R
 msgid ""
-"Statistical summaries (mean, SD) for '{variable}' were displayed at all "
+"Statistical summaries ({stat}) for '{variable}' were displayed at leaf nodes "
+"only."
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Statistical summaries ({stat}) for '{variable}' were displayed at pattern "
 "nodes."
 msgstr ""
 
 #: R/vartree.b.R
 msgid ""
-"Statistical summaries (mean, SD) for '{variable}' were displayed at leaf "
-"nodes only."
+"Statistical summaries ({stat}) for '{variable}' were displayed at sequence "
+"nodes."
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Statistical summaries ({stat}) for '{variable}' were displayed at the root "
+"and pattern nodes."
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Statistical summaries ({stat}) for '{variable}' were displayed at the root "
+"and sequence nodes."
 msgstr ""
 
 #: R/vartree.b.R
 msgid ""
 "Statistical summaries show mean and standard deviation for continuous "
 "measures"
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Statistical summaries show median and interquartile interval (Q1, Q3; R type "
+"7 quartiles) for continuous measures"
 msgstr ""
 
 #: R/benford.b.R
@@ -190237,6 +190495,10 @@ msgstr ""
 msgid "Summary counts (enter 2x2 numbers)"
 msgstr ""
 
+#: vartree/options/cdigits.title
+msgid "Summary decimal places"
+msgstr ""
+
 #: jforester/options/summary_estimate.title
 msgid "Summary Estimate"
 msgstr ""
@@ -190439,6 +190701,10 @@ msgstr ""
 msgid "Summary Statistic"
 msgstr ""
 
+#: vartree/options/summarystat.title
+msgid "Summary statistic"
+msgstr ""
+
 #: advancedbarplot/results/summary_stats.title
 #: advancedraincloud/results/summaryTable.title
 #: advancedraincloud/results/statistics.title
@@ -190614,8 +190880,8 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid ""
-"Summary variable is not numeric. Statistical summaries (mean, SD) may not be "
-"meaningful. Consider selecting a continuous variable."
+"Summary variable '{variable}' must be numeric (got {cls}). Select a "
+"continuous numeric variable for statistical summaries."
 msgstr ""
 
 #: R/vartree.b.R
@@ -190624,10 +190890,6 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid "Summary variable not found in dataset. Please verify your variable selection."
-msgstr ""
-
-#: R/vartree.b.R
-msgid "Summary Variable Not Numeric"
 msgstr ""
 
 #: aeplot/ui[3].label
@@ -193737,7 +193999,7 @@ msgid "Terminal Node Details"
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Terminal node with no further splits, representing a final patient subgroup"
+msgid "Terminal node with no further splits, representing a final subgroup"
 msgstr ""
 
 #: jointfrailty/results/terminalCoefficients.title
@@ -195241,10 +195503,6 @@ msgstr ""
 
 #: R/outcomeorganizer.b.R
 msgid "Text dates are read only when written year first (for example 2021-12-31)."
-msgstr ""
-
-#: R/vartree.b.R
-msgid "Text markup:"
 msgstr ""
 
 #: jcomplexupset/options/text_size.title
@@ -199653,14 +199911,6 @@ msgid ""
 "Levels available: {levels}."
 msgstr ""
 
-#: R/vartree.b.R
-msgid ""
-"The level '{level}' contains characters that cannot be used in a tree "
-"summary; only letters, digits and the symbols ~ @ # ( ) _ | , . are accepted "
-"there. No reference-level percentage is drawn in the nodes. Recode that "
-"level to a name without '+', '-', '/' or '=' to display it."
-msgstr ""
-
 #: R/agepyramid.b.R
 msgid ""
 "The level '{level}' is selected for BOTH the female and the male side, so "
@@ -201256,13 +201506,6 @@ msgstr ""
 
 #: R/lassologistic.b.R
 msgid "The patient ID must be a separate identifier, not an outcome or predictor."
-msgstr ""
-
-#: R/vartree.b.R
-msgid ""
-"The pattern table could not be built for this combination of variables and "
-"options ({reason}). The tree above is unaffected. Try fewer variables, or "
-"switch the pattern table off."
 msgstr ""
 
 #: R/decisioncombine.b.R
@@ -203082,18 +203325,7 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid ""
-"The smallest subgroup displayed in this tree holds {n} case(s), and mean/SD "
-"for '{variable}' are printed there in the same form as for the large nodes. "
-"SD is undefined for a single case (vtree prints SD=NA) and a mean over two "
-"cases carries almost no precision. Mean and SD also describe only the "
-"non-missing values of '{variable}' within each node, independently of the "
-"missing-value exclusion setting. Read the node count next to each mean "
-"before using it."
-msgstr ""
-
-#: R/vartree.b.R
-msgid ""
-"The smallest subgroup with a percentage in this tree holds {n} case(s). A "
+"The smallest subgroup with a percentage in this output holds {n} case(s). A "
 "percentage based on that many cases moves by a large amount with a single "
 "observation, and it is printed in the same form as a percentage from a large "
 "node. Read the count beside each percentage."
@@ -206691,7 +206923,7 @@ msgstr ""
 #: R/vartree.b.R
 msgid ""
 "This tool creates hierarchical visualizations of categorical variables to "
-"identify patient subgroups and clinical patterns."
+"identify subgroups and clinical patterns."
 msgstr ""
 
 #: R/waterfall.b.R
@@ -214851,10 +215083,6 @@ msgstr ""
 msgid "Unique"
 msgstr ""
 
-#: R/vartree.b.R
-msgid "Unique combination of variable values regardless of order"
-msgstr ""
-
 #: waterfallrecist/options/lesionID.description.jamovi
 msgid ""
 "Unique identifier for each lesion within a patient. Examples: L1, L2, "
@@ -214872,6 +215100,18 @@ msgstr ""
 
 #: venn/options/calculateDiscern.title
 msgid "Unique member calculations"
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Unique ordered combination of variable values displayed with directional "
+"arrows to emphasize progression"
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Unique ordered combination of variable values displayed without directional "
+"arrows"
 msgstr ""
 
 #: timedependent/options/id.description.ui
@@ -219275,7 +219515,7 @@ msgid "Variable Tree Interpretation:"
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Variable trees help identify patient subgroups and treatment patterns"
+msgid "Variable trees help identify subgroups and treatment patterns"
 msgstr ""
 
 #: firthregression/results/separationDiagnostics.columns.title
@@ -219348,6 +219588,12 @@ msgstr ""
 
 #: clinicaldataintegration/results/consistencyChecks.columns.title
 msgid "Variable(s)"
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"Variable(s) '{variables}' appear more than once in Variables; each repeated "
+"variable splits into an identical branch beneath itself."
 msgstr ""
 
 #: R/outlierdetection.b.R
@@ -219600,7 +219846,7 @@ msgid "Variables for Table"
 msgstr ""
 
 #: vartree/ui[0][0].label
-msgid "Variables for tree analysis"
+msgid "Variables for Tree Analysis"
 msgstr ""
 
 #: R/multisurvival.b.R

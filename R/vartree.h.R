@@ -37,7 +37,7 @@ vartreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             mytitle = "",
             useprunesmaller = FALSE,
             prunesmaller = 5,
-            showInterpretation = TRUE,
+            showInterpretation = FALSE,
             maxwidth = 600, ...) {
 
             super$initialize(
@@ -219,15 +219,17 @@ vartreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             private$..prunesmaller <- jmvcore::OptionInteger$new(
                 "prunesmaller",
                 prunesmaller,
-                default=5)
+                default=5,
+                min=2)
             private$..showInterpretation <- jmvcore::OptionBool$new(
                 "showInterpretation",
                 showInterpretation,
-                default=TRUE)
+                default=FALSE)
             private$..maxwidth <- jmvcore::OptionInteger$new(
                 "maxwidth",
                 maxwidth,
-                default=600)
+                default=600,
+                min=100)
 
             self$.addOption(private$..vars)
             self$.addOption(private$..percvar)
@@ -443,7 +445,7 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="Pattern Table",
                 rows=0,
                 columns=list(),
-                visible="(ptable)",
+                visible="(pattern && ptable)",
                 clearWith=list(
                     "vars",
                     "percvar",
@@ -565,7 +567,7 @@ vartreeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "vartree",
-                version = c(1,1,6),
+                version = c(1,2,0),
                 options = options,
                 results = vartreeResults$new(options=options),
                 data = data,
@@ -727,7 +729,7 @@ vartree <- function(
     mytitle = "",
     useprunesmaller = FALSE,
     prunesmaller = 5,
-    showInterpretation = TRUE,
+    showInterpretation = FALSE,
     maxwidth = 600) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))

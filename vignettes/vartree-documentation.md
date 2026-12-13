@@ -14,8 +14,8 @@
 
 ## 1a. Changelog
 
-- **Date**: 2026-08-29
-- **Summary**: Comprehensive documentation suite created & verified against active schemas and backend implementation.
+- **Date**: 2026-12-13 (v1.2.0)
+- **Summary**: Updated schema, statistics (`summarystat`, `cdigits`, `pctdigits`), `pattern && ptable` visibility, integer bounds (`min: 2` / `min: 100`), security `.sourcifyOption()` escaping, and Turkish i18n catalogs.
 
 ## 2. Options Reference (`.a.yaml`)
 
@@ -52,20 +52,20 @@
 | `ptable` | `Bool` | `FALSE` | Pattern table |
 | `mytitle` | `String` | `` | Root title |
 | `useprunesmaller` | `Bool` | `FALSE` | Small-node pruning |
-| `prunesmaller` | `Integer` | `5` | Prune counts < |
-| `showInterpretation` | `Bool` | `TRUE` | Interpretation |
-| `maxwidth` | `Integer` | `600` | Maximum width |
+| `prunesmaller` | `Integer` | `5` (`min: 2`) | Prune counts < |
+| `showInterpretation` | `Bool` | `FALSE` | Interpretation |
+| `maxwidth` | `Integer` | `600` (`min: 100`) | Maximum width |
 
 ## 3. Results Definition (`.r.yaml`)
 
 | Output ID | Type | Title | Description |
 | :--- | :--- | :--- | :--- |
-| `notices` | `Preformatted` | `Important Information` |  |
-| `todo` | `Html` | `To Do` |  |
-| `text1` | `Html` | `Variable Tree` |  |
-| `text2` | `Table` | `Pattern Table` |  |
-| `reportSentence` | `Preformatted` | `Copy-Ready Report Sentence` |  |
-| `interpretation` | `Html` | `Clinical Interpretation` |  |
+| `notices` | `Preformatted` | `Important Information` | Priority-sorted plain-text notices (`ERROR` to `INFO`) |
+| `todo` | `Html` | `To Do` | Empty-state Quick Start Guide (`clearWith: [vars]`) |
+| `text1` | `Html` | `Variable Tree` | Responsive SVG variable tree |
+| `text2` | `Table` | `Pattern Table` | Native jamovi Table (`visible: (pattern && ptable)`) |
+| `reportSentence` | `Preformatted` | `Copy-Ready Report Sentence` | Plain-text report sentence (`visible: (showInterpretation)`) |
+| `interpretation` | `Html` | `Clinical Interpretation` | Clinical summary, interpretation, and glossary (`visible: (showInterpretation)`) |
 
 ## 4. Architecture & Data Flow Diagram
 

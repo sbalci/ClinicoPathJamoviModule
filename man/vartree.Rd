@@ -37,7 +37,7 @@ vartree(
   mytitle = "",
   useprunesmaller = FALSE,
   prunesmaller = 5,
-  showInterpretation = TRUE,
+  showInterpretation = FALSE,
   maxwidth = 600
 )
 }
