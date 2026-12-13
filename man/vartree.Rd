@@ -10,6 +10,8 @@ vartree(
   percvar = NULL,
   percvarLevel,
   summaryvar = NULL,
+  summarystat = "meansd",
+  cdigits = "auto",
   summarylocation = "leafonly",
   style = "default",
   palette = "default",
@@ -26,6 +28,7 @@ vartree(
   varnames = FALSE,
   nodelabel = TRUE,
   pct = FALSE,
+  pctdigits = 0,
   showcount = TRUE,
   legend = FALSE,
   pattern = FALSE,
@@ -47,10 +50,21 @@ vartree(
 
 \item{percvarLevel}{Specific level for percentage calculations.}
 
-\item{summaryvar}{Continuous variable for statistical summaries (mean, SD)
-in tree nodes.}
+\item{summaryvar}{Continuous variable for statistical summaries (mean/SD or
+median/IQR) in tree nodes.}
 
-\item{summarylocation}{Where to display statistical summaries in the tree.}
+\item{summarystat}{Summary statistic displayed for the continuous variable:
+parametric mean and sample SD, or nonparametric median and interquartile
+range (Q1, Q3) for skewed clinical measurements.}
+
+\item{cdigits}{Decimal places for continuous summaries. 'auto' uses 1
+decimal place for typical clinical scales ([1, 1e9)), 3 decimal places for
+small scales ([0.001, 1)), and 3 significant digits in scientific notation
+for extreme scales (< 0.001 or >= 1e9).}
+
+\item{summarylocation}{Where to display statistical summaries in the tree.
+In pattern or sequence mode, 'leafonly' places summaries on each
+pattern/sequence node and 'allnodes' adds the root node.}
 
 \item{style}{Visual style preset: default (gradient-colored nodes and
 labels), clean (white nodes, uncoloured labels), minimal (vtree's plain
@@ -89,13 +103,19 @@ styles.}
 
 \item{pct}{Display percentages in tree nodes.}
 
+\item{pctdigits}{Number of decimal places for displayed node,
+reference-level, and pattern-table percentages (0 to 2).}
+
 \item{showcount}{Display counts in tree nodes.}
 
 \item{legend}{Show legend for tree visualization.}
 
-\item{pattern}{Generate pattern-based tree analysis.}
+\item{pattern}{Generate a pattern tree showing each unique ordered
+combination of the selected variables as a single chain without arrowheads.}
 
-\item{sequence}{Generate sequence-based tree analysis.}
+\item{sequence}{Generate a sequence tree showing each unique ordered
+combination of the selected variables with directional arrows for temporal
+pathways.}
 
 \item{ptable}{Display pattern table alongside tree.}
 

@@ -1,7 +1,7 @@
 ---
 name: vartree
 title: Variable Tree
-menuGroup: Exploration
+menuGroup: ExplorationT
 menuSubgroup: ClinicoPath Descriptive Plots
 version: '1.1.6'
 jas: '1.2'
@@ -91,7 +91,46 @@ options:
       permitted: [ numeric ]
       description:
           R: >
-            Continuous variable for statistical summaries (mean, SD) in tree nodes.
+            Continuous variable for statistical summaries (mean/SD or median/IQR) in tree nodes.
+
+    - name: summarystat
+      title: 'Summary statistic'
+      type: List
+      options:
+        - title: 'Mean and SD'
+          name: meansd
+        - title: 'Median and IQR'
+          name: medianiqr
+      default: meansd
+      description:
+          R: >
+            Summary statistic displayed for the continuous variable: parametric
+            mean and sample SD, or nonparametric median and interquartile range
+            (Q1, Q3) for skewed clinical measurements.
+
+    - name: cdigits
+      title: 'Summary decimal places'
+      type: List
+      options:
+        - title: 'Auto (scale-aware)'
+          name: auto
+        - title: '0'
+          name: '0'
+        - title: '1'
+          name: '1'
+        - title: '2'
+          name: '2'
+        - title: '3'
+          name: '3'
+        - title: '4'
+          name: '4'
+      default: auto
+      description:
+          R: >
+            Decimal places for continuous summaries. 'auto' uses 1 decimal place
+            for typical clinical scales ([1, 1e9)), 3 decimal places for small
+            scales ([0.001, 1)), and 3 significant digits in scientific notation
+            for extreme scales (< 0.001 or >= 1e9).
 
     - name: summarylocation
       title: 'Summary location'
@@ -104,7 +143,9 @@ options:
       default: leafonly
       description:
           R: >
-            Where to display statistical summaries in the tree.
+            Where to display statistical summaries in the tree. In pattern or
+            sequence mode, 'leafonly' places summaries on each pattern/sequence
+            node and 'allnodes' adds the root node.
 
     - name: style
       title: Visual style
@@ -251,6 +292,17 @@ options:
           R: >
             Display percentages in tree nodes.
 
+    - name: pctdigits
+      title: 'Percentage decimals'
+      type: Integer
+      default: 0
+      min: 0
+      max: 2
+      description:
+          R: >
+            Number of decimal places for displayed node, reference-level, and
+            pattern-table percentages (0 to 2).
+
     - name: showcount
       title: Counts
       type: Bool
@@ -273,7 +325,8 @@ options:
       default: false
       description:
           R: >
-            Generate pattern-based tree analysis.
+            Generate a pattern tree showing each unique ordered combination of
+            the selected variables as a single chain without arrowheads.
 
     - name: sequence
       title: Sequence tree
@@ -281,7 +334,8 @@ options:
       default: false
       description:
           R: >
-            Generate sequence-based tree analysis.
+            Generate a sequence tree showing each unique ordered combination of
+            the selected variables with directional arrows for temporal pathways.
 
     - name: ptable
       title: Pattern table

@@ -136,7 +136,8 @@ test_that("the report sentence keeps its plural forms and exclusion figure", {
 
 test_that("the UI enables vp and legend exactly when the backend reads them", {
   # `vp` also decides the NA exemption from prunesmaller (read whatever `pct` is);
-  # vtree's showlegend is independent of showvarnames.
+  # backend auto-enables vtree's showvarnames when legend is ticked so legend stays
+  # usable independently of varnames.
   find_control <- function(node, name) {
     if (!is.list(node)) return(NULL)
     if (identical(node$name, name) && !is.null(node$type)) return(node)

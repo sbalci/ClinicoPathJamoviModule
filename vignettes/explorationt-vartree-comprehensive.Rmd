@@ -71,8 +71,8 @@ ClinicoPath::vartree(
 `vartree` draws one tree (as an SVG in the *Variable Tree* panel), an optional
 pattern table, a copy-ready report sentence, and an interpretation panel. It
 fits no model and performs no test: every number in a node is a count, a
-percentage of the node directly above, or the mean and SD of the chosen
-continuous variable within that node. The *Important Information* panel
+percentage of the node directly above, or the mean and SD (or median and IQR) of
+the chosen continuous variable within that node. The *Important Information* panel
 reports case exclusion, small subgroups, hidden branches and how each
 percentage's denominator was formed; read it before quoting any node.
 

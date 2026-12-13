@@ -10,6 +10,8 @@ vartreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             percvar = NULL,
             percvarLevel = NULL,
             summaryvar = NULL,
+            summarystat = "meansd",
+            cdigits = "auto",
             summarylocation = "leafonly",
             style = "default",
             palette = "default",
@@ -26,6 +28,7 @@ vartreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             varnames = FALSE,
             nodelabel = TRUE,
             pct = FALSE,
+            pctdigits = 0,
             showcount = TRUE,
             legend = FALSE,
             pattern = FALSE,
@@ -73,6 +76,24 @@ vartreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "continuous"),
                 permitted=list(
                     "numeric"))
+            private$..summarystat <- jmvcore::OptionList$new(
+                "summarystat",
+                summarystat,
+                options=list(
+                    "meansd",
+                    "medianiqr"),
+                default="meansd")
+            private$..cdigits <- jmvcore::OptionList$new(
+                "cdigits",
+                cdigits,
+                options=list(
+                    "auto",
+                    "0",
+                    "1",
+                    "2",
+                    "3",
+                    "4"),
+                default="auto")
             private$..summarylocation <- jmvcore::OptionList$new(
                 "summarylocation",
                 summarylocation,
@@ -161,6 +182,12 @@ vartreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 "pct",
                 pct,
                 default=FALSE)
+            private$..pctdigits <- jmvcore::OptionInteger$new(
+                "pctdigits",
+                pctdigits,
+                default=0,
+                min=0,
+                max=2)
             private$..showcount <- jmvcore::OptionBool$new(
                 "showcount",
                 showcount,
@@ -206,6 +233,8 @@ vartreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..percvar)
             self$.addOption(private$..percvarLevel)
             self$.addOption(private$..summaryvar)
+            self$.addOption(private$..summarystat)
+            self$.addOption(private$..cdigits)
             self$.addOption(private$..summarylocation)
             self$.addOption(private$..style)
             self$.addOption(private$..palette)
@@ -222,6 +251,7 @@ vartreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..varnames)
             self$.addOption(private$..nodelabel)
             self$.addOption(private$..pct)
+            self$.addOption(private$..pctdigits)
             self$.addOption(private$..showcount)
             self$.addOption(private$..legend)
             self$.addOption(private$..pattern)
@@ -238,6 +268,8 @@ vartreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         percvar = function() private$..percvar$value,
         percvarLevel = function() private$..percvarLevel$value,
         summaryvar = function() private$..summaryvar$value,
+        summarystat = function() private$..summarystat$value,
+        cdigits = function() private$..cdigits$value,
         summarylocation = function() private$..summarylocation$value,
         style = function() private$..style$value,
         palette = function() private$..palette$value,
@@ -254,6 +286,7 @@ vartreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         varnames = function() private$..varnames$value,
         nodelabel = function() private$..nodelabel$value,
         pct = function() private$..pct$value,
+        pctdigits = function() private$..pctdigits$value,
         showcount = function() private$..showcount$value,
         legend = function() private$..legend$value,
         pattern = function() private$..pattern$value,
@@ -269,6 +302,8 @@ vartreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..percvar = NA,
         ..percvarLevel = NA,
         ..summaryvar = NA,
+        ..summarystat = NA,
+        ..cdigits = NA,
         ..summarylocation = NA,
         ..style = NA,
         ..palette = NA,
@@ -285,6 +320,7 @@ vartreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..varnames = NA,
         ..nodelabel = NA,
         ..pct = NA,
+        ..pctdigits = NA,
         ..showcount = NA,
         ..legend = NA,
         ..pattern = NA,
@@ -317,7 +353,8 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 refs=list(
                     "ClinicoPathJamoviModule",
                     "vtree",
-                    "DiagrammeR"))
+                    "DiagrammeR",
+                    "DiagrammeRsvg"))
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="notices",
@@ -327,6 +364,8 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "percvar",
                     "percvarLevel",
                     "summaryvar",
+                    "summarystat",
+                    "cdigits",
                     "summarylocation",
                     "style",
                     "palette",
@@ -341,6 +380,7 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "excl",
                     "vp",
                     "pct",
+                    "pctdigits",
                     "showcount",
                     "pattern",
                     "sequence",
@@ -356,7 +396,9 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
-                title="To Do"))
+                title="To Do",
+                clearWith=list(
+                    "vars")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="text1",
@@ -366,6 +408,8 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "percvar",
                     "percvarLevel",
                     "summaryvar",
+                    "summarystat",
+                    "cdigits",
                     "summarylocation",
                     "style",
                     "palette",
@@ -380,6 +424,7 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "excl",
                     "vp",
                     "pct",
+                    "pctdigits",
                     "showcount",
                     "pattern",
                     "sequence",
@@ -404,6 +449,8 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "percvar",
                     "percvarLevel",
                     "summaryvar",
+                    "summarystat",
+                    "cdigits",
                     "summarylocation",
                     "style",
                     "palette",
@@ -418,6 +465,7 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "excl",
                     "vp",
                     "pct",
+                    "pctdigits",
                     "showcount",
                     "pattern",
                     "sequence",
@@ -440,6 +488,8 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "percvar",
                     "percvarLevel",
                     "summaryvar",
+                    "summarystat",
+                    "cdigits",
                     "summarylocation",
                     "style",
                     "palette",
@@ -454,6 +504,7 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "excl",
                     "vp",
                     "pct",
+                    "pctdigits",
                     "showcount",
                     "pattern",
                     "sequence",
@@ -476,6 +527,8 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "percvar",
                     "percvarLevel",
                     "summaryvar",
+                    "summarystat",
+                    "cdigits",
                     "summarylocation",
                     "style",
                     "palette",
@@ -490,6 +543,7 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "excl",
                     "vp",
                     "pct",
+                    "pctdigits",
                     "showcount",
                     "pattern",
                     "sequence",
@@ -571,9 +625,18 @@ vartreeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param vars Categorical variables for tree construction.
 #' @param percvar Variable for percentage calculations.
 #' @param percvarLevel Specific level for percentage calculations.
-#' @param summaryvar Continuous variable for statistical summaries (mean, SD)
-#'   in tree nodes.
+#' @param summaryvar Continuous variable for statistical summaries (mean/SD or
+#'   median/IQR) in tree nodes.
+#' @param summarystat Summary statistic displayed for the continuous variable:
+#'   parametric mean and sample SD, or nonparametric median and interquartile
+#'   range (Q1, Q3) for skewed clinical measurements.
+#' @param cdigits Decimal places for continuous summaries. 'auto' uses 1
+#'   decimal place for typical clinical scales ([1, 1e9)), 3 decimal places for
+#'   small scales ([0.001, 1)), and 3 significant digits in scientific notation
+#'   for extreme scales (< 0.001 or >= 1e9).
 #' @param summarylocation Where to display statistical summaries in the tree.
+#'   In pattern or sequence mode, 'leafonly' places summaries on each
+#'   pattern/sequence node and 'allnodes' adds the root node.
 #' @param style Visual style preset: default (gradient-colored nodes and
 #'   labels), clean (white nodes, uncoloured labels), minimal (vtree's plain
 #'   layout - one flat tone per level, uncoloured labels, and more space between
@@ -596,10 +659,15 @@ vartreeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param varnames Show variable names in tree nodes.
 #' @param nodelabel Show labels for tree nodes.
 #' @param pct Display percentages in tree nodes.
+#' @param pctdigits Number of decimal places for displayed node,
+#'   reference-level, and pattern-table percentages (0 to 2).
 #' @param showcount Display counts in tree nodes.
 #' @param legend Show legend for tree visualization.
-#' @param pattern Generate pattern-based tree analysis.
-#' @param sequence Generate sequence-based tree analysis.
+#' @param pattern Generate a pattern tree showing each unique ordered
+#'   combination of the selected variables as a single chain without arrowheads.
+#' @param sequence Generate a sequence tree showing each unique ordered
+#'   combination of the selected variables with directional arrows for temporal
+#'   pathways.
 #' @param ptable Display pattern table alongside tree.
 #' @param mytitle Custom title for the tree root.
 #' @param useprunesmaller Enable pruning of nodes with small counts.
@@ -632,6 +700,8 @@ vartree <- function(
     percvar = NULL,
     percvarLevel,
     summaryvar = NULL,
+    summarystat = "meansd",
+    cdigits = "auto",
     summarylocation = "leafonly",
     style = "default",
     palette = "default",
@@ -648,6 +718,7 @@ vartree <- function(
     varnames = FALSE,
     nodelabel = TRUE,
     pct = FALSE,
+    pctdigits = 0,
     showcount = TRUE,
     legend = FALSE,
     pattern = FALSE,
@@ -686,6 +757,8 @@ vartree <- function(
         percvar = percvar,
         percvarLevel = percvarLevel,
         summaryvar = summaryvar,
+        summarystat = summarystat,
+        cdigits = cdigits,
         summarylocation = summarylocation,
         style = style,
         palette = palette,
@@ -702,6 +775,7 @@ vartree <- function(
         varnames = varnames,
         nodelabel = nodelabel,
         pct = pct,
+        pctdigits = pctdigits,
         showcount = showcount,
         legend = legend,
         pattern = pattern,

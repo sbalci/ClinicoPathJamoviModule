@@ -198,6 +198,6 @@ test_that("reference-level percentage and mean/SD reproduce hand computation wit
   expect_match(drawn, sprintf("mean=%.1f", mean(a$age, na.rm = TRUE)), fixed = TRUE)
   expect_match(drawn, sprintf("SD=%.1f", sd(a$age, na.rm = TRUE)), fixed = TRUE)
   # root: reference-level denominator excludes the 3 missing resp, reported as mv=3
-  expect_match(drawn, sprintf("resp=Yes: %d (%d%%) | mv=3", sum(d$resp == "Yes", na.rm = TRUE),
+  expect_match(drawn, sprintf("resp=Yes: %d (%d%%) mv=3", sum(d$resp == "Yes", na.rm = TRUE),
                               round(100 * mean(d$resp == "Yes", na.rm = TRUE))), fixed = TRUE)
 })

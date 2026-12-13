@@ -520,8 +520,9 @@ refs:
         type: software
         author: Richard Iannone
         year: 2016
-        title: "DiagrammeRsvg: R package"
-        publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=DiagrammeRsvg"
+        title: "DiagrammeRsvg: Export DiagrammeR Graphviz Graphs as SVG"
+        publisher: "[R package version 0.1]. Retrieved from https://CRAN.R-project.org/package=DiagrammeRsvg"
+        doi: 10.32614/CRAN.package.DiagrammeRsvg
         url: "https://CRAN.R-project.org/package=DiagrammeRsvg"
 
     Dudgeon2021:
@@ -4788,12 +4789,16 @@ refs:
         url: "https://doi.org/10.21105/joss.00355"
 
     vtree:
-        type: software
-        author: Nick Barrowman
-        year: 2020
-        title: "vtree: Display Information About Nested Subsets of a Data Frame"
-        publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=vtree"
-        url: "https://CRAN.R-project.org/package=vtree"
+        type: article
+        author: "Barrowman, N., & Webster, R. J."
+        year: 2025
+        title: "Exploring Data Subsets with vtree"
+        publisher: "Journal of Statistical Software"
+        volume: 114
+        issue: 4
+        pages: "1-28"
+        doi: 10.18637/jss.v114.i04
+        url: "https://doi.org/10.18637/jss.v114.i04"
 
     waffle:
         type: software

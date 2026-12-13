@@ -11,9 +11,12 @@
 | `vars` | UI Control `vars` | `self$options$vars` | Output item / Table |
 | `percvar` | UI Control `percvar` | `self$options$percvar` | Output item / Table |
 | `percvarLevel` | UI Control `percvarLevel` | `self$options$percvarLevel` | Output item / Table |
-| `summaryvar` | UI Control `summaryvar` | `self$options$summaryvar` | Output item / Table |
-| `summarylocation` | UI Control `summarylocation` | `self$options$summarylocation` | Output item / Table |
-| `style` | UI Control `style` | `self$options$style` | Output item / Table |
+| `summaryvar` | UI Control `summaryvar` | `self$options$summaryvar` | `text1`, `text2`, `notices`, `reportSentence`, `interpretation` |
+| `summarystat` | UI Control `summarystat` | `self$options$summarystat` | `text1`, `text2`, `notices`, `reportSentence`, `interpretation` |
+| `cdigits` | UI Control `cdigits` | `self$options$cdigits` | `text1`, `text2` |
+| `summarylocation` | UI Control `summarylocation` | `self$options$summarylocation` | `text1`, `reportSentence` |
+| `style` | UI Control `style` | `self$options$style` | `text1`, `interpretation` |
+| `palette` | UI Control `palette` | `self$options$palette` | `text1`, `interpretation` |
 | `prunebelow` | UI Control `prunebelow` | `self$options$prunebelow` | Output item / Table |
 | `pruneLevel1` | UI Control `pruneLevel1` | `self$options$pruneLevel1` | Output item / Table |
 | `pruneLevel2` | UI Control `pruneLevel2` | `self$options$pruneLevel2` | Output item / Table |
@@ -26,7 +29,8 @@
 | `sline` | UI Control `sline` | `self$options$sline` | Output item / Table |
 | `varnames` | UI Control `varnames` | `self$options$varnames` | Output item / Table |
 | `nodelabel` | UI Control `nodelabel` | `self$options$nodelabel` | Output item / Table |
-| `pct` | UI Control `pct` | `self$options$pct` | Output item / Table |
+| `pct` | UI Control `pct` | `self$options$pct` | `text1`, `notices`, `interpretation` |
+| `pctdigits` | UI Control `pctdigits` | `self$options$pctdigits` | `text1`, `text2`, `notices` |
 | `showcount` | UI Control `showcount` | `self$options$showcount` | Output item / Table |
 | `legend` | UI Control `legend` | `self$options$legend` | Output item / Table |
 | `pattern` | UI Control `pattern` | `self$options$pattern` | Output item / Table |

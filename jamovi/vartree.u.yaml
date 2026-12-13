@@ -9,13 +9,13 @@ children:
     stretchFactor: 1
     children:
       - type: TargetLayoutBox
-        label: Variables for tree analysis
+        label: Variables for Tree Analysis
         children:
           - type: VariablesListBox
             name: vars
             isTarget: true
       - type: TargetLayoutBox
-        label: Reference variable for percentages
+        label: Reference Variable for Percentages
         children:
           - type: VariablesListBox
             name: percvar
@@ -25,14 +25,14 @@ children:
             name: percvarLevel
             label: "Reference level"
       - type: TargetLayoutBox
-        label: Continuous variable (for summary statistics)
+        label: Continuous Variable (for summary statistics)
         children:
           - type: VariablesListBox
             name: summaryvar
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: Prune below
+        label: Prune Below
         children:
           - type: VariablesListBox
             name: prunebelow
@@ -43,7 +43,7 @@ children:
           - type: LevelSelector
             name: pruneLevel2
       - type: TargetLayoutBox
-        label: Follow below
+        label: Follow Below
         children:
           - type: VariablesListBox
             name: follow
@@ -76,6 +76,10 @@ children:
                     name: showcount
                   - type: CheckBox
                     name: pct
+                  - type: TextBox
+                    name: pctdigits
+                    format: number
+                    enable: (pct || ptable)
                   - type: CheckBox
                     name: vp
                     enable: (!excl)
@@ -141,6 +145,12 @@ children:
                 label: Summary Options
                 fitToGrid: true
                 children:
+                  - type: ComboBox
+                    name: summarystat
+                    enable: (summaryvar)
+                  - type: ComboBox
+                    name: cdigits
+                    enable: (summaryvar)
                   - type: ComboBox
                     name: summarylocation
                     enable: (summaryvar)

@@ -26,8 +26,11 @@
 | `percvar` | `Variable` | `NULL` | Variable for percentage |
 | `percvarLevel` | `Level` | `NULL` | Level |
 | `summaryvar` | `Variable` | `NULL` | Continuous variable for summaries |
+| `summarystat` | `List` | `meansd` | Summary statistic (`meansd` or `medianiqr`) |
+| `cdigits` | `List` | `auto` | Summary decimal places (`auto`, `0`..`4`) |
 | `summarylocation` | `List` | `leafonly` | Summary location |
 | `style` | `List` | `default` | Visual style |
+| `palette` | `List` | `default` | Color palette (`default` or `colorblind`) |
 | `prunebelow` | `Variable` | `NULL` | Prune below |
 | `pruneLevel1` | `Level` | `NULL` | Level 1 |
 | `pruneLevel2` | `Level` | `NULL` | Level 2 |
@@ -41,6 +44,7 @@
 | `varnames` | `Bool` | `FALSE` | Variable names |
 | `nodelabel` | `Bool` | `TRUE` | Node labels |
 | `pct` | `Bool` | `FALSE` | Percentages |
+| `pctdigits` | `Integer` | `0` | Percentage decimals (`0`..`2`) |
 | `showcount` | `Bool` | `TRUE` | Counts |
 | `legend` | `Bool` | `FALSE` | Legend |
 | `pattern` | `Bool` | `FALSE` | Pattern tree |
@@ -59,7 +63,7 @@
 | `notices` | `Preformatted` | `Important Information` |  |
 | `todo` | `Html` | `To Do` |  |
 | `text1` | `Html` | `Variable Tree` |  |
-| `text2` | `Preformatted` | `Pattern Table` |  |
+| `text2` | `Table` | `Pattern Table` |  |
 | `reportSentence` | `Preformatted` | `Copy-Ready Report Sentence` |  |
 | `interpretation` | `Html` | `Clinical Interpretation` |  |
 
