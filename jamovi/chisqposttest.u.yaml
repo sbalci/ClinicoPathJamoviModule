@@ -67,10 +67,12 @@ children:
           - type: TextBox
             name: seed
             format: number
+            enable: (phiCI || testSelection:auto || testSelection:fisher)
           - type: ComboBox
             name: testSelection
           - type: CheckBox
             name: showDetailedTables
+            enable: (posthoc:bonferroni || posthoc:holm || posthoc:fdr)
   - type: CollapseBox
     label: Output Panels
     collapsed: true

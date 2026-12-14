@@ -249,8 +249,9 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 refs=list(
                     "ClinicoPathJamoviModule",
                     "Cohen1988",
-                    "chisq.posthoc.test",
                     "agresti2013",
+                    "cochran1954",
+                    "haberman1973",
                     "sharpe2015",
                     "holm1979",
                     "benjaminihochberg1995",
@@ -262,7 +263,11 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 title="To Do",
                 clearWith=list(
                     "rows",
-                    "cols")))
+                    "cols",
+                    "counts",
+                    "excl",
+                    "sig",
+                    "testSelection")))
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="notices",
@@ -272,7 +277,15 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "cols",
                     "counts",
                     "excl",
-                    "sig")))
+                    "sig",
+                    "posthoc",
+                    "testSelection",
+                    "phiCI",
+                    "seed",
+                    "showResiduals",
+                    "residualsCriterion",
+                    "residualsCutoff",
+                    "plot")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="chisqTable",
@@ -300,7 +313,9 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "rows",
                     "cols",
                     "counts",
-                    "excl")))
+                    "excl",
+                    "testSelection",
+                    "seed")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="assumptionsCheck",
@@ -312,6 +327,7 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "counts",
                     "excl",
                     "sig",
+                    "testSelection",
                     "showAssumptionsCheck")))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -326,6 +342,7 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "sig",
                     "posthoc",
                     "testSelection",
+                    "seed",
                     "showClinicalSummary")))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -339,7 +356,7 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
             self$add(jmvcore::Html$new(
                 options=options,
                 name="weightedDataInfo",
-                title="Weighted Data Information",
+                title="Aggregated Frequency Counts Information",
                 visible="(counts)",
                 clearWith=list(
                     "rows",
@@ -395,6 +412,7 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "posthoc",
                     "sig",
                     "testSelection",
+                    "seed",
                     "showEducational")))
             self$add(jmvcore::Table$new(
                 options=options,
@@ -402,6 +420,10 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 title="Pairwise Comparison Results",
                 visible="(posthoc:bonferroni || posthoc:holm || posthoc:fdr)",
                 columns=list(
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text"),
                     list(
                         `name`="comparison", 
                         `title`="Comparison", 
@@ -414,6 +436,10 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `name`="chi", 
                         `title`="Chi-Square", 
                         `type`="number"),
+                    list(
+                        `name`="df", 
+                        `title`="df", 
+                        `type`="integer"),
                     list(
                         `name`="p", 
                         `title`="p-value", 
@@ -430,7 +456,7 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                         `type`="number"),
                     list(
                         `name`="phi_ci", 
-                        `title`="Bootstrap 95% CI (Cramer's V)", 
+                        `title`="Bootstrap 95% CI (Cram\u00E9r's V)", 
                         `type`="text"),
                     list(
                         `name`="sig", 
@@ -450,7 +476,7 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="detailedComparisons",
                 title="Detailed Pairwise Comparison Tables",
-                visible="(showDetailedTables)",
+                visible="(showDetailedTables && (posthoc:bonferroni || posthoc:holm || posthoc:fdr))",
                 clearWith=list(
                     "rows",
                     "cols",
@@ -459,7 +485,8 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "sig",
                     "excl",
                     "showDetailedTables",
-                    "testSelection")))
+                    "testSelection",
+                    "seed")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="exportTable",
@@ -490,6 +517,8 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "posthoc",
                     "sig",
                     "testSelection",
+                    "phiCI",
+                    "seed",
                     "showResiduals",
                     "residualsCriterion",
                     "residualsCutoff",
@@ -507,6 +536,7 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "sig",
                     "posthoc",
                     "testSelection",
+                    "seed",
                     "copyReadySentences")))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -541,7 +571,7 @@ chisqposttestBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "chisqposttest",
-                version = c(1,1,6),
+                version = c(1,1,7),
                 options = options,
                 results = chisqposttestResults$new(options=options),
                 data = data,
@@ -582,9 +612,10 @@ chisqposttestBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param data The data as a data frame.
 #' @param rows variable in the rows
 #' @param cols variable in the columns
-#' @param counts Frequency/weight variable for contingency table data. When
-#'   specified, the data is treated as already summarized with counts per
-#'   combination.
+#' @param counts Observed integer frequency counts for aggregated contingency
+#'   table data. When specified, each row is treated as a category combination
+#'   with its observed case count. Do not supply survey or sampling weights:
+#'   standard Pearson chi-square tests require unweighted case frequencies.
 #' @param posthoc Method for p-value adjustment in post-hoc tests. IMPORTANT:
 #'   Selecting 'None' DISABLES all pairwise comparisons entirely (not just
 #'   adjustment). Unadjusted pairwise testing is not supported to prevent
@@ -604,8 +635,8 @@ chisqposttestBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param showResiduals display standardized residuals analysis with
 #'   interpretation
 #' @param showEducational display educational guidance and explanations
-#' @param showDetailedTables display individual 2x2 tables for each pairwise
-#'   comparison
+#' @param showDetailedTables display individual pairwise contingency
+#'   sub-tables (2xC or Rx2) for each pairwise comparison
 #' @param residualsCriterion How the critical value for flagging a cell
 #'   residual is chosen. 'Bonferroni-corrected z' divides the significance level
 #'   by the number of cells and uses the corresponding normal deviate, so it
@@ -616,20 +647,23 @@ chisqposttestBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   (typically 2.0 or 3.0). Used only when 'Residual significance criterion' is
 #'   set to 'Fixed cutoff'.
 #' @param phiCI calculate bootstrap 95 percent confidence intervals (BCa
-#'   method, bias-corrected and accelerated) for the pairwise effect size
-#'   sqrt(chi-square / n), which is Cramer's V for a 2xC or Rx2 sub-table and
-#'   equals the phi coefficient for a 2x2. Each interval is computed per
-#'   comparison and is not adjusted for multiple testing. Note: This is
+#'   method, bias-corrected and accelerated, with disclosed percentile fallback
+#'   when resamples lose a category) for the pairwise effect size
+#'   sqrt(chi-square / n), which is Cramér's V for a 2xC or Rx2 sub-table and
+#'   equals |phi| for a 2x2. Each interval is computed per comparison and is not
+#'   adjusted for multiple testing. Because Cramér's V is bounded below at 0,
+#'   nonparametric bootstrap intervals are upward-biased near 0 and under-cover
+#'   when true V = 0; rely on the p-values for hypothesis testing. Note: This is
 #'   computationally intensive and may take longer for large tables.
 #' @param seed Random seed for the bootstrap confidence intervals and for
 #'   Fisher's exact test when it has to be evaluated by Monte Carlo simulation,
 #'   so that the interval and p-value reported for a given table are
 #'   reproducible. The tables name the seed whenever one of these was used.
 #'   Change it to see how much a result depends on the resampling.
-#' @param testSelection Which test to use. Automatic applies Fisher's exact
-#'   test to any pairwise comparison whose expected counts fall below 5. Always
-#'   Fisher's exact applies it to the overall table as well as to every pairwise
-#'   comparison.
+#' @param testSelection Which test to use. Automatic uses Pearson chi-square
+#'   for the overall table and applies Fisher's exact test to any pairwise
+#'   comparison whose expected counts fall below 5. Always Fisher's exact
+#'   applies it to the overall table as well as to every pairwise comparison.
 #' @param exportResults Export comprehensive analysis results to downloadable
 #'   format for further analysis
 #' @param showClinicalSummary Display natural-language summary of results for

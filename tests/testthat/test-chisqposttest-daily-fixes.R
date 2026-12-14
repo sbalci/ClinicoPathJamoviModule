@@ -66,7 +66,8 @@ test_that('VAL-chisqposttest-02 empty selection clears prior computed results an
                      c=factor(rep(c('X','Y'),60)))
   p$.init();p$.run()
   expect_equal(nrow(a$results$posthocTable$asDF),0L)
-  expect_identical(a$results$detailedComparisons$content,'<div></div>')
+  expect_false(grepl('A vs B|Chi-square test', a$results$detailedComparisons$content))
+  expect_match(a$results$detailedComparisons$content,'not statistically significant',fixed=TRUE)
   expect_match(a$results$clinicalSummary$content,'was not statistically significant at',fixed=TRUE)
 })
 

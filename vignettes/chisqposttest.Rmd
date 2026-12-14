@@ -1,0 +1,133 @@
+---
+title: "Chi-Square Post-Hoc Tests in ClinicoPath"
+author: "ClinicoPath jamovi Module Team"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Chi-Square Post-Hoc Tests in ClinicoPath}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 6,
+  fig.height = 4
+)
+```
+
+# Scope
+
+`ClinicoPath::chisqposttest()` evaluates independence in an $R \times C$
+contingency table and, **only when the omnibus test is significant
+($p < \alpha$)**, performs family-wise adjusted pairwise comparisons
+(Bonferroni, Holm, or Benjamini–Hochberg FDR) alongside adjusted standardized
+residuals and Cramér's $V$ effect sizes.
+
+Key methodological safeguards:
+
+- **Omnibus gate:** Pairwise tests are skipped when the overall test is not
+  significant ($p \ge \alpha$) to discourage post-hoc data dredging.
+- **No unadjusted pairwise testing:** Selecting `posthoc = "none"` disables all
+  pairwise comparisons rather than reporting unadjusted p-values.
+- **Listwise missing-value exclusion:** Rows missing on `rows`, `cols`, or
+  `counts` are always dropped before tabulating so `<NA>` never becomes a
+  spurious category that distorts degrees of freedom.
+- **Frequency counts only:** When using `counts`, supply observed non-negative
+  integer frequencies rather than fractional survey or sampling weights.
+
+# Raw Case-Level Data
+
+Load the bundled clinical trial dataset `chisqposttest_test` and compare
+treatment arm against clinical response.
+
+```{r raw-example}
+library(ClinicoPath)
+data("chisqposttest_test", package = "ClinicoPath")
+
+res <- chisqposttest(
+  data = chisqposttest_test,
+  rows = "treatment",
+  cols = "response",
+  posthoc = "holm",
+  exp = TRUE,
+  showResiduals = TRUE,
+  showAssumptionsCheck = TRUE
+)
+
+res$chisqTable$asDF
+res$posthocTable$asDF
+```
+
+# Adjusted Standardized Residuals and Heatmap
+
+Setting `plot = TRUE` displays a diverging heatmap of adjusted standardized
+residuals flagged against the active critical value (Bonferroni-corrected
+$z$ by default, or a user-specified fixed cutoff when
+`residualsCriterion = "fixed"`).
+
+```{r residual-plot}
+res_plot <- chisqposttest(
+  data = chisqposttest_test,
+  rows = "treatment",
+  cols = "response",
+  plot = TRUE,
+  residualsCriterion = "bonferroni"
+)
+res_plot$plot
+```
+
+# Aggregated Frequency Counts
+
+When working from published summary tables, supply the count column via
+`counts`:
+
+```{r aggregated-example}
+data("chisqposttest_aggregated", package = "ClinicoPath")
+
+res_agg <- chisqposttest(
+  data = chisqposttest_aggregated,
+  rows = "treatment",
+  cols = "response",
+  counts = "count",
+  posthoc = "bonferroni",
+  testSelection = "auto",
+  phiCI = TRUE,
+  seed = 42,
+  showClinicalSummary = TRUE,
+  copyReadySentences = TRUE
+)
+
+res_agg$chisqTable$asDF
+res_agg$posthocTable$asDF
+```
+
+# Sparse Tables and Exact Testing
+
+Use `testSelection = "auto"` (Pearson omnibus with automatic pairwise Fisher's
+exact fallback when any pairwise expected count is below 5) or
+`testSelection = "fisher"` (exact omnibus and exact pairwise tests; large
+tables automatically fall back to seeded Monte Carlo exact simulation with
+disclosed replicate count and `seed`).
+
+```{r fisher-example}
+sparse_df <- data.frame(
+  Treatment = factor(rep(c("Drug A", "Drug B", "Placebo"), each = 3)),
+  Response  = factor(rep(c("Complete", "Partial", "None"), times = 3)),
+  Count     = c(11, 2, 1, 4, 4, 2, 1, 2, 10)
+)
+
+res_fisher <- chisqposttest(
+  data = sparse_df,
+  rows = "Treatment",
+  cols = "Response",
+  counts = "Count",
+  testSelection = "fisher",
+  posthoc = "fdr",
+  seed = 42
+)
+
+res_fisher$chisqTable$asDF
+res_fisher$posthocTable$asDF
+```

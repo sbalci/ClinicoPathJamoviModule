@@ -36,9 +36,10 @@ chisqposttest(
 
 \item{cols}{variable in the columns}
 
-\item{counts}{Frequency/weight variable for contingency table data. When
-specified, the data is treated as already summarized with counts per
-combination.}
+\item{counts}{Observed integer frequency counts for aggregated contingency
+table data. When specified, each row is treated as a category combination
+with its observed case count. Do not supply survey or sampling weights:
+standard Pearson chi-square tests require unweighted case frequencies.}
 
 \item{posthoc}{Method for p-value adjustment in post-hoc tests. IMPORTANT:
 Selecting 'None' DISABLES all pairwise comparisons entirely (not just
@@ -66,8 +67,8 @@ interpretation}
 
 \item{showEducational}{display educational guidance and explanations}
 
-\item{showDetailedTables}{display individual 2x2 tables for each pairwise
-comparison}
+\item{showDetailedTables}{display individual pairwise contingency
+sub-tables (2xC or Rx2) for each pairwise comparison}
 
 \item{residualsCriterion}{How the critical value for flagging a cell
 residual is chosen. 'Bonferroni-corrected z' divides the significance level
@@ -81,10 +82,13 @@ box unchanged.}
 set to 'Fixed cutoff'.}
 
 \item{phiCI}{calculate bootstrap 95 percent confidence intervals (BCa
-method, bias-corrected and accelerated) for the pairwise effect size
-sqrt(chi-square / n), which is Cramer's V for a 2xC or Rx2 sub-table and
-equals the phi coefficient for a 2x2. Each interval is computed per
-comparison and is not adjusted for multiple testing. Note: This is
+method, bias-corrected and accelerated, with disclosed percentile fallback
+when resamples lose a category) for the pairwise effect size
+sqrt(chi-square / n), which is Cramér's V for a 2xC or Rx2 sub-table and
+equals |phi| for a 2x2. Each interval is computed per comparison and is not
+adjusted for multiple testing. Because Cramér's V is bounded below at 0,
+nonparametric bootstrap intervals are upward-biased near 0 and under-cover
+when true V = 0; rely on the p-values for hypothesis testing. Note: This is
 computationally intensive and may take longer for large tables.}
 
 \item{seed}{Random seed for the bootstrap confidence intervals and for
@@ -93,10 +97,10 @@ so that the interval and p-value reported for a given table are
 reproducible. The tables name the seed whenever one of these was used.
 Change it to see how much a result depends on the resampling.}
 
-\item{testSelection}{Which test to use. Automatic applies Fisher's exact
-test to any pairwise comparison whose expected counts fall below 5. Always
-Fisher's exact applies it to the overall table as well as to every pairwise
-comparison.}
+\item{testSelection}{Which test to use. Automatic uses Pearson chi-square
+for the overall table and applies Fisher's exact test to any pairwise
+comparison whose expected counts fall below 5. Always Fisher's exact
+applies it to the overall table as well as to every pairwise comparison.}
 
 \item{exportResults}{Export comprehensive analysis results to downloadable
 format for further analysis}

@@ -1,9 +1,9 @@
 ---
 name:  chisqposttest
 title: Chi-Square Post-Hoc Tests
-menuGroup: Exploration
+menuGroup: ExplorationT
 menuSubgroup: ClinicoPath Comparisons
-version: '1.1.6'
+version: '1.1.7'
 jas: '1.2'
 
 description:
@@ -62,8 +62,10 @@ options:
       suggested: [ continuous ]
       permitted: [ numeric ]
       description: >
-                  Frequency/weight variable for contingency table data.
-                  When specified, the data is treated as already summarized with counts per combination.
+                  Observed integer frequency counts for aggregated contingency table data.
+                  When specified, each row is treated as a category combination with its
+                  observed case count. Do not supply survey or sampling weights: standard
+                  Pearson chi-square tests require unweighted case frequencies.
       default: NULL
 
     - name: posthoc
@@ -141,7 +143,7 @@ options:
       type: Bool
       default: false
       description: >
-                  display individual 2x2 tables for each pairwise comparison
+                  display individual pairwise contingency sub-tables (2xC or Rx2) for each pairwise comparison
 
     - name: residualsCriterion
       title: Residual significance criterion
@@ -177,12 +179,15 @@ options:
       default: false
       description: >
                   calculate bootstrap 95 percent confidence intervals (BCa method,
-                  bias-corrected and accelerated) for the pairwise effect size
-                  sqrt(chi-square / n), which is Cramer's V for a 2xC or Rx2
-                  sub-table and equals the phi coefficient for a 2x2. Each interval
-                  is computed per comparison and is not adjusted for multiple
-                  testing. Note: This is computationally intensive and may take
-                  longer for large tables.
+                  bias-corrected and accelerated, with disclosed percentile fallback
+                  when resamples lose a category) for the pairwise effect size
+                  sqrt(chi-square / n), which is Cramér's V for a 2xC or Rx2
+                  sub-table and equals |phi| for a 2x2. Each interval is computed
+                  per comparison and is not adjusted for multiple testing. Because
+                  Cramér's V is bounded below at 0, nonparametric bootstrap
+                  intervals are upward-biased near 0 and under-cover when true V = 0;
+                  rely on the p-values for hypothesis testing. Note: This is
+                  computationally intensive and may take longer for large tables.
 
     - name: seed
       title: Random seed
@@ -200,7 +205,7 @@ options:
       title: Statistical test selection
       type: List
       options:
-        - title: Automatic (recommended)
+        - title: Automatic (Pearson overall; Fisher pairwise if expected < 5)
           name: auto
         - title: Always chi-square
           name: chisquare
@@ -208,9 +213,10 @@ options:
           name: fisher
       default: auto
       description: >
-                  Which test to use. Automatic applies Fisher's exact test to any
-                  pairwise comparison whose expected counts fall below 5. Always
-                  Fisher's exact applies it to the overall table as well as to every
+                  Which test to use. Automatic uses Pearson chi-square for the
+                  overall table and applies Fisher's exact test to any pairwise
+                  comparison whose expected counts fall below 5. Always Fisher's
+                  exact applies it to the overall table as well as to every
                   pairwise comparison.
 
     - name: exportResults

@@ -21,8 +21,9 @@
 | `showDetailedTables` | UI Control `showDetailedTables` | `self$options$showDetailedTables` | Output item / Table |
 | `residualsCriterion` | UI Control `residualsCriterion` | `self$options$residualsCriterion` | Output item / Table |
 | `residualsCutoff` | UI Control `residualsCutoff` | `self$options$residualsCutoff` | Output item / Table |
-| `phiCI` | UI Control `phiCI` | `self$options$phiCI` | Output item / Table |
-| `testSelection` | UI Control `testSelection` | `self$options$testSelection` | Output item / Table |
+| `phiCI` | UI Control `phiCI` | `self$options$phiCI` | `posthocTable`, `exportTable` |
+| `seed` | UI Control `seed` | `self$options$seed` | `chisqTable`, `posthocTable`, `exportTable` |
+| `testSelection` | UI Control `testSelection` | `self$options$testSelection` | `chisqTable`, `posthocTable`, `multipleTestingInfo` |
 | `exportResults` | UI Control `exportResults` | `self$options$exportResults` | Output item / Table |
 | `showClinicalSummary` | UI Control `showClinicalSummary` | `self$options$showClinicalSummary` | Output item / Table |
 | `copyReadySentences` | UI Control `copyReadySentences` | `self$options$copyReadySentences` | Output item / Table |

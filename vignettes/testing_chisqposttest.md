@@ -13,10 +13,11 @@
 
 ## 2. Automated Test Execution
 
-Run the dedicated test suite for `chisqposttest`:
+Run the dedicated test suites for `chisqposttest`:
 
 ```r
 testthat::test_file("tests/testthat/test-chisqposttest.R")
+testthat::test_file("tests/testthat/test-chisqposttest-validation.R")
 ```
 
 ## 3. QA Sign-Off Criteria

@@ -546,7 +546,7 @@ msgstr ""
 #: R/chisqposttest.b.R
 msgid ""
 "'Residual significance criterion' is set to the Bonferroni-corrected z, so "
-"cells are flagged at +/-%.2f and the 'Residual significance cutoff' value of "
+"cells are flagged at ±%.3f and the 'Residual significance cutoff' value of "
 "%.2f is ignored. Set the criterion to 'Fixed cutoff' to use the value in the "
 "box."
 msgstr ""
@@ -8229,7 +8229,7 @@ msgid "{yvar} ranges from {ymin} to {ymax} (mean: {mean}, SD: {sd})."
 msgstr ""
 
 #: R/chisqposttest.b.R
-msgid "* marks cells with |residual| > %.2f"
+msgid "* marks cells with |residual| > %.3f"
 msgstr ""
 
 #: R/multisurvival.b.R
@@ -8253,22 +8253,8 @@ msgstr ""
 msgid "*** / ** / *"
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid "\\u{2022} |Residual| > 2.0: Suggests meaningful deviation"
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid "\\u{2022} |Residual| > 3.0: Strong evidence of deviation"
-msgstr ""
-
 #: R/decisiongraph.b.R
 msgid "\\u{2022} Cohort trace analysis performed"
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid ""
-"\\u{2022} Compare the adjusted p-values against \\u{3B1} = %g, not the raw "
-"ones"
 msgstr ""
 
 #: R/decisiongraph.b.R
@@ -8291,18 +8277,6 @@ msgstr ""
 msgid "\\u{2022} Dominated strategies identified and excluded"
 msgstr ""
 
-#: R/venn.b.R
-msgid "\\u{2022} Enable 'Show ggVennDiagram Plot' instead"
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid "\\u{2022} Equivalent per-comparison level:"
-msgstr ""
-
-#: R/venn.b.R
-msgid "\\u{2022} ggVennDiagram supports 5+ variables with better visualization"
-msgstr ""
-
 #: R/decisiongraph.b.R
 msgid "\\u{2022} Lifetime costs and utilities calculated"
 msgstr ""
@@ -8311,28 +8285,8 @@ msgstr ""
 msgid "\\u{2022} Long-term health state transitions modeled"
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid "\\u{2022} Method:"
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid "\\u{2022} Negative values: Under-represented (fewer than expected)"
-msgstr ""
-
 #: R/decisiongraph.b.R
 msgid "\\u{2022} Net monetary benefit analysis performed"
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid "\\u{2022} Number of comparisons:"
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid "\\u{2022} Positive values: Over-represented (more than expected)"
-msgstr ""
-
-#: R/venn.b.R
-msgid "\\u{2022} Reduce to 4 or fewer variables for ggvenn visualization"
 msgstr ""
 
 #: R/decisiongraph.b.R
@@ -8343,16 +8297,8 @@ msgstr ""
 msgid "\\u{2022} Review the detailed results tables below"
 msgstr ""
 
-#: R/venn.b.R
-msgid "\\u{2022} Use UpSetR or ComplexUpset plots for complex intersections"
-msgstr ""
-
 #: R/decisiongraph.b.R
 msgid "\\u{2022} Validate assumptions with clinical experts"
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid "\\u{B1}%s for significance"
 msgstr ""
 
 #: ppv/options/alpha.title
@@ -8726,12 +8672,6 @@ msgstr ""
 msgid ""
 "%.0f%% intervals are Wilson score intervals for agreement with the observed "
 "reference rule."
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid ""
-"%.0f%% of cells have expected counts below 5, so the chi-square test "
-"assumptions are violated. Use Fisher's exact test for more reliable results."
 msgstr ""
 
 #: R/waterfall.b.R
@@ -9381,12 +9321,6 @@ msgid ""
 "analysis."
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid ""
-"%d cell(s) have an expected count below 1. Use Fisher's exact test or merge "
-"the sparse category."
-msgstr ""
-
 #: R/singlearm.b.R
 msgid ""
 "%d competing event(s) are present. Counts and the minimum-event summaries "
@@ -9550,6 +9484,17 @@ msgid ""
 "square). A CV is unstable near zero, so the within-case CV and its grade can "
 "reflect the low level rather than disagreement; compare the median per-case "
 "CV (%s%%) and the limits of agreement in the marker's units."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"%d of %d cells (%.0f%%) have an expected count below 5, above the usual 20%% "
+"limit, and %d cell(s) are below 1. The chi-square approximation breaks down "
+"in that situation, so the overall p-value above is not dependable. Set "
+"'Statistical test selection' to 'Always Fisher's exact' to replace it with "
+"an exact p-value that does not rely on the approximation, or merge "
+"categories that are sparse for substantive reasons. Turn on the Assumptions "
+"check panel for the per-cell detail."
 msgstr ""
 
 #: R/chisqposttest.b.R
@@ -10335,19 +10280,21 @@ msgstr ""
 #: R/chisqposttest.b.R
 msgid ""
 "%g observations in a %d x %d table; Fisher's exact test (Monte Carlo, B = "
-"2000), p %s at alpha = %g; %s."
+"%s), p %s at alpha = %g; %s. Assumes independent observations and unordered "
+"categories."
 msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
 "%g observations in a %d x %d table; Fisher's exact test, p %s at alpha = %g; "
-"%s."
+"%s. Assumes independent observations and unordered categories."
 msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
 "%g observations in a %d x %d table; Pearson chi-square without continuity "
-"correction, p %s at alpha = %g; %s."
+"correction, p %s at alpha = %g; %s. Assumes independent observations and "
+"unordered categories."
 msgstr ""
 
 #: dataquality/results/qualitySummary.columns.title
@@ -10402,6 +10349,10 @@ msgstr ""
 msgid "%s (reference)"
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid "%s (with Monte Carlo simulation, B = %s, where exact computation overflowed)"
+msgstr ""
+
 #: R/clinicalscore.b.R
 msgid ""
 "%s = %.3f indicates poor discrimination. Consider adding more informative "
@@ -10421,7 +10372,15 @@ msgid ""
 msgstr ""
 
 #: R/venn.b.R
-msgid "%s cases (%s%%) had both %s and %s positive."
+msgid "%s cases (%s%%)"
+msgstr ""
+
+#: R/venn.b.R
+msgid "%s cases (%s%%) met both %s and %s."
+msgstr ""
+
+#: R/venn.b.R
+msgid "%s cases (%s%%) met only %s."
 msgstr ""
 
 #: R/venn.b.R
@@ -10643,7 +10602,15 @@ msgid "%s was %%.1f %%s"
 msgstr ""
 
 #: R/venn.b.R
+msgid "%s was %s in %s of %s cases (%s%%)."
+msgstr ""
+
+#: R/venn.b.R
 msgid "%s was most common (%s cases, %s%%)."
+msgstr ""
+
+#: R/venn.b.R
+msgid "%s was most common (1 case, %s%%)."
 msgstr ""
 
 #: R/singlearm.b.R
@@ -10652,6 +10619,10 @@ msgid ""
 "observed follow-up (longest follow-up %%.1f %%s). This can reflect the event "
 "process, short follow-up, or censoring, so no conclusion about outcome "
 "should be drawn from its absence"
+msgstr ""
+
+#: R/venn.b.R
+msgid "%s was positive in %s of %s cases (%s%%)."
 msgstr ""
 
 #: R/ihcheterogeneity.b.R
@@ -10933,6 +10904,14 @@ msgid ""
 "explore learning effects or fatigue."
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid "• |Residual| > 2.0: Unadjusted single-cell rule of thumb for deviation"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "• |Residual| > 3.0: Strong unadjusted single-cell deviation"
+msgstr ""
+
 #: R/pathagreement.b.R
 msgid "• 0.00-0.20: Slight agreement"
 msgstr ""
@@ -11015,6 +10994,10 @@ msgstr ""
 msgid "• CI type: {type}"
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid "• Compare the adjusted p-values against α = %g, not the raw ones"
+msgstr ""
+
 #: R/kappaSizeCI.b.R
 msgid "• Confidence interval: {limits}"
 msgstr ""
@@ -11053,6 +11036,14 @@ msgstr ""
 msgid "• Document agreement thresholds in the research protocol"
 msgstr ""
 
+#: R/venn.b.R
+msgid "• Enable 'Advanced Venn diagram' instead"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "• Equivalent per-comparison level:"
+msgstr ""
+
 #: R/pathagreement.b.R
 msgid "• Evaluates diagnostic criteria and protocols"
 msgstr ""
@@ -11071,6 +11062,10 @@ msgstr ""
 
 #: R/kappaSizeCI.b.R
 msgid "• Expected category proportions of {props}"
+msgstr ""
+
+#: R/venn.b.R
+msgid "• ggVennDiagram supports 5+ variables with better visualization"
 msgstr ""
 
 #: ihcscoring/ui[2][1][0][1].label
@@ -11109,8 +11104,16 @@ msgstr ""
 msgid "• Lower confidence limit (κL): {kappaL}"
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid "• Method:"
+msgstr ""
+
 #: R/pathagreement.b.R
 msgid "• Missing-data patterns may affect results"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "• Negative values: Under-represented (fewer than expected)"
 msgstr ""
 
 #: R/jjcorrmat.b.R
@@ -11119,10 +11122,28 @@ msgid ""
 "size or different variables."
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid ""
+"• Note: Benjamini-Hochberg controls the false discovery rate under "
+"independence or positive dependence; overlapping contingency sub-tables "
+"share margins."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"• Note: Cell flagging in the table below uses the active criterion "
+"(Bonferroni-corrected z by default, printed beneath the table) rather than "
+"the unadjusted 2.0 rule."
+msgstr ""
+
 #: decisionpanel/ui[7][0][3].label
 msgid ""
 "• NPV (Negative Predictive Value): Probability that a negative test excludes "
 "disease"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "• Number of comparisons:"
 msgstr ""
 
 #: R/kappaSizeCI.b.R
@@ -11151,6 +11172,10 @@ msgid ""
 "target"
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid "• Positive values: Over-represented (more than expected)"
+msgstr ""
+
 #: decisionpanel/ui[7][0][2].label
 msgid ""
 "• PPV (Positive Predictive Value): Probability that a positive test "
@@ -11163,6 +11188,10 @@ msgstr ""
 
 #: R/pathagreement.b.R
 msgid "• Raters should be independent (no collaboration during rating)"
+msgstr ""
+
+#: R/venn.b.R
+msgid "• Reduce to 4 or fewer variables for ggvenn visualization"
 msgstr ""
 
 #: R/kappaSizeCI.b.R
@@ -11238,6 +11267,10 @@ msgstr ""
 
 #: R/pathagreement.b.R
 msgid "• Use complementary agreement measures when their assumptions match the data"
+msgstr ""
+
+#: R/venn.b.R
+msgid "• Use UpSetR or ComplexUpset plots for complex intersections"
 msgstr ""
 
 #: jjdotplotstats/results/plot2.title
@@ -11504,6 +11537,10 @@ msgstr ""
 #: decisionpanel/results/resultImportance.columns.title
 #: psychopdaROC/results/thresholdTable.columns.title
 msgid "+LR"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "±%s for significance"
 msgstr ""
 
 #: R/checkdata.b.R
@@ -16599,6 +16636,18 @@ msgid ""
 "<code>jmv::ttestPS</code> for paired samples t-test."
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"<strong>Advanced Venn diagram (ggVennDiagram):</strong> Advanced Venn with "
+"customization options for 2-7 variables"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Advanced Venn diagram (ggVennDiagram):</strong> Customizable Venn "
+"plots for 2-7 variables"
+msgstr ""
+
 #: R/outlierdetection.b.R
 msgid ""
 "<strong>Advantages:</strong> Detect complex outlier patterns, account for "
@@ -16660,6 +16709,18 @@ msgstr ""
 
 #: R/jjwithinstats.b.R
 msgid "<strong>Analysis:</strong> %s with %d measurements per subject"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Annotated UpSet plot (ComplexUpset):</strong> Enhanced UpSet plots "
+"with percentage labels and size filtering"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Annotated UpSet plot (ComplexUpset):</strong> Enhanced UpSet with "
+"percentage labels and minimum-size filtering"
 msgstr ""
 
 #: R/statsplot2.b.R
@@ -16783,6 +16844,18 @@ msgstr ""
 msgid ""
 "<strong>Bias detection:</strong> This identifies systematic tendencies in "
 "individual raters for review in training or calibration."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Biomarker Analysis:</strong> Assess multi-marker expression patterns "
+"in tumors"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Biomarker overlap:</strong> Analyze multiple tumor markers or "
+"expression patterns"
 msgstr ""
 
 #: R/jjwithinstats.b.R
@@ -16923,10 +16996,40 @@ msgid ""
 "meta-analysis:</strong>"
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"<strong>Classic UpSet plot (UpSetR):</strong> Matrix-style intersection "
+"plots for 4+ variables"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Classic UpSet plot (UpSetR):</strong> Matrix-style plots for 4+ "
+"variables"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Classic Venn diagram (ggvenn):</strong> Classic Venn diagrams for up "
+"to 4 variables"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Classic Venn diagram (ggvenn):</strong> Simple, classic Venn "
+"diagrams for up to 4 variables"
+msgstr ""
+
 #: R/singlearm.b.R
 msgid ""
 "<strong>Clinical context:</strong> Always interpret alongside patient "
 "characteristics and treatment details"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Clinical Context:</strong> Always interpret results within "
+"appropriate clinical and biological context"
 msgstr ""
 
 #: R/singlearm.b.R
@@ -17043,6 +17146,10 @@ msgid ""
 "<strong>Comparing groups:</strong> The difference between two groups' RMST "
 "is a difference in mean survival time up to the horizon; this table gives "
 "each group's value, not a test of the difference"
+msgstr ""
+
+#: R/venn.b.R
+msgid "<strong>Complement:</strong> Cases negative for all variables"
 msgstr ""
 
 #: R/pathagreement.b.R
@@ -17284,10 +17391,22 @@ msgid ""
 "detection (approximately normal if model fits)"
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"<strong>Diagnostic concordance:</strong> Compare agreement between different "
+"tests or raters"
+msgstr ""
+
 #: R/oddsratio.b.R
 msgid ""
 "<strong>Diagnostic Metrics Calculated:</strong> This analysis evaluates how "
 "well a binary predictor distinguishes between outcome states."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Diagnostic Overlap:</strong> Evaluate concordance between different "
+"diagnostic methods"
 msgstr ""
 
 #: R/diagnosticmeta.b.R
@@ -17374,6 +17493,10 @@ msgstr ""
 
 #: R/datetimeconverter.b.R
 msgid "<strong>Excel serial dates:</strong> Different epochs exist:"
+msgstr ""
+
+#: R/venn.b.R
+msgid "<strong>Exclusive:</strong> Cases positive for only one specific variable"
 msgstr ""
 
 #: R/diagnosticmeta.b.R
@@ -17769,6 +17892,12 @@ msgid ""
 "using appropriate methods for correlated data."
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"<strong>Independence:</strong> Venn diagrams show overlap but do not imply "
+"causal relationships"
+msgstr ""
+
 #: R/statsplot2.b.R
 msgid "<strong>Individual dots:</strong> Each represents a single observation"
 msgstr ""
@@ -17831,6 +17960,12 @@ msgstr ""
 msgid ""
 "<strong>Interpretation:</strong> p < 0.05 suggests the effect of "
 "'{covariateName}' changes over time"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Intersection:</strong> Cases positive for multiple variables "
+"simultaneously (overlap regions)"
 msgstr ""
 
 #: R/jjarcdiagram.b.R
@@ -18524,6 +18659,12 @@ msgstr ""
 msgid "<strong>Outliers:</strong> Isolated dots may represent unusual cases"
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"<strong>Overlap calculations:</strong> how many cases fall in every "
+"intersection of two or more sets"
+msgstr ""
+
 #: R/diagnosticmeta.b.R
 msgid ""
 "<strong>p < 0.05:</strong> The funnel plot is asymmetric - small studies "
@@ -18951,6 +19092,18 @@ msgid ""
 "correctly identified"
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"<strong>Risk factors:</strong> Examine comorbidity patterns and risk "
+"combinations"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Risk Stratification:</strong> Identify patient subgroups with "
+"multiple risk factors"
+msgstr ""
+
 #: R/survivalcont.b.R
 msgid "<strong>Risk tables:</strong> Show number of patients at each time point"
 msgstr ""
@@ -19054,6 +19207,12 @@ msgstr ""
 msgid ""
 "<strong>Sample size:</strong> Both groups should have adequate numbers for "
 "reliable estimates"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Sample Size:</strong> Ensure adequate cases in each intersection for "
+"reliable interpretation"
 msgstr ""
 
 #: R/outlierdetection.b.R
@@ -19166,6 +19325,12 @@ msgstr ""
 msgid ""
 "<strong>Separation:</strong> Wider gap between curves = stronger prognostic "
 "effect"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Set calculations:</strong> Detailed overlap, unique-member, and "
+"union statistics"
 msgstr ""
 
 #: R/survival.b.R
@@ -19598,6 +19763,18 @@ msgid ""
 "comparisons' to inspect changes between specific visits.<br>"
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"<strong>Treatment Response:</strong> Compare response across different "
+"outcome measures"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Treatment response:</strong> Compare response across different "
+"therapies"
+msgstr ""
+
 #: R/statsplot2.b.R
 msgid "<strong>Trend line:</strong> Shows the association direction and strength"
 msgstr ""
@@ -19634,6 +19811,24 @@ msgstr ""
 
 #: R/jjarcdiagram.b.R
 msgid "<strong>Ungrouped (missing):</strong> {n} nodes"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Union calculations:</strong> how many cases are positive for at "
+"least one set"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Union:</strong> Cases positive for any of the variables (total "
+"covered area)"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Unique member calculations:</strong> how many cases are positive for "
+"exactly one set"
 msgstr ""
 
 #: R/outlierdetection.b.R
@@ -19715,6 +19910,12 @@ msgid ""
 "<strong>Variable '{var}' has constant values</strong> (every row is "
 "{value}). There is no range to bin, so the histogram panel for this variable "
 "will be empty. Check the variable selection and any active row filters."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"<strong>Variable naming:</strong> Supports names with spaces and numbers "
+"(e.g., 'Rater 3', 'Marker 2A')"
 msgstr ""
 
 #: R/diagnosticmeta.b.R
@@ -20572,6 +20773,18 @@ msgstr ""
 msgid ""
 "1 additional selected variable was 100.0% missing and excluded (see Data "
 "Warnings)."
+msgstr ""
+
+#: R/venn.b.R
+msgid "1 case (%s%%)"
+msgstr ""
+
+#: R/venn.b.R
+msgid "1 case (%s%%) met both %s and %s."
+msgstr ""
+
+#: R/venn.b.R
+msgid "1 case (%s%%) met only %s."
 msgstr ""
 
 #: R/agreement.b.R
@@ -23859,7 +24072,9 @@ msgid ""
 msgstr ""
 
 #: R/chisqposttest.b.R
-msgid "A total sample size of at least n=%d is recommended to achieve 80%% power."
+msgid ""
+"A total sample size of at least n=%d is recommended to achieve 80%% "
+"asymptotic chi-square power."
 msgstr ""
 
 #: R/jjsegmentedtotalbar.b.R
@@ -24611,10 +24826,6 @@ msgstr ""
 msgid "Acceleration Pattern"
 msgstr ""
 
-#: venn/options/colorPalette/Accent.title
-msgid "Accent"
-msgstr ""
-
 #: R/clinicalscore.b.R
 #: R/lassologistic.b.R
 msgid "Acceptable"
@@ -25108,6 +25319,22 @@ msgid ""
 "cent credible interval {cilow} to {cihigh})."
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"Across the selected variables, the average share of positive cases is %s%% "
+"(range across variables: %s%% to %s%%). Single variables can differ "
+"substantially from that average, so read the True %% column of the Summary "
+"of True Counts table. Overlap size depends on how common each variable is "
+"and does not by itself measure association."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"Across the selected variables, the average share of positive cases was %s%% "
+"(range across variables: %s%% to %s%%); overlap between variables is shown "
+"in the diagram and depends on how common each variable is."
+msgstr ""
+
 #: R/agreement.b.R
 #: ihcadvanced/results/markerOptimization.columns.title
 #: stagemigration/results/stepwiseResults.columns.title
@@ -25401,6 +25628,10 @@ msgid ""
 "Add 3 or more measurement methods for comprehensive inter-platform "
 "reproducibility analysis. Example: Ki67 measurements from HALO, Aiforia, and "
 "ImageJ platforms for digital pathology validation."
+msgstr ""
+
+#: R/venn.b.R
+msgid "Add a <strong>Secondary Variable</strong> (Variable 2)"
 msgstr ""
 
 #: jjbetweenstats/options/addGGPubrPlot.description.ui
@@ -27835,8 +28066,20 @@ msgstr ""
 msgid "Advanced Validation"
 msgstr ""
 
+#: venn/options/show_ggVennDiagram.title
+msgid "Advanced Venn diagram"
+msgstr ""
+
+#: venn/results/plotGgVennDiagram.title
+msgid "Advanced Venn Diagram"
+msgstr ""
+
 #: R/venn.b.R
 msgid "Advanced Venn Diagram of Selected Variables"
+msgstr ""
+
+#: venn/ui[3].label
+msgid "Advanced Venn Styling"
 msgstr ""
 
 #: R/venn.b.R
@@ -28487,6 +28730,14 @@ msgstr ""
 
 #: R/riverplot.b.R
 msgid "Aggregate trend charts"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Aggregated Frequency Counts"
+msgstr ""
+
+#: chisqposttest/results/weightedDataInfo.title
+msgid "Aggregated Frequency Counts Information"
 msgstr ""
 
 #: R/lollipop.b.R
@@ -31092,7 +31343,6 @@ msgid "Analysis Info"
 msgstr ""
 
 #: R/swimmerplot.b.R
-#: venn/results/analysisInfo.title
 msgid "Analysis Information"
 msgstr ""
 
@@ -31238,6 +31488,14 @@ msgstr ""
 
 #: R/survivalcont.b.R
 msgid "Analysis of {variable} could not determine hazard ratio."
+msgstr ""
+
+#: R/venn.b.R
+msgid "Analysis of %s cases produced the following set membership counts."
+msgstr ""
+
+#: R/venn.b.R
+msgid "Analysis of 1 case produced the following set membership counts."
 msgstr ""
 
 #: R/reportcat.b.R
@@ -32223,6 +32481,14 @@ msgstr ""
 msgid ""
 "Annotate the plot subtitle with the one-sample test of the k group summaries "
 "against the Reference value."
+msgstr ""
+
+#: venn/options/show_complexUpset.title
+msgid "Annotated UpSet plot"
+msgstr ""
+
+#: venn/results/plotComplexUpset.title
+msgid "Annotated UpSet Plot"
 msgstr ""
 
 #: jggheatmap/options/annotation_colors.title
@@ -35028,12 +35294,12 @@ msgstr ""
 msgid "Automatic (min follow-up)"
 msgstr ""
 
-#: adaptivelasso/options/lambda_sequence/auto.title
-msgid "Automatic (Recommended)"
+#: chisqposttest/options/testSelection/auto.title
+msgid "Automatic (Pearson overall; Fisher pairwise if expected < 5)"
 msgstr ""
 
-#: chisqposttest/options/testSelection/auto.title
-msgid "Automatic (recommended)"
+#: adaptivelasso/options/lambda_sequence/auto.title
+msgid "Automatic (Recommended)"
 msgstr ""
 
 #: treeensemble/options/mtry_method/auto.title
@@ -35401,6 +35667,10 @@ msgstr ""
 
 #: R/agreement.b.R
 msgid "Average of pairwise kappas"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Average Positivity:"
 msgstr ""
 
 #: enhancedROC/results/results/precisionRecallTable.columns.title
@@ -39737,6 +40007,10 @@ msgstr ""
 msgid "Blues"
 msgstr ""
 
+#: venn/options/colorPalette/Blues.title
+msgid "Blues (Sequential)"
+msgstr ""
+
 #: enhancedfactorvariable/ui[5].label
 #: enhancedfrequency/ui[4].label
 #: enhancedtwowayfrequency/ui[6][0].label
@@ -39930,8 +40204,12 @@ msgstr ""
 msgid "Bootstrap (subject-level)"
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid "Bootstrap 95% CI"
+msgstr ""
+
 #: chisqposttest/results/posthocTable.columns.title
-msgid "Bootstrap 95% CI (Cramer's V)"
+msgid "Bootstrap 95% CI (Cramér's V)"
 msgstr ""
 
 #: stagemigration/results/cureModelBootstrap.columns.title
@@ -39940,6 +40218,10 @@ msgstr ""
 
 #: stagemigration/results/cureModelBootstrap.columns.title
 msgid "Bootstrap 95% CI Upper"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Bootstrap 95%% CI (Cramér's V) = %s"
 msgstr ""
 
 #: pathagreement/ui[8][1][0].label
@@ -40067,6 +40349,10 @@ msgstr ""
 
 #: smoothhazard/results/bootstrap_results.description
 msgid "Bootstrap confidence interval results"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Bootstrap confidence interval skipped for very large count total"
 msgstr ""
 
 #: R/agreement.b.R
@@ -42194,11 +42480,14 @@ msgstr ""
 #: chisqposttest/options/phiCI.description
 msgid ""
 "calculate bootstrap 95 percent confidence intervals (BCa method, "
-"bias-corrected and accelerated) for the pairwise effect size sqrt(chi-square "
-"/ n), which is Cramer's V for a 2xC or Rx2 sub-table and equals the phi "
-"coefficient for a 2x2. Each interval is computed per comparison and is not "
-"adjusted for multiple testing. Note: This is computationally intensive and "
-"may take longer for large tables."
+"bias-corrected and accelerated, with disclosed percentile fallback when "
+"resamples lose a category) for the pairwise effect size sqrt(chi-square / "
+"n), which is Cramér's V for a 2xC or Rx2 sub-table and equals |phi| for a "
+"2x2. Each interval is computed per comparison and is not adjusted for "
+"multiple testing. Because Cramér's V is bounded below at 0, nonparametric "
+"bootstrap intervals are upward-biased near 0 and under-cover when true V = "
+"0; rely on the p-values for hypothesis testing. Note: This is "
+"computationally intensive and may take longer for large tables."
 msgstr ""
 
 #: timedependentdca/options/use_bootstrap.title
@@ -43949,6 +44238,7 @@ msgid "Case exclusion"
 msgstr ""
 
 #: R/vartree.b.R
+#: R/venn.b.R
 msgid "Case Exclusion"
 msgstr ""
 
@@ -43961,6 +44251,24 @@ msgid ""
 "CASE EXCLUSION: {excluded} cases ({pct}%) excluded due to missing values. "
 "Original N={original}, Final N={final}. Tree counts and percentages reflect "
 "complete cases only. Consider implications for generalizability."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"CASE EXCLUSION: %d cases (%.1f%%) were dropped because at least one selected "
+"variable was missing. Original N=%d, Final N=%d. Every count and percentage "
+"below, and every region of the diagrams, describes only those %d complete "
+"cases; consider whether the excluded cases differ systematically before "
+"generalizing."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"CASE EXCLUSION: 1 case (%.1f%%) was dropped because at least one selected "
+"variable was missing. Original N=%d, Final N=%d. Every count and percentage "
+"below, and every region of the diagrams, describes only those %d complete "
+"cases; consider whether the excluded case differs systematically before "
+"generalizing."
 msgstr ""
 
 #: R/jjsegmentedtotalbar.b.R
@@ -44335,6 +44643,10 @@ msgstr ""
 
 #: R/agreement.b.R
 msgid "Cases per pathologist (min / median / max)"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Cases positive for at least one selected set:"
 msgstr ""
 
 #: R/agreement.b.R
@@ -45538,6 +45850,12 @@ msgstr ""
 msgid "Cell Percentage Matrix"
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid ""
+"Cell percentages are row percentages; Total row percentages are column "
+"shares of the sub-table total."
+msgstr ""
+
 #: multiplexanalysis/options/analysis_focus/phenotyping.title
 msgid "Cell Phenotyping"
 msgstr ""
@@ -46721,10 +47039,6 @@ msgstr ""
 msgid "Chi-square = %s"
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid "Chi-square = %s, p = %s, adjusted p = %s"
-msgstr ""
-
 #: R/stagemigration.b.R
 msgid "Chi-square approximation"
 msgstr ""
@@ -46809,12 +47123,12 @@ msgstr ""
 msgid "Chi-square Test"
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid "Chi-square test (\\u{3C7}\\u{B2})"
-msgstr ""
-
 #: clinicaltrialdesign/options/test_type/chi_square.title
 msgid "Chi-Square Test (Categorical Associations)"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Chi-square test (χ²)"
 msgstr ""
 
 #: R/chisqposttest.b.R
@@ -46866,6 +47180,14 @@ msgstr ""
 
 #: R/benford.b.R
 msgid "Chi-square: {stat} (p {p})"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Chi-square(%d) = %s"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Chi-square(%d) = %s, p %s, adjusted p %s"
 msgstr ""
 
 #: enhancedtables/options/test_type/categorical.title
@@ -46975,6 +47297,10 @@ msgid ""
 "clinical context."
 msgstr ""
 
+#: venn/options/colorPalette.description.jamovi
+msgid "Choose a sequential color palette for region fill gradients."
+msgstr ""
+
 #: R/decisioncurve.b.R
 msgid "Choose a step size that divides the threshold range to analyze all of it."
 msgstr ""
@@ -47066,10 +47392,6 @@ msgstr ""
 
 #: basegraphics/options/regression_line_color.description.jamovi
 msgid "Choose color for the regression line."
-msgstr ""
-
-#: venn/options/colorPalette.description.jamovi
-msgid "Choose color palette for regions."
 msgstr ""
 
 #: jsjplot/options/colors.description.jamovi
@@ -47678,6 +48000,10 @@ msgstr ""
 msgid "Choose which level represents a positive test result"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Choose which level represents the <strong>'true' condition</strong>"
+msgstr ""
+
 #: jjbetweenstats/options/centralitytype.description.ui
 msgid "Choose which summary measure to highlight when Centrality markers is enabled."
 msgstr ""
@@ -48127,6 +48453,10 @@ msgstr ""
 msgid "Cividis"
 msgstr ""
 
+#: venn/options/colorPalette/cividis.title
+msgid "Cividis (Colorblind-Safe)"
+msgstr ""
+
 #: ppv/results/confusion.columns.title
 msgid "Claimed Finding"
 msgstr ""
@@ -48329,6 +48659,22 @@ msgstr ""
 
 #: R/agreement.b.R
 msgid "Classic test for binary paired data"
+msgstr ""
+
+#: venn/options/show_upsetR.title
+msgid "Classic UpSet plot"
+msgstr ""
+
+#: venn/results/plotUpsetR.title
+msgid "Classic UpSet Plot"
+msgstr ""
+
+#: venn/options/show_ggvenn.title
+msgid "Classic Venn diagram"
+msgstr ""
+
+#: venn/results/plotGgvenn.title
+msgid "Classic Venn Diagram"
 msgstr ""
 
 #: R/venn.b.R
@@ -48806,6 +49152,7 @@ msgstr ""
 #: R/jjridges.b.R
 #: R/reportcat.b.R
 #: R/summarydata.b.R
+#: R/venn.b.R
 msgid "Clinical Applications"
 msgstr ""
 
@@ -49538,6 +49885,7 @@ msgstr ""
 #: R/survival.b.R
 #: R/survivalcont.b.R
 #: R/swimmerplot.b.R
+#: R/venn.b.R
 #: bayesianci/options/clinical_interpretation.title
 #: bayesianci/results/clinicalInterpretation.columns.title
 #: bayesianclinical/options/clinical_interpretation.title
@@ -50229,6 +50577,7 @@ msgid "Clinical relevance:"
 msgstr ""
 
 #: R/jjbarstats.b.R
+#: R/venn.b.R
 msgid "Clinical Relevance:"
 msgstr ""
 
@@ -50258,6 +50607,7 @@ msgstr ""
 msgid "Clinical Report Summary"
 msgstr ""
 
+#: R/venn.b.R
 #: ihcscoring/results/clinicalReport.title
 msgid "Clinical Report Template"
 msgstr ""
@@ -51973,6 +52323,14 @@ msgstr ""
 msgid "Co-expression Pattern"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Co-occurrence of %s and %s was observed in %s cases (%s%%)."
+msgstr ""
+
+#: R/venn.b.R
+msgid "Co-occurrence of %s and %s was observed in 1 case (%s%%)."
+msgstr ""
+
 #: jjoncoplot/options/plotType/cooccurrence.title
 msgid "Co-occurrence Plot (Gene interactions)"
 msgstr ""
@@ -53317,6 +53675,7 @@ msgstr ""
 msgid "Column-wise Pairwise Comparisons"
 msgstr ""
 
+#: R/chisqposttest.b.R
 #: categoricaladvanced/options/cols.title
 #: chisqposttest/options/cols.title
 #: chisqposttest/ui[0][1].label
@@ -55790,14 +56149,6 @@ msgstr ""
 
 #: R/venn.b.R
 msgid "ComplexUpset Diagram of Selected Variables"
-msgstr ""
-
-#: venn/results/plotComplexUpset.title
-msgid "ComplexUpset Plot"
-msgstr ""
-
-#: venn/options/show_complexUpset.title
-msgid "ComplexUpset plot"
 msgstr ""
 
 #: patientdashboard/results/medicationTable.columns.title
@@ -58782,6 +59133,10 @@ msgstr ""
 msgid "Configure imputation for missing date components"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Configure plot options and styling"
+msgstr ""
+
 #: R/decisioncurve.b.R
 msgid "Configure the threshold range and other analysis options."
 msgstr ""
@@ -59449,12 +59804,6 @@ msgstr ""
 
 #: R/enhancedROC.b.R
 msgid "Consider how prevalence affects the positive predictive value."
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid ""
-"Consider if the study has sufficient power to detect clinically relevant "
-"differences."
 msgstr ""
 
 #: R/checkdata.b.R
@@ -60900,6 +61249,7 @@ msgid "Copy-ready clinical report sentences for publications and reports"
 msgstr ""
 
 #: R/reportcat.b.R
+#: R/venn.b.R
 #: reportcat/results/reportSentences.title
 #: stagemigration/results/copyReadyReport.title
 #: venn/results/reportSentences.title
@@ -62199,6 +62549,7 @@ msgstr ""
 #: R/reportcat.b.R
 #: R/statsplot2.b.R
 #: R/timeinterval.b.R
+#: R/venn.b.R
 #: advancedbarplot/options/stat_type/count.title
 #: agepyramid/results/dataInfo.columns.title
 #: agreement/results/advancedGroup/confusionMatrixTable.columns.title
@@ -63391,10 +63742,6 @@ msgid ""
 "here as PR."
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid "Cram\\u{E9}r's V"
-msgstr ""
-
 #: ihccluster/options/markerClusteringMethod/cramer.title
 msgid "Cramér V (normalized association)"
 msgstr ""
@@ -63408,6 +63755,7 @@ msgstr ""
 msgid "Cramer's V"
 msgstr ""
 
+#: R/chisqposttest.b.R
 #: effectsize/options/measures_cramers_v.title
 #: jjsegmentedtotalbar/results/statistical_tests.columns.title
 msgid "Cramér's V"
@@ -64125,14 +64473,14 @@ msgstr ""
 #: R/chisqposttest.b.R
 msgid ""
 "Criterion: Bonferroni-corrected normal deviate, which accounts for the "
-"number of cells tested (\\u{B1}%.2f here). Switch the 'Residual significance "
+"number of cells tested (±%.3f here). Switch the 'Residual significance "
 "criterion' to 'Fixed cutoff' to use the value in the cutoff box instead."
 msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
 "Criterion: fixed cutoff, taken from the 'Residual significance cutoff' box "
-"(\\u{B1}%.2f)."
+"(±%.3f)."
 msgstr ""
 
 #: R/dataquality.b.R
@@ -66930,7 +67278,6 @@ msgstr ""
 #: jjridges/options/color_palette/Dark2.title
 #: jvisr/options/color_palette/Dark2.title
 #: raincloud/options/color_palette/dark2.title
-#: venn/options/colorPalette/Dark2.title
 msgid "Dark2"
 msgstr ""
 
@@ -68000,6 +68347,10 @@ msgstr ""
 msgid "Dataset Information"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Dataset Is Empty"
+msgstr ""
+
 #: R/jjwithinstats.b.R
 msgid "Dataset is empty (0 rows). Please load data first."
 msgstr ""
@@ -68007,6 +68358,10 @@ msgstr ""
 #: R/jjbarstats.b.R
 #: R/jjpiestats.b.R
 msgid "Dataset is empty. Please ensure your data contains observations."
+msgstr ""
+
+#: R/venn.b.R
+msgid "Dataset is empty. Please provide data with observations."
 msgstr ""
 
 #: R/outlierdetection.b.R
@@ -69461,6 +69816,10 @@ msgstr ""
 msgid "Defaulting to the ggvenn Diagram"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Defaulting to the ggVennDiagram Plot"
+msgstr ""
+
 #: sigmametrics/results/sigmaResults.columns.title
 #: sigmametrics/results/benchmarkComparison.columns.title
 msgid "Defect Rate (ppm)"
@@ -69911,6 +70270,10 @@ msgstr ""
 msgid ""
 "Denominator of the percentages: within each gender (each column sums to "
 "100%) or of all analyzed observations (both columns together sum to 100%)."
+msgstr ""
+
+#: R/venn.b.R
+msgid "Denominator: N = %d complete cases (%d, %s%% negative for all selected sets)"
 msgstr ""
 
 #: deeplearningprediction/options/model_type/densenet.title
@@ -70645,6 +71008,14 @@ msgstr ""
 msgid "Design Parameters"
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid ""
+"Design prerequisite (not verifiable from counts): Observations must be "
+"independent (one observation per independent subject; avoid repeated slides, "
+"cores, or paired measures per patient). Categories are treated as unordered; "
+"consider a trend test for ordered variables."
+msgstr ""
+
 #: advancedtrials/results/regulatory_compliance.columns.title
 msgid "Design Qualification"
 msgstr ""
@@ -70885,6 +71256,12 @@ msgstr ""
 #: R/chisqposttest.b.R
 #: chisqposttest/results/detailedComparisons.title
 msgid "Detailed Pairwise Comparison Tables"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"Detailed pairwise sub-tables are not shown because the overall test was not "
+"statistically significant."
 msgstr ""
 
 #: missingdataexplorer/options/detailed_patterns.title
@@ -71344,6 +71721,7 @@ msgstr ""
 #: betabinomialdiagnostic/results/heterogeneityTests.columns.title
 #: causespecifichazards/results/model_comparison_table.columns.title
 #: chisqposttest/results/chisqTable.columns.title
+#: chisqposttest/results/posthocTable.columns.title
 #: clinicalheatmap/results/clusterSurvival/logRankTest.columns.title
 #: cochranq/results/cochranQTest.columns.title
 #: cohenskappa/results/marginalTest.columns.title
@@ -74308,10 +74686,6 @@ msgstr ""
 msgid "Display I² and Q-test statistics"
 msgstr ""
 
-#: chisqposttest/options/showDetailedTables.description
-msgid "display individual 2x2 tables for each pairwise comparison"
-msgstr ""
-
 #: markovmultistate/options/showPredictions.description
 msgid "Display individual and population-level predictions"
 msgstr ""
@@ -74328,6 +74702,12 @@ msgstr ""
 msgid ""
 "Display individual data points on the plot. Recommended for transparency and "
 "data exploration."
+msgstr ""
+
+#: chisqposttest/options/showDetailedTables.description
+msgid ""
+"display individual pairwise contingency sub-tables (2xC or Rx2) for each "
+"pairwise comparison"
 msgstr ""
 
 #: jcomplexupset/options/set_size_show.description
@@ -78239,7 +78619,9 @@ msgid "Effect Size Interpretation:"
 msgstr ""
 
 #: R/chisqposttest.b.R
-msgid "Effect size interpretation: The effect size is %s (Cram\\u{E9}r's V = %.3f)."
+msgid ""
+"Effect size interpretation: The effect size is %s (Cramér's V = %.3f) based "
+"on Cohen's (1988) benchmarks."
 msgstr ""
 
 #: R/nonparametric.b.R
@@ -78980,6 +79362,12 @@ msgid ""
 "for complex exposure patterns or multiple biomarkers."
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"Enable Annotated UpSet plot, Classic Venn diagram, or Advanced Venn diagram "
+"to view the all-negative cohort."
+msgstr ""
+
 #: ihcscoring/options/automated_analysis.title
 msgid "Enable Automated Image Analysis"
 msgstr ""
@@ -78996,6 +79384,10 @@ msgstr ""
 msgid ""
 "Enable bootstrap for approximate confidence intervals (estimates do not "
 "change)"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Enable calculations:"
 msgstr ""
 
 #: stagemigration/ui[6][0].label
@@ -81040,10 +81432,6 @@ msgstr ""
 msgid "Error in enhanced plot: %s"
 msgstr ""
 
-#: R/venn.b.R
-msgid "Error in generating membership table: {err}"
-msgstr ""
-
 #: R/nogoldstandard.b.R
 msgid "Error in ggplot: {msg}"
 msgstr ""
@@ -81211,6 +81599,10 @@ msgid ""
 "patient must have exactly one baseline; duplicate baselines multiply that "
 "patient's visit rows in the join and produce conflicting percent changes. "
 "Keep a single time = 0 measurement per patient."
+msgstr ""
+
+#: R/venn.b.R
+msgid "ERROR: %s"
 msgstr ""
 
 #: R/survival.b.R
@@ -85306,19 +85698,27 @@ msgstr ""
 #: package/analyses/summarydata.menuGroup
 #: package/analyses/reportcat.menuGroup
 #: package/analyses/benford.menuGroup
+#: package/analyses/agepyramid.menuGroup
+#: package/analyses/alluvial.menuGroup
 #: package/analyses/venn.menuGroup
+#: package/analyses/vartree.menuGroup
 #: package/analyses/categorize.menuGroup
 #: package/analyses/crosstable.menuGroup
+#: package/analyses/dataquality.menuGroup
+#: package/analyses/outlierdetection.menuGroup
 #: package/analyses/checkdata.menuGroup
-#: package/analyses/chisqposttest.menuGroup
+#: agepyramid/options.menuGroup
+#: alluvial/options.menuGroup
 #: benford/options.menuGroup
 #: categorize/options.menuGroup
 #: checkdata/options.menuGroup
-#: chisqposttest/options.menuGroup
 #: crosstable/options.menuGroup
+#: dataquality/options.menuGroup
+#: outlierdetection/options.menuGroup
 #: reportcat/options.menuGroup
 #: summarydata/options.menuGroup
 #: tableone/options.menuGroup
+#: vartree/options.menuGroup
 #: venn/options.menuGroup
 msgid "Exploration"
 msgstr ""
@@ -85431,16 +85831,8 @@ msgstr ""
 msgid "ExplorationExtraD"
 msgstr ""
 
-#: package/analyses/agepyramid.menuGroup
-#: package/analyses/alluvial.menuGroup
-#: package/analyses/vartree.menuGroup
-#: package/analyses/dataquality.menuGroup
-#: package/analyses/outlierdetection.menuGroup
-#: agepyramid/options.menuGroup
-#: alluvial/options.menuGroup
-#: dataquality/options.menuGroup
-#: outlierdetection/options.menuGroup
-#: vartree/options.menuGroup
+#: package/analyses/chisqposttest.menuGroup
+#: chisqposttest/options.menuGroup
 msgid "ExplorationT"
 msgstr ""
 
@@ -88072,7 +88464,9 @@ msgid "Fifth rater for multi-rater agreement"
 msgstr ""
 
 #: venn/options/var5.description.jamovi
-msgid "Fifth variable for 5+ set analysis."
+msgid ""
+"Fifth variable for 5+ set analysis (enable ggVennDiagram, UpSetR, or "
+"ComplexUpset)."
 msgstr ""
 
 #: R/alluvial.b.R
@@ -88870,7 +89264,7 @@ msgid "Fisher's exact test (for sparse counts)"
 msgstr ""
 
 #: R/chisqposttest.b.R
-msgid "Fisher's exact test (Monte Carlo, B = 2000)"
+msgid "Fisher's exact test (Monte Carlo, B = %s)"
 msgstr ""
 
 #: R/chisqposttest.b.R
@@ -88895,6 +89289,14 @@ msgid ""
 "Fisher's exact test for %s could not be computed: %s. No p-value is "
 "reported. Review the group counts or combine groups only when clinically "
 "justified."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"Fisher's exact test for %s used Monte Carlo simulation (B = %d), whose "
+"smallest possible raw p-value (1/%d = %.6f) cannot reach significance after "
+"adjusting for %d comparisons at α = %g. Consider merging categories or using "
+"the chi-square option when expected counts allow."
 msgstr ""
 
 #: R/jjbarstats.b.R
@@ -88942,6 +89344,13 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
+"Fisher's exact test was selected in the options for the comparison %s, but "
+"it could not be computed, and the Monte Carlo version of it failed as well. "
+"The chi-square p-value is reported for that comparison instead."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
 "Fisher's exact test was used for the pairwise comparisons whose expected "
 "counts fell below 5."
 msgstr ""
@@ -88956,7 +89365,7 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
-"Fisher's exact test, with its p-value estimated from 2,000 Monte Carlo "
+"Fisher's exact test, with its p-value estimated from %s Monte Carlo "
 "simulated tables, was performed to examine the relationship between two "
 "categorical variables."
 msgstr ""
@@ -88974,6 +89383,10 @@ msgstr ""
 #: R/swimmerplot-html.R
 #: R/waterfall.b.R
 msgid "Fisher's Exact Test:"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Fisher's exact tests"
 msgstr ""
 
 #: R/jjsegmentedtotalbar.b.R
@@ -90178,6 +90591,12 @@ msgid ""
 "this analysis writes back, not with your original follow-up column."
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid ""
+"Following the significant overall test, %d pairwise sub-table comparisons "
+"were evaluated using %s with %s p-value adjustment."
+msgstr ""
+
 #: bbcplots/options/font_family.title
 #: jforester/options/font_family.title
 #: tidyplots/options/fontFamily.title
@@ -90258,6 +90677,14 @@ msgid ""
 "a ratio of cumulative risks, and it assumes the ratio stays constant over "
 "follow-up. If the confidence interval includes 1, the data are compatible "
 "with no difference in hazard."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"For {k} of {m} pairwise comparisons, BCa bootstrap was undefined (for "
+"example because the observed effect size is at the boundary V = 0 or some "
+"resampled tables lost a category), so a percentile 95% bootstrap interval is "
+"reported instead."
 msgstr ""
 
 #: R/multisurvival.b.R
@@ -90503,8 +90930,8 @@ msgstr ""
 #: R/chisqposttest.b.R
 msgid ""
 "For at least one comparison the exact computation could not be completed, "
-"and Fisher's test was evaluated by Monte Carlo simulation instead; the Test "
-"Method column names those comparisons."
+"and Fisher's test was evaluated by Monte Carlo simulation (B = %s simulated "
+"tables) instead; the Test Method column names those comparisons."
 msgstr ""
 
 #: R/nogoldstandard.b.R
@@ -91821,12 +92248,6 @@ msgstr ""
 
 #: pathagreement/ui[5][0]/sft.label
 msgid "Frequency tables for each rater"
-msgstr ""
-
-#: chisqposttest/options/counts.description
-msgid ""
-"Frequency/weight variable for contingency table data. When specified, the "
-"data is treated as already summarized with counts per combination."
 msgstr ""
 
 #: jjbarstats/options/typestatistics/parametric.title
@@ -93873,28 +94294,8 @@ msgstr ""
 msgid "ggvenn can only display up to 4 variables effectively."
 msgstr ""
 
-#: venn/results/plotGgvenn.title
-msgid "ggvenn Plot"
-msgstr ""
-
-#: venn/options/show_ggvenn.title
-msgid "ggvenn plot"
-msgstr ""
-
 #: R/venn.b.R
 msgid "ggvenn Plot: Too Many Variables"
-msgstr ""
-
-#: venn/results/plotGgVennDiagram.title
-msgid "ggVennDiagram Plot"
-msgstr ""
-
-#: venn/options/show_ggVennDiagram.title
-msgid "ggVennDiagram plot"
-msgstr ""
-
-#: venn/ui[3].label
-msgid "ggVennDiagram Styling"
 msgstr ""
 
 #: bayesianci/options/mcmc_method/gibbs.title
@@ -94674,6 +95075,10 @@ msgstr ""
 #: treeadvanced/options/plot_palette/Greens.title
 #: treemedical/options/plot_palette/Greens.title
 msgid "Greens"
+msgstr ""
+
+#: venn/options/colorPalette/Greens.title
+msgid "Greens (Sequential)"
 msgstr ""
 
 #: survivalmodelvalidation/options/calibration_method/greenwood_nam.title
@@ -100882,9 +101287,7 @@ msgid ""
 msgstr ""
 
 #: R/chisqposttest.b.R
-msgid ""
-"If the cell 'Grade 3 \\u{D7} Positive' has a residual of +3.2 (with cutoff "
-"\\u{B1}%.2f):"
+msgid "If the cell 'Grade 3 × Positive' has a residual of +3.2 (with cutoff ±%.2f):"
 msgstr ""
 
 #: R/singlearm.b.R
@@ -101996,7 +102399,6 @@ msgstr ""
 
 #: R/riverplot.b.R
 #: continuousrelationship/results/warningMessage.title
-#: venn/results/validationWarnings.title
 msgid "Important Warnings"
 msgstr ""
 
@@ -102324,6 +102726,54 @@ msgid ""
 "curves and internal validation use the risk model the data support. Under "
 "the direction selected, %1$s performs worse than those outputs show. Check "
 "Direction and Positive class."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"In this dataset of %s cases, '%s' are equally the most prevalent, each with "
+"%s positive cases (%s%%)."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"In this dataset of %s cases, '%s' are equally the most prevalent, each with "
+"1 positive case (%s%%)."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"In this dataset of %s cases, '%s' shows the highest prevalence with %s "
+"positive cases (%s%%)."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"In this dataset of %s cases, '%s' shows the highest prevalence with 1 "
+"positive case (%s%%)."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"In this dataset of %s cases, none of the selected variables had any positive "
+"cases (0%%)."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"In this dataset of 1 case, '%s' are equally the most prevalent, each with %s "
+"positive case (%s%%)."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"In this dataset of 1 case, '%s' shows the highest prevalence with 1 positive "
+"case (%s%%)."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"In this dataset of 1 case, none of the selected variables had any positive "
+"cases (0%)."
 msgstr ""
 
 #: R/ihcheterogeneity.b.R
@@ -103234,6 +103684,12 @@ msgstr ""
 msgid "Inclusion Probability Threshold"
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"Inclusive Intersection Sizes (cases positive for every set listed; may also "
+"be positive for other selected sets):"
+msgstr ""
+
 #: R/decisioncalculator.b.R
 msgid "Incomplete cut-off data"
 msgstr ""
@@ -103995,6 +104451,10 @@ msgstr ""
 msgid "Individual Treatment Effects"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Individual Variable Summary"
+msgstr ""
+
 #: sparsegrouplasso/results/adaptiveWeights.columns.title
 msgid "Individual Weight"
 msgstr ""
@@ -104038,12 +104498,15 @@ msgstr ""
 #: jjridges/options/color_palette/inferno.title
 #: jscattermore/options/color_palette/inferno.title
 #: tidyplots/options/colorScheme/inferno.title
-#: venn/options/colorPalette/inferno.title
 msgid "Inferno"
 msgstr ""
 
 #: clinicalheatmap/options/colorPalette/inferno.title
 msgid "Inferno (Black-Red-Yellow)"
+msgstr ""
+
+#: venn/options/colorPalette/inferno.title
+msgid "Inferno (Perceptually Uniform)"
 msgstr ""
 
 #: R/enhancedROC.b.R
@@ -106492,6 +106955,10 @@ msgstr ""
 msgid "Intersection Size"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Intersection Sizes (cases positive for every set listed):"
+msgstr ""
+
 #: jcomplexupset/options/intersections_height.title
 msgid "Intersections Height"
 msgstr ""
@@ -107016,6 +107483,10 @@ msgstr "Invalid positive sample counts"
 msgid "Invalid positive sample lists"
 msgstr "Invalid positive sample lists"
 
+#: R/chisqposttest.b.R
+msgid "Invalid post-hoc adjustment method."
+msgstr ""
+
 #: R/decisioncompare.b.R
 msgid "Invalid Prevalence Value"
 msgstr ""
@@ -107040,6 +107511,10 @@ msgstr ""
 msgid "Invalid rate multiplier"
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid "Invalid residual significance criterion."
+msgstr ""
+
 #: R/survivalcont.b.R
 msgid "Invalid RMST horizon"
 msgstr ""
@@ -107054,6 +107529,10 @@ msgstr ""
 
 #: R/advancedraincloud.b.R
 msgid "Invalid standard error calculation"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Invalid statistical test selection."
 msgstr ""
 
 #: R/lassocox.b.R
@@ -109216,6 +109695,7 @@ msgstr ""
 
 #: R/jwaffle.b.R
 #: R/multisurvival.b.R
+#: R/venn.b.R
 msgid "Key Finding:"
 msgstr ""
 
@@ -115164,8 +115644,11 @@ msgstr ""
 #: jcomplexupset/options/color_palette/magma.title
 #: jjridges/options/color_palette/magma.title
 #: jscattermore/options/color_palette/magma.title
-#: venn/options/colorPalette/magma.title
 msgid "Magma"
+msgstr ""
+
+#: venn/options/colorPalette/magma.title
+msgid "Magma (Perceptually Uniform)"
 msgstr ""
 
 #: advancedraincloud/results/effectSizeTable.columns.title
@@ -119614,12 +120097,24 @@ msgstr ""
 msgid "Membership Groups Column Was Not Added"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Membership row identifiers do not match the analyzed rows."
+msgstr ""
+
 #: venn/results/membershipTable.title
 msgid "Membership Table"
 msgstr ""
 
 #: venn/options/showMembershipTable.title
 msgid "Membership table"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Membership Table Could Not Be Generated"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Membership Table Is Incomplete"
 msgstr ""
 
 #: decisiongraph/options/memoryOptimization.title
@@ -121923,6 +122418,10 @@ msgid "Minimum Intersection Size Does Not Reach the UpSetR Plot"
 msgstr ""
 
 #: R/venn.b.R
+msgid "Minimum Intersection Size Hides All Positive Intersections"
+msgstr ""
+
+#: R/venn.b.R
 msgid "Minimum Intersection Size Is Larger Than Any Intersection"
 msgstr ""
 
@@ -121931,8 +122430,8 @@ msgid ""
 "Minimum intersection size is set to %d, but that filter is applied by the "
 "ComplexUpset engine only. The UpSetR plot below still draws every "
 "intersection it finds, including ones with fewer than %d cases. Switch on "
-"the ComplexUpset plot to see the filtered version, or read the UpSetR bars "
-"as unfiltered."
+"Annotated UpSet plot to see the filtered version, or read the UpSetR bars as "
+"unfiltered."
 msgstr ""
 
 #: R/venn.b.R
@@ -121942,6 +122441,15 @@ msgid ""
 "leave nothing to draw, so the filter has been switched off and the "
 "ComplexUpset plot below shows every intersection, unfiltered. Set the "
 "minimum intersection size to %d or less for it to take effect."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"Minimum intersection size is set to %d, which exceeds the largest positive "
+"intersection (%d cases) while remaining at or below the all-negative cohort "
+"(%d cases). The ComplexUpset plot below therefore displays only the 'Outside "
+"of known sets' bar. Set minimum intersection size to %d or less to show "
+"positive intersections."
 msgstr ""
 
 #: patientreported/options/min_items_required.title
@@ -122112,6 +122620,10 @@ msgstr ""
 
 #: R/jjwithinstats.b.R
 msgid "Minimum required:"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Minimum requirements met. Analysis will begin automatically."
 msgstr ""
 
 #: waterfall/options/minResponseForLabel.title
@@ -125624,6 +126136,10 @@ msgstr ""
 
 #: measurementuncertainty/options/monte_carlo_plots.title
 msgid "Monte Carlo Distribution Plots"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Monte Carlo exact p-value floor limits multiple-testing power"
 msgstr ""
 
 #: measurementuncertainty/options/uncertainty_method/monte_carlo.title
@@ -129817,6 +130333,13 @@ msgstr ""
 msgid "No case has a CV above your %s%% threshold."
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"No case has a non-missing value for every selected variable, so there is "
+"nothing to count or draw. Original N=%d, complete cases=0. Select fewer "
+"variables, or inspect the missing-data pattern of the selected variables."
+msgstr ""
+
 #: R/agreementintro.b.R
 msgid "No case has at least two observed ratings in the same condition and occasion."
 msgstr ""
@@ -129833,6 +130356,10 @@ msgid ""
 "No case is complete across all selected raters. Requested analyses that "
 "support partially observed ratings used the available data; analyses "
 "requiring jointly complete rows were skipped."
+msgstr ""
+
+#: R/venn.b.R
+msgid "No case is positive for exactly one of the selected sets."
 msgstr ""
 
 #: R/enhancedROC.b.R
@@ -130013,6 +130540,10 @@ msgstr ""
 
 #: R/nogoldstandard.b.R
 msgid "No complete cases available"
+msgstr ""
+
+#: R/venn.b.R
+msgid "No Complete Cases Available"
 msgstr ""
 
 #: R/singlearm.b.R
@@ -130898,6 +131429,10 @@ msgstr ""
 msgid "No Internal Validation"
 msgstr ""
 
+#: R/venn.b.R
+msgid "No intersections could be formed from the selected sets."
+msgstr ""
+
 #: R/agreement.b.R
 msgid ""
 "No interval could be computed for this kappa, so the table above carries the "
@@ -131394,14 +131929,26 @@ msgstr ""
 
 #: R/venn.b.R
 msgid ""
-"No plot type is selected, so the classic ggvenn diagram below is drawn by "
-"default. Tick ggVennDiagram, UpSetR or ComplexUpset in Plot Selection to "
-"choose a different one."
+"No plot type is selected and more than 4 variables are chosen (exceeding the "
+"4-set limit of the classic Venn diagram), so the advanced Venn diagram below "
+"is drawn by default. Tick Classic UpSet plot or Annotated UpSet plot in Plot "
+"Selection for matrix-style intersection plots."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"No plot type is selected, so the classic Venn diagram below is drawn by "
+"default. Tick Advanced Venn diagram, Classic UpSet plot, or Annotated UpSet "
+"plot in Plot Selection to choose a different one."
 msgstr ""
 
 #: R/pathsampling.b.R
 msgid "No positive cases available for comparison."
 msgstr "No positive cases available for comparison."
+
+#: R/venn.b.R
+msgid "No Positive Cases for UpSetR Plot"
+msgstr ""
 
 #: R/enhancedROC.b.R
 msgid ""
@@ -131733,6 +132280,10 @@ msgid ""
 "values."
 msgstr ""
 
+#: R/venn.b.R
+msgid "No set calculation is currently switched on. Tick one or more of:"
+msgstr ""
+
 #: R/jjsegmentedtotalbar.b.R
 msgid ""
 "No significant association was detected between {x} and {fill} (p >= "
@@ -131932,8 +132483,8 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
-"No statistically significant association detected at \\u{3B1} = %g; absence "
-"of evidence is not evidence of absence, so read the effect size and its "
+"No statistically significant association detected at α = %g; absence of "
+"evidence is not evidence of absence, so read the effect size and its "
 "precision alongside this"
 msgstr ""
 
@@ -133415,6 +133966,18 @@ msgid ""
 "that each patient has a time = 0 baseline and at least one later measurement."
 msgstr ""
 
+#: R/venn.b.R
+msgid "None of the analyzed observations are positive for any selected variable."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"None of the analyzed observations are positive for any selected variable. "
+"UpSetR displays only non-empty intersections, so a message is shown instead "
+"of bars. Enable Annotated UpSet plot, Classic Venn diagram, or Advanced Venn "
+"diagram to view the all-negative cohort."
+msgstr ""
+
 #: R/jjridges.b.R
 msgid ""
 "None of the custom colors were valid R color names or hex codes; using the "
@@ -133441,6 +134004,10 @@ msgid ""
 "the table would have no rows. This usually happens when the columns were "
 "renamed or removed after they were selected. Re-select the variables in the "
 "Variables box."
+msgstr ""
+
+#: R/venn.b.R
+msgid "None of the selected variables had any positive cases (0 cases, 0%)."
 msgstr ""
 
 #: R/swimmerplot.b.R
@@ -134626,14 +135193,14 @@ msgstr ""
 msgid "not statistically significant (p = %s)"
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid "not statistically significant at \\u{3B1} = %g"
-msgstr ""
-
 #: R/jjdotplotstats.b.R
 msgid ""
 "not statistically significant at the 0.05 threshold; absence of significance "
 "does not establish equivalence"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "not statistically significant at α = %g"
 msgstr ""
 
 #: R/survival.b.R
@@ -134894,6 +135461,13 @@ msgstr ""
 
 #: R/jjarcdiagram.b.R
 msgid "Note: %d duplicate edge(s) aggregated by taking minimum distance"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"Note: %d of %d cells (%.0f%%) have expected counts < 5 (%d < 1). The overall "
+"p-value is already from an exact test, so the large-sample chi-square limit "
+"does not apply to it."
 msgstr ""
 
 #: R/psychopdaROC.b.R
@@ -136730,6 +137304,10 @@ msgstr ""
 msgid "Number of samples/sections/areas examined."
 msgstr ""
 
+#: R/venn.b.R
+msgid "Number of sets:"
+msgstr ""
+
 #: flexmultistate/options/n_simulation.description.ui
 msgid "Number of simulated trajectories"
 msgstr ""
@@ -137705,6 +138283,14 @@ msgstr ""
 
 #: emfrailty/options/variance_estimation/observed_information.title
 msgid "Observed Information Matrix"
+msgstr ""
+
+#: chisqposttest/options/counts.description
+msgid ""
+"Observed integer frequency counts for aggregated contingency table data. "
+"When specified, each row is treated as a category combination with its "
+"observed case count. Do not supply survey or sampling weights: standard "
+"Pearson chi-square tests require unweighted case frequencies."
 msgstr ""
 
 #: R/reportcat.b.R
@@ -139285,6 +139871,15 @@ msgstr ""
 msgid "only %d non-missing value(s) of '%s' are available; at least 10 are required"
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"Only %d of %d case rows could be written into the membership table before an "
+"internal error stopped it, so the remaining cases are missing from that "
+"table. The Venn and UpSet diagrams and the summary counts are computed "
+"separately and are unaffected. You can switch off 'Membership table' to hide "
+"it, or select fewer variables and run again. Technical detail: %s"
+msgstr ""
+
 #: R/outcomeorganizer.b.R
 msgid ""
 "Only %d of %d row(s) (%.1f%%) have an outcome value; the other %.1f%% are "
@@ -140504,6 +141099,10 @@ msgstr ""
 msgid "Optional variables for row annotations."
 msgstr ""
 
+#: R/venn.b.R
+msgid "Optional Variables: %d"
+msgstr ""
+
 #: alluvial/options/weight.description.jamovi
 msgid ""
 "Optional weight variable for flow thickness. If not provided, counts are "
@@ -140576,6 +141175,10 @@ msgstr ""
 msgid ""
 "Optionally add a Spatial Region ID: the compartment each case was sampled "
 "from, with one row per case."
+msgstr ""
+
+#: R/venn.b.R
+msgid "Optionally add Variables 3-7 for complex analysis"
 msgstr ""
 
 #: R/timeinterval.b.R
@@ -140705,6 +141308,10 @@ msgstr ""
 #: treeadvanced/options/plot_palette/OrBu.title
 #: treemedical/options/plot_palette/OrBu.title
 msgid "Orange-Blue"
+msgstr ""
+
+#: venn/options/colorPalette/OrRd.title
+msgid "Orange-Red (Sequential)"
 msgstr ""
 
 #: vusanalysis/results/classBreakdown.columns.title
@@ -143321,6 +143928,14 @@ msgstr ""
 msgid "Overlap calculations"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Overlap calculations need at least two sets."
+msgstr ""
+
+#: R/venn.b.R
+msgid "Overlap calculations produced no result for these sets."
+msgstr ""
+
 #: segmentationmetrics/ui/overlapMetrics.label
 msgid "Overlap Metrics"
 msgstr ""
@@ -143497,6 +144112,10 @@ msgstr ""
 
 #: R/jjbarstats.b.R
 msgid "p &lt; 0.05:"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "p %s, adjusted p %s"
 msgstr ""
 
 #: R/pathagreement.b.R
@@ -146318,12 +146937,7 @@ msgid "Pastel Colors"
 msgstr ""
 
 #: alluvial/options/colorPalette/pastel1.title
-#: venn/options/colorPalette/Pastel1.title
 msgid "Pastel1"
-msgstr ""
-
-#: venn/options/colorPalette/Pastel2.title
-msgid "Pastel2"
 msgstr ""
 
 #: ggprism/options/prism_palette/pastels.title
@@ -148693,6 +149307,10 @@ msgid ""
 "when fewer than 15 complete pairs are available."
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid "Percentile bootstrap used instead of BCa"
+msgstr ""
+
 #: flexrstpm2/results/bootstrapValidation.columns.title
 msgid "Percentile CI"
 msgstr ""
@@ -150819,8 +151437,11 @@ msgstr ""
 #: jjridges/options/color_palette/plasma.title
 #: jscattermore/options/color_palette/plasma.title
 #: robustcorrelation/options/heatmap_colors/plasma.title
-#: venn/options/colorPalette/plasma.title
 msgid "Plasma"
+msgstr ""
+
+#: venn/options/colorPalette/plasma.title
+msgid "Plasma (Perceptually Uniform)"
 msgstr ""
 
 #: clinicalheatmap/options/colorPalette/plasma.title
@@ -152151,6 +152772,10 @@ msgstr ""
 
 #: esquisseauto/ui[1][0].label
 msgid "Plot Type Selection"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Plot Type Selection Guide"
 msgstr ""
 
 #: R/jjridges.b.R
@@ -159748,6 +160373,10 @@ msgstr ""
 msgid "Purple"
 msgstr ""
 
+#: venn/options/colorPalette/PuBu.title
+msgid "Purple-Blue (Sequential)"
+msgstr ""
+
 #: R/agreement.b.R
 #: R/diagnosticmeta.b.R
 #: R/enhancedROC.b.R
@@ -160729,6 +161358,7 @@ msgid "Quick Start Checklist"
 msgstr ""
 
 #: R/diagnosticmeta.b.R
+#: R/venn.b.R
 msgid "Quick Start Guide"
 msgstr ""
 
@@ -161447,6 +162077,10 @@ msgstr ""
 msgid "Random seed must be a finite integer between 1 and 2147483647."
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid "Random seed must be a finite integer of at least 1."
+msgstr ""
+
 #: stagemigration/options/seed.description
 msgid ""
 "Random seed set at the start of each run, so every resampling step "
@@ -161496,6 +162130,10 @@ msgstr ""
 #: R/utils-ggstatsplot.R
 #: R/waterfall.b.R
 msgid "Random seed: {seed}"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Random seed: {seed} (pairwise Fisher Monte Carlo B = {b})"
 msgstr ""
 
 #: R/agreement.b.R
@@ -162677,7 +163315,7 @@ msgid ""
 msgstr ""
 
 #: R/chisqposttest.b.R
-msgid "Raw p = %s"
+msgid "Raw p %s"
 msgstr ""
 
 #: R/chisqposttest.b.R
@@ -166266,6 +166904,10 @@ msgstr ""
 msgid "Reproductive (15-49)"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Requested calculations returned nothing:"
+msgstr ""
+
 #: R/singlearm.b.R
 msgid ""
 "Requested time point(s) %s are beyond the longest follow-up in the data (%s "
@@ -166796,6 +167438,10 @@ msgstr ""
 
 #: chisqposttest/options/residualsCutoff.title
 msgid "Residual significance cutoff"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Residual significance cutoff must be a finite number between 1.5 and 4.0."
 msgstr ""
 
 #: R/linechart.b.R
@@ -170340,6 +170986,7 @@ msgid "RowCluster"
 msgstr ""
 
 #: R/alluvial.b.R
+#: R/chisqposttest.b.R
 #: categoricaladvanced/options/rows.title
 #: chisqposttest/options/rows.title
 #: chisqposttest/ui[0][0].label
@@ -170362,6 +171009,12 @@ msgstr ""
 
 #: R/jjsegmentedtotalbar.b.R
 msgid "Rows analyzed: {n}"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"Rows and columns must be two different variables. Select distinct row and "
+"column variables and re-run."
 msgstr ""
 
 #: R/decisioncalculator.b.R
@@ -173690,6 +174343,13 @@ msgstr ""
 msgid "Select Analysis Type"
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"Select and copy text from either template above. The clinical report "
+"template provides publication-ready prose, while the summary offers "
+"bullet-point details."
+msgstr ""
+
 #: R/tableone.b.R
 msgid ""
 "Select and copy the text above for your manuscript. Counts refer to rows, "
@@ -173831,6 +174491,10 @@ msgid ""
 "Select how post-hoc pairwise p-values are adjusted for multiple comparisons. "
 "Note that 3+ group parametric comparisons use single-step Games-Howell FWER "
 "adjustment unless 'None' is chosen."
+msgstr ""
+
+#: R/venn.b.R
+msgid "Select its <strong>'true' level</strong>"
 msgstr ""
 
 #: comprehensiveSurvivalPower/ui[0][0][0].label
@@ -174436,6 +175100,10 @@ msgid ""
 "event)"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Select your <strong>Primary Variable</strong> (Variable 1)"
+msgstr ""
+
 #: R/timeinterval.b.R
 msgid ""
 "Select your <strong>start date</strong> variable (e.g., diagnosis date, "
@@ -174484,6 +175152,10 @@ msgstr ""
 
 #: R/jjdotplotstats.b.R
 msgid "selected"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Selected 'true' level '%s' not found in Variable '%s'. Available levels: %s"
 msgstr ""
 
 #: nonparametricregression/results/bandwidthSelection.columns.title
@@ -174642,6 +175314,10 @@ msgstr ""
 
 #: decisioncurve/options/selectedThresholds.title
 msgid "Selected thresholds for table"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Selected True Level Not Found"
 msgstr ""
 
 #: clinicaltrialdesign/results/design_summary.columns.title
@@ -175817,6 +176493,7 @@ msgstr ""
 msgid "Set any fixed width in years for automatic age grouping."
 msgstr ""
 
+#: R/venn.b.R
 #: venn/ui[4].label
 #: venn/results/setCalculations.title
 msgid "Set Calculations"
@@ -175826,12 +176503,20 @@ msgstr ""
 msgid "Set calculations"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Set calculations could not be completed."
+msgstr ""
+
 #: bbcplots/options/confidence_level.description.ui
 msgid "Set confidence level for statistical calculations."
 msgstr ""
 
 #: jcomplexupset/options/sort_by/degree.title
 msgid "Set Degree"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Set Information:"
 msgstr ""
 
 #: venn/options/setLabelColor.title
@@ -175985,10 +176670,6 @@ msgstr ""
 msgid "Set1 (qualitative)"
 msgstr ""
 
-#: venn/options/colorPalette/Set1.title
-msgid "Set1 (Qualitative)"
-msgstr ""
-
 #: advancedraincloud/options/color_palette/set2.title
 #: hullplot/options/color_palette/set2.title
 #: jcomplexupset/options/color_palette/Set2.title
@@ -176002,20 +176683,12 @@ msgstr ""
 msgid "Set2 (color-blind safe)"
 msgstr ""
 
-#: venn/options/colorPalette/Set2.title
-msgid "Set2 (Qualitative)"
-msgstr ""
-
 #: R/jjridges.b.R
 msgid "Set2 palette"
 msgstr ""
 
 #: alluvial/options/colorPalette/set3.title
 msgid "Set3"
-msgstr ""
-
-#: venn/options/colorPalette/Set3.title
-msgid "Set3 (Qualitative)"
 msgstr ""
 
 #: enhancedROC/options/clinicalPresets.description
@@ -176056,11 +176729,14 @@ msgstr ""
 
 #: R/agreement.b.R
 #: R/jjsegmentedtotalbar.b.R
+#: R/venn.b.R
 msgid "Setup Progress"
 msgstr ""
 
 #: venn/options/var7.description.jamovi
-msgid "Seventh variable for 7+ set analysis."
+msgid ""
+"Seventh variable for 7+ set analysis (enable ggVennDiagram, UpSetR, or "
+"ComplexUpset)."
 msgstr ""
 
 #: R/agreementintro.b.R
@@ -179691,14 +180367,18 @@ msgstr ""
 msgid "Show the advanced Venn diagram (2 to 7 variables, with styling options)."
 msgstr ""
 
-#: venn/options/show_ggvenn.description.jamovi
-msgid "Show the classic Venn diagram (up to 4 variables)."
-msgstr ""
-
 #: venn/options/show_complexUpset.description.jamovi
 msgid ""
-"Show the ComplexUpset intersection plot, which adds percentage labels, "
+"Show the annotated UpSet intersection plot, which adds percentage labels, "
 "minimum-size filtering and degree sorting."
+msgstr ""
+
+#: venn/options/show_upsetR.description.jamovi
+msgid "Show the classic UpSet intersection plot (best for 4 or more variables)."
+msgstr ""
+
+#: venn/options/show_ggvenn.description.jamovi
+msgid "Show the classic Venn diagram (up to 4 variables)."
 msgstr ""
 
 #: decisioncalculator/options/showWorkload.description.ui
@@ -179739,10 +180419,6 @@ msgstr ""
 
 #: clinicalnomograms/options/model_equation.description.ui
 msgid "Show the underlying mathematical equation"
-msgstr ""
-
-#: venn/options/show_upsetR.description.jamovi
-msgid "Show the UpSetR intersection plot (best for 4 or more variables)."
 msgstr ""
 
 #: ihcthreshold/options/showThresholdComparison.title
@@ -180501,6 +181177,10 @@ msgstr ""
 
 #: grafify/options/alpha_level.description
 msgid "Significance level for statistical tests and confidence intervals."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Significance level must be a finite number between 0.001 and 0.1."
 msgstr ""
 
 #: R/jjcorrmat.b.R
@@ -181279,7 +181959,9 @@ msgid "Six Sigma Metrics for Laboratory Performance"
 msgstr ""
 
 #: venn/options/var6.description.jamovi
-msgid "Sixth variable for 6+ set analysis."
+msgid ""
+"Sixth variable for 6+ set analysis (enable ggVennDiagram, UpSetR, or "
+"ComplexUpset)."
 msgstr ""
 
 #: grouplasso/results/groupSummary.columns.title
@@ -181897,10 +182579,6 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid "Small sample size (n=%s)"
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid "Small sample size (n=%s) may limit statistical power."
 msgstr ""
 
 #: R/oddsratio.b.R
@@ -182869,6 +183547,14 @@ msgstr ""
 
 #: venn/options/sortBy.title
 msgid "Sort intersections by"
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"Sort intersections by is set to 'None', which applies to the ComplexUpset "
+"engine only. UpSetR has no unsorted mode, so the UpSetR plot below is "
+"ordered by frequency instead. Switch on Annotated UpSet plot to view "
+"intersections in unsorted order."
 msgstr ""
 
 #: groupedbar/options/sortorder.title
@@ -185753,6 +186439,12 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
+"Standardized residuals and Cramér's V are still computed from the chi-square "
+"statistic and should be interpreted as approximate on sparse tables."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
 "Standardized residuals identify which specific cells in the table drive the "
 "overall significant association. They represent the distance (in standard "
 "deviations) between the observed count and the expected count."
@@ -185766,10 +186458,10 @@ msgstr ""
 msgid ""
 "Standardized residuals measure how much each cell deviates from what we "
 "would expect if there was no association. The Pearson residual is (Observed "
-"- Expected) / \\u{221A}Expected; the adjusted standardized residual reported "
-"here divides that by \\u{221A}((1 - row proportion)(1 - column proportion)), "
-"which gives it an approximately standard normal distribution so it can be "
-"read like a z score."
+"- Expected) / √Expected; the adjusted standardized residual reported here "
+"divides that by √((1 - row proportion)(1 - column proportion)), which gives "
+"it an approximately standard normal distribution so it can be read like a z "
+"score."
 msgstr ""
 
 #: categoricaladvanced/results/residualsplot.title
@@ -186640,6 +187332,10 @@ msgstr ""
 msgid "Statistical glossary"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Statistical Glossary & Clinical Guide"
+msgstr ""
+
 #: R/reportcat.b.R
 msgid "Statistical Guidance"
 msgstr ""
@@ -187378,15 +188074,15 @@ msgid "Statistically significant %s (p = %s, alpha = %s)"
 msgstr ""
 
 #: R/chisqposttest.b.R
-msgid "Statistically significant association at \\u{3B1} = %g"
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid "statistically significant at \\u{3B1} = %g"
+msgid "Statistically significant association at α = %g"
 msgstr ""
 
 #: R/jjdotplotstats.b.R
 msgid "statistically significant at the 0.05 threshold"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "statistically significant at α = %g"
 msgstr ""
 
 #: R/decisioncompare.b.R
@@ -190952,6 +191648,7 @@ msgstr ""
 #: package/analyses/survival.menuGroup
 #: package/analyses/survivalcont.menuGroup
 #: package/analyses/multisurvival.menuGroup
+#: package/analyses/oddsratio.menuGroup
 #: package/analyses/timeinterval.menuGroup
 #: package/analyses/datetimeconverter.menuGroup
 #: package/analyses/outcomeorganizer.menuGroup
@@ -190962,6 +191659,7 @@ msgstr ""
 #: lassocox/options.menuGroup
 #: marginalrecurrent/results/survivalFunction.columns.title
 #: multisurvival/options.menuGroup
+#: oddsratio/options.menuGroup
 #: outcomeorganizer/options.menuGroup
 #: semimarkov/results/reliabilityAnalysis.columns.title
 #: simonmakuch/results/survivalEstimates.columns.title
@@ -192129,9 +192827,7 @@ msgid "SurvivalP"
 msgstr ""
 
 #: package/analyses/delayedentrycox.menuGroup
-#: package/analyses/oddsratio.menuGroup
 #: delayedentrycox/options.menuGroup
-#: oddsratio/options.menuGroup
 msgid "SurvivalT"
 msgstr ""
 
@@ -193388,6 +194084,10 @@ msgstr ""
 msgid "Technical detail: {message}"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Technical detail: %s"
+msgstr ""
+
 #: R/agreement.b.R
 #: ihcpredict/results/technicalDetails.title
 #: pcacox/results/technicalDetails.title
@@ -194497,6 +195197,7 @@ msgstr ""
 msgid "Test marker-cluster associations"
 msgstr ""
 
+#: R/chisqposttest.b.R
 #: chisqposttest/results/posthocTable.columns.title
 #: cochranq/options/method.title
 #: digitalvalidation/options/test.title
@@ -195303,10 +196004,6 @@ msgid ""
 "selection."
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid "The 'Exclude missing values' box has no effect"
-msgstr ""
-
 #: R/jjarcdiagram.b.R
 msgid ""
 "The 'Gene interaction network' analysis type set the plot title to 'Gene "
@@ -195347,6 +196044,10 @@ msgid ""
 "their apparent AUC is typically higher than the penalized row because "
 "refitting removes shrinkage. All metrics are apparent (in-sample) - use "
 "Bootstrap Internal Validation for optimism-corrected discrimination."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "The 'Missing-value exclusion (always applied)' box has no effect"
 msgstr ""
 
 #: R/jjarcdiagram.b.R
@@ -196041,21 +196742,21 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
-"The association between %s was %s (\\u{3C7}\\u{B2}(%d) = %.2f, p %s, n = "
-"%s). The effect size was %s (Cram\\u{E9}r's V = %.3f)."
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid ""
 "The association between %s was %s (Fisher's exact test, Monte Carlo p %s "
-"from 2,000 simulated tables, n = %s). The effect size was %s (Cramér's V = "
-"%.3f)."
+"from %s simulated tables, n = %s). The effect size was %s (Cramér's V = "
+"%.3f) based on Cohen's (1988) benchmarks."
 msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
 "The association between %s was %s (Fisher's exact test, p %s, n = %s). The "
-"effect size was %s (Cramér's V = %.3f)."
+"effect size was %s (Cramér's V = %.3f) based on Cohen's (1988) benchmarks."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"The association between %s was %s (χ²(%d) = %.2f, p %s, n = %s). The effect "
+"size was %s (Cramér's V = %.3f) based on Cohen's (1988) benchmarks."
 msgstr ""
 
 #: R/survivalPower.b.R
@@ -196396,17 +197097,35 @@ msgstr ""
 #: R/chisqposttest.b.R
 msgid ""
 "The bootstrap interval for the effect size is blank for {k} of {m} pairwise "
-"comparisons because too few resampled tables kept every category, or the "
-"bootstrap itself failed. The point estimates and p-values of those "
+"comparisons because the sub-table had zero variation or too few resampled "
+"tables kept every category. The point estimates and p-values of those "
 "comparisons are unaffected."
 msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
-"The bootstrap interval is computed at 95% for each comparison separately and "
-"is NOT adjusted for the number of comparisons, unlike the adjusted p-value "
-"column. An interval that excludes 0 does not imply significance after "
-"correction."
+"The bootstrap interval for the effect size is blank for {k} of {m} pairwise "
+"comparisons because the sub-table total exceeds integer resampling limits. "
+"Point estimates and p-values are unaffected."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"The bootstrap interval is computed at 95% (BCa) for each comparison "
+"separately and is NOT adjusted for the number of comparisons, unlike the "
+"adjusted p-value column. Because Cramér's V is bounded below at 0, "
+"nonparametric bootstrap intervals are upward-biased near 0 and under-cover "
+"at the boundary V = 0; an interval excluding 0 does not imply significance."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"The bootstrap interval is computed at 95% for each comparison separately "
+"(BCa where defined; percentile fallback where BCa was undefined, such as at "
+"boundary V = 0 or when resamples lost a category) and is NOT adjusted for "
+"the number of comparisons. Because Cramér's V is bounded below at 0, "
+"nonparametric bootstrap intervals are upward-biased near 0 and under-cover "
+"at the boundary V = 0; an interval excluding 0 does not imply significance."
 msgstr ""
 
 #: R/survival.b.R
@@ -196806,6 +197525,14 @@ msgstr ""
 msgid "The cmprsk package is not available."
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"The co-occurrence figure covers %s and %s alone, whereas \"only\" means "
+"meeting that condition and not the other %d selected variables; the "
+"remaining variable(s) (%s) and the higher-order intersections are shown in "
+"the diagram and, if enabled, in the Set Calculations panel."
+msgstr ""
+
 #: R/agreement.b.R
 msgid ""
 "the coefficient fell outside the -1 to 1 parameter space and has been "
@@ -197028,12 +197755,6 @@ msgid ""
 "The constant flag identifies variables with no variation at all; it does not "
 "screen for the broader near-zero variance case (very low but non-zero "
 "variation), for which caret::nearZeroVar() is the appropriate tool."
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid ""
-"The contingency table consisted of %d rows and %d columns with a total "
-"sample size of %s."
 msgstr ""
 
 #: R/chisqposttest.b.R
@@ -197637,8 +198358,10 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
-"The data is being treated as frequency counts. Each row represents a "
-"combination of categories with the specified count/weight."
+"The data is being treated as observed integer frequency counts (each row "
+"supplies the case count for a category combination). Do not enter survey or "
+"sampling weights here: standard chi-square tests require unweighted case "
+"counts and are invalid for probability-weighted survey data."
 msgstr ""
 
 #: R/dataquality.b.R
@@ -200159,6 +200882,13 @@ msgid ""
 "the Membership Table if you switch it on. Technical detail: %s"
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"The membership table or membership groups column could not be generated. The "
+"Venn and UpSet diagrams and summary counts are computed separately and are "
+"unaffected. Technical detail: %s"
+msgstr ""
+
 #: R/psychopdaROC.b.R
 msgid "The meta-analysis forest plot could not be built: {msg}"
 msgstr ""
@@ -200531,15 +201261,15 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
-"The null hypothesis of independence could not be rejected at the \\u{3B1} = "
-"%g significance level. Absence of evidence against independence is not "
-"evidence of independence."
+"The null hypothesis of independence could not be rejected at the α = %g "
+"significance level. Absence of evidence against independence is not evidence "
+"of independence."
 msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
-"The null hypothesis of independence was rejected at the \\u{3B1} = %g "
-"significance level."
+"The null hypothesis of independence was rejected at the α = %g significance "
+"level."
 msgstr ""
 
 #: kappaSizePower/options/kappa0.description.ui
@@ -200584,8 +201314,7 @@ msgstr ""
 #: R/chisqposttest.b.R
 msgid ""
 "The number of observations expected in each cell if the variables were "
-"independent. Chi-square test requires most cells to have expected counts "
-"\\u{2265} 5."
+"independent. Chi-square test requires most cells to have expected counts ≥ 5."
 msgstr ""
 
 #: R/kappaSizeFixedN.b.R
@@ -200935,7 +201664,7 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
-"The overall chi-square test is not significant (p = %s \\u{2265} %g). This "
+"The overall chi-square test is not significant (p = %s ≥ %g). This "
 "analysis's policy is to run pairwise comparisons only after a significant "
 "overall test. A non-significant overall result does not establish that all "
 "groups are equivalent or rule out prespecified contrasts with an appropriate "
@@ -203251,8 +203980,15 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
-"The study may be underpowered (Power = %.1f%% at \\u{3B1} = %g) to detect a "
-"medium effect size (w = 0.3)."
+"The study may be underpowered (Power = %.1f%% at α = %g, asymptotic "
+"chi-square approximation; exact Fisher power is typically lower on small "
+"tables) to detect a medium effect size (w = 0.3, Cohen's convention)."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"The study may be underpowered (Power = %.1f%% at α = %g) to detect a medium "
+"effect size (w = 0.3, Cohen's convention)."
 msgstr ""
 
 #: R/decisioncalculator.b.R
@@ -203979,6 +204715,13 @@ msgid ""
 "categories really do run from low to high, otherwise use Fleiss' kappa or "
 "Krippendorff's alpha. Continuous and ordered-factor columns cannot be mixed "
 "here because the two scales are not in the same units."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"The Venn and UpSet diagrams and the Summary of True Counts table are "
+"computed separately and are unaffected. Switch off 'Set calculations' to "
+"hide this panel, or select fewer variables and run again."
 msgstr ""
 
 #: R/reportcat.b.R
@@ -210282,6 +211025,7 @@ msgid "total observations across all groups"
 msgstr ""
 
 #: R/riverplot.b.R
+#: R/venn.b.R
 msgid "Total observations:"
 msgstr ""
 
@@ -213947,6 +214691,16 @@ msgstr ""
 msgid "Uncorrected - Cohen's d with 2 groups, eta-squared with 3+"
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid "uncorrected Pearson chi-square tests"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"uncorrected Pearson chi-square tests (with automatic Fisher's exact tests "
+"where expected counts fell below 5)"
+msgstr ""
+
 #: R/agreement.b.R
 #: R/decision.b.R
 msgid "undefined"
@@ -214682,6 +215436,14 @@ msgstr ""
 msgid "Union calculations"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Union calculations produced no result for these sets."
+msgstr ""
+
+#: R/venn.b.R
+msgid "Union of All Sets:"
+msgstr ""
+
 #: dataquality/results/qualitySummary.columns.title
 #: toolssummary/results/summary.columns.title
 msgid "Unique"
@@ -214704,6 +215466,10 @@ msgstr ""
 
 #: venn/options/calculateDiscern.title
 msgid "Unique member calculations"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Unique Members per Set (cases positive for that set only):"
 msgstr ""
 
 #: R/vartree.b.R
@@ -214734,6 +215500,10 @@ msgstr ""
 #: R/checkdata.b.R
 #: clinicaldataintegration/results/qualityAssessment.columns.title
 msgid "Unique Values"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Unique-member calculations produced no result for these sets."
 msgstr ""
 
 #: R/nogoldstandard.b.R
@@ -215077,6 +215847,10 @@ msgstr ""
 
 #: factoranalysis/results/results/unrotatedLoadings.title
 msgid "Unrotated Factor Loadings"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Unsorted Order Is Not Supported by UpSetR"
 msgstr ""
 
 #: R/enhancedROC.b.R
@@ -215600,12 +216374,12 @@ msgstr ""
 msgid "UpSetR Diagram of Selected Variables"
 msgstr ""
 
-#: venn/results/plotUpsetR.title
-msgid "UpSetR Plot"
+#: R/venn.b.R
+msgid "UpSetR displays only non-empty intersections."
 msgstr ""
 
-#: venn/options/show_upsetR.title
-msgid "UpSetR plot"
+#: R/venn.b.R
+msgid "UpSetR Plot: No Positive Cases"
 msgstr ""
 
 #: stagemigration/results/personalizedRiskSummary.columns.title
@@ -215653,6 +216427,7 @@ msgstr ""
 
 #: R/ihcheterogeneity.b.R
 #: R/swimmerplot.b.R
+#: R/venn.b.R
 msgid "Usage:"
 msgstr ""
 
@@ -216525,6 +217300,12 @@ msgid ""
 "expression, population counts)"
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"Use Venn diagrams to identify patient subgroups, assess diagnostic overlap, "
+"or evaluate multi-marker patterns in pathology and oncology research."
+msgstr ""
+
 #: R/dataquality.b.R
 msgid "Use visdat for visual data quality assessment"
 msgstr ""
@@ -217063,10 +217844,6 @@ msgstr ""
 
 #: survivalmodelvalidation/results/diagnostics.title
 msgid "Validation Diagnostics"
-msgstr ""
-
-#: venn/results/validationErrors.title
-msgid "Validation Errors"
 msgstr ""
 
 #: measurementuncertainty/options/validation_experiments.title
@@ -217789,7 +218566,7 @@ msgid "Values closer to zero indicate a weaker association after this adjustment
 msgstr ""
 
 #: R/chisqposttest.b.R
-msgid "Values exceeding \\u{B1}%.2f are flagged."
+msgid "Values exceeding ±%.3f are flagged."
 msgstr ""
 
 #: R/enhancedROC.b.R
@@ -217928,6 +218705,7 @@ msgstr ""
 #: benford/options/var.title
 #: benford/ui[0][0].label
 #: causespecifichazards/results/proportional_hazards_table.columns.title
+#: chisqposttest/results/posthocTable.columns.title
 #: ciSingle/results/citable.columns.title
 #: ciSingle/results/diagnostics.columns.title
 #: clinicaldashboard/results/clinicalAlerts.columns.title
@@ -218285,6 +219063,12 @@ msgid ""
 "exact tests or penalized models for downstream analyses (Cochran, 1954)."
 msgstr ""
 
+#: R/venn.b.R
+msgid ""
+"Variable '%s' contains only missing values. Please select a different "
+"variable with valid data."
+msgstr ""
+
 #: R/riverplot.b.R
 msgid ""
 "Variable '%s' has %d categories: Too many categories may create cluttered "
@@ -218295,6 +219079,15 @@ msgstr ""
 msgid ""
 "Variable '%s' has %d missing values: Missing data will be excluded from flow "
 "analysis."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"Variable '%s' holds %s values, which cannot be turned into the yes/no set "
+"membership this analysis needs, so its row in the summary table is left "
+"blank and it contributes no set to the diagrams. Pick a nominal or ordinal "
+"variable (or a 0/1 numeric one) and set its 'true' level in the options, or "
+"recode '%s' into two categories first, then run the analysis again."
 msgstr ""
 
 #: R/riverplot.b.R
@@ -218326,6 +219119,14 @@ msgstr ""
 msgid ""
 "Variable '%s' vs '%s': some cells have zero counts. Consider collapsing "
 "categories."
+msgstr ""
+
+#: R/venn.b.R
+msgid "Variable '%s' Was Left Out"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Variable '%s' was not found in the dataset."
 msgstr ""
 
 #: R/jjpiestats.b.R
@@ -218453,6 +219254,18 @@ msgstr ""
 msgid "Variable 1 (required)"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Variable 1: Not selected"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Variable 1: Selected"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Variable 1: Selected + Level"
+msgstr ""
+
 #: enhancedcorrelation/results/text.columns.title
 #: jjcorrmat/results/table.columns.title
 #: missingdataexplorer/results/correlation_matrix.columns.title
@@ -218473,6 +219286,18 @@ msgstr ""
 #: venn/options/var2.title
 #: venn/ui[0][1].label
 msgid "Variable 2 (required)"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Variable 2: Not selected"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Variable 2: Selected"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Variable 2: Selected + Level"
 msgstr ""
 
 #: venn/options/var3.title
@@ -218573,6 +219398,10 @@ msgstr ""
 
 #: multiclassdiagnostics/options/actual.description
 msgid "Variable containing true class labels"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Variable Contains Only Missing Values"
 msgstr ""
 
 #: variablebiplot/options/showContribTable.title
@@ -218872,6 +219701,7 @@ msgstr ""
 #: R/alluvial.b.R
 #: R/datetimeconverter.b.R
 #: R/vartree.b.R
+#: R/venn.b.R
 msgid "Variable Not Found"
 msgstr ""
 
@@ -219737,6 +220567,10 @@ msgstr ""
 msgid "Variables: {yVar} by {xVar}"
 msgstr ""
 
+#: R/venn.b.R
+msgid "Variables: 2 required + %d optional | Levels: Selected"
+msgstr ""
+
 #: agreement/results/hierarchicalGroup/varianceDecompositionTable.columns.title
 #: agreement/results/advancedGroup/mixedEffectsVarianceTable.columns.title
 #: batcheffect/results/feature_quality.columns.title
@@ -220001,11 +220835,19 @@ msgid "Venn Diagram"
 msgstr ""
 
 #: R/venn.b.R
+msgid "Venn Diagram Analysis"
+msgstr ""
+
+#: R/venn.b.R
 msgid "Venn Diagram of Selected Variables"
 msgstr ""
 
 #: venn/options/shapeType.title
 msgid "Venn diagram shape"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Venn Diagram Terms"
 msgstr ""
 
 #: package/analyses/venn.menuSubtitle
@@ -220497,13 +221339,6 @@ msgid ""
 "caution."
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid ""
-"Very small sample size (n = %s). The chi-square approximation may be "
-"unreliable. Consider using Fisher's exact test and interpreting results with "
-"caution."
-msgstr ""
-
 #: R/dataquality.b.R
 msgid "Very Small Sample Size (n={n})"
 msgstr ""
@@ -220789,7 +221624,6 @@ msgstr ""
 #: robustcorrelation/options/heatmap_colors/viridis.title
 #: tidyplots/options/colorScheme/viridis.title
 #: toxicityprofile/options/gradeColors/viridis.title
-#: venn/options/colorPalette/viridis.title
 msgid "Viridis"
 msgstr ""
 
@@ -220815,6 +221649,10 @@ msgstr ""
 
 #: jjdotplotstats/options/colorpalette/viridis.title
 msgid "Viridis (perceptually uniform)"
+msgstr ""
+
+#: venn/options/colorPalette/viridis.title
+msgid "Viridis (Perceptually Uniform)"
 msgstr ""
 
 #: R/jjridges.b.R
@@ -221052,6 +221890,7 @@ msgstr ""
 msgid "Visualization of spatial coordinate data with optional cell type coloring"
 msgstr ""
 
+#: R/venn.b.R
 #: clinicalalerts/ui[1][4].label
 #: diagnosticmeta/ui[3].label
 #: differentialdiagnosis/ui[1][5].label
@@ -221140,6 +221979,10 @@ msgstr ""
 
 #: R/riverplot.b.R
 msgid "Visualize multi-stage workflows, decision pathways"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Visualize overlaps and intersections between categorical variables"
 msgstr ""
 
 #: ihcthreshold/options/showPlot.description
@@ -221568,6 +222411,10 @@ msgid ""
 "Warning: %d missing response values found. Those rows take no part in best "
 "response; a patient with no value at all is excluded unless a response "
 "category is supplied for them."
+msgstr ""
+
+#: R/venn.b.R
+msgid "WARNING: %s"
 msgstr ""
 
 #: R/lassologistic.b.R
@@ -222232,16 +223079,8 @@ msgstr ""
 msgid "Weighted Cox Regression"
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid "Weighted Data Analysis"
-msgstr ""
-
 #: imagingcorrelation/options/integration_method/weighted_fusion.title
 msgid "Weighted Data Fusion"
-msgstr ""
-
-#: chisqposttest/results/weightedDataInfo.title
-msgid "Weighted Data Information"
 msgstr ""
 
 #: R/jjarcdiagram.b.R
@@ -223446,8 +224285,8 @@ msgstr ""
 #: R/chisqposttest.b.R
 msgid ""
 "When several tests are performed, the chance of at least one false positive "
-"grows. With %d comparisons at \\u{3B1} = %g, that chance would be about "
-"%.0f%% if the tests were independent and no correction were applied."
+"grows. With %d comparisons at α = %g, that chance would be about %.0f%% if "
+"the tests were independent and no correction were applied."
 msgstr ""
 
 #: coefplot/options/decreasing_sort.description
@@ -223987,9 +224826,10 @@ msgstr ""
 
 #: chisqposttest/options/testSelection.description
 msgid ""
-"Which test to use. Automatic applies Fisher's exact test to any pairwise "
-"comparison whose expected counts fall below 5. Always Fisher's exact applies "
-"it to the overall table as well as to every pairwise comparison."
+"Which test to use. Automatic uses Pearson chi-square for the overall table "
+"and applies Fisher's exact test to any pairwise comparison whose expected "
+"counts fall below 5. Always Fisher's exact applies it to the overall table "
+"as well as to every pairwise comparison."
 msgstr ""
 
 #: R/statsplot2.b.R
@@ -226292,6 +227132,14 @@ msgstr ""
 
 #: R/waterfall.b.R
 msgid "Years from Baseline"
+msgstr ""
+
+#: venn/options/colorPalette/YlGnBu.title
+msgid "Yellow-Green-Blue (Sequential)"
+msgstr ""
+
+#: venn/options/colorPalette/YlOrRd.title
+msgid "Yellow-Orange-Red (Sequential)"
 msgstr ""
 
 #: R/agreement.b.R

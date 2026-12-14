@@ -10,12 +10,12 @@
   - `jamovi/chisqposttest.a.yaml` - Options & Schema Definition
   - `jamovi/chisqposttest.r.yaml` - Results Layout & Tables
   - `R/chisqposttest.b.R` - Backend Implementation
-- **Summary**: Performs Chi-Square test and post-hoc pairwise comparisons. Post-hoc pairwise comparisons are ONLY performed when the overall chi-square test is significant (p < α). This enforces proper statistical workflow and prevents data dredging. Selecting 'None' for post-hoc method DISABLES all pairwise testing. If you want unadjusted pairwise comparisons, this feature is not available (by design, as it would encourage inappropriate multiple testing). No automated validation against established packages exists. Use with caution for clinical decision-making.
+- **Summary**: Performs Chi-Square test (or Fisher's exact omnibus test) and post-hoc pairwise comparisons with adjusted standardized residuals. Post-hoc pairwise comparisons are ONLY performed when the overall omnibus test is significant (p < α). This enforces proper statistical workflow and prevents data dredging. Selecting 'None' for post-hoc method DISABLES all pairwise testing. Validated against R `stats::chisq.test`, `stats::fisher.test`, `vcd::assocstats`, and Python `scipy.stats` (`tests/testthat/test-chisqposttest-validation.R`).
 
 ## 1a. Changelog
 
-- **Date**: 2026-08-29
-- **Summary**: Comprehensive documentation suite created & verified against active schemas and backend implementation.
+- **Date**: 2026-12-14
+- **Summary**: Comprehensive documentation suite synchronized with active `.a.yaml`/`.u.yaml`/`.r.yaml` schemas (`seed`, `variable`/`df` post-hoc columns, `Cramér's V` labeling, aggregated frequency counts wording) and verified against validation, independent review, and release-profile checks.
 
 ## 2. Options Reference (`.a.yaml`)
 
@@ -35,8 +35,9 @@
 | `showDetailedTables` | `Bool` | `FALSE` | Detailed comparison tables |
 | `residualsCriterion` | `List` | `bonferroni` | Residual significance criterion |
 | `residualsCutoff` | `Number` | `2` | Residual significance cutoff |
-| `phiCI` | `Bool` | `FALSE` | Bootstrap confidence intervals for phi |
-| `testSelection` | `List` | `auto` | Statistical test selection |
+| `phiCI` | `Bool` | `FALSE` | Bootstrap confidence intervals for the pairwise effect size (Phi/V) |
+| `seed` | `Integer` | `42` | Random seed (bootstrap CIs and Fisher Monte Carlo fallback) |
+| `testSelection` | `List` | `auto` | Statistical test selection (`auto`, `chisquare`, `fisher`) |
 | `exportResults` | `Bool` | `FALSE` | Detailed results export |
 | `showClinicalSummary` | `Bool` | `FALSE` | Clinical summary |
 | `copyReadySentences` | `Bool` | `FALSE` | Report sentences |
@@ -53,7 +54,7 @@
 | `assumptionsCheck` | `Html` | `Assumptions Validation` |  |
 | `clinicalSummary` | `Html` | `Clinical Summary` |  |
 | `educationalOverview` | `Html` | `Analysis Guide` |  |
-| `weightedDataInfo` | `Html` | `Weighted Data Information` |  |
+| `weightedDataInfo` | `Html` | `Aggregated Frequency Counts Information` |  |
 | `contingencyTable` | `Html` | `Contingency Table` |  |
 | `residualsGuidance` | `Html` | `Residuals Interpretation Guidance` |  |
 | `residualsAnalysis` | `Html` | `Adjusted Standardized Residuals` |  |

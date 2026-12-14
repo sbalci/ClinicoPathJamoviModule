@@ -3879,11 +3879,24 @@ refs:
 
     pwr:
         type: software
-        author: Stephane Champely, Helios De Rosario
+        author: "Champely, S."
         year: 2020
-        title: "pwr: R package"
+        title: "pwr: Basic Functions for Power Analysis"
         publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=pwr"
+        doi: "10.32614/CRAN.package.pwr"
         url: "https://CRAN.R-project.org/package=pwr"
+
+    haberman1973:
+        type: article
+        author: "Haberman, S. J."
+        year: 1973
+        title: "The analysis of residuals in cross-classified tables"
+        publisher: "Biometrics"
+        volume: 29
+        issue: 1
+        pages: "205-220"
+        doi: "10.2307/2529686"
+        url: "https://doi.org/10.2307/2529686"
 
     qgraph:
         type: software

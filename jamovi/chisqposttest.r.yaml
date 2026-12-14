@@ -10,6 +10,10 @@ items:
       clearWith:
           - rows
           - cols
+          - counts
+          - excl
+          - sig
+          - testSelection
 
     - name:  notices
       title: Important Information
@@ -20,6 +24,14 @@ items:
           - counts
           - excl
           - sig
+          - posthoc
+          - testSelection
+          - phiCI
+          - seed
+          - showResiduals
+          - residualsCriterion
+          - residualsCutoff
+          - plot
 
     - name:  chisqTable
       title: Chi-Square Test Results
@@ -44,6 +56,8 @@ items:
           - cols
           - counts
           - excl
+          - testSelection
+          - seed
 
     - name:  assumptionsCheck
       title: 'Assumptions Validation'
@@ -55,6 +69,7 @@ items:
           - counts
           - excl
           - sig
+          - testSelection
           - showAssumptionsCheck
 
     - name:  clinicalSummary
@@ -69,6 +84,7 @@ items:
           - sig
           - posthoc
           - testSelection
+          - seed
           - showClinicalSummary
           
     - name:  educationalOverview
@@ -81,7 +97,7 @@ items:
           - showEducational
 
     - name:  weightedDataInfo
-      title: 'Weighted Data Information'
+      title: 'Aggregated Frequency Counts Information'
       type:  Html
       visible: (counts)
       clearWith:
@@ -138,6 +154,7 @@ items:
           - posthoc
           - sig
           - testSelection
+          - seed
           - showEducational
 
     - name:  posthocTable
@@ -145,6 +162,9 @@ items:
       type:  Table
       visible: (posthoc:bonferroni || posthoc:holm || posthoc:fdr)
       columns:
+        - name: variable
+          title: "Variable"
+          type: text
         - name: comparison
           title: "Comparison"
           type: text
@@ -154,6 +174,9 @@ items:
         - name: chi
           title: "Chi-Square"
           type: number
+        - name: df
+          title: "df"
+          type: integer
         - name: p
           title: "p-value"
           type: number
@@ -166,7 +189,7 @@ items:
           title: "Effect Size (Phi/V)"
           type: number
         - name: phi_ci
-          title: "Bootstrap 95% CI (Cramer's V)"
+          title: "Bootstrap 95% CI (Cramér's V)"
           type: text
         - name: sig
           title: "Significant"
@@ -185,7 +208,7 @@ items:
     - name:  detailedComparisons
       title: 'Detailed Pairwise Comparison Tables'
       type:  Html
-      visible: (showDetailedTables)
+      visible: (showDetailedTables && (posthoc:bonferroni || posthoc:holm || posthoc:fdr))
       clearWith:
           - rows
           - cols
@@ -195,6 +218,7 @@ items:
           - excl
           - showDetailedTables
           - testSelection
+          - seed
 
     - name:  exportTable
       title: 'Exported Results'
@@ -221,6 +245,8 @@ items:
           - posthoc
           - sig
           - testSelection
+          - phiCI
+          - seed
           - showResiduals
           - residualsCriterion
           - residualsCutoff
@@ -238,6 +264,7 @@ items:
           - sig
           - posthoc
           - testSelection
+          - seed
           - copyReadySentences
           
     - name:  glossaryPanel
@@ -267,8 +294,9 @@ items:
 refs:
     - ClinicoPathJamoviModule
     - Cohen1988
-    - chisq.posthoc.test
     - agresti2013
+    - cochran1954
+    - haberman1973
     - sharpe2015
     - holm1979
     - benjaminihochberg1995
