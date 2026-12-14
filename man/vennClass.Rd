@@ -4,16 +4,14 @@
 \alias{vennClass}
 \title{Venn Diagram}
 \value{
-The function produces a Venn diagram and an Upset diagram.
+The function produces Venn diagrams, UpSet plots, summary counts, and optional set membership outputs.
 }
 \description{
-Generates a Venn Diagram and an Upset diagram from selected categorical variables.
-This function converts specified variables to logical values based on a chosen "true" level.
-Two visual outputs are produced: a Venn diagram (via ggvenn) and an Upset plot (via UpSetR or ComplexUpset).
-Additionally, a summary table of "true" counts for each variable is provided.
-
-ComplexUpset features include advanced styling, statistical annotations, custom sorting,
-and enhanced theming options for publication-ready figures.
+Generates Venn diagrams (via ggvenn or ggVennDiagram) and UpSet plots
+(via UpSetR or ComplexUpset) from 2 to 7 selected categorical variables.
+This function converts specified variables to logical values based on a chosen "true" level
+and provides a summary table of "true" counts, optional set calculations, case-level
+membership tables/columns, and descriptive clinical summaries.
 }
 \examples{
 \dontrun{

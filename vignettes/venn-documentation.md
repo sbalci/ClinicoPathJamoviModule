@@ -36,10 +36,10 @@
 | `var6true` | `Level` | `NULL` | True level |
 | `var7` | `Variable` | `NULL` | Variable 7 (optional) |
 | `var7true` | `Level` | `NULL` | True level |
-| `show_upsetR` | `Bool` | `FALSE` | UpSetR plot |
-| `show_complexUpset` | `Bool` | `FALSE` | ComplexUpset plot |
-| `show_ggvenn` | `Bool` | `TRUE` | ggvenn plot |
-| `show_ggVennDiagram` | `Bool` | `FALSE` | ggVennDiagram plot |
+| `show_upsetR` | `Bool` | `FALSE` | Classic UpSet plot |
+| `show_complexUpset` | `Bool` | `FALSE` | Annotated UpSet plot |
+| `show_ggvenn` | `Bool` | `TRUE` | Classic Venn diagram |
+| `show_ggVennDiagram` | `Bool` | `FALSE` | Advanced Venn diagram |
 | `sortBy` | `List` | `freq` | Sort intersections by |
 | `minSize` | `Integer` | `0` | Minimum intersection size |
 | `showAnnotations` | `Bool` | `FALSE` | Percentage labels |
@@ -77,15 +77,11 @@
 | :--- | :--- | :--- | :--- |
 | `notices` | `Preformatted` | `Important Information` |  |
 | `welcome` | `Html` | `Welcome` |  |
-| `todo` | `Html` | `To Do` |  |
 | `summary` | `Table` | `Summary of True Counts` |  |
-| `validationErrors` | `Html` | `Validation Errors` |  |
-| `validationWarnings` | `Html` | `Important Warnings` |  |
-| `analysisInfo` | `Html` | `Analysis Information` |  |
-| `plotGgvenn` | `Image` | `ggvenn Plot` |  |
-| `plotGgVennDiagram` | `Image` | `ggVennDiagram Plot` |  |
-| `plotUpsetR` | `Image` | `UpSetR Plot` |  |
-| `plotComplexUpset` | `Image` | `ComplexUpset Plot` |  |
+| `plotGgvenn` | `Image` | `Classic Venn Diagram` |  |
+| `plotGgVennDiagram` | `Image` | `Advanced Venn Diagram` |  |
+| `plotUpsetR` | `Image` | `Classic UpSet Plot` |  |
+| `plotComplexUpset` | `Image` | `Annotated UpSet Plot` |  |
 | `aboutAnalysis` | `Html` | `About This Analysis` |  |
 | `clinicalSummary` | `Html` | `Clinical Summary` |  |
 | `reportSentences` | `Html` | `Copy-Ready Clinical Summary` |  |
@@ -156,5 +152,5 @@ sequenceDiagram
 
 - **Data Filtering**: Ensure observations with missing values are handled gracefully according to analysis options.
 - **Formula Conflicts**: Use isolated environment calls or base formula methods when interacting with `ggstatsplot` or formula parsers.
-- **Safe Deparsing**: Use `deparse(val)` in syntax generation (`asSource()`) to escape column names with spaces or special symbols.
+- **Safe Syntax Generation**: Use `jmvcore::composeTerm()` for variable names and `deparse()` for level values in `.sourcifyOption()` so `asSource()` escapes spaces, symbols, quotes, and non-ASCII characters cleanly.
 

@@ -133,14 +133,17 @@ children:
         children:
           - type: CheckBox
             name: showAnnotations
+            enable: (show_upsetR || show_complexUpset)
           - type: ComboBox
             name: sortBy
+            enable: (show_upsetR || show_complexUpset)
           - type: TextBox
             name: minSize
             format: number
+            enable: (show_complexUpset)
 
   - type: CollapseBox
-    label: ggVennDiagram Styling
+    label: Advanced Venn Styling
     collapsed: true
     children:
       - type: LayoutBox
@@ -181,6 +184,7 @@ children:
           - type: TextBox
             name: setLabelColor
             format: string
+            enable: (showSetLabels)
           - type: CheckBox
             name: fillColorMapping
           - type: ComboBox

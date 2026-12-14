@@ -40,7 +40,6 @@ expect_waiting <- function(res, var, levels_text) {
   expect_match(notices, "Nothing is drawn or counted", fixed = TRUE)
   # INFO, not an error or a warning
   expect_false(grepl("ERROR", notices, fixed = TRUE))
-  expect_false(isTRUE(res$validationErrors$visible))
   # nothing counted, nothing to draw
   sm <- res$summary$asDF
   expect_true(all(is.na(sm[, count_cols])))
@@ -134,14 +133,13 @@ test_that("ready -> waiting -> ready on one analysis object leaves no stale resu
 
 test_that("a true level that is not a level of its variable is an honest error", {
   res <- vn_pending(pending_data(), var1true = "Maybe")
-  expect_true(res$validationErrors$visible)
-  msg <- as.character(res$validationErrors$content)
+  msg <- as.character(res$notices$content)
+  expect_match(msg, "ERROR:", fixed = TRUE)
   expect_match(msg, "Maybe", fixed = TRUE)
   expect_match(msg, "'A'", fixed = TRUE)
   expect_match(msg, "Available levels: Absent, Present", fixed = TRUE)
   expect_false(grepl("backticks", msg, fixed = TRUE))
-  expect_false(grepl("Waiting for a True Level",
-                     as.character(res$notices$content), fixed = TRUE))
+  expect_false(grepl("Waiting for a True Level", msg, fixed = TRUE))
   expect_true(all(is.na(res$summary$asDF[, count_cols])))
 })
 
@@ -151,7 +149,7 @@ test_that("with var2 still missing, an unset var1 level keeps the welcome panel"
   res <- expect_no_error(vn_pending(pending_data(), var1true = NULL,
                                     var2 = NULL, var2true = NULL))
   expect_true(res$welcome$visible)
-  expect_false(isTRUE(res$validationErrors$visible))
+  expect_false(grepl("ERROR:", as.character(res$notices$content), fixed = TRUE))
   expect_false(grepl("Waiting for a True Level",
                      as.character(res$notices$content), fixed = TRUE))
 })

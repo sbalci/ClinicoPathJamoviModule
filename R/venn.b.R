@@ -1,25 +1,21 @@
 #' @title Venn Diagram
-#' @description Generates a Venn Diagram and an Upset diagram from selected categorical variables.
-#' This function converts specified variables to logical values based on a chosen "true" level.
-#' Two visual outputs are produced: a Venn diagram (via ggvenn) and an Upset plot (via UpSetR or ComplexUpset).
-#' Additionally, a summary table of "true" counts for each variable is provided.
-#' 
-#' ComplexUpset features include advanced styling, statistical annotations, custom sorting,
-#' and enhanced theming options for publication-ready figures.
+#' @description Generates Venn diagrams (via ggvenn or ggVennDiagram) and UpSet plots
+#' (via UpSetR or ComplexUpset) from 2 to 7 selected categorical variables.
+#' This function converts specified variables to logical values based on a chosen "true" level
+#' and provides a summary table of "true" counts, optional set calculations, case-level
+#' membership tables/columns, and descriptive clinical summaries.
 #'
 #' @importFrom R6 R6Class
 #' @import jmvcore
 #' @importFrom ComplexUpset intersection_size get_size_mode
-#' @importFrom dplyr inner_join
 #' @importFrom ggvenn ggvenn
 #' @importFrom ggVennDiagram ggVennDiagram get_shapes
 #' @importFrom grid grid.text upViewport
 #' @importFrom ggplot2 ggtitle theme element_text
-#' @importFrom magrittr %>%
 #' @importFrom utils combn
 #' @importFrom UpSetR upset
 #'
-#' @return The function produces a Venn diagram and an Upset diagram.
+#' @return The function produces Venn diagrams, UpSet plots, summary counts, and optional set membership outputs.
 #'
 #' @examples
 #' \dontrun{
@@ -92,15 +88,73 @@ vennClass <- if (requireNamespace('jmvcore'))
         private = list(
             .name_mapping = list(),
             .safe_lookup = character(0),
-            .errors = character(0),
-            .warnings = character(0),
-            .info = character(0),
 
-            # Notice collection helpers. A single Preformatted (plain-text) output item:
-            # avoids BOTH the jmvcore::Notice serialization error from
-            # self$results$insert(999, Notice) AND any HTML in notices (project convention:
-            # notice content must be plain text). ====
+            # Notice collection helpers. A single Preformatted (plain-text) output item
+            # renders notices literally with no HTML markup or injection surface. ====
             .noticeList = list(),
+
+            # Quote/backtick non-syntactic variable names and safely escape all
+            # exported option values in R syntax so asSource() produces valid,
+            # injection-free R code even for free-text options (edgeColor,
+            # setLabelColor), crafted .omv option values/lists, or undeclared
+            # option names (VAL-venn-05, IND-venn-05, G1).
+            .sourcifyOption = function(option) {
+                allowed_opts <- setdiff(names(formals(venn)), "data")
+                if (is.null(option$name) || length(option$name) != 1L ||
+                    !is.character(option$name) || !option$name %in% allowed_opts)
+                    return("")
+                val <- option$value
+                if (is.list(val) || length(val) > 1L)
+                    return("")
+                if (option$name %in% paste0("var", 1:7)) {
+                    if (is.null(val) || !is.character(val) || length(val) != 1L || is.na(val) || !nzchar(val))
+                        return("")
+                    return(paste0(option$name, " = ", jmvcore::composeTerm(val)))
+                }
+                if (option$name %in% paste0("var", 1:7, "true")) {
+                    if (is.null(val))
+                        return(paste0(option$name, " = NULL"))
+                    val_chr <- as.character(val)
+                    if (length(val_chr) != 1L || is.na(val_chr))
+                        return(paste0(option$name, " = NULL"))
+                    return(paste0(option$name, " = ", encodeString(val_chr, quote = '"')))
+                }
+                if (is.character(val) && length(val) == 1L && !is.na(val) && !identical(val, option$default))
+                    return(paste0(option$name, " = ", encodeString(val, quote = '"')))
+                super$.sourcifyOption(option)
+            },
+
+            # Normalize factor columns whose missing values were encoded as explicit
+            # NA levels (addNA() / factor(exclude = NULL)) or literal "NaN" levels
+            # produced when the generated R wrapper calls as.factor() on numeric
+            # columns containing NaN (VAL-venn-08, IND-venn-01).
+            .normalizeMissingFactorLevels = function(col, true_level = NULL) {
+                if (!is.factor(col))
+                    return(col)
+                lvls <- levels(col)
+                drop_mask <- is.na(lvls)
+                if ("NaN" %in% lvls &&
+                    (is.null(true_level) || !identical(as.character(true_level), "NaN"))) {
+                    drop_mask <- drop_mask | (lvls == "NaN")
+                }
+                if (any(drop_mask)) {
+                    col <- factor(col, levels = lvls[!drop_mask])
+                }
+                col
+            },
+
+            # Restore original user variable names from image$state$labels onto a
+            # membership data frame so ggvenn, UpSetR and ComplexUpset never display
+            # make.names()-sanitised identifiers like CD4./CD4..1 or Marker.A (VAL-venn-01).
+            .restoreDisplayNames = function(df, labels = NULL) {
+                if (is.null(df) || ncol(df) == 0L || is.null(labels) || length(labels) == 0L)
+                    return(df)
+                orig <- vapply(names(df), function(nm) {
+                    if (nm %in% names(labels)) as.character(labels[[nm]]) else nm
+                }, character(1), USE.NAMES = FALSE)
+                names(df) <- orig
+                df
+            },
 
             # TRUE when `x` is something grDevices can turn into a colour (a name from
             # colours(), "#RRGGBB", or "#RRGGBBAA"). Used to keep a typed colour option
@@ -138,12 +192,12 @@ vennClass <- if (requireNamespace('jmvcore'))
                 # Plain text only notices avoid HTML by project convention; the Preformatted
                 # output item renders this literally (no markup, no injection surface).
                 blocks <- vapply(private$.noticeList, function(notice) {
-                    prefix <- switch(notice$type,
-                        ERROR          = "ERROR: ",
-                        STRONG_WARNING = "WARNING: ",
-                        WARNING        = "WARNING: ",
-                        "")
-                    paste0(prefix, notice$title, "\n", notice$content)
+                    header <- switch(notice$type,
+                        ERROR          = sprintf(.("ERROR: %s"), notice$title),
+                        STRONG_WARNING = sprintf(.("WARNING: %s"), notice$title),
+                        WARNING        = sprintf(.("WARNING: %s"), notice$title),
+                        notice$title)
+                    paste0(header, "\n", notice$content)
                 }, character(1))
 
                 self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
@@ -192,7 +246,8 @@ vennClass <- if (requireNamespace('jmvcore'))
 
                 for (slot in waiting) {
                     var <- self$options[[slot]]
-                    counts <- table(self$data[[var]])
+                    col_clean <- private$.normalizeMissingFactorLevels(self$data[[var]])
+                    counts <- table(col_clean)
                     counts <- counts[!is.na(names(counts)) & nzchar(names(counts)) & counts > 0]
                     private$.addNotice(
                         "INFO",
@@ -290,22 +345,9 @@ vennClass <- if (requireNamespace('jmvcore'))
             .run = function() {
                 private$.checkpoint()
 
-                # Reset message accumulators at the start of each run
-                private$.errors <- character(0)
-                private$.warnings <- character(0)
-                private$.info <- character(0)
+                # Reset notices at the start of each run
                 private$.noticeList <- list()
                 private$.renderNotices()
-
-                # .displayNotices() only ever WRITES to these three Html items, so a
-                # resolved condition would otherwise stay on screen: exclude every case
-                # with a row filter (red "Dataset is empty" panel), then remove the
-                # filter, and the completed analysis would still be topped by the stale
-                # error. Blank and hide them here; this run repaints whatever still applies.
-                for (nm in c("validationErrors", "validationWarnings", "analysisInfo")) {
-                    self$results[[nm]]$setContent("")
-                    self$results[[nm]]$setVisible(FALSE)
-                }
 
                 # summary's rows are laid by .init() and only filled here with setRow(),
                 # so re-entering .run() (a panel toggle such as showGlossary is not in the
@@ -335,19 +377,29 @@ vennClass <- if (requireNamespace('jmvcore'))
                         trueCount = "", falseCount = "",
                         totalCount = "", truePercentage = ""))
 
-                # Validate required variables and their true levels
-                if (!private$.validateVariables()) {
-                    private$.displayNotices()
-                    return()  # Validation failed, errors already accumulated
+                # Hide welcome panel before validation early-returns whenever both
+                # required variables are selected (VAL-venn-09).
+                if (!is.null(self$options$var1) && !is.null(self$options$var2)) {
+                    self$results$welcome$setVisible(FALSE)
                 }
 
-                # If no plot type selected, default to ggvenn for user feedback.
-                # NOTE: self$options is read-only at runtime (assigning to an option
-                # active-binding errors with "unused argument"), so we track the
-                # fallback in a local flag and force the ggvenn plot visible below
-                # instead of mutating the option.
-                default_to_ggvenn <- (!self$options$show_ggvenn && !self$options$show_ggVennDiagram &&
+                # Validate required variables and their true levels
+                if (!private$.validateVariables()) {
+                    return()  # Validation failed; ERROR notice already rendered
+                }
+
+                # If no plot type selected, default to ggvenn for 2-4 sets or
+                # ggVennDiagram for 5-7 sets (since ggvenn supports at most 4 sets,
+                # IND-venn-07c). NOTE: self$options is read-only at runtime, so we
+                # track the fallback locally and set visibility on both branches below.
+                no_plot_selected <- (!self$options$show_ggvenn && !self$options$show_ggVennDiagram &&
                     !self$options$show_upsetR && !self$options$show_complexUpset)
+                n_vars_chosen <- sum(!vapply(list(
+                    self$options$var1, self$options$var2, self$options$var3,
+                    self$options$var4, self$options$var5, self$options$var6,
+                    self$options$var7), is.null, logical(1)))
+                default_to_ggvenn <- no_plot_selected && n_vars_chosen <= 4L
+                default_to_ggvd   <- no_plot_selected && n_vars_chosen > 4L
                 
                 # Control welcome panel visibility based on variable selection
                 if (is.null(self$options$var1) || is.null(self$options$var2)) {
@@ -369,67 +421,87 @@ vennClass <- if (requireNamespace('jmvcore'))
                     welcome_content <- paste0(
                         "<div style='font-family: Arial, sans-serif; max-width: 800px; line-height: 1.4;'>",
                         "<div style='background-color: rgba(88, 88, 88, 0.06); border: 2px solid #333; padding: 20px; margin-bottom: 20px; color: inherit;'>",
-                        "<h2 style='margin: 0 0 10px 0; font-size: 20px; color: inherit;'>Venn Diagram Analysis</h2>",
-                        "<p style='margin: 0; font-size: 14px; color: inherit;'>Visualize overlaps and intersections between categorical variables</p>",
+                        "<h2 style='margin: 0 0 10px 0; font-size: 20px; color: inherit;'>", .("Venn Diagram Analysis"), "</h2>",
+                        "<p style='margin: 0; font-size: 14px; color: inherit;'>", .("Visualize overlaps and intersections between categorical variables"), "</p>",
                         "</div>",
 
                         "<div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid #333; padding: 15px; margin-bottom: 20px; color: inherit;'>",
-                        "<h3 style='margin: 0 0 10px 0; color: inherit; font-size: 16px;'>Setup Progress</h3>"
+                        "<h3 style='margin: 0 0 10px 0; color: inherit; font-size: 16px;'>", .("Setup Progress"), "</h3>"
                     )
 
                     # Progress indicators - simple and accessible
                     if (has_var1 && has_var2 && has_var1_level && has_var2_level) {
                         welcome_content <- paste0(welcome_content,
-                            "<div style='font-weight: bold; margin-bottom: 10px;'>",
-                            "[READY] Variables: 2 required + ", optional_vars, " optional | Levels: Selected</div>",
-                            "<p style='margin: 0;'>Minimum requirements met. Analysis will begin automatically.</p>"
+                            "<div style='font-weight: bold; margin-bottom: 10px;'>[READY] ",
+                            sprintf(.("Variables: 2 required + %d optional | Levels: Selected"), optional_vars),
+                            "</div>",
+                            "<p style='margin: 0;'>", .("Minimum requirements met. Analysis will begin automatically."), "</p>"
                         )
                     } else {
+                        v1_status <- if (has_var1 && has_var1_level) {
+                            .("Variable 1: Selected + Level")
+                        } else if (has_var1) {
+                            .("Variable 1: Selected")
+                        } else {
+                            .("Variable 1: Not selected")
+                        }
+                        v2_status <- if (has_var2 && has_var2_level) {
+                            .("Variable 2: Selected + Level")
+                        } else if (has_var2) {
+                            .("Variable 2: Selected")
+                        } else {
+                            .("Variable 2: Not selected")
+                        }
+                        opt_line <- if (optional_vars > 0) {
+                            paste0("<div style='margin-bottom: 10px;'>[+] ",
+                                   sprintf(.("Optional Variables: %d"), optional_vars),
+                                   "</div>")
+                        } else {
+                            ""
+                        }
                         welcome_content <- paste0(welcome_content,
                             "<div style='margin-bottom: 10px;'>",
-                            if(has_var1) "[]" else "[ ]", " Variable 1: ", if(has_var1) "Selected" else "Not selected",
-                            if(has_var1 && has_var1_level) " + Level" else "", "</div>",
+                            if (has_var1) "[x] " else "[ ] ", v1_status, "</div>",
                             "<div style='margin-bottom: 10px;'>",
-                            if(has_var2) "[]" else "[ ]", " Variable 2: ", if(has_var2) "Selected" else "Not selected",
-                            if(has_var2 && has_var2_level) " + Level" else "", "</div>",
-                            if(optional_vars > 0) paste0("<div style='margin-bottom: 10px;'>[+] Optional Variables: ", optional_vars, "</div>") else ""
+                            if (has_var2) "[x] " else "[ ] ", v2_status, "</div>",
+                            opt_line
                         )
                     }
 
                     welcome_content <- paste0(welcome_content,
                         "</div>",
 
-                        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): flex div instead of layout <table> (guide §26)
+                        # library-audit 2026-10-23 meddecide [HIGH] DONE (same class): flex div instead of layout <table> (guide Section 26)
                         "<div style='display: flex; flex-wrap: wrap; gap: 15px; margin-bottom: 20px;'>",
                         "<div style='flex: 1 1 260px; border: 1px solid #ccc; padding: 15px;'>",
-                        "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>Quick Start Guide</h4>",
+                        "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>", .("Quick Start Guide"), "</h4>",
                         "<ol style='margin: 0; padding-left: 20px; font-size: 14px;'>",
-                        "<li>Select your <strong>Primary Variable</strong> (Variable 1)</li>",
-                        "<li>Choose which level represents the <strong>'true' condition</strong></li>",
-                        "<li>Add a <strong>Secondary Variable</strong> (Variable 2)</li>",
-                        "<li>Select its <strong>'true' level</strong></li>",
-                        "<li>Optionally add Variables 3-7 for complex analysis</li>",
-                        "<li>Configure plot options and styling</li>",
+                        "<li>", .("Select your <strong>Primary Variable</strong> (Variable 1)"), "</li>",
+                        "<li>", .("Choose which level represents the <strong>'true' condition</strong>"), "</li>",
+                        "<li>", .("Add a <strong>Secondary Variable</strong> (Variable 2)"), "</li>",
+                        "<li>", .("Select its <strong>'true' level</strong>"), "</li>",
+                        "<li>", .("Optionally add Variables 3-7 for complex analysis"), "</li>",
+                        "<li>", .("Configure plot options and styling"), "</li>",
                         "</ol></div>",
 
                         "<div style='flex: 1 1 260px; border: 1px solid #ccc; padding: 15px;'>",
-                        "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>Visualization Options</h4>",
+                        "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>", .("Visualization Options"), "</h4>",
                         "<ul style='margin: 0; padding-left: 20px; font-size: 14px;'>",
-                        "<li><strong>ggvenn:</strong> Classic 2-3 variable Venn diagrams</li>",
-                        "<li><strong>ggVennDiagram:</strong> Advanced customizable Venn plots</li>",
-                        "<li><strong>UpSetR:</strong> Matrix-style intersection plots for 3+ variables</li>",
-                        "<li><strong>ComplexUpset:</strong> Enhanced UpSet with annotations</li>",
-                        "<li><strong>Set calculations:</strong> Detailed overlap statistics</li>",
+                        "<li>", .("<strong>Classic Venn diagram (ggvenn):</strong> Classic Venn diagrams for up to 4 variables"), "</li>",
+                        "<li>", .("<strong>Advanced Venn diagram (ggVennDiagram):</strong> Customizable Venn plots for 2-7 variables"), "</li>",
+                        "<li>", .("<strong>Classic UpSet plot (UpSetR):</strong> Matrix-style intersection plots for 4+ variables"), "</li>",
+                        "<li>", .("<strong>Annotated UpSet plot (ComplexUpset):</strong> Enhanced UpSet plots with percentage labels and size filtering"), "</li>",
+                        "<li>", .("<strong>Set calculations:</strong> Detailed overlap, unique-member, and union statistics"), "</li>",
                         "</ul></div></div>",
 
                         "<div style='background-color: rgba(155, 155, 155, 0.06); border: 1px solid #ccc; padding: 15px; color: inherit;'>",
-                        "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>Clinical Applications</h4>",
+                        "<h4 style='margin: 0 0 10px 0; font-size: 15px;'>", .("Clinical Applications"), "</h4>",
                         "<ul style='margin: 0; padding-left: 20px; font-size: 14px;'>",
-                        "<li><strong>Biomarker overlap:</strong> Analyze multiple tumor markers or expression patterns</li>",
-                        "<li><strong>Treatment response:</strong> Compare response across different therapies</li>",
-                        "<li><strong>Risk factors:</strong> Examine comorbidity patterns and risk combinations</li>",
-                        "<li><strong>Diagnostic concordance:</strong> Compare agreement between different tests or raters</li>",
-                        "<li><strong>Variable naming:</strong> Supports names with spaces and numbers (e.g., 'Rater 3', 'Marker 2A')</li>",
+                        "<li>", .("<strong>Biomarker overlap:</strong> Analyze multiple tumor markers or expression patterns"), "</li>",
+                        "<li>", .("<strong>Treatment response:</strong> Compare response across different therapies"), "</li>",
+                        "<li>", .("<strong>Risk factors:</strong> Examine comorbidity patterns and risk combinations"), "</li>",
+                        "<li>", .("<strong>Diagnostic concordance:</strong> Compare agreement between different tests or raters"), "</li>",
+                        "<li>", .("<strong>Variable naming:</strong> Supports names with spaces and numbers (e.g., 'Rater 3', 'Marker 2A')"), "</li>",
                         "</ul></div></div>"
                     )
 
@@ -457,20 +529,17 @@ vennClass <- if (requireNamespace('jmvcore'))
                         private$.addNotice(
                             "INFO",
                             .("Defaulting to the ggvenn Diagram"),
-                            .("No plot type is selected, so the classic ggvenn diagram below is drawn by default. Tick ggVennDiagram, UpSetR or ComplexUpset in Plot Selection to choose a different one."))
+                            .("No plot type is selected, so the classic Venn diagram below is drawn by default. Tick Advanced Venn diagram, Classic UpSet plot, or Annotated UpSet plot in Plot Selection to choose a different one."))
+                    } else if (default_to_ggvd) {
+                        private$.addNotice(
+                            "INFO",
+                            .("Defaulting to the ggVennDiagram Plot"),
+                            .("No plot type is selected and more than 4 variables are chosen (exceeding the 4-set limit of the classic Venn diagram), so the advanced Venn diagram below is drawn by default. Tick Classic UpSet plot or Annotated UpSet plot in Plot Selection for matrix-style intersection plots."))
                     }
 
                     # Generate explanatory content if requested
                     if (self$options$explanatory || self$options$aboutAnalysis) {
                         private$.generateAboutAnalysis()
-                    }
-
-                    # Empty dataset check
-                    if (nrow(self$data) == 0) {
-                        private$.errors <- c(private$.errors,
-                            'Dataset contains no complete rows. Please check your data and ensure at least one complete observation exists.')
-                        private$.displayNotices()
-                        return()
                     }
 
                     # CRITICAL FIX: Capture original data BEFORE any filtering
@@ -505,57 +574,67 @@ vennClass <- if (requireNamespace('jmvcore'))
                     # This prevents dropping cases with NAs in unrelated columns
                     selected_data <- original_data[, selected_vars, drop = FALSE]
 
-                    # An explicit NA LEVEL (addNA(), factor(exclude = NULL)) is missing
-                    # data wearing a level's clothes. is.na() is FALSE for those cases,
-                    # so jmvcore::naOmit() keeps them; and `Ops.factor` compares level
-                    # CODES, so `f == var1true` returns FALSE rather than NA for them.
-                    # The case was therefore counted as a NEGATIVE: it inflated the
-                    # False column and the denominator of every percentage, and the
-                    # CASE EXCLUSION warning never mentioned it. Re-levelling without
-                    # the NA level restores real NAs, so naOmit() drops those rows and
-                    # the existing exclusion warning discloses them like any other
-                    # missing value. Do NOT "fix" this with an is.na() guard on the
-                    # comparison - that keeps scoring a missing marker as negative.
-                    for (nm in names(selected_data)) {
-                        col <- selected_data[[nm]]
-                        if (is.factor(col) && anyNA(levels(col)))
-                            selected_data[[nm]] <- factor(
-                                col, levels = levels(col)[!is.na(levels(col))])
+                    # Normalize explicit NA levels (addNA()) and literal "NaN" levels
+                    # produced by the wrapper's as.factor() on numeric NaN columns so
+                    # naOmit() excludes them and the exclusion warning discloses them
+                    # like any other missing value (VAL-venn-08, IND-venn-01).
+                    selected_true_map <- stats::setNames(
+                        list(var1true, var2true, var3true, var4true, var5true, var6true, var7true),
+                        paste0("var", 1:7)
+                    )
+                    selected_var_slots <- list(var1, var2, var3, var4, var5, var6, var7)
+                    for (si in seq_along(selected_var_slots)) {
+                        nm <- selected_var_slots[[si]]
+                        if (!is.null(nm) && nm %in% names(selected_data)) {
+                            selected_data[[nm]] <- private$.normalizeMissingFactorLevels(
+                                selected_data[[nm]],
+                                true_level = selected_true_map[[si]]
+                            )
+                        }
                     }
 
                     # Apply naOmit ONLY to selected variables, not entire dataset.
-                    # nrow(full_data) IS the number of complete cases on the selected
-                    # variables, so a separate complete.cases() count added nothing and
-                    # was never read.
+                    # Record complete-case mask BEFORE naOmit so surviving row indices
+                    # are exact even when data carries non-integer rownames (e.g., patient
+                    # IDs or mtcars) where as.integer(rownames(full_data)) is NA (VAL-venn-03).
+                    cc_mask <- stats::complete.cases(selected_data)
                     full_data <- jmvcore::naOmit(selected_data)
                     excluded_n <- original_n - nrow(full_data)
 
                     # Complementary missingness (var1 present where var2 is NA and vice
                     # versa) leaves NO complete case. Everything downstream then divides
                     # by zero: the summary table shows NaN in a percent-formatted column,
-                    # .powerAdvisories returns early so no caution is raised, and the
-                    # Analysis Information panel reports a successful run over N=0.
+                    # .powerAdvisories returns early so no caution is raised.
                     if (nrow(full_data) == 0) {
-                        private$.errors <- c(private$.errors, sprintf(
-                            'No case has a non-missing value for every selected variable, so there is nothing to count or draw. Original N=%d, complete cases=0. Select fewer variables, or inspect the missing-data pattern of the selected variables.',
-                            original_n))
-                        private$.displayNotices()
+                        private$.addNotice(
+                            "ERROR",
+                            .("No Complete Cases Available"),
+                            sprintf(.("No case has a non-missing value for every selected variable, so there is nothing to count or draw. Original N=%d, complete cases=0. Select fewer variables, or inspect the missing-data pattern of the selected variables."),
+                                    original_n))
                         return()
                     }
 
                     # CRITICAL WARNING: Report case loss if any exclusions occurred
                     if (excluded_n > 0) {
                         excluded_pct <- round(100 * excluded_n / original_n, 1)
-                        private$.warnings <- c(private$.warnings, sprintf(
-                            'CASE EXCLUSION: %d cases (%.1f%%) were dropped because at least one selected variable was missing. Original N=%d, Final N=%d. Every count and percentage below, and every region of the diagrams, describes only those %d complete cases; consider whether the excluded cases differ systematically before generalising.',
-                            excluded_n, excluded_pct, original_n, nrow(full_data), nrow(full_data)
-                        ))
+                        excl_msg <- if (identical(as.integer(excluded_n), 1L)) {
+                            sprintf(.("CASE EXCLUSION: 1 case (%.1f%%) was dropped because at least one selected variable was missing. Original N=%d, Final N=%d. Every count and percentage below, and every region of the diagrams, describes only those %d complete cases; consider whether the excluded case differs systematically before generalizing."),
+                                    excluded_pct, original_n, nrow(full_data), nrow(full_data))
+                        } else {
+                            sprintf(.("CASE EXCLUSION: %d cases (%.1f%%) were dropped because at least one selected variable was missing. Original N=%d, Final N=%d. Every count and percentage below, and every region of the diagrams, describes only those %d complete cases; consider whether the excluded cases differ systematically before generalizing."),
+                                    excluded_n, excluded_pct, original_n, nrow(full_data), nrow(full_data))
+                        }
+                        private$.addNotice("WARNING", .("Case Exclusion"), excl_msg)
                     }
 
-                    # Restore row numbers for tracking
-                    row_numbers <- suppressWarnings(as.integer(rownames(full_data)))
-                    if (length(row_numbers) != nrow(full_data) || any(is.na(row_numbers))) {
-                        row_numbers <- seq_len(nrow(full_data))
+                    # Restore original row numbers for tracking (preserves jamovi filter
+                    # rownames when integer, and uses true surviving indices when rownames
+                    # are character/non-numeric so missing rows never shift patients).
+                    orig_rn <- suppressWarnings(as.integer(rownames(original_data)))
+                    if (length(orig_rn) == original_n && !anyNA(orig_rn) && !anyDuplicated(orig_rn)) {
+                        row_numbers <- orig_rn[cc_mask]
+                    } else {
+                        row_numbers <- which(cc_mask)
                     }
 
                     # Two variables whose names sanitise to the SAME syntactic name
@@ -583,83 +662,21 @@ vennClass <- if (requireNamespace('jmvcore'))
                     name_mapping <- list()
 
                     # Process each variable with robust error handling for problematic names
-                    if (!is.null(self$options$var1)) {
-                        safe_name1 <- safe_lookup[[var1]]
-                        tryCatch({
-                            mydata[[safe_name1]] <- ifelse(full_data[[var1]] == var1true, TRUE, FALSE)
-                            name_mapping[[safe_name1]] <- var1
-                        }, error = function(e) {
-                            # Route the raw column name through jamovi's escaped error channel
-                            jmvcore::reject(
-                                .("Error processing variable '{}': {}. Try using backticks around the variable name: `{}`"),
-                                code = NULL, var1, e$message, var1)
-                        })
-                    }
-                    if (!is.null(self$options$var2)) {
-                        safe_name2 <- safe_lookup[[var2]]
-                        tryCatch({
-                            mydata[[safe_name2]] <- ifelse(full_data[[var2]] == var2true, TRUE, FALSE)
-                            name_mapping[[safe_name2]] <- var2
-                        }, error = function(e) {
-                            jmvcore::reject(
-                                .("Error processing variable '{}': {}. Try using backticks around the variable name: `{}`"),
-                                code = NULL, var2, e$message, var2)
-                        })
-                    }
-                    if (!is.null(self$options$var3)) {
-                        safe_name3 <- safe_lookup[[var3]]
-                        tryCatch({
-                            mydata[[safe_name3]] <- ifelse(full_data[[var3]] == var3true, TRUE, FALSE)
-                            name_mapping[[safe_name3]] <- var3
-                        }, error = function(e) {
-                            jmvcore::reject(
-                                .("Error processing variable '{}': {}. Try using backticks around the variable name: `{}`"),
-                                code = NULL, var3, e$message, var3)
-                        })
-                    }
-                    if (!is.null(self$options$var4)) {
-                        safe_name4 <- safe_lookup[[var4]]
-                        tryCatch({
-                            mydata[[safe_name4]] <- ifelse(full_data[[var4]] == var4true, TRUE, FALSE)
-                            name_mapping[[safe_name4]] <- var4
-                        }, error = function(e) {
-                            jmvcore::reject(
-                                .("Error processing variable '{}': {}. Try using backticks around the variable name: `{}`"),
-                                code = NULL, var4, e$message, var4)
-                        })
-                    }
-                    if (!is.null(self$options$var5)) {
-                        safe_name5 <- safe_lookup[[var5]]
-                        tryCatch({
-                            mydata[[safe_name5]] <- ifelse(full_data[[var5]] == var5true, TRUE, FALSE)
-                            name_mapping[[safe_name5]] <- var5
-                        }, error = function(e) {
-                            jmvcore::reject(
-                                .("Error processing variable '{}': {}. Try using backticks around the variable name: `{}`"),
-                                code = NULL, var5, e$message, var5)
-                        })
-                    }
-                    if (!is.null(self$options$var6)) {
-                        safe_name6 <- safe_lookup[[var6]]
-                        tryCatch({
-                            mydata[[safe_name6]] <- ifelse(full_data[[var6]] == var6true, TRUE, FALSE)
-                            name_mapping[[safe_name6]] <- var6
-                        }, error = function(e) {
-                            jmvcore::reject(
-                                .("Error processing variable '{}': {}. Try using backticks around the variable name: `{}`"),
-                                code = NULL, var6, e$message, var6)
-                        })
-                    }
-                    if (!is.null(self$options$var7)) {
-                        safe_name7 <- safe_lookup[[var7]]
-                        tryCatch({
-                            mydata[[safe_name7]] <- ifelse(full_data[[var7]] == var7true, TRUE, FALSE)
-                            name_mapping[[safe_name7]] <- var7
-                        }, error = function(e) {
-                            jmvcore::reject(
-                                .("Error processing variable '{}': {}. Try using backticks around the variable name: `{}`"),
-                                code = NULL, var7, e$message, var7)
-                        })
+                    for (si in seq_along(selected_var_slots)) {
+                        var_name <- selected_var_slots[[si]]
+                        if (!is.null(var_name)) {
+                            safe_name <- safe_lookup[[var_name]]
+                            var_true <- selected_true_map[[si]]
+                            tryCatch({
+                                mydata[[safe_name]] <- ifelse(full_data[[var_name]] == var_true, TRUE, FALSE)
+                                name_mapping[[safe_name]] <- var_name
+                            }, error = function(e) {
+                                # Route the raw column name through jamovi's escaped error channel
+                                jmvcore::reject(
+                                    .("Error processing variable '{}': {}. Try using backticks around the variable name: `{}`"),
+                                    code = NULL, var_name, e$message, var_name)
+                            })
+                        }
                     }
 
                     # Store name mapping for use in plots and calculations
@@ -687,7 +704,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                     if (self$options$show_ggvenn || default_to_ggvenn) {
                         self$results$plotGgvenn$setState(plotDataVenn)
                     }
-                    if (self$options$show_ggVennDiagram) {
+                    self$results$plotGgVennDiagram$setVisible(self$options$show_ggVennDiagram || default_to_ggvd)
+                    if (self$options$show_ggVennDiagram || default_to_ggvd) {
                         self$results$plotGgVennDiagram$setState(plotDataVenn)
                         n_sets_selected <- length(selected_vars)
                         if (self$options$shapeType != "auto" &&
@@ -714,8 +732,10 @@ vennClass <- if (requireNamespace('jmvcore'))
 
                     # Prepare data for Upset diagrams by converting logical values to integers.
                     private$.checkpoint()
-                    mydata2 <- mydata %>%
-                        dplyr::mutate(dplyr::across(.cols = dplyr::everything(), ~ as.integer(.)))
+                    mydata2 <- as.data.frame(
+                        lapply(mydata, as.integer),
+                        check.names = FALSE,
+                        stringsAsFactors = FALSE)
                     namescolumn2 <- names(mydata2)
                     # Same compact membership as plotDataVenn, coded 0/1 for UpSetR / ComplexUpset.
                     upset_patterns <- plotDataVenn$patterns
@@ -725,14 +745,32 @@ vennClass <- if (requireNamespace('jmvcore'))
                                           "names" = namescolumn2,
                                           "labels" = name_mapping)
 
+                    min_size_val <- self$options$minSize
+                    if (!is.numeric(min_size_val) || length(min_size_val) != 1L ||
+                        is.na(min_size_val) || min_size_val < 0)
+                        min_size_val <- 0L
+                    min_size_val <- as.integer(min_size_val)
+
                     if (self$options$show_upsetR) {
                         self$results$plotUpsetR$setState(plotDataUpset)
-                        if (self$options$minSize > 0) {
+                        if (nrow(mydata2) > 0 && sum(rowSums(mydata2) > 0) == 0) {
+                            private$.addNotice(
+                                "INFO",
+                                .("No Positive Cases for UpSetR Plot"),
+                                .("None of the analyzed observations are positive for any selected variable. UpSetR displays only non-empty intersections, so a message is shown instead of bars. Enable Annotated UpSet plot, Classic Venn diagram, or Advanced Venn diagram to view the all-negative cohort."))
+                        }
+                        if (identical(self$options$sortBy, "none")) {
+                            private$.addNotice(
+                                "INFO",
+                                .("Unsorted Order Is Not Supported by UpSetR"),
+                                .("Sort intersections by is set to 'None', which applies to the ComplexUpset engine only. UpSetR has no unsorted mode, so the UpSetR plot below is ordered by frequency instead. Switch on Annotated UpSet plot to view intersections in unsorted order."))
+                        }
+                        if (min_size_val > 0L) {
                             private$.addNotice(
                                 "INFO",
                                 .("Minimum Intersection Size Does Not Reach the UpSetR Plot"),
-                                sprintf(.("Minimum intersection size is set to %d, but that filter is applied by the ComplexUpset engine only. The UpSetR plot below still draws every intersection it finds, including ones with fewer than %d cases. Switch on the ComplexUpset plot to see the filtered version, or read the UpSetR bars as unfiltered."),
-                                        self$options$minSize, self$options$minSize))
+                                sprintf(.("Minimum intersection size is set to %d, but that filter is applied by the ComplexUpset engine only. The UpSetR plot below still draws every intersection it finds, including ones with fewer than %d cases. Switch on Annotated UpSet plot to see the filtered version, or read the UpSetR bars as unfiltered."),
+                                        min_size_val, min_size_val))
                         }
                     }
                     if (self$options$show_complexUpset) {
@@ -740,16 +778,32 @@ vennClass <- if (requireNamespace('jmvcore'))
                         # Minimum intersection size larger than any intersection in the
                         # data makes ComplexUpset abort. .plotComplexUpsetHelper drops
                         # the filter so a plot is still drawn; say so, or the filter
-                        # looks silently applied.
-                        max_intersection <- if (nrow(mydata2) > 0)
-                            max(table(apply(mydata2, 1, paste, collapse = "|"))) else 0L
-                        if (self$options$minSize > max_intersection) {
+                        # looks silently applied. Also warn when minSize exceeds every
+                        # positive intersection while remaining <= the all-negative bar
+                        # so the user knows why only 'Outside of known sets' appears.
+                        # Uses the already-compressed <=128 pattern counts in O(128).
+                        max_intersection <- if (length(plotDataVenn$counts) > 0L)
+                            max(plotDataVenn$counts) else 0L
+                        pos_pattern_mask <- if (nrow(plotDataVenn$patterns) > 0L)
+                            rowSums(plotDataVenn$patterns) > 0L else logical(0)
+                        max_pos_intersection <- if (any(pos_pattern_mask))
+                            max(plotDataVenn$counts[pos_pattern_mask]) else 0L
+                        if (min_size_val > max_intersection) {
                             private$.addNotice(
                                 "INFO",
                                 .("Minimum Intersection Size Is Larger Than Any Intersection"),
                                 sprintf(.("Minimum intersection size is set to %d, but the largest group of cases sharing one membership pattern contains %d cases. Filtering at %d would leave nothing to draw, so the filter has been switched off and the ComplexUpset plot below shows every intersection, unfiltered. Set the minimum intersection size to %d or less for it to take effect."),
-                                        self$options$minSize, max_intersection,
-                                        self$options$minSize, max_intersection))
+                                        min_size_val, max_intersection,
+                                        min_size_val, max_intersection))
+                        } else if (min_size_val > 0L &&
+                                   max_pos_intersection > 0L &&
+                                   min_size_val > max_pos_intersection) {
+                            private$.addNotice(
+                                "INFO",
+                                .("Minimum Intersection Size Hides All Positive Intersections"),
+                                sprintf(.("Minimum intersection size is set to %d, which exceeds the largest positive intersection (%d cases) while remaining at or below the all-negative cohort (%d cases). The ComplexUpset plot below therefore displays only the 'Outside of known sets' bar. Set minimum intersection size to %d or less to show positive intersections."),
+                                        min_size_val, max_pos_intersection,
+                                        max_intersection, max_pos_intersection))
                         }
                     }
 
@@ -803,8 +857,10 @@ vennClass <- if (requireNamespace('jmvcore'))
                         if (nrow(summaryData) > 0 && !all(is.na(summaryData$Level)))
                             self$results$summary$setNote("levels", .fmt(
                                 .("\"True\" means the variable equals the level selected for it: {levels}. Every count, percentage and sentence below calls that level positive."),
-                                levels = paste(sprintf("%s = %s", summaryData$Variable,
-                                              ifelse(is.na(summaryData$Level), .("(not set)"), summaryData$Level)),
+                                levels = paste(sprintf("%s = %s",
+                                              htmltools::htmlEscape(summaryData$Variable),
+                                              ifelse(is.na(summaryData$Level), .("(not set)"),
+                                                     htmltools::htmlEscape(summaryData$Level))),
                                       collapse = "; ")))
                     }
 
@@ -838,18 +894,6 @@ vennClass <- if (requireNamespace('jmvcore'))
                     if (self$options$showMembershipTable || self$options$membershipGroups) {
                         private$.generateMembershipTable(mydata, names(mydata), private$.name_mapping, row_numbers)
                     }
-
-                    # Analysis completion info
-                    num_sets <- sum(!sapply(list(self$options$var1, self$options$var2, self$options$var3,
-                                                 self$options$var4, self$options$var5, self$options$var6,
-                                                 self$options$var7), is.null))
-                    private$.info <- c(private$.info, sprintf(
-                        'Venn diagram analysis completed successfully for %d categorical variables across N=%d observations.',
-                        num_sets, nrow(full_data)
-                    ))
-
-                    # Display all accumulated notices
-                    private$.displayNotices()
                 }
             },
 
@@ -884,15 +928,15 @@ vennClass <- if (requireNamespace('jmvcore'))
                         "\n\n",
                         .("Recommended Solution:"),
                         "\n",
-                        .("\u{2022} Enable 'Show ggVennDiagram Plot' instead"),
+                        .("\u2022 Enable 'Advanced Venn diagram' instead"),
                         "\n",
-                        .("\u{2022} ggVennDiagram supports 5+ variables with better visualization"),
+                        .("\u2022 ggVennDiagram supports 5+ variables with better visualization"),
                         "\n\n",
                         .("Alternative Options:"),
                         "\n",
-                        .("\u{2022} Use UpSetR or ComplexUpset plots for complex intersections"),
+                        .("\u2022 Use UpSetR or ComplexUpset plots for complex intersections"),
                         "\n",
-                        .("\u{2022} Reduce to 4 or fewer variables for ggvenn visualization")
+                        .("\u2022 Reduce to 4 or fewer variables for ggvenn visualization")
                     )
 
                     # Create a text plot with the warning message
@@ -922,8 +966,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                 mydata2 <- private$.membershipRows(results)
                 namescolumn2 <- results$names
 
-                # Use ggvenn (classic)
-                plot <- private$.plotGgVenn(mydata2, namescolumn2, ggtheme)
+                # Use ggvenn (classic) with original user display names restored
+                plot <- private$.plotGgVenn(mydata2, namescolumn2, ggtheme, labels = results$labels)
 
                 # Print the Venn Diagram.
                 print(plot)
@@ -967,8 +1011,15 @@ vennClass <- if (requireNamespace('jmvcore'))
                     return(FALSE)
                 mydata2 <- private$.membershipRows(results)
 
-                # Generate the UpSetR plot
-                plot <- private$.plotUpsetRHelper(mydata2)
+                # Generate the UpSetR plot with original user display names restored
+                plot <- private$.plotUpsetRHelper(mydata2, labels = results$labels)
+
+                # All-negative data returns an informative ggplot message rather than an
+                # upset object; print it directly without overlaying the UpSetR title.
+                if (inherits(plot, "ggplot")) {
+                    print(plot)
+                    return(TRUE)
+                }
 
                 # Print the UpSetR plot
                 print(plot)
@@ -999,8 +1050,11 @@ vennClass <- if (requireNamespace('jmvcore'))
                     return(FALSE)
                 mydata2 <- private$.membershipRows(results)
 
-                # Generate the ComplexUpset plot
-                plot <- private$.plotComplexUpsetHelper(mydata2)
+                # Generate the ComplexUpset plot with original user display names restored
+                plot <- private$.plotComplexUpsetHelper(
+                    mydata2,
+                    labels = results$labels,
+                    pattern_counts = results$counts)
 
                 # Print the ComplexUpset plot
                 print(plot)
@@ -1010,11 +1064,14 @@ vennClass <- if (requireNamespace('jmvcore'))
             
             # Validation helper method
             .validateVariables = function() {
-                # Returns TRUE if validation passes, FALSE if errors found (errors accumulated in private$.errors)
+                # Returns TRUE if validation passes, FALSE if errors found (errors posted to notices)
 
                 # Check if dataset is empty
                 if (nrow(self$data) == 0) {
-                    private$.errors <- c(private$.errors, 'Dataset is empty. Please provide data with observations.')
+                    private$.addNotice(
+                        "ERROR",
+                        .("Dataset Is Empty"),
+                        .("Dataset is empty. Please provide data with observations."))
                     return(FALSE)
                 }
 
@@ -1029,19 +1086,35 @@ vennClass <- if (requireNamespace('jmvcore'))
 
                     if (!is.null(var_value)) {
                         var_data <- self$data[[var_value]]
+                        if (is.null(var_data)) {
+                            private$.addNotice(
+                                "ERROR",
+                                .("Variable Not Found"),
+                                sprintf(.("Variable '%s' was not found in the dataset."), var_value))
+                            return(FALSE)
+                        }
+                        # Strip explicit NA factor levels (addNA()) and literal "NaN"
+                        # levels produced by wrapper as.factor(NaN) BEFORE checking
+                        # all(is.na()) (VAL-venn-08, IND-venn-01).
+                        var_data <- private$.normalizeMissingFactorLevels(var_data, true_level = var_true_value)
                         # Checked before the level, or an all-missing variable would
                         # report "Available levels: " with an empty list, which names
                         # the symptom rather than the problem.
                         if (all(is.na(var_data))) {
-                            private$.errors <- c(private$.errors,
-                                sprintf("Variable '%s' contains only missing values. Please select a different variable with valid data.", var_value))
+                            private$.addNotice(
+                                "ERROR",
+                                .("Variable Contains Only Missing Values"),
+                                sprintf(.("Variable '%s' contains only missing values. Please select a different variable with valid data."), var_value))
                             return(FALSE)
                         }
                         if (!private$.levelUnset(var_true_value) &&
                             !var_true_value %in% levels(as.factor(var_data))) {
-                            available_levels <- paste(levels(as.factor(var_data)), collapse=", ")
-                            private$.errors <- c(private$.errors,
-                                sprintf("Selected 'true' level '%s' not found in Variable '%s'. Available levels: %s", var_true_value, var_value, available_levels))
+                            available_levels <- paste(levels(as.factor(var_data)), collapse = ", ")
+                            private$.addNotice(
+                                "ERROR",
+                                .("Selected True Level Not Found"),
+                                sprintf(.("Selected 'true' level '%s' not found in Variable '%s'. Available levels: %s"),
+                                        var_true_value, var_value, available_levels))
                             return(FALSE)
                         }
                     }
@@ -1070,13 +1143,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                     } else {
                         private$.addNotice(
                             "WARNING",
-                            paste0("Variable '", display_name, "' Was Left Out"),
-                            paste0("Variable '", display_name, "' holds ",
-                                class(column_data)[1],
-                                " values, which cannot be turned into the yes/no set membership this analysis needs, so its row in the summary table is left blank and it contributes no set to the diagrams. ",
-                                "Pick a nominal or ordinal variable (or a 0/1 numeric one) and set its 'true' level in the options, or recode '",
-                                display_name,
-                                "' into two categories first, then run the analysis again.")
+                            sprintf(.("Variable '%s' Was Left Out"), display_name),
+                            sprintf(.("Variable '%s' holds %s values, which cannot be turned into the yes/no set membership this analysis needs, so its row in the summary table is left blank and it contributes no set to the diagrams. Pick a nominal or ordinal variable (or a 0/1 numeric one) and set its 'true' level in the options, or recode '%s' into two categories first, then run the analysis again."),
+                                    display_name, class(column_data)[1], display_name)
                         )
                         return(NULL)
                     }
@@ -1097,8 +1166,10 @@ vennClass <- if (requireNamespace('jmvcore'))
                     FalseCount = false_count,
                     TotalCount = total_count,
                     # total_count is 0 only if the column is entirely NA; 0/0 would put
-                    # a NaN into a percent-formatted table column.
-                    TruePercentage = if (total_count > 0) round(true_count / total_count, 4) else NA_real_,
+                    # a NaN into a percent-formatted table column. Keep full double
+                    # precision (jamovi's format: pc handles display rounding) so prose
+                    # panels never suffer double-rounding contradictions (VAL-venn-04).
+                    TruePercentage = if (total_count > 0) true_count / total_count else NA_real_,
                     stringsAsFactors = FALSE
                 )
             },
@@ -1165,10 +1236,27 @@ vennClass <- if (requireNamespace('jmvcore'))
                     both_true <- sum(var1_data & var2_data, na.rm = TRUE)
                     both_pct <- round((both_true / total_n) * 100, 1)
                     
+                    has_level <- "Level" %in% names(summaryData)
+                    lvl1 <- if (has_level) summaryData$Level[1] else NA_character_
+                    lvl2 <- if (has_level) summaryData$Level[2] else NA_character_
+                    lbl1 <- if (!is.na(lvl1))
+                        sprintf("%s (%s)", htmltools::htmlEscape(var_names[1]), htmltools::htmlEscape(lvl1))
+                    else
+                        htmltools::htmlEscape(var_names[1])
+                    lbl2 <- if (!is.na(lvl2))
+                        sprintf("%s (%s)", htmltools::htmlEscape(var_names[2]), htmltools::htmlEscape(lvl2))
+                    else
+                        htmltools::htmlEscape(var_names[2])
+
+                    key_inter_sentence <- if (identical(as.integer(both_true), 1L)) {
+                        sprintf(.("1 case (%s%%) met both %s and %s."), both_pct, lbl1, lbl2)
+                    } else {
+                        sprintf(.("%s cases (%s%%) met both %s and %s."), both_true, both_pct, lbl1, lbl2)
+                    }
+
                     intersection_analysis <- paste0(
                         "<p><strong>", .("Key Intersection:"), "</strong> ",
-                        sprintf(.("%s cases (%s%%) had both %s and %s positive."), 
-                                both_true, both_pct, htmltools::htmlEscape(var_names[1]), htmltools::htmlEscape(var_names[2])),
+                        key_inter_sentence,
                         # Only the first two selected variables enter this sentence.
                         if (length(var_names) > 2)
                             paste0(" ", sprintf(.("This figure covers those two sets only; the other %d selected variable(s) (%s) do not enter it - read the diagram for higher-order intersections."),
@@ -1187,10 +1275,15 @@ vennClass <- if (requireNamespace('jmvcore'))
                     "<div style='background-color: rgba(33, 149, 236, 0.1); padding: 15px; border-radius: 5px; border-left: 4px solid #3498db; color: inherit;'>",
                     "<h4 style='color: inherit; margin-top: 0;'>", .("Clinical Summary"), "</h4>",
                     "<p><strong>", .("Dataset:"), "</strong> ", sprintf(.("%s cases analyzed"), total_n), "</p>",
-                    "<p><strong>", .("Most Prevalent:"), "</strong> ", 
-                    if (length(largest_vars) > 1)
+                    "<p><strong>", .("Most Prevalent:"), "</strong> ",
+                    if (largest_count == 0L)
+                        .("None of the selected variables had any positive cases (0 cases, 0%).")
+                    else if (length(largest_vars) > 1)
                         sprintf(.("%s were equally the most common (%s cases each, %s%%)."),
                                 htmltools::htmlEscape(largest_var), largest_count, largest_pct)
+                    else if (largest_count == 1L)
+                        sprintf(.("%s was most common (1 case, %s%%)."),
+                                htmltools::htmlEscape(largest_var), largest_pct)
                     else
                         sprintf(.("%s was most common (%s cases, %s%%)."),
                                 htmltools::htmlEscape(largest_var), largest_count, largest_pct), "</p>",
@@ -1219,18 +1312,18 @@ vennClass <- if (requireNamespace('jmvcore'))
                 individual_sentences <- sapply(seq_len(nrow(summaryData)), function(i) {
                     lvl <- if (has_level) summaryData$Level[i] else NA_character_
                     if (!is.na(lvl))
-                        sprintf("%s was %s in %s of %s cases (%s%%).",
+                        sprintf(.("%s was %s in %s of %s cases (%s%%)."),
                                 htmltools::htmlEscape(summaryData$Variable[i]),
                                 htmltools::htmlEscape(lvl),
                                 summaryData$TrueCount[i],
                                 total_n,
-                                round(summaryData$TruePercentage[i] * 100, 1))
+                                round((summaryData$TrueCount[i] / total_n) * 100, 1))
                     else
-                        sprintf("%s was positive in %s of %s cases (%s%%).",
+                        sprintf(.("%s was positive in %s of %s cases (%s%%)."),
                                 htmltools::htmlEscape(summaryData$Variable[i]),
                                 summaryData$TrueCount[i],
                                 total_n,
-                                round(summaryData$TruePercentage[i] * 100, 1))
+                                round((summaryData$TrueCount[i] / total_n) * 100, 1))
                 })
 
                 # Generate intersection analysis for clinical reporting
@@ -1260,58 +1353,92 @@ vennClass <- if (requireNamespace('jmvcore'))
                     var1_only <- sum(degree == 1 & var1_data, na.rm = TRUE)
                     var2_only <- sum(degree == 1 & var2_data, na.rm = TRUE)
 
-                    intersection_sentences <- sprintf(
-                        "Co-occurrence of %s and %s was observed in %s cases (%s%%). %s cases (%s%%) were positive for %s only, while %s cases (%s%%) were positive for %s only.",
-                        htmltools::htmlEscape(var_names[1]), htmltools::htmlEscape(var_names[2]), both_positive, both_pct,
-                        var1_only, round((var1_only/total_n)*100, 1), htmltools::htmlEscape(var_names[1]),
-                        var2_only, round((var2_only/total_n)*100, 1), htmltools::htmlEscape(var_names[2])
-                    )
+                    lvl1 <- if (has_level) summaryData$Level[1] else NA_character_
+                    lvl2 <- if (has_level) summaryData$Level[2] else NA_character_
+                    lbl1 <- if (!is.na(lvl1))
+                        sprintf("%s (%s)", htmltools::htmlEscape(var_names[1]), htmltools::htmlEscape(lvl1))
+                    else
+                        htmltools::htmlEscape(var_names[1])
+                    lbl2 <- if (!is.na(lvl2))
+                        sprintf("%s (%s)", htmltools::htmlEscape(var_names[2]), htmltools::htmlEscape(lvl2))
+                    else
+                        htmltools::htmlEscape(var_names[2])
+
+                    cooc_sentence <- if (identical(as.integer(both_positive), 1L)) {
+                        sprintf(.("Co-occurrence of %s and %s was observed in 1 case (%s%%)."),
+                                lbl1, lbl2, both_pct)
+                    } else {
+                        sprintf(.("Co-occurrence of %s and %s was observed in %s cases (%s%%)."),
+                                lbl1, lbl2, both_positive, both_pct)
+                    }
+                    excl1_pct <- round((var1_only / total_n) * 100, 1)
+                    excl2_pct <- round((var2_only / total_n) * 100, 1)
+                    excl1_sentence <- if (identical(as.integer(var1_only), 1L)) {
+                        sprintf(.("1 case (%s%%) met only %s."), excl1_pct, lbl1)
+                    } else {
+                        sprintf(.("%s cases (%s%%) met only %s."), var1_only, excl1_pct, lbl1)
+                    }
+                    excl2_sentence <- if (identical(as.integer(var2_only), 1L)) {
+                        sprintf(.("1 case (%s%%) met only %s."), excl2_pct, lbl2)
+                    } else {
+                        sprintf(.("%s cases (%s%%) met only %s."), var2_only, excl2_pct, lbl2)
+                    }
+                    intersection_sentences <- paste(cooc_sentence, excl1_sentence, excl2_sentence)
 
                     # The co-occurrence figure is pairwise; the "only" figures above are
                     # exclusive across every selected set. Say so, because with three or
                     # more sets the two clauses answer different questions.
                     if (length(var_names) > 2) {
-                        intersection_sentences <- paste0(intersection_sentences, sprintf(
-                            " The co-occurrence figure covers %s and %s alone, whereas \"only\" means positive for that variable and negative for the other %d selected variables; the remaining variable(s) (%s) and the higher-order intersections are shown in the diagram and, if enabled, in the Set Calculations panel.",
-                            htmltools::htmlEscape(var_names[1]), htmltools::htmlEscape(var_names[2]),
+                        caveat_sentence <- sprintf(
+                            .("The co-occurrence figure covers %s and %s alone, whereas \"only\" means meeting that condition and not the other %d selected variables; the remaining variable(s) (%s) and the higher-order intersections are shown in the diagram and, if enabled, in the Set Calculations panel."),
+                            lbl1, lbl2,
                             length(var_names) - 1,
-                            htmltools::htmlEscape(paste(var_names[-(1:2)], collapse = ", "))))
+                            htmltools::htmlEscape(paste(var_names[-(1:2)], collapse = ", ")))
+                        intersection_sentences <- paste(intersection_sentences, caveat_sentence)
                     }
                 }
 
                 # Generate comprehensive clinical paragraph
-                # Purely descriptive opener. This analysis performs no test of any
-                # kind, so "revealed distinct patterns" was an inferential claim being
-                # handed to the user as ready-to-paste manuscript prose.
-                clinical_paragraph <- sprintf(
-                    "Analysis of %s cases produced the following set membership counts. %s%s",
-                    total_n,
+                # Purely descriptive opener without unsourced qualitative bands (IND-venn-06a).
+                positivity_clause <- ""
+                if (length(var_names) >= 2) {
+                    per_var_pct <- (summaryData$TrueCount / total_n) * 100
+                    positivity_clause <- paste0(
+                        " ",
+                        sprintf(.("Across the selected variables, the average share of positive cases was %s%% (range across variables: %s%% to %s%%); overlap between variables is shown in the diagram and depends on how common each variable is."),
+                                round(mean(per_var_pct), 1),
+                                round(min(per_var_pct), 1),
+                                round(max(per_var_pct), 1)))
+                }
+                opener_sentence <- if (identical(as.integer(total_n), 1L)) {
+                    .("Analysis of 1 case produced the following set membership counts.")
+                } else {
+                    sprintf(.("Analysis of %s cases produced the following set membership counts."), total_n)
+                }
+                clinical_paragraph <- paste0(
+                    opener_sentence, " ",
                     paste(individual_sentences, collapse = " "),
-                    if (length(var_names) >= 2) {
-                        mean_overlap <- mean(summaryData$TrueCount) / total_n
-                        sprintf(paste0(" Across the selected variables, the average share of positive cases was %s;",
-                                       " overlap between variables is shown in the diagram and depends on how common each variable is."),
-                                if (mean_overlap > 0.5) "high" else if (mean_overlap > 0.2) "moderate" else "low")
-                    } else ""
+                    positivity_clause
                 )
 
                 report_content <- paste0(
                     "<div style='background-color: rgba(33, 152, 33, 0.07); padding: 15px; border-radius: 5px; border-left: 4px solid #27ae60; color: inherit;'>",
-                    "<h4 style='color: inherit; margin-top: 0;'> Copy-Ready Clinical Summary</h4>",
+                    "<h4 style='color: inherit; margin-top: 0;'>", .("Copy-Ready Clinical Summary"), "</h4>",
                     "<div style='background-color: rgba(255, 255, 255, 0.06); padding: 12px; border-radius: 3px; font-family: Georgia, serif; line-height: 1.6; border: 1px solid #e9ecef; color: inherit;'>",
-                    "<h6 style='margin: 0 0 8px 0; color: inherit;'>Clinical Report Template</h6>",
+                    "<h6 style='margin: 0 0 8px 0; color: inherit;'>", .("Clinical Report Template"), "</h6>",
                     "<p style='margin: 0 0 10px 0;'>", clinical_paragraph, "</p>",
                     if (intersection_sentences != "") paste0("<p style='margin: 0;'>", intersection_sentences, "</p>") else "",
                     "</div>",
                     "<div style='background-color: rgba(255, 255, 255, 0.06); padding: 10px; border-radius: 3px; margin-top: 8px; border: 1px solid #e9ecef; color: inherit;'>",
-                    "<h6 style='margin: 0 0 6px 0; color: inherit;'>Individual Variable Summary</h6>",
+                    "<h6 style='margin: 0 0 6px 0; color: inherit;'>", .("Individual Variable Summary"), "</h6>",
                     "<ul style='margin: 0; padding-left: 20px;'>",
                     paste0("<li>", individual_sentences, "</li>", collapse = ""),
                     "</ul>",
                     "</div>",
                     "<div style='margin-top: 10px; padding: 8px; background-color: rgba(33, 144, 255, 0.11); border-radius: 3px; color: inherit;'>",
-                    "<small> <strong>Usage:</strong> Select and copy text from either template above. ",
-                    "The clinical report template provides publication-ready prose, while the summary offers bullet-point details.</small>",
+                    "<small><strong>", .("Usage:"), "</strong> ",
+                    .("Select and copy text from either template above. The clinical report template provides publication-ready prose, while the summary offers bullet-point details."),
+                    "</small>",
                     "</div>",
                     "</div>"
                 )
@@ -1354,11 +1481,19 @@ vennClass <- if (requireNamespace('jmvcore'))
             },
 
             # Helper function for ggvenn plotting (classic)
-            .plotGgVenn = function(mydata2, namescolumn2, ggtheme) {
-                # Generate the Venn Diagram using ggvenn.
+            .plotGgVenn = function(mydata2, namescolumn2, ggtheme, labels = NULL) {
+                # Restore original variable names before passing to ggvenn (which quotes
+                # column names via rlang::sym()), avoiding make.names() labels like CD4..1
+                # or Marker.A on the figure (VAL-venn-01).
+                mydata2 <- private$.restoreDisplayNames(mydata2, labels)
+                plot_cols <- names(mydata2)
+
+                # Generate the Venn Diagram using ggvenn with an Okabe-Ito
+                # colorblind-safe default palette (up to 4 sets).
                 plot <- ggvenn::ggvenn(
                     data = mydata2,
-                    columns = namescolumn2
+                    columns = plot_cols,
+                    fill_color = c("#0072B2", "#E69F00", "#009E73", "#CC79A7")
                 )
 
                 # Enhance the plot with a title and a refined theme for improved presentation.
@@ -1381,7 +1516,39 @@ vennClass <- if (requireNamespace('jmvcore'))
             },
 
             # Helper function for UpSetR plotting
-            .plotUpsetRHelper = function(mydata2) {
+            .plotUpsetRHelper = function(mydata2, labels = NULL) {
+                # Restore original variable names so UpSetR displays the user's real set
+                # names instead of make.names() identifiers (VAL-venn-01).
+                mydata2 <- private$.restoreDisplayNames(mydata2, labels)
+
+                # UpSetR:::Counter() drops all-zero rows, so a dataset with zero positive
+                # cases in every variable leaves 0 rows and crashes UpSetR with
+                # "argument of length 0" (VAL-venn-02). Show a clear message plot instead.
+                if (nrow(mydata2) == 0L || sum(rowSums(mydata2) > 0) == 0L) {
+                    msg <- paste0(
+                        .("UpSetR Plot: No Positive Cases"),
+                        "\n\n",
+                        .("None of the analyzed observations are positive for any selected variable."),
+                        "\n",
+                        .("UpSetR displays only non-empty intersections."),
+                        "\n\n",
+                        .("Enable Annotated UpSet plot, Classic Venn diagram, or Advanced Venn diagram to view the all-negative cohort.")
+                    )
+                    return(
+                        ggplot2::ggplot() +
+                            ggplot2::annotate("text", x = 0.5, y = 0.5, label = msg,
+                                              hjust = 0.5, vjust = 0.5, size = 4,
+                                              color = "#2c3e50", lineheight = 1.2) +
+                            ggplot2::theme_void() +
+                            ggplot2::theme(
+                                plot.background = ggplot2::element_rect(fill = "#f8f9fa", color = "#dee2e6"),
+                                plot.margin = ggplot2::margin(20, 20, 20, 20)
+                            ) +
+                            ggplot2::xlim(0, 1) +
+                            ggplot2::ylim(0, 1)
+                    )
+                }
+
                 # Get user options.
                 # minSize is deliberately NOT read here: UpSetR's `cutoff` only takes
                 # effect in its group.by = "sets" branch, which this code never selects,
@@ -1389,7 +1556,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                 # byte-identical Main_bar data). The ComplexUpset engine applies the
                 # filter; .run() posts a notice when the two disagree.
                 sortBy <- self$options$sortBy
-                showAnnotations <- self$options$showAnnotations
+                showAnnotations <- isTRUE(self$options$showAnnotations)
+                if (!is.character(sortBy) || length(sortBy) != 1L || !sortBy %in% c("freq", "degree", "none"))
+                    sortBy <- "freq"
 
                 # Determine order.by parameter
                 orderBy <- switch(sortBy,
@@ -1399,19 +1568,32 @@ vennClass <- if (requireNamespace('jmvcore'))
                     "freq"  # default
                 )
 
-                # UpSetR::upset() defaults to nsets = 5 and SILENTLY drops the smallest
-                # sets beyond that, then computes every intersection bar over the
-                # survivors only. The UI offers up to 7 sets, so the default made a
-                # 6- or 7-set panel display wrong numbers with no warning. Pass the
-                # actual set count; nintersects = NA keeps every observed combination.
-                nsets <- ncol(mydata2)
+                # UpSetR::upset() has two traps:
+                # 1. It defaults to nsets = 5 and silently drops the smallest sets beyond 5.
+                # 2. UpSetR:::FindStartEnd() scans inward for columns with levels ("0","1")
+                #    or ("1") and SILENTLY SKIPS leading or trailing all-zero columns (or
+                #    crashes on 2-set one-empty-set / n = 1 data) (VAL-venn-02).
+                # Bookending `mydata2` with two unique all-1L sentinel columns outside
+                # `sets = actual_sets` forces FindStartEnd() to span every user column
+                # while Remove()/Wanted() immediately strips both sentinels before counting.
+                actual_sets <- names(mydata2)
+                nsets <- length(actual_sets)
+                pad_names <- utils::tail(
+                    make.unique(c(actual_sets, ".__upset_pad_l__", ".__upset_pad_r__")), 2L)
+                pad_vec <- rep(1L, nrow(mydata2))
+                upset_input <- cbind(
+                    stats::setNames(data.frame(pad_vec, check.names = FALSE), pad_names[1]),
+                    mydata2,
+                    stats::setNames(data.frame(pad_vec, check.names = FALSE), pad_names[2])
+                )
 
                 # Create UpSetR plot
                 # Note: For UpSetR, showAnnotations controls text visibility and scaling
                 if (showAnnotations) {
                     # Enhanced visibility: larger text and show intersection sizes
                     plot <- UpSetR::upset(
-                        mydata2,
+                        upset_input,
+                        sets = actual_sets,
                         nsets = nsets,
                         nintersects = NA,
                         order.by = orderBy,
@@ -1421,7 +1603,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                 } else {
                     # Minimal text: smaller scaling and hide numbers
                     plot <- UpSetR::upset(
-                        mydata2,
+                        upset_input,
+                        sets = actual_sets,
                         nsets = nsets,
                         nintersects = NA,
                         order.by = orderBy,
@@ -1435,12 +1618,20 @@ vennClass <- if (requireNamespace('jmvcore'))
             },
 
             # Helper function for ComplexUpset plotting
-            .plotComplexUpsetHelper = function(mydata2) {
+            .plotComplexUpsetHelper = function(mydata2, labels = NULL, pattern_counts = NULL) {
                 private$.checkpoint()
+                # Restore original variable names so ComplexUpset displays the user's real
+                # set names instead of make.names() identifiers (VAL-venn-01).
+                mydata2 <- private$.restoreDisplayNames(mydata2, labels)
                 # Get user options
                 sortBy <- self$options$sortBy
                 minSize <- self$options$minSize
-                showAnnotations <- self$options$showAnnotations
+                showAnnotations <- isTRUE(self$options$showAnnotations)
+                if (!is.character(sortBy) || length(sortBy) != 1L || !sortBy %in% c("freq", "degree", "none"))
+                    sortBy <- "freq"
+                if (!is.numeric(minSize) || length(minSize) != 1L || is.na(minSize) || minSize < 0)
+                    minSize <- 0L
+                minSize <- as.integer(minSize)
 
                 # Prepare data for ComplexUpset (convert back to logical from integer)
                 upset_data <- mydata2
@@ -1513,8 +1704,13 @@ vennClass <- if (requireNamespace('jmvcore'))
                 # PreinvasiveComponent: min_size = 77 leaves "Outside of known sets"
                 # alone, 1 of 8 patterns). An unsatisfiable filter is therefore dropped
                 # altogether, which is what the notice in .run() tells the user.
-                max_intersection <- if (nrow(upset_data) > 0)
-                    max(table(apply(upset_data, 1, paste, collapse = "|"))) else 0L
+                max_intersection <- if (!is.null(pattern_counts) && length(pattern_counts) > 0L) {
+                    max(pattern_counts)
+                } else if (nrow(upset_data) > 0L) {
+                    max(table(apply(upset_data, 1, paste, collapse = "|")))
+                } else {
+                    0L
+                }
                 effective_min_size <- if (minSize > max_intersection) 0 else minSize
 
                 plot <- ComplexUpset::upset(
@@ -1589,18 +1785,23 @@ vennClass <- if (requireNamespace('jmvcore'))
             # Helper function for ggVennDiagram plotting (advanced)
             .plotGgVennDiagramHelper = function(mydata2, namescolumn2, ggtheme, theme, labels = NULL) {
                 private$.checkpoint()
-                # Number of analysed cases, captured before mydata2 is replaced by the
-                # index-list form below. It is the denominator every other output in
-                # this analysis uses for percentages.
+                # Number of analysed cases and all-negative complement count, captured
+                # before mydata2 is replaced by the index-list form below. total_n is the
+                # denominator every other output in this analysis uses for percentages.
                 total_n <- nrow(mydata2)
+                none_n <- if (total_n > 0L)
+                    sum(rowSums(as.matrix(mydata2) != 0 & as.matrix(mydata2) != FALSE, na.rm = TRUE) == 0L)
+                else 0L
 
                 # ggVennDiagram expects a list of vectors containing row indices where each variable is TRUE
                 # Convert dataframe format to list format
 
                 # First convert to logical if needed
                 if (all(sapply(mydata2, function(x) all(x %in% c(0, 1))))) {
-                    mydata2 <- mydata2 %>%
-                        dplyr::mutate(dplyr::across(.cols = dplyr::everything(), ~ as.logical(.)))
+                    mydata2 <- as.data.frame(
+                        lapply(mydata2, as.logical),
+                        check.names = FALSE,
+                        stringsAsFactors = FALSE)
                 }
 
                 # Convert to list format required by ggVennDiagram
@@ -1639,6 +1840,39 @@ vennClass <- if (requireNamespace('jmvcore'))
                 # string in a notice.
                 if (!private$.isColour(edgeColor)) edgeColor <- "black"
                 if (!private$.isColour(setLabelColor)) setLabelColor <- "black"
+
+                # Defense-in-depth bounds/enum backstops for direct R callers using
+                # run(noThrow = TRUE) after mutating options past .a.yaml limits.
+                if (!is.character(regionLabels) || length(regionLabels) != 1L ||
+                    !regionLabels %in% c("count", "percent", "both", "none"))
+                    regionLabels <- "count"
+                if (!is.character(labelGeometry) || length(labelGeometry) != 1L ||
+                    !labelGeometry %in% c("label", "text"))
+                    labelGeometry <- "label"
+                if (!is.character(edgeLineType) || length(edgeLineType) != 1L ||
+                    !edgeLineType %in% c("solid", "dashed", "dotted", "dotdash", "longdash", "twodash"))
+                    edgeLineType <- "solid"
+                if (!is.numeric(labelPrecisionDigits) || length(labelPrecisionDigits) != 1L ||
+                    is.na(labelPrecisionDigits) || labelPrecisionDigits < 0 || labelPrecisionDigits > 3)
+                    labelPrecisionDigits <- 1L
+                labelPrecisionDigits <- as.integer(labelPrecisionDigits)
+                if (!is.numeric(setNameSize) || length(setNameSize) != 1L ||
+                    is.na(setNameSize) || setNameSize < 1 || setNameSize > 20)
+                    setNameSize <- 5
+                if (!is.numeric(labelSize) || length(labelSize) != 1L ||
+                    is.na(labelSize) || labelSize < 1 || labelSize > 20)
+                    labelSize <- 4
+                if (!is.numeric(edgeSize) || length(edgeSize) != 1L ||
+                    is.na(edgeSize) || edgeSize < 0.1 || edgeSize > 5)
+                    edgeSize <- 1
+                if (!is.numeric(edgeAlpha) || length(edgeAlpha) != 1L ||
+                    is.na(edgeAlpha) || edgeAlpha < 0 || edgeAlpha > 1)
+                    edgeAlpha <- 1
+                if (!is.numeric(fillAlpha) || length(fillAlpha) != 1L ||
+                    is.na(fillAlpha) || fillAlpha < 0 || fillAlpha > 1)
+                    fillAlpha <- 0.5
+                showSetLabels <- isTRUE(showSetLabels)
+                fillColorMapping <- isTRUE(fillColorMapping)
 
                 # Determine the shape. ggVennDiagram selects a shape through `shape_id`,
                 # which is looked up BEFORE the plot is drawn (process_data(shape_id=)).
@@ -1749,15 +1983,21 @@ vennClass <- if (requireNamespace('jmvcore'))
                             )
                             cols <- palette_fun(6)
                             cols <- grDevices::adjustcolor(cols, alpha.f = fillAlpha)
-                            return(ggplot2::scale_fill_gradientn(colours = cols, guide = "none"))
+                            return(ggplot2::scale_fill_gradientn(
+                                colours = cols, name = .("Count"), guide = "colorbar"))
                         }
 
+                        # Restrict continuous count shading to sequential RColorBrewer
+                        # palettes so fill luminance tracks intersection count
+                        # monotonically (Harrower & Brewer 2003, IND-venn-02).
                         if (requireNamespace("RColorBrewer", quietly = TRUE) &&
-                            colorPalette %in% rownames(RColorBrewer::brewer.pal.info)) {
+                            colorPalette %in% rownames(RColorBrewer::brewer.pal.info) &&
+                            identical(as.character(RColorBrewer::brewer.pal.info[colorPalette, "category"]), "seq")) {
                             max_colors <- RColorBrewer::brewer.pal.info[colorPalette, "maxcolors"]
                             cols <- RColorBrewer::brewer.pal(n = min(9, max_colors), name = colorPalette)
                             cols <- grDevices::adjustcolor(cols, alpha.f = fillAlpha)
-                            return(ggplot2::scale_fill_gradientn(colours = cols, guide = "none"))
+                            return(ggplot2::scale_fill_gradientn(
+                                colours = cols, name = .("Count"), guide = "colorbar"))
                         }
 
                         NULL
@@ -1767,13 +2007,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                 palette_scale <- build_palette_scale()
                 if (is.null(palette_scale)) {
                     adjusted_colors <- grDevices::adjustcolor(base_fill_colors, alpha.f = fillAlpha)
-                    # build_palette_scale() returns NULL for BOTH "no palette chosen"
-                    # and "fill colour mapping switched off", and the fallback below
-                    # is itself a count -> colour gradient. So unticking "Fill color
-                    # mapping" - whose label promises exactly the opposite - left the
-                    # regions still shaded by intersection size, and the option was
-                    # observably inert unless a palette happened to be selected.
-                    # Flatten the scale here so the box does what it says.
+                    # Flatten the scale when fillColorMapping is FALSE; show Count
+                    # colorbar when fillColorMapping is TRUE so readers can decode shading.
                     palette_scale <- if (!isTRUE(fillColorMapping))
                         ggplot2::scale_fill_gradient(
                             low = adjusted_colors[length(adjusted_colors)],
@@ -1783,7 +2018,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                         ggplot2::scale_fill_gradient(
                             low = adjusted_colors[1],
                             high = adjusted_colors[length(adjusted_colors)],
-                            guide = "none")
+                            name = .("Count"),
+                            guide = "colorbar")
                 }
 
                 if (!is.null(ggtheme)) {
@@ -1822,11 +2058,17 @@ vennClass <- if (requireNamespace('jmvcore'))
                         plot$layers[[edge_layer[1]]]$aes_params$alpha <- edgeAlpha
                 }
 
-                # Add title and remove axes for a cleaner Venn diagram display
+                # Add title, denominator/outside-count disclosure caption (MC2), and remove axes
+                none_pct <- if (total_n > 0L) round(100 * none_n / total_n, digits = labelPrecisionDigits) else 0
                 plot <- plot +
-                    ggplot2::ggtitle(.("Advanced Venn Diagram of Selected Variables")) +
+                    ggplot2::labs(
+                        title = .("Advanced Venn Diagram of Selected Variables"),
+                        caption = sprintf(.("Denominator: N = %d complete cases (%d, %s%% negative for all selected sets)"),
+                                          total_n, none_n, none_pct)
+                    ) +
                     ggplot2::theme(
                         plot.title = ggplot2::element_text(hjust = 0.5, face = "bold"),
+                        plot.caption = ggplot2::element_text(hjust = 0.5, size = 9),
                         axis.line.x = ggplot2::element_blank(),
                         axis.text.x = ggplot2::element_blank(),
                         axis.ticks.x = ggplot2::element_blank(),
@@ -1889,8 +2131,17 @@ vennClass <- if (requireNamespace('jmvcore'))
                             sum(rowSums(member_mat[, idx, drop = FALSE], na.rm = TRUE) ==
                                     length(idx)),
                             numeric(1))
+                        # Bracket-quote variable names containing " & " to match
+                        # .generateMembershipTable() and prevent delimiter ambiguity.
+                        overlap_tokens <- if (any(grepl(" & ", display_names, fixed = TRUE))) {
+                            ifelse(grepl(" & ", display_names, fixed = TRUE),
+                                   paste0("[", display_names, "]"),
+                                   display_names)
+                        } else {
+                            display_names
+                        }
                         names(overlap_counts) <- vapply(combos, function(idx)
-                            paste(display_names[idx], collapse = " & "), character(1))
+                            paste(overlap_tokens[idx], collapse = " & "), character(1))
                         calculations$overlaps <- overlap_counts
                     }
 
@@ -1909,16 +2160,14 @@ vennClass <- if (requireNamespace('jmvcore'))
                     }
 
                     # Format results for HTML output
-                    html_content <- "<div class='set-calculations'>"
-                    html_content <- paste0(html_content, "<h3>Set Calculations</h3>")
-
-                    # Always show basic information about the sets
-                    html_content <- paste0(html_content, "<h4>Set Information:</h4>")
+                    html_content <- paste0(
+                        "<div class='set-calculations'>",
+                        "<h3>", .("Set Calculations"), "</h3>",
+                        "<h4>", .("Set Information:"), "</h4>")
                     total_observations <- nrow(mydata2)
                     html_content <- paste0(html_content,
-                        "<p><strong>Total observations:</strong> ", total_observations, "</p>")
-                    html_content <- paste0(html_content,
-                        "<p><strong>Number of sets:</strong> ", length(namescolumn2), "</p>")
+                        "<p><strong>", .("Total observations:"), "</strong> ", total_observations, "</p>",
+                        "<p><strong>", .("Number of sets:"), "</strong> ", length(namescolumn2), "</p>")
 
                     if (length(calculations) > 0) {
                         # Both vectors are built above as NAMED numeric vectors keyed by
@@ -1928,53 +2177,66 @@ vennClass <- if (requireNamespace('jmvcore'))
                         pct <- function(x) formatC(100 * x / total_observations,
                                                    format = "f", digits = 1)
 
-                        renderCounts <- function(html, heading, counts, unit, empty_msg) {
+                        renderCounts <- function(html, heading, counts, empty_msg) {
                             html <- paste0(html, "<h4>", heading, "</h4>")
                             if (is.null(counts) || length(counts) == 0)
                                 return(paste0(html, "<p>", empty_msg, "</p>"))
                             labels <- names(counts)
                             for (i in seq_along(counts)) {
+                                val <- counts[[i]]
+                                count_text <- if (identical(as.integer(val), 1L)) {
+                                    sprintf(.("1 case (%s%%)"), pct(val))
+                                } else {
+                                    sprintf(.("%s cases (%s%%)"), val, pct(val))
+                                }
                                 html <- paste0(html,
                                     "<p><strong>", htmltools::htmlEscape(labels[i]), ":</strong> ",
-                                    counts[[i]], " ", unit, " (",
-                                    pct(counts[[i]]), "%)</p>")
+                                    count_text, "</p>")
                             }
                             html
                         }
 
                         if (!is.null(calculations$overlaps)) {
+                            overlap_heading <- if (ncol(member_mat) > 2L)
+                                .("Inclusive Intersection Sizes (cases positive for every set listed; may also be positive for other selected sets):")
+                            else
+                                .("Intersection Sizes (cases positive for every set listed):")
                             html_content <- renderCounts(
                                 html_content,
-                                "Intersection Sizes (cases positive for every set listed):",
-                                calculations$overlaps, "cases",
-                                "No intersections could be formed from the selected sets.")
+                                overlap_heading,
+                                calculations$overlaps,
+                                .("No intersections could be formed from the selected sets."))
                         }
 
                         if (!is.null(calculations$unique_members)) {
                             html_content <- renderCounts(
                                 html_content,
-                                "Unique Members per Set (cases positive for that set only):",
-                                calculations$unique_members, "cases",
-                                "No case is positive for exactly one of the selected sets.")
+                                .("Unique Members per Set (cases positive for that set only):"),
+                                calculations$unique_members,
+                                .("No case is positive for exactly one of the selected sets."))
                         }
 
                         if (!is.null(calculations$union)) {
-                            html_content <- paste0(html_content, "<h4>Union of All Sets:</h4>")
+                            html_content <- paste0(html_content, "<h4>", .("Union of All Sets:"), "</h4>")
                             union_size <- length(calculations$union)
+                            union_text <- if (identical(as.integer(union_size), 1L)) {
+                                sprintf(.("1 case (%s%%)"), pct(union_size))
+                            } else {
+                                sprintf(.("%s cases (%s%%)"), union_size, pct(union_size))
+                            }
                             html_content <- paste0(html_content,
-                                "<p><strong>Cases positive for at least one selected set:</strong> ",
-                                union_size, " cases (",
-                                pct(union_size), "%)</p>")
+                                "<p><strong>", .("Cases positive for at least one selected set:"), "</strong> ",
+                                union_text, "</p>")
                         }
                     } else if (!any(requested)) {
                         html_content <- paste0(html_content,
                             "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 10px; border: 1px solid #ffeaa7; border-radius: 4px; margin: 10px 0; color: inherit;'>",
-                            "<p><strong>Enable calculations:</strong></p>",
-                            "<p>No set calculation is currently switched on. Tick one or more of:</p>",
+                            "<p><strong>", .("Enable calculations:"), "</strong></p>",
+                            "<p>", .("No set calculation is currently switched on. Tick one or more of:"), "</p>",
                             "<ul>",
-                            "<li><strong>Overlap calculations:</strong> how many cases fall in every intersection of two or more sets</li>",
-                            "<li><strong>Unique member calculations:</strong> how many cases are positive for exactly one set</li>",
-                            "<li><strong>Union calculations:</strong> how many cases are positive for at least one set</li>",
+                            "<li>", .("<strong>Overlap calculations:</strong> how many cases fall in every intersection of two or more sets"), "</li>",
+                            "<li>", .("<strong>Unique member calculations:</strong> how many cases are positive for exactly one set"), "</li>",
+                            "<li>", .("<strong>Union calculations:</strong> how many cases are positive for at least one set"), "</li>",
                             "</ul>",
                             "</div>")
                     } else {
@@ -1982,16 +2244,16 @@ vennClass <- if (requireNamespace('jmvcore'))
                         # of telling the user to switch on the option they already used.
                         reasons <- character(0)
                         if (requested[["overlap"]] && length(namescolumn2) < 2)
-                            reasons <- c(reasons, "Overlap calculations need at least two sets.")
+                            reasons <- c(reasons, .("Overlap calculations need at least two sets."))
                         if (requested[["overlap"]] && length(namescolumn2) >= 2)
-                            reasons <- c(reasons, "Overlap calculations produced no result for these sets.")
+                            reasons <- c(reasons, .("Overlap calculations produced no result for these sets."))
                         if (requested[["discern"]])
-                            reasons <- c(reasons, "Unique-member calculations produced no result for these sets.")
+                            reasons <- c(reasons, .("Unique-member calculations produced no result for these sets."))
                         if (requested[["unite"]])
-                            reasons <- c(reasons, "Union calculations produced no result for these sets.")
+                            reasons <- c(reasons, .("Union calculations produced no result for these sets."))
                         html_content <- paste0(html_content,
                             "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 10px; border: 1px solid #ffeaa7; border-radius: 4px; margin: 10px 0; color: inherit;'>",
-                            "<p><strong>Requested calculations returned nothing:</strong></p><ul>",
+                            "<p><strong>", .("Requested calculations returned nothing:"), "</strong></p><ul>",
                             paste0("<li>", htmltools::htmlEscape(reasons), "</li>", collapse = ""),
                             "</ul></div>")
                     }
@@ -2006,10 +2268,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                     safe_error <- htmltools::htmlEscape(conditionMessage(e))
                     error_html <- paste0(
                         "<div style='background-color: rgba(216, 33, 50, 0.18); border-left: 4px solid #dc3545; padding: 12px; border-radius: 4px; color: inherit;'>",
-                        "<p><strong>Set calculations could not be completed.</strong> ",
-                        "The Venn and UpSet diagrams and the Summary of True Counts table are computed separately and are unaffected. ",
-                        "Switch off 'Set calculations' to hide this panel, or select fewer variables and run again.</p>",
-                        "<p>Technical detail: ", safe_error, "</p>",
+                        "<p><strong>", .("Set calculations could not be completed."), "</strong> ",
+                        .("The Venn and UpSet diagrams and the Summary of True Counts table are computed separately and are unaffected. Switch off 'Set calculations' to hide this panel, or select fewer variables and run again."), "</p>",
+                        "<p>", sprintf(.("Technical detail: %s"), safe_error), "</p>",
                         "</div>")
                     self$results$setCalculations$setContent(error_html)
                 })
@@ -2062,12 +2323,38 @@ vennClass <- if (requireNamespace('jmvcore'))
                             as.character(name_mapping[[safe_name]]) else safe_name
                     }, character(1))
                     member_mat <- as.matrix(mydata[, set_columns, drop = FALSE])
-                    group_labels <- if (nrow(mydata) == 0L) character() else
-                        apply(member_mat, 1L, function(z) {
-                            if (!any(z)) "None" else paste(display_names[z], collapse = " & ")
+                    # Guard against silent group-label collisions when a variable is
+                    # literally named "None" or contains the join delimiter " & "
+                    # (IND-venn-04). Keep standard "None" / "A & B" unchanged otherwise.
+                    empty_label <- if ("None" %in% display_names) {
+                        utils::tail(make.unique(c(display_names, "(None of selected sets)")), 1L)
+                    } else {
+                        "None"
+                    }
+                    label_tokens <- if (any(grepl(" & ", display_names, fixed = TRUE))) {
+                        ifelse(grepl(" & ", display_names, fixed = TRUE),
+                               paste0("[", display_names, "]"),
+                               display_names)
+                    } else {
+                        display_names
+                    }
+                    # Compute group labels once per distinct membership pattern (<= 2^7 = 128)
+                    # instead of row-by-row apply() over all N rows.
+                    group_labels <- if (nrow(mydata) == 0L) {
+                        character()
+                    } else {
+                        pat_key <- do.call(
+                            paste,
+                            c(lapply(mydata[, set_columns, drop = FALSE], as.integer), sep = "\r"))
+                        uniq_key <- unique(pat_key)
+                        uniq_mat <- member_mat[match(uniq_key, pat_key), , drop = FALSE]
+                        uniq_labels <- apply(uniq_mat, 1L, function(z) {
+                            if (!any(z)) empty_label else paste(label_tokens[z], collapse = " & ")
                         })
+                        uniq_labels[match(pat_key, uniq_key)]
+                    }
                     if (length(row_numbers) != nrow(mydata) || anyNA(row_numbers))
-                        stop("Membership row identifiers do not match the analysed rows.")
+                        stop(.("Membership row identifiers do not match the analyzed rows."))
                     original_names <- c("Row", "Group", display_names)
                     safe_col_names <- make.names(original_names, unique = TRUE)
                     columns <- c(list(row_numbers, group_labels),
@@ -2090,8 +2377,6 @@ vennClass <- if (requireNamespace('jmvcore'))
                         private$.writeMembershipGroups(group_labels, row_numbers)
                         return()
                     }
-
-                    state_data <- membership_data
 
                     # Map display names to safe column identifiers used internally by jamovi
 
@@ -2119,7 +2404,6 @@ vennClass <- if (requireNamespace('jmvcore'))
                     # Align data frame column names with the safe identifiers
                     names(membership_data) <- safe_col_names
 
-                    table$setState(state_data)
                     .deleteTableRows(table)
 
                     # Cap the rendered rows. jmvcore's addRow is called once per
@@ -2147,8 +2431,6 @@ vennClass <- if (requireNamespace('jmvcore'))
                         try({ table$setNote("truncated", NULL) }, silent = TRUE)
                     }
 
-                    try({ table$setNote(key = "error", note = NULL) }, silent = TRUE)
-
                     # `type: Output` options are client-driven: jmvtools emits
                     # OptionOutput$new("membershipGroups") with no value argument and
                     # leaves the name out of the generated wrapper's formals, so this
@@ -2161,9 +2443,11 @@ vennClass <- if (requireNamespace('jmvcore'))
                     private$.writeMembershipGroups(group_labels, row_numbers)
 
                 }, error = function(e) {
-                    self$results$membershipTable$setNote(
-                        key = "error",
-                        note = .fmt(.("Error in generating membership table: {err}"), err = e$message)
+                    private$.addNotice(
+                        "WARNING",
+                        .("Membership Table Could Not Be Generated"),
+                        sprintf(.("The membership table or membership groups column could not be generated. The Venn and UpSet diagrams and summary counts are computed separately and are unaffected. Technical detail: %s"),
+                                conditionMessage(e))
                     )
                 })
             },
@@ -2200,12 +2484,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                 }, error = function(e) {
                     private$.addNotice(
                         "WARNING",
-                        "Membership Table Is Incomplete",
-                        paste0("Only ", rows_added, " of ", nrow(data_frame),
-                            " case rows could be written into the membership table before an internal error stopped it, so the remaining cases are missing from that table. ",
-                            "The Venn and UpSet diagrams and the summary counts are computed separately and are unaffected. ",
-                            "You can switch off 'Show membership table' to hide it, or select fewer variables and run again. ",
-                            "Technical detail: ", conditionMessage(e))
+                        .("Membership Table Is Incomplete"),
+                        sprintf(.("Only %d of %d case rows could be written into the membership table before an internal error stopped it, so the remaining cases are missing from that table. The Venn and UpSet diagrams and the summary counts are computed separately and are unaffected. You can switch off 'Membership table' to hide it, or select fewer variables and run again. Technical detail: %s"),
+                                as.integer(rows_added), nrow(data_frame), conditionMessage(e))
                     )
                 })
             },
@@ -2222,29 +2503,56 @@ vennClass <- if (requireNamespace('jmvcore'))
                 largest_var <- htmltools::htmlEscape(paste(largest_vars, collapse = "', '"))
                 largest_pct <- round((largest_count / total_n) * 100, 1)
 
-                # Calculate overall overlap assessment
-                mean_overlap <- mean(intersection_data$TrueCount, na.rm = TRUE)
-                overlap_level <- if (mean_overlap / total_n > 0.5) "high" else if (mean_overlap / total_n > 0.2) "moderate" else "low"
+                # Calculate average marginal positivity and range across selected
+                # variables without unsourced qualitative band labels (IND-venn-06).
+                per_var_pct <- (intersection_data$TrueCount / total_n) * 100
+                mean_positivity_pct <- round(mean(per_var_pct, na.rm = TRUE), 1)
+                min_positivity_pct <- round(min(per_var_pct, na.rm = TRUE), 1)
+                max_positivity_pct <- round(max(per_var_pct, na.rm = TRUE), 1)
+
+                is_single_total <- identical(as.integer(total_n), 1L)
+                key_finding_sentence <- if (largest_count == 0L) {
+                    if (is_single_total) {
+                        .("In this dataset of 1 case, none of the selected variables had any positive cases (0%).")
+                    } else {
+                        sprintf(.("In this dataset of %s cases, none of the selected variables had any positive cases (0%%)."),
+                                total_n)
+                    }
+                } else if (length(largest_vars) > 1) {
+                    if (is_single_total) {
+                        sprintf(.("In this dataset of 1 case, '%s' are equally the most prevalent, each with %s positive case (%s%%)."),
+                                largest_var, largest_count, largest_pct)
+                    } else if (identical(as.integer(largest_count), 1L)) {
+                        sprintf(.("In this dataset of %s cases, '%s' are equally the most prevalent, each with 1 positive case (%s%%)."),
+                                total_n, largest_var, largest_pct)
+                    } else {
+                        sprintf(.("In this dataset of %s cases, '%s' are equally the most prevalent, each with %s positive cases (%s%%)."),
+                                total_n, largest_var, largest_count, largest_pct)
+                    }
+                } else if (is_single_total) {
+                    sprintf(.("In this dataset of 1 case, '%s' shows the highest prevalence with 1 positive case (%s%%)."),
+                            largest_var, largest_pct)
+                } else if (identical(as.integer(largest_count), 1L)) {
+                    sprintf(.("In this dataset of %s cases, '%s' shows the highest prevalence with 1 positive case (%s%%)."),
+                            total_n, largest_var, largest_pct)
+                } else {
+                    sprintf(.("In this dataset of %s cases, '%s' shows the highest prevalence with %s positive cases (%s%%)."),
+                            total_n, largest_var, largest_count, largest_pct)
+                }
+
+                avg_pos_sentence <- sprintf(
+                    .("Across the selected variables, the average share of positive cases is %s%% (range across variables: %s%% to %s%%). Single variables can differ substantially from that average, so read the True %% column of the Summary of True Counts table. Overlap size depends on how common each variable is and does not by itself measure association."),
+                    mean_positivity_pct, min_positivity_pct, max_positivity_pct)
 
                 interpretation <- paste0(
                     "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-left: 4px solid #28a745; margin: 10px 0; border-radius: 4px; color: inherit;'>",
-                    "<h5 style='margin: 0 0 10px 0; color: inherit;'> Clinical Interpretation</h5>",
-                    "<p style='margin: 0 0 8px 0;'><strong>Key Finding:</strong> In this dataset of ", total_n, " cases, ",
-                    "'", largest_var, "' ",
-                    if (length(largest_vars) > 1) "are equally the most prevalent, each with " else "shows the highest prevalence with ",
-                    largest_count, " positive cases (", largest_pct, "%).</p>",
-                    "<p style='margin: 0 0 8px 0;'><strong>Overlap Pattern:</strong> Across the selected variables, the average share of positive cases is ", overlap_level, ". ",
-                    # `intersection_data` is summaryData: one row PER VARIABLE, so
-                    # mean_overlap / total_n is the average positivity ACROSS variables.
-                    # Phrasing it as "each variable" was false whenever the variables
-                    # differ in prevalence (e.g. 90% and 20% average to "high").
-                    if (overlap_level == "high") "That is, averaged over the variables, more than half of cases are positive; single variables can sit far above or below that average, so read the True % column of the Summary of True Counts table."
-                    else if (overlap_level == "moderate") "That is, averaged over the variables, between one fifth and one half of cases are positive; single variables can sit outside that range, so read the True % column of the Summary of True Counts table."
-                    else "That is, averaged over the variables, under one fifth of cases are positive; single variables can sit outside that range, so read the True % column of the Summary of True Counts table.",
-                    " Overlap size depends on how common each variable is and does not by itself measure association.", "</p>",
+                    "<h5 style='margin: 0 0 10px 0; color: inherit;'>", .("Clinical Interpretation"), "</h5>",
+                    "<p style='margin: 0 0 8px 0;'><strong>", .("Key Finding:"), "</strong> ", key_finding_sentence, "</p>",
+                    "<p style='margin: 0 0 8px 0;'><strong>", .("Average Positivity:"), "</strong> ", avg_pos_sentence, "</p>",
                     "<p style='margin: 0; font-size: 0.9em; color: inherit;'>",
-                    " <em>Clinical Relevance:</em> Use Venn diagrams to identify patient subgroups, assess diagnostic overlap, ",
-                    "or evaluate multi-marker patterns in pathology and oncology research.</p>",
+                    "<em>", .("Clinical Relevance:"), "</em> ",
+                    .("Use Venn diagrams to identify patient subgroups, assess diagnostic overlap, or evaluate multi-marker patterns in pathology and oncology research."),
+                    "</p>",
                     "</div>"
                 )
 
@@ -2263,26 +2571,24 @@ vennClass <- if (requireNamespace('jmvcore'))
                     is.null(total_n) || is.na(total_n) || total_n == 0)
                     return(advisories)
 
-                add <- function(title, content) {
-                    advisories[[length(advisories) + 1]] <<- list(title = title, content = content)
-                }
-
                 sparse <- !is.na(intersection_data$TrueCount) & intersection_data$TrueCount < 5
                 if (any(sparse)) {
-                    add(
-                        .("Very Few Positive Cases"),
-                        sprintf(.("%d of %d selected variables have fewer than 5 positive cases (%s). The counts and percentages printed in the regions built from those variables rest on a handful of cases and move substantially when a single case changes. Report the raw counts next to the percentages, and consider collapsing categories or adding cases before reading anything into those regions."),
-                                sum(sparse), nrow(intersection_data),
-                                paste(intersection_data$Variable[sparse], collapse = ", ")))
+                    advisories[[length(advisories) + 1L]] <- list(
+                        title = .("Very Few Positive Cases"),
+                        content = sprintf(.("%d of %d selected variables have fewer than 5 positive cases (%s). The counts and percentages printed in the regions built from those variables rest on a handful of cases and move substantially when a single case changes. Report the raw counts next to the percentages, and consider collapsing categories or adding cases before reading anything into those regions."),
+                                          sum(sparse), nrow(intersection_data),
+                                          paste(intersection_data$Variable[sparse], collapse = ", "))
+                    )
                 }
 
                 rare <- !is.na(intersection_data$TrueCount) & (intersection_data$TrueCount / total_n) < 0.05
                 if (any(rare)) {
-                    add(
-                        .("Low Prevalence"),
-                        sprintf(.("%d of %d selected variables are positive in fewer than 5%% of the %d analyzed cases (%s). The Venn shapes this analysis draws are fixed geometry: a region holding one case is drawn the same size as a region holding a hundred, so a rare set is easy to over-read. Go by the counts and percentages printed inside the regions, by the Summary of True Counts table, and by the UpSet plots if you switch them on."),
-                                sum(rare), nrow(intersection_data), total_n,
-                                paste(intersection_data$Variable[rare], collapse = ", ")))
+                    advisories[[length(advisories) + 1L]] <- list(
+                        title = .("Low Prevalence"),
+                        content = sprintf(.("%d of %d selected variables are positive in fewer than 5%% of the %d analyzed cases (%s). The Venn shapes this analysis draws are fixed geometry: a region holding one case is drawn the same size as a region holding a hundred, so a rare set is easy to over-read. Go by the counts and percentages printed inside the regions, by the Summary of True Counts table, and by the UpSet plots if you switch them on."),
+                                          sum(rare), nrow(intersection_data), total_n,
+                                          paste(intersection_data$Variable[rare], collapse = ", "))
+                    )
                 }
 
                 # Mirror image of `rare`, and the playbook's <5% OR >95% rule. A set
@@ -2295,18 +2601,20 @@ vennClass <- if (requireNamespace('jmvcore'))
                 saturated <- !is.na(intersection_data$TrueCount) &
                     (intersection_data$TrueCount / total_n) > 0.95
                 if (any(saturated)) {
-                    add(
-                        .("Very High Prevalence"),
-                        sprintf(.("%d of %d selected variables are positive in more than 95%% of the %d analyzed cases (%s). A set that contains almost every case fills the diagram, leaving the regions outside it nearly empty, so the picture separates almost nothing. Check that the level nominated as positive is the one you meant, and read the Summary of True Counts table rather than the shapes."),
-                                sum(saturated), nrow(intersection_data), total_n,
-                                paste(intersection_data$Variable[saturated], collapse = ", ")))
+                    advisories[[length(advisories) + 1L]] <- list(
+                        title = .("Very High Prevalence"),
+                        content = sprintf(.("%d of %d selected variables are positive in more than 95%% of the %d analyzed cases (%s). A set that contains almost every case fills the diagram, leaving the regions outside it nearly empty, so the picture separates almost nothing. Check that the level nominated as positive is the one you meant, and read the Summary of True Counts table rather than the shapes."),
+                                          sum(saturated), nrow(intersection_data), total_n,
+                                          paste(intersection_data$Variable[saturated], collapse = ", "))
+                    )
                 }
 
                 if (total_n < 30) {
-                    add(
-                        .("Small Sample"),
-                        sprintf(.("Only %d complete cases are being displayed. Every intersection count and percentage below is based on that total, so single-case changes move the percentages by more than three points. Treat the pattern as exploratory and describe it with counts rather than percentages."),
-                                total_n))
+                    advisories[[length(advisories) + 1L]] <- list(
+                        title = .("Small Sample"),
+                        content = sprintf(.("Only %d complete cases are being displayed. Every intersection count and percentage below is based on that total, so single-case changes move the percentages by more than three points. Treat the pattern as exploratory and describe it with counts rather than percentages."),
+                                          total_n)
+                    )
                 }
 
                 advisories
@@ -2333,99 +2641,57 @@ vennClass <- if (requireNamespace('jmvcore'))
             .generateGlossary = function() {
                 glossary_content <- paste0(
                     "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 20px; border-radius: 8px; border-left: 4px solid #6f42c1; color: inherit;'>",
-                    "<h4 style='color: inherit; margin-top: 0;'> Statistical Glossary & Clinical Guide</h4>",
+                    "<h4 style='color: inherit; margin-top: 0;'>", .("Statistical Glossary & Clinical Guide"), "</h4>",
 
                     "<div style='display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;'>",
 
                     # Venn Diagram Terms
                     "<div style='background: rgba(255, 255, 255, 0.06); padding: 12px; border-radius: 6px; border: 1px solid #e9ecef; color: inherit;'>",
-                    "<h6 style='margin: 0 0 8px 0; color: inherit; border-bottom: 1px solid #dee2e6; padding-bottom: 4px;'>Venn Diagram Terms</h6>",
-                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'><strong>Intersection:</strong> Cases positive for multiple variables simultaneously (overlap regions)</p>",
-                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'><strong>Union:</strong> Cases positive for any of the variables (total covered area)</p>",
-                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'><strong>Exclusive:</strong> Cases positive for only one specific variable</p>",
-                    "<p style='margin: 0; font-size: 0.9em;'><strong>Complement:</strong> Cases negative for all variables</p>",
+                    "<h6 style='margin: 0 0 8px 0; color: inherit; border-bottom: 1px solid #dee2e6; padding-bottom: 4px;'>", .("Venn Diagram Terms"), "</h6>",
+                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'>", .("<strong>Intersection:</strong> Cases positive for multiple variables simultaneously (overlap regions)"), "</p>",
+                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'>", .("<strong>Union:</strong> Cases positive for any of the variables (total covered area)"), "</p>",
+                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'>", .("<strong>Exclusive:</strong> Cases positive for only one specific variable"), "</p>",
+                    "<p style='margin: 0; font-size: 0.9em;'>", .("<strong>Complement:</strong> Cases negative for all variables"), "</p>",
                     "</div>",
 
                     # Clinical Applications
                     "<div style='background: rgba(255, 255, 255, 0.06); padding: 12px; border-radius: 6px; border: 1px solid #e9ecef; color: inherit;'>",
-                    "<h6 style='margin: 0 0 8px 0; color: inherit; border-bottom: 1px solid #dee2e6; padding-bottom: 4px;'>Clinical Applications</h6>",
-                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'><strong>Biomarker Analysis:</strong> Assess multi-marker expression patterns in tumors</p>",
-                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'><strong>Diagnostic Overlap:</strong> Evaluate concordance between different diagnostic methods</p>",
-                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'><strong>Risk Stratification:</strong> Identify patient subgroups with multiple risk factors</p>",
-                    "<p style='margin: 0; font-size: 0.9em;'><strong>Treatment Response:</strong> Compare response across different outcome measures</p>",
+                    "<h6 style='margin: 0 0 8px 0; color: inherit; border-bottom: 1px solid #dee2e6; padding-bottom: 4px;'>", .("Clinical Applications"), "</h6>",
+                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'>", .("<strong>Biomarker Analysis:</strong> Assess multi-marker expression patterns in tumors"), "</p>",
+                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'>", .("<strong>Diagnostic Overlap:</strong> Evaluate concordance between different diagnostic methods"), "</p>",
+                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'>", .("<strong>Risk Stratification:</strong> Identify patient subgroups with multiple risk factors"), "</p>",
+                    "<p style='margin: 0; font-size: 0.9em;'>", .("<strong>Treatment Response:</strong> Compare response across different outcome measures"), "</p>",
                     "</div>",
 
                     "</div>",
 
                     # Plot Types Explanation
                     "<div style='background: rgba(255, 255, 255, 0.06); padding: 12px; border-radius: 6px; border: 1px solid #e9ecef; margin-bottom: 15px; color: inherit;'>",
-                    "<h6 style='margin: 0 0 8px 0; color: inherit; border-bottom: 1px solid #dee2e6; padding-bottom: 4px;'>Plot Type Selection Guide</h6>",
+                    "<h6 style='margin: 0 0 8px 0; color: inherit; border-bottom: 1px solid #dee2e6; padding-bottom: 4px;'>", .("Plot Type Selection Guide"), "</h6>",
                     "<div style='display: grid; grid-template-columns: 1fr 1fr; gap: 10px;'>",
                     "<div>",
-                    "<p style='margin: 0 0 4px 0; font-size: 0.9em;'><strong>ggvenn:</strong> Simple, classic Venn diagrams for 2-3 variables</p>",
-                    "<p style='margin: 0 0 4px 0; font-size: 0.9em;'><strong>ggVennDiagram:</strong> Advanced Venn with customization options</p>",
+                    "<p style='margin: 0 0 4px 0; font-size: 0.9em;'>", .("<strong>Classic Venn diagram (ggvenn):</strong> Simple, classic Venn diagrams for up to 4 variables"), "</p>",
+                    "<p style='margin: 0 0 4px 0; font-size: 0.9em;'>", .("<strong>Advanced Venn diagram (ggVennDiagram):</strong> Advanced Venn with customization options for 2-7 variables"), "</p>",
                     "</div>",
                     "<div>",
-                    "<p style='margin: 0 0 4px 0; font-size: 0.9em;'><strong>UpSetR:</strong> Matrix-style plots for 4+ variables</p>",
-                    "<p style='margin: 0; font-size: 0.9em;'><strong>ComplexUpset:</strong> Enhanced UpSet with statistical annotations</p>",
+                    "<p style='margin: 0 0 4px 0; font-size: 0.9em;'>", .("<strong>Classic UpSet plot (UpSetR):</strong> Matrix-style plots for 4+ variables"), "</p>",
+                    "<p style='margin: 0; font-size: 0.9em;'>", .("<strong>Annotated UpSet plot (ComplexUpset):</strong> Enhanced UpSet with percentage labels and minimum-size filtering"), "</p>",
                     "</div>",
                     "</div>",
                     "</div>",
 
                     # Statistical Considerations
                     "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 12px; border-radius: 6px; border: 1px solid #ffeaa7; color: inherit;'>",
-                    "<h6 style='margin: 0 0 8px 0; color: inherit;'> Statistical Considerations</h6>",
-                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'><strong>Sample Size:</strong> Ensure adequate cases in each intersection for reliable interpretation</p>",
-                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'><strong>Independence:</strong> Venn diagrams show overlap but don't imply causal relationships</p>",
-                    "<p style='margin: 0; font-size: 0.9em;'><strong>Clinical Context:</strong> Always interpret results within appropriate clinical and biological context</p>",
+                    "<h6 style='margin: 0 0 8px 0; color: inherit;'>", .("Statistical Considerations"), "</h6>",
+                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'>", .("<strong>Sample Size:</strong> Ensure adequate cases in each intersection for reliable interpretation"), "</p>",
+                    "<p style='margin: 0 0 6px 0; font-size: 0.9em;'>", .("<strong>Independence:</strong> Venn diagrams show overlap but do not imply causal relationships"), "</p>",
+                    "<p style='margin: 0; font-size: 0.9em;'>", .("<strong>Clinical Context:</strong> Always interpret results within appropriate clinical and biological context"), "</p>",
                     "</div>",
 
                     "</div>"
                 )
 
                 self$results$glossary$setContent(glossary_content)
-            },
-
-            # Helper function to display accumulated notices as HTML
-            .displayNotices = function() {
-                # Display errors
-                if (length(private$.errors) > 0) {
-                    error_html <- paste(
-                        "<div style='padding: 15px; background-color: rgba(216, 33, 50, 0.18); border-left: 4px solid #dc3545; border-radius: 4px; color: inherit;'>",
-                        "<h4 style='margin-top: 0; color: inherit;'> Validation Errors</h4>",
-                        paste(sprintf("<p style='margin: 5px 0; color: inherit;'>\u{2022} %s</p>", htmltools::htmlEscape(private$.errors)), collapse = ""),
-                        "</div>",
-                        sep = ""
-                    )
-                    self$results$validationErrors$setContent(error_html)
-                    self$results$validationErrors$setVisible(TRUE)
-                }
-
-                # Display warnings
-                if (length(private$.warnings) > 0) {
-                    warning_html <- paste(
-                        "<div style='padding: 15px; background-color: rgba(255, 202, 33, 0.23); border-left: 4px solid #ffc107; border-radius: 4px; color: inherit;'>",
-                        "<h4 style='margin-top: 0; color: inherit;'> Important Warnings</h4>",
-                        paste(sprintf("<p style='margin: 5px 0; color: inherit;'>\u{2022} %s</p>", htmltools::htmlEscape(private$.warnings)), collapse = ""),
-                        "</div>",
-                        sep = ""
-                    )
-                    self$results$validationWarnings$setContent(warning_html)
-                    self$results$validationWarnings$setVisible(TRUE)
-                }
-
-                # Display info messages
-                if (length(private$.info) > 0) {
-                    info_html <- paste(
-                        "<div style='padding: 15px; background-color: rgba(33, 163, 188, 0.21); border-left: 4px solid #17a2b8; border-radius: 4px; color: inherit;'>",
-                        "<h4 style='margin-top: 0; color: inherit;'> Analysis Information</h4>",
-                        paste(sprintf("<p style='margin: 5px 0; color: inherit;'>\u{2022} %s</p>", htmltools::htmlEscape(private$.info)), collapse = ""),
-                        "</div>",
-                        sep = ""
-                    )
-                    self$results$analysisInfo$setContent(info_html)
-                    self$results$analysisInfo$setVisible(TRUE)
-                }
             }
         ), # End of private list
         public = list(

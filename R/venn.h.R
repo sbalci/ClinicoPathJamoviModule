@@ -305,17 +305,17 @@ vennOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 colorPalette,
                 options=list(
                     "default",
-                    "Set1",
-                    "Set2",
-                    "Set3",
-                    "Pastel1",
-                    "Pastel2",
-                    "Dark2",
-                    "Accent",
+                    "Blues",
+                    "Greens",
+                    "OrRd",
+                    "YlGnBu",
+                    "PuBu",
+                    "YlOrRd",
                     "viridis",
                     "plasma",
                     "magma",
-                    "inferno"),
+                    "inferno",
+                    "cividis"),
                 default="default")
             private$..showSetCalculations <- jmvcore::OptionBool$new(
                 "showSetCalculations",
@@ -500,8 +500,6 @@ vennResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         notices = function() private$.items[["notices"]],
         welcome = function() private$.items[["welcome"]],
         summary = function() private$.items[["summary"]],
-        validationErrors = function() private$.items[["validationErrors"]],
-        validationWarnings = function() private$.items[["validationWarnings"]],
         plotGgvenn = function() private$.items[["plotGgvenn"]],
         plotGgVennDiagram = function() private$.items[["plotGgVennDiagram"]],
         plotUpsetR = function() private$.items[["plotUpsetR"]],
@@ -513,8 +511,7 @@ vennResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         setCalculations = function() private$.items[["setCalculations"]],
         membershipTable = function() private$.items[["membershipTable"]],
         membershipGroups = function() private$.items[["membershipGroups"]],
-        glossary = function() private$.items[["glossary"]],
-        analysisInfo = function() private$.items[["analysisInfo"]]),
+        glossary = function() private$.items[["glossary"]]),
     private = list(),
     public=list(
         initialize=function(options) {
@@ -584,16 +581,57 @@ vennResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "var6",
                     "var6true",
                     "var7",
-                    "var7true")))
+                    "var7true",
+                    "show_ggvenn",
+                    "show_ggVennDiagram",
+                    "show_upsetR",
+                    "show_complexUpset",
+                    "sortBy",
+                    "minSize",
+                    "shapeType",
+                    "edgeColor",
+                    "setLabelColor",
+                    "showMembershipTable",
+                    "membershipGroups")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="welcome",
-                title="Welcome"))
+                title="Welcome",
+                clearWith=list(
+                    "var1",
+                    "var2",
+                    "var3",
+                    "var4",
+                    "var5",
+                    "var6",
+                    "var7",
+                    "var1true",
+                    "var2true",
+                    "var3true",
+                    "var4true",
+                    "var5true",
+                    "var6true",
+                    "var7true")))
             self$add(jmvcore::Table$new(
                 options=options,
                 title="Summary of True Counts",
                 name="summary",
                 rows=0,
+                clearWith=list(
+                    "var1",
+                    "var2",
+                    "var3",
+                    "var4",
+                    "var5",
+                    "var6",
+                    "var7",
+                    "var1true",
+                    "var2true",
+                    "var3true",
+                    "var4true",
+                    "var5true",
+                    "var6true",
+                    "var7true"),
                 columns=list(
                     list(
                         `name`="variable", 
@@ -616,94 +654,249 @@ vennResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `title`="True %", 
                         `type`="number", 
                         `format`="pc"))))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="validationErrors",
-                title="Validation Errors",
-                visible=FALSE))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="validationWarnings",
-                title="Important Warnings",
-                visible=FALSE))
             self$add(jmvcore::Image$new(
                 options=options,
-                title="ggvenn Plot",
+                title="Classic Venn Diagram",
                 name="plotGgvenn",
                 width=700,
                 height=450,
                 renderFun=".plotGgvenn",
                 requiresData=FALSE,
                 visible="(show_ggvenn)",
+                clearWith=list(
+                    "var1",
+                    "var2",
+                    "var3",
+                    "var4",
+                    "var5",
+                    "var6",
+                    "var7",
+                    "var1true",
+                    "var2true",
+                    "var3true",
+                    "var4true",
+                    "var5true",
+                    "var6true",
+                    "var7true",
+                    "show_ggvenn",
+                    "show_ggVennDiagram",
+                    "show_upsetR",
+                    "show_complexUpset"),
                 refs=list(
                     "ggvenn")))
             self$add(jmvcore::Image$new(
                 options=options,
-                title="ggVennDiagram Plot",
+                title="Advanced Venn Diagram",
                 name="plotGgVennDiagram",
                 width=700,
                 height=450,
                 renderFun=".plotGgVennDiagram",
                 requiresData=FALSE,
                 visible="(show_ggVennDiagram)",
+                clearWith=list(
+                    "var1",
+                    "var2",
+                    "var3",
+                    "var4",
+                    "var5",
+                    "var6",
+                    "var7",
+                    "var1true",
+                    "var2true",
+                    "var3true",
+                    "var4true",
+                    "var5true",
+                    "var6true",
+                    "var7true",
+                    "show_ggvenn",
+                    "show_ggVennDiagram",
+                    "show_upsetR",
+                    "show_complexUpset",
+                    "shapeType",
+                    "regionLabels",
+                    "labelGeometry",
+                    "labelPrecisionDigits",
+                    "setNameSize",
+                    "labelSize",
+                    "edgeSize",
+                    "edgeColor",
+                    "edgeLineType",
+                    "edgeAlpha",
+                    "fillAlpha",
+                    "showSetLabels",
+                    "setLabelColor",
+                    "fillColorMapping",
+                    "colorPalette"),
                 refs=list(
                     "ggVennDiagram",
                     "viridis",
                     "RColorBrewer")))
             self$add(jmvcore::Image$new(
                 options=options,
-                title="UpSetR Plot",
+                title="Classic UpSet Plot",
                 name="plotUpsetR",
                 width=700,
                 height=450,
                 renderFun=".plotUpsetR",
                 requiresData=FALSE,
                 visible="(show_upsetR)",
+                clearWith=list(
+                    "var1",
+                    "var2",
+                    "var3",
+                    "var4",
+                    "var5",
+                    "var6",
+                    "var7",
+                    "var1true",
+                    "var2true",
+                    "var3true",
+                    "var4true",
+                    "var5true",
+                    "var6true",
+                    "var7true",
+                    "show_upsetR",
+                    "sortBy",
+                    "showAnnotations"),
                 refs=list(
                     "UpSetR")))
             self$add(jmvcore::Image$new(
                 options=options,
-                title="ComplexUpset Plot",
+                title="Annotated UpSet Plot",
                 name="plotComplexUpset",
                 width=700,
                 height=450,
                 renderFun=".plotComplexUpset",
                 requiresData=FALSE,
                 visible="(show_complexUpset)",
+                clearWith=list(
+                    "var1",
+                    "var2",
+                    "var3",
+                    "var4",
+                    "var5",
+                    "var6",
+                    "var7",
+                    "var1true",
+                    "var2true",
+                    "var3true",
+                    "var4true",
+                    "var5true",
+                    "var6true",
+                    "var7true",
+                    "show_complexUpset",
+                    "sortBy",
+                    "minSize",
+                    "showAnnotations"),
                 refs=list(
                     "ComplexUpset")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="aboutAnalysis",
                 title="About This Analysis",
-                visible="(aboutAnalysis || explanatory)"))
+                visible="(aboutAnalysis || explanatory)",
+                clearWith=list(
+                    "aboutAnalysis",
+                    "explanatory")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="clinicalSummary",
                 title="Clinical Summary",
-                visible="(clinicalSummary || explanatory)"))
+                visible="(clinicalSummary || explanatory)",
+                clearWith=list(
+                    "var1",
+                    "var2",
+                    "var3",
+                    "var4",
+                    "var5",
+                    "var6",
+                    "var7",
+                    "var1true",
+                    "var2true",
+                    "var3true",
+                    "var4true",
+                    "var5true",
+                    "var6true",
+                    "var7true",
+                    "clinicalSummary",
+                    "explanatory")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="reportSentences",
                 title="Copy-Ready Clinical Summary",
-                visible="(reportSentences || explanatory)"))
+                visible="(reportSentences || explanatory)",
+                clearWith=list(
+                    "var1",
+                    "var2",
+                    "var3",
+                    "var4",
+                    "var5",
+                    "var6",
+                    "var7",
+                    "var1true",
+                    "var2true",
+                    "var3true",
+                    "var4true",
+                    "var5true",
+                    "var6true",
+                    "var7true",
+                    "reportSentences",
+                    "explanatory")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="assumptions",
                 title="Interpretation Guide & Assumptions",
-                visible="(assumptions || explanatory)"))
+                visible="(assumptions || explanatory)",
+                clearWith=list(
+                    "assumptions",
+                    "explanatory")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="setCalculations",
                 title="Set Calculations",
-                visible="(showSetCalculations)"))
+                visible="(showSetCalculations)",
+                clearWith=list(
+                    "var1",
+                    "var2",
+                    "var3",
+                    "var4",
+                    "var5",
+                    "var6",
+                    "var7",
+                    "var1true",
+                    "var2true",
+                    "var3true",
+                    "var4true",
+                    "var5true",
+                    "var6true",
+                    "var7true",
+                    "showSetCalculations",
+                    "calculateOverlap",
+                    "calculateDiscern",
+                    "calculateUnite")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="membershipTable",
                 title="Membership Table",
                 visible="(showMembershipTable)",
                 rows=0,
-                columns=list()))
+                columns=list(),
+                clearWith=list(
+                    "var1",
+                    "var2",
+                    "var3",
+                    "var4",
+                    "var5",
+                    "var6",
+                    "var7",
+                    "var1true",
+                    "var2true",
+                    "var3true",
+                    "var4true",
+                    "var5true",
+                    "var6true",
+                    "var7true",
+                    "showMembershipTable")))
             self$add(jmvcore::Output$new(
                 options=options,
                 name="membershipGroups",
@@ -726,19 +919,14 @@ vennResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "var5true",
                     "var6true",
                     "var7true",
-                    "showSetCalculations",
-                    "showMembershipTable",
                     "membershipGroups")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="glossary",
                 title="Statistical Glossary",
-                visible="(showGlossary)"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="analysisInfo",
-                title="Analysis Information",
-                visible=FALSE))}))
+                visible="(showGlossary)",
+                clearWith=list(
+                    "showGlossary")))}))
 
 vennBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "vennBase",
@@ -790,35 +978,40 @@ vennBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   condition. It must be chosen whenever \code{var4} is selected and is never
 #'   taken from the order of the levels; until it is set the analysis waits and
 #'   draws nothing.
-#' @param var5 Fifth variable for 5-set Venn diagrams (automatically switches
-#'   to advanced engine).
+#' @param var5 Fifth variable for 5-set overlap analysis (enable
+#'   \code{show_ggVennDiagram}, \code{show_upsetR}, or \code{show_complexUpset};
+#'   \code{ggvenn} supports up to 4 sets).
 #' @param var5true The level in \code{var5} that represents the positive
 #'   condition. It must be chosen whenever \code{var5} is selected and is never
 #'   taken from the order of the levels; until it is set the analysis waits and
 #'   draws nothing.
-#' @param var6 Sixth variable for 6-set Venn diagrams (uses advanced engine
-#'   automatically).
+#' @param var6 Sixth variable for 6-set overlap analysis (enable
+#'   \code{show_ggVennDiagram}, \code{show_upsetR}, or \code{show_complexUpset};
+#'   \code{ggvenn} supports up to 4 sets).
 #' @param var6true The level in \code{var6} that represents the positive
 #'   condition. It must be chosen whenever \code{var6} is selected and is never
 #'   taken from the order of the levels; until it is set the analysis waits and
 #'   draws nothing.
-#' @param var7 Seventh variable for 7-set Venn diagrams (uses advanced engine
-#'   automatically).
+#' @param var7 Seventh variable for 7-set overlap analysis (enable
+#'   \code{show_ggVennDiagram}, \code{show_upsetR}, or \code{show_complexUpset};
+#'   \code{ggvenn} supports up to 4 sets).
 #' @param var7true The level in \code{var7} that represents the positive
 #'   condition. It must be chosen whenever \code{var7} is selected and is never
 #'   taken from the order of the levels; until it is set the analysis waits and
 #'   draws nothing.
-#' @param show_upsetR Show the UpSetR matrix-style intersection plot. Suited
-#'   to 4 or more sets, where a Venn diagram becomes unreadable.
-#' @param show_complexUpset Show the ComplexUpset intersection plot: the same
-#'   matrix layout as UpSetR, plus optional percentage labels, a minimum
-#'   intersection size filter and degree sorting.
-#' @param show_ggvenn Show the classic ggvenn Venn diagram. Handles up to 4
-#'   sets; with 5 or more it displays a message pointing to ggVennDiagram
-#'   instead.
-#' @param show_ggVennDiagram Show the ggVennDiagram Venn diagram, which
-#'   supports 2 to 7 sets and the shape, label, edge and palette options in the
-#'   ggVennDiagram Styling panel.
+#' @param show_upsetR Show the classic UpSet matrix-style intersection plot
+#'   (powered by UpSetR). Suited to 4 or more sets, where a Venn diagram becomes
+#'   unreadable.
+#' @param show_complexUpset Show the annotated UpSet intersection plot
+#'   (powered by ComplexUpset): the same matrix layout as the classic UpSet
+#'   plot, plus optional percentage labels, a minimum intersection size filter
+#'   and degree sorting.
+#' @param show_ggvenn Show the classic Venn diagram (powered by ggvenn).
+#'   Handles up to 4 sets; with 5 or more it displays a message pointing to the
+#'   advanced Venn diagram instead.
+#' @param show_ggVennDiagram Show the advanced Venn diagram (powered by
+#'   ggVennDiagram), which supports 2 to 7 sets and the shape, label, edge and
+#'   palette options in the Advanced Venn Styling panel.
 #' @param sortBy How to sort the intersections in the UpSet plots. 'Frequency'
 #'   orders by intersection size and 'Degree' groups by the number of sets
 #'   involved; both engines honour these. 'None' (unsorted) applies to the
@@ -865,8 +1058,8 @@ vennBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param setLabelColor Color for set name labels.
 #' @param fillColorMapping Map fill colors to intersection sizes (available
 #'   for advanced diagrams).
-#' @param colorPalette Color palette for Venn diagram regions (available for
-#'   advanced diagrams).
+#' @param colorPalette Sequential or perceptually uniform color palette for
+#'   mapping intersection counts onto ggVennDiagram region fills.
 #' @param showSetCalculations Display detailed set calculations including
 #'   overlaps, unique members, and unions.
 #' @param calculateOverlap Calculate and display overlap intersections between
@@ -883,8 +1076,6 @@ vennBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a table \cr
-#'   \code{results$validationErrors} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$validationWarnings} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plotGgvenn} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$plotGgVennDiagram} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$plotUpsetR} \tab \tab \tab \tab \tab an image \cr
@@ -897,7 +1088,6 @@ vennBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$membershipTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$membershipGroups} \tab \tab \tab \tab \tab an output \cr
 #'   \code{results$glossary} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$analysisInfo} \tab \tab \tab \tab \tab a html \cr
 #' }
 #'
 #' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:

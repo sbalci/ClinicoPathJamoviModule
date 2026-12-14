@@ -66,15 +66,56 @@ items:
         - var6true
         - var7
         - var7true
+        - show_ggvenn
+        - show_ggVennDiagram
+        - show_upsetR
+        - show_complexUpset
+        - sortBy
+        - minSize
+        - shapeType
+        - edgeColor
+        - setLabelColor
+        - showMembershipTable
+        - membershipGroups
 
     - name: welcome
       title: "Welcome"
       type: Html
+      clearWith:
+        - var1
+        - var2
+        - var3
+        - var4
+        - var5
+        - var6
+        - var7
+        - var1true
+        - var2true
+        - var3true
+        - var4true
+        - var5true
+        - var6true
+        - var7true
 
     - title: Summary of True Counts
       name: summary
       type: Table
       rows: 0
+      clearWith:
+        - var1
+        - var2
+        - var3
+        - var4
+        - var5
+        - var6
+        - var7
+        - var1true
+        - var2true
+        - var3true
+        - var4true
+        - var5true
+        - var6true
+        - var7true
       columns:
         - name: variable
           title: Variable
@@ -93,17 +134,7 @@ items:
           type: number
           format: pc
 
-    - name: validationErrors
-      title: "Validation Errors"
-      type: Html
-      visible: false
-
-    - name: validationWarnings
-      title: "Important Warnings"
-      type: Html
-      visible: false
-
-    - title: ggvenn Plot
+    - title: Classic Venn Diagram
       name: plotGgvenn
       type: Image
       width:  700
@@ -111,10 +142,29 @@ items:
       renderFun: .plotGgvenn
       requiresData: false
       visible: (show_ggvenn)
+      clearWith:
+        - var1
+        - var2
+        - var3
+        - var4
+        - var5
+        - var6
+        - var7
+        - var1true
+        - var2true
+        - var3true
+        - var4true
+        - var5true
+        - var6true
+        - var7true
+        - show_ggvenn
+        - show_ggVennDiagram
+        - show_upsetR
+        - show_complexUpset
       refs:
         - ggvenn
 
-    - title: ggVennDiagram Plot
+    - title: Advanced Venn Diagram
       name: plotGgVennDiagram
       type: Image
       width:  700
@@ -122,12 +172,46 @@ items:
       renderFun: .plotGgVennDiagram
       requiresData: false
       visible: (show_ggVennDiagram)
+      clearWith:
+        - var1
+        - var2
+        - var3
+        - var4
+        - var5
+        - var6
+        - var7
+        - var1true
+        - var2true
+        - var3true
+        - var4true
+        - var5true
+        - var6true
+        - var7true
+        - show_ggvenn
+        - show_ggVennDiagram
+        - show_upsetR
+        - show_complexUpset
+        - shapeType
+        - regionLabels
+        - labelGeometry
+        - labelPrecisionDigits
+        - setNameSize
+        - labelSize
+        - edgeSize
+        - edgeColor
+        - edgeLineType
+        - edgeAlpha
+        - fillAlpha
+        - showSetLabels
+        - setLabelColor
+        - fillColorMapping
+        - colorPalette
       refs:
         - ggVennDiagram
         - viridis
         - RColorBrewer
 
-    - title: UpSetR Plot
+    - title: Classic UpSet Plot
       name: plotUpsetR
       type: Image
       width:  700
@@ -135,10 +219,28 @@ items:
       renderFun: .plotUpsetR
       requiresData: false
       visible: (show_upsetR)
+      clearWith:
+        - var1
+        - var2
+        - var3
+        - var4
+        - var5
+        - var6
+        - var7
+        - var1true
+        - var2true
+        - var3true
+        - var4true
+        - var5true
+        - var6true
+        - var7true
+        - show_upsetR
+        - sortBy
+        - showAnnotations
       refs:
         - UpSetR
 
-    - title: ComplexUpset Plot
+    - title: Annotated UpSet Plot
       name: plotComplexUpset
       type: Image
       width:  700
@@ -146,6 +248,25 @@ items:
       renderFun: .plotComplexUpset
       requiresData: false
       visible: (show_complexUpset)
+      clearWith:
+        - var1
+        - var2
+        - var3
+        - var4
+        - var5
+        - var6
+        - var7
+        - var1true
+        - var2true
+        - var3true
+        - var4true
+        - var5true
+        - var6true
+        - var7true
+        - show_complexUpset
+        - sortBy
+        - minSize
+        - showAnnotations
       refs:
         - ComplexUpset
 
@@ -154,26 +275,85 @@ items:
       title: "About This Analysis"
       type: Html
       visible: (aboutAnalysis || explanatory)
+      clearWith:
+        - aboutAnalysis
+        - explanatory
 
     - name: clinicalSummary
       title: "Clinical Summary"
       type: Html
       visible: (clinicalSummary || explanatory)
+      clearWith:
+        - var1
+        - var2
+        - var3
+        - var4
+        - var5
+        - var6
+        - var7
+        - var1true
+        - var2true
+        - var3true
+        - var4true
+        - var5true
+        - var6true
+        - var7true
+        - clinicalSummary
+        - explanatory
 
     - name: reportSentences
       title: "Copy-Ready Clinical Summary"
       type: Html
       visible: (reportSentences || explanatory)
+      clearWith:
+        - var1
+        - var2
+        - var3
+        - var4
+        - var5
+        - var6
+        - var7
+        - var1true
+        - var2true
+        - var3true
+        - var4true
+        - var5true
+        - var6true
+        - var7true
+        - reportSentences
+        - explanatory
 
     - name: assumptions
       title: "Interpretation Guide & Assumptions"
       type: Html
       visible: (assumptions || explanatory)
+      clearWith:
+        - assumptions
+        - explanatory
 
     - name: setCalculations
       title: "Set Calculations"
       type: Html
       visible: (showSetCalculations)
+      clearWith:
+        - var1
+        - var2
+        - var3
+        - var4
+        - var5
+        - var6
+        - var7
+        - var1true
+        - var2true
+        - var3true
+        - var4true
+        - var5true
+        - var6true
+        - var7true
+        - showSetCalculations
+        - calculateOverlap
+        - calculateDiscern
+        - calculateUnite
 
     - name: membershipTable
       title: "Membership Table"
@@ -181,6 +361,22 @@ items:
       visible: (showMembershipTable)
       rows: 0
       columns: []
+      clearWith:
+        - var1
+        - var2
+        - var3
+        - var4
+        - var5
+        - var6
+        - var7
+        - var1true
+        - var2true
+        - var3true
+        - var4true
+        - var5true
+        - var6true
+        - var7true
+        - showMembershipTable
 
     - name: membershipGroups
       title: "Add Membership Groups to Data"
@@ -203,20 +399,14 @@ items:
         - var5true
         - var6true
         - var7true
-        - showSetCalculations
-        - showMembershipTable
         - membershipGroups
 
     - name: glossary
       title: "Statistical Glossary"
       type: Html
       visible: (showGlossary)
-
-    # INFO-level confirmation: bottom of the results, below everything it describes.
-    - name: analysisInfo
-      title: "Analysis Information"
-      type: Html
-      visible: false
+      clearWith:
+        - showGlossary
 
 refs:
     - ClinicoPathJamoviModule

@@ -143,9 +143,10 @@ options:
       permitted: [ factor ]
       description:
           R: >
-            Fifth variable for 5-set Venn diagrams (automatically switches to advanced engine).
+            Fifth variable for 5-set overlap analysis (enable `show_ggVennDiagram`,
+            `show_upsetR`, or `show_complexUpset`; `ggvenn` supports up to 4 sets).
           jamovi: >
-            Fifth variable for 5+ set analysis.
+            Fifth variable for 5+ set analysis (enable ggVennDiagram, UpSetR, or ComplexUpset).
 
     - name: var5true
       title: 'True level'
@@ -171,9 +172,10 @@ options:
       permitted: [ factor ]
       description:
           R: >
-            Sixth variable for 6-set Venn diagrams (uses advanced engine automatically).
+            Sixth variable for 6-set overlap analysis (enable `show_ggVennDiagram`,
+            `show_upsetR`, or `show_complexUpset`; `ggvenn` supports up to 4 sets).
           jamovi: >
-            Sixth variable for 6+ set analysis.
+            Sixth variable for 6+ set analysis (enable ggVennDiagram, UpSetR, or ComplexUpset).
 
     - name: var6true
       title: 'True level'
@@ -199,9 +201,10 @@ options:
       permitted: [ factor ]
       description:
           R: >
-            Seventh variable for 7-set Venn diagrams (uses advanced engine automatically).
+            Seventh variable for 7-set overlap analysis (enable `show_ggVennDiagram`,
+            `show_upsetR`, or `show_complexUpset`; `ggvenn` supports up to 4 sets).
           jamovi: >
-            Seventh variable for 7+ set analysis.
+            Seventh variable for 7+ set analysis (enable ggVennDiagram, UpSetR, or ComplexUpset).
 
     - name: var7true
       title: 'True level'
@@ -220,45 +223,45 @@ options:
             of the levels.
 
     - name: show_upsetR
-      title: "UpSetR plot"
+      title: "Classic UpSet plot"
       type: Bool
       default: false
       description:
           R: >
-            Show the UpSetR matrix-style intersection plot. Suited to 4 or more sets, where a Venn diagram becomes unreadable.
+            Show the classic UpSet matrix-style intersection plot (powered by UpSetR). Suited to 4 or more sets, where a Venn diagram becomes unreadable.
           jamovi: >
-            Show the UpSetR intersection plot (best for 4 or more variables).
+            Show the classic UpSet intersection plot (best for 4 or more variables).
 
 
     - name: show_complexUpset
-      title: "ComplexUpset plot"
+      title: "Annotated UpSet plot"
       type: Bool
       default: false
       description:
           R: >
-            Show the ComplexUpset intersection plot: the same matrix layout as UpSetR, plus optional percentage labels, a minimum intersection size filter and degree sorting.
+            Show the annotated UpSet intersection plot (powered by ComplexUpset): the same matrix layout as the classic UpSet plot, plus optional percentage labels, a minimum intersection size filter and degree sorting.
           jamovi: >
-            Show the ComplexUpset intersection plot, which adds percentage labels, minimum-size filtering and degree sorting.
+            Show the annotated UpSet intersection plot, which adds percentage labels, minimum-size filtering and degree sorting.
 
 
     - name: show_ggvenn
-      title: "ggvenn plot"
+      title: "Classic Venn diagram"
       type: Bool
       default: true
       description:
           R: >
-            Show the classic ggvenn Venn diagram. Handles up to 4 sets; with 5 or more it displays a message pointing to ggVennDiagram instead.
+            Show the classic Venn diagram (powered by ggvenn). Handles up to 4 sets; with 5 or more it displays a message pointing to the advanced Venn diagram instead.
           jamovi: >
             Show the classic Venn diagram (up to 4 variables).
 
 
     - name: show_ggVennDiagram
-      title: "ggVennDiagram plot"
+      title: "Advanced Venn diagram"
       type: Bool
       default: false
       description:
           R: >
-            Show the ggVennDiagram Venn diagram, which supports 2 to 7 sets and the shape, label, edge and palette options in the ggVennDiagram Styling panel.
+            Show the advanced Venn diagram (powered by ggVennDiagram), which supports 2 to 7 sets and the shape, label, edge and palette options in the Advanced Venn Styling panel.
           jamovi: >
             Show the advanced Venn diagram (2 to 7 variables, with styling options).
 
@@ -558,34 +561,35 @@ options:
       options:
         - name: default
           title: 'Default'
-        - name: Set1
-          title: 'Set1 (Qualitative)'
-        - name: Set2
-          title: 'Set2 (Qualitative)'
-        - name: Set3
-          title: 'Set3 (Qualitative)'
-        - name: Pastel1
-          title: 'Pastel1'
-        - name: Pastel2
-          title: 'Pastel2'
-        - name: Dark2
-          title: 'Dark2'
-        - name: Accent
-          title: 'Accent'
+        - name: Blues
+          title: 'Blues (Sequential)'
+        - name: Greens
+          title: 'Greens (Sequential)'
+        - name: OrRd
+          title: 'Orange-Red (Sequential)'
+        - name: YlGnBu
+          title: 'Yellow-Green-Blue (Sequential)'
+        - name: PuBu
+          title: 'Purple-Blue (Sequential)'
+        - name: YlOrRd
+          title: 'Yellow-Orange-Red (Sequential)'
         - name: viridis
-          title: 'Viridis'
+          title: 'Viridis (Perceptually Uniform)'
         - name: plasma
-          title: 'Plasma'
+          title: 'Plasma (Perceptually Uniform)'
         - name: magma
-          title: 'Magma'
+          title: 'Magma (Perceptually Uniform)'
         - name: inferno
-          title: 'Inferno'
+          title: 'Inferno (Perceptually Uniform)'
+        - name: cividis
+          title: 'Cividis (Colorblind-Safe)'
       default: default
       description:
           R: >
-            Color palette for Venn diagram regions (available for advanced diagrams).
+            Sequential or perceptually uniform color palette for mapping
+            intersection counts onto ggVennDiagram region fills.
           jamovi: >
-            Choose color palette for regions.
+            Choose a sequential color palette for region fill gradients.
 
     - name: showSetCalculations
       title: "Set calculations"

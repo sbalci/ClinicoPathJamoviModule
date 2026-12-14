@@ -91,44 +91,49 @@ condition. It must be chosen whenever \code{var4} is selected and is never
 taken from the order of the levels; until it is set the analysis waits and
 draws nothing.}
 
-\item{var5}{Fifth variable for 5-set Venn diagrams (automatically switches
-to advanced engine).}
+\item{var5}{Fifth variable for 5-set overlap analysis (enable
+\code{show_ggVennDiagram}, \code{show_upsetR}, or \code{show_complexUpset};
+\code{ggvenn} supports up to 4 sets).}
 
 \item{var5true}{The level in \code{var5} that represents the positive
 condition. It must be chosen whenever \code{var5} is selected and is never
 taken from the order of the levels; until it is set the analysis waits and
 draws nothing.}
 
-\item{var6}{Sixth variable for 6-set Venn diagrams (uses advanced engine
-automatically).}
+\item{var6}{Sixth variable for 6-set overlap analysis (enable
+\code{show_ggVennDiagram}, \code{show_upsetR}, or \code{show_complexUpset};
+\code{ggvenn} supports up to 4 sets).}
 
 \item{var6true}{The level in \code{var6} that represents the positive
 condition. It must be chosen whenever \code{var6} is selected and is never
 taken from the order of the levels; until it is set the analysis waits and
 draws nothing.}
 
-\item{var7}{Seventh variable for 7-set Venn diagrams (uses advanced engine
-automatically).}
+\item{var7}{Seventh variable for 7-set overlap analysis (enable
+\code{show_ggVennDiagram}, \code{show_upsetR}, or \code{show_complexUpset};
+\code{ggvenn} supports up to 4 sets).}
 
 \item{var7true}{The level in \code{var7} that represents the positive
 condition. It must be chosen whenever \code{var7} is selected and is never
 taken from the order of the levels; until it is set the analysis waits and
 draws nothing.}
 
-\item{show_upsetR}{Show the UpSetR matrix-style intersection plot. Suited
-to 4 or more sets, where a Venn diagram becomes unreadable.}
+\item{show_upsetR}{Show the classic UpSet matrix-style intersection plot
+(powered by UpSetR). Suited to 4 or more sets, where a Venn diagram becomes
+unreadable.}
 
-\item{show_complexUpset}{Show the ComplexUpset intersection plot: the same
-matrix layout as UpSetR, plus optional percentage labels, a minimum
-intersection size filter and degree sorting.}
+\item{show_complexUpset}{Show the annotated UpSet intersection plot
+(powered by ComplexUpset): the same matrix layout as the classic UpSet
+plot, plus optional percentage labels, a minimum intersection size filter
+and degree sorting.}
 
-\item{show_ggvenn}{Show the classic ggvenn Venn diagram. Handles up to 4
-sets; with 5 or more it displays a message pointing to ggVennDiagram
-instead.}
+\item{show_ggvenn}{Show the classic Venn diagram (powered by ggvenn).
+Handles up to 4 sets; with 5 or more it displays a message pointing to the
+advanced Venn diagram instead.}
 
-\item{show_ggVennDiagram}{Show the ggVennDiagram Venn diagram, which
-supports 2 to 7 sets and the shape, label, edge and palette options in the
-ggVennDiagram Styling panel.}
+\item{show_ggVennDiagram}{Show the advanced Venn diagram (powered by
+ggVennDiagram), which supports 2 to 7 sets and the shape, label, edge and
+palette options in the Advanced Venn Styling panel.}
 
 \item{sortBy}{How to sort the intersections in the UpSet plots. 'Frequency'
 orders by intersection size and 'Degree' groups by the number of sets
@@ -198,8 +203,8 @@ diagrams).}
 \item{fillColorMapping}{Map fill colors to intersection sizes (available
 for advanced diagrams).}
 
-\item{colorPalette}{Color palette for Venn diagram regions (available for
-advanced diagrams).}
+\item{colorPalette}{Sequential or perceptually uniform color palette for
+mapping intersection counts onto ggVennDiagram region fills.}
 
 \item{showSetCalculations}{Display detailed set calculations including
 overlaps, unique members, and unions.}
@@ -224,8 +229,6 @@ A results object containing:
 \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
 \code{results$summary} \tab \tab \tab \tab \tab a table \cr
-\code{results$validationErrors} \tab \tab \tab \tab \tab a html \cr
-\code{results$validationWarnings} \tab \tab \tab \tab \tab a html \cr
 \code{results$plotGgvenn} \tab \tab \tab \tab \tab an image \cr
 \code{results$plotGgVennDiagram} \tab \tab \tab \tab \tab an image \cr
 \code{results$plotUpsetR} \tab \tab \tab \tab \tab an image \cr
@@ -238,7 +241,6 @@ A results object containing:
 \code{results$membershipTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$membershipGroups} \tab \tab \tab \tab \tab an output \cr
 \code{results$glossary} \tab \tab \tab \tab \tab a html \cr
-\code{results$analysisInfo} \tab \tab \tab \tab \tab a html \cr
 }
 
 Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:

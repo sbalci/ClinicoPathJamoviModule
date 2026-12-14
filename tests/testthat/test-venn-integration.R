@@ -49,7 +49,7 @@ test_that("venn only excludes cases with NAs in SELECTED variables", {
     # var1/var2 are complete, so all 100 cases survive and nothing is excluded
     expect_equal(result$summary$asDF$totalCount, c(100L, 100L))
     expect_false(grepl("CASE EXCLUSION",
-                       paste(as.character(result$validationWarnings$content), collapse = " ")))
+                       paste(as.character(result$notices$content), collapse = " ")))
 
     # The membership table should have 100 rows, not 20
     # (Before fix: would be 20 rows = cases complete across ALL columns)
@@ -93,15 +93,13 @@ test_that("venn reports exclusion warning when selected variables have NAs", {
     expect_s3_class(result, "vennResults")
 
     # 30 of 100 cases are missing on var1
-    txt <- paste(as.character(result$validationWarnings$content), collapse = " ")
+    txt <- paste(as.character(result$notices$content), collapse = " ")
     expect_match(txt, "CASE EXCLUSION")
     expect_match(txt, "Original N=100")
     expect_match(txt, "Final N=70")
     expect_equal(result$summary$asDF$totalCount, c(70L, 70L))
 
-    # Check that todo element contains exclusion warning
-    # (The warning is displayed via the validationWarnings panel)
-    # In actual jamovi, this would show "⚠️ Case Exclusion Warning: 30 cases (30%) excluded..."
+    # Warning is displayed via the unified notices panel
 })
 
 
@@ -137,7 +135,7 @@ test_that("venn with NO missing values shows no exclusion warning", {
     expect_s3_class(result, "vennResults")
 
     expect_false(grepl("CASE EXCLUSION",
-                       paste(as.character(result$validationWarnings$content), collapse = " ")))
+                       paste(as.character(result$notices$content), collapse = " ")))
     expect_equal(result$summary$asDF$totalCount, c(80L, 80L))
 })
 
@@ -499,7 +497,7 @@ test_that("validation fails when selected true level not present", {
         b = factor(c("No", "No"))
     )
 
-    # A jamovi analysis reports a bad level in its validationErrors panel rather
+    # A jamovi analysis reports a bad level in its unified notices panel rather
     # than throwing, so expect_error() asserted the opposite of the wanted
     # behaviour. The message must name the level and list what is available.
     res <- venn(
@@ -510,8 +508,8 @@ test_that("validation fails when selected true level not present", {
         var5 = NULL, var5true = NULL, var6 = NULL, var6true = NULL,
         var7 = NULL, var7true = NULL)
 
-    expect_true(res$validationErrors$visible)
-    msg <- as.character(res$validationErrors$content)
+    msg <- as.character(res$notices$content)
+    expect_match(msg, "ERROR:", fixed = TRUE)
     expect_match(msg, "Maybe")
     expect_match(msg, "Available levels")
     # library-audit 2026-09-16 meddecide [LOW]: the summary rows are now laid down

@@ -129,8 +129,8 @@ test_that("an absent true level is reported, not thrown", {
   d <- data.frame(a = factor(c("Yes", "Yes")), b = factor(c("No", "No")))
   res <- vn(d, var1 = "a", var1true = "Maybe", var2 = "b", var2true = "No")
 
-  expect_true(res$validationErrors$visible)
-  msg <- as.character(res$validationErrors$content)
+  msg <- as.character(res$notices$content)
+  expect_match(msg, "ERROR:", fixed = TRUE)
   expect_match(msg, "Maybe")
   expect_match(msg, "Available levels")
   # library-audit 2026-09-16 meddecide [LOW]: the summary rows are now laid down
@@ -147,7 +147,7 @@ test_that("excluded incomplete cases are disclosed", {
                   B = factor(c(rep("Pos", 5), rep("Neg", 3), NA, NA)))
   res <- vn(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos")
 
-  txt <- paste(as.character(res$validationWarnings$content), collapse = " ")
+  txt <- paste(as.character(res$notices$content), collapse = " ")
   expect_match(txt, "CASE EXCLUSION")
   expect_match(txt, "Original N=10")
   expect_match(txt, "Final N=8")
@@ -208,7 +208,7 @@ test_that("an explicit NA factor level is missing data, not a negative", {
   expect_equal(sm$truePercentage[sm$variable == "A"], 1)
 
   # and the exclusion is disclosed rather than silent
-  txt <- paste(as.character(res$validationWarnings$content), collapse = " ")
+  txt <- paste(as.character(res$notices$content), collapse = " ")
   expect_match(txt, "CASE EXCLUSION")
   expect_match(txt, "Original N=5")
   expect_match(txt, "Final N=3")
@@ -224,8 +224,8 @@ test_that("an all-missing optional variable is named, not reported as a level pr
   res <- vn(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos",
             var3 = "C", var3true = "Pos")
 
-  expect_true(res$validationErrors$visible)
-  msg <- as.character(res$validationErrors$content)
+  msg <- as.character(res$notices$content)
+  expect_match(msg, "ERROR:", fixed = TRUE)
   expect_match(msg, "only missing values")
   expect_match(msg, "'C'")
   expect_false(grepl("Available levels", msg))
