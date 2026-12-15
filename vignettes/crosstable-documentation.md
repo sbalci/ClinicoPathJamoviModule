@@ -4,113 +4,99 @@
 
 - **Function**: `crosstable`
 - **Title**: Cross Tables
-- **Module**: `ExplorationT`
+- **Module**: `ExplorationT` (JamoviTest; promote to `Exploration` once verified)
+- **Weights support**: `weightsSupport: none` (unweighted per-row analysis; attached `jmv-weights` trigger an explicit warning)
 - **Files**:
   - `jamovi/crosstable.u.yaml` - User Interface Definition
   - `jamovi/crosstable.a.yaml` - Options & Schema Definition
   - `jamovi/crosstable.r.yaml` - Results Layout & Tables
   - `R/crosstable.b.R` - Backend Implementation
-- **Summary**: Function for making Cross Tables with multiple table styles.  Currently implemented features: - Multiple table styles (arsenal, finalfit, gtsummary, NEJM, Lancet, hmisc) - Test selection (chi-square, Fisher's exact, ANOVA, Kruskal-Wallis; which one   applies depends on the table style and on whether means or medians are shown) - Multiple testing correction (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli) - Variable name safety (special characters, spaces) - Data quality validation warnings  Note: Advanced features (pairwise comparisons, effect sizes, residual analysis, correspondence analysis) are planned but not yet available.
+- **Summary**: Generates cross tables comparing dependent variables (rows) across a grouping variable (columns) in six publication styles (`gtsummary`, `arsenal`, `finalfit`, `NEJM`, `Lancet`, `hmisc`), with optional multiple-testing correction (`bonferroni`, `holm`, `BH`, `BY` in `gtsummary`), unweighted two-group standardized mean differences (`showSMD`), plain-language summary (`showSummary`), data-quality guards (small sample, Cochran low expected counts, skewness, Behrens-Fisher unequal variances), and variable-name safety (spaces, punctuation, Unicode, and R reserved words).
 
 ## 1a. Changelog
 
+- **Date**: 2026-12-15
+- **Summary**: Updated documentation to match active schemas (`sty` default `gtsummary`, `weightsSupport: none`, `showSummary`, `summary`, `notes`, renamed multiple-testing panels, removed legacy `analysisInfo`/`varNameWarnings`, added R reserved-word guard and expanded validation coverage).
 - **Date**: 2026-08-29
-- **Summary**: Comprehensive documentation suite created & verified against active schemas and backend implementation.
+- **Summary**: Initial developer documentation created against active schemas and backend implementation.
 
 ## 2. Options Reference (`.a.yaml`)
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `data` | `Data` | `NULL` |  |
-| `vars` | `Variables` | `NULL` | Dependent variables |
-| `group` | `Variable` | `NULL` | Grouping variable |
-| `sty` | `List` | `nejm` | Table style |
-| `excl` | `Bool` | `FALSE` | Missing-value exclusion (NA) |
-| `cont` | `List` | `mean` | Mean vs median |
-| `pcat` | `List` | `chisq` | Chi-square vs Fisher's exact test |
-| `p_adjust` | `List` | `none` | P-value adjustment method |
-| `showSMD` | `Bool` | `FALSE` | Standardized mean differences (balance) |
+| `data` | `Data` | - | Input data frame |
+| `vars` | `Variables` | `NULL` | Dependent variables (rows) |
+| `group` | `Variable` | `NULL` | Grouping variable (columns; suggested ordinal/nominal, permitted factor) |
+| `sty` | `List` | `gtsummary` | Table style (`arsenal`, `finalfit`, `gtsummary`, `nejm`, `lancet`, `hmisc`) |
+| `excl` | `Bool` | `false` | Missing-value exclusion (listwise NA removal across selected variables) |
+| `cont` | `List` | `mean` | Continuous summary (`mean` vs `median`); also selects ANOVA vs Kruskal-Wallis in `arsenal`/`finalfit` |
+| `pcat` | `List` | `chisq` | Categorical test (`chisq` vs `fisher`) in `arsenal`, `finalfit`, and `gtsummary` |
+| `p_adjust` | `List` | `none` | Multiple-testing correction (`none`, `bonferroni`, `holm`, `BH`, `BY`; `gtsummary` only) |
+| `showSMD` | `Bool` | `false` | Unweighted standardized mean differences (balance) table for two-group cohorts |
+| `showSummary` | `Bool` | `false` | Copy-ready plain-language summary paragraph below the table |
 
 ## 3. Results Definition (`.r.yaml`)
 
-| Output ID | Type | Title | Description |
+| Output ID | Type | Title | Visibility |
 | :--- | :--- | :--- | :--- |
-| `notices` | `Preformatted` | `Important Information` |  |
-| `errorNotice` | `Html` | `Error` |  |
-| `dataQualityNotice` | `Html` | `Data Quality Warnings` |  |
-| `analysisInfo` | `Html` | `Analysis Information` |  |
-| `subtitle` | `Preformatted` | ``Cross Table - ${group}`` |  |
-| `todo` | `Html` | `To Do` |  |
-| `todo2` | `Html` | `Method Note (finalfit)` |  |
-| `varNameWarnings` | `Html` | `Variable Name Warnings` |  |
-| `tablestyle1` | `Html` | ``Cross Table - ${group}`` |  |
-| `tablestyle2` | `Html` | ``Cross Table - ${group}`` |  |
-| `tablestyle3` | `Html` | ``Cross Table - ${group}`` |  |
-| `tablestyle4` | `Html` | ``Cross Table - ${group}`` |  |
-| `qvalueExplanation` | `Html` | `Q-value Explanation` |  |
-| `testInformation` | `Html` | `Q-value Information` |  |
-| `smdTable` | `Table` | `Standardized Mean Differences (Balance)` |  |
+| `notices` | `Preformatted` | `Important Information` | Dynamic (`ERROR`/`WARNING` notices) |
+| `errorNotice` | `Html` | `Error` | Dynamic (runtime engine/empty-data errors) |
+| `dataQualityNotice` | `Html` | `Data Quality Warnings` | Dynamic (sample size, expected counts, unequal variance, missingness) |
+| `subtitle` | `Preformatted` | ``Cross Table - ${group}`` | Always visible (cleared with `vars`, `group`) |
+| `todo` | `Html` | `To Do` | Welcome guidance when `vars` or `group` is unset |
+| `todo2` | `Html` | `Method Note (finalfit)` | `(sty:finalfit)` when analysis runs |
+| `tablestyle1` | `Html` | ``Cross Table - ${group}`` | `(sty:arsenal)` |
+| `tablestyle2` | `Html` | ``Cross Table - ${group}`` | `(sty:finalfit)` |
+| `tablestyle3` | `Html` | ``Cross Table - ${group}`` | `(sty:gtsummary)` |
+| `tablestyle4` | `Html` | ``Cross Table - ${group}`` | `(sty:nejm || sty:lancet || sty:hmisc)` |
+| `summary` | `Html` | `Summary` | `(showSummary)` |
+| `qvalueExplanation` | `Html` | `Multiple Testing Adjustment Explanation` | Dynamic (`gtsummary` with `p_adjust != "none"`) |
+| `testInformation` | `Html` | `Multiple Testing Adjustment Guide` | Dynamic (`gtsummary` with `p_adjust != "none"`) |
+| `smdTable` | `Table` | `Standardized Mean Differences (Balance)` | `(showSMD)` |
+| `notes` | `Preformatted` | `Notes` | Dynamic (`INFO` methodology & completion notes) |
 
 ## 4. Architecture & Data Flow Diagram
 
 ```mermaid
 flowchart TD
-  subgraph UI[jamovi UI / .u.yaml]
-    U1[User Input & Variables]
-    U2[Analysis Settings & Controls]
+  subgraph UI["jamovi UI (.u.yaml)"]
+    U1[Variables and Grouping Selection]
+    U2[Options and Advanced Controls]
   end
 
-  subgraph Opts[Options Schema / .a.yaml]
-    O1[Options Parsing & Types]
-    O2[Default Value Validation]
+  subgraph Opts["Options Schema (.a.yaml)"]
+    O1[Option Parsing and Defaults]
+    O2[weightsSupport: none]
   end
 
-  subgraph Backend[Backend Logic / R/crosstable.b.R]
-    B1[Input Validation & Data Sanitization]
-    B2[Statistical Computation Engine]
-    B3[Result Objects Formatting]
+  subgraph Backend["R Backend (R/crosstable.b.R)"]
+    B1[".labelData(): clean_names, reserved-word guard, labels"]
+    B2[Validation Guards and Missing-Group Filtering]
+    B3[Engine Dispatch: arsenal / finalfit / gtsummary / tangram]
+    B4[SMD Table and Plain-Language Summary]
   end
 
-  subgraph Res[Results Schema / .r.yaml]
-    R1[Summary & Statistics Tables]
-    R2[Visual Plots & Graphics]
-    R3[Clinical Interpretation & Notices]
+  subgraph Res["Results Schema (.r.yaml)"]
+    R1[Formatted Cross Table HTML]
+    R2[SMD Balance Table and Summary]
+    R3[Notices, Data Quality Warnings, and Notes]
   end
 
   U1 --> O1
-  U2 --> O2
+  U2 --> O1
   O1 --> B1
-  O2 --> B1
+  O2 --> B2
   B1 --> B2
   B2 --> B3
+  B3 --> B4
   B3 --> R1
-  B3 --> R2
-  B3 --> R3
+  B4 --> R2
+  B2 --> R3
 ```
 
-## 5. Execution Sequence
+## 5. Change Impact & Safety Guidelines
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor User as Clinician / Analyst
-  participant UI as jamovi Interface
-  participant Backend as R Backend (crosstableClass)
-  participant Engine as Statistical Packages
-  participant Results as Results View
-
-  User->>UI: Selects variables and options
-  UI->>Backend: Dispatches .run() with options payload
-  Backend->>Backend: Validates observations & factor levels
-  Backend->>Engine: Computes statistical models / visual layers
-  Engine-->>Backend: Returns model estimates & graphics
-  Backend->>Results: Populates tables, charts, and notices
-  Results-->>User: Displays formatted tables & interactive plots
-```
-
-## 6. Change Impact & Safety Guidelines
-
-- **Data Filtering**: Ensure observations with missing values are handled gracefully according to analysis options.
-- **Formula Conflicts**: Use isolated environment calls or base formula methods when interacting with `ggstatsplot` or formula parsers.
-- **Safe Deparsing**: Use `deparse(val)` in syntax generation (`asSource()`) to escape column names with spaces or special symbols.
-
+- **Variable Name Safety**: `.labelData()` cleans names via `janitor::clean_names()`, renames R reserved words (`if`, `in`, `repeat`, `function`, etc.) with `_var`, and preserves exact original labels via `labelled::set_variable_labels()`. Missing-group row filtering restores `"label"` attributes explicitly after base R subsetting.
+- **XSS / HTML Safety**: User-controlled labels and factor levels are escaped via `htmltools::htmlEscape()` inside `.htmlSafeTableData()` (for `arsenal`, `finalfit`, `gtsummary`; `tangram::html5()` escapes natively) and inside `.crosstableNoticeHTML()`.
+- **Safe Deparsing**: `.sourcifyOption()` uses `deparse(val)` so `asSource()` generates executable R calls for columns with spaces, punctuation, or Unicode.
+- **RNG Isolation**: Deterministic Monte Carlo Fisher fallbacks save and restore `.Random.seed` via `on.exit()`.

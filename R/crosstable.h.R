@@ -150,6 +150,13 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "tangram",
                     "labelled",
                     "yangdalton2012",
+                    "austin2009",
+                    "benjaminihochberg1995",
+                    "benjaminiyekutieli2001",
+                    "holm1979",
+                    "cochran1954",
+                    "bulmer1979",
+                    "HyndmanFan1996",
                     "kableExtra",
                     "MASS"))
             self$add(jmvcore::Preformatted$new(
@@ -194,7 +201,10 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="subtitle",
-                title="`Cross Table - ${group}`"))
+                title="`Cross Table - ${group}`",
+                clearWith=list(
+                    "vars",
+                    "group")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
@@ -283,7 +293,7 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="qvalueExplanation",
-                title="Q-value Explanation",
+                title="Multiple Testing Adjustment Explanation",
                 visible=FALSE,
                 clearWith=list(
                     "vars",
@@ -294,7 +304,7 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="testInformation",
-                title="Q-value Information",
+                title="Multiple Testing Adjustment Guide",
                 visible=FALSE,
                 clearWith=list(
                     "vars",
@@ -366,7 +376,7 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 pause = NULL,
                 completeWhenFilled = FALSE,
                 requiresMissings = FALSE,
-                weightsSupport = 'auto')
+                weightsSupport = 'none')
         }))
 
 #' Cross Tables
@@ -383,6 +393,10 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' Benjamini-Yekutieli)
 #' - Variable name safety (special characters, spaces)
 #' - Data quality validation warnings
+#' - Unweighted per-row analysis assuming independent observations (dataset 
+#' weights
+#'   are not applied; clustered multi-core or repeated-measure data require
+#'   patient-level aggregation or mixed-effects models)
 #' 
 #'
 #' @examples
@@ -417,14 +431,16 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   and gtsummary styles, so those p-values differ between styles.
 #' @param p_adjust Method for adjusting p-values for multiple comparisons
 #'   across variables. Only available with gtsummary table style.
-#' @param showSMD Add a standardized mean difference (SMD) column comparing
-#'   the groups for each variable - the standard balance diagnostic for matched,
-#'   weighted, or propensity cohorts. Requires exactly two groups. |SMD| < 0.1
-#'   conventionally indicates negligible imbalance.
+#' @param showSMD Add an unweighted standardized mean difference (SMD) table
+#'   comparing the two groups for each variable - a standard balance diagnostic
+#'   for matched or randomized cohorts. Requires exactly two groups; dataset
+#'   weights are not applied. |SMD| < 0.1 conventionally indicates negligible
+#'   imbalance (Austin, 2009).
 #' @param showSummary Add a copy-ready paragraph below the table naming the
 #'   sample size, the groups, the tests the chosen style applied and the
-#'   variables that differed at p < 0.05 (q < 0.05 when a p-value adjustment is
-#'   applied in the gtsummary style).
+#'   variables that differed at p < 0.05 (adjusted p < 0.05 for Bonferroni/Holm
+#'   or q < 0.05 for BH/BY when a p-value adjustment is applied in the gtsummary
+#'   style).
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr

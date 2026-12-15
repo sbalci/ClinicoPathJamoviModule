@@ -2361,10 +2361,11 @@ refs:
 
     finalfit:
         type: software
-        author: Ewen Harrison and Tom Drake and Riinu Ots
-        year: 2019
+        author: "Harrison, E., Drake, T., & Pius, R."
+        year: 2025
         title: "finalfit: Quickly Create Elegant Regression Results Tables and Plots when Modelling"
         publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=finalfit"
+        doi: "10.32614/CRAN.package.finalfit"
         url: "https://CRAN.R-project.org/package=finalfit"
 
     flexsurv:
@@ -3188,10 +3189,11 @@ refs:
 
     labelled:
         type: software
-        author: Joseph Larmarange
-        year: 2025
-        title: "labelled: R package"
+        author: "Larmarange, J."
+        year: 2026
+        title: "labelled: Manipulating Labelled Data"
         publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=labelled"
+        doi: "10.32614/CRAN.package.labelled"
         url: "https://CRAN.R-project.org/package=labelled"
 
     lan1983:
@@ -4519,10 +4521,11 @@ refs:
 
     tangram:
         type: software
-        author: Garbett, S.
-        year: 2018
+        author: "Garbett, S."
+        year: 2025
         title: "tangram: The Grammar of Tables"
         publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=tangram"
+        doi: "10.32614/CRAN.package.tangram"
         url: "https://CRAN.R-project.org/package=tangram"
 
     tibble:
@@ -5874,5 +5877,36 @@ refs:
         pages: "6"
         doi: "10.1186/s12864-019-6413-7"
         url: "https://doi.org/10.1186/s12864-019-6413-7"
+
+    austin2009:
+        type: article
+        author: "Austin, P. C."
+        year: 2009
+        title: "Balance diagnostics for comparing the distribution of baseline covariates between treatment groups in propensity-score matched samples"
+        publisher: "Statistics in Medicine"
+        volume: 28
+        issue: 25
+        pages: "3083-3107"
+        doi: "10.1002/sim.3697"
+        url: "https://doi.org/10.1002/sim.3697"
+
+    benjaminiyekutieli2001:
+        type: article
+        author: "Benjamini, Y., & Yekutieli, D."
+        year: 2001
+        title: "The control of the false discovery rate in multiple testing under dependency"
+        publisher: "The Annals of Statistics"
+        volume: 29
+        issue: 4
+        pages: "1165-1188"
+        doi: "10.1214/aos/1013699998"
+        url: "https://doi.org/10.1214/aos/1013699998"
+
+    bulmer1979:
+        type: book
+        author: "Bulmer, M. G."
+        year: 1979
+        title: "Principles of Statistics"
+        publisher: "Dover Publications"
 
 ...

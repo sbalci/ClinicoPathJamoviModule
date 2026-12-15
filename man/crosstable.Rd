@@ -49,15 +49,17 @@ and gtsummary styles, so those p-values differ between styles.}
 \item{p_adjust}{Method for adjusting p-values for multiple comparisons
 across variables. Only available with gtsummary table style.}
 
-\item{showSMD}{Add a standardized mean difference (SMD) column comparing
-the groups for each variable - the standard balance diagnostic for matched,
-weighted, or propensity cohorts. Requires exactly two groups. |SMD| < 0.1
-conventionally indicates negligible imbalance.}
+\item{showSMD}{Add an unweighted standardized mean difference (SMD) table
+comparing the two groups for each variable - a standard balance diagnostic
+for matched or randomized cohorts. Requires exactly two groups; dataset
+weights are not applied. |SMD| < 0.1 conventionally indicates negligible
+imbalance (Austin, 2009).}
 
 \item{showSummary}{Add a copy-ready paragraph below the table naming the
 sample size, the groups, the tests the chosen style applied and the
-variables that differed at p < 0.05 (q < 0.05 when a p-value adjustment is
-applied in the gtsummary style).}
+variables that differed at p < 0.05 (adjusted p < 0.05 for Bonferroni/Holm
+or q < 0.05 for BH/BY when a p-value adjustment is applied in the gtsummary
+style).}
 }
 \value{
 A results object containing:
@@ -100,6 +102,10 @@ shown)
 Benjamini-Yekutieli)
 \item Variable name safety (special characters, spaces)
 \item Data quality validation warnings
+\item Unweighted per-row analysis assuming independent observations (dataset
+weights
+are not applied; clustered multi-core or repeated-measure data require
+patient-level aggregation or mixed-effects models)
 }
 }
 \examples{

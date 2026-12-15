@@ -1,10 +1,11 @@
 ---
 name:  crosstable
 title: Cross Tables
-menuGroup: Exploration
+menuGroup: ExplorationT
 menuSubgroup: ClinicoPath Comparisons
 version: '1.1.6'
 jas: '1.2'
+weightsSupport: none
 
 description:
     main: |
@@ -17,6 +18,9 @@ description:
         - Multiple testing correction (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli)
         - Variable name safety (special characters, spaces)
         - Data quality validation warnings
+        - Unweighted per-row analysis assuming independent observations (dataset weights
+          are not applied; clustered multi-core or repeated-measure data require
+          patient-level aggregation or mixed-effects models)
     R:
         dontrun: true
         usage: |
@@ -150,14 +154,16 @@ options:
       default: false
       description:
           R: >
-            Add a standardized mean difference (SMD) column comparing the groups for each
-            variable - the standard balance diagnostic for matched, weighted, or propensity
-            cohorts. Requires exactly two groups. |SMD| < 0.1 conventionally indicates
-            negligible imbalance.
+            Add an unweighted standardized mean difference (SMD) table comparing the
+            two groups for each variable - a standard balance diagnostic for matched
+            or randomized cohorts. Requires exactly two groups; dataset weights are
+            not applied. |SMD| < 0.1 conventionally indicates negligible imbalance
+            (Austin, 2009).
           jamovi: >
-            Show a standardized mean difference (SMD) table quantifying between-group balance
-            for each variable (continuous and categorical). Requires a two-level grouping
-            variable. |SMD| below 0.1 indicates good balance.
+            Show an unweighted standardized mean difference (SMD) table quantifying
+            between-group balance for each variable (continuous and categorical).
+            Requires a two-level grouping variable; dataset weights are not applied.
+            |SMD| below 0.1 conventionally indicates negligible imbalance (Austin, 2009).
 
     - name: showSummary
       title: Plain-language summary
@@ -167,7 +173,8 @@ options:
           R: >
             Add a copy-ready paragraph below the table naming the sample size, the groups,
             the tests the chosen style applied and the variables that differed at p < 0.05
-            (q < 0.05 when a p-value adjustment is applied in the gtsummary style).
+            (adjusted p < 0.05 for Bonferroni/Holm or q < 0.05 for BH/BY when a p-value
+            adjustment is applied in the gtsummary style).
           jamovi: >
             A copy-ready paragraph below the table: sample size, groups, the tests the
             chosen style applied, and which variables differed at p < 0.05.

@@ -4,24 +4,30 @@
 
 | Scenario ID | Test Description | Input Data Conditions | Expected Outcome |
 | :--- | :--- | :--- | :--- |
-| **TC-01** | Default options execution | Standard valid dataset | Clean table and plot outputs populated |
-| **TC-02** | Missing values handling | Dataset with 5-15% NAs | Proper omission/imputation notice and valid calculations |
-| **TC-03** | Single-level factor / edge case | Factor with 1 observed level | Graceful advisory notice, no fatal crash |
-| **TC-04** | Empty dataset / zero rows | Dataset with 0 rows | Error notice shown, results hidden gracefully |
-| **TC-05** | Special characters in variable names | Column names with spaces, hyphens, parentheses | Correctly escaped, executed without parsing errors |
-| **TC-06** | Full option permutations | All non-default options enabled | All child tables and visual layers rendered accurately |
+| **TC-01** | Default options execution | Standard valid dataset (`histopathology`) | `gtsummary` HTML table populated; `todo` hidden; `notes` INFO below table |
+| **TC-02** | Missing values handling | Dataset with NAs in `vars` and/or `group` (`excl = FALSE` vs `TRUE`) | Explicit exclusion notice, accurate `N` across all 6 styles, original variable labels preserved |
+| **TC-03** | Degenerate / boundary cases | Single-level `group`, `group %in% vars`, constant or one-arm-only `vars`, unused factor levels, complete separation | Clean `ERROR`/`WARNING` refusal or graceful omission without engine crash |
+| **TC-04** | Empty dataset / unset inputs | 0-row dataset or `vars`/`group` unset | Styled error banner (0 rows) or welcome card (`todo` visible, `todo2` hidden) |
+| **TC-05** | Variable name safety | Spaces, punctuation, Unicode (`Größe [cm]`), HTML tags, and R reserved words (`In`, `Repeat`, `Function`) | Escaped safely, executed across all 6 styles, original labels preserved, `asSource()` replays identically |
+| **TC-06** | Full option permutations | All 6 `sty`, `cont`, `pcat`, all 5 `p_adjust` modes, `showSMD`, `showSummary`, ordered & logical columns, large sparse 4×4 Fisher | Exact agreement with independent statistical oracles and accurate FWER/FDR/SMD narratives |
+| **TC-07** | Weights & assumption guards | Attached `jmv-weights`, small `n`, Cochran expected < 5, skewness > 1, Behrens-Fisher unequal variances | All rows preserved unweighted with warning; targeted guards fire only on applicable styles/tests |
 
 ## 2. Automated Test Execution
 
-Run the dedicated test suite for `crosstable`:
+Run all four dedicated `crosstable` test suites plus the rendering contract:
 
 ```r
+devtools::load_all()
 testthat::test_file("tests/testthat/test-crosstable.R")
+testthat::test_file("tests/testthat/test-crosstable-release-review.R")
+testthat::test_file("tests/testthat/test-crosstable-daily-fixes.R")
+testthat::test_file("tests/testthat/test-crosstable-validation.R")
+testthat::test_file("tests/testthat/test-zzz-results-rendering-contract.R")
 ```
 
 ## 3. QA Sign-Off Criteria
 
-- [x] 0 Failures, 0 Warnings on R CMD check / testthat.
-- [x] UI labels match clinical guidance standards.
-- [x] Internationalization tags and translation plans completed.
-
+- [x] 0 Failures, 0 Warnings, 0 Skips across all four `crosstable` testthat suites and rendering contract.
+- [x] `jmvtools::prepare()` and `devtools::document()` complete with 0 errors and 0 warnings.
+- [x] `tools/release_gate.py` reports 0 blocking hits on `crosstable` (0 dangling refs, 0 bare `set.seed()`, 0 notice-myth comments).
+- [x] Clean `Rscript --vanilla` execution verified on scratch-installed package across all 6 styles.

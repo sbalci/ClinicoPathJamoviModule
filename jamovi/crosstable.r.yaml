@@ -47,6 +47,9 @@ items:
     - name: subtitle
       title: '`Cross Table - ${group}`'
       type:  Preformatted
+      clearWith:
+          - vars
+          - group
 
     - name: todo
       title: To Do
@@ -134,7 +137,7 @@ items:
           - showSummary
 
     - name: qvalueExplanation
-      title: "Q-value Explanation"
+      title: "Multiple Testing Adjustment Explanation"
       type: Html
       visible: false
       clearWith:
@@ -145,7 +148,7 @@ items:
           - excl
 
     - name: testInformation
-      title: "Q-value Information"
+      title: "Multiple Testing Adjustment Guide"
       type: Html
       visible: false
       clearWith:
@@ -204,6 +207,13 @@ refs:
     - tangram
     - labelled
     - yangdalton2012
+    - austin2009
+    - benjaminihochberg1995
+    - benjaminiyekutieli2001
+    - holm1979
+    - cochran1954
+    - bulmer1979
+    - HyndmanFan1996
     - kableExtra
     - MASS
 

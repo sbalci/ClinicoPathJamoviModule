@@ -3,23 +3,25 @@
 ## Feature-to-Code Mapping
 
 - **Analysis Function**: `crosstable`
-- **Module**: `ExplorationT`
+- **Module**: `ExplorationT` (JamoviTest)
 
-| Feature / Option | UI Binding | Backend Handler | Target Result Item |
+| Feature / Option | UI Binding (`.u.yaml`) | Backend Handler (`R/crosstable.b.R`) | Target Result Item(s) (`.r.yaml`) |
 | :--- | :--- | :--- | :--- |
-| `data` | UI Control `data` | `self$options$data` | Output item / Table |
-| `vars` | UI Control `vars` | `self$options$vars` | Output item / Table |
-| `group` | UI Control `group` | `self$options$group` | Output item / Table |
-| `sty` | UI Control `sty` | `self$options$sty` | Output item / Table |
-| `excl` | UI Control `excl` | `self$options$excl` | Output item / Table |
-| `cont` | UI Control `cont` | `self$options$cont` | Output item / Table |
-| `pcat` | UI Control `pcat` | `self$options$pcat` | Output item / Table |
-| `p_adjust` | UI Control `p_adjust` | `self$options$p_adjust` | Output item / Table |
-| `showSMD` | UI Control `showSMD` | `self$options$showSMD` | Output item / Table |
+| `data` | Active dataset | `self$data` via `.labelData()` | All populated items |
+| `vars` | `VariablesListBox` (`vars`) | `self$options$vars` | `tablestyle1..4`, `smdTable`, `summary`, `notices`, `notes` |
+| `group` | `VariablesListBox` (`group`) | `self$options$group` | `subtitle`, `tablestyle1..4`, `smdTable`, `summary`, `notices`, `notes` |
+| `sty` | `ComboBox` (`sty`, default `gtsummary`) | `self$options$sty` | `tablestyle1` (`arsenal`), `tablestyle2` + `todo2` (`finalfit`), `tablestyle3` (`gtsummary`), `tablestyle4` (`nejm`/`lancet`/`hmisc`) |
+| `excl` | `CheckBox` (`excl`, default `false`) | `self$options$excl` | All tables, `smdTable`, `summary`, `notices`/`notes` |
+| `cont` | `ComboBox` (`cont`, default `mean`) | `self$options$cont` | `tablestyle1..3`, `summary`, `dataQualityNotice`, `notes` |
+| `pcat` | `ComboBox` (`pcat`, default `chisq`) | `self$options$pcat` | `tablestyle1..3`, `summary`, `dataQualityNotice`, `notes` |
+| `p_adjust` | `ComboBox` (`p_adjust`, default `none`) | `self$options$p_adjust` | `tablestyle3`, `qvalueExplanation`, `testInformation`, `summary`, `notes` |
+| `showSMD` | `CheckBox` (`showSMD`, default `false`) | `self$options$showSMD` | `smdTable` |
+| `showSummary` | `CheckBox` (`showSummary`, default `false`) | `self$options$showSummary` | `summary` |
 
 ## Verification Checklist
 
-- [x] All options defined in `.a.yaml` have matching UI bindings in `.u.yaml`.
-- [x] Backend `R/crosstable.b.R` references all declared options safely.
-- [x] Results definitions in `.r.yaml` correspond to populated output containers.
-
+- [x] All 9 user options defined in `jamovi/crosstable.a.yaml` have matching UI bindings in `jamovi/crosstable.u.yaml`.
+- [x] All checkbox options (`excl`, `showSMD`, `showSummary`) default to `false`.
+- [x] Backend `R/crosstable.b.R` consumes every declared option and produces measurable differential output changes.
+- [x] All 15 results items defined in `jamovi/crosstable.r.yaml` have active population and clearing paths.
+- [x] `weightsSupport: none` declared in `jamovi/crosstable.a.yaml` with runtime warning on attached `jmv-weights`.
