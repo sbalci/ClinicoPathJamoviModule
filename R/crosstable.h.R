@@ -366,7 +366,7 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "crosstable",
-                version = c(1,1,6),
+                version = c(1,1,7),
                 options = options,
                 results = crosstableResults$new(options=options),
                 data = data,
@@ -381,22 +381,17 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 
 #' Cross Tables
 #'
-#' Function for making Cross Tables with multiple table styles.
-#' 
-#' Currently implemented features:
-#' - Multiple table styles (arsenal, finalfit, gtsummary, NEJM, Lancet, hmisc)
-#' - Test selection (chi-square, Fisher's exact, ANOVA, Kruskal-Wallis; which 
-#' one
-#'   applies depends on the table style and on whether means or medians are 
-#' shown)
-#' - Multiple testing correction (Bonferroni, Holm, Benjamini-Hochberg, 
-#' Benjamini-Yekutieli)
-#' - Variable name safety (special characters, spaces)
-#' - Data quality validation warnings
-#' - Unweighted per-row analysis assuming independent observations (dataset 
-#' weights
-#'   are not applied; clustered multi-core or repeated-measure data require
-#'   patient-level aggregation or mixed-effects models)
+#' Generate publication-ready cross tables comparing continuous and 
+#' categorical variables across groups in six styles (gtsummary, arsenal, 
+#' finalfit, NEJM, Lancet, and Hmisc) with style-appropriate hypothesis tests 
+#' (chi-square, Fisher's exact, ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and 
+#' rank-based F), optional multiple-testing correction in gtsummary 
+#' (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), unweighted 
+#' two-group standardized mean differences, plain-language summaries, and 
+#' data-quality warnings. Runs unweighted per row assuming independent 
+#' observations (dataset weights are not applied; clustered multi-core or 
+#' repeated-measure data require patient-level aggregation or mixed-effects 
+#' models).
 #' 
 #'
 #' @examples

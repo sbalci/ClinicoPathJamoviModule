@@ -3,7 +3,7 @@
 ## Feature-to-Code Mapping
 
 - **Analysis Function**: `crosstable`
-- **Module**: `ExplorationT` (JamoviTest)
+- **Module**: `Exploration` (shipped)
 
 | Feature / Option | UI Binding (`.u.yaml`) | Backend Handler (`R/crosstable.b.R`) | Target Result Item(s) (`.r.yaml`) |
 | :--- | :--- | :--- | :--- |

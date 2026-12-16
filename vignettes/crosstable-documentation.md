@@ -4,7 +4,7 @@
 
 - **Function**: `crosstable`
 - **Title**: Cross Tables
-- **Module**: `ExplorationT` (JamoviTest; promote to `Exploration` once verified)
+- **Module**: `Exploration` (shipped)
 - **Weights support**: `weightsSupport: none` (unweighted per-row analysis; attached `jmv-weights` trigger an explicit warning)
 - **Files**:
   - `jamovi/crosstable.u.yaml` - User Interface Definition

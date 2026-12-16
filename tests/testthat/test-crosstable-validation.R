@@ -603,3 +603,99 @@ test_that("R reserved-word column names (In, Repeat, Function) succeed across al
     expect_match(val_ct_text(res$summary$content), "Repeat", info = sty)
   }
 })
+
+test_that("Completion note counts analyzed variables after omitting all-NA columns and preserves RNG state", {
+  set.seed(2026)
+  d <- data.frame(
+    grp    = factor(rep(c("A", "B"), each = 15), levels = c("A", "B")),
+    valid  = c(rnorm(15, 10, 2), rnorm(15, 13, 2)),
+    all_na = rep(NA_real_, 30)
+  )
+  res <- suppressWarnings(crosstable(data = d, vars = c("valid", "all_na"),
+                                     group = "grp", sty = "gtsummary"))
+  expect_match(res$notes$content, "1 variable\\(s\\) compared across the levels of grp")
+  expect_match(res$notices$content, "WARNING: Variables with no values were left out")
+
+  # Verify RNG state is untouched across a Monte Carlo Fisher fallback
+  set.seed(999)
+  seed_before <- .Random.seed
+  d_huge <- data.frame(
+    grp = factor(rep(paste0("G", 1:6), each = 25)),
+    cat = factor(rep(paste0("C", 1:6), times = 25))
+  )
+  # Perturb cells so table is non-degenerate and large enough to test Fisher
+  d_huge$cat[seq(1, 150, by = 7)] <- "C1"
+  d_huge$cat[seq(2, 150, by = 11)] <- "C2"
+  invisible(suppressWarnings(crosstable(data = d_huge, vars = "cat", group = "grp",
+                                        sty = "gtsummary", pcat = "fisher")))
+  expect_identical(.Random.seed, seed_before)
+})
+
+test_that("Security fixes: arsenal notest() passes jmvcore::asFormula and asSource() strips malicious vector names", {
+  d <- data.frame(
+    arm = factor(rep(c("A", "B"), each = 10), levels = c("A", "B")),
+    x   = c(1:10, 11:20),
+    cst = factor(rep("Only", 20))
+  )
+  # Finding #1: constant variable triggers notest() through jmvcore::asFormula()
+  ra <- suppressWarnings(crosstable(data = d, vars = c("x", "cst"), group = "arm", sty = "arsenal"))
+  expect_false(ra$errorNotice$visible)
+
+  # Finding #3: named character vectors in sty/vars/group do not break quoting in asSource()
+  opt <- crosstableOptions$new(vars = "x", group = "arm")
+  ana <- crosstableClass$new(options = opt, data = d)
+  o_sty <- opt$option("sty"); o_sty$value <- stats::setNames("arsenal", 'a" = {stop("X"); 1}, b')
+  o_vars <- opt$option("vars"); o_vars$value <- stats::setNames("x", 'a" = {stop("X"); 1}, b')
+  o_grp <- opt$option("group"); o_grp$value <- stats::setNames("arm", 'a" = {stop("X"); 1}, b')
+  src <- ana$asSource()
+  ex <- parse(text = src)[[1]]
+  mc <- match.call(crosstable, ex)
+  expect_identical(eval(mc$sty, envir = baseenv()), "arsenal")
+  expect_identical(eval(mc$vars, envir = baseenv()), "x")
+  expect_identical(eval(mc$group, envir = baseenv()), "arm")
+})
+
+test_that("gtsummary preserves original variable labels after factor coercion on coded/char/logical columns", {
+  d <- data.frame(
+    `Treatment Arm` = factor(rep(c("Drug A", "Placebo"), each = 12), levels = c("Drug A", "Placebo")),
+    `Ki-67 Score`   = rep(c(1, 2, 3), 8),
+    `Tumor Status`  = rep(c("Pos", "Neg"), 12),
+    `High Grade`    = rep(c(TRUE, FALSE), 12),
+    `<img src=x>`   = rep(c(0, 1), 12),
+    check.names = FALSE
+  )
+  res <- suppressWarnings(crosstable(
+    data = d,
+    vars = c("Ki-67 Score", "Tumor Status", "High Grade", "<img src=x>"),
+    group = "Treatment Arm",
+    sty = "gtsummary"
+  ))
+  html <- as.character(res$tablestyle3$content)
+  expect_false(res$errorNotice$visible)
+  expect_true(grepl("Ki-67 Score", html, fixed = TRUE))
+  expect_true(grepl("Tumor Status", html, fixed = TRUE))
+  expect_true(grepl("High Grade", html, fixed = TRUE))
+  expect_false(grepl("ki_67_score|tumor_status|high_grade", html))
+  # Angle-bracket label must remain HTML-escaped in gtsummary output
+  expect_false(grepl("<img src=x>", html, fixed = TRUE))
+})
+
+test_that("smdTable stays style-independent and avoids unpopulated NA rows for dropped/constant/all-NA vars", {
+  d <- data.frame(
+    arm   = factor(rep(c("A", "B"), each = 10), levels = c("A", "B")),
+    age   = c(seq(50, 59), seq(55, 64)),
+    cst   = factor(rep("Only", 20)),
+    allna = rep(NA_real_, 20)
+  )
+  r_gt <- suppressWarnings(crosstable(data = d, vars = c("age", "cst", "allna"),
+                                      group = "arm", sty = "gtsummary", showSMD = TRUE))
+  r_ff <- suppressWarnings(crosstable(data = d, vars = c("age", "cst", "allna"),
+                                      group = "arm", sty = "finalfit", showSMD = TRUE))
+  expect_equal(r_ff$smdTable$asDF, r_gt$smdTable$asDF)
+  df <- r_ff$smdTable$asDF
+  expect_identical(as.character(df$vtype[df$variable == "cst"]), "categorical")
+  expect_identical(as.character(df$balance[df$variable == "cst"]), "-")
+  expect_identical(as.character(df$vtype[df$variable == "allna"]), "continuous")
+  expect_identical(as.character(df$balance[df$variable == "allna"]), "-")
+  expect_match(r_ff$smdTable$notes$smd$note, "undefined SMD", fixed = TRUE)
+})

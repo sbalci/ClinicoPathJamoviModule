@@ -88,25 +88,17 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 \code{as.data.frame(results$smdTable)}
 }
 \description{
-Function for making Cross Tables with multiple table styles.
-}
-\details{
-Currently implemented features:
-\itemize{
-\item Multiple table styles (arsenal, finalfit, gtsummary, NEJM, Lancet, hmisc)
-\item Test selection (chi-square, Fisher's exact, ANOVA, Kruskal-Wallis; which
-one
-applies depends on the table style and on whether means or medians are
-shown)
-\item Multiple testing correction (Bonferroni, Holm, Benjamini-Hochberg,
-Benjamini-Yekutieli)
-\item Variable name safety (special characters, spaces)
-\item Data quality validation warnings
-\item Unweighted per-row analysis assuming independent observations (dataset
-weights
-are not applied; clustered multi-core or repeated-measure data require
-patient-level aggregation or mixed-effects models)
-}
+Generate publication-ready cross tables comparing continuous and
+categorical variables across groups in six styles (gtsummary, arsenal,
+finalfit, NEJM, Lancet, and Hmisc) with style-appropriate hypothesis tests
+(chi-square, Fisher's exact, ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and
+rank-based F), optional multiple-testing correction in gtsummary
+(Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), unweighted
+two-group standardized mean differences, plain-language summaries, and
+data-quality warnings. Runs unweighted per row assuming independent
+observations (dataset weights are not applied; clustered multi-core or
+repeated-measure data require patient-level aggregation or mixed-effects
+models).
 }
 \examples{
 \donttest{
