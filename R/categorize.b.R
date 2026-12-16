@@ -22,6 +22,11 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
     "categorizeClass",
     inherit = categorizeBase,
     public = list(
+        #' @description
+        #' Create a new \code{categorizeClass} analysis instance.
+        #' @param options A \code{categorizeOptions} object specifying analysis options.
+        #' @param data Optional data frame containing the variable to categorize.
+        #' @param ... Additional arguments passed to \code{super$initialize()}.
         initialize = function(options, data = NULL, ...) {
             # When var is NULL with any non-empty R data.frame (e.g.
             # ClinicoPath::categorize(data = df)), jmvcore::select(data, character(0))

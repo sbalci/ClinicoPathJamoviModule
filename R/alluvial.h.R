@@ -398,7 +398,7 @@ alluvialBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "alluvial",
-                version = c(1,1,6),
+                version = c(1,2,0),
                 options = options,
                 results = alluvialResults$new(options=options),
                 data = data,

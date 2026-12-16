@@ -25,6 +25,7 @@ Features:
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{
+    \item \href{#method-categorizeClass-initialize}{\code{categorizeClass$new()}}
     \item \href{#method-categorizeClass-clone}{\code{categorizeClass$clone()}}
   }
 }
@@ -58,9 +59,29 @@ Features:
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setError"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setError'><code>jmvcore::Analysis$setError()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="setStatus"><a href='../../jmvcore/html/Analysis.html#method-Analysis-setStatus'><code>jmvcore::Analysis$setStatus()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="translate"><a href='../../jmvcore/html/Analysis.html#method-Analysis-translate'><code>jmvcore::Analysis$translate()</code></a></span></li>
-  <li><code>categorizeBase$initialize()</code></li>
 </ul>
 </details>}}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-categorizeClass-initialize"></a>}}
+\if{latex}{\out{\hypertarget{method-categorizeClass-initialize}{}}}
+\subsection{\code{categorizeClass$new()}}{
+  Create a new \code{categorizeClass} analysis instance.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{categorizeClass$new(options, data = NULL, ...)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{options}}{A \code{categorizeOptions} object specifying analysis options.}
+      \item{\code{data}}{Optional data frame containing the variable to categorize.}
+      \item{\code{...}}{Additional arguments passed to \code{super$initialize()}.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-categorizeClass-clone"></a>}}
 \if{latex}{\out{\hypertarget{method-categorizeClass-clone}{}}}

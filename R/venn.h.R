@@ -936,7 +936,7 @@ vennBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "venn",
-                version = c(1,1,6),
+                version = c(1,2,0),
                 options = options,
                 results = vennResults$new(options=options),
                 data = data,
