@@ -578,7 +578,7 @@ datetimeconverterBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
             super$initialize(
                 package = "ClinicoPath",
                 name = "datetimeconverter",
-                version = c(1,1,7),
+                version = c(1,2,0),
                 options = options,
                 results = datetimeconverterResults$new(options=options),
                 data = data,

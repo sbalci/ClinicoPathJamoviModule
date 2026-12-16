@@ -284,7 +284,7 @@ timeintervalBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             super$initialize(
                 package = "ClinicoPath",
                 name = "timeinterval",
-                version = c(1,1,7),
+                version = c(1,2,0),
                 options = options,
                 results = timeintervalResults$new(options=options),
                 data = data,
