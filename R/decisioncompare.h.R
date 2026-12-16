@@ -1881,7 +1881,7 @@ decisioncompareBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             super$initialize(
                 package = "ClinicoPath",
                 name = "decisioncompare",
-                version = c(1,1,8),
+                version = c(1,2,0),
                 options = options,
                 results = decisioncompareResults$new(options=options),
                 data = data,

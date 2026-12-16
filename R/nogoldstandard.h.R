@@ -638,7 +638,7 @@ nogoldstandardBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             super$initialize(
                 package = "ClinicoPath",
                 name = "nogoldstandard",
-                version = c(1,1,8),
+                version = c(1,2,0),
                 options = options,
                 results = nogoldstandardResults$new(options=options),
                 data = data,
