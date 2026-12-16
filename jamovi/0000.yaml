@@ -123,17 +123,19 @@ analyses:
   - title: Categorize Continuous Variables
     name: categorize
     ns: ClinicoPath
-    menuGroup: Exploration
+    menuGroup: ExplorationT
     menuSubgroup: ClinicoPath Data Preparation
     menuTitle: Categorize Continuous Variables
     menuSubtitle: Bin numeric variables into categories
     description: >
       Converts a continuous numeric variable into an ordered set of categories
-      using equal-width intervals, sample quantiles, hand-entered break points,
-      mean +/- SD bands, a median split, or Fisher-Jenks natural breaks. Reports
-      the break points and the resulting category frequencies, draws the
-      distribution with the boundaries marked, and can add the categorized
-      variable straight to the dataset.
+      using equal-width intervals, sample quantiles (Hyndman-Fan type 7),
+      hand-entered break points, mean +/- SD bands, a median split, or
+      Fisher-Jenks natural breaks. Reports the break points and the resulting
+      category frequencies, draws the distribution with the boundaries marked,
+      and can add the categorized variable straight to the dataset. Break points
+      and frequencies treat each row as one observation; aggregate to patient
+      level first when multiple specimens per patient are present.
     ribbon: analyses
     category: analyses
   - title: Cross Tables

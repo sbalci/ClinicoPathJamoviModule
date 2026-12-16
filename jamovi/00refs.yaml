@@ -30,6 +30,7 @@ refs:
         title: The cost of dichotomising continuous variables.
         publisher: BMJ
         volume: 332
+        issue: "7549"
         pages: "1080"
         doi: 10.1136/bmj.332.7549.1080
         url: "https://doi.org/10.1136/bmj.332.7549.1080"
@@ -1910,9 +1911,10 @@ refs:
     classInt:
         type: software
         author: Bivand, R.
-        year: 2023
+        year: 2025
         title: "classInt: Choose Univariate Class Intervals"
         publisher: "[R package]. Retrieved from https://CRAN.R-project.org/package=classInt"
+        doi: 10.32614/CRAN.package.classInt
         url: "https://CRAN.R-project.org/package=classInt"
 
     clinfun:
@@ -5908,5 +5910,27 @@ refs:
         year: 1979
         title: "Principles of Statistics"
         publisher: "Dover Publications"
+
+    Fisher1958:
+        type: article
+        author: "Fisher, W. D."
+        year: 1958
+        title: "On Grouping for Maximum Homogeneity"
+        publisher: "Journal of the American Statistical Association"
+        volume: 53
+        issue: 284
+        pages: "789-798"
+        doi: "10.1080/01621459.1958.10501479"
+        url: "https://doi.org/10.1080/01621459.1958.10501479"
+
+    Jenks1967:
+        type: article
+        author: "Jenks, G. F."
+        year: 1967
+        title: "The Data Model Concept in Statistical Mapping"
+        publisher: "International Yearbook of Cartography"
+        volume: 7
+        pages: "186-190"
+        url: "https://api.semanticscholar.org/CorpusID:215850874"
 
 ...

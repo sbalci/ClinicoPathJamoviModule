@@ -1,7 +1,7 @@
 ---
 name:  categorize
 title: Categorize Continuous Variables
-menuGroup: Exploration
+menuGroup: ExplorationT
 menuSubgroup: ClinicoPath Data Preparation
 version: '1.1.6'
 jas: '1.2'
@@ -9,11 +9,13 @@ jas: '1.2'
 description:
     main: >
         Converts a continuous numeric variable into an ordered set of categories
-        using equal-width intervals, sample quantiles, hand-entered break points,
-        mean +/- SD bands, a median split, or Fisher-Jenks natural breaks. Reports
-        the break points and the resulting category frequencies, draws the
-        distribution with the boundaries marked, and can add the categorized
-        variable straight to the dataset.
+        using equal-width intervals, sample quantiles (Hyndman-Fan type 7),
+        hand-entered break points, mean +/- SD bands, a median split, or
+        Fisher-Jenks natural breaks. Reports the break points and the resulting
+        category frequencies, draws the distribution with the boundaries marked,
+        and can add the categorized variable straight to the dataset. Break
+        points and frequencies treat each row as one observation; aggregate to
+        patient level first when multiple specimens per patient are present.
     R:
         dontrun: true
         usage: |
@@ -68,13 +70,14 @@ options:
           R: >
             Method for creating bins. Options are 'equal' for equal-width intervals,
             'quantile' for quantile-based bins, 'manual' for custom break points,
-            'meansd' for cut points at the mean and at mean +/- k SD (four bands, as in
-            SPSS Visual Binning; a band that falls outside the data is dropped and
-            reported), 'median' for median split,
+            'meansd' for cut points at the mean and at mean +/- k SD (four bands,
+            following IBM SPSS Statistics Visual Binning; a band that falls outside
+            the data is dropped and reported), 'median' for median split,
             or 'jenks' for Fisher-Jenks natural breaks clustering. Jenks breaks are
-            computed exactly up to 20000 observations; above that classInt works from
-            a fixed-seed subsample and a note reports its size. Repeated runs always
-            give identical break points.
+            computed exactly up to 20000 observations (or whenever there are 3000 or
+            fewer distinct values); above both thresholds classInt works from a
+            fixed-seed subsample and a note reports its exact size. Repeated runs
+            always give identical break points.
           jamovi: >
             Choose how to divide the variable into categories.
 
@@ -123,8 +126,9 @@ options:
       default: 20240101
       description:
           R: >
-            Random seed for natural breaks (Jenks) above 20000 observations, where the break
-            points are computed on a random subsample. The break points table names the seed
+            Random seed for natural breaks (Jenks) above 20000 observations when
+            more than 3000 distinct values are present, where break points are
+            computed on a random subsample. The break points table names the seed
             whenever it was used. The default reproduces the previous fixed behavior.
           jamovi: >
             Seed for the random subsample natural breaks uses above 20000 observations.
@@ -200,14 +204,17 @@ options:
             data.
 
     - name: includelowest
-      title: Lowest value in first bin
+      title: Extreme boundary inclusion
       type: Bool
       default: true
       description:
           R: >
-            If TRUE, the first interval will be left-closed (include.lowest in cut).
+            If TRUE, closes the open outer boundary (the minimum in the first
+            interval when rightclosed = TRUE, or the maximum in the last interval
+            when rightclosed = FALSE; corresponds to include.lowest in cut()).
           jamovi: >
-            Include the minimum value in the lowest category.
+            Include observations lying on the open outer endpoint (the minimum
+            when right-closed, or the maximum when left-closed).
 
     - name: rightclosed
       title: Right-closed intervals
@@ -269,5 +276,16 @@ options:
             Display a histogram/density plot showing the original distribution and cut points.
           jamovi: >
             Display a plot showing the distribution and category boundaries.
+
+    - name: showsummary
+      title: Report summary
+      type: Bool
+      default: false
+      description:
+          R: >
+            Display a copy-ready plain-language methods and results sentence summarizing
+            the categorization, break points, and category frequencies.
+          jamovi: >
+            Display a copy-ready plain-language summary sentence of the categorization.
 
 ...

@@ -21,7 +21,8 @@ categorize(
   ordered = TRUE,
   excl = TRUE,
   showcode = TRUE,
-  showplot = TRUE
+  showplot = TRUE,
+  showsummary = FALSE
 )
 }
 \arguments{
@@ -32,12 +33,13 @@ categorize(
 \item{method}{Method for creating bins. Options are 'equal' for equal-width
 intervals, 'quantile' for quantile-based bins, 'manual' for custom break
 points, 'meansd' for cut points at the mean and at mean +/- k SD (four
-bands, as in SPSS Visual Binning; a band that falls outside the data is
-dropped and reported), 'median' for median split, or 'jenks' for
-Fisher-Jenks natural breaks clustering. Jenks breaks are computed exactly
-up to 20000 observations; above that classInt works from a fixed-seed
-subsample and a note reports its size. Repeated runs always give identical
-break points.}
+bands, following IBM SPSS Statistics Visual Binning; a band that falls
+outside the data is dropped and reported), 'median' for median split, or
+'jenks' for Fisher-Jenks natural breaks clustering. Jenks breaks are
+computed exactly up to 20000 observations (or whenever there are 3000 or
+fewer distinct values); above both thresholds classInt works from a
+fixed-seed subsample and a note reports its exact size. Repeated runs
+always give identical break points.}
 
 \item{nbins}{Number of categories to create (2-20). Used for equal,
 quantile, and jenks methods.}
@@ -51,10 +53,10 @@ out-of-range exclusion is on.}
 \item{sdmult}{Multiplier for standard deviation when using meansd method
 (default = 1).}
 
-\item{seed}{Random seed for natural breaks (Jenks) above 20000
-observations, where the break points are computed on a random subsample.
-The break points table names the seed whenever it was used. The default
-reproduces the previous fixed behavior.}
+\item{seed}{Random seed for natural breaks (Jenks) above 20000 observations
+when more than 3000 distinct values are present, where break points are
+computed on a random subsample. The break points table names the seed
+whenever it was used. The default reproduces the previous fixed behavior.}
 
 \item{labels}{How to label the resulting categories.}
 
@@ -72,8 +74,9 @@ keep the break points exactly as entered and drop observations that fall
 outside them; the number excluded is reported. Has no effect on the
 computed methods, whose break points already span the data.}
 
-\item{includelowest}{If TRUE, the first interval will be left-closed
-(include.lowest in cut).}
+\item{includelowest}{If TRUE, closes the open outer boundary (the minimum
+in the first interval when rightclosed = TRUE, or the maximum in the last
+interval when rightclosed = FALSE; corresponds to include.lowest in cut()).}
 
 \item{rightclosed}{If TRUE, intervals are right-closed (left-open). If
 FALSE, left-closed (right-open).}
@@ -93,6 +96,10 @@ are always computed from the non-missing values.}
 
 \item{showplot}{Display a histogram/density plot showing the original
 distribution and cut points.}
+
+\item{showsummary}{Display a copy-ready plain-language methods and results
+sentence summarizing the categorization, break points, and category
+frequencies.}
 }
 \value{
 A results object containing:
@@ -104,6 +111,7 @@ A results object containing:
 \code{results$breakpointsTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 \code{results$rcode} \tab \tab \tab \tab \tab a html \cr
+\code{results$reportSentence} \tab \tab \tab \tab \tab a html \cr
 \code{results$addtodata} \tab \tab \tab \tab \tab an output \cr
 }
 
@@ -115,11 +123,13 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 }
 \description{
 Converts a continuous numeric variable into an ordered set of categories
-using equal-width intervals, sample quantiles, hand-entered break points,
-mean +/- SD bands, a median split, or Fisher-Jenks natural breaks. Reports
-the break points and the resulting category frequencies, draws the
-distribution with the boundaries marked, and can add the categorized
-variable straight to the dataset.
+using equal-width intervals, sample quantiles (Hyndman-Fan type 7),
+hand-entered break points, mean +/- SD bands, a median split, or
+Fisher-Jenks natural breaks. Reports the break points and the resulting
+category frequencies, draws the distribution with the boundaries marked,
+and can add the categorized variable straight to the dataset. Break points
+and frequencies treat each row as one observation; aggregate to patient
+level first when multiple specimens per patient are present.
 }
 \examples{
 \donttest{

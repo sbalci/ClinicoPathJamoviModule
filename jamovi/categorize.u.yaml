@@ -9,7 +9,7 @@ children:
     stretchFactor: 1
     children:
       - type: TargetLayoutBox
-        label: Variable to categorize
+        label: Variable to Categorize
         children:
           - type: VariablesListBox
             name: var
@@ -121,3 +121,5 @@ children:
             name: showcode
           - type: CheckBox
             name: showplot
+          - type: CheckBox
+            name: showsummary

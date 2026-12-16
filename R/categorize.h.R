@@ -21,7 +21,8 @@ categorizeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             ordered = TRUE,
             excl = TRUE,
             showcode = TRUE,
-            showplot = TRUE, ...) {
+            showplot = TRUE,
+            showsummary = FALSE, ...) {
 
             super$initialize(
                 package="ClinicoPath",
@@ -116,6 +117,10 @@ categorizeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 "showplot",
                 showplot,
                 default=TRUE)
+            private$..showsummary <- jmvcore::OptionBool$new(
+                "showsummary",
+                showsummary,
+                default=FALSE)
 
             self$.addOption(private$..var)
             self$.addOption(private$..method)
@@ -134,6 +139,7 @@ categorizeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..excl)
             self$.addOption(private$..showcode)
             self$.addOption(private$..showplot)
+            self$.addOption(private$..showsummary)
         }),
     active = list(
         var = function() private$..var$value,
@@ -152,7 +158,8 @@ categorizeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ordered = function() private$..ordered$value,
         excl = function() private$..excl$value,
         showcode = function() private$..showcode$value,
-        showplot = function() private$..showplot$value),
+        showplot = function() private$..showplot$value,
+        showsummary = function() private$..showsummary$value),
     private = list(
         ..var = NA,
         ..method = NA,
@@ -170,7 +177,8 @@ categorizeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..ordered = NA,
         ..excl = NA,
         ..showcode = NA,
-        ..showplot = NA)
+        ..showplot = NA,
+        ..showsummary = NA)
 )
 
 categorizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
@@ -184,6 +192,7 @@ categorizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         breakpointsTable = function() private$.items[["breakpointsTable"]],
         plot = function() private$.items[["plot"]],
         rcode = function() private$.items[["rcode"]],
+        reportSentence = function() private$.items[["reportSentence"]],
         addtodata = function() private$.items[["addtodata"]]),
     private = list(),
     public=list(
@@ -197,7 +206,10 @@ categorizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "classInt",
                     "dichotomizing",
                     "AltmanRoyston2006",
-                    "questionr"))
+                    "HyndmanFan1996",
+                    "Fisher1958",
+                    "Jenks1967",
+                    "tukey1977"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
@@ -230,8 +242,7 @@ categorizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="Variable Summary",
                 visible="(var)",
                 clearWith=list(
-                    "var",
-                    "excl")))
+                    "var")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="freqTable",
@@ -285,8 +296,7 @@ categorizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "seed",
                     "breaks",
                     "excludeoutofrange",
-                    "sdmult",
-                    "excl"),
+                    "sdmult"),
                 columns=list(
                     list(
                         `name`="index", 
@@ -304,7 +314,7 @@ categorizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 height=400,
                 renderFun=".plot",
                 requiresData=TRUE,
-                visible="(showplot)",
+                visible="(showplot && !is.null(var))",
                 clearWith=list(
                     "var",
                     "method",
@@ -313,12 +323,12 @@ categorizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "breaks",
                     "excludeoutofrange",
                     "sdmult",
-                    "excl")))
+                    "rightclosed")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="rcode",
                 title="R Code",
-                visible="(showcode)",
+                visible="(showcode && !is.null(var))",
                 clearWith=list(
                     "var",
                     "method",
@@ -334,6 +344,25 @@ categorizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "rightclosed",
                     "ordered",
                     "excl")))
+            self$add(jmvcore::Html$new(
+                options=options,
+                name="reportSentence",
+                title="Report Summary",
+                visible="(showsummary && !is.null(var))",
+                clearWith=list(
+                    "var",
+                    "method",
+                    "nbins",
+                    "seed",
+                    "breaks",
+                    "excludeoutofrange",
+                    "sdmult",
+                    "labels",
+                    "customlabels",
+                    "includelowest",
+                    "rightclosed",
+                    "excl",
+                    "showsummary")))
             self$add(jmvcore::Output$new(
                 options=options,
                 name="addtodata",
@@ -354,8 +383,7 @@ categorizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "newvarname",
                     "includelowest",
                     "rightclosed",
-                    "ordered",
-                    "excl")))}))
+                    "ordered")))}))
 
 categorizeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "categorizeBase",
@@ -381,11 +409,13 @@ categorizeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' Categorize Continuous Variables
 #'
 #' Converts a continuous numeric variable into an ordered set of categories 
-#' using equal-width intervals, sample quantiles, hand-entered break points, 
-#' mean +/- SD bands, a median split, or Fisher-Jenks natural breaks. Reports 
-#' the break points and the resulting category frequencies, draws the 
-#' distribution with the boundaries marked, and can add the categorized 
-#' variable straight to the dataset.
+#' using equal-width intervals, sample quantiles (Hyndman-Fan type 7), 
+#' hand-entered break points, mean +/- SD bands, a median split, or 
+#' Fisher-Jenks natural breaks. Reports the break points and the resulting 
+#' category frequencies, draws the distribution with the boundaries marked, 
+#' and can add the categorized variable straight to the dataset. Break points 
+#' and frequencies treat each row as one observation; aggregate to patient 
+#' level first when multiple specimens per patient are present.
 #' 
 #'
 #' @examples
@@ -402,12 +432,13 @@ categorizeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param method Method for creating bins. Options are 'equal' for equal-width
 #'   intervals, 'quantile' for quantile-based bins, 'manual' for custom break
 #'   points, 'meansd' for cut points at the mean and at mean +/- k SD (four
-#'   bands, as in SPSS Visual Binning; a band that falls outside the data is
-#'   dropped and reported), 'median' for median split, or 'jenks' for
-#'   Fisher-Jenks natural breaks clustering. Jenks breaks are computed exactly
-#'   up to 20000 observations; above that classInt works from a fixed-seed
-#'   subsample and a note reports its size. Repeated runs always give identical
-#'   break points.
+#'   bands, following IBM SPSS Statistics Visual Binning; a band that falls
+#'   outside the data is dropped and reported), 'median' for median split, or
+#'   'jenks' for Fisher-Jenks natural breaks clustering. Jenks breaks are
+#'   computed exactly up to 20000 observations (or whenever there are 3000 or
+#'   fewer distinct values); above both thresholds classInt works from a
+#'   fixed-seed subsample and a note reports its exact size. Repeated runs
+#'   always give identical break points.
 #' @param nbins Number of categories to create (2-20). Used for equal,
 #'   quantile, and jenks methods.
 #' @param breaks Comma-separated break points for manual binning (e.g., "0,
@@ -417,10 +448,10 @@ categorizeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   out-of-range exclusion is on.
 #' @param sdmult Multiplier for standard deviation when using meansd method
 #'   (default = 1).
-#' @param seed Random seed for natural breaks (Jenks) above 20000
-#'   observations, where the break points are computed on a random subsample.
-#'   The break points table names the seed whenever it was used. The default
-#'   reproduces the previous fixed behavior.
+#' @param seed Random seed for natural breaks (Jenks) above 20000 observations
+#'   when more than 3000 distinct values are present, where break points are
+#'   computed on a random subsample. The break points table names the seed
+#'   whenever it was used. The default reproduces the previous fixed behavior.
 #' @param labels How to label the resulting categories.
 #' @param customlabels Comma-separated custom labels (e.g., "Low, Medium,
 #'   High"). Must match the number of categories.
@@ -433,8 +464,9 @@ categorizeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   keep the break points exactly as entered and drop observations that fall
 #'   outside them; the number excluded is reported. Has no effect on the
 #'   computed methods, whose break points already span the data.
-#' @param includelowest If TRUE, the first interval will be left-closed
-#'   (include.lowest in cut).
+#' @param includelowest If TRUE, closes the open outer boundary (the minimum
+#'   in the first interval when rightclosed = TRUE, or the maximum in the last
+#'   interval when rightclosed = FALSE; corresponds to include.lowest in cut()).
 #' @param rightclosed If TRUE, intervals are right-closed (left-open). If
 #'   FALSE, left-closed (right-open).
 #' @param ordered If TRUE, creates an ordered factor to preserve category
@@ -449,6 +481,9 @@ categorizeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param showcode Display R code to reproduce the categorization.
 #' @param showplot Display a histogram/density plot showing the original
 #'   distribution and cut points.
+#' @param showsummary Display a copy-ready plain-language methods and results
+#'   sentence summarizing the categorization, break points, and category
+#'   frequencies.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
@@ -458,6 +493,7 @@ categorizeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$breakpointsTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$rcode} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$reportSentence} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$addtodata} \tab \tab \tab \tab \tab an output \cr
 #' }
 #'
@@ -485,7 +521,8 @@ categorize <- function(
     ordered = TRUE,
     excl = TRUE,
     showcode = TRUE,
-    showplot = TRUE) {
+    showplot = TRUE,
+    showsummary = FALSE) {
 
     if ( ! requireNamespace("jmvcore", quietly=TRUE))
         stop("categorize requires jmvcore to be installed (restart may be required)")
@@ -513,7 +550,8 @@ categorize <- function(
         ordered = ordered,
         excl = excl,
         showcode = showcode,
-        showplot = showplot)
+        showplot = showplot,
+        showsummary = showsummary)
 
     analysis <- categorizeClass$new(
         options = options,

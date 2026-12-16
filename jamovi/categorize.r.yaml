@@ -39,7 +39,6 @@ items:
       visible: (var)
       clearWith:
           - var
-          - excl
 
     - name: freqTable
       title: Category Frequencies
@@ -89,7 +88,6 @@ items:
           - breaks
           - excludeoutofrange
           - sdmult
-          - excl
       columns:
         - name: index
           title: '#'
@@ -105,7 +103,7 @@ items:
       height: 400
       renderFun: .plot
       requiresData: true
-      visible: (showplot)
+      visible: (showplot && !is.null(var))
       clearWith:
           - var
           - method
@@ -114,12 +112,12 @@ items:
           - breaks
           - excludeoutofrange
           - sdmult
-          - excl
+          - rightclosed
 
     - name: rcode
       title: R Code
       type: Html
-      visible: (showcode)
+      visible: (showcode && !is.null(var))
       clearWith:
           - var
           - method
@@ -135,6 +133,25 @@ items:
           - rightclosed
           - ordered
           - excl
+
+    - name: reportSentence
+      title: Report Summary
+      type: Html
+      visible: (showsummary && !is.null(var))
+      clearWith:
+          - var
+          - method
+          - nbins
+          - seed
+          - breaks
+          - excludeoutofrange
+          - sdmult
+          - labels
+          - customlabels
+          - includelowest
+          - rightclosed
+          - excl
+          - showsummary
 
     - name: addtodata
       title: Categorized Variable
@@ -156,12 +173,14 @@ items:
           - includelowest
           - rightclosed
           - ordered
-          - excl
 
 refs:
     - ClinicoPathJamoviModule
     - classInt
     - dichotomizing
     - AltmanRoyston2006
-    - questionr
+    - HyndmanFan1996
+    - Fisher1958
+    - Jenks1967
+    - tukey1977
 ...

@@ -27,17 +27,19 @@
 | `nbins` | `Integer` | `4` | Number of categories |
 | `breaks` | `String` | `` | Custom break points |
 | `sdmult` | `Number` | `1` | SD multiplier |
+| `seed` | `Integer` | `20240101` | Random seed (large-N Jenks subsample) |
 | `labels` | `List` | `auto` | Category labels |
 | `customlabels` | `String` | `` | Custom label names |
 | `newvarname` | `String` | `` | New variable name |
 | `addtodata` | `Output` | `NULL` | Categorized variable |
 | `excludeoutofrange` | `Bool` | `FALSE` | Out-of-range value exclusion |
-| `includelowest` | `Bool` | `TRUE` | Lowest value in first bin |
+| `includelowest` | `Bool` | `TRUE` | Extreme boundary inclusion |
 | `rightclosed` | `Bool` | `TRUE` | Right-closed intervals |
 | `ordered` | `Bool` | `TRUE` | Ordered factor |
 | `excl` | `Bool` | `TRUE` | Missing-value exclusion |
 | `showcode` | `Bool` | `TRUE` | R code |
 | `showplot` | `Bool` | `TRUE` | Distribution plot |
+| `showsummary` | `Bool` | `FALSE` | Report summary |
 
 ## 3. Results Definition (`.r.yaml`)
 
@@ -50,6 +52,7 @@
 | `breakpointsTable` | `Table` | `Break Points` |  |
 | `plot` | `Image` | `Distribution Plot` |  |
 | `rcode` | `Html` | `R Code` |  |
+| `reportSentence` | `Html` | `Report Summary` |  |
 | `addtodata` | `Output` | `Categorized Variable` |  |
 
 ## 4. Architecture & Data Flow Diagram
@@ -111,7 +114,7 @@ sequenceDiagram
 
 ## 6. Change Impact & Safety Guidelines
 
-- **Data Filtering**: Ensure observations with missing values are handled gracefully according to analysis options.
-- **Formula Conflicts**: Use isolated environment calls or base formula methods when interacting with `ggstatsplot` or formula parsers.
-- **Safe Deparsing**: Use `deparse(val)` in syntax generation (`asSource()`) to escape column names with spaces or special symbols.
+- **Missing and Non-Finite Filtering**: Infinite observations (`Inf`/`-Inf`) are coerced to `NA` and reported; break points always use finite values while `excl` controls only the percentage denominator in `freqTable`.
+- **Safe Reproducible R Generation**: Use `jmvcore::composeTerm()` for variable names and `dput()` for break/label literals in `.generateRCode()`, so names with spaces, quotes, backticks, backslashes, or `{braces}` stay valid R.
+- **State and Rendering Contract**: Keep `plot$state` free of raw data rows (store only scalar break points and metadata), declare `requiresData: true`, keep `clearWith` synced with every option read in `.plot()`, and route all errors/warnings/info through `self$results$notices` without calling `setVisible(FALSE)` on errors.
 

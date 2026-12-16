@@ -1075,6 +1075,10 @@ msgstr ""
 msgid "{cat} ({pct} in {panel})"
 msgstr ""
 
+#: R/categorize.b.R
+msgid "{cat} (n = {n}, {pct})"
+msgstr ""
+
 #: R/jwaffle.b.R
 msgid "{cat} are tied for the largest proportion ({pct}% of cases)."
 msgstr ""
@@ -2356,6 +2360,7 @@ msgid ""
 "before reading the figure."
 msgstr ""
 
+#: R/categorize.b.R
 #: R/dataquality.b.R
 msgid "{n} observations"
 msgstr ""
@@ -2661,8 +2666,16 @@ msgid ""
 "points as non-negative numbers separated by commas, for example 0,18,45,65."
 msgstr ""
 
+#: R/categorize.b.R
+msgid "{ncat} categories were created"
+msgstr ""
+
 #: R/jjsegmentedtotalbar.b.R
 msgid "{ncat} categories with {nseg} segments each"
+msgstr ""
+
+#: R/categorize.b.R
+msgid "{ncat} groups"
 msgstr ""
 
 #: R/dataquality.b.R
@@ -7987,6 +8000,19 @@ msgstr ""
 msgid "{var} (grouped plot): n = {used} of {total} ({pct}% missing)"
 msgstr ""
 
+#: R/categorize.b.R
+msgid ""
+"{var} (median {med}, range {lo} to {hi}) was categorized into {grp} using "
+"the {method} method across {obs} (break points: {breaks})."
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"{var} (n = {n} non-missing; median {med}, range {lo} to {hi}) yielded no "
+"categorized observations under the {method} method with the current "
+"break-point or boundary settings."
+msgstr ""
+
 #: R/multisurvival.b.R
 msgid ""
 "{var} = 0 is outside the observed range ({low} to {high}), so that row "
@@ -9672,10 +9698,21 @@ msgid ""
 "analysis variables: %s."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"%d of %d rows (%s%%) had a missing value in '%s' and were excluded from all "
+"group columns and hypothesis tests. Every statistic below is computed on the "
+"remaining %d rows."
+msgstr ""
+
 #: R/jjcorrmat.b.R
 msgid ""
 "%d of %d rows (%s%%) were excluded because they had a missing value in at "
 "least one selected variable. %d rows were analysed."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "%d of %d rows (%s%%) were excluded for missing values in %s."
 msgstr ""
 
 #: R/crosstable.b.R
@@ -10262,7 +10299,12 @@ msgid "%d to %d observations per pair (pairwise deletion)"
 msgstr ""
 
 #: R/crosstable.b.R
-msgid "%d variable(s) compared across the levels of %s using the %s style."
+msgid ""
+"%d variable(s) compared across the levels of %s using the %s style. All "
+"hypothesis tests and SMDs are unweighted and assume independent observations "
+"(one row per subject); clustered pathology data such as multiple biopsy "
+"cores, blocks, or slides per patient require patient-level aggregation or "
+"clustered/mixed-effects models."
 msgstr ""
 
 #: R/clinicalscore.b.R
@@ -20792,6 +20834,10 @@ msgstr ""
 msgid "1 category"
 msgstr ""
 
+#: R/categorize.b.R
+msgid "1 category was created"
+msgstr ""
+
 #: R/reportcat.b.R
 msgid "1 category, ordered"
 msgstr ""
@@ -20804,12 +20850,20 @@ msgstr ""
 msgid "1 Decimal (80.5 percent)"
 msgstr ""
 
+#: R/categorize.b.R
+msgid "1 group"
+msgstr ""
+
 #: R/hullplot.b.R
 msgid "1 group defined by {groupVar}"
 msgstr ""
 
 #: R/timeinterval.b.R
 msgid "1 month = 30.4375 days"
+msgstr ""
+
+#: R/categorize.b.R
+msgid "1 observation"
 msgstr ""
 
 #: R/agepyramid.b.R
@@ -26984,6 +27038,28 @@ msgstr ""
 msgid "Adjusted p"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"Adjusted p < 0.05: Meets the conventional α = 0.05 FWER threshold "
+"(Bonferroni; Holm, 1979)."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Adjusted p < 0.05: Meets the conventional α = 0.05 FWER threshold across the "
+"tested variables."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Adjusted p ≥ 0.05: Does not reach the α = 0.05 threshold after correction."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Adjusted p ≥ 0.05: Does not reach the α = 0.05 threshold after FWER "
+"correction."
+msgstr ""
+
 #: R/chisqposttest.b.R
 #: cochranq/results/pairwiseComparisons.columns.title
 #: friedmantest/results/pairwiseComparisons.columns.title
@@ -26999,6 +27075,33 @@ msgstr ""
 #: stagemigration/results/optimalCutpointAnalysis.columns.title
 #: treecompare/results/statistical_tests.columns.title
 msgid "Adjusted P-value"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Adjusted P-values and FWER Control"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Adjusted p-values are greater than or equal to raw p-values (capped at 1; "
+"Holm is uniformly at least as powerful as Bonferroni, while "
+"Benjamini-Yekutieli FDR can exceed Bonferroni/Holm for small numbers of "
+"tests)."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Adjusted p-values control the Family-Wise Error Rate (FWER) - the "
+"probability of making at least one false positive across all tests in the "
+"table."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Adjusted p-values control the Family-Wise Error Rate (FWER) - the "
+"probability of making at least one false positive across all tests. FWER "
+"methods (Bonferroni; Holm, 1979) provide strong control against any false "
+"positive across the tested variables."
 msgstr ""
 
 #: epidemiosurvival/options/par_method/adjusted.title
@@ -28237,13 +28340,13 @@ msgstr ""
 #: R/crosstable.b.R
 msgid ""
 "After %s adjustment across the %d variables, %d differed between the groups "
-"at q < 0.05: %s."
+"at %s < 0.05: %s."
 msgstr ""
 
 #: R/crosstable.b.R
 msgid ""
 "After %s adjustment across the %d variables, none differed between the "
-"groups at q < 0.05."
+"groups at %s < 0.05."
 msgstr ""
 
 #: R/sequentialtests.b.R
@@ -33257,6 +33360,10 @@ msgid ""
 "rather than measurements."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "arsenal: Comprehensive tables with many options."
+msgstr ""
+
 #: R/tableone.b.R
 msgid ""
 "arsenal: continuous variables as mean (SD) with the range; categorical "
@@ -38102,6 +38209,7 @@ msgstr ""
 
 #: R/agreement.b.R
 #: R/chisqposttest.b.R
+#: R/crosstable.b.R
 #: R/jjcorrmat.b.R
 #: R/raincloud.b.R
 #: agreement/options/multipleTestCorrection/bh.title
@@ -38144,6 +38252,7 @@ msgstr ""
 msgid "Benjamini-Yekutieli (FDR under dependence)"
 msgstr ""
 
+#: R/crosstable.b.R
 #: nonparametric/options/p_adjustment/BY.title
 msgid "Benjamini-Yekutieli (FDR)"
 msgstr ""
@@ -38655,6 +38764,12 @@ msgstr ""
 msgid "BH (FDR)"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"BH requires independence or suitable positive dependence; BY controls FDR "
+"under arbitrary dependence between tests."
+msgstr ""
+
 #: agreement/ui[6][1].label
 msgid "Bhapkar Test (Categorical, Marginal Homogeneity, 2 Raters)"
 msgstr ""
@@ -38933,6 +39048,20 @@ msgid ""
 "could be created due to tied values or limited range. Interpretations based "
 "on '{nbins}-tiles' (e.g., quartiles, tertiles) may be misleading; verify bin "
 "boundaries before use."
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Bin collapse: requested {nbins} categories but only {ncat} distinct bins "
+"could be created due to tied values or limited range. Verify bin boundaries "
+"before use."
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Bin collapse: requested {nbins} categories but only {ncat} distinct bins "
+"could be created due to tied values, limited range, or sparse non-tied "
+"support in the random subsample. Verify bin boundaries before use."
 msgstr ""
 
 #: R/jjhistostats.b.R
@@ -40066,6 +40195,7 @@ msgstr ""
 
 #: R/agreement.b.R
 #: R/chisqposttest.b.R
+#: R/crosstable.b.R
 #: R/jjcorrmat.b.R
 #: R/jjdotplotstats.b.R
 #: R/raincloud.b.R
@@ -41345,10 +41475,6 @@ msgstr ""
 msgid "Both Tests Positive"
 msgstr ""
 
-#: R/categorize.b.R
-msgid "both the lower and the upper boundary (mean +/- {k} SD)"
-msgstr ""
-
 #: partialcorrelation/options/correlationType/both.title
 msgid "Both Types"
 msgstr ""
@@ -41485,6 +41611,20 @@ msgstr ""
 msgid "Boundary Strength"
 msgstr ""
 
+#: R/categorize.b.R
+msgid ""
+"Boundary ties: {n} observation(s) equal an interior manual break point and "
+"were placed in the lower interval (right-closed, <= cut-off). Uncheck "
+"'Right-closed intervals' under Options if values equal to a threshold should "
+"enter the upper category (>= cut-off)."
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Boundary ties: {n} observation(s) equal an interior manual break point and "
+"were placed in the upper interval (left-closed, >= cut-off)."
+msgstr ""
+
 #: segmentationmetrics/options/boundary_tolerance.title
 #: segmentationmetrics/ui/distanceMetrics/boundary_tolerance.label
 msgid "Boundary Tolerance (pixels)"
@@ -41497,10 +41637,18 @@ msgstr ""
 
 #: R/categorize.b.R
 msgid ""
-"Boundary values not categorized: {n} observation(s) ({pct}%) are exactly "
-"equal to {value} and fall outside every interval, because 'Lowest value in "
-"first bin' is switched off. They are not counted in any category. Switch "
-"that option on to keep them."
+"Boundary values not categorized: {n} observation(s) ({pct}% of non-missing) "
+"at the maximum are exactly equal to {value} and fall outside every interval, "
+"because 'Extreme boundary inclusion' is switched off. They are not counted "
+"in any category. Switch that option on to keep them."
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Boundary values not categorized: {n} observation(s) ({pct}% of non-missing) "
+"at the minimum are exactly equal to {value} and fall outside every interval, "
+"because 'Extreme boundary inclusion' is switched off. They are not counted "
+"in any category. Switch that option on to keep them."
 msgstr ""
 
 #: coxrobust/options/robust_method/bounded.title
@@ -44998,6 +45146,13 @@ msgstr ""
 msgid "Categorical variables were compared with %s and continuous variables with %s."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"Categorical variables: Chi-square or Fisher's exact test, as chosen in "
+"Options (the gtsummary style switches to Fisher automatically when an "
+"expected cell count is below 5)."
+msgstr ""
+
 #: package/analyses/jjbarstats.menuSubgroup
 #: package/analyses/jjpiestats.menuSubgroup
 #: package/analyses/advancedbarplot.menuSubgroup
@@ -45124,11 +45279,10 @@ msgstr ""
 
 #: R/categorize.b.R
 msgid ""
-"Categorization completed: {n} observations placed into {ncat} groups using "
-"the {method} method. Note: Categorization reduces statistical power and may "
-"obscure dose-response relationships (Altman & Royston, BMJ 2006;332:1080). "
-"Continuous analyses are generally preferred unless there is strong clinical "
-"justification."
+"Categorization completed: {obs} placed into {grp} using the {method} method. "
+"Note: Categorization reduces statistical power and may obscure dose-response "
+"relationships (Altman & Royston, BMJ 2006;332:1080). Continuous analyses are "
+"generally preferred unless there is strong clinical justification."
 msgstr ""
 
 #: clinicalscore/options/categorizeMethod.title
@@ -45279,6 +45433,10 @@ msgstr ""
 
 #: categorize/results/freqTable.title
 msgid "Category Frequencies"
+msgstr ""
+
+#: R/categorize.b.R
+msgid "Category frequencies were {counts}."
 msgstr ""
 
 #: R/agreement.b.R
@@ -45907,6 +46065,13 @@ msgid ""
 "frequencies. Valid only if that variable counts cases; on a measurement the "
 "statistic scales with the unit of measurement and <b>overstates</b> "
 "significance."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Cells marked '-' indicate an undefined SMD (zero within-group variance, "
+"rank-deficient covariance under complete separation across groups, or fewer "
+"than 2 observations in a group) - not necessarily missing data."
 msgstr ""
 
 #: multiplexanalysis/results/diversityanalysis.title
@@ -47615,6 +47780,12 @@ msgstr ""
 
 #: R/vartree.b.R
 msgid "Choose Style:"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Choose table style from Options (gtsummary by default; NEJM, Lancet, "
+"finalfit, arsenal and Hmisc are also available)."
 msgstr ""
 
 #: R/lassologistic.b.R
@@ -51059,6 +51230,10 @@ msgstr ""
 #: package/analyses/consortdiagram.menuSubtitle
 #: consortdiagram/options.menuSubtitle
 msgid "Clinical Trial Flow"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Clinical trials with regulatory requirements."
 msgstr ""
 
 #: R/jjbetweenstats.b.R
@@ -59233,6 +59408,14 @@ msgstr ""
 msgid "Confirmatory diagnostic range with high specificity"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Confirmatory studies where even one false positive is unacceptable."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Confirmatory studies where false positives are costly."
+msgstr ""
+
 #: sequentialtests/options/test2_name.default
 msgid "Confirmatory Test"
 msgstr ""
@@ -59598,6 +59781,12 @@ msgstr ""
 msgid "Conservative diagnosis (avoid FP)"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"Conservative Family-Wise Error Rate (FWER) control. Multiplies each p-value "
+"by the number of tests. Controls probability of ANY false positive."
+msgstr ""
+
 #: clinicalvalidation/options/cost_matrix/screening.title
 #: clinicalvalidationinteractive/options/cost_matrix/screening.title
 msgid "Conservative Screening (avoid FN)"
@@ -59800,6 +59989,10 @@ msgstr ""
 
 #: R/jjbarstats.b.R
 msgid "Consider external validation and clinical correlation"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Consider FDR methods (BH/BY) for exploratory research with many tests."
 msgstr ""
 
 #: R/enhancedROC.b.R
@@ -60633,6 +60826,13 @@ msgid ""
 "regression models for both staging systems."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"Continuous variables: ANOVA or Kruskal-Wallis, depending on the style and on "
+"whether means or medians are displayed; the gtsummary style always uses a "
+"rank-based test."
+msgstr ""
+
 #: package/analyses/hullplot.menuSubgroup
 #: package/analyses/jjscatterstats.menuSubgroup
 #: package/analyses/jjcorrmat.menuSubgroup
@@ -60971,6 +61171,16 @@ msgid ""
 "indicates strong evidence (BF > 10)."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"Conventional Screening Thresholds (exploratory conventions, not universal "
+"rules; Benjamini & Hochberg, 1995; Benjamini & Yekutieli, 2001):"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Conventional Thresholds (context-dependent, not universal rules):"
+msgstr ""
+
 #: ncvregcox/results/convergence_info.columns.title
 #: transformationmodels/results/modelComparison.columns.title
 msgid "Converged"
@@ -61138,11 +61348,13 @@ msgstr ""
 #: categorize/options.description.main
 msgid ""
 "Converts a continuous numeric variable into an ordered set of categories "
-"using equal-width intervals, sample quantiles, hand-entered break points, "
-"mean +/- SD bands, a median split, or Fisher-Jenks natural breaks. Reports "
-"the break points and the resulting category frequencies, draws the "
-"distribution with the boundaries marked, and can add the categorized "
-"variable straight to the dataset."
+"using equal-width intervals, sample quantiles (Hyndman-Fan type 7), "
+"hand-entered break points, mean +/- SD bands, a median split, or "
+"Fisher-Jenks natural breaks. Reports the break points and the resulting "
+"category frequencies, draws the distribution with the boundaries marked, and "
+"can add the categorized variable straight to the dataset. Break points and "
+"frequencies treat each row as one observation; aggregate to patient level "
+"first when multiple specimens per patient are present."
 msgstr ""
 
 #: enhancedROC/results/results/convexHullTable.columns.title
@@ -61522,6 +61734,10 @@ msgid ""
 "and lambda selection in a modest sample the correction removes only part of "
 "the optimism, so the corrected AUC can still be too high; confirm "
 "performance on independent data."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Correction applied using {method} method via gtsummary::add_q()."
 msgstr ""
 
 #: R/chisqposttest.b.R
@@ -62541,6 +62757,7 @@ msgid ""
 msgstr ""
 
 #: R/agreement.b.R
+#: R/categorize.b.R
 #: R/clinicalscore.b.R
 #: R/datetimeconverter.b.R
 #: R/jjsegmentedtotalbar.b.R
@@ -64621,6 +64838,10 @@ msgid "Cross Table Analysis - Grouped by {group}"
 msgstr ""
 
 #: R/crosstable.b.R
+msgid "Cross Table for Dependent {group}"
+msgstr ""
+
+#: R/crosstable.b.R
 msgid ""
 "Cross table of %d rows comparing %d variable(s) (%s) across %s (%s) using "
 "the %s style."
@@ -66250,13 +66471,19 @@ msgstr ""
 #: R/categorize.b.R
 msgid ""
 "Custom labels contain duplicate values. Category labels must be unique; "
-"using numbered labels instead."
+"using generic 'Category 1, 2, ...' labels instead."
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Custom labels contain one or more empty entries. Every category label must "
+"be non-empty; using generic 'Category 1, 2, ...' labels instead."
 msgstr ""
 
 #: R/categorize.b.R
 msgid ""
 "Custom labels mismatch: provided {nlabels} labels but have {ncat} "
-"categories. Using numbered labels instead."
+"categories. Using generic 'Category 1, 2, ...' labels instead."
 msgstr ""
 
 #: R/categorize.b.R
@@ -68426,6 +68653,10 @@ msgid ""
 "variance."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Dataset weights are not applied"
+msgstr ""
+
 #: R/linechart.b.R
 #: R/venn.b.R
 msgid "Dataset:"
@@ -70450,6 +70681,7 @@ msgstr ""
 
 #: ciSingle/options/deps.title
 #: ciSingle/ui[0][0].label
+#: crosstable/ui[0][0].label
 #: jjbetweenstats/options/dep.title
 #: jjbetweenstats/ui[0][0].label
 #: jjcorrmat/options/dep.title
@@ -70458,7 +70690,6 @@ msgid "Dependent Variables"
 msgstr ""
 
 #: crosstable/options/vars.title
-#: crosstable/ui[0][0].label
 msgid "Dependent variables"
 msgstr ""
 
@@ -73963,6 +74194,10 @@ msgstr ""
 
 #: jjscatterstats/options/showSummary.description.ui
 msgid "Display a copy-ready natural-language summary of the correlation results"
+msgstr ""
+
+#: categorize/options/showsummary.description.jamovi
+msgid "Display a copy-ready plain-language summary sentence of the categorization."
 msgstr ""
 
 #: decisioncombine/options/showDecisionTree.description.ui
@@ -79265,6 +79500,10 @@ msgstr ""
 msgid "Empty bands:"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Empty cells detected in %s × %s table. Results may be unstable."
+msgstr ""
+
 #: R/datetimeconverter.b.R
 #: R/outlierdetection.b.R
 #: R/vartree.b.R
@@ -81586,6 +81825,7 @@ msgid "Error: {message}"
 msgstr ""
 
 #: R/alluvial.b.R
+#: R/crosstable.b.R
 msgid "ERROR: {title}"
 msgstr ""
 
@@ -84029,6 +84269,20 @@ msgid ""
 "table dimensions or collapse rare levels."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"Exact Fisher's exact test exceeded memory workspace for %s, so a "
+"deterministic seeded Monte Carlo Fisher p-value (B = 10,000) was computed "
+"instead."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Exact Fisher's exact test exceeded memory workspace on a large contingency "
+"table in the arsenal style, so a deterministic seeded Monte Carlo Fisher "
+"p-value (B = 10,000) was computed instead."
+msgstr ""
+
 #: agreement/options/exct.title
 msgid "Exact kappa (3+ raters)"
 msgstr ""
@@ -84706,10 +84960,10 @@ msgstr ""
 
 #: R/categorize.b.R
 msgid ""
-"Excluded {n} observation(s) ({pct}%) that fall outside the break points "
-"({lo} to {hi}): {below} below and {above} above. These are not counted in "
-"any category. Turn off 'Out-of-range value exclusion' to extend the outer "
-"breaks and keep every case."
+"Excluded {n} observation(s) ({pct}% of non-missing) that fall outside the "
+"break points ({lo} to {hi}): {below} below and {above} above. These are not "
+"counted in any category. Turn off 'Out-of-range value exclusion' to extend "
+"the outer breaks and keep every case."
 msgstr ""
 
 #: R/lassocox.b.R
@@ -84747,6 +85001,12 @@ msgstr ""
 
 #: R/lassologistic.b.R
 msgid "Excluded from analysis"
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Excluded from categorization: {nmiss} missing and {noor} non-categorized "
+"observation(s)."
 msgstr ""
 
 #: R/diagnosticmeta.b.R
@@ -85702,17 +85962,13 @@ msgstr ""
 #: package/analyses/alluvial.menuGroup
 #: package/analyses/venn.menuGroup
 #: package/analyses/vartree.menuGroup
-#: package/analyses/categorize.menuGroup
-#: package/analyses/crosstable.menuGroup
 #: package/analyses/dataquality.menuGroup
 #: package/analyses/outlierdetection.menuGroup
 #: package/analyses/checkdata.menuGroup
 #: agepyramid/options.menuGroup
 #: alluvial/options.menuGroup
 #: benford/options.menuGroup
-#: categorize/options.menuGroup
 #: checkdata/options.menuGroup
-#: crosstable/options.menuGroup
 #: dataquality/options.menuGroup
 #: outlierdetection/options.menuGroup
 #: reportcat/options.menuGroup
@@ -85831,9 +86087,21 @@ msgstr ""
 msgid "ExplorationExtraD"
 msgstr ""
 
+#: package/analyses/categorize.menuGroup
+#: package/analyses/crosstable.menuGroup
 #: package/analyses/chisqposttest.menuGroup
+#: categorize/options.menuGroup
 #: chisqposttest/options.menuGroup
+#: crosstable/options.menuGroup
 msgid "ExplorationT"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Exploratory analyses where discovering patterns is the goal."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Exploratory analyses with many comparisons."
 msgstr ""
 
 #: R/hullplot.b.R
@@ -86828,6 +87096,10 @@ msgstr ""
 msgid "extreme"
 msgstr ""
 
+#: categorize/options/includelowest.title
+msgid "Extreme boundary inclusion"
+msgstr ""
+
 #: R/pathsampling.b.R
 msgid "Extreme confidence level"
 msgstr "Extreme confidence level"
@@ -87631,6 +87903,19 @@ msgstr ""
 msgid "False discovery rate (FDR)"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"False Discovery Rate (FDR) control with additional correction for dependent "
+"tests. More conservative than Benjamini-Hochberg but still controls FDR not "
+"FWER."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"False Discovery Rate (FDR) control. Controls the expected PROPORTION of "
+"false positives among discoveries. Less conservative than FWER methods."
+msgstr ""
+
 #: R/decision.b.R
 #: R/oddsratio.b.R
 #: decisioncurve/results/decisionConsequencesTable.columns.title
@@ -87890,6 +88175,19 @@ msgstr ""
 
 #: biomarkerdiscovery/results/selected_biomarkers.columns.title
 msgid "FDR Adjusted P"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"FDR and FWER are different error criteria; BY can be more conservative than "
+"Bonferroni/Holm."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"FDR and FWER control different error criteria. Neither guarantees a "
+"particular false-positive proportion in this table; BY can be more "
+"conservative than Bonferroni or Holm."
 msgstr ""
 
 #: R/jjridges.b.R
@@ -88685,6 +88983,10 @@ msgstr ""
 #: crosstable2/options/sty/finalfit.title
 #: multisurvival/options/sty/t1.title
 msgid "finalfit"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "finalfit: Clinical research standard."
 msgstr ""
 
 #: R/benford.b.R
@@ -90107,6 +90409,15 @@ msgstr ""
 
 #: esquisseauto/options/flipAxes.title
 msgid "Flip X and Y Axes"
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Floating-point near-boundary values: {n} observation(s) lie within numerical "
+"rounding precision of an interior manual break point (for example from "
+"derived arithmetic such as 0.1 + 0.2 vs 0.3). Exact double-precision "
+"comparisons determine their category; round derived values before "
+"categorizing if exact decimal thresholds are intended."
 msgstr ""
 
 #: patientreported/results/item_statistics.columns.title
@@ -92495,26 +92806,6 @@ msgid ""
 "never pooled as negative."
 msgstr ""
 
-#: package/analyses/crosstable.description
-msgid "Function for making Cross Tables with multiple table styles."
-msgstr ""
-
-#: crosstable/options.description.main
-msgid ""
-"Function for making Cross Tables with multiple table styles.\n"
-"\n"
-"Currently implemented features:\n"
-"- Multiple table styles (arsenal, finalfit, gtsummary, NEJM, Lancet, hmisc)\n"
-"- Test selection (chi-square, Fisher's exact, ANOVA, Kruskal-Wallis; which "
-"one\n"
-"  applies depends on the table style and on whether means or medians are "
-"shown)\n"
-"- Multiple testing correction (Bonferroni, Holm, Benjamini-Hochberg, "
-"Benjamini-Yekutieli)\n"
-"- Variable name safety (special characters, spaces)\n"
-"- Data quality validation warnings"
-msgstr ""
-
 #: package/analyses/crosstable2.description
 #: crosstable2/options.description.main
 msgid "Function for making Cross Tables."
@@ -92700,6 +92991,12 @@ msgstr ""
 
 #: advancedtrials/results/multiplicity_adjustment.columns.title
 msgid "FWER"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"FWER methods are conservative - you may miss true effects to avoid false "
+"positives. Consider FDR methods (BH/BY) for exploratory research."
 msgstr ""
 
 #: package/analyses/gcomputation.title
@@ -93766,6 +94063,21 @@ msgstr ""
 msgid "Generate prognostic risk score"
 msgstr ""
 
+#: package/analyses/crosstable.description
+#: crosstable/options.description.main
+msgid ""
+"Generate publication-ready cross tables comparing continuous and categorical "
+"variables across groups in six styles (gtsummary, arsenal, finalfit, NEJM, "
+"Lancet, and Hmisc) with style-appropriate hypothesis tests (chi-square, "
+"Fisher's exact, ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), "
+"optional multiple-testing correction in gtsummary (Bonferroni, Holm, "
+"Benjamini-Hochberg, Benjamini-Yekutieli), unweighted two-group standardized "
+"mean differences, plain-language summaries, and data-quality warnings. Runs "
+"unweighted per row assuming independent observations (dataset weights are "
+"not applied; clustered multi-core or repeated-measure data require "
+"patient-level aggregation or mixed-effects models)."
+msgstr ""
+
 #: qualitycontrol/options/generate_plots.title
 msgid "Generate Quality Control Plots"
 msgstr ""
@@ -94010,6 +94322,14 @@ msgstr ""
 #: jjoncoplot/ui.title
 #: jjoncoplot/results.title
 msgid "Genomic Landscape Visualization"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Genomic/proteomic studies with hundreds or thousands of tests."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Genomic/proteomic studies with thousands of tests."
 msgstr ""
 
 #: biomarkerdiscovery/options/data_type/genomics.title
@@ -96011,7 +96331,6 @@ msgstr ""
 
 #: clinicaldashboard/options/groupVar.title
 #: crosstable/options/group.title
-#: crosstable/ui[0][1].label
 #: swimmerplot/options/groupVar.title
 msgid "Grouping variable"
 msgstr ""
@@ -96020,6 +96339,7 @@ msgstr ""
 #: clinicaldashboard/ui[0][3].label
 #: comparingSurvival/options/groups.title
 #: comparingSurvival/ui[0][2].label
+#: crosstable/ui[0][1].label
 #: crosstable2/options/group.title
 #: crosstable2/ui[0][1].label
 #: dendrogram/options/group.title
@@ -96175,6 +96495,10 @@ msgstr ""
 
 #: statsplot2/ui[0][1].label
 msgid "Grouping Variable (x-axis)"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Grouping variable also selected as a dependent variable"
 msgstr ""
 
 #: R/jwaffle.b.R
@@ -96428,6 +96752,12 @@ msgid ""
 "on an Unknown row. Dichotomous row labels name the counted level, such as "
 "TRUE, 1 or yes. Because tableone uses type-7 and gtsummary uses type-2 "
 "quartiles, small-sample quartiles can differ slightly between styles."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"gtsummary: Modern, publication-ready with optional adjusted p-values / "
+"q-values (recommended)."
 msgstr ""
 
 #: R/timeinterval.b.R
@@ -98331,6 +98661,10 @@ msgstr ""
 msgid "High linear correlation"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "High missing data in %s (%s%%). Consider imputation or sensitivity analysis."
+msgstr ""
+
 #: R/jjwithinstats.b.R
 msgid "High Missing Data Rate"
 msgstr ""
@@ -99171,6 +99505,7 @@ msgstr ""
 
 #: R/agreement.b.R
 #: R/chisqposttest.b.R
+#: R/crosstable.b.R
 #: R/jjcorrmat.b.R
 #: R/jjdotplotstats.b.R
 #: R/raincloud.b.R
@@ -99635,6 +99970,7 @@ msgid "How to Interpret Your Results"
 msgstr ""
 
 #: R/benford.b.R
+#: R/crosstable.b.R
 msgid "How to interpret:"
 msgstr ""
 
@@ -100256,6 +100592,10 @@ msgstr ""
 msgid ""
 "Hypothesis tests are unreliable at this size; report descriptive statistics "
 "only"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Hypothesis-generating research where you can tolerate some false positives."
 msgstr ""
 
 #: latentbiomarker/ui[1]/reflective_confirmed.label
@@ -102272,6 +102612,10 @@ msgstr ""
 msgid "Important Considerations:"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Important considerations:"
+msgstr ""
+
 #: R/survival.b.R
 msgid "Important for interpreting late time points"
 msgstr ""
@@ -103426,6 +103770,12 @@ msgstr ""
 msgid "Include Net Benefit Analysis"
 msgstr ""
 
+#: categorize/options/includelowest.description.jamovi
+msgid ""
+"Include observations lying on the open outer endpoint (the minimum when "
+"right-closed, or the maximum when left-closed)."
+msgstr ""
+
 #: gtsummary/options/includeOverall.title
 msgid "Include Overall Column"
 msgstr ""
@@ -103594,10 +103944,6 @@ msgstr ""
 msgid ""
 "Include the intercept term in the coefficient plot. Usually  excluded as "
 "it's often not of primary interest."
-msgstr ""
-
-#: categorize/options/includelowest.description.jamovi
-msgid "Include the minimum value in the lowest category."
 msgstr ""
 
 #: enhancedtables/options/include_total.title
@@ -107342,12 +107688,28 @@ msgstr ""
 msgid "Invalid analysis type '{type}'. Must be one of: {valid}"
 msgstr ""
 
+#: R/categorize.b.R
+msgid "Invalid binning method selected."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Invalid categorical test option selected."
+msgstr ""
+
+#: R/categorize.b.R
+msgid "Invalid category label style selected."
+msgstr ""
+
 #: R/jjcorrmat.b.R
 msgid "Invalid color value(s) (%s) were replaced with default palette colors."
 msgstr ""
 
 #: R/multisurvival.b.R
 msgid "Invalid competing-risk coding"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Invalid continuous summary option selected."
 msgstr ""
 
 #: R/jjcorrmat.b.R
@@ -107451,6 +107813,7 @@ msgstr ""
 msgid "Invalid Outcome"
 msgstr ""
 
+#: R/crosstable.b.R
 #: R/jjcorrmat.b.R
 msgid "Invalid p-value adjustment method selected."
 msgstr ""
@@ -107541,6 +107904,10 @@ msgstr ""
 
 #: R/survivalcont.b.R
 msgid "Invalid Survival Time"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Invalid table style selected."
 msgstr ""
 
 #: R/tableone.b.R
@@ -111908,6 +112275,12 @@ msgstr ""
 msgid "Lettered (A, B, C...)"
 msgstr ""
 
+#: R/categorize.b.R
+msgid ""
+"Lettered labels ('A' to 'Z') support up to 26 categories; using generic "
+"'Category 1, 2, ...' labels for {ncat} categories."
+msgstr ""
+
 #: decisioncombine/results/goldFreqTable.columns.title
 #: decisioncompare/results/goldFrequency.columns.title
 #: delayedentrycox/results/estimates.columns.title
@@ -114521,6 +114894,41 @@ msgstr ""
 msgid "Low Expected Counts"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"Low expected counts in %s × %s table (smallest expected count %s; Cochran, "
+"1954). Fisher's exact test is selected, so its p-value is exact (or seeded "
+"Monte Carlo if exact workspace is exceeded); the sparse cells still make its "
+"percentages imprecise."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Low expected counts in %s × %s table (smallest expected count %s; Cochran, "
+"1954). The chi-square approximation is unreliable here, and the NEJM, Lancet "
+"and Hmisc styles always apply an uncorrected Pearson chi-square and never "
+"switch to an exact test, so this variable's p-value should not be relied on. "
+"Choose the gtsummary style, which switches to Fisher's exact test "
+"automatically, or arsenal or finalfit with Fisher's exact test selected."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Low expected counts in %s × %s table (smallest expected count %s; Cochran, "
+"1954). The chi-square approximation is unreliable here, so this variable's "
+"chi-square p-value should not be relied on. Select Fisher's exact test in "
+"Options."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Low expected counts in %s × %s table (smallest expected count %s; Cochran, "
+"1954). The gtsummary style switches this variable to Fisher's exact test "
+"automatically, so its p-value is exact (or seeded Monte Carlo if exact "
+"workspace is exceeded); the sparse cells still make its percentages "
+"imprecise."
+msgstr ""
+
 #: R/agreement.b.R
 msgid "Low linear correlation"
 msgstr ""
@@ -115131,10 +115539,6 @@ msgstr ""
 
 #: R/lollipop.b.R
 msgid "Lowest Value Group"
-msgstr ""
-
-#: categorize/options/includelowest.title
-msgid "Lowest value in first bin"
 msgstr ""
 
 #: R/lollipop.b.R
@@ -117984,10 +118388,19 @@ msgstr ""
 #: R/categorize.b.R
 msgid ""
 "Mean +/- SD boundary outside the data: {band} lies beyond the observed "
-"range, so that band cannot be formed and {ncat} categories were created "
-"instead of the usual 4. This happens on skewed distributions (CRP, ferritin, "
-"tumor burden). Quantile or natural-breaks binning gives bands that always "
-"fall inside the data."
+"range, so that band cannot be formed and {catphrase} instead of the usual 4. "
+"This happens on skewed or bounded distributions, or with a large SD "
+"multiplier. Quantile or natural-breaks binning gives bands that always fall "
+"inside the data."
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Mean +/- SD boundary outside the data: both the lower and the upper boundary "
+"(mean +/- {k} SD) lie beyond the observed range, so those bands cannot be "
+"formed and {catphrase} instead of the usual 4. This happens on skewed or "
+"bounded distributions, or with a large SD multiplier. Quantile or "
+"natural-breaks binning gives bands that always fall inside the data."
 msgstr ""
 
 #: enhancedcrosstable/options/funs_arg/mean_pm_sd.title
@@ -119590,19 +120003,19 @@ msgstr ""
 #: R/categorize.b.R
 msgid ""
 "Median split is not possible: the median ({median}) equals the maximum of "
-"the data because {pct}% of the observations are tied at that value, so the "
-"upper group would be empty. Use manual break points with a clinically "
-"defined cut-off, or equal intervals or natural breaks, which can place a "
-"boundary below the tied value."
+"the data because {pct}% of the observations are tied at that value, so no "
+"observations lie strictly above the median and two break points coincide. "
+"Use manual break points with a clinically defined cut-off, or equal "
+"intervals or natural breaks, which can place a boundary below the tied value."
 msgstr ""
 
 #: R/categorize.b.R
 msgid ""
 "Median split is not possible: the median ({median}) equals the minimum of "
-"the data because {pct}% of the observations are tied at that value, so the "
-"lower group would be empty. Use manual break points with a clinically "
-"defined cut-off, or equal intervals or natural breaks, which can place a "
-"boundary above the tied value."
+"the data because {pct}% of the observations are tied at that value, so no "
+"observations lie strictly below the median and two break points coincide. "
+"Use manual break points with a clinically defined cut-off, or equal "
+"intervals or natural breaks, which can place a boundary above the tied value."
 msgstr ""
 
 #: R/pathsampling.b.R
@@ -121088,6 +121501,10 @@ msgstr ""
 #: R/jjcorrmat.b.R
 #: R/riverplot.b.R
 msgid "Method:"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Method: {desc}"
 msgstr ""
 
 #: R/jjridges.b.R
@@ -123484,6 +123901,10 @@ msgstr ""
 msgid "Missing values excluded"
 msgstr ""
 
+#: R/categorize.b.R
+msgid "Missing values excluded from categorization: {nmiss} observation(s)."
+msgstr ""
+
 #: R/survivalcont.b.R
 msgid "Missing Values in Explanatory Variable"
 msgstr ""
@@ -123578,9 +123999,10 @@ msgstr ""
 
 #: R/categorize.b.R
 msgid ""
-"Missing values: {nmissing} of {ntotal} observations ({pct}%) are missing and "
-"take no part in the break points or the categories. Check whether they are "
-"missing at random before using the categories in a model."
+"Missing values: {nmissing} of {ntotal} observations ({pct}%) are missing "
+"(exceeding the >20% heuristic threshold) and take no part in the break "
+"points or the categories. Check whether they are missing at random before "
+"using the categories in a model."
 msgstr ""
 
 #: R/reportcat.b.R
@@ -126142,6 +126564,10 @@ msgstr ""
 msgid "Monte Carlo exact p-value floor limits multiple-testing power"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Monte Carlo Fisher's exact test used"
+msgstr ""
+
 #: measurementuncertainty/options/uncertainty_method/monte_carlo.title
 msgid "Monte Carlo Method"
 msgstr ""
@@ -127486,6 +127912,14 @@ msgstr ""
 msgid "Multiple Test Analysis Without Gold Standard"
 msgstr ""
 
+#: crosstable/results/qvalueExplanation.title
+msgid "Multiple Testing Adjustment Explanation"
+msgstr ""
+
+#: crosstable/results/testInformation.title
+msgid "Multiple Testing Adjustment Guide"
+msgstr ""
+
 #: R/chisqposttest.b.R
 #: desctools/options/multiple_testing.title
 #: ihccluster/options/multipleTestingCorrection.title
@@ -127511,6 +127945,16 @@ msgstr ""
 
 #: R/stagemigration-part4.R
 msgid "Multiple testing correction: {correctionMethod}"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Multiple Testing Correction: {method}"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Multiple testing correction: Benjamini-Hochberg (FDR) recommended for "
+"exploratory analysis."
 msgstr ""
 
 #: chisqposttest/results/multipleTestingInfo.title
@@ -128523,6 +128967,25 @@ msgstr ""
 
 #: R/categorize.b.R
 msgid ""
+"Natural breaks (Jenks) did not cluster the data: the variable has only "
+"{nuniq} distinct value(s) for {nbins} requested categories, so each distinct "
+"value was placed in its own interval using midpoints between adjacent values "
+"anchored at the observed range. Reduce the number of categories below "
+"{nuniq} to cluster values."
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Natural breaks (Jenks) did not cluster the data: the variable has only "
+"{nuniq} distinct values for {nbins} requested categories, so each distinct "
+"value was placed in its own interval using midpoints between adjacent values "
+"anchored at the observed range. A variable with only 2 distinct values "
+"cannot be clustered into fewer categories; use manual break points or treat "
+"the variable as binary."
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
 "Natural Breaks (Jenks) requires the 'classInt' package. Using quantile-based "
 "binning instead. Install classInt with install.packages('classInt') to "
 "enable true Jenks optimization."
@@ -128613,12 +129076,13 @@ msgstr ""
 
 #: R/categorize.b.R
 msgid ""
-"Natural-breaks approximation: with {n} observations the break points were "
-"computed on a random subsample of {nsub} values (plus the minimum and "
-"maximum) rather than the full data, because the exact algorithm is too slow "
-"at this size. The subsample is drawn with a fixed seed, so repeated runs "
-"give the same break points, but they are an approximation to the optimum. "
-"Quantile binning uses every observation if exact boundaries matter."
+"Natural-breaks approximation: with {n} observations ({nuniq} distinct "
+"values) the break points were computed on a random subsample of {nsub} "
+"values (plus the minimum and maximum) rather than the full data, because the "
+"exact algorithm is too slow at this size. The subsample is drawn with a "
+"fixed seed, so repeated runs give the same break points, but they are an "
+"approximation to the optimum. Quantile binning uses every observation if "
+"exact boundaries matter."
 msgstr ""
 
 #: checkdata/results/naturalSummary.title
@@ -129239,6 +129703,10 @@ msgstr ""
 #: crosstable/options/sty/nejm.title
 #: crosstable2/options/sty/nejm.title
 msgid "NEJM"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "NEJM / Lancet: Journal-specific formatting."
 msgstr ""
 
 #: finegray/options/colorScheme/nejm.title
@@ -131694,6 +132162,13 @@ msgstr ""
 msgid "No observations were flagged beyond the IQR fences ({lower} to {upper})."
 msgstr ""
 
+#: R/categorize.b.R
+msgid ""
+"No observations were placed into any category using the {method} method "
+"because all non-missing values were excluded by the current break-point or "
+"boundary settings."
+msgstr ""
+
 #: R/alluvial.b.R
 msgid "No observations with non-missing weights remain."
 msgstr ""
@@ -133360,6 +133835,12 @@ msgstr ""
 msgid ""
 "Non-categorical variables detected: {vars}. Please select only categorical "
 "(factor or character) variables."
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Non-categorized observations outside or on open outer break points: {noor} "
+"observation(s)."
 msgstr ""
 
 #: R/swimmerplot.b.R
@@ -135490,6 +135971,12 @@ msgid ""
 "the affected plot carries no test statistic."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"Note: Adjusted p-values are greater than or equal to raw p-values (capped at "
+"1)."
+msgstr ""
+
 #: R/survival.b.R
 msgid ""
 "Note: Also examine the Schoenfeld residual plot above for visual "
@@ -136432,6 +136919,10 @@ msgstr ""
 #: agreementintro/options/nCategories.title
 #: agreementintro/ui[1][8].label
 msgid "Number of categories for planning (0 = unspecified)"
+msgstr ""
+
+#: R/categorize.b.R
+msgid "Number of categories must be an integer between 2 and 20."
 msgstr ""
 
 #: categorize/options/nbins.description.jamovi
@@ -143037,9 +143528,10 @@ msgstr ""
 
 #: R/categorize.b.R
 msgid ""
-"Outlier sensitivity: detected {n} extreme outlier(s). Mean +/- SD binning is "
-"sensitive to outliers, which can create poorly distributed categories. "
-"Consider using quantile or natural breaks methods."
+"Outlier sensitivity: detected {n} extreme outlier(s) beyond Tukey's outer "
+"fence (3 x IQR outside Q1/Q3). Mean +/- SD binning is sensitive to outliers, "
+"which can create poorly distributed categories. Consider using quantile or "
+"natural breaks methods."
 msgstr ""
 
 #: bayesiandiagnostic/options/outlier_detection.title
@@ -144664,6 +145156,7 @@ msgstr ""
 msgid "P-value Adjustment"
 msgstr ""
 
+#: R/crosstable.b.R
 #: jjridges/ui[3][0]/p_adjust_method.label
 #: raincloud/options/adjust_method.title
 msgid "P-value adjustment"
@@ -149167,6 +149660,16 @@ msgid ""
 "patients only (CR/PR/SD/PD), except the all-patients ORR row, which counts "
 "patients with an unknown category as non-responders. See the Important "
 "Information panel for who was excluded and why."
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Percentages are based on all rows (including missing and non-categorized "
+"observations)."
+msgstr ""
+
+#: R/categorize.b.R
+msgid "Percentages are based on valid categorized observations."
 msgstr ""
 
 #: R/vartree.b.R
@@ -160391,6 +160894,12 @@ msgstr ""
 msgid "Purpose:"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"Purpose: Compare distributions of clinical variables across groups with "
+"automatic test selection."
+msgstr ""
+
 #: recurrentsurvival/options/model_type/pwp_cp.title
 msgid "PWP Conditional Process"
 msgstr ""
@@ -160401,6 +160910,24 @@ msgstr ""
 
 #: pathsampling/results/prevalenceTable.columns.title
 msgid "q (per-sample prob)"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Q < 0.05: Stricter convention - under the method's assumptions, the expected "
+"false-discovery proportion is at most 5% over repeated samples."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Q < 0.10: Common exploratory convention - target FDR at most 10% over "
+"repeated samples."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Q < 0.20: Permissive screening convention - target FDR at most 20% over "
+"repeated samples in hypothesis-generating studies."
 msgstr ""
 
 #: pathsampling/options/estimationMethod.title
@@ -160525,12 +161052,48 @@ msgstr ""
 msgid "Q-TWiST Treatment Difference"
 msgstr ""
 
-#: crosstable/results/qvalueExplanation.title
-msgid "Q-value Explanation"
+#: R/crosstable.b.R
+msgid ""
+"Q-value = 0.05: At a 0.05 threshold, the expected false-discovery proportion "
+"is at most 5% over repeated samples under the method's assumptions."
 msgstr ""
 
-#: crosstable/results/testInformation.title
-msgid "Q-value Information"
+#: R/crosstable.b.R
+msgid ""
+"Q-value = 0.10: Target FDR at most 10% over repeated samples (an exploratory "
+"convention)."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Q-values and FDR Control"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Q-values are larger than raw p-values and generally smaller than Bonferroni- "
+"or Holm-adjusted p-values."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Q-values are larger than raw p-values. Benjamini-Yekutieli corrects for "
+"arbitrary dependence between the tests, and with a small number of variables "
+"its q-values can be larger than Bonferroni- or Holm-adjusted p-values."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Q-values represent the False Discovery Rate (FDR) - the expected proportion "
+"of false positives among discoveries when testing multiple variables "
+"simultaneously."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Q-values represent the False Discovery Rate (FDR) - the expected proportion "
+"of false positives among your discoveries. Unlike FWER methods that control "
+"the probability of ANY false positive, FDR methods allow a controlled "
+"proportion of false discoveries."
 msgstr ""
 
 #: clinicaldashboard/results/outcomeStats.columns.title
@@ -161277,6 +161840,10 @@ msgstr ""
 msgid "Quartile"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Quartile definition (quantile type)"
+msgstr ""
+
 #: optimalcutpoint/options/cutpoint_method/quartiles.title
 msgid "Quartile Split"
 msgstr ""
@@ -161295,6 +161862,28 @@ msgstr ""
 
 #: agreement/options/loaThresholds/quartiles.title
 msgid "Quartiles (data-driven)"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Quartiles (Q1, Q3) in the %s style use Hyndman-Fan quantile type 7 (R "
+"default; Hyndman & Fan, 1996), which can differ slightly at small n from "
+"type 2 in gtsummary or type 8 in NEJM, Lancet and Hmisc."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Quartiles (Q1, Q3) in the gtsummary style use Hyndman-Fan quantile type 2 "
+"(SAS default), which can differ slightly at small n from R's default type 7 "
+"used by arsenal and finalfit or type 8 used by NEJM, Lancet and Hmisc "
+"(Hyndman & Fan, 1996)."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Quartiles in the NEJM, Lancet and Hmisc styles use Hyndman-Fan quantile type "
+"8 (Hmisc default; Hyndman & Fan, 1996), which can differ slightly at small n "
+"from type 2 in gtsummary or type 7 in arsenal and finalfit."
 msgstr ""
 
 #: factoranalysis/options/rotation/quartimax.title
@@ -161371,6 +161960,7 @@ msgstr ""
 msgid "Quick Start Presets"
 msgstr ""
 
+#: R/crosstable.b.R
 #: R/dataquality.b.R
 #: R/datetimeconverter.b.R
 #: R/hullplot.b.R
@@ -162079,6 +162669,10 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid "Random seed must be a finite integer of at least 1."
+msgstr ""
+
+#: R/categorize.b.R
+msgid "Random seed must be a finite integer."
 msgstr ""
 
 #: stagemigration/options/seed.description
@@ -164365,6 +164959,12 @@ msgstr ""
 msgid ""
 "Red = few cases, through orange and light green, to green = many cases. It "
 "shows frequency, not agreement: a crowded off-diagonal cell is green too"
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Red dashed lines show category boundaries ({method} method; shaded tails "
+"outside breaks excluded)"
 msgstr ""
 
 #: R/categorize.b.R
@@ -166698,6 +167298,14 @@ msgstr ""
 
 #: finegray/ui[1][0][0]/exponentiate.label
 msgid "Report sub-hazard ratios (sHR)"
+msgstr ""
+
+#: categorize/options/showsummary.title
+msgid "Report summary"
+msgstr ""
+
+#: categorize/results/reportSentence.title
+msgid "Report Summary"
 msgstr ""
 
 #: jjridges/results/reportSummary.title
@@ -171056,6 +171664,10 @@ msgid ""
 msgstr ""
 
 #: R/crosstable.b.R
+msgid "Rows excluded for missing grouping variable"
+msgstr ""
+
+#: R/crosstable.b.R
 msgid "Rows excluded for missing values"
 msgstr ""
 
@@ -171628,6 +172240,10 @@ msgstr ""
 msgid "Sample Quantiles"
 msgstr ""
 
+#: R/categorize.b.R
+msgid "Sample quantiles computed using R's default Hyndman-Fan type 7 definition."
+msgstr ""
+
 #: R/benford.b.R
 #: R/decisioncurve.b.R
 #: R/diagnosticmeta.b.R
@@ -172109,6 +172725,14 @@ msgstr ""
 
 #: extratrees/options/replace.title
 msgid "Sample with Replacement"
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Sample-dependent cut points saved to dataset: break points were derived from "
+"the full active dataset. If this variable is used in predictive modeling or "
+"cross-validation, refit cut points inside each training fold to avoid data "
+"leakage."
 msgstr ""
 
 #: decisioncombine/results/recommendationTable.description
@@ -173335,6 +173959,10 @@ msgstr ""
 msgid "Screening Stage Label"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Screening studies to generate hypotheses for follow-up."
+msgstr ""
+
 #: sequentialtests/options/test1_name.default
 msgid "Screening Test"
 msgstr ""
@@ -173497,6 +174125,10 @@ msgstr ""
 
 #: categorize/options/sdmult.title
 msgid "SD multiplier"
+msgstr ""
+
+#: R/categorize.b.R
+msgid "SD multiplier must be a finite number between 0.5 and 3."
 msgstr ""
 
 #: advancedraincloud/results/changeSummaryTable.columns.title
@@ -174430,6 +175062,10 @@ msgstr ""
 msgid "Select covariates for model formula"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Select dependent variables (rows) - continuous or categorical measures."
+msgstr ""
+
 #: decisionpanel/ui[0][0].label
 msgid ""
 "Select diagnostic tests (lab values, imaging findings, clinical signs) and "
@@ -174484,6 +175120,10 @@ msgstr ""
 msgid ""
 "Select gene variables representing mutations or alterations. Use 0/1 coding "
 "where 1 = mutated, 0 = wild-type."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Select grouping variable (columns) - treatment groups, disease stages, etc."
 msgstr ""
 
 #: jjbetweenstats/options/padjustmethod.description.ui
@@ -175477,6 +176117,12 @@ msgstr ""
 
 #: tidyplots/ui[3][1].label
 msgid "SEM Display Type"
+msgstr ""
+
+#: R/categorize.b.R
+msgid ""
+"Semantic labels ('Very Low' to 'Very High') are defined for up to 7 "
+"categories; using generic 'Level 1, 2, ...' labels for {ncat} categories."
 msgstr ""
 
 #: markovmultistate/options/modelType/semimarkov.title
@@ -176805,8 +177451,9 @@ msgstr ""
 
 #: R/categorize.b.R
 msgid ""
-"Severe bin imbalance: one bin contains {pct}% of observations. This may "
-"reduce statistical power and affect clinical interpretations."
+"Severe bin imbalance: one bin contains {pct}% of observations (exceeding the "
+">70% heuristic threshold). This may reduce statistical power and affect "
+"clinical interpretations."
 msgstr ""
 
 #: R/checkdata.b.R
@@ -177260,6 +177907,10 @@ msgid ""
 "Interpret the adequacy of follow-up with that in mind."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Should not replace careful hypothesis planning and validation."
+msgstr ""
+
 #: competingsurvival/options/showKMvsCIF.title
 #: competingsurvival/ui[3][0]/showKMvsCIF.label
 msgid "Show 1-KM vs CIF Comparison"
@@ -177309,13 +177960,6 @@ msgstr ""
 msgid ""
 "Show a per-sample mutation burden table (can be hidden while keeping TMB "
 "bars)."
-msgstr ""
-
-#: crosstable/options/showSMD.description.jamovi
-msgid ""
-"Show a standardized mean difference (SMD) table quantifying between-group "
-"balance for each variable (continuous and categorical). Requires a two-level "
-"grouping variable. |SMD| below 0.1 indicates good balance."
 msgstr ""
 
 #: jjhistostats/options/centralityline.description.ui
@@ -177425,6 +178069,14 @@ msgstr ""
 msgid ""
 "Show an on-screen summary of the power curve, for copying into a protocol or "
 "report."
+msgstr ""
+
+#: crosstable/options/showSMD.description.jamovi
+msgid ""
+"Show an unweighted standardized mean difference (SMD) table quantifying "
+"between-group balance for each variable (continuous and categorical). "
+"Requires a two-level grouping variable; dataset weights are not applied. "
+"|SMD| below 0.1 conventionally indicates negligible imbalance (Austin, 2009)."
 msgstr ""
 
 #: surveysurvival/options/showExplanations.title
@@ -182298,11 +182950,11 @@ msgstr ""
 
 #: R/categorize.b.R
 msgid ""
-"Small bins detected: {nsmall} of {nbins} bin(s) hold fewer than 5 "
-"observations or under 2% of the sample (smallest bin n = {nmin}). Estimates "
-"within such groups are very imprecise and tests involving them have little "
-"power; consider reducing the number of categories or using quantile binning "
-"for more even group sizes."
+"Small bins detected: {nsmall} of {nbins} bin(s) fall below the heuristic "
+"minimum of 5 observations or 2% of the sample (smallest bin n = {nmin}). "
+"Estimates within such groups are very imprecise and tests involving them "
+"have little power; consider reducing the number of categories or using "
+"quantile binning for more even group sizes."
 msgstr ""
 
 #: R/decision.b.R
@@ -182406,6 +183058,12 @@ msgstr ""
 
 #: R/survivalcont.b.R
 msgid "Small Group After Cut-off"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Small group detected (n = %d). Consider combining categories or using exact "
+"tests."
 msgstr ""
 
 #: R/advancedraincloud.b.R
@@ -182736,15 +183394,6 @@ msgstr ""
 
 #: crosstable/results/smdTable.columns.title
 msgid "SMD"
-msgstr ""
-
-#: R/crosstable.b.R
-msgid ""
-"SMD between '%s' and '%s'. Continuous: (m1 - m2) / sqrt((s1^2 + s2^2)/2); "
-"numeric columns with 6 or fewer distinct values are labeled 'continuous "
-"(numeric codes)' and treat the codes as an interval scale. Categorical: "
-"multinomial SMD (Yang & Dalton, 2012). |SMD| < 0.1 conventionally indicates "
-"negligible imbalance."
 msgstr ""
 
 #: R/stagemigration-part1.R
@@ -183309,6 +183958,10 @@ msgid ""
 "Some hazard ratios are extreme (HR > 10 or < 0.1), which may indicate sparse "
 "data, complete separation, or data quality issues. Verify group sizes and "
 "event counts."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Some hypothesis tests could not be computed"
 msgstr ""
 
 #: R/lassocox.b.R
@@ -186391,8 +187044,8 @@ msgstr ""
 
 #: R/crosstable.b.R
 msgid ""
-"Standardized mean differences require exactly two groups; the SMD table is "
-"shown only for a two-level grouping variable."
+"Standardized mean differences require exactly two groups; cells are left "
+"empty because the grouping variable has %d levels."
 msgstr ""
 
 #: epidemiosurvival/options/standardized_mortality_ratio.title
@@ -186935,6 +187588,10 @@ msgstr ""
 #: treatmentmeta/results/pcurve_results.columns.title
 #: tumorbudding/results/survivalTable.columns.title
 msgid "Statistic"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Statistic for continuous variables"
 msgstr ""
 
 #: ihcscoring/results/multiplecutoffs/comparisonstats.columns.title
@@ -188531,6 +189188,12 @@ msgstr ""
 msgid "Step-by-Step Progress:"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"Step-down Family-Wise Error Rate (FWER) control. Less conservative than "
+"Bonferroni while maintaining strong control against ANY false positive."
+msgstr ""
+
 #: R/multisurvival.b.R
 msgid "Steps down:"
 msgstr ""
@@ -189531,6 +190194,7 @@ msgid ""
 "Before clinical use, evaluate:"
 msgstr ""
 
+#: R/categorize.b.R
 #: R/decisioncalculator.b.R
 #: R/nogoldstandard.b.R
 #: R/oddsratio.b.R
@@ -189551,6 +190215,10 @@ msgstr ""
 #: R/survivalPower.b.R
 msgid "STRONG WARNING:"
 msgstr "STRONG WARNING:"
+
+#: R/crosstable.b.R
+msgid "Strong warning: {title}"
+msgstr ""
 
 #: multisurvival/results/strongWarnings.title
 #: oddsratio/results/strongWarnings.title
@@ -191648,7 +192316,6 @@ msgstr ""
 #: package/analyses/survival.menuGroup
 #: package/analyses/survivalcont.menuGroup
 #: package/analyses/multisurvival.menuGroup
-#: package/analyses/oddsratio.menuGroup
 #: package/analyses/timeinterval.menuGroup
 #: package/analyses/datetimeconverter.menuGroup
 #: package/analyses/outcomeorganizer.menuGroup
@@ -191659,7 +192326,6 @@ msgstr ""
 #: lassocox/options.menuGroup
 #: marginalrecurrent/results/survivalFunction.columns.title
 #: multisurvival/options.menuGroup
-#: oddsratio/options.menuGroup
 #: outcomeorganizer/options.menuGroup
 #: semimarkov/results/reliabilityAnalysis.columns.title
 #: simonmakuch/results/survivalEstimates.columns.title
@@ -192827,7 +193493,9 @@ msgid "SurvivalP"
 msgstr ""
 
 #: package/analyses/delayedentrycox.menuGroup
+#: package/analyses/oddsratio.menuGroup
 #: delayedentrycox/options.menuGroup
+#: oddsratio/options.menuGroup
 msgid "SurvivalT"
 msgstr ""
 
@@ -193405,6 +194073,10 @@ msgstr ""
 msgid "Table formatting style."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Table generation failed: {err}"
+msgstr ""
+
 #: gtsummary/results/table_notes.title
 #: tinytable/options/table_notes.title
 msgid "Table Notes"
@@ -193499,6 +194171,10 @@ msgstr ""
 #: tableone/options/sty.title
 #: tableone/ui[1]/sty.label
 msgid "Table style"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Table Styles Available:"
 msgstr ""
 
 #: enhancedtables/options/table_subtitle.title
@@ -195011,6 +195687,10 @@ msgstr ""
 msgid "Test for between-study heterogeneity"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Test for categorical variables"
+msgstr ""
+
 #: aalenhazard/options/test_constant_effects.title
 #: aalenhazard/ui[3][0]/test_constant_effects.label
 #: aalenhazard/results/constantEffectsTest.title
@@ -195461,6 +196141,10 @@ msgstr ""
 
 #: nonparametric/ui[1].label
 msgid "Test Selection and Main Options"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Test Selection:"
 msgstr ""
 
 #: R/decisioncalculator.b.R
@@ -196246,6 +196930,21 @@ msgid ""
 "The %s random-effects heterogeneity model could not converge (%s). "
 "Closed-form Cochran's Q is still reported where estimable; I-squared and "
 "tau-squared are unavailable for this margin."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"The %s style does not apply the following setting(s), so the table below is "
+"unchanged by them: %s. P-value adjustment is available in the gtsummary "
+"style only."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"The %s style does not apply the following setting(s), so the table below is "
+"unchanged by them: %s. These styles use their own built-in tests. Choose "
+"arsenal, finalfit or gtsummary to control the test; p-value adjustment is "
+"available in gtsummary only."
 msgstr ""
 
 #: R/diagnosticmeta.b.R
@@ -199659,6 +200358,13 @@ msgid ""
 "levels present in the data."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"The grouping variable '%s' is also included in Dependent variables, so it "
+"cannot be compared against itself. Remove '%s' from Dependent variables or "
+"choose a different Grouping variable."
+msgstr ""
+
 #: R/lollipop.b.R
 msgid ""
 "The grouping variable has {n} levels, more than a single chart can label "
@@ -199692,6 +200398,12 @@ msgid ""
 "power and is usually a sign that a continuous variable was selected by "
 "mistake. Choose a variable with a small number of clinically meaningful "
 "categories."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"The gtsummary engine returned a blank p-value for: %s. Inspect cell counts "
+"or try an alternative test option."
 msgstr ""
 
 #: R/agreementintro.b.R
@@ -201185,7 +201897,9 @@ msgstr ""
 #: R/categorize.b.R
 msgid ""
 "The new categorized variable will appear in your data view and can be used "
-"in other analyses such as Alluvial Diagrams and Cross Tables."
+"in other analyses such as Alluvial Diagrams and Cross Tables. Break points "
+"and frequencies treat each row as one observation; aggregate to patient "
+"level first when multiple specimens per patient are present."
 msgstr ""
 
 #: R/categorize.b.R
@@ -205183,8 +205897,8 @@ msgstr ""
 msgid ""
 "These continuous variables look markedly skewed, with a long tail on one "
 "side (skewness coefficient above 1): %s. Mean (SD) can misrepresent such "
-"distributions; consider switching the statistic to Median (Q1, Q3) in "
-"Options."
+"distributions (Bulmer, 1979); consider switching the statistic to Median "
+"(Q1, Q3) in Options."
 msgstr ""
 
 #: R/outcomeorganizer.b.R
@@ -205570,6 +206284,20 @@ msgid ""
 "nothing can be tabulated for them and they were left out of the table: %s."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"These variables have non-missing values in only one group, so no "
+"between-group test can be computed and their p-value is blank: %s."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"These variables have non-missing values in only one group, so no "
+"between-group test can be computed: %s. The finalfit style cannot build a "
+"table that contains them, so they were left out; choose another style to see "
+"their summaries."
+msgstr ""
+
 #: R/alluvial.b.R
 msgid ""
 "These variables hold numbers and are drawn with their own recorded values as "
@@ -205944,6 +206672,13 @@ msgid ""
 "fits. All transition intensities, sojourn times, covariate effects, and "
 "state probabilities below are placeholders. Do not use the output for "
 "clinical interpretation, prognostic decisions, or research conclusions."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"This analysis runs unweighted per row (weightsSupport: none); active dataset "
+"weights are ignored rather than rounded or row-duplicated. Weighted or "
+"propensity-weighted cohorts require dedicated survey/weighted estimators."
 msgstr ""
 
 #: R/decisioncombine.b.R
@@ -210043,6 +210778,12 @@ msgstr ""
 msgid ""
 "Tip: Use 'Compare All Methods' to see which produces the best discrimination "
 "with least information loss."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Tip: Use gtsummary style and enable P-value adjustment under Advanced to add "
+"FWER-adjusted p-values or FDR q-values."
 msgstr ""
 
 #: R/venn.b.R
@@ -215333,6 +216074,23 @@ msgstr ""
 msgid "Undetermined (please specify the format manually)"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"Unequal group variances in %s (SD ratio = %.1f). The %s style uses "
+"pooled-variance ANOVA when Mean (SD) is selected, which assumes equal "
+"variances and can inflate false-positive rates substantially when the "
+"smaller group has larger variance; consider switching to Median (Q1, Q3) "
+"(Kruskal-Wallis) or using gtsummary."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Unequal group variances in %s (SD ratio = %.1f). The %s style uses "
+"pooled-variance ANOVA when Mean (SD) is selected, which assumes equal "
+"variances and can inflate false-positive rates; consider switching to Median "
+"(Q1, Q3) (Kruskal-Wallis) or using gtsummary."
+msgstr ""
+
 #: R/linechart.b.R
 msgid ""
 "Unequal time intervals detected. Trend interpretation should account for "
@@ -215983,6 +216741,17 @@ msgstr ""
 
 #: R/jjdotchart.b.R
 msgid "Unweighted group summaries (1/k each)"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Unweighted SMD between '%s' and '%s'. Continuous: (m1 - m2) / sqrt((s1^2 + "
+"s2^2)/2); numeric columns with 6 or fewer distinct values are labeled "
+"'continuous (numeric codes)' and assume an ordered interval scale (not "
+"suitable for unordered nominal codes). Categorical: multinomial SMD (Yang & "
+"Dalton, 2012). |SMD| < 0.1 conventionally indicates negligible imbalance "
+"(Austin, 2009); in small samples, |SMD| frequently exceeds 0.1 by sampling "
+"variation alone."
 msgstr ""
 
 #: waterfall/ui[2][1][3][0].label
@@ -219811,8 +220580,11 @@ msgid "Variable that uniquely identifies each participant."
 msgstr ""
 
 #: categorize/options/var.title
-#: categorize/ui[0][0].label
 msgid "Variable to categorize"
+msgstr ""
+
+#: categorize/ui[0][0].label
+msgid "Variable to Categorize"
 msgstr ""
 
 #: checkdata/options/var.title
@@ -220374,6 +221146,10 @@ msgstr ""
 
 #: stagemigration/options/forestMTry.title
 msgid "Variables per Split (mtry)"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Variables present in only one group cannot be compared"
 msgstr ""
 
 #: decisiongraph/options/outcomes.description.ui
@@ -221016,6 +221792,10 @@ msgstr ""
 msgid "Vertical or horizontal orientation"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Very conservative - may miss true effects (reduced power)."
+msgstr ""
+
 #: R/pathagreement.b.R
 msgid "Very difficult"
 msgstr ""
@@ -221337,6 +222117,10 @@ msgstr ""
 msgid ""
 "Very small sample size (n = {n}). Results should be interpreted with extreme "
 "caution."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Very small sample size (n = %d). Results may be unreliable."
 msgstr ""
 
 #: R/dataquality.b.R
@@ -222375,6 +223159,7 @@ msgid "Warning: {name} has no variation - every value is the same."
 msgstr ""
 
 #: R/alluvial.b.R
+#: R/crosstable.b.R
 msgid "WARNING: {title}"
 msgstr ""
 
@@ -223550,6 +224335,10 @@ msgstr ""
 msgid "Welcome to ClinicoPath Descriptives!"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Welcome to Cross Table Analysis"
+msgstr ""
+
 #: R/datetimeconverter.b.R
 msgid "Welcome to DateTime Converter!"
 msgstr ""
@@ -223668,8 +224457,16 @@ msgstr ""
 msgid "Westgard Rules to Apply"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "What are Adjusted P-values?"
+msgstr ""
+
 #: R/agreement.b.R
 msgid "What are Contingency Tables {tag1} Rating Combinations?"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "What are Q-values?"
 msgstr ""
 
 #: R/agreement.b.R
@@ -224221,6 +225018,22 @@ msgid ""
 "elevated-outlier warning"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"When comparing multiple variables across groups (as in this cross-table), "
+"the chance of false positives increases. Q-values (FDR control) limit the "
+"expected false discovery proportion, which is less conservative than FWER "
+"control (Bonferroni/Holm) that controls for ANY false positive."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"When comparing multiple variables across groups, the chance of finding at "
+"least one false positive increases. FWER methods (Bonferroni/Holm) provide "
+"strong control - ensuring the probability of ANY false positive stays below "
+"α (typically 0.05)."
+msgstr ""
+
 #: R/linechart.b.R
 msgid ""
 "When displayed, confidence intervals show the uncertainty around trend "
@@ -224233,6 +225046,10 @@ msgstr ""
 
 #: R/dataquality.b.R
 msgid "When duplicates are normal:"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "When even a single false positive is unacceptable."
 msgstr ""
 
 #: R/hullplot.b.R
@@ -224291,6 +225108,10 @@ msgstr ""
 
 #: coefplot/options/decreasing_sort.description
 msgid "When sorting by magnitude or alphabetically, use decreasing order."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "When testing pre-specified hypotheses."
 msgstr ""
 
 #: R/jjbetweenstats.b.R
@@ -224409,12 +225230,20 @@ msgstr ""
 msgid "When to use directional discordance test"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "When to use FDR control:"
+msgstr ""
+
 #: agreement/options/showFinnGuide.title
 msgid "When to use Finn coefficient"
 msgstr ""
 
 #: R/agreement.b.R
 msgid "When to Use Finn Coefficient"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "When to use FWER control:"
 msgstr ""
 
 #: agreement/options/showGwetGuide.title
@@ -224647,6 +225476,14 @@ msgstr ""
 
 #: R/jjridges.b.R
 msgid "When Violated:"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "When you can tolerate a small proportion of false positives."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "When you have strong prior hypotheses to test."
 msgstr ""
 
 #: R/enhancedROC.b.R
@@ -224961,6 +225798,14 @@ msgstr ""
 
 #: R/oddsratio.b.R
 msgid "Why Two Selected Levels?"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Why use FDR control?"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Why use FWER control?"
 msgstr ""
 
 #: R/agreement.b.R
@@ -225658,6 +226503,10 @@ msgid ""
 "                        Holm) under {tag1}Mixed-Effects Comparison → "
 "Multiple Testing\n"
 "                        Correction{tag2} to control familywise error or FDR."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "With many tests (>10), corrections can be extremely stringent."
 msgstr ""
 
 #: R/outcomeorganizer.b.R

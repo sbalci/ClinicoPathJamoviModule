@@ -70,9 +70,9 @@ BINNING METHODS AVAILABLE:
    - Example: BMI (18.5, 25, 30), PSA (4, 10, 20)
 
 4. MEAN ± SD:
-   - Categories based on standard deviations from mean
+   - Categories based on standard deviations from mean (4 bands: <M-k*SD, M-k*SD to M, M to M+k*SD, >M+k*SD)
    - Good for: Normal distributions
-   - Example: Low (<M-SD), Normal (M±SD), High (>M+SD)
+   - Example: Low (<M-SD), Below Mean (M-SD to M), Above Mean (M to M+SD), High (>M+SD)
 
 5. MEDIAN SPLIT:
    - Divides at median (50th percentile)
@@ -104,7 +104,7 @@ INTERVAL NOTATION:
 
 • (a, b] → Right-closed: a < x <= b (default)
 • [a, b) → Left-closed: a <= x < b
-• include.lowest controls first interval
+• include.lowest controls the open outer interval (first when right-closed, last when left-closed)
 
 ═══════════════════════════════════════════════════════════
 \n")
@@ -189,7 +189,7 @@ cat("\n=== Example 5: Blood Pressure with Mean±SD ===\n")
 cat("Purpose: Define normal range as within 1 SD from mean\n")
 cat("Method: meansd\n")
 cat("SD Multiplier: 1 (default)\n")
-cat("Categories: Low (<M-SD), Normal (M±SD), High (>M+SD)\n\n")
+cat("Categories: Low (<M-SD), Below Mean (M-SD to M), Above Mean (M to M+SD), High (>M+SD)\n\n")
 
 categorize(
   data = categorize_test,
@@ -197,7 +197,7 @@ categorize(
   method = "meansd",
   sdmult = 1,
   labels = "custom",
-  customlabels = "Low, Normal, High"
+  customlabels = "Low, Below Mean, Above Mean, High"
 )
 
 # ═══════════════════════════════════════════════════════════
@@ -205,7 +205,7 @@ categorize(
 # ═══════════════════════════════════════════════════════════
 
 cat("\n=== Example 6: Hemoglobin with Mean±1.5SD ===\n")
-cat("Purpose: Wider normal range (±1.5 SD)\n")
+cat("Purpose: Wider central bands (±1.5 SD around mean)\n")
 cat("Method: meansd\n")
 cat("SD Multiplier: 1.5\n\n")
 
@@ -215,7 +215,7 @@ categorize(
   method = "meansd",
   sdmult = 1.5,
   labels = "custom",
-  customlabels = "Low, Normal, High"
+  customlabels = "Low, Below Mean, Above Mean, High"
 )
 
 # ═══════════════════════════════════════════════════════════
