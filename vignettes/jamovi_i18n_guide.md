@@ -788,8 +788,19 @@ check that each value appears in the output (`test-clinicopath-descriptives-audi
 
 **Keep each `.()` literal on one line, or know that the line breaks are part of the msgid.**
 A literal hard-wrapped in the source carries its newlines and indentation into the msgid, and
-the translator receives them as text. `check_i18n_padding` reads whole literals, so a wrapped
-literal that starts or ends on whitespace is a FAIL like a padded one.
+the translator receives them as text. `check_i18n_padding` (FAIL) reads whole literals across
+both double and single quotes, unescapes `\n`/`\t` edge whitespace, and scans helper `R/*.R`
+files as well as `R/*.b.R`, so a wrapped or escaped-whitespace literal fails like a padded one.
+
+**Avoid `.("...")` examples inside R `#` comments.** `jamovi-compiler`'s extractor scans raw
+source with regex and does not strip `#` comments, so a commented example such as
+`# .("to")` (`R/benford.b.R:485`) is extracted into `catalog.pot` as a live msgid.
+
+**Keep `catalog.pot`, `*.po`, and `inst/i18n/*.json` synchronized in both directions.**
+`check_i18n_catalog_scope` (WARN) checks unused `catalog.pot` msgids, shipped `R/*.R` `.()`
+literals missing from `catalog.pot`, and translation drift between `jamovi/i18n/<lang>.po`
+and compiled `inst/i18n/<lang>.json` (which `--regen` can overwrite with a stale copy; rebuild
+with `Rscript --vanilla tools/i18n_rebuild_json.R <sibling>`).
 
 **Never compare a translated string with English.** `cls <- .("not estimable")` followed by
 `if (cls != "not estimable")` is always TRUE once translated — in Turkish that printed
@@ -798,14 +809,19 @@ call `.()` only where the text is displayed.
 
 **Write symbols as `\uXXXX`, never `\u{XXXX}`, inside `.()`.** The extractor decodes only the
 four-digit form. A braced escape reaches the catalog literally and never matches at run time
-(`check_i18n_braced_escape`).
+(`check_i18n_braced_escape`, **FAIL** since 2026-12-17 across single/double quotes and
+multi-line literals).
 
 **Pseudo-translator test (`«…»`) in `testthat`.** Set `.package` in `with_mocked_bindings()` to
 the analysis module, whose imports environment holds its copy of `jmvcore::.`. Use
-`function(s) paste0("\u00ab", s, "\u00bb")` as the mock. Assert one marker pair around the
+`function(s, n = 1) paste0("\u00ab", s, "\u00bb")` as the mock. Assert one marker pair around the
 complete sentence and check that the interpolated values survive. Run the same branch with the
 real catalog when one ships. `check_i18n_splices` catches direct fragment calls across lines.
-When a translated fragment is assigned to a variable and joined later, exercise the final text.
+When a translated fragment is assigned to a variable and interpolated into another `.()` template
+later (e.g. `checkdata.b.R:2209,:2252` nesting a `.()` reason inside `.("Not assessed - {reason}")`,
+producing `«Not assessed - «…»»`), or split across two arguments of an HTML helper
+(`dataquality.b.R:2123`, `li(.("…"), .("- may represent…"))`), only exercising the final text
+under a pseudo-translator exposes it.
 
 ---
 

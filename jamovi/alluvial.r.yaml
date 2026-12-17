@@ -5,33 +5,6 @@ jrs:   '1.1'
 
 items:
 
-    - name: notices
-      title: Important Information
-      type: Preformatted
-      clearWith:
-          - vars
-          - weight
-          - maxvars
-          - engine
-          - condensationvar
-          - excl
-          - fillGgalluvial
-          - marg
-          - usetitle
-          - fill
-          - curveType
-          - colorPalette
-          - themeStyle
-          - enhancedGradients
-          - orient
-          - flowDirection
-          - sankeyStyle
-          - labelNodes
-          - showCounts
-          - plotSubtitle
-          - mytitle
-          - showFlowTable
-
     - name: todo
       title: To Do
       type: Html

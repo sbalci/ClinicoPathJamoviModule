@@ -319,7 +319,7 @@ test_that("weighted alluvial rejects unusable or reused weights", {
     )
 
     expect_null(missing_result$plot$state)
-    expect_match(missing_result$notices$content, "No Valid Weights")
+    expect_match(.native_notice_text(missing_result), "No Valid Weights")
 
     reused <- data.frame(
         axis_a = c(1, 2, 1),
@@ -333,7 +333,7 @@ test_that("weighted alluvial rejects unusable or reused weights", {
     )
 
     expect_null(reused_result$plot$state)
-    expect_match(reused_result$notices$content, "Weight Variable Reused")
+    expect_match(.native_notice_text(reused_result), "Weight Variable Reused")
 })
 
 test_that("reversed flow direction renders", {

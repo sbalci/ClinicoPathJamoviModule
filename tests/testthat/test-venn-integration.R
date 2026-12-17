@@ -49,7 +49,7 @@ test_that("venn only excludes cases with NAs in SELECTED variables", {
     # var1/var2 are complete, so all 100 cases survive and nothing is excluded
     expect_equal(result$summary$asDF$totalCount, c(100L, 100L))
     expect_false(grepl("CASE EXCLUSION",
-                       paste(as.character(result$notices$content), collapse = " ")))
+                       paste(as.character(.native_notice_text(result)), collapse = " ")))
 
     # The membership table should have 100 rows, not 20
     # (Before fix: would be 20 rows = cases complete across ALL columns)
@@ -93,7 +93,7 @@ test_that("venn reports exclusion warning when selected variables have NAs", {
     expect_s3_class(result, "vennResults")
 
     # 30 of 100 cases are missing on var1
-    txt <- paste(as.character(result$notices$content), collapse = " ")
+    txt <- paste(as.character(.native_notice_text(result)), collapse = " ")
     expect_match(txt, "CASE EXCLUSION")
     expect_match(txt, "Original N=100")
     expect_match(txt, "Final N=70")
@@ -135,7 +135,7 @@ test_that("venn with NO missing values shows no exclusion warning", {
     expect_s3_class(result, "vennResults")
 
     expect_false(grepl("CASE EXCLUSION",
-                       paste(as.character(result$notices$content), collapse = " ")))
+                       paste(as.character(.native_notice_text(result)), collapse = " ")))
     expect_equal(result$summary$asDF$totalCount, c(80L, 80L))
 })
 
@@ -437,7 +437,7 @@ test_that("venn with all TRUE values handles correctly", {
     expect_equal(sm$falseCount, c(0L, 0L))
     expect_equal(sm$truePercentage, c(1, 1))
     # a set holding every case must draw the high-prevalence caution
-    expect_match(as.character(result$notices$content), "Very High Prevalence")
+    expect_match(as.character(.native_notice_text(result)), "Very High Prevalence")
 })
 
 
@@ -508,8 +508,8 @@ test_that("validation fails when selected true level not present", {
         var5 = NULL, var5true = NULL, var6 = NULL, var6true = NULL,
         var7 = NULL, var7true = NULL)
 
-    msg <- as.character(res$notices$content)
-    expect_match(msg, "ERROR:", fixed = TRUE)
+    msg <- as.character(.native_notice_text(res))
+    expect_true(.native_notice_has(res, "ERROR"))
     expect_match(msg, "Maybe")
     expect_match(msg, "Available levels")
     # library-audit 2026-09-16 meddecide [LOW]: the summary rows are now laid down

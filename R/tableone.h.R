@@ -129,7 +129,7 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="tablestyle1",
-                title="Table One Output (tableone)",
+                title="Table One (Standard medical format)",
                 clearWith=list(
                     "vars",
                     "excl",
@@ -139,7 +139,7 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="tablestyle2",
-                title="Summary Table (gtsummary)",
+                title="Summary Table (Publication-ready)",
                 clearWith=list(
                     "vars",
                     "excl"),
@@ -148,7 +148,7 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="tablestyle3",
-                title="Descriptive Table (arsenal)",
+                title="Descriptive Table (Comprehensive)",
                 clearWith=list(
                     "vars",
                     "excl"),
@@ -157,7 +157,7 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="tablestyle4",
-                title="Frequency Tables (janitor)",
+                title="Frequency Tables",
                 clearWith=list(
                     "vars",
                     "excl"),

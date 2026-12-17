@@ -5,15 +5,6 @@ jrs:   '1.1'
 
 items:
 
-    - name: notices
-      title: Important Information
-      type: Preformatted
-      clearWith:
-          - vars
-          - distr
-          - outliers
-          - decimal_places
-
     - name:  todo
       title: Data Information
       type:  Html

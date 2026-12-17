@@ -246,8 +246,8 @@ test_that("C08: excl=TRUE removes incomplete cases across active vars and report
   res <- .vt_call(d, vars = c("Stage", "Grade"), excl = TRUE, pct = TRUE)
 
   expect_true(any(.vt_node_texts(res) == "10"))
-  expect_match(as.character(res$notices$content), "2 cases \\(16\\.7%\\) excluded")
-  expect_match(as.character(res$notices$content), "Original N=12, Final N=10", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(res)), "2 cases \\(16\\.7%\\) excluded")
+  expect_match(as.character(.native_notice_text(res)), "Original N=12, Final N=10", fixed = TRUE)
   expect_match(as.character(res$reportSentence$content), "N=10 observations, in which 5 distinct subgroup combinations occurred\\.")
 })
 
@@ -266,7 +266,7 @@ test_that("C10: prunebelow and follow truncate only target branches; outside var
   expect_equal(length(.vt_nodes(.vt_call(d, vars = c("Stage", "Grade"), follow = "Stage", followLevel1 = "III"))), 6L)
 
   res_out <- .vt_call(d, vars = c("Stage", "Grade"), prunebelow = "Outside", pruneLevel1 = "X", excl = TRUE)
-  expect_match(as.character(res_out$notices$content), "Prune / Follow Variable Not in the Tree", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(res_out)), "Prune / Follow Variable Not in the Tree", fixed = TRUE)
   expect_match(as.character(res_out$reportSentence$content), "N=60", fixed = TRUE)
 })
 
@@ -277,25 +277,25 @@ test_that("C15: guard boundaries fire at exact threshold - 1 / threshold / thres
 
   for (nn in c(49L, 50L, 51L)) {
     d <- data.frame(G = factor(rep(c("A", "B"), length.out = nn)))
-    expect_identical(grepl("Small Sample Size", as.character(.vt_call(d, vars = "G")$notices$content), fixed = TRUE),
+    expect_identical(grepl("Small Sample Size", as.character(.native_notice_text(.vt_call(d, vars = "G"))), fixed = TRUE),
                      nn < 50L)
   }
   for (nlv in c(12L, 13L)) {
     d <- data.frame(G = factor(rep(paste0("L", seq_len(nlv)), each = 5)))
-    expect_identical(grepl("Variable With Many Levels", as.character(.vt_call(d, vars = "G")$notices$content), fixed = TRUE),
+    expect_identical(grepl("Variable With Many Levels", as.character(.native_notice_text(.vt_call(d, vars = "G"))), fixed = TRUE),
                      nlv > 12L)
   }
   for (mn in c(4L, 5L, 6L)) {
     d <- data.frame(G = factor(c(rep("Big", 60), rep("Small", mn))))
     expect_identical(grepl("Percentages Shown for Very Small Subgroups",
-                           as.character(.vt_call(d, vars = "G", pct = TRUE, vp = TRUE)$notices$content), fixed = TRUE),
+                           as.character(.native_notice_text(.vt_call(d, vars = "G", pct = TRUE, vp = TRUE))), fixed = TRUE),
                      mn < 5L)
   }
   set.seed(20260101)
   for (mn in c(2L, 3L, 4L)) {
     d <- data.frame(G = factor(c(rep("Big", 60), rep("Small", mn))), X = stats::rnorm(60 + mn, 50, 10))
     expect_identical(grepl("Mean and SD Shown for Very Small Subgroups",
-                           as.character(.vt_call(d, vars = "G", summaryvar = "X")$notices$content), fixed = TRUE),
+                           as.character(.native_notice_text(.vt_call(d, vars = "G", summaryvar = "X"))), fixed = TRUE),
                      mn < 3L)
   }
 })
@@ -463,7 +463,7 @@ test_that("C11: VAL-vartree-06 pattern mode documentation matches ordered-tuple 
   d <- data.frame(V1 = factor(c(rep("A", 30), rep("B", 20), rep("A", 10))),
                   V2 = factor(c(rep("B", 30), rep("A", 20), rep("A", 10))))
   res <- .vt_call(d, vars = c("V1", "V2"), pattern = TRUE, showInterpretation = TRUE)
-  expect_false(grepl("regardless of order", as.character(res$notices$content), fixed = TRUE))
+  expect_false(grepl("regardless of order", as.character(.native_notice_text(res)), fixed = TRUE))
   expect_false(grepl("regardless of order", as.character(res$interpretation$content), fixed = TRUE))
 })
 
@@ -512,7 +512,7 @@ test_that("C09: VAL-vartree-10 1-var pattern/sequence mode with NA and prunesmal
   res <- .vt_call(d, vars = "Stage", pattern = TRUE, pct = TRUE, vp = TRUE,
                   useprunesmaller = TRUE, prunesmaller = 5)
   na_drawn <- any(grepl("^NA, 2", .vt_node_texts(res)))
-  na_claimed_hidden <- grepl("NA (n=2)", as.character(res$notices$content), fixed = TRUE)
+  na_claimed_hidden <- grepl("NA (n=2)", as.character(.native_notice_text(res)), fixed = TRUE)
   expect_false(na_drawn && na_claimed_hidden)
 })
 
@@ -524,7 +524,7 @@ test_that("C12: VAL-vartree-11 denominator notice accurate for multi-variable pa
                   Grade = factor(rep(c("Low", "High"), 30)))
   res <- .vt_call(d, vars = c("Stage", "Grade"), pattern = TRUE, pct = TRUE, vp = TRUE)
   expect_false(grepl("left out of that denominator and appear in a separate NA node with no percentage",
-                     as.character(res$notices$content), fixed = TRUE))
+                     as.character(.native_notice_text(res)), fixed = TRUE))
 })
 
 test_that("C04: VAL-vartree-12 percvarLevel containing '@' or '#' does not crash vtree", {
@@ -589,7 +589,7 @@ test_that("C09: VAL-vartree-17 follow + useprunesmaller counts only nodes within
                   Grade = factor(c(rep("Low", 28), rep("High", 2), rep("Low", 18), rep("High", 2), rep("Low", 8), rep("High", 2))))
   res <- .vt_call(d, vars = c("Stage", "Grade"), follow = "Stage", followLevel1 = "III",
                   useprunesmaller = TRUE, prunesmaller = 5)
-  expect_match(as.character(res$notices$content), "1 node\\(s\\) holding 2 case\\(s\\)")
+  expect_match(as.character(.native_notice_text(res)), "1 node\\(s\\) holding 2 case\\(s\\)")
 })
 
 test_that("C15: VAL-vartree-18 small-pct warning fires for non-NA children under NA parent when vp=TRUE", {
@@ -599,7 +599,7 @@ test_that("C15: VAL-vartree-18 small-pct warning fires for non-NA children under
   d <- data.frame(A = factor(c(rep("Big", 60), NA, NA, NA)),
                   B = factor(c(rep("x", 30), rep("y", 30), "x", "x", "y")))
   res <- .vt_call(d, vars = c("A", "B"), pct = TRUE, vp = TRUE)
-  expect_match(as.character(res$notices$content), "Percentages Shown for Very Small Subgroups", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(res)), "Percentages Shown for Very Small Subgroups", fixed = TRUE)
 })
 
 test_that("C15: VAL-vartree-19 small mean/SD warning fires on sparse non-missing summaryvar count", {
@@ -609,7 +609,7 @@ test_that("C15: VAL-vartree-19 small mean/SD warning fires on sparse non-missing
   d <- data.frame(Stage = factor(c(rep("I", 30), rep("II", 30))),
                   Age = c(seq(40, 69), 55, rep(NA_real_, 29)))
   res <- .vt_call(d, vars = "Stage", summaryvar = "Age", summarylocation = "leafonly")
-  expect_match(as.character(res$notices$content), "Mean and SD Shown for Very Small Subgroups", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(res)), "Mean and SD Shown for Very Small Subgroups", fixed = TRUE)
 })
 
 test_that("C17: VAL-vartree-20 legend=TRUE renders a legend even with default varnames=FALSE", {
@@ -643,9 +643,9 @@ test_that("C10: VAL-vartree-22 no-op prunebelow (last var or nonexistent level) 
                   Grade = factor(c(rep("Low", 28), rep("High", 2), rep("Low", 28), rep("High", 2))))
   r_last <- .vt_call(d, vars = c("Stage", "Grade"), prunebelow = "Grade", pruneLevel1 = "Low", pct = TRUE)
   r_bad  <- .vt_call(d, vars = c("Stage", "Grade"), prunebelow = "Stage", pruneLevel1 = "Missing", pct = TRUE)
-  expect_match(as.character(r_last$notices$content), "Percentages Shown for Very Small Subgroups", fixed = TRUE)
-  expect_match(as.character(r_bad$notices$content), "Percentages Shown for Very Small Subgroups", fixed = TRUE)
-  expect_match(as.character(r_bad$notices$content), "Invalid Prune-Below Level", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r_last)), "Percentages Shown for Very Small Subgroups", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r_bad)), "Percentages Shown for Very Small Subgroups", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r_bad)), "Invalid Prune-Below Level", fixed = TRUE)
 })
 
 test_that("C07: VAL-vartree-23 1-variable Pattern Table preserves variable name as column header", {
@@ -728,7 +728,7 @@ test_that("C11: VAL-vartree-30 pattern=TRUE & sequence=TRUE does not emit contra
   skip_if_not_installed("vtree")
   skip_if_not_installed("DiagrammeRsvg")
   d <- data.frame(V1 = factor(rep(c("A", "B"), 30)), V2 = factor(rep(c("X", "Y"), each = 30)))
-  not_txt <- as.character(.vt_call(d, vars = c("V1", "V2"), pattern = TRUE, sequence = TRUE)$notices$content)
+  not_txt <- as.character(.native_notice_text(.vt_call(d, vars = c("V1", "V2"), pattern = TRUE, sequence = TRUE)))
   expect_false(grepl("PATTERN MODE:", not_txt, fixed = TRUE) && grepl("SEQUENCE MODE:", not_txt, fixed = TRUE))
 })
 
@@ -742,7 +742,7 @@ test_that("C16: VAL-vartree-31 Large Tree Complexity notice displays original va
     `Lymph Node` = factor(rep(paste0("C", 1:9), each = 7, length.out = 63)),
     check.names = FALSE
   )
-  not_txt <- as.character(.vt_call(d, vars = names(d))$notices$content)
+  not_txt <- as.character(.native_notice_text(.vt_call(d, vars = names(d))))
   expect_match(not_txt, "Tumor Stage (7 levels)", fixed = TRUE)
 })
 
@@ -834,7 +834,7 @@ test_that("IR-vartree-04: prunebelow targeting literal 'NA' does not mask real-N
   res <- .vt_call(d, vars = c("Stage", "Grade"), prunebelow = "Stage", pruneLevel1 = "NA",
                   summaryvar = "Age", summarylocation = "leafonly",
                   useprunesmaller = TRUE, prunesmaller = 5L, vp = TRUE, pct = TRUE)
-  not_txt <- as.character(res$notices$content)
+  not_txt <- as.character(.native_notice_text(res))
   expect_match(not_txt, "1 node(s) holding 2 case(s)", fixed = TRUE)
   expect_match(not_txt, "NA > High (n=2)", fixed = TRUE)
 })
@@ -843,8 +843,8 @@ test_that("IR-vartree-05: medianiqr small-subgroup warning does not mislabel as 
   skip_if_not_installed("vtree")
   skip_if_not_installed("DiagrammeRsvg")
   d <- data.frame(G = factor(c(rep("Big", 50), "Tiny")), Val = c(seq(1, 50), 42.5))
-  not_txt <- as.character(.vt_call(d, vars = "G", summaryvar = "Val",
-                                   summarystat = "medianiqr")$notices$content)
+  not_txt <- as.character(.native_notice_text(.vt_call(d, vars = "G", summaryvar = "Val",
+                                   summarystat = "medianiqr")))
   expect_match(not_txt, "Median and IQR Shown for Very Small Subgroups", fixed = TRUE)
   expect_false(grepl("Mean and SD Shown for Very Small Subgroups", not_txt, fixed = TRUE))
   expect_false(grepl("SD=NA", not_txt, fixed = TRUE))
@@ -854,8 +854,8 @@ test_that("IR-vartree-06: ptable=TRUE with pct=FALSE still fires small-pct and d
   skip_if_not_installed("vtree")
   skip_if_not_installed("DiagrammeRsvg")
   d <- data.frame(Stage = factor(c(rep("Common", 50), "Rare1", "Rare2", "Rare2")))
-  not_txt <- as.character(.vt_call(d, vars = "Stage", pattern = TRUE,
-                                   ptable = TRUE, pct = FALSE)$notices$content)
+  not_txt <- as.character(.native_notice_text(.vt_call(d, vars = "Stage", pattern = TRUE,
+                                   ptable = TRUE, pct = FALSE)))
   expect_match(not_txt, "Percentages Shown for Very Small Subgroups", fixed = TRUE)
   expect_match(not_txt, "How the Percentages Are Calculated", fixed = TRUE)
 })
@@ -891,8 +891,8 @@ test_that("IR-vartree-11: prunebelow on final variable in pattern=TRUE warns", {
   skip_if_not_installed("vtree")
   skip_if_not_installed("DiagrammeRsvg")
   d <- data.frame(Stage = factor(rep(c("I", "II"), 30)), Grade = factor(rep(c("Low", "High"), each = 30)))
-  not_txt <- as.character(.vt_call(d, vars = c("Stage", "Grade"), pattern = TRUE,
-                                   prunebelow = "Grade", pruneLevel1 = "Low")$notices$content)
+  not_txt <- as.character(.native_notice_text(.vt_call(d, vars = c("Stage", "Grade"), pattern = TRUE,
+                                   prunebelow = "Grade", pruneLevel1 = "Low")))
   expect_match(not_txt, "Prune / Follow Below Last Variable Has No Effect", fixed = TRUE)
 })
 
@@ -933,12 +933,17 @@ test_that("CF-full: notices are ordered by severity priority and omit Analysis C
   skip_if_not_installed("vtree")
   skip_if_not_installed("DiagrammeRsvg")
   d <- data.frame(G = factor(c(rep("A", 10), rep("B", 6))), Age = seq(50, 65))
-  not_txt <- as.character(.vt_call(d, vars = "G", summaryvar = "Age", pct = TRUE,
-                                   useprunesmaller = TRUE, prunesmaller = 50L)$notices$content)
-  pos_sw <- regexpr("Strong warning: All Branches Hidden", not_txt, fixed = TRUE)[1]
-  pos_w  <- regexpr("Warning: Branches hidden by the minimum-size setting", not_txt, fixed = TRUE)[1]
-  pos_i  <- regexpr("Info: How the Percentages Are Calculated", not_txt, fixed = TRUE)[1]
-  expect_true(pos_sw > 0L && pos_w > pos_sw && pos_i > pos_w)
+  res_ord <- .vt_call(d, vars = "G", summaryvar = "Age", pct = TRUE,
+                      useprunesmaller = TRUE, prunesmaller = 50L)
+  not_txt <- as.character(.native_notice_text(res_ord))
+  ntypes <- .native_notice_types(res_ord)
+  expect_true(.native_notice_has(res_ord, "STRONG_WARNING", "All Branches Hidden"))
+  expect_true(.native_notice_has(res_ord, "WARNING", "Branches hidden by the minimum-size setting"))
+  expect_true(.native_notice_has(res_ord, "INFO", "How the Percentages Are Calculated"))
+  pos_sw <- match("STRONG_WARNING", ntypes)
+  pos_w  <- match("WARNING", ntypes)
+  pos_i  <- match("INFO", ntypes)
+  expect_true(!is.na(pos_sw) && pos_w > pos_sw && pos_i > pos_w)
   expect_false(grepl("Analysis Complete", not_txt, fixed = TRUE))
 })
 
@@ -954,10 +959,12 @@ test_that("CF-full: maxwidth below 100 pt is rejected by OptionInteger and clamp
 
   # Defense-in-depth for legacy .omv files carrying stored maxwidth < 100
   opts <- ClinicoPath:::vartreeOptions$new(vars = c("Stage", "Grade"), maxwidth = 600L)
-  opts$option("maxwidth")$value <- 50L
   an <- ClinicoPath:::vartreeClass$new(options = opts, data = d)
-  suppressMessages(an$run())
-  expect_match(as.character(an$results$notices$content), "Maximum Width Adjusted", fixed = TRUE)
+  an$init()
+  mw_opt <- opts$option("maxwidth")
+  mw_opt$.__enclos_env__$private$.value <- 50L
+  suppressMessages(an$.__enclos_env__$private$.run())
+  expect_match(as.character(.native_notice_text(an$results)), "Maximum Width Adjusted", fixed = TRUE)
   expect_match(as.character(an$results$text1$content), 'width="100pt"', fixed = TRUE)
 })
 
@@ -974,9 +981,9 @@ test_that("RF-review: high-cardinality prod(levels) > 1e6 still reports pruning 
   )
   res <- .vt_call(d_wide, vars = c("V1", "V2", "V3", "V4", "V5"),
                   useprunesmaller = TRUE, prunesmaller = 10L)
-  nt <- as.character(res$notices$content)
-  expect_match(nt, "Strong warning: All Branches Hidden", fixed = TRUE)
-  expect_match(nt, "Warning: Branches hidden by the minimum-size setting", fixed = TRUE)
+  nt <- as.character(.native_notice_text(res))
+  expect_true(.native_notice_has(res, "STRONG_WARNING", "All Branches Hidden"))
+  expect_true(.native_notice_has(res, "WARNING", "Branches hidden by the minimum-size setting"))
   expect_false(grepl("Analysis Complete", nt, fixed = TRUE))
 })
 
@@ -1003,7 +1010,7 @@ test_that("RF-review: non-finite summaryvar warns, excludes Inf/NaN, and prints 
   )
   r_mean <- .vt_call(d, vars = "G", summaryvar = "Val", summarystat = "meansd",
                      summarylocation = "leafonly")
-  nt_m <- as.character(r_mean$notices$content)
+  nt_m <- as.character(.native_notice_text(r_mean))
   fl_m <- vapply(.vt_nodes(r_mean), `[[`, character(1), "text_flat")
   expect_match(nt_m, "Non-Finite Summary Values", fixed = TRUE)
   expect_match(nt_m, "Mean and SD Shown for Very Small Subgroups", fixed = TRUE)
@@ -1120,7 +1127,7 @@ test_that("FF-apply: duplicate vars warns cleanly and updated vartree_test percv
   skip_if_not_installed("DiagrammeRsvg")
   d <- data.frame(Stage = factor(c(rep("I", 30), rep("II", 30))))
   r_dup <- .vt_call(d, vars = c("Stage", "Stage"))
-  expect_match(as.character(r_dup$notices$content), "Duplicate Variables Selected", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r_dup)), "Duplicate Variables Selected", fixed = TRUE)
 
   data("vartree_test", package = "ClinicoPath", envir = environment())
   r_ex <- suppressMessages(ClinicoPath::vartree(
@@ -1132,6 +1139,6 @@ test_that("FF-apply: duplicate vars warns cleanly and updated vartree_test percv
     pruneLevel1 = NULL, pruneLevel2 = NULL,
     followLevel1 = NULL, followLevel2 = NULL
   ))
-  expect_false(grepl("Reference Level Not Selected", as.character(r_ex$notices$content), fixed = TRUE))
+  expect_false(grepl("Reference Level Not Selected", as.character(.native_notice_text(r_ex)), fixed = TRUE))
   expect_match(as.character(r_ex$text1$content), "vital_status=Deceased:", fixed = TRUE)
 })

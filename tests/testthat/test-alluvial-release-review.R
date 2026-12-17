@@ -26,7 +26,7 @@ test_that("variables dropped by the maximum-variables cap are named", {
     lapply(1:12, function(i) factor(sample(c("A", "B", "C"), n, TRUE))),
     paste0("V", 1:12)))
 
-  notices <- al_txt(al(d, vars = paste0("V", 1:12))$notices$content)
+  notices <- al_txt(.native_notice_text(al(d, vars = paste0("V", 1:12))))
 
   expect_match(notices, "Variables not shown")
   expect_match(notices, "first 8 of 12")
@@ -40,13 +40,13 @@ test_that("no truncation notice appears when every variable fits", {
     lapply(1:3, function(i) factor(sample(c("A", "B"), n, TRUE))), paste0("V", 1:3)))
 
   expect_false(grepl("Variables not shown",
-                     al_txt(al(d, vars = paste0("V", 1:3))$notices$content)))
+                     al_txt(.native_notice_text(al(d, vars = paste0("V", 1:3))))))
 
   # and raising the cap includes them
   d12 <- as.data.frame(setNames(
     lapply(1:10, function(i) factor(sample(c("A", "B"), n, TRUE))), paste0("V", 1:10)))
   expect_false(grepl("Variables not shown",
-                     al_txt(al(d12, vars = paste0("V", 1:10), maxvars = 10)$notices$content)))
+                     al_txt(.native_notice_text(al(d12, vars = paste0("V", 1:10), maxvars = 10)))))
 })
 
 test_that("weighted flows sum exactly to a hand aggregation", {
@@ -73,8 +73,8 @@ test_that("cases with a missing weight are disclosed", {
                   w  = sample(1:5, n, TRUE))
   d$w[1:9] <- NA
 
-  notices <- al_txt(al(d, vars = c("T1", "T2"), weight = "w",
-                       engine = "ggalluvial")$notices$content)
+  notices <- al_txt(.native_notice_text(al(d, vars = c("T1", "T2"), weight = "w",
+                       engine = "ggalluvial")))
   expect_match(notices, "Missing Weights")
   expect_match(notices, "9 observations")
 })
@@ -103,7 +103,7 @@ test_that("excluding missing values reports the exact case loss", {
 
   # Reported once, in the "How to read this diagram" notice (the former HTML
   # "Data Validation" panel duplicated it and is gone).
-  warn <- al_txt(al(d, vars = c("T1", "T2"), excl = TRUE)$notices$content)
+  warn <- al_txt(.native_notice_text(al(d, vars = c("T1", "T2"), excl = TRUE)))
   expect_match(warn, "12 of 100 rows had a missing value")
   expect_match(warn, "remaining 88 rows")
   expect_equal(sum(complete.cases(d)), 88L)
@@ -116,8 +116,8 @@ test_that("a continuous variable is refused with an actionable message", {
   d <- data.frame(grp = factor(sample(c("X", "Y"), n, TRUE)), lab = rnorm(n, 100, 20))
 
   res <- al(d, vars = c("grp", "lab"))
-  warn <- al_txt(res$notices$content)
-  expect_match(warn, "ERROR: Continuous Variable Not Allowed")
+  warn <- al_txt(.native_notice_text(res))
+  expect_true(.native_notice_has(res, "ERROR", "Continuous Variable Not Allowed"))
   expect_null(res$plot$state)
   expect_match(warn, "lab")
   expect_match(warn, "categorize")
@@ -188,7 +188,7 @@ test_that("variable names with spaces and punctuation reach both engines, the we
            condensationvar = NULL, showCounts = TRUE, labelNodes = TRUE, colorPalette = "dark2")
   b$.__enclos_env__$private$.run()
   expect_false(is.null(b$results$plot$state))
-  expect_false(grepl("ERROR", b$results$notices$content))
+  expect_false(grepl("ERROR", .native_notice_text(b$results)))
   expect_no_error(draw(b, "plot", ".plot"))
   agg <- b$results$plot$state$data
   expect_equal(sum(agg[["wt%"]]), sum(d[["wt%"]]))
@@ -205,8 +205,8 @@ test_that("the flow table lists every path with counts that match table(), commo
   expect_equal(ft$n, sort(ref$Freq, decreasing = TRUE))
   expect_equal(ft$n[match(ref$Var1, ft$path)], ref$Freq)
   expect_equal(sum(ft$pct), 1)
-  expect_match(al_txt(res$notices$content), "Commonest path: ")
-  expect_match(al_txt(res$notices$content), paste0("\\(", max(ref$Freq), " of ", n, " cases"))
+  expect_match(al_txt(.native_notice_text(res)), "Commonest path: ")
+  expect_match(al_txt(.native_notice_text(res)), paste0("\\(", max(ref$Freq), " of ", n, " cases"))
   # off by default: no rows are built
   expect_equal(nrow(al(d, vars = c("A", "B"))$flowTable$asDF), 0L)
 })
@@ -226,7 +226,7 @@ test_that("a weighted flow table carries exact weight totals and orders by weigh
   # under the Easy engine the weight is ignored, so the column stays hidden
   res_easy <- al(d, vars = c("A", "B"), weight = "w", showFlowTable = TRUE)
   expect_false(res_easy$flowTable$getColumn("w")$visible)
-  expect_match(al_txt(res$notices$content), "weight total")
+  expect_match(al_txt(.native_notice_text(res)), "weight total")
 })
 
 test_that("NaN in a numeric axis variable is rejected rather than plotted as a literal NaN stratum", {
@@ -238,8 +238,8 @@ test_that("NaN in a numeric axis variable is rejected rather than plotted as a l
     res <- al(d, vars = c("NumAxis", "CatAxis"), excl = excl_flag, showFlowTable = TRUE)
     expect_null(res$plot$state)
     expect_equal(nrow(res$flowTable$asDF), 0L)
-    expect_match(al_txt(res$notices$content), "Non-finite Variable Values")
-    expect_match(al_txt(res$notices$content), "NaN or Inf")
+    expect_match(al_txt(.native_notice_text(res)), "Non-finite Variable Values")
+    expect_match(al_txt(.native_notice_text(res)), "NaN or Inf")
   }
 })
 
@@ -288,7 +288,7 @@ test_that("state transitions A -> B match a fresh B instance and round-trip rend
   expect_false(isTRUE(an$results$flowTable$getColumn("w")$visible))
   expect_equal(an$results$flowTable$asDF, fresh_b$flowTable$asDF)
   expect_equal(an$results$plot2$state$cond_data, fresh_b$plot2$state$cond_data)
-  expect_identical(an$results$notices$content, fresh_b$notices$content)
+  expect_identical(.native_notice_text(an$results), .native_notice_text(fresh_b))
 
   # Serialized state round-trip on fresh instance with data = NULL (no .run())
   st1 <- unserialize(serialize(fresh_b$plot$state, NULL))

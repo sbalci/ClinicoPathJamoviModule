@@ -9,7 +9,7 @@ children:
     stretchFactor: 1
     children:
       - type: TargetLayoutBox
-        label: Study identifier (required)
+        label: Study Identifier (required)
         children:
           - type: VariablesListBox
             name: study
@@ -17,7 +17,7 @@ children:
             isTarget: true
             itemDropBehaviour: overwrite
       - type: TargetLayoutBox
-        label: True positives (disease+, test+)
+        label: True Positives (disease+, test+)
         children:
           - type: VariablesListBox
             name: true_positives
@@ -25,7 +25,7 @@ children:
             isTarget: true
             itemDropBehaviour: overwrite
       - type: TargetLayoutBox
-        label: False positives (disease-, test+)
+        label: False Positives (disease-, test+)
         children:
           - type: VariablesListBox
             name: false_positives
@@ -33,7 +33,7 @@ children:
             isTarget: true
             itemDropBehaviour: overwrite
       - type: TargetLayoutBox
-        label: False negatives (disease+, test-)
+        label: False Negatives (disease+, test-)
         children:
           - type: VariablesListBox
             name: false_negatives
@@ -41,7 +41,7 @@ children:
             isTarget: true
             itemDropBehaviour: overwrite
       - type: TargetLayoutBox
-        label: True negatives (disease-, test-)
+        label: True Negatives (disease-, test-)
         children:
           - type: VariablesListBox
             name: true_negatives
@@ -49,7 +49,7 @@ children:
             isTarget: true
             itemDropBehaviour: overwrite
       - type: TargetLayoutBox
-        label: Meta-regression covariate (optional)
+        label: Meta-Regression Covariate (optional)
         children:
           - type: VariablesListBox
             name: covariate

@@ -52,8 +52,9 @@ test_that('VAL-checkdata-02 removing selection clears previous computed outputs 
   for (nm in c('missingVals','outliers','outlierMethodSummary','distribution','duplicates','patterns'))
     expect_equal(nrow(a$results[[nm]]$asDF),0,info=nm)
   expect_false(a$results$outlierMethodSummary$visible)
-  for (nm in c('notices','naturalSummary','aboutAnalysis','caveatsAssumptions','noOutliers'))
+  for (nm in c('naturalSummary','aboutAnalysis','caveatsAssumptions','noOutliers'))
     expect_identical(a$results[[nm]]$content,'<div></div>',info=nm)
+  expect_length(.native_notices(a), 0L)
   expect_identical(a$results$qualityText$content,'')
   var_opt$value <- 'x';p$.init();p$.run()
   fresh <- do.call(ClinicoPath::checkdata,c(list(data=d,var='x'),

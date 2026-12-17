@@ -16,21 +16,21 @@ children:
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: Response measurement
+        label: Response Measurement
         children:
           - type: VariablesListBox
             name: responseVar
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: Time variable (if used)
+        label: Time Variable (if used)
         children:
           - type: VariablesListBox
             name: timeVar
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: Group variable
+        label: Group Variable
         children:
           - type: VariablesListBox
             name: groupVar
@@ -39,28 +39,28 @@ children:
             events:
               change: './waterfall.events::onChange_groupVar'
       - type: TargetLayoutBox
-        label: Confirmation status (optional)
+        label: Confirmation Status (optional)
         children:
           - type: VariablesListBox
             name: confirmationVar
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: Ongoing status (optional)
+        label: Ongoing Status (optional)
         children:
           - type: VariablesListBox
             name: ongoingVar
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: Category override (optional)
+        label: Category Override (optional)
         children:
           - type: VariablesListBox
             name: responseCategoryVar
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: Annotation tracks
+        label: Annotation Tracks
         children:
           - type: VariablesListBox
             name: annotationVars

@@ -4,19 +4,6 @@ title: Multi-Variable Visual Quality
 jrs: '1.1'
 
 items:
-    - name: notices
-      title: Important Information
-      type: Preformatted
-      clearWith:
-          - vars
-          - check_duplicates
-          - check_missing
-          - row_level_duplicates
-          - missing_threshold_visual
-          - plot_data_overview
-          - plot_missing_patterns
-          - plot_data_types
-
     - name: todo
       type: Html
       visible: true

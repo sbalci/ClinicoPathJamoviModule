@@ -48,36 +48,6 @@ clearWith:
 
 items:
 
-    - name: notices
-      title: Important Information
-      type: Preformatted
-      clearWith:
-        - var1
-        - var1true
-        - var2
-        - var2true
-        - var3
-        - var3true
-        - var4
-        - var4true
-        - var5
-        - var5true
-        - var6
-        - var6true
-        - var7
-        - var7true
-        - show_ggvenn
-        - show_ggVennDiagram
-        - show_upsetR
-        - show_complexUpset
-        - sortBy
-        - minSize
-        - shapeType
-        - edgeColor
-        - setLabelColor
-        - showMembershipTable
-        - membershipGroups
-
     - name: welcome
       title: "Welcome"
       type: Html

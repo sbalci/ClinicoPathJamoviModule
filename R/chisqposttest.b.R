@@ -126,26 +126,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         .renderNotices = function() {
-            if (length(private$.noticeList) == 0) {
-                self$results$notices$setContent("")
-                return()
-            }
-
-            # Translated once, outside the closure, as the other panels do.
-            prefix_error   <- .("Error:")
-            prefix_warning <- .("Warning:")
-            prefix_note    <- .("Note:")
-            blocks <- vapply(private$.noticeList, function(notice) {
-                prefix <- switch(notice$type,
-                    ERROR          = prefix_error,
-                    STRONG_WARNING = prefix_warning,
-                    WARNING        = prefix_warning,
-                    INFO           = prefix_note,
-                    "")
-                paste0(prefix, " ", notice$title, "\n", notice$content)
-            }, character(1))
-
-            self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         # Red error box for the `todo` element. Callers push the SAME sentence to

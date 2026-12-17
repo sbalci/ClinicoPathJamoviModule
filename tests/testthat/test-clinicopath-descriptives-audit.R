@@ -7,15 +7,44 @@ audit_analyses <- c(
 audit_root <- normalizePath(
   testthat::test_path("..", ".."),
   winslash = "/",
-  mustWork = TRUE
+  mustWork = FALSE
 )
 
 audit_source_available <- dir.exists(file.path(audit_root, "jamovi")) &&
   dir.exists(file.path(audit_root, "R")) &&
   file.exists(file.path(audit_root, "DESCRIPTION"))
 
+audit_resolve_pkg <- function() {
+  desc <- file.path(audit_root, "DESCRIPTION")
+  if (file.exists(desc)) {
+    pkg <- as.character(read.dcf(desc, "Package")[1L])
+    if (!is.na(pkg) && nzchar(pkg)) return(pkg)
+  }
+  pkg <- testthat::testing_package()
+  if (is.character(pkg) && length(pkg) == 1L && nzchar(pkg)) return(pkg)
+  stop("Cannot determine target package for audit test: neither local DESCRIPTION nor testthat::testing_package() is available.")
+}
+
+audit_pkg <- audit_resolve_pkg()
+audit_ns <- asNamespace(audit_pkg)
+audit_get <- function(name) get(name, envir = audit_ns, inherits = FALSE)
+audit_has <- function(name) exists(name, envir = audit_ns, inherits = FALSE)
+
 read_definition <- function(analysis, kind) {
   yaml::read_yaml(file.path(audit_root, "jamovi", paste0(analysis, ".", kind, ".yaml")))
+}
+
+audit_native_notice_text <- function(res) {
+  items <- if (inherits(res, "Analysis")) {
+    res$results$items
+  } else if (inherits(res, "Group")) {
+    res$items
+  } else {
+    list()
+  }
+  ns <- Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), items)
+  if (length(ns) == 0L) return("")
+  paste(vapply(ns, function(n) as.character(n$content), character(1)), collapse = "\n\n")
 }
 
 collect_named_nodes <- function(value) {
@@ -101,12 +130,13 @@ test_that("citation references resolve with exact casing", {
   expect_true(all(c("UpSetR", "ComplexUpset", "naniar") %in% reference_names))
   expect_false("BaylorEdPsych" %in% reference_names)
 
-  # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: dichotomizing and AltmanRoyston2006 had no
-  #   url, so the citation couldn't be clicked; every entry now links (the gate FAILs on a missing url).
+  # library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: every citation in 00refs.yaml must
+  #   carry a non-empty url (dichotomizing, AltmanRoyston2006; bulmer1979 regression closed 2026-12-17).
   no_url <- Filter(function(entry) is.null(entry$url) || !nzchar(trimws(entry$url)), references$refs)
   expect_identical(names(no_url), character(0))
   expect_identical(references$refs$dichotomizing$url, "https://doi.org/10.1002/sim.2331")
   expect_identical(references$refs$AltmanRoyston2006$url, "https://doi.org/10.1136/bmj.332.7549.1080")
+  expect_identical(references$refs$bulmer1979$url, "https://archive.org/details/principlesofstat0000bulm")
 })
 
 test_that("result visibility and invalidation match audited behavior", {
@@ -147,9 +177,8 @@ test_that("result visibility and invalidation match audited behavior", {
   alluvial_results <- read_definition("alluvial", "r")$items
   alluvial_notices <- Filter(function(node) {
     identical(node$name, "notices")
-  }, alluvial_results)[[1]]
-  expect_true(all(c("excl", "fillGgalluvial", "marg", "usetitle") %in%
-    alluvial_notices$clearWith))
+  }, alluvial_results)
+  expect_length(alluvial_notices, 0L)
 })
 
 test_that("alluvial caches prepared data and preserves an external fill", {
@@ -160,7 +189,7 @@ test_that("alluvial caches prepared data and preserves an external fill", {
     count = c(1, 2, 3, 4)
   )
 
-  keep <- alluvial(
+  keep <- audit_get("alluvial")(
     data = data,
     vars = c("axis_a", "axis_b"),
     engine = "ggalluvial",
@@ -168,7 +197,7 @@ test_that("alluvial caches prepared data and preserves an external fill", {
     weight = "count",
     excl = FALSE
   )
-  drop <- alluvial(
+  drop <- audit_get("alluvial")(
     data = data,
     vars = c("axis_a", "axis_b"),
     engine = "ggalluvial",
@@ -183,7 +212,7 @@ test_that("alluvial caches prepared data and preserves an external fill", {
   expect_equal(sum(keep$plot$state$data$count), sum(data$count))
   expect_false(grepl(
     "self\\$data",
-    paste(deparse(body(alluvialClass$private_methods$.plot)), collapse = "\n")
+    paste(deparse(body(audit_get("alluvialClass")$private_methods$.plot)), collapse = "\n")
   ))
 })
 
@@ -193,27 +222,27 @@ test_that("alluvial rejects invalid weight roles before aggregation", {
     axis_b = factor(c("m", "n")),
     count = c(NA_real_, NA_real_)
   )
-  missing_result <- alluvial(
+  missing_result <- audit_get("alluvial")(
     data = all_missing,
     vars = c("axis_a", "axis_b"),
     engine = "ggalluvial",
     weight = "count"
   )
   expect_null(missing_result$plot$state)
-  expect_match(missing_result$notices$content, "No Valid Weights")
+  expect_match(audit_native_notice_text(missing_result), "No Valid Weights")
 
   reused <- data.frame(
     axis_a = c(1, 2),
     axis_b = factor(c("m", "n"))
   )
-  reused_result <- alluvial(
+  reused_result <- audit_get("alluvial")(
     data = reused,
     vars = c("axis_a", "axis_b"),
     engine = "ggalluvial",
     weight = "axis_a"
   )
   expect_null(reused_result$plot$state)
-  expect_match(reused_result$notices$content, "Weight Variable Reused")
+  expect_match(audit_native_notice_text(reused_result), "Weight Variable Reused")
 })
 
 test_that("HTML table backends escape data-derived labels", {
@@ -225,7 +254,7 @@ test_that("HTML table backends escape data-derived labels", {
   )
   attr(data$feature, "label") <- payload
 
-  table_one <- tableone(
+  table_one <- audit_get("tableone")(
     data = data,
     vars = "feature",
     sty = "t3",
@@ -238,13 +267,13 @@ test_that("HTML table backends escape data-derived labels", {
   expect_match(table_one_html, "&lt;img", fixed = TRUE)
   expect_match(table_one_html, "<table", fixed = TRUE)
 
-  arsenal <- crosstable(
+  arsenal <- audit_get("crosstable")(
     data = data,
     vars = "feature",
     group = "group",
     sty = "arsenal"
   )
-  finalfit <- crosstable(
+  finalfit <- audit_get("crosstable")(
     data = data,
     vars = "feature",
     group = "group",
@@ -262,13 +291,13 @@ test_that("HTML table backends escape data-derived labels", {
   named_data <- data
   attr(named_data$feature, "label") <- NULL
   names(named_data)[1] <- payload
-  named_arsenal <- do.call(crosstable, list(
+  named_arsenal <- do.call(audit_get("crosstable"), list(
     data = named_data,
     vars = payload,
     group = "group",
     sty = "arsenal"
   ))
-  named_finalfit <- do.call(crosstable, list(
+  named_finalfit <- do.call(audit_get("crosstable"), list(
     data = named_data,
     vars = payload,
     group = "group",
@@ -285,7 +314,7 @@ test_that("HTML table backends escape data-derived labels", {
   caption_data <- data
   attr(caption_data$feature, "label") <- NULL
   names(caption_data)[2] <- payload
-  tangram <- do.call(crosstable, list(
+  tangram <- do.call(audit_get("crosstable"), list(
     data = caption_data,
     vars = "feature",
     group = payload,
@@ -304,7 +333,7 @@ test_that("crosstable retains all data-quality messages when appending output", 
     feature = factor(c("x", "x", "y", "y", "x", "y")),
     group = factor(c("A", "A", "A", "B", "B", "B"))
   )
-  result <- crosstable(
+  result <- audit_get("crosstable")(
     data = data,
     vars = "feature",
     group = "group",
@@ -319,7 +348,7 @@ test_that("crosstable retains all data-quality messages when appending output", 
 })
 
 test_that("categorize source literals round-trip special characters", {
-  generate_code <- categorizeClass$private_methods$.generateRCode
+  generate_code <- audit_get("categorizeClass")$private_methods$.generateRCode
   labels <- c("O'Brien", paste0("path", "\\", "root"), "line one\nline two")
   code <- generate_code(
     varname = "tumor grade",
@@ -350,16 +379,16 @@ test_that("categorize source literals round-trip special characters", {
 })
 
 test_that("chi-square chunk sizing and generated source handle both dimensions", {
-  comparison_count <- chisqposttestClass$private_methods$.pairwiseComparisonCount
+  comparison_count <- audit_get("chisqposttestClass")$private_methods$.pairwiseComparisonCount
   # A dimension with fewer than 3 levels yields no pairwise comparison (a 2-level
   # dimension's only "pair" is the whole table, which the omnibus test answers).
   expect_equal(comparison_count(matrix(1, nrow = 2, ncol = 8)), 28)
 
-  options <- chisqposttestOptions$new(
+  options <- audit_get("chisqposttestOptions")$new(
     rows = "tumor grade",
     cols = "response-group"
   )
-  source <- chisqposttestClass$new(options = options)$asSource()
+  source <- audit_get("chisqposttestClass")$new(options = options)$asSource()
   expect_error(parse(text = source), NA)
   expect_equal(lengths(regmatches(source, gregexpr("rows =", source, fixed = TRUE))), 1)
   expect_equal(lengths(regmatches(source, gregexpr("cols =", source, fixed = TRUE))), 1)
@@ -369,7 +398,7 @@ test_that("MCAR diagnostics have explicit safe preconditions", {
   # The method is translated with jmvcore::.(), which resolves `self` from the
   # caller frame; a private method pulled off the generator has no instance, so
   # give its execution environment a minimal self before calling it detached.
-  mcar_message <- dataqualityClass$private_methods$.mcarTestMessage
+  mcar_message <- audit_get("dataqualityClass")$private_methods$.mcarTestMessage
   env <- new.env(parent = environment(mcar_message))
   env$self <- list(options = list(translate = function(text, n = 1) text))
   environment(mcar_message) <- env
@@ -468,12 +497,12 @@ test_that("audited checkbox labels use noun phrases", {
 # A result that changes with the random seed names that seed next to it, and the same seed reproduces it
 # (Random seed option).
 test_that("seed-dependent Descriptives results show the seed and reproduce with it", {
-  skip_if_not(exists("chisqposttestClass") && exists("categorizeClass") && exists("outlierdetectionClass"))
+  skip_if_not(audit_has("chisqposttestClass") && audit_has("categorizeClass") && audit_has("outlierdetectionClass"))
   quiet <- function(expr) suppressWarnings(suppressMessages(expr))
   shown <- "Random seed: 777"
   notes <- function(table) unname(vapply(table$notes, function(n) n$note, ""))
   run <- function(name, data, ...) {
-    a <- get(paste0(name, "Class"))$new(options = get(paste0(name, "Options"))$new(...), data = data)
+    a <- audit_get(paste0(name, "Class"))$new(options = audit_get(paste0(name, "Options"))$new(...), data = data)
     quiet(a$init())
     quiet(a$run())
     a
@@ -512,10 +541,10 @@ test_that("seed-dependent Descriptives results show the seed and reproduce with 
 #   selected variable - an option, not the data - so .init() lays those rows down, .run() fills
 #   them idempotently with setRow() (no deleteRows()), and blanked cells emit "" (no ProtoBuf NaN)
 test_that("the venn summary table is scaffolded before .run()", {
-  skip_if_not(exists("vennClass"))
+  skip_if_not(audit_has("vennClass"))
   d <- data.frame(A = factor(c("Pos", "Neg", "Pos")), B = factor(c("Neg", "Neg", "Pos")),
                   C = factor(c("Pos", "Pos", "Neg")))
-  a <- vennClass$new(options = vennOptions$new(
+  a <- audit_get("vennClass")$new(options = audit_get("vennOptions")$new(
     var1 = "A", var2 = "B", var4 = "C",
     var1true = "Pos", var2true = "Pos", var4true = "Pos"
   ), data = d)
@@ -533,7 +562,7 @@ test_that("the venn summary table is scaffolded before .run()", {
   }
 
   # Blanked rows (e.g. while waiting for true levels) must serialize blank, not literal NaN
-  a_wait <- vennClass$new(options = vennOptions$new(var1 = "A", var2 = "B"), data = d)
+  a_wait <- audit_get("vennClass")$new(options = audit_get("vennOptions")$new(var1 = "A", var2 = "B"), data = d)
   suppressWarnings(suppressMessages({ a_wait$init(); a_wait$run() }))
   if (requireNamespace("RProtoBuf", quietly = TRUE)) {
     if (is.null(getFromNamespace("RProtoBuf_new", "jmvcore"))) {
@@ -568,39 +597,46 @@ test_that("audited descriptions do not promise unreleased features", {
 # and redraws on a fresh instance with no data. A reject() inside the detection reaches jamovi as an error
 # instead of being turned into a generic HTML panel on a "complete" analysis.
 test_that("outlierdetection keeps a compact plot state, redraws without data, and lets reject() through", {
-  skip_if_not(exists("outlierdetectionClass"))
+  skip_if_not(audit_has("outlierdetectionClass"))
   quiet <- function(expr) suppressWarnings(suppressMessages(expr))
   set.seed(2)
   n <- 500
   d <- data.frame(x = c(stats::rnorm(n - 3), 8, 9, 10), y = stats::rnorm(n))
-  opts <- function(...) outlierdetectionOptions$new(show_visualization = TRUE, ...)
+  opts <- function(...) audit_get("outlierdetectionOptions")$new(show_visualization = TRUE, ...)
   has_df <- function(x) is.data.frame(x) || (is.list(x) && any(vapply(x, has_df, logical(1))))
 
   for (args in list(list(vars = c("x", "y"), method_category = "univariate", univariate_methods = "zscore"),
                     list(vars = c("x", "y"), method_category = "multivariate", multivariate_methods = "mahalanobis"))) {
-    a1 <- outlierdetectionClass$new(options = do.call(opts, args), data = d)
+    a1 <- audit_get("outlierdetectionClass")$new(options = do.call(opts, args), data = d)
     quiet({ a1$init(); a1$run() })
     st <- a1$results$plot$state
     expect_false(has_df(st), info = args$method_category)
-    expect_identical(sort(names(st)), c("binary", "score"))
+    expect_identical(sort(names(st)), c("binary", "row_id", "row_id_is_orig", "score"))
     expect_length(st$score, n)
-    expect_lt(length(serialize(st, NULL)), 8L * n + 1024L)
-    expect_false(isTRUE(a1$results$plot$.__enclos_env__$private$.requiresData))
+    expect_true(is.integer(st$row_id), info = args$method_category)
+    expect_length(st$row_id, n)
+    expect_true(is.logical(st$row_id_is_orig), info = args$method_category)
+    expect_lt(length(serialize(st, NULL)), 16L * n + 1024L)
+    expect_false(isTRUE(a1$results$plot$requiresData))
 
-    a2 <- outlierdetectionClass$new(options = do.call(opts, args), data = d)
+    a2 <- audit_get("outlierdetectionClass")$new(options = do.call(opts, args), data = d)
     quiet(a2$init())
-    a2$.__enclos_env__$private$.data <- NULL
-    a2$results$plot$setState(st)
+    p2 <- a2$.__enclos_env__$private
+    p2$.data <- NULL
+    reads <- 0L
+    p2$.readDataset <- function(...) { reads <<- reads + 1L; d }
+    a2$results$plot$setState(unserialize(serialize(st, NULL)))
     f <- tempfile(fileext = ".png")
     grDevices::png(f, 600, 450)
-    ret <- quiet(a2$.__enclos_env__$private$.plot(a2$results$plot, ggplot2::theme_grey(), list()))
+    ret <- quiet(a2$.createImage(".plot", a2$results$plot))
     grDevices::dev.off()
     expect_true(isTRUE(ret))
+    expect_identical(reads, 0L)
     expect_gt(file.info(f)$size, 1000L)
     unlink(f)
   }
 
-  one <- outlierdetectionClass$new(
+  one <- audit_get("outlierdetectionClass")$new(
     options = opts(vars = "x", method_category = "multivariate", multivariate_methods = "mahalanobis"), data = d)
   quiet(one$init())
   expect_error(quiet(one$run()), "Multivariate methods require multiple variables")
@@ -610,7 +646,7 @@ test_that("outlierdetection keeps a compact plot state, redraws without data, an
 # the selection, so their state holds only the variable names and the threshold (no rows, the same size at
 # any n) and each renderer reads self$data, which jamovi re-reads for it on a redraw (requiresData: true).
 test_that("dataquality plot states hold no rows and redraw from the re-read dataset", {
-  skip_if_not(exists("dataqualityClass"))
+  skip_if_not(audit_has("dataqualityClass"))
   quiet <- function(expr) suppressWarnings(suppressMessages(expr))
   has_df <- function(x) is.data.frame(x) || (is.list(x) && any(vapply(x, has_df, logical(1))))
   imgs <- c(plotDataOverview = ".plotDataOverview", plotMissingPatterns = ".plotMissingPatterns",
@@ -620,7 +656,7 @@ test_that("dataquality plot states hold no rows and redraw from the re-read data
     d <- data.frame(age = stats::rnorm(n, 60, 10), grade = factor(sample(c("G1", "G2", "G3"), n, TRUE)),
                     note = sample(c("a", "b", NA), n, TRUE), stringsAsFactors = FALSE)
     d$age[seq(1, n, by = 7)] <- NA
-    a <- dataqualityClass$new(options = dataqualityOptions$new(
+    a <- audit_get("dataqualityClass")$new(options = audit_get("dataqualityOptions")$new(
       vars = names(d), plot_data_overview = TRUE, plot_missing_patterns = TRUE, plot_data_types = TRUE), data = d)
     quiet({ a$init(); a$run() })
     list(a = a, d = d)
@@ -673,24 +709,24 @@ test_that("images draw from state without a dataset, and requiresData is declare
     grepl("self$data", paste(deparse(cls$private_methods[[f]]), collapse = "\n"), fixed = TRUE), logical(1)))
   for (analysis in intersect(audit_analyses, sub("\\.r\\.yaml$", "", list.files(file.path(audit_root, "jamovi"), "\\.r\\.yaml$")))) {
     cls_name <- paste0(analysis, "Class")
-    if (!exists(cls_name)) next
+    if (!audit_has(cls_name)) next
     for (node in collect_named_nodes(read_definition(analysis, "r"))) {
       if (!identical(node$type, "Image") || !isTRUE(node$requiresData)) next
-      expect_true(reads_data(get(cls_name), node$renderFun), info = paste0(analysis, ":", node$name))
+      expect_true(reads_data(audit_get(cls_name), node$renderFun), info = paste0(analysis, ":", node$name))
     }
   }
 
-  skip_if_not(exists("vennClass"))
+  skip_if_not(audit_has("vennClass"))
   set.seed(5)
   mk <- function(n) data.frame(A = factor(sample(c("Pos", "Neg"), n, TRUE)),
                                `Tumor grade` = factor(sample(c("Pos", "Neg"), n, TRUE)),
                                C = factor(sample(c("Pos", "Neg"), n, TRUE)), check.names = FALSE)
   run_venn <- function(d) {
-    o <- vennOptions$new(var1 = "A", var1true = "Pos", var2 = "Tumor grade", var2true = "Pos",
+    o <- audit_get("vennOptions")$new(var1 = "A", var1true = "Pos", var2 = "Tumor grade", var2true = "Pos",
                          var3 = "C", var3true = "Pos", var4 = NULL, var4true = NULL, var5 = NULL, var5true = NULL,
                          var6 = NULL, var6true = NULL, var7 = NULL, var7true = NULL, show_ggvenn = TRUE,
                          show_ggVennDiagram = TRUE, show_upsetR = TRUE, show_complexUpset = TRUE)
-    a <- vennClass$new(options = o, data = d)
+    a <- audit_get("vennClass")$new(options = o, data = d)
     quiet({ a$init(); a$run() })
     a
   }
@@ -707,7 +743,7 @@ test_that("images draw from state without a dataset, and requiresData is declare
   # A redraw as jamovi does it after reopening the .omv: a fresh analysis, the saved state, no dataset
   # and no .run() caches. A dataset read would be counted.
   a <- run_venn(mk(200))
-  fresh <- vennClass$new(options = a$options, data = mk(200))
+  fresh <- audit_get("vennClass")$new(options = a$options, data = mk(200))
   quiet(fresh$init())
   p <- fresh$.__enclos_env__$private
   p$.data <- NULL
@@ -731,7 +767,7 @@ test_that("images draw from state without a dataset, and requiresData is declare
 # once - the r x c adjusted standardized residuals and the critical value - from image$state. A redraw builds no
 # contingency table, runs no chi-square and reads no dataset (requiresData: false).
 test_that("chisqposttest residual heatmap redraws from stored residuals without the dataset", {
-  skip_if_not(exists("chisqposttestClass"))
+  skip_if_not(audit_has("chisqposttestClass"))
   quiet <- function(expr) suppressWarnings(suppressMessages(expr))
   mk <- function(reps) {
     base <- data.frame(Grade = rep(c("G1", "G2", "G3"), times = c(30, 40, 30)),
@@ -743,7 +779,7 @@ test_that("chisqposttest residual heatmap redraws from stored residuals without 
     d
   }
   run_one <- function(d) {
-    a <- chisqposttestClass$new(options = chisqposttestOptions$new(rows = "Grade", cols = "Response", plot = TRUE),
+    a <- audit_get("chisqposttestClass")$new(options = audit_get("chisqposttestOptions")$new(rows = "Grade", cols = "Response", plot = TRUE),
                                 data = d)
     quiet({ a$init(); a$run() })
     a
@@ -761,7 +797,7 @@ test_that("chisqposttest residual heatmap redraws from stored residuals without 
   expect_lt(length(serialize(st, NULL)), 2000L)
 
   # Redraw on a fresh analysis with only the saved state: no dataset, so a read or a rebuilt table would fail.
-  fresh <- chisqposttestClass$new(options = small$options, data = mk(1))
+  fresh <- audit_get("chisqposttestClass")$new(options = small$options, data = mk(1))
   quiet(fresh$init())
   p <- fresh$.__enclos_env__$private
   p$.data <- NULL
@@ -794,7 +830,7 @@ test_that("translatable strings carry no leading or trailing separator", {
       literal <- pd[pd$token == "STR_CONST" & pd$parent %in% args, , drop = FALSE]
       if (nrow(literal) == 0) next
       text <- parse(text = literal$text[1], keep.source = FALSE)[[1]]   # a literal parses to its string
-      if (grepl("^([[:space:],;:]|\\.(?!\\.\\.))|[[:space:]]$", text, perl = TRUE))
+      if (grepl("^([[:space:],;:]|- |\\.(?!\\.\\.))|[[:space:]]$", text, perl = TRUE))
         padded <- c(padded, sprintf("%s.b.R:%d %s", analysis, literal$line1[1], substr(text, 1, 40)))
     }
   }
@@ -941,13 +977,13 @@ test_that("ClinicoPathDescriptives tabular results are native Tables, not HTML o
   has_pb <- init_pb()
 
   # 1. agepyramid::dataInfo
-  if (exists("agepyramidClass")) {
+  if (audit_has("agepyramidClass")) {
     d_ap <- data.frame(
       Age = c(25, 35, 45, 55, NA, -5),
       Sex = factor(c("Female", "Male", "Female", "Male", "Female", "Male"))
     )
-    ap <- agepyramidClass$new(
-      options = agepyramidOptions$new(age = "Age", gender = "Sex", female = "Female", male = "Male"),
+    ap <- audit_get("agepyramidClass")$new(
+      options = audit_get("agepyramidOptions")$new(age = "Age", gender = "Sex", female = "Female", male = "Male"),
       data = d_ap
     )
     quiet({ ap$init(); ap$run() })
@@ -960,13 +996,13 @@ test_that("ClinicoPathDescriptives tabular results are native Tables, not HTML o
   }
 
   # 2. dataquality::qualitySummary & visualOverview
-  if (exists("dataqualityClass")) {
+  if (audit_has("dataqualityClass")) {
     d_dq <- data.frame(
       x = c(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 100, NA),
       g = factor(c("A", "A", "B", "B", "A", "B", "A", "B", "A", "B", "A", "B"))
     )
-    dq <- dataqualityClass$new(
-      options = dataqualityOptions$new(vars = c("x", "g"), check_missing = TRUE, check_duplicates = TRUE, plot_data_overview = TRUE),
+    dq <- audit_get("dataqualityClass")$new(
+      options = audit_get("dataqualityOptions")$new(vars = c("x", "g"), check_missing = TRUE, check_duplicates = TRUE, plot_data_overview = TRUE),
       data = d_dq
     )
     quiet(dq$init())
@@ -989,11 +1025,11 @@ test_that("ClinicoPathDescriptives tabular results are native Tables, not HTML o
   }
 
   # 3. outlierdetection::outlier_table, method_comparison, exclusion_summary
-  if (exists("outlierdetectionClass")) {
+  if (audit_has("outlierdetectionClass")) {
     set.seed(11)
     d_od <- data.frame(x = c(stats::rnorm(40), 25, -25), y = c(stats::rnorm(40), 25, -25))
-    od <- outlierdetectionClass$new(
-      options = outlierdetectionOptions$new(
+    od <- audit_get("outlierdetectionClass")$new(
+      options = audit_get("outlierdetectionOptions")$new(
         vars = c("x", "y"), method_category = "composite",
         show_outlier_table = TRUE, show_method_comparison = TRUE, show_exclusion_summary = TRUE
       ),
@@ -1017,13 +1053,107 @@ test_that("ClinicoPathDescriptives tabular results are native Tables, not HTML o
   }
 
   # 4. vartree::text2 (Pattern Table)
-  if (exists("vartreeClass")) {
+  if (audit_has("vartreeClass")) {
     d_vt <- data.frame(A = factor(c("x", "x", "y", "y", "x")), B = factor(c("p", "q", "p", "p", "q")))
-    vt <- vartreeClass$new(options = vartreeOptions$new(vars = c("A", "B"), ptable = TRUE), data = d_vt)
+    vt <- audit_get("vartreeClass")$new(options = audit_get("vartreeOptions")$new(vars = c("A", "B"), pattern = TRUE, ptable = TRUE), data = d_vt)
     quiet({ vt$init(); vt$run() })
     pt <- vt$results$text2$asDF
     expect_equal(nrow(pt), 3L)
     expect_equal(sum(pt$n), 5L)
     if (has_pb) expect_false(grepl("d: nan", as.character(vt$results$text2$asProtoBuf()), fixed = TRUE))
+
+    vt_off <- audit_get("vartreeClass")$new(options = audit_get("vartreeOptions")$new(vars = c("A", "B"), pattern = FALSE, ptable = TRUE), data = d_vt)
+    quiet({ vt_off$init(); vt_off$run() })
+    expect_equal(nrow(vt_off$results$text2$asDF), 0L)
   }
+})
+
+test_that("checkdata and dataquality avoid nested .() clauses and leading-dash translations under pseudo-translation", {
+  skip_if_not(audit_has("checkdataClass") && audit_has("dataqualityClass"))
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  wrap <- function(text, n = 1) paste0("\u00ab", text, "\u00bb")
+  with_pseudo <- function(opts) {
+    unlockBinding("translate", opts)
+    opts$translate <- wrap
+    opts
+  }
+
+  run_cd <- function(d, ...) {
+    a <- audit_get("checkdataClass")$new(options = with_pseudo(audit_get("checkdataOptions")$new(...)), data = d)
+    quiet({ a$init(); a$run() })
+    a
+  }
+  cd_cases <- list(
+    off = run_cd(data.frame(Age = c(-50, 300, rep(50, 30))), var = "Age",
+                 showOutliers = FALSE, clinicalValidation = FALSE, showSummary = TRUE, showPatterns = TRUE),
+    age = run_cd(data.frame(Age = c(-50, 300, NA, NA, NA, NA, NA, rep(50, 20), 50, 50)), var = "Age",
+                 showOutliers = TRUE, clinicalValidation = TRUE, showSummary = TRUE, showPatterns = TRUE, mcarTest = TRUE),
+    cat = run_cd(data.frame(Stage = factor(c("I", "II", "III", "I", "II"))), var = "Stage",
+                 showOutliers = TRUE, clinicalValidation = TRUE, showSummary = TRUE, showPatterns = TRUE),
+    few = run_cd(data.frame(Glucose = c(90, 95, 100)), var = "Glucose",
+                 showOutliers = TRUE, clinicalValidation = TRUE, showSummary = TRUE, showPatterns = TRUE)
+  )
+  for (nm in names(cd_cases)) {
+    a <- cd_cases[[nm]]
+    for (rnm in c("qualityText", "naturalSummary", "outliers", "patterns")) {
+      item <- a$results[[rnm]]
+      txt <- if (inherits(item, "Html") || inherits(item, "Preformatted")) as.character(item$content)
+             else if (inherits(item, "Table")) paste(unlist(item$asDF), collapse = " | ") else ""
+      expect_false(grepl("\u00ab[^\u00bb]*\u00ab", txt), info = paste0(nm, "$", rnm))
+      expect_false(grepl("NOT ASSESSED", txt, fixed = TRUE), info = paste0(nm, "$", rnm))
+    }
+    ntxt <- audit_native_notice_text(a)
+    expect_false(grepl("\u00ab[^\u00bb]*\u00ab", ntxt), info = paste0(nm, "$native_notices"))
+    expect_false(grepl("NOT ASSESSED", ntxt, fixed = TRUE), info = paste0(nm, "$native_notices"))
+  }
+
+  dq <- audit_get("dataqualityClass")$new(
+    options = with_pseudo(audit_get("dataqualityOptions")$new(vars = c("x", "g"), showExplanations = TRUE)),
+    data = data.frame(x = c(1:15, 100), g = factor(rep(c("A", "B"), 8)))
+  )
+  quiet({ dq$init(); dq$run() })
+  dq_exp <- as.character(dq$results$explanations$content)
+  expect_gt(nchar(dq_exp), 1000L)
+  expect_false(grepl("\u00ab- ", dq_exp, fixed = TRUE))
+})
+
+test_that("outlierdetection mahalanobis_robust and all-methods run without bigutilsr and match Maronna-Zamar OGK", {
+  skip_if_not(audit_has("outlierdetectionClass"))
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  set.seed(11)
+  d <- data.frame(
+    x1 = c(stats::rnorm(60), 12, -12),
+    x2 = c(stats::rnorm(60), 12, -12),
+    x3 = c(stats::rnorm(60), 12, -12)
+  )
+  # Ensure bigutilsr is not required or loaded by mahalanobis_robust or all-methods
+  before_loaded <- "bigutilsr" %in% loadedNamespaces()
+  a_ogk <- audit_get("outlierdetectionClass")$new(
+    options = audit_get("outlierdetectionOptions")$new(
+      vars = c("x1", "x2", "x3"),
+      method_category = "multivariate",
+      multivariate_methods = "mahalanobis_robust",
+      show_outlier_table = TRUE
+    ),
+    data = d
+  )
+  quiet({ a_ogk$init(); a_ogk$run() })
+  tbl <- a_ogk$results$outlier_table$asDF
+  expect_true(all(c(61L, 62L) %in% as.integer(tbl$Row)))
+  expect_match(audit_native_notice_text(a_ogk), "OGK", fixed = TRUE)
+
+  a_all <- audit_get("outlierdetectionClass")$new(
+    options = audit_get("outlierdetectionOptions")$new(
+      vars = c("x1", "x2", "x3"),
+      method_category = "all",
+      show_outlier_table = TRUE,
+      show_method_comparison = TRUE
+    ),
+    data = d
+  )
+  quiet({ a_all$init(); a_all$run() })
+  mc <- a_all$results$method_comparison$asDF
+  expect_true("Outlier_Mahalanobis_robust" %in% mc$method)
+  expect_true(all(c(61L, 62L) %in% as.integer(a_all$results$outlier_table$asDF$Row)))
+  if (!before_loaded) expect_false("bigutilsr" %in% loadedNamespaces())
 })

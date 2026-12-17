@@ -5,6 +5,16 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-17 — library audit round 4 follow-up (ClinicoPathDescriptives)
+
+### A promoted FAIL citation gate regressed on a 1.2.0 candidate, and two i18n checks had directional gaps
+
+- **Failure mode:** After the 2026-12-06 Round 4 close (`63bfdcb`), `ClinicoPathDescriptives` moved to a 1.2.0 candidate (`6fc77a2`, 2026-12-16) that added `bulmer1979` to `jamovi/00refs.yaml` without a `url:`, left `NEWS.md` without a `1.2.0` heading (0 lines extracted by `.github/workflows/release.yaml`), and broke 6 additional assertions in `test-clinicopath-descriptives-audit.R` where valid runtime updates outpaced pinned tests (`outlierdetection` added `row_id`/`row_id_is_orig` to plot state; `vartree::text2` gated Pattern Table on `pattern && ptable`). Separately, `check_i18n_padding` only checked double-quoted `R/*.b.R` literals without unescaping `\n`/`\t`, and `check_i18n_catalog_scope` checked only unused `catalog.pot` entries while missing unextracted shipped `.()` strings (14 missed on `19ee212`) and `.po` vs `inst/i18n/*.json` drift. A pseudo-translator run on `6fc77a2` also exposed indirect variable-mediated `.()` nesting (`checkdata.b.R:2209,:2252`: `«Not assessed - «…»»`) and a dash-split HTML list item (`dataquality.b.R:2123`).
+- **Detection signal:** Repeated `/library-audit learn` replay of `release_gate.py --root`, the vanilla sibling suite (with `ClinicoPath` refused: `318 pass, 7 fail`), R-side `fromProtoBuf` → `.createImage()` probes, and a module-scoped `«…»` pseudo-translator run on `6fc77a2`.
+- **Prevention rule:** Run `release_gate.py --root <sibling>`, the sibling audit suite, and `release.yaml`'s `NEWS.md` extraction before committing any version bump — a FAIL gate only holds when executed. `check_i18n_padding` (FAIL) now covers single/double quotes, escaped `\n`/`\t`, and `R/*.R` helpers; `check_i18n_braced_escape` is promoted to **FAIL** (0 shipped across all five siblings, 17 umbrella debt); `check_i18n_catalog_scope` (WARN) now checks unused entries, missing shipped `R/*.R` `.()` strings, and `.po` vs `inst/i18n/*.json` sync. Avoid `.("...")` examples inside R `#` comments (`jamovi-compiler` extracts them). See [Round 4 CPD follow-up (2026-12-17)](vignettes/jamovi_library_review_guide.md#round-4-clinicopathdescriptives-follow-up-2026-12-17).
+
+---
+
 ## 2026-12-10 — tutorial recorder and player
 
 ### The exported tutorial image grew with the window and could not be zoomed out

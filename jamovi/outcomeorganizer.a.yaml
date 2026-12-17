@@ -133,7 +133,7 @@ options:
             the previous behavior.
 
     - name: analysistype
-      title: 'Survival Analysis Type'
+      title: 'Survival analysis type'
       type: List
       options:
         - title: Overall Survival (OS)
@@ -212,7 +212,7 @@ options:
             If true, applies a hierarchy when multiple events occur for the same patient.
 
     - name: eventPriority
-      title: "Priority Event Type"
+      title: "Priority event type"
       type: Integer
       default: 1
       min: 1

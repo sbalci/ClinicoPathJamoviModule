@@ -119,7 +119,6 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "crosstableResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
         errorNotice = function() private$.items[["errorNotice"]],
         dataQualityNotice = function() private$.items[["dataQualityNotice"]],
         subtitle = function() private$.items[["subtitle"]],
@@ -159,19 +158,6 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "HyndmanFan1996",
                     "kableExtra",
                     "MASS"))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                visible=FALSE,
-                clearWith=list(
-                    "vars",
-                    "group",
-                    "excl",
-                    "sty",
-                    "cont",
-                    "pcat",
-                    "p_adjust")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="errorNotice",
@@ -218,7 +204,7 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo2",
-                title="Method Note (finalfit)",
+                title="Method Note (Clinical summary)",
                 visible="(sty:finalfit)",
                 clearWith=list(
                     "vars",
@@ -438,7 +424,6 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   style).
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$errorNotice} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$dataQualityNotice} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$subtitle} \tab \tab \tab \tab \tab a preformatted \cr

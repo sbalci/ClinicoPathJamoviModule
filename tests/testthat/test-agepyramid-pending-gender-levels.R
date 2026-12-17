@@ -64,13 +64,12 @@ test_that("both levels empty: INFO waiting with counts, nothing drawn, no name o
     for (cs in cases) for (unset in list(NULL, "", NA_character_)) {
         info <- paste(cs$counts, deparse(unset))
         expect_no_error(res <- pg_run(cs$d, female = unset, male = unset))
-        notices <- res$notices$content
-        expect_match(notices, "Note: Choose the Female and Male levels", fixed = TRUE, info = info)
+        notices <- .native_notice_text(res)
+        expect_true(.native_notice_has(res, "INFO", "Choose the Female and Male levels"), info = info)
         expect_match(notices, "'Female level'", fixed = TRUE, info = info)
         expect_match(notices, "'Male level'", fixed = TRUE, info = info)
         expect_match(notices, cs$counts, fixed = TRUE, info = info)
-        expect_false(grepl("Error:", notices, fixed = TRUE), info = info)
-        expect_false(grepl("Warning:", notices, fixed = TRUE), info = info)
+        expect_false(any(.native_notice_types(res) %in% c("ERROR", "WARNING", "STRONG_WARNING")), info = info)
         pg_expect_nothing_drawn(res, info)
     }
 })
@@ -80,18 +79,18 @@ test_that("one level chosen while another observed level remains: waiting, never
     d3$sex <- factor(c(rep("Female", 30), rep("Male", 35), rep("Unknown", 5)))
     cases <- list(
         list(d = pg_data(), female = "Female", male = NULL,
-             title = "Note: Choose the Male level", others = "Male (n = 40)"),
+             title = "Choose the Male level", others = "Male (n = 40)"),
         list(d = pg_data(), female = NULL, male = "Male",
-             title = "Note: Choose the Female level", others = "Female (n = 30)"),
+             title = "Choose the Female level", others = "Female (n = 30)"),
         list(d = d3, female = "Female", male = NULL,
-             title = "Note: Choose the Male level", others = "Male (n = 35), Unknown (n = 5)"))
+             title = "Choose the Male level", others = "Male (n = 35), Unknown (n = 5)"))
     for (cs in cases) {
         info <- cs$title
         expect_no_error(res <- pg_run(cs$d, female = cs$female, male = cs$male))
-        notices <- res$notices$content
-        expect_match(notices, cs$title, fixed = TRUE, info = info)
+        notices <- .native_notice_text(res)
+        expect_true(.native_notice_has(res, "INFO", cs$title), info = info)
         expect_match(notices, cs$others, fixed = TRUE, info = info)
-        expect_false(grepl("Error:", notices, fixed = TRUE), info = info)
+        expect_false("ERROR" %in% .native_notice_types(res), info = info)
         pg_expect_nothing_drawn(res, info)
     }
 })
@@ -116,14 +115,14 @@ test_that("a single-level variable with one side chosen runs as a single-gender 
 
     # ...but with BOTH sides empty it waits: the side is never read from the label.
     res3 <- pg_run(female_only, female = NULL, male = NULL)
-    expect_match(res3$notices$content, "Female (n = 30)", fixed = TRUE)
+    expect_match(.native_notice_text(res3), "Female (n = 30)", fixed = TRUE)
     pg_expect_nothing_drawn(res3)
 })
 
 test_that("both levels chosen: the table follows the user's assignment", {
     res <- pg_run(pg_data(), female = "Female", male = "Male")
     expect_equal(pg_bands(res), pg_expected, ignore_attr = TRUE)
-    expect_false(grepl("Choose the", res$notices$content, fixed = TRUE))
+    expect_false(grepl("Choose the", .native_notice_text(res), fixed = TRUE))
     expect_gt(res$dataInfo$rowCount, 0L)
     expect_true("Initial observations" %in% res$dataInfo$asDF$metric)
 
@@ -135,7 +134,7 @@ test_that("both levels chosen: the table follows the user's assignment", {
 
 test_that("the same level on both sides keeps the existing error and draws nothing", {
     res <- pg_run(pg_data(), female = "Female", male = "Female")
-    expect_match(res$notices$content, "Error: Female and Male levels must be different", fixed = TRUE)
+    expect_true(.native_notice_has(res, "ERROR", "Female and Male levels must be different"))
     pg_expect_nothing_drawn(res)
 })
 
@@ -143,22 +142,22 @@ test_that("a chosen level the variable does not have is an error, never a reason
     # Codex review 2026-10-18: a stale selection used to wait (one side) or silently empty a side.
     for (args in list(list(female = "Missing", male = NULL), list(female = "Female", male = "Missing"))) {
         res <- do.call(pg_run, c(list(d = pg_data()), args))
-        notices <- res$notices$content
-        expect_match(notices, "Error: Gender level not found", fixed = TRUE)
+        notices <- .native_notice_text(res)
+        expect_true(.native_notice_has(res, "ERROR", "Gender level not found"))
         expect_match(notices, "The level 'Missing' chosen under", fixed = TRUE)
-        expect_false(grepl("Note: Choose the", notices, fixed = TRUE))
+        expect_false(grepl("Choose the", notices, fixed = TRUE))
         pg_expect_nothing_drawn(res)
     }
     # a declared but unused level is still a level: a male-only cohort may name both sides
     male_only <- data.frame(age = rep(10:29, 2), sex = factor(rep("Male", 40), levels = c("Female", "Male")))
     res <- pg_run(male_only, female = "Female", male = "Male")
-    expect_false(grepl("Gender level not found", res$notices$content, fixed = TRUE))
+    expect_false(grepl("Gender level not found", .native_notice_text(res), fixed = TRUE))
     expect_gt(res$pyramidTable$rowCount, 0L)
 })
 
 test_that("a vector of levels is not one level: it waits instead of being recycled", {
     res <- pg_run(pg_data(), female = c("Female", "Male"), male = NULL)
-    expect_match(res$notices$content, "Note: Choose the Female and Male levels", fixed = TRUE)
+    expect_true(.native_notice_has(res, "INFO", "Choose the Female and Male levels"))
     pg_expect_nothing_drawn(res)
 })
 
@@ -179,7 +178,7 @@ test_that("ready -> waiting -> ready on one analysis object leaves no stale numb
 
     male_opt$value <- NULL
     priv$.run()
-    expect_match(a$results$notices$content, "Choose the Male level", fixed = TRUE)
+    expect_match(.native_notice_text(a$results), "Choose the Male level", fixed = TRUE)
     pg_expect_nothing_drawn(a$results, "male cleared")
     expect_null(a$results$plotGGCharts$state)
     expect_null(a$results$pyramidTable$notes$pct)
@@ -187,12 +186,12 @@ test_that("ready -> waiting -> ready on one analysis object leaves no stale numb
     male_opt$value <- "Male"
     priv$.run()
     expect_equal(pg_bands(a$results), pg_expected, ignore_attr = TRUE)
-    expect_false(grepl("Choose the", a$results$notices$content, fixed = TRUE))
+    expect_false(grepl("Choose the", .native_notice_text(a$results), fixed = TRUE))
 
     # same through the existing equal-levels error
     female_opt$value <- "Male"
     priv$.run()
-    expect_match(a$results$notices$content, "must be different", fixed = TRUE)
+    expect_match(.native_notice_text(a$results), "must be different", fixed = TRUE)
     pg_expect_nothing_drawn(a$results, "equal levels")
 
     female_opt$value <- "Female"

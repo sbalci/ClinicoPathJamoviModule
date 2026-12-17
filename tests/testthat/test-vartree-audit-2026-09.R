@@ -55,7 +55,7 @@ test_that("pattern and sequence mode pruning report whole patterns, NA patterns 
                  pct = TRUE, showInterpretation = TRUE)
     args[[mode]] <- TRUE
     res <- do.call(vt, args)
-    notices <- as.character(res$notices$content)
+    notices <- as.character(.native_notice_text(res))
 
     expect_match(notices, "6 pattern\\(s\\) holding 22 case\\(s\\)")
     expect_match(notices, "NA > x (n=1)", fixed = TRUE)
@@ -75,8 +75,8 @@ test_that("pattern and sequence mode pruning report whole patterns, NA patterns 
 
   # same data, hierarchical tree: rare (3) goes at depth 1, mid>x (9), mid>y (8),
   # NA>x (1), NA>y (1) at depth 2, the NA node (2) itself is exempt under vp.
-  hier <- as.character(vt(d, vars = c("A", "B"), useprunesmaller = TRUE,
-                          prunesmaller = 10)$notices$content)
+  hier <- as.character(.native_notice_text(vt(d, vars = c("A", "B"), useprunesmaller = TRUE,
+                          prunesmaller = 10)))
   expect_match(hier, "5 node\\(s\\) holding 22 case\\(s\\)")
   expect_match(hier, "exempt from the threshold", fixed = TRUE)
 })
@@ -113,15 +113,15 @@ test_that("a prune or follow variable with no level selected is reported with it
   skip_if_not_installed("vtree")
   d <- audit_data()
 
-  n1 <- as.character(vt(d, vars = c("A", "B"), prunebelow = "A")$notices$content)
+  n1 <- as.character(.native_notice_text(vt(d, vars = c("A", "B"), prunebelow = "A")))
   expect_match(n1, "Prune-Below Level Not Selected")
   expect_match(n1, "big, mid, rare", fixed = TRUE)
 
-  n2 <- as.character(vt(d, vars = c("A", "B"), follow = "B")$notices$content)
+  n2 <- as.character(.native_notice_text(vt(d, vars = c("A", "B"), follow = "B")))
   expect_match(n2, "Follow-Below Level Not Selected")
   expect_match(n2, "x, y", fixed = TRUE)
 
-  n3 <- as.character(vt(d, vars = c("A", "B"), prunebelow = "A", pruneLevel1 = "big")$notices$content)
+  n3 <- as.character(.native_notice_text(vt(d, vars = c("A", "B"), prunebelow = "A", pruneLevel1 = "big")))
   expect_false(grepl("Level Not Selected", n3, fixed = TRUE))
 })
 

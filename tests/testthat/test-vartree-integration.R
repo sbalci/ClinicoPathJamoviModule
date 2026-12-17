@@ -530,6 +530,6 @@ test_that("percvar level must exist in data", {
         follow = NULL, followLevel1 = NULL, followLevel2 = NULL,
         pct = TRUE)
 
-    notices <- as.character(res$notices$content)
+    notices <- as.character(.native_notice_text(res))
     expect_match(notices, "Invalid Percentage Level")
 })

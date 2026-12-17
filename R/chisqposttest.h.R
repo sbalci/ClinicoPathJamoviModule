@@ -223,7 +223,6 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        notices = function() private$.items[["notices"]],
         chisqTable = function() private$.items[["chisqTable"]],
         assumptionsCheck = function() private$.items[["assumptionsCheck"]],
         clinicalSummary = function() private$.items[["clinicalSummary"]],
@@ -268,24 +267,6 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "excl",
                     "sig",
                     "testSelection")))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "rows",
-                    "cols",
-                    "counts",
-                    "excl",
-                    "sig",
-                    "posthoc",
-                    "testSelection",
-                    "phiCI",
-                    "seed",
-                    "showResiduals",
-                    "residualsCriterion",
-                    "residualsCutoff",
-                    "plot")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="chisqTable",
@@ -677,7 +658,6 @@ chisqposttestBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$chisqTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$assumptionsCheck} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$clinicalSummary} \tab \tab \tab \tab \tab a html \cr

@@ -28,7 +28,7 @@ test_that("pruning by minimum size is disclosed with exact counts", {
                   Grade = factor(rep(c("Low", "High"), 30)))
 
   res <- vt(d, vars = "Stage", useprunesmaller = TRUE, prunesmaller = 5)
-  notices <- as.character(res$notices$content)
+  notices <- as.character(.native_notice_text(res))
 
   expect_match(notices, "Branches hidden by the minimum-size setting")
   expect_match(notices, "1 node\\(s\\) holding 3 case\\(s\\)")
@@ -52,8 +52,8 @@ test_that("nested pruning counts each hidden node once", {
                      rep("Low", 8), rep("High", 7), rep("Low", 3))))
 
   notices <- as.character(
-    vt(d, vars = c("Stage", "Grade"), useprunesmaller = TRUE,
-       prunesmaller = 5)$notices$content)
+    .native_notice_text(vt(d, vars = c("Stage", "Grade"), useprunesmaller = TRUE,
+       prunesmaller = 5)))
 
   # III (3) at depth 1 and I > High (2) at depth 2 = 2 nodes, 5 cases.
   # III > Low (3) is inside the pruned III and must NOT be added again.
@@ -67,12 +67,12 @@ test_that("no pruning notice appears when nothing is pruned", {
   skip_if_not_installed("vtree")
   d <- data.frame(Stage = factor(c(rep("I", 30), rep("II", 30))))
 
-  off <- as.character(vt(d, vars = "Stage")$notices$content)
+  off <- as.character(.native_notice_text(vt(d, vars = "Stage")))
   expect_false(grepl("Branches hidden", off))
 
   # threshold set, but every node clears it
   on_ok <- as.character(
-    vt(d, vars = "Stage", useprunesmaller = TRUE, prunesmaller = 5)$notices$content)
+    .native_notice_text(vt(d, vars = "Stage", useprunesmaller = TRUE, prunesmaller = 5)))
   expect_false(grepl("Branches hidden", on_ok))
 })
 
@@ -101,13 +101,10 @@ test_that("the pruning helper matches a hand-computed rule", {
   expect_equal(prune(d, c("A", "B"), 0)$nodes, 0L)
 })
 
-test_that("the notice clears when the pruning options change", {
-  # `notices` did not list the pruning options in clearWith, so a stale warning
-  # could outlive the setting that produced it.
+test_that("vartree uses native jmvcore::Notice instead of a legacy notices Preformatted item", {
   ryaml <- yaml::read_yaml("../../jamovi/vartree.r.yaml")
-  notices <- Filter(function(i) identical(i$name, "notices"), ryaml$items)[[1]]
-  expect_true("useprunesmaller" %in% notices$clearWith)
-  expect_true("prunesmaller" %in% notices$clearWith)
+  notices <- Filter(function(i) identical(i$name, "notices"), ryaml$items)
+  expect_length(notices, 0L)
 })
 
 test_that("node counts reproduce a hand-computed tabulation", {
@@ -129,17 +126,17 @@ test_that("an invalid percentage level is reported, not thrown", {
   d <- data.frame(group = factor(c("A", "B")), outcome = factor(c("Yes", "No")))
 
   res <- vt(d, vars = "group", percvar = "outcome", percvarLevel = "Maybe", pct = TRUE)
-  expect_match(as.character(res$notices$content), "Invalid Percentage Level")
+  expect_match(as.character(.native_notice_text(res)), "Invalid Percentage Level")
 })
 
 test_that("a variable with more than 12 levels is flagged, a narrower one is not", {
   set.seed(7)
   d <- data.frame(stage = factor(sample(paste0("S", 1:30), 200, TRUE)),
                   sex   = factor(sample(c("F", "M"), 200, TRUE)))
-  wide <- as.character(vt(d, vars = c("stage", "sex"))$notices$content)
+  wide <- as.character(.native_notice_text(vt(d, vars = c("stage", "sex"))))
   expect_match(wide, "Variable With Many Levels")
   expect_match(wide, "'stage': 30")
-  narrow <- as.character(vt(d, vars = "sex")$notices$content)
+  narrow <- as.character(.native_notice_text(vt(d, vars = "sex")))
   expect_false(grepl("Variable With Many Levels", narrow))
 })
 
@@ -176,8 +173,8 @@ test_that("the small-percentage warning never quotes an NA node that carries no 
   # percentages ON the NA node (n=3) shows no percentage, so the warning must
   # stay silent; with them OFF the NA node carries 5% and the warning fires on 3.
   d <- data.frame(g = factor(c(rep("A", 30), rep("B", 27), NA, NA, NA)))
-  on  <- as.character(vt(d, vars = "g", pct = TRUE, vp = TRUE)$notices$content)
-  off <- as.character(vt(d, vars = "g", pct = TRUE, vp = FALSE)$notices$content)
+  on  <- as.character(.native_notice_text(vt(d, vars = "g", pct = TRUE, vp = TRUE)))
+  off <- as.character(.native_notice_text(vt(d, vars = "g", pct = TRUE, vp = FALSE)))
   expect_false(grepl("Percentages Shown for Very Small Subgroups", on))
   expect_match(off, "Percentages Shown for Very Small Subgroups")
   expect_match(off, "holds 3 case")

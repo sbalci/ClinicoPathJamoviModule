@@ -46,7 +46,7 @@ test_that("Fisher not significant, Pearson significant: the gate stays closed ev
   expect_equal(nrow(p_row), 1L)
   expect_match(p_row$interpretation, "No statistically significant association", fixed = TRUE)
 
-  notices <- res$notices$content
+  notices <- .native_notice_text(res)
   expect_match(notices, "Fisher's exact test, p = 0.076 at alpha = 0.05; no pairwise comparisons (overall test not significant)", fixed = TRUE)
   # the sparse-cell warnings must not call the Fisher p-value unreliable or ask
   # the user to select the test already in use
@@ -67,13 +67,13 @@ test_that("Fisher significant, Pearson not significant: the gate opens with Fish
   expect_gt(nrow(fis$posthocTable$asDF), 0L)
   expect_match(as.character(fis$clinicalSummary$content), "was statistically significant", fixed = TRUE)
   expect_match(as.character(fis$reportSentences$content), "was rejected", fixed = TRUE)
-  expect_match(fis$notices$content, "Fisher's exact test, p = 0.045 at alpha = 0.05", fixed = TRUE)
+  expect_match(.native_notice_text(fis), "Fisher's exact test, p = 0.045 at alpha = 0.05", fixed = TRUE)
 
   # the same data under the chi-square selection keeps the Pearson decision
   chi <- fisher_cq(d, testSelection = "chisquare")
   expect_equal(chi$chisqTable$asDF$p, pearson_p, tolerance = 1e-10)
   expect_equal(nrow(chi$posthocTable$asDF), 0L)
-  expect_match(chi$notices$content, "Pearson chi-square without continuity correction, p = 0.077", fixed = TRUE)
+  expect_match(.native_notice_text(chi), "Pearson chi-square without continuity correction, p = 0.077", fixed = TRUE)
 })
 
 test_that("a 2x2 table under a forced Fisher test carries no continuity-correction note", {

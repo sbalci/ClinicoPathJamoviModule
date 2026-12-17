@@ -223,7 +223,7 @@ test_that("C04 & C05: metamorphic invariance, raw vs aggregated parity, and inva
     db <- data.frame(rows = factor(c("A", "A", "B", "B")), cols = factor(c("X", "Y", "X", "Y")), n = bad)
     rb <- chisqposttest(data = db, rows = "rows", cols = "cols", counts = "n")
     expect_true(is.na(rb$chisqTable$asDF$value[1]))
-    expect_match(rb$notices$content, "whole numbers", fixed = TRUE)
+    expect_match(.native_notice_text(rb), "whole numbers", fixed = TRUE)
   }
 })
 
@@ -232,7 +232,7 @@ test_that("C05 / VAL-chisqposttest-05: rows == cols with counts does not crash w
   d_dupvar <- data.frame(rows = factor(c("A", "B", "C")), n = c(10, 20, 30))
   res <- chisqposttest(data = d_dupvar, rows = "rows", cols = "rows", counts = "n")
   expect_true(is.na(res$chisqTable$asDF$value[1]))
-  expect_match(res$notices$content, "Error:", fixed = TRUE)
+  expect_true(.native_notice_has(res, "ERROR"))
 })
 
 test_that("C06 & C09: pairwise Bonferroni, Holm, BH/FDR and chunked (m=28 > 25) match from-scratch formulas", {
@@ -323,7 +323,7 @@ test_that("C11 / VAL-chisqposttest-07: phiCI computes large-N pairs via multinom
                    dimnames = list(c("A", "B", "C"), c("Pos", "Neg")))
   r_sp <- chisqposttest(data = .val_agg_table(mat_sp), rows = "rows", cols = "cols", counts = "n",
                         phiCI = TRUE, seed = 42)
-  expect_match(paste(r_sp$notices$content, r_sp$posthocTable$notes[["phici"]]$note), "percentile", ignore.case = TRUE)
+  expect_match(paste(.native_notice_text(r_sp), r_sp$posthocTable$notes[["phici"]]$note), "percentile", ignore.case = TRUE)
 })
 
 test_that("C12 & C13: adjusted standardized residuals match Agresti (2013) Table 3.2 and plot redraws with NULL data", {
@@ -363,16 +363,16 @@ test_that("C14 & C15: Cochran expected-count, small-n, and non-central chi-squar
   m20 <- matrix(c(5, 5, 5, 5), 2, byrow = TRUE, dimnames = list(c("A", "B"), c("X", "Y")))
   r19 <- chisqposttest(data = .val_agg_table(m19), rows = "rows", cols = "cols", counts = "n", showAssumptionsCheck = TRUE)
   r20 <- chisqposttest(data = .val_agg_table(m20), rows = "rows", cols = "cols", counts = "n", showAssumptionsCheck = TRUE)
-  expect_match(r19$notices$content, "Sample too small", fixed = TRUE)
-  expect_false(grepl("Sample too small", r20$notices$content, fixed = TRUE))
+  expect_match(.native_notice_text(r19), "Sample too small", fixed = TRUE)
+  expect_false(grepl("Sample too small", .native_notice_text(r20), fixed = TRUE))
 
   # E_min = 0.95 (<1, 20% <5) vs E_min = 1.00 (==1, 20% <5)
   m_e095 <- matrix(c(1, 47, 47, 48, 47, 4, 202, 202, 201, 201), 2, byrow = TRUE, dimnames = list(c("A", "B"), paste0("C", 1:5)))
   m_e100 <- matrix(c(1, 50, 50, 50, 49, 4, 199, 199, 199, 199), 2, byrow = TRUE, dimnames = list(c("A", "B"), paste0("C", 1:5)))
-  expect_match(chisqposttest(data = .val_agg_table(m_e095), rows = "rows", cols = "cols", counts = "n")$notices$content,
+  expect_match(.native_notice_text(chisqposttest(data = .val_agg_table(m_e095), rows = "rows", cols = "cols", counts = "n")),
                "At least one expected count is below 1", fixed = TRUE)
   expect_false(grepl("At least one expected count is below 1",
-                     chisqposttest(data = .val_agg_table(m_e100), rows = "rows", cols = "cols", counts = "n")$notices$content, fixed = TRUE))
+                     .native_notice_text(chisqposttest(data = .val_agg_table(m_e100), rows = "rows", cols = "cols", counts = "n")), fixed = TRUE))
 
   # Power boundary for df=1, alpha=0.05 (n_req = 88): N=87 underpowered (79.9%), N=88 adequate
   m87 <- matrix(c(22, 22, 22, 21), 2, byrow = TRUE, dimnames = list(c("A", "B"), c("X", "Y")))
@@ -496,7 +496,7 @@ test_that("C15 / VAL-chisqposttest-17: ignored residualsCutoff warning also fire
                  dimnames = list(c("R1", "R2", "R3"), c("C1", "C2", "C3")))
   res <- chisqposttest(data = .val_agg_table(mat3), rows = "rows", cols = "cols", counts = "n",
                        showResiduals = FALSE, plot = TRUE, residualsCriterion = "bonferroni", residualsCutoff = 3.0)
-  expect_match(res$notices$content, "cutoff box is not in use", fixed = TRUE)
+  expect_match(.native_notice_text(res), "cutoff box is not in use", fixed = TRUE)
 })
 
 test_that("C22 / VAL-chisqposttest-18: detailedComparisons is not left visible-empty when posthoc='none'", {
@@ -673,8 +673,8 @@ test_that("IR-06, IR-07, IR-08, IR-09, IR-10, IR-11, IR-13: clinical wording, al
   # IR-08: non-sparse V=0 table does not call BCa fallback 'sparse comparison(s)'
   mat_v0 <- matrix(c(1000, 1000, 1000, 1000, 1800, 200), 3, byrow = TRUE, dimnames = list(c("A", "B", "C"), c("X", "Y")))
   r_v0 <- chisqposttest(data = .val_agg_table(mat_v0), rows = "rows", cols = "cols", counts = "n", phiCI = TRUE, seed = 42)
-  expect_false(grepl("for sparse comparison", r_v0$notices$content, fixed = TRUE))
-  expect_match(r_v0$notices$content, "boundary V = 0", fixed = TRUE)
+  expect_false(grepl("for sparse comparison", .native_notice_text(r_v0), fixed = TRUE))
+  expect_match(.native_notice_text(r_v0), "boundary V = 0", fixed = TRUE)
 
   # IR-09: residualsAnalysis guidance qualifies unadjusted 2.0 rule vs active Bonferroni criterion
   mat3 <- matrix(c(30, 10, 10, 10, 30, 10, 10, 10, 30), 3, byrow = TRUE, dimnames = list(c("R1","R2","R3"), c("C1","C2","C3")))
@@ -742,12 +742,12 @@ test_that("Review hygiene: silent plot render, aligned excl notice, no duplicate
                       dimnames = list(c("A", "B"), c("X", "Y")))
   # 1. Assumption STRONG_WARNING appears in notices and is not duplicated in todo
   r_small <- chisqposttest(data = .val_agg_table(mat_small), rows = "rows", cols = "cols", counts = "n")
-  expect_match(r_small$notices$content, "Sample too small", fixed = TRUE)
+  expect_match(.native_notice_text(r_small), "Sample too small", fixed = TRUE)
   expect_equal(as.character(r_small$todo$content), "")
 
   # 2. excl = FALSE warning references the current UI label
   r_excl <- chisqposttest(data = .val_agg_table(mat_small), rows = "rows", cols = "cols", counts = "n", excl = FALSE)
-  expect_match(r_excl$notices$content, "Missing-value exclusion (always applied)", fixed = TRUE)
+  expect_match(.native_notice_text(r_excl), "Missing-value exclusion (always applied)", fixed = TRUE)
 
   # 3. .plot() emits no ggplot2 scale-replacement message chatter
   mat3 <- matrix(c(26, 9, 3, 11, 16, 7, 3, 8, 21), 3, byrow = TRUE,

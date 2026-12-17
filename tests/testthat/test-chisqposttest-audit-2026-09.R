@@ -38,14 +38,14 @@ test_that("fractional weighted counts are refused, whole-number counts run", {
                       n = c(4.5, 2.5, 3, 5.5))
   res <- ClinicoPath::chisqposttest(data = small, rows = "rows", cols = "cols",
                                     counts = "n", showAssumptionsCheck = TRUE)
-  expect_match(res$notices$content, "whole numbers")
+  expect_match(.native_notice_text(res), "whole numbers")
   expect_match(as.character(res$todo$content), "whole numbers")
 
   res <- ClinicoPath::chisqposttest(data = audit_counts(0.5), rows = "rows", cols = "cols",
                                     counts = "n", showClinicalSummary = TRUE,
                                     copyReadySentences = TRUE, showAssumptionsCheck = TRUE,
                                     exportResults = TRUE)
-  expect_match(res$notices$content, "whole numbers")
+  expect_match(.native_notice_text(res), "whole numbers")
   # nothing downstream is computed from a refused table
   expect_false(grepl("n = 84.5", as.character(res$clinicalSummary$content), fixed = TRUE))
 
@@ -53,7 +53,7 @@ test_that("fractional weighted counts are refused, whole-number counts run", {
   res <- ClinicoPath::chisqposttest(data = audit_counts(0), rows = "rows", cols = "cols",
                                     counts = "n", copyReadySentences = TRUE)
   expect_match(as.character(res$reportSentences$content), "n = 80", fixed = TRUE)
-  expect_false(grepl("whole numbers", res$notices$content))
+  expect_false(grepl("whole numbers", .native_notice_text(res)))
 })
 
 test_that("a mild expected-count violation gets a default-visible warning", {
@@ -67,14 +67,15 @@ test_that("a mild expected-count violation gets a default-visible warning", {
   ex <- suppressWarnings(chisq.test(table(d$rows, d$cols)))$expected
   expect_true(sum(ex < 5) == 1 && all(ex >= 1))
 
-  notes <- cq(d)$notices$content
-  expect_match(notes, "Warning: Some expected counts are below 5", fixed = TRUE)
+  res <- cq(d)
+  notes <- .native_notice_text(res)
+  expect_true(.native_notice_has(res, "WARNING", "Some expected counts are below 5"))
   expect_match(notes, "1 of 6 cells (17%)", fixed = TRUE)
   expect_false(grepl("too low for the chi-square approximation", notes, fixed = TRUE))
   expect_false(grepl("At least one expected count is below 1", notes, fixed = TRUE))
 
   # ... and it stays silent when every expected count is adequate
-  expect_false(grepl("Some expected counts are below 5", cq(audit_data())$notices$content, fixed = TRUE))
+  expect_false(grepl("Some expected counts are below 5", .native_notice_text(cq(audit_data())), fixed = TRUE))
 })
 
 test_that("test-method labels are whole phrases in the table, export and detail panels", {
@@ -107,8 +108,8 @@ test_that("listwise deletion through jmvcore reports and applies the same drop",
   d <- audit_data()
   d$cols[1:2] <- NA
   res <- cq(d)
-  expect_match(res$notices$content, "2 of 180 rows (1.1%)", fixed = TRUE)
-  expect_match(res$notices$content, "178 observations in a 3 x 3 table", fixed = TRUE)
+  expect_match(.native_notice_text(res), "2 of 180 rows (1.1%)", fixed = TRUE)
+  expect_match(.native_notice_text(res), "178 observations in a 3 x 3 table", fixed = TRUE)
   expect_equal(res$chisqTable$asDF$value,
                unname(chisq.test(table(d$rows, d$cols), correct = FALSE)$statistic),
                tolerance = 1e-10)

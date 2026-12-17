@@ -339,7 +339,6 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "vartreeResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
         todo = function() private$.items[["todo"]],
         text1 = function() private$.items[["text1"]],
         text2 = function() private$.items[["text2"]],
@@ -357,44 +356,6 @@ vartreeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "vtree",
                     "DiagrammeR",
                     "DiagrammeRsvg"))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "vars",
-                    "percvar",
-                    "percvarLevel",
-                    "summaryvar",
-                    "summarystat",
-                    "cdigits",
-                    "summarylocation",
-                    "style",
-                    "palette",
-                    "prunebelow",
-                    "pruneLevel1",
-                    "pruneLevel2",
-                    "follow",
-                    "followLevel1",
-                    "followLevel2",
-                    "useprunesmaller",
-                    "prunesmaller",
-                    "excl",
-                    "vp",
-                    "pct",
-                    "pctdigits",
-                    "showcount",
-                    "pattern",
-                    "sequence",
-                    "ptable",
-                    "horizontal",
-                    "sline",
-                    "varnames",
-                    "nodelabel",
-                    "legend",
-                    "mytitle",
-                    "maxwidth",
-                    "showInterpretation")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
@@ -681,7 +642,6 @@ vartreeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   distorted); a tree narrower than this is left at its natural size.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text1} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text2} \tab \tab \tab \tab \tab a table \cr

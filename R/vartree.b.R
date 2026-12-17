@@ -62,33 +62,7 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
 
         .renderNotices = function() {
-            if (length(private$.noticeList) == 0) {
-                self$results$notices$setContent("")
-                return()
-            }
-
-            # Order notices by severity priority (ERROR -> STRONG_WARNING -> WARNING -> INFO)
-            # while preserving chronological order within the same severity level.
-            rank_map <- c(ERROR = 1L, STRONG_WARNING = 2L, WARNING = 3L, INFO = 4L)
-            ranks <- vapply(private$.noticeList, function(notice) {
-                r <- rank_map[[notice$type]]
-                if (is.null(r)) 5L else r
-            }, integer(1))
-            ordered_notices <- private$.noticeList[order(ranks, seq_along(ranks))]
-
-            # Plain text only - notices avoid HTML by project convention; the Preformatted
-            # output item renders this literally (no markup, no injection surface).
-            blocks <- vapply(ordered_notices, function(notice) {
-                prefix <- switch(notice$type,
-                    ERROR          = paste0(.("Error"), ": "),
-                    STRONG_WARNING = paste0(.("Strong warning"), ": "),
-                    WARNING        = paste0(.("Warning"), ": "),
-                    INFO           = paste0(.("Info"), ": "),
-                    "")
-                paste0(prefix, notice$title, "\n", notice$content)
-            }, character(1))
-
-            self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         # Normalize factors carrying an explicit NA level (e.g. from addNA() or

@@ -5,7 +5,7 @@ Every check corresponds to something the jamovi library reviewer verifies (see
 vignettes/jamovi_library_review_guide.md section 1). Exit status is non-zero if
 any BLOCKING check fails.
 """
-import os, re, sys, glob, subprocess, functools
+import os, re, sys, glob, json, subprocess, functools
 import yaml
 
 # --root <dir> runs every check against another module tree, e.g. a generated submodule
@@ -582,6 +582,9 @@ def check_collapsebox_titlecase():
     print('  CollapseBox/variable-box Title Case: %d off-convention (%d shipped)' % (len(bad), len(ship)))
 
 
+_DOT_ANY_LIT = re.compile(r'(?<![\w.])\.\(\s*(?:"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\')', re.S)
+
+
 def check_i18n_padding():
     """A separator inside .() - leading space , ; . or a trailing space - is load-bearing
     and invisible to translators (section 9). The older checklist grep also matched every
@@ -589,17 +592,20 @@ def check_i18n_padding():
     # Whole literals, not lines: library-audit 2026-09-16 ClinicoPathDescriptives [LOW] - crosstable's
     # finalfit note was one .() literal hard-wrapped over six lines (msgid opened and closed on a
     # newline) and a line-at-a-time scan never saw it. FAIL since 2026-12-06, at 0 shipped in all five.
-    lit = re.compile(r'(?<![\w.])\.\(\s*"((?:[^"\\]|\\.)*)"', re.S)
+    # 2026-12-17 follow-up: cover single-quoted .('...'), escaped \n/\t edge whitespace, and non-.h.R helpers.
     pad = re.compile(r'^(?:[\s,;:]|\.(?!\.\.))|\s$')            # a leading "..." ellipsis is fine
     hits = []
-    for p in glob.glob('R/*.b.R'):
-        name = os.path.basename(p)[:-4]
+    for p in sorted(glob.glob('R/*.R')):
+        if os.path.basename(p).endswith('.h.R'):
+            continue
         lines = open(p, encoding='utf-8', errors='replace').readlines()
         src = ''.join('\n' if l.lstrip().startswith('#') else l for l in lines)
-        for m in lit.finditer(src):
-            if pad.search(m.group(1)):
-                hits.append((name, '%s:%d' % (os.path.basename(p), src.count('\n', 0, m.start()) + 1)))
-    ship = [x for n, x in hits if _shipped(n)]
+        for m in _DOT_ANY_LIT.finditer(src):
+            raw = m.group(1) if m.group(1) is not None else m.group(2)
+            if pad.search(_unescape(raw)):
+                hits.append((p, '%s:%d' % (os.path.basename(p), src.count('\n', 0, m.start()) + 1)))
+    ship = [x for p, x in hits if _file_shipped(p)]
+    UNSHIPPED['i18n_padding'] = len(hits) - len(ship)
     if ship:
         FAIL.append('%d separator/padding sites inside .() in shipped analyses: %s'
                     % (len(ship), ', '.join(cap(ship))))
@@ -658,24 +664,59 @@ def _pot_msgids(p):
     return [i for i in ids if i]
 
 
+def _po_keyed_entries(p):
+    """dict of gettext-json key (`msgid` or `msgctxt\\x04msgid`) -> non-empty msgstr for a .po file."""
+    out, cur, field = {}, {}, None
+    for line in list(open(p, encoding='utf-8')) + ['msgid ""']:
+        if line.startswith('#'):
+            continue
+        m = re.match(r'(msgctxt|msgid|msgid_plural|msgstr)(?:\[\d+\])?\s+"(.*)"\s*$', line)
+        if m:
+            if m.group(1) in ('msgctxt', 'msgid') and 'msgstr' in cur:
+                mid, mstr = cur.get('msgid', ''), cur['msgstr']
+                if mid and mstr:
+                    ctx = cur.get('msgctxt', '')
+                    out[(ctx + '\x04' + mid) if ctx else mid] = mstr
+                cur = {}
+            field = m.group(1)
+            cur[field] = cur.get(field, '') + _unescape(m.group(2))
+        elif field and line.strip().startswith('"'):
+            cur[field] += _unescape(line.strip()[1:-1])
+    return out
+
+
 def check_i18n_catalog_scope():
     """jamovi/i18n must describe THIS module (library review guide section 9). The updater
     copies the umbrella catalog and jmvtools::i18nUpdate() trims it to the module's strings;
     without the trim a submodule ships every other module's msgids (2026-09-16 OncoPath:
-    31,690 entries, 7.3 MB of inst/i18n json). Used strings are rebuilt like the compiler:
-    .()/.('') literals in R/, and - as a superset - every string in jamovi yaml and js."""
+    31,690 entries, 7.3 MB of inst/i18n json). Checks both directions: unused msgids in
+    catalog.pot, shipped R .() literals missing from catalog.pot (2026-09-16 CPD [LOW]), and
+    jamovi/i18n/<lang>.po vs inst/i18n/<lang>.json drift when compiled json exists."""
     pot = 'jamovi/i18n/catalog.pot'
     if not os.path.exists(pot):
         print('  i18n catalog: none')
         return
     used = set()
-    lit = re.compile(r'[^a-zA-Z._]\.\((?:"([^"\\]*(?:\\.[^"\\]*)*)"|\'([^\'\\]*(?:\\.[^\'\\]*)*)\')')
-    for p in glob.glob('R/*.R'):
+    r_shipped = set()
+    for p in sorted(glob.glob('R/*.R')):
         if p.endswith('.h.R'):
             continue
-        src = re.sub(r'\\u([0-9A-Fa-f]{4})', lambda m: chr(int(m.group(1), 16)),
-                     open(p, encoding='utf-8', errors='replace').read())
-        used.update(_i18n_key(_unescape(a or b)) for a, b in lit.findall(src))
+        raw_src = open(p, encoding='utf-8', errors='replace').read()
+        # jamovi-compiler extracts .() with regex without stripping # comments, so `used`
+        # mirrors raw_src (preventing false unused hits on commented examples), while
+        # `r_shipped` strips comment lines so only live code .() strings are required in .pot.
+        dec_raw = re.sub(r'\\u([0-9A-Fa-f]{4})', lambda m: chr(int(m.group(1), 16)), raw_src)
+        for m in _DOT_ANY_LIT.finditer(dec_raw):
+            val = _i18n_key(_unescape(m.group(1) if m.group(1) is not None else m.group(2)))
+            if val:
+                used.add(val)
+        if _file_shipped(p):
+            code_src = ''.join('\n' if l.lstrip().startswith('#') else l for l in raw_src.splitlines(True))
+            dec_code = re.sub(r'\\u([0-9A-Fa-f]{4})', lambda m: chr(int(m.group(1), 16)), code_src)
+            for m in _DOT_ANY_LIT.finditer(dec_code):
+                val = _i18n_key(_unescape(m.group(1) if m.group(1) is not None else m.group(2)))
+                if val:
+                    r_shipped.add(val)
 
     def leaves(node):
         if isinstance(node, str):
@@ -692,12 +733,48 @@ def check_i18n_catalog_scope():
         for a, b in re.findall(r'"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\'', open(p, encoding='utf-8').read()):
             used.add(_i18n_key(_unescape(a or b)))
     ids = _pot_msgids(pot)
+    id_set = set(ids)
     foreign = sorted(i for i in ids if i not in used)
+    missing = sorted(r_shipped - id_set)
     if foreign:
         WARN.append('%d of %d catalog.pot msgids are used by no source in this module - run '
                     'jmvtools::i18nUpdate() here (the umbrella catalog was copied untrimmed): %s'
                     % (len(foreign), len(ids), ', '.join(repr(f[:40]) for f in foreign[:5])))
-    print('  i18n catalog: %d msgids, %d not used by this module' % (len(ids), len(foreign)))
+    if missing:
+        WARN.append('%d shipped R .() string(s) are missing from catalog.pot - run '
+                    'jmvtools::i18nUpdate() here so translators can reach them: %s'
+                    % (len(missing), ', '.join(repr(m[:40]) for m in missing[:5])))
+    json_drift = []
+    for po in sorted(glob.glob('jamovi/i18n/*.po')):
+        lang = os.path.basename(po)[:-3]
+        if lang == 'en':
+            continue
+        jp = os.path.join('inst', 'i18n', lang + '.json')
+        if not os.path.exists(jp):
+            continue
+        try:
+            msgs = json.load(open(jp, encoding='utf-8')).get('locale_data', {}).get('messages', {})
+        except Exception as exc:
+            json_drift.append('%s.json unreadable (%s)' % (lang, exc))
+            continue
+        po_map = _po_keyed_entries(po)
+        j_map = {}
+        for k, v in msgs.items():
+            if not k or not isinstance(v, list):
+                continue
+            val = v[1] if len(v) >= 2 else (v[0] if v else '')
+            if val:
+                j_map[k] = val
+        po_only = len(set(po_map) - set(j_map))
+        j_only = len(set(j_map) - set(po_map))
+        diff = sum(1 for k in (set(po_map) & set(j_map)) if po_map[k] != j_map[k])
+        if po_only or j_only or diff:
+            json_drift.append('%s (po_only=%d, json_only=%d, diff=%d)' % (lang, po_only, j_only, diff))
+    if json_drift:
+        WARN.append('inst/i18n/*.json is out of sync with jamovi/i18n/*.po - run '
+                    'Rscript --vanilla tools/i18n_rebuild_json.R <module>: %s' % '; '.join(json_drift))
+    print('  i18n catalog: %d msgids, %d not used by this module, %d shipped R .() missing, %d po/json drift'
+          % (len(ids), len(foreign), len(missing), len(json_drift)))
 
 
 _DOT_LIT = re.compile(r'(?<![\w.])\.\(\s*"((?:[^"\\\n]|\\.)*)"')
@@ -741,11 +818,22 @@ def check_i18n_bracket():
 def check_i18n_braced_escape():
     """The catalog extractor (jamovi-compiler i18n.js) decodes only \\uXXXX. A braced \\u{XXXX}
     inside .() reaches the catalog as a literal escape, so its msgid never matches the runtime
-    string and the sentence stays English in every language. Section 9."""
-    hits = [(p, '%s:%d' % (os.path.basename(p), i)) for p, i, s in _dot_literals() if '\\u{' in s]
+    string and the sentence stays English in every language. Section 9. Blocking since 2026-12-17
+    after all five shipped siblings reached 0 (17 unshipped debt in the umbrella)."""
+    hits = []
+    for p in sorted(glob.glob('R/*.R')):
+        if os.path.basename(p).endswith('.h.R'):
+            continue
+        lines = open(p, encoding='utf-8', errors='replace').readlines()
+        src = ''.join('\n' if l.lstrip().startswith('#') else l for l in lines)
+        for m in _DOT_ANY_LIT.finditer(src):
+            raw = m.group(1) if m.group(1) is not None else m.group(2)
+            if '\\u{' in raw:
+                hits.append((p, '%s:%d' % (os.path.basename(p), src.count('\n', 0, m.start()) + 1)))
     ship = [x for p, x in hits if _file_shipped(p)]
+    UNSHIPPED['i18n_braced_escape'] = len(hits) - len(ship)
     if ship:
-        WARN.append('%d .() strings use a braced \\u{XXXX} escape and can never be translated '
+        FAIL.append('%d .() strings use a braced \\u{XXXX} escape and can never be translated '
                     '(write \\uXXXX): %s' % (len(ship), ', '.join(cap(ship))))
     print('  .() braced \\u{} escapes: %d sites (%d shipped)' % (len(hits), len(ship)))
 

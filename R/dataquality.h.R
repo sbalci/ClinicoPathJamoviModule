@@ -113,7 +113,6 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
     "dataqualityResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
         todo = function() private$.items[["todo"]],
         qualitySummary = function() private$.items[["qualitySummary"]],
         visualOverview = function() private$.items[["visualOverview"]],
@@ -146,19 +145,6 @@ dataqualityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "ggplot2",
                     "caret",
                     "mice"))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "vars",
-                    "check_duplicates",
-                    "check_missing",
-                    "row_level_duplicates",
-                    "missing_threshold_visual",
-                    "plot_data_overview",
-                    "plot_missing_patterns",
-                    "plot_data_types")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
@@ -394,7 +380,6 @@ dataqualityBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   and statistical tests used in the analysis.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$qualitySummary} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$visualOverview} \tab \tab \tab \tab \tab a table \cr

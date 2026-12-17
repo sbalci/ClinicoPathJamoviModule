@@ -373,7 +373,7 @@ test_that("unusable ages raise a warning even when few rows are affected", {
   # crossed 20%; a negative age is always a data error.
   d <- data.frame(age = c(-3, -1, rep(0:19, each = 2)), gender = rep(c("Female", "Male"), 21))
   res <- ap(d, bin_width = 5)
-  expect_match(res$notices$content, "2 observation\\(s\\) had an age that is negative")
+  expect_match(.native_notice_text(res), "2 observation\\(s\\) had an age that is negative")
   expect_equal(bands(res)$Female + bands(res)$Male, rep(10, 4))
 })
 

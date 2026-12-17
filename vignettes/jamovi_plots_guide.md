@@ -489,12 +489,17 @@ establish that it contains the intended plot. The jYS remediation report's `.sav
 is an unverified external workaround, not a template to copy. See the
 [lifecycle recipe](jamovi_external_audit_learning_guide.md#6-test-restoration-and-export-as-separate-lifecycle-paths).
 
-Record what the fixture actually exercises. The jjstatsplot round-4 audit tests transfer the
-same state object, inject `data = d`, and call a private renderer on a fresh instance. That tests
-drawing without `.run()`; `length(serialize(st, NULL))` additionally measures payload size. For a
-serialization round trip, restore `unserialize(serialize(st, NULL))`; for requiresData, use the
-counting dataset source and `.createImage()` recipe above. Neither is evidence of a desktop
-save/reopen unless that path was also executed (review guide §18, 2026-11-28 refresh).
+Record what the fixture actually exercises. The jjstatsplot round-4 audit tests (and the
+ClinicoPathDescriptives `outlierdetection` audit test) transfer the same state object, inject
+`data = d`, and call a private renderer on a fresh instance. That tests drawing without `.run()`;
+`length(serialize(st, NULL))` additionally measures payload size (avoid pinning an overly tight
+key list or byte ceiling that breaks when a compact per-row field such as original spreadsheet
+`row_id` is added — assert absence of data frames/models and size proportional to the carried
+vectors). For a serialization round trip, restore through `asProtoBuf()` / `fromProtoBuf()` on a
+fresh analysis (or `unserialize(serialize(st, NULL))`); for `requiresData`, use the counting
+dataset source and `.createImage()` recipe above on a fresh instance (reusing the `.run()`
+instance leaves private caches populated). Neither is evidence of a desktop save/reopen unless
+that path was also executed (review guide §18, 2026-11-28 and 2026-12-17 refreshes).
 
 ### State Data Structure Best Practices
 

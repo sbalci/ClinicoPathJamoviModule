@@ -25,7 +25,7 @@ items:
     # Surface case-loss and missingness guidance before tables and report text.
 
   - name: tablestyle1
-    title: "Table One Output (tableone)"
+    title: "Table One (Standard medical format)"
     type: Preformatted
     clearWith:
       - vars
@@ -35,7 +35,7 @@ items:
     refs: tableone
 
   - name: tablestyle2
-    title: "Summary Table (gtsummary)"
+    title: "Summary Table (Publication-ready)"
     type: Html
     clearWith:
       - vars
@@ -44,7 +44,7 @@ items:
     refs: gtsummary
 
   - name: tablestyle3
-    title: "Descriptive Table (arsenal)"
+    title: "Descriptive Table (Comprehensive)"
     type: Html
     clearWith:
       - vars
@@ -53,7 +53,7 @@ items:
     refs: arsenal
 
   - name: tablestyle4
-    title: "Frequency Tables (janitor)"
+    title: "Frequency Tables"
     type: Html
     clearWith:
       - vars

@@ -108,7 +108,7 @@ test_that("the finding never attributes a cause or grades concern", {
     res <- benford(data = cases[[i]], var = "v", digits = 1)
     all_text <- paste(bf_txt(res$reportSentence$content), bf_assessment(res),
                       bf_txt(res$explanation$content), bf_txt(res$todo$content),
-                      as.character(res$notices$content))
+                      as.character(.native_notice_text(res)))
     for (word in c("manipulation", "IMMEDIATE REVIEW", "fraud", "does NOT conform"))
       expect_false(grepl(word, all_text, fixed = TRUE),
                    info = paste("case", i, "contains:", word))
@@ -310,17 +310,17 @@ test_that("notice levels render distinctly and most severe first", {
 
   res <- benford(data = data.frame(v = c(benford_data(20, 61), Inf, -Inf, NaN)),
                  var = "v", digits = 1)
-  txt <- as.character(res$notices$content)
-  expect_match(txt, "Error: ", fixed = TRUE)
-  expect_match(txt, "Warning: ", fixed = TRUE)
-  expect_lt(regexpr("Error: ", txt, fixed = TRUE),      # ERROR precedes WARNING
-            regexpr("Warning: ", txt, fixed = TRUE))
+  txt <- as.character(.native_notice_text(res))
+  types <- .native_notice_types(res)
+  expect_true("ERROR" %in% types)
+  expect_true("WARNING" %in% types)
+  expect_lt(match("ERROR", types), match("WARNING", types))   # ERROR precedes WARNING
   # the retired level must not leak its internal code into the rendered text
   expect_false(grepl("STRONG_WARNING", txt, fixed = TRUE))
 
-  # INFO renders as its own prefix, not as a warning
+  # INFO renders as a native INFO notice, not as a warning
   ok <- benford(data = data.frame(v = benford_data(400, 62)), var = "v", digits = 2)
-  expect_match(as.character(ok$notices$content), "Note: ", fixed = TRUE)
+  expect_true("INFO" %in% .native_notice_types(ok))
 })
 
 test_that("the plot state carries no per-observation table", {

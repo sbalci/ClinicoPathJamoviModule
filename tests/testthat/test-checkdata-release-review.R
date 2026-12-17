@@ -393,7 +393,7 @@ test_that("A -> B ProtoBuf engine restoration matches fresh B identically across
     expect_identical(aAB$results$distribution$asDF, aB$results$distribution$asDF, info = label)
     expect_identical(aAB$results$duplicates$asDF, aB$results$duplicates$asDF, info = label)
     expect_identical(aAB$results$patterns$asDF, aB$results$patterns$asDF, info = label)
-    expect_identical(aAB$results$notices$content, aB$results$notices$content, info = label)
+    expect_identical(.native_notice_text(aAB$results), .native_notice_text(aB$results), info = label)
     expect_identical(aAB$results$noOutliers$content, aB$results$noOutliers$content, info = label)
     expect_identical(aAB$results$naturalSummary$content, aB$results$naturalSummary$content, info = label)
   }
@@ -577,9 +577,10 @@ test_that("backend option backstops reject malformed options under run(noThrow =
   )
   an_x$run()
   expect_identical(an_x$status, "complete")
-  for (html_nm in c("todo", "notices", "noOutliers", "naturalSummary", "aboutAnalysis", "caveatsAssumptions")) {
+  for (html_nm in c("todo", "noOutliers", "naturalSummary", "aboutAnalysis", "caveatsAssumptions")) {
     content <- an_x$results[[html_nm]]$content
     expect_false(grepl("<img |<script>", content), info = html_nm)
   }
+  expect_false(grepl("<img |<script>", .native_notice_text(an_x)), info = "native_notices")
   expect_true(grepl("&lt;img ", an_x$results$naturalSummary$content, fixed = TRUE))
 })

@@ -186,7 +186,6 @@ categorizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        notices = function() private$.items[["notices"]],
         summaryText = function() private$.items[["summaryText"]],
         freqTable = function() private$.items[["freqTable"]],
         breakpointsTable = function() private$.items[["breakpointsTable"]],
@@ -216,26 +215,6 @@ categorizeResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="Instructions",
                 clearWith=list(
                     "var")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Notes",
-                clearWith=list(
-                    "var",
-                    "method",
-                    "nbins",
-                    "seed",
-                    "breaks",
-                    "excludeoutofrange",
-                    "labels",
-                    "customlabels",
-                    "sdmult",
-                    "includelowest",
-                    "rightclosed",
-                    "excl",
-                    "newvarname",
-                    "addtodata",
-                    "ordered")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="summaryText",
@@ -487,7 +466,6 @@ categorizeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summaryText} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$freqTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$breakpointsTable} \tab \tab \tab \tab \tab a table \cr

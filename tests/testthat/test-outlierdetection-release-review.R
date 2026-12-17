@@ -186,7 +186,7 @@ test_that("the default sampling behaviour is unchanged", {
 
   # the performance notice lives in the warnings panel; it must name the
   # threshold and tell the user which control changes it
-  warn <- od_txt(res$warnings$content)
+  warn <- od_txt(.native_notice_text(res))
   expect_match(warn, "subsampling threshold of 10000")
   expect_match(warn, "Subsample above (rows)", fixed = TRUE)
 })
@@ -231,16 +231,16 @@ test_that("choosing LOF warns that it flags more liberally", {
   X <- rbind(X, cbind(c(6, -6, 5.5), c(-6, 6, 5.5)))
   d <- as.data.frame(X); names(d) <- c("m1", "m2")
 
-  lof_warn <- od_txt(outlierdetection(data = d, vars = c("m1", "m2"),
+  lof_warn <- od_txt(.native_notice_text(outlierdetection(data = d, vars = c("m1", "m2"),
                                       method_category = "multivariate",
-                                      multivariate_methods = "lof")$warnings$content)
+                                      multivariate_methods = "lof")))
   expect_match(lof_warn, "About Local Outlier Factor")
   expect_match(lof_warn, "Cross-check")
 
   # and it must NOT appear for methods it does not describe
-  mah_warn <- od_txt(outlierdetection(data = d, vars = c("m1", "m2"),
+  mah_warn <- od_txt(.native_notice_text(outlierdetection(data = d, vars = c("m1", "m2"),
                                       method_category = "multivariate",
-                                      multivariate_methods = "mahalanobis")$warnings$content)
+                                      multivariate_methods = "mahalanobis")))
   expect_false(grepl("About Local Outlier Factor", mah_warn))
 
   # the liberality claim must stay true of the underlying package
@@ -263,7 +263,7 @@ test_that("sampleSize larger than sampleThreshold is honoured, not clamped", {
 
     res <- outlierdetection(data = d, vars = "v",
                             sampleThreshold = 1000, sampleSize = 5000)
-    msg <- od_txt(res$warnings$content)
+    msg <- od_txt(.native_notice_text(res))
 
     # n = 3001 > threshold 1000 -> subsampling happens and is disclosed
     expect_match(msg, "sampled")

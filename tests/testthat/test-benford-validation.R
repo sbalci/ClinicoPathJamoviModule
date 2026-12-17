@@ -298,8 +298,8 @@ test_that("VAL-benford-C13 Validation guards halt at n<30, zeros, negatives and 
   expect_identical(bf_row(bf_run(data.frame(v = x31[1:30]), "v", 1), "Assessment")$value, "Limited evidence")
 
   set.seed(104); x230 <- 10^runif(230, 0, 4)
-  expect_true(grepl("Chi-square p-value is approximate", bf_run(data.frame(v = x230[1:229]), "v", 2)$notices$content, fixed = TRUE))
-  expect_false(grepl("Chi-square p-value is approximate", bf_run(data.frame(v = x230[1:230]), "v", 2)$notices$content, fixed = TRUE))
+  expect_true(grepl("Chi-square p-value is approximate", .native_notice_text(bf_run(data.frame(v = x230[1:229]), "v", 2)), fixed = TRUE))
+  expect_false(grepl("Chi-square p-value is approximate", .native_notice_text(bf_run(data.frame(v = x230[1:230]), "v", 2)), fixed = TRUE))
 
   # Jamovi integer-coded nominal factor matches plain numeric; character/plain factor rejected
   set.seed(7); x_int <- round(10^runif(150, 0, 4))
@@ -457,7 +457,7 @@ test_that("VAL-benford-08 (C09) log10 range computation does not overflow on 1e-
 test_that("VAL-benford-09 (C13) narrow-range warning does not round small positive values to '0 to 0'", {
   skip_if_not_installed("benford.analysis")
   r <- bf_run(data = data.frame(v = seq(0.0001, 0.004, length.out = 100)), var = "v", digits = 2)
-  expect_false(grepl("0 to 0", r$notices$content, fixed = TRUE))
+  expect_false(grepl("0 to 0", .native_notice_text(r), fixed = TRUE))
   expect_false(grepl("0 to 0", bf_strip_html(r$dataWarning$content), fixed = TRUE))
 })
 
@@ -471,7 +471,7 @@ test_that("VAL-benford-10 (C15) hard validation stops preserve layout (Rule 5), 
     expect_true(all(is.na(vals) | !nzchar(trimws(as.character(vals)))))
     expect_null(r$plot$state)
     expect_true(isTRUE(r$dataWarning$visible))
-    expect_match(r$notices$content, "Error:", fixed = TRUE)
+    expect_true(.native_notice_has(r, "ERROR"))
   }
   check_hard_stop(bf_run(data = data.frame(v = numeric(0)), var = "v", digits = 2))
   check_hard_stop(bf_run(data = data.frame(v = rep(NA_real_, 50)), var = "v", digits = 2))
@@ -584,14 +584,14 @@ test_that("IR-benford-06 narrow-range small sample does not emit contradictory 1
   set.seed(10)
   r <- bf_run(data = data.frame(v = runif(50, 10, 50)), var = "v", digits = 2)
   expect_identical(bf_row(r, "Assessment")$value, "Not assessable")
-  expect_false(grepl("A 1-digit analysis uses 9 bins", r$notices$content, fixed = TRUE))
+  expect_false(grepl("A 1-digit analysis uses 9 bins", .native_notice_text(r), fixed = TRUE))
 })
 
 test_that("IR-benford-09 small sample <30 discloses non-positive values and nonexistent column raises clear error", {
   skip_if_not_installed("benford.analysis")
   r_sm <- bf_run(data = data.frame(v = c(-5, -2, 0, seq(1, 1000, length.out = 20))), var = "v")
   expect_match(r_sm$dataWarning$content, "zero or negative", ignore.case = TRUE)
-  expect_match(r_sm$notices$content, "zero or negative", ignore.case = TRUE)
+  expect_match(.native_notice_text(r_sm), "zero or negative", ignore.case = TRUE)
 
   expect_error(
     bf_run(data = data.frame(v = 10^seq(0, 3, length.out = 50)), var = "no_such_col"),
@@ -679,7 +679,7 @@ test_that("release-review: reused instance clears stale outputs on invalid edit 
   expect_true(all(is.na(sdf_inv$interpretation) | sdf_inv$interpretation == ""))
   expect_true(isTRUE(ana$results$summary$visible))
   expect_true(isTRUE(ana$results$dataWarning$visible))
-  expect_match(ana$results$notices$content, "Error:", fixed = TRUE)
+  expect_true(.native_notice_has(ana$results, "ERROR"))
 
   # Invalid -> valid recovery must match a fresh run with zero duplicate notices
   df_cur$population_size[1] <- benford_test$population_size[1]
@@ -689,7 +689,7 @@ test_that("release-review: reused instance clears stale outputs on invalid edit 
   expect_identical(ana$results$summary$asDF, fresh_ok$summary$asDF)
   expect_identical(ana$results$text$content, fresh_ok$text$content)
   expect_identical(ana$results$text2$content, fresh_ok$text2$content)
-  expect_identical(ana$results$notices$content, fresh_ok$notices$content)
+  expect_identical(.native_notice_text(ana$results), .native_notice_text(fresh_ok))
   expect_identical(ana$results$dataWarning$visible, fresh_ok$dataWarning$visible)
   expect_false(is.null(ana$results$plot$state))
 
@@ -767,6 +767,6 @@ test_that("security-audit #3: .run() digits backstop rejects invalid digits unde
       an$run(noThrow = TRUE)
     })
     expect_null(an$results$plot$state)
-    expect_match(an$results$notices$content, "invalid number of digits", ignore.case = TRUE)
+    expect_match(.native_notice_text(an$results), "invalid number of digits", ignore.case = TRUE)
   }
 })

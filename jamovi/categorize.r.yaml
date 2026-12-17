@@ -11,28 +11,6 @@ items:
       clearWith:
           - var
 
-    # Errors and the run-time notice stack live here, not under the
-    # "Instructions" heading, which now carries the welcome text only.
-    - name:  notices
-      title: Notes
-      type:  Html
-      clearWith:
-          - var
-          - method
-          - nbins
-          - seed
-          - breaks
-          - excludeoutofrange
-          - labels
-          - customlabels
-          - sdmult
-          - includelowest
-          - rightclosed
-          - excl
-          - newvarname
-          - addtodata
-          - ordered
-
     - name: summaryText
       title: Variable Summary
       type: Html

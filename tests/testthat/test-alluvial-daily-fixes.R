@@ -12,7 +12,7 @@ test_that('explicit NA factor levels follow the missing-value option in both pan
     expect_equal(r$plot2$state$n_rows, n)
     expect_true('NA' %in% as.character(r$plot$state$data$A))
     expect_true(isTRUE(r$plot2$state$var_ordered[['A']]))
-    expect_match(r$notices$content, '1 of 4 rows had a missing value')
+    expect_match(.native_notice_text(r), '1 of 4 rows had a missing value')
     if(engine=='ggalluvial') expect_equal(sum(r$flowTable$asDF$w), if(excl) 8 else 10)
   }
 })
@@ -40,6 +40,6 @@ test_that('a path selected by weight is described as largest weighted path', {
   r <- daily_al(d,engine='ggalluvial',weight='w')
   expect_equal(r$flowTable$asDF$n[1],1)
   expect_equal(r$flowTable$asDF$w[1],20)
-  expect_match(r$notices$content,'Largest weighted path: b')
-  expect_false(grepl('Commonest path: b',r$notices$content,fixed=TRUE))
+  expect_match(.native_notice_text(r),'Largest weighted path: b')
+  expect_false(grepl('Commonest path: b',.native_notice_text(r),fixed=TRUE))
 })

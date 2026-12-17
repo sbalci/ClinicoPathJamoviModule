@@ -179,7 +179,7 @@ test_that("C01-C04 metamorphic: row permutation, weight scaling, and row duplica
                     weight = "Weight", fillGgalluvial = "Cohort",
                     showCounts = TRUE, labelNodes = TRUE, showFlowTable = TRUE)
     expect_equal(perm$flowTable$asDF, base$flowTable$asDF)
-    expect_equal(perm$notices$content, base$notices$content)
+    expect_equal(.native_notice_text(perm), .native_notice_text(base))
 
     d_sc <- d; d_sc$Weight <- d_sc$Weight * 3.5
     sc <- .val_al(d_sc, vars = c("Stage", "Grade", "Resp"), engine = "ggalluvial",
@@ -272,12 +272,12 @@ test_that("C23-C29: missing labels, numeric categorical coercion, and guard boun
     d_nom <- data.frame(A = factor(c("a", "b", "a", "b")), B = factor(c("x", "y", "y", "x")), w = f_nom)
     r_nom <- .val_al(d_nom, vars = c("A", "B"), engine = "ggalluvial", weight = "w")
     expect_null(r_nom$plot$state)
-    expect_match(r_nom$notices$content, "ERROR: Invalid Weight Variable")
+    expect_true(.native_notice_has(r_nom, "ERROR", "Invalid Weight Variable"))
 
     d10 <- data.frame(V = factor(sprintf("L%02d", 1:10)), B = factor(rep(c("x", "y"), 5)))
     d11 <- data.frame(V = factor(sprintf("L%02d", 1:11)), B = factor(rep(c("x", "y"), length.out = 11)))
-    expect_false(grepl("Too Many Categories", .val_al(d10, vars = c("V", "B"))$notices$content, fixed = TRUE))
-    expect_true(grepl("Too Many Categories",  .val_al(d11, vars = c("V", "B"))$notices$content, fixed = TRUE))
+    expect_false(grepl("Too Many Categories", .native_notice_text(.val_al(d10, vars = c("V", "B"))), fixed = TRUE))
+    expect_true(grepl("Too Many Categories",  .native_notice_text(.val_al(d11, vars = c("V", "B"))), fixed = TRUE))
 })
 
 # ============================================================================
@@ -337,11 +337,11 @@ test_that("C32/C25 (VAL-alluvial-04): missing notices do not double-count overla
                     B = factor(c("b1", "b2", "b1", "b2", "b1", "b2")),
                     w = c(5, 3, 2, 4, NA, NA))
     r_keep <- .val_al(d, vars = c("A", "B"), excl = FALSE, engine = "ggalluvial", weight = "w", showFlowTable = TRUE)
-    expect_false(grepl("Those cells are shown as a '\\(Missing\\)' category", r_keep$notices$content))
-    expect_false(grepl("A further 2 row\\(s\\)", r_keep$notices$content))
+    expect_false(grepl("Those cells are shown as a '\\(Missing\\)' category", .native_notice_text(r_keep)))
+    expect_false(grepl("A further 2 row\\(s\\)", .native_notice_text(r_keep)))
 
     r_excl <- .val_al(d, vars = c("A", "B"), excl = TRUE, engine = "ggalluvial", weight = "w", showFlowTable = TRUE)
-    expect_false(grepl("2 observations \\(33\\.3%\\) have missing weights", r_excl$notices$content))
+    expect_false(grepl("2 observations \\(33\\.3%\\) have missing weights", .native_notice_text(r_excl)))
 })
 
 test_that("C25 (VAL-alluvial-05): all-zero weights remaining after excl=TRUE are refused with ERROR", {
@@ -351,7 +351,7 @@ test_that("C25 (VAL-alluvial-05): all-zero weights remaining after excl=TRUE are
                     w = c(10, 0, 0, 0))
     r <- .val_al(d, vars = c("A", "B"), excl = TRUE, engine = "ggalluvial", weight = "w", showFlowTable = TRUE)
     expect_null(r$plot$state)
-    expect_match(r$notices$content, "ERROR: No Positive Weights")
+    expect_true(.native_notice_has(r, "ERROR", "No Positive Weights"))
 })
 
 test_that("C10 (VAL-alluvial-06): zero-weight paths omitted by ggalluvial are excluded from flowTable and disclosed", {
@@ -363,7 +363,7 @@ test_that("C10 (VAL-alluvial-06): zero-weight paths omitted by ggalluvial are ex
     r <- .val_al(d, vars = c("A", "B"), engine = "ggalluvial", weight = "w", showFlowTable = TRUE)
     expect_false("b \u{2192} y" %in% r$flowTable$asDF$path)
     expect_equal(r$flowTable$asDF$pct, 1, tolerance = 1e-8)
-    expect_match(r$notices$content, "Zero-weight rows excluded")
+    expect_match(.native_notice_text(r), "Zero-weight rows excluded")
 })
 
 test_that("C11 (VAL-alluvial-07): small positive weights (<0.05) do not print as 0 on nodes or reading notice", {
@@ -375,7 +375,7 @@ test_that("C11 (VAL-alluvial-07): small positive weights (<0.05) do not print as
     cap <- .val_capture_plot(d, vars = c("A", "B"), engine = "ggalluvial", weight = "w", showCounts = TRUE)
     b <- ggplot2::ggplot_build(cap$plot)
     expect_true(all(as.numeric(b$data[[3]]$label) > 0))
-    expect_false(grepl("weight total 0[,)]", cap$res$notices$content))
+    expect_false(grepl("weight total 0[,)]", .native_notice_text(cap$res)))
 })
 
 test_that("C25 (VAL-alluvial-08): NaN weights are refused as Non-finite Weights", {
@@ -383,7 +383,7 @@ test_that("C25 (VAL-alluvial-08): NaN weights are refused as Non-finite Weights"
     d <- data.frame(A = factor(c("a", "b", "a", "b")), B = factor(c("x", "y", "y", "x")), w = c(1, NaN, 3, 4))
     r <- .val_al(d, vars = c("A", "B"), engine = "ggalluvial", weight = "w")
     expect_null(r$plot$state)
-    expect_match(r$notices$content, "Non-finite Weights")
+    expect_match(.native_notice_text(r), "Non-finite Weights")
 })
 
 test_that("C16 (VAL-alluvial-09): easyalluvial non-default colorPalette updates borders and preserves neutral non-fill strata", {
@@ -407,8 +407,8 @@ test_that("C21 (VAL-alluvial-10): condensation panel under weighted ggalluvial d
                     w = c(5, NA, 3, 2, 4))
     r <- .val_al(d, vars = c("A", "B"), condensationvar = "F",
                  engine = "ggalluvial", weight = "w", excl = TRUE)
-    expect_match(r$notices$content, "Condensation panel sample")
-    expect_match(r$notices$content, "Condensation panel unweighted")
+    expect_match(.native_notice_text(r), "Condensation panel sample")
+    expect_match(.native_notice_text(r), "Condensation panel unweighted")
 })
 
 test_that("C31 (VAL-alluvial-11): duplicate variable in vars is refused cleanly", {
@@ -416,7 +416,7 @@ test_that("C31 (VAL-alluvial-11): duplicate variable in vars is refused cleanly"
     d <- .val_tiny_clean()
     r <- .val_al(d, vars = c("Stage", "Stage"), engine = "easyalluvial")
     expect_null(r$plot$state)
-    expect_match(r$notices$content, "ERROR")
+    expect_true(.native_notice_has(r, "ERROR"))
 })
 
 test_that("C16 (VAL-alluvial-12): enhancedGradients provides distinct styling from flat plasma fill", {
@@ -436,7 +436,7 @@ test_that("C32 (VAL-alluvial-13): reading notice discloses tied commonest paths"
     d <- data.frame(A = factor(c("Alpha", "Alpha", "Beta", "Beta")),
                     B = factor(c("X", "X", "Y", "Y")))
     r <- .val_al(d, vars = c("A", "B"))
-    expect_match(r$notices$content, "tied with 1 other path", ignore.case = TRUE)
+    expect_match(.native_notice_text(r), "tied with 1 other path", ignore.case = TRUE)
 })
 
 test_that("C30 (VAL-alluvial-14): variables beyond maxvars do not trigger validation errors or warnings for unplotted axes", {
@@ -445,7 +445,7 @@ test_that("C30 (VAL-alluvial-14): variables beyond maxvars do not trigger valida
                     V2 = factor(rep(c("x", "y"), 6)),
                     V3_many = factor(sprintf("L%02d", 1:12)))
     r <- .val_al(d, vars = c("V1", "V2", "V3_many"), maxvars = 2L)
-    expect_false(grepl("Too Many Categories", r$notices$content, fixed = TRUE))
+    expect_false(grepl("Too Many Categories", .native_notice_text(r), fixed = TRUE))
     d_cont <- data.frame(V1 = factor(rep(c("a", "b"), 15)),
                          V2 = factor(rep(c("x", "y"), 15)),
                          V3_cont = seq(1.1, 30.1, by = 1))
@@ -459,7 +459,7 @@ test_that("C27 (VAL-alluvial-15): high-cardinality guard does not count explicit
                                levels = c(sprintf("L%02d", 1:10), NA), exclude = NULL),
                     B = factor(rep(c("x", "y"), length.out = 11)))
     r <- .val_al(d, vars = c("V", "B"), excl = TRUE)
-    expect_false(grepl("Too Many Categories", r$notices$content, fixed = TRUE))
+    expect_false(grepl("Too Many Categories", .native_notice_text(r), fixed = TRUE))
 })
 
 test_that("C28 (VAL-alluvial-16): Complex Visualization guard excludes dropped NA-weight rows", {
@@ -467,14 +467,14 @@ test_that("C28 (VAL-alluvial-16): Complex Visualization guard excludes dropped N
     g <- expand.grid(A = sprintf("A%02d", 1:10), B = sprintf("B%02d", 1:11))[1:101, ]
     g$w <- c(rep(1, 100), NA_real_)
     r <- .val_al(g, vars = c("A", "B"), engine = "ggalluvial", weight = "w")
-    expect_false(grepl("Complex Visualization", r$notices$content, fixed = TRUE))
+    expect_false(grepl("Complex Visualization", .native_notice_text(r), fixed = TRUE))
 })
 
 test_that("C15 (VAL-alluvial-17): sankeyStyle overriding non-sigmoid curveType is disclosed", {
     d <- .val_tiny_clean()
     r <- .val_al(d, vars = c("Stage", "Grade"), engine = "ggalluvial",
                  sankeyStyle = TRUE, curveType = "linear")
-    expect_match(r$notices$content, "Sigmoid", ignore.case = TRUE)
+    expect_match(.native_notice_text(r), "Sigmoid", ignore.case = TRUE)
 })
 
 test_that("C05 (VAL-alluvial-18): .a.yaml showFlowTable description matches weighted ordering", {
@@ -566,7 +566,7 @@ test_that("REV-alluvial-02 & 06: missing-axis zero-weight rows and fill-only NAs
     r_w0 <- .val_al(d_w0, vars = c("Stage", "Grade"), excl = FALSE,
                     engine = "ggalluvial", weight = "Weight", showFlowTable = TRUE)
     expect_false(any(grepl("(Missing)", r_w0$flowTable$asDF$path, fixed = TRUE)))
-    expect_false(grepl("shown as a '\\(Missing\\)' category", r_w0$notices$content))
+    expect_false(grepl("shown as a '\\(Missing\\)' category", .native_notice_text(r_w0)))
     expect_false(grepl("Paths containing '\\(Missing\\)'", r_w0$flowTable$notes[["base"]]$note))
 
     d_fna <- data.frame(
@@ -596,7 +596,7 @@ test_that("REV-alluvial-05: weighted tie detection is invariant under tiny posit
     d <- .val_tiny_clean()
     d$Weight <- d$Weight * 1e-13
     r <- .val_al(d, vars = c("Stage", "Grade", "Resp"), engine = "ggalluvial", weight = "Weight")
-    expect_false(grepl("tied with", r$notices$content, fixed = TRUE))
+    expect_false(grepl("tied with", .native_notice_text(r), fixed = TRUE))
 })
 
 test_that("REV-alluvial-07: continuous numeric fillGgalluvial (>20 unique values) is refused cleanly", {
@@ -607,7 +607,7 @@ test_that("REV-alluvial-07: continuous numeric fillGgalluvial (>20 unique values
     )
     r <- .val_al(d, vars = c("Stage", "Grade"), engine = "ggalluvial", fillGgalluvial = "Age")
     expect_null(r$plot$state)
-    expect_match(r$notices$content, "ERROR: Continuous Fill Variable Not Allowed")
+    expect_true(.native_notice_has(r, "ERROR", "Continuous Fill Variable Not Allowed"))
 })
 
 test_that("REV-alluvial-08 & 12: weighted flowTable/notice label rows accurately and suppress redundant Flow table hint", {
@@ -616,16 +616,16 @@ test_that("REV-alluvial-08 & 12: weighted flowTable/notice label rows accurately
                     engine = "ggalluvial", weight = "Freq", showFlowTable = TRUE)
     expect_equal(r_on$flowTable$getColumn("n")$title, "Rows")
     expect_equal(r_on$flowTable$getColumn("pct")$title, "Percent of rows")
-    expect_false(grepl("1 of 24 cases", r_on$notices$content, fixed = TRUE))
-    expect_match(r_on$notices$content, "1 of 24 rows")
-    expect_false(grepl("Switch on 'Flow table'", r_on$notices$content, fixed = TRUE))
+    expect_false(grepl("1 of 24 cases", .native_notice_text(r_on), fixed = TRUE))
+    expect_match(.native_notice_text(r_on), "1 of 24 rows")
+    expect_false(grepl("Switch on 'Flow table'", .native_notice_text(r_on), fixed = TRUE))
 
     r_off <- .val_al(tit, vars = c("Class", "Sex", "Age", "Survived"),
                      engine = "ggalluvial", weight = "Freq", showFlowTable = FALSE)
-    expect_true(grepl("Switch on 'Flow table'", r_off$notices$content, fixed = TRUE))
+    expect_true(grepl("Switch on 'Flow table'", .native_notice_text(r_off), fixed = TRUE))
 
     r_ea <- .val_al(.val_tiny_clean(), vars = c("Stage", "Grade"), engine = "easyalluvial")
-    expect_match(r_ea$notices$content, "Fill by \\(GG Alluvial\\)")
+    expect_match(.native_notice_text(r_ea), "Fill by \\(GG Alluvial\\)")
 })
 
 test_that("REV-alluvial-09: ggalluvial labelNodes + showCounts separate vertically without glyph overlap", {

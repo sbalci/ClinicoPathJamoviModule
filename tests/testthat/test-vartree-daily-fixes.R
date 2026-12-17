@@ -16,7 +16,7 @@ test_that('vartree clears computed outputs and recovers across invalid input', {
       expect_true(all(!nzchar(trimws(as.character(a$results[[id]]$content)))), info=paste(mode,id))
     }
     expect_equal(a$results$text2$rowCount, 0L, info=paste(mode,'text2'))
-    expect_false(grepl('Analysis Complete', as.character(a$results$notices$content), fixed=TRUE))
+    expect_false(grepl('Analysis Complete', as.character(.native_notice_text(a$results)), fixed=TRUE))
     p$.data <- d; o <- opts$option('vars'); o$value <- 'Stage'; p$.run()
     expect_match(as.character(a$results$reportSentence$content), 'N=6', fixed=TRUE)
     expect_match(as.character(a$results$text1$content), '<svg', fixed=TRUE)

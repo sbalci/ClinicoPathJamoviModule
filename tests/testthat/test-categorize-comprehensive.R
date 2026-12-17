@@ -568,7 +568,7 @@ test_that("All identical values trigger expected error", {
   )
   # Errors now render in the dedicated `notices` item; `todo` carries the
   # welcome text only and is blanked once a variable is chosen.
-  msg <- gsub("<[^>]*>", " ", as.character(res$notices$content))
+  msg <- gsub("<[^>]*>", " ", as.character(.native_notice_text(res)))
   expect_match(msg, "zero variability")
   expect_match(msg, "constant")
   expect_equal(nrow(res$freqTable$asDF), 0L)

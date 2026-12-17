@@ -814,3 +814,112 @@ layout <- paste0(.("Introductory text"), paste0("</p><h3>", .("Next section"), "
     assert not rg.FAIL, rg.FAIL
 print('multi-line .() splice check: ok')
 
+# Round 4 CPD follow-up (2026-12-17):
+# - check_i18n_padding covers single-quoted .('...'), escaped \n/\t edge whitespace, helper R/*.R, and tracks debt
+# - check_i18n_braced_escape is FAIL on shipped analyses (including single-quoted/multi-line), debt on D/P/T
+# - check_i18n_catalog_scope checks both unused catalog entries AND missing shipped R .() strings AND po/json drift
+with tempfile.TemporaryDirectory() as m:
+    write(m, 'jamovi/prod.a.yaml', 'name: prod\nmenuGroup: Exploration\noptions: []\n')
+    write(m, 'jamovi/draft.a.yaml', 'name: draft\nmenuGroup: ExplorationD\noptions: []\n')
+    write(m, 'R/prod.b.R', r'''a <- .(' leading single')
+b <- .("\nEscaped newline")
+c <- .("Clean \u03b1 escape")
+d <- .('Braced \u{03b1} escape')
+e <- .("Multi-line\nbraced \u{2192} escape")
+f <- .("Missing from catalog")
+''')
+    write(m, 'R/utils-helper.R', 'h <- .("helper trailing ")\n')
+    write(m, 'R/draft.b.R', 'x <- .(" draft padded")\ny <- .("Draft \\u{2022} bullet")\nz <- .("Unshipped missing")\n')
+    write(m, 'jamovi/i18n/catalog.pot', '''msgid ""
+msgstr ""
+
+msgid " leading single"
+msgstr ""
+
+msgid "\\nEscaped newline"
+msgstr ""
+
+msgid "Clean α escape"
+msgstr ""
+
+msgid "Braced \\u{03b1} escape"
+msgstr ""
+
+msgid "Multi-line\\nbraced \\u{2192} escape"
+msgstr ""
+
+msgid "helper trailing "
+msgstr ""
+
+msgid "Foreign unused string"
+msgstr ""
+''')
+    write(m, 'jamovi/i18n/tr.po', '''msgid ""
+msgstr ""
+
+msgctxt "IQR"
+msgid "Median"
+msgstr "Medyan"
+
+msgid "Clean α escape"
+msgstr "Temiz α kaçışı"
+''')
+    write(m, 'inst/i18n/tr.json', '''{
+  "domain": "messages",
+  "locale_data": {
+    "messages": {
+      "": {"domain": "messages", "lang": "tr"},
+      "IQR\\u0004Median": ["Medyan"],
+      "Clean \\u03b1 escape": ["Eski çeviri"]
+    }
+  }
+}
+''')
+    # Run in umbrella-like mode (without --root) so _file_shipped distinguishes prod vs draft
+    orig_argv = list(sys.argv)
+    repo_root = os.path.dirname(os.path.dirname(GATE))
+    try:
+        os.chdir(repo_root)
+        sys.argv = ['release_gate.py']
+        spec = importlib.util.spec_from_file_location('release_gate', GATE)
+        rg = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rg)
+        os.chdir(m)
+        rg.ROOT = m
+        rg.FULL = False
+        rg.FAIL.clear(); rg.WARN.clear(); rg.UNSHIPPED.clear()
+        rg._shipped.cache_clear()
+        rg.check_i18n_padding()
+        rg.check_i18n_braced_escape()
+        rg.check_i18n_catalog_scope()
+        fails, warns = '\n'.join(rg.FAIL), '\n'.join(rg.WARN)
+        assert '3 separator/padding sites' in fails, fails
+        assert 'prod.b.R:1' in fails and 'prod.b.R:2' in fails and 'utils-helper.R:1' in fails, fails
+        assert 'draft.b.R' not in fails and rg.UNSHIPPED['i18n_padding'] == 1, (fails, rg.UNSHIPPED)
+        assert '2 .() strings use a braced' in fails, fails
+        assert 'prod.b.R:4' in fails and 'prod.b.R:5' in fails and 'prod.b.R:3' not in fails, fails
+        assert 'draft.b.R' not in fails and rg.UNSHIPPED['i18n_braced_escape'] == 1, (fails, rg.UNSHIPPED)
+        assert '1 of 7 catalog.pot msgids are used by no source' in warns, warns
+        assert '1 shipped R .() string(s) are missing from catalog.pot' in warns and 'Missing from catalog' in warns, warns
+        assert 'Unshipped missing' not in warns, warns
+        assert 'tr (po_only=0, json_only=0, diff=1)' in warns, warns
+        # When tr.json matches tr.po (including msgctxt\x04msgid), po/json drift clears
+        write(m, 'inst/i18n/tr.json', '''{
+  "domain": "messages",
+  "locale_data": {
+    "messages": {
+      "": {"domain": "messages", "lang": "tr"},
+      "IQR\\u0004Median": ["Medyan"],
+      "Clean \\u03b1 escape": ["Temiz \\u03b1 kaçışı"]
+    }
+  }
+}
+''')
+        rg.WARN.clear()
+        rg.check_i18n_catalog_scope()
+        assert not any('out of sync' in w for w in rg.WARN), rg.WARN
+    finally:
+        os.chdir(repo_root)
+        sys.argv = orig_argv
+print('round-4 CPD follow-up i18n checks: ok')
+

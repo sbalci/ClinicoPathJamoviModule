@@ -775,7 +775,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # tables, plots, or Output columns never persist across run cycles or
         # early validation exits.
         .resetResults = function() {
-            self$results$notices$setContent("<div></div>")
+            .renderNativeNotices(self, list())
             .deleteTableRows(self$results$freqTable)
             self$results$freqTable$setNote("denom", NULL)
             .deleteTableRows(self$results$breakpointsTable)
@@ -1122,7 +1122,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             NULL
         },
 
-        .renderNotices = function(notice_html) {
+        .renderNotices = function(notice_entries) {
             # Render notices by severity: STRONG_WARNING -> WARNING -> INFO.
             # 'outOfRange' leads the warnings: it is the only feedback the
             # exclusion feature has, and it was once dropped from this list.
@@ -1133,15 +1133,13 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 "manualNearBoundary", "outlierSensitivity", "customEmpty",
                 "semanticFallback", "letteredFallback", "manualParsed", "manualBoundary",
                 "dataDrivenLeakage", "analysisComplete")
-            rendered <- character()
-            for (name in c(priority_order, setdiff(names(notice_html), priority_order))) {
-                if (!is.null(notice_html[[name]])) {
-                    rendered <- c(rendered, notice_html[[name]])
+            ordered <- list()
+            for (name in c(priority_order, setdiff(names(notice_entries), priority_order))) {
+                if (!is.null(notice_entries[[name]])) {
+                    ordered[[length(ordered) + 1L]] <- notice_entries[[name]]
                 }
             }
-            if (length(rendered) > 0) {
-                self$results$notices$setContent(paste(rendered, collapse = ""))
-            }
+            .renderNativeNotices(self, ordered)
         },
 
         .run = function() {
@@ -1160,17 +1158,17 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Get data ----
             varname <- self$options$var
 
-            # Errors and notices are rendered as HTML in the `notices` item to
-            # support rich multi-line panels; `todo` keeps the welcome text
-            # only, so a warning never appears under "Instructions".
-            .errBox <- function(msg) {
-                paste0("<div style='padding: 15px; background-color: rgba(216, 33, 50, 0.18); border-left: 4px solid #dc3545; color: inherit; border-radius: 5px;'><strong>", .("Error"), ":</strong> ", msg, "</div>")
+            # Errors and notices use native jmvcore::Notice banners; `todo`
+            # keeps the welcome text only, so a warning never appears under
+            # "Instructions".
+            .emitError <- function(msg) {
+                .renderNativeNotices(self, list(list(type = "ERROR", content = msg)))
             }
 
             if (!(varname %in% names(self$data))) {
-                self$results$notices$setContent(.errBox(.fmt(
+                .emitError(.fmt(
                     .("Variable '{var}' not found in dataset. Please select a valid variable from the data."),
-                    var = htmltools::htmlEscape(varname))))
+                    var = varname))
                 return()
             }
 
@@ -1178,9 +1176,9 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Check if numeric
             if (!is.numeric(x)) {
-                self$results$notices$setContent(.errBox(.fmt(
+                .emitError(.fmt(
                     .("Variable '{var}' is not numeric. Categorization requires a continuous numeric variable."),
-                    var = htmltools::htmlEscape(varname))))
+                    var = varname))
                 return()
             }
 
@@ -1199,15 +1197,15 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Basic sanity checks: enough observations, then variability
             if (length(x_clean) < 2) {
-                self$results$notices$setContent(.errBox(.fmt(
+                .emitError(.fmt(
                     .("Variable '{var}' has {n} non-missing observation(s). At least two are needed to form categories."),
-                    var = htmltools::htmlEscape(varname), n = length(x_clean))))
+                    var = varname, n = length(x_clean)))
                 return()
             }
             if (min(x_clean) == max(x_clean)) {
-                self$results$notices$setContent(.errBox(.fmt(
+                .emitError(.fmt(
                     .("Variable '{var}' has zero variability (constant value). Cannot create categories from a constant variable."),
-                    var = htmltools::htmlEscape(varname))))
+                    var = varname))
                 return()
             }
 
@@ -1230,14 +1228,14 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             valid_methods <- c("equal", "quantile", "manual", "meansd", "median", "jenks")
             if (!is.character(method) || length(method) != 1L || is.na(method) ||
                 !(method %in% valid_methods)) {
-                self$results$notices$setContent(.errBox(.("Invalid binning method selected.")))
+                .emitError(.("Invalid binning method selected."))
                 return()
             }
             if (method %in% c("equal", "quantile", "jenks")) {
                 if (!is.numeric(nbins) || length(nbins) != 1L || !is.finite(nbins) ||
                     nbins < 2 || nbins > 20 || nbins != floor(nbins)) {
-                    self$results$notices$setContent(.errBox(
-                        .("Number of categories must be an integer between 2 and 20.")))
+                    .emitError(
+                        .("Number of categories must be an integer between 2 and 20."))
                     return()
                 }
                 nbins <- as.integer(nbins)
@@ -1245,8 +1243,8 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (method == "meansd") {
                 if (!is.numeric(sdmult) || length(sdmult) != 1L || !is.finite(sdmult) ||
                     sdmult < 0.5 || sdmult > 3) {
-                    self$results$notices$setContent(.errBox(
-                        .("SD multiplier must be a finite number between 0.5 and 3.")))
+                    .emitError(
+                        .("SD multiplier must be a finite number between 0.5 and 3."))
                     return()
                 }
             }
@@ -1254,7 +1252,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 seed_val <- self$options$seed
                 if (!is.numeric(seed_val) || length(seed_val) != 1L || !is.finite(seed_val) ||
                     seed_val != floor(seed_val)) {
-                    self$results$notices$setContent(.errBox(.("Random seed must be a finite integer.")))
+                    .emitError(.("Random seed must be a finite integer."))
                     return()
                 }
             }
@@ -1262,7 +1260,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             label_opt <- self$options$labels
             if (!is.character(label_opt) || length(label_opt) != 1L || is.na(label_opt) ||
                 !(label_opt %in% valid_labels)) {
-                self$results$notices$setContent(.errBox(.("Invalid category label style selected.")))
+                .emitError(.("Invalid category label style selected."))
                 return()
             }
 
@@ -1278,15 +1276,15 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (method == "manual") {
                 manual_vals <- private$.parseManualBreaks(manual_breaks)
                 if (is.null(manual_vals)) {
-                    self$results$notices$setContent(.errBox(
-                        .("Invalid manual break points. Please enter comma-separated numeric values (e.g., 0, 25, 50, 75, 100) and use a period as the decimal separator (2.5, not 2,5).")))
+                    .emitError(
+                        .("Invalid manual break points. Please enter comma-separated numeric values (e.g., 0, 25, 50, 75, 100) and use a period as the decimal separator (2.5, not 2,5)."))
                     return()
                 }
                 # One break point defines no interval once the data range is
                 # no longer added around it.
                 if (exclude_oor && length(unique(manual_vals)) < 2) {
-                    self$results$notices$setContent(.errBox(
-                        .("Out-of-range value exclusion needs at least two distinct break points, because a single break point defines no interval. Enter two or more, or turn the exclusion off so the data minimum and maximum supply the outer bounds.")))
+                    .emitError(
+                        .("Out-of-range value exclusion needs at least two distinct break points, because a single break point defines no interval. Enter two or more, or turn the exclusion off so the data minimum and maximum supply the outer bounds."))
                     return()
                 }
             }
@@ -1302,9 +1300,9 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("Median split is not possible: the median ({median}) equals the minimum of the data because {pct}% of the observations are tied at that value, so no observations lie strictly below the median and two break points coincide. Use manual break points with a clinically defined cut-off, or equal intervals or natural breaks, which can place a boundary above the tied value.")
                     else
                         .("Median split is not possible: the median ({median}) equals the maximum of the data because {pct}% of the observations are tied at that value, so no observations lie strictly above the median and two break points coincide. Use manual break points with a clinically defined cut-off, or equal intervals or natural breaks, which can place a boundary below the tied value.")
-                    self$results$notices$setContent(.errBox(.fmt(tpl,
+                    .emitError(.fmt(tpl,
                         median = base::format(med),
-                        pct = round(100 * mean(x_clean == med), 1))))
+                        pct = round(100 * mean(x_clean == med), 1)))
                     return()
                 }
             }
@@ -1328,31 +1326,19 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Validate breaks with detailed error messages
             validation <- private$.validateBreaks(breaks)
             if (!validation$valid) {
-                self$results$notices$setContent(.errBox(.fmt(
+                .emitError(.fmt(
                     .("Break point validation failed: {reason}"),
-                    reason = htmltools::htmlEscape(validation$message))))
+                    reason = validation$message))
                 return()
             }
 
             # Check if custom labels match number of categories
             n_categories <- length(breaks) - 1
 
-            # Collect notice HTML chunks for prioritized rendering in the
-            # dedicated `notices` HTML panel.
+            # Collect structured notices for prioritized native rendering.
             notice_html <- list()
             .noticeBox <- function(level, msg) {
-                # Translucent tints composite to the previous pastel over a
-                # white pane and stay readable on jamovi's dark theme, matching
-                # .errBox above and the R-code box below. An opaque pastel with
-                # pinned dark text renders as a bright island in dark mode.
-                cfg <- switch(level,
-                    STRONG_WARNING = list(bg = "rgba(255, 193, 7, 0.18)", border = "#ff9800", title = .("Strong warning")),
-                    WARNING        = list(bg = "rgba(255, 193, 7, 0.12)", border = "#ffc107", title = .("Warning")),
-                    INFO           = list(bg = "rgba(23, 162, 184, 0.12)", border = "#17a2b8", title = .("Note")))
-                paste0(
-                    "<div style='padding: 12px 15px; margin: 6px 0; background-color: ", cfg$bg,
-                    "; border-left: 4px solid ", cfg$border, "; color: inherit",
-                    "; border-radius: 4px;'><strong>", cfg$title, ":</strong> ", msg, "</div>")
+                list(type = level, content = msg)
             }
 
             # WARNING: Inf/-Inf were set to missing above
@@ -1484,9 +1470,9 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # the count beside it. .generateLabels() now guarantees unique
             # labels; this catches anything it cannot.
             if (nlevels(x_cat) != n_categories) {
-                self$results$notices$setContent(.errBox(.fmt(
+                .emitError(.fmt(
                     .("Category labels collided: {nbreaks} break points define {nint} intervals but only {ncat} distinct categories were produced, so two or more intervals would be merged into one row. The frequency table and the added variable would not match the break points, so no results are shown. Choose a different label style (Numbered or Lettered), or reduce the number of categories so the boundaries are further apart."),
-                    nbreaks = length(breaks), nint = n_categories, ncat = nlevels(x_cat))))
+                    nbreaks = length(breaks), nint = n_categories, ncat = nlevels(x_cat)))
                 return()
             }
 

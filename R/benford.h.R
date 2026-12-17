@@ -46,7 +46,6 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     inherit = jmvcore::Group,
     active = list(
         welcome = function() private$.items[["welcome"]],
-        notices = function() private$.items[["notices"]],
         explanation = function() private$.items[["explanation"]],
         dataWarning = function() private$.items[["dataWarning"]],
         summary = function() private$.items[["summary"]],
@@ -74,13 +73,6 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="Getting Started",
                 visible=FALSE,
                 clearWith=list()))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "var",
-                    "digits")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="explanation",
@@ -210,7 +202,6 @@ benfordBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$explanation} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$dataWarning} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a table \cr

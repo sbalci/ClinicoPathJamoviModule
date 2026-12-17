@@ -285,15 +285,15 @@ test_that("missing-value exclusion reports the rows it removed; missingness is j
   d <- data.frame(grp = factor(rep(c("A", "B"), each = 10)), x = c(rnorm(14), rep(NA, 6)))
   # 6 of 20 rows (30%) carry a missing x -> WARNING, top panel
   res <- do.call(crosstable, list(data = d, vars = "x", group = "grp", sty = "arsenal", excl = TRUE))
-  expect_true(res$notices$visible)
-  expect_match(res$notices$content, "removed 6 of 20 rows")
+  expect_gt(length(.native_notices(res)), 0L)
+  expect_match(.native_notice_text(res), "removed 6 of 20 rows")
   # the > 20% missing warning used to be computed AFTER naOmit, so it could never fire
   expect_match(ct_text(res$dataQualityNotice$content), "High missing data in x")
   # a small exclusion is an INFO note below the table, not a warning above it
   d2 <- d; d2$x[15:20] <- 1; d2$x[1] <- NA
   res2 <- do.call(crosstable, list(data = d2, vars = "x", group = "grp", sty = "arsenal", excl = TRUE))
   expect_match(res2$notes$content, "removed 1 of 20 rows")
-  expect_false(grepl("removed 1 of 20", res2$notices$content))
+  expect_false(grepl("removed 1 of 20", .native_notice_text(res2)))
 })
 
 test_that("low expected counts escalate only when a chi-square will actually be run", {
@@ -319,11 +319,11 @@ test_that("INFO notes render below the table, errors above it", {
   expect_true(res$notes$visible)
   expect_match(res$notes$content, "coded categories")
   expect_match(res$notes$content, "gtsummary style")
-  expect_false(grepl("coded categories", res$notices$content))
+  expect_false(grepl("coded categories", .native_notice_text(res)))
   # a one-level grouping variable is an ERROR -> top `notices` item, nothing below
   one <- data.frame(g = factor(rep("A", 30)), x = rnorm(30))
   err <- crosstable(data = one, vars = "x", group = "g")
-  expect_match(err$notices$content, "^ERROR: Only one group")
+  expect_true(.native_notice_has(err, "ERROR", "Only one group"))
   expect_false(err$notes$visible)
 })
 
@@ -403,13 +403,13 @@ test_that("all-missing and single-valued variables are reported, not surfaced as
   for (sty in names(ct_main)) {
     res <- crosstable(data = d, vars = c("x", "gone", "one"), group = "grp", sty = sty)
     expect_false(res$errorNotice$visible, info = sty)
-    expect_match(res$notices$content, "no non-missing values", info = sty)
-    expect_match(res$notices$content, "single value", info = sty)
+    expect_match(.native_notice_text(res), "no non-missing values", info = sty)
+    expect_match(.native_notice_text(res), "single value", info = sty)
     expect_gt(nchar(as.character(res[[ct_main[[sty]]]]$content)), 0)
   }
   # finalfit is the one engine that cannot hold the single-valued row
   only <- crosstable(data = d, vars = "one", group = "grp", sty = "finalfit")
-  expect_match(only$notices$content, "Nothing left to tabulate")
+  expect_match(.native_notice_text(only), "Nothing left to tabulate")
   expect_false(only$errorNotice$visible)
   expect_gt(nchar(as.character(crosstable(data = d, vars = "one", group = "grp", sty = "arsenal")$tablestyle1$content)), 0)
 })

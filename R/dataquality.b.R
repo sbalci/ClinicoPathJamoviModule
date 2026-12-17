@@ -176,25 +176,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
     },
 
     .renderNotices = function() {
-        has_notices <- length(private$.noticeList) > 0L
-        self$results$notices$setVisible(has_notices)
-        if (!has_notices) {
-            self$results$notices$setContent("")
-            return()
-        }
-
-        # Plain text only notices avoid HTML by project convention; the Preformatted
-        # output item renders this literally (no markup, no injection surface).
-        blocks <- vapply(private$.noticeList, function(notice) {
-            prefix <- switch(notice$type,
-                ERROR          = paste0(.("Error"), ": "),
-                STRONG_WARNING = paste0(.("Warning"), ": "),
-                WARNING        = paste0(.("Warning"), ": "),
-                "")
-            paste0(prefix, notice$title, "\n", notice$content)
-        }, character(1))
-
-        self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+        .renderNativeNotices(self, private$.noticeList)
     },
 
     # A plot renderer cannot populate a results element, so when a plot fails the
@@ -2120,7 +2102,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
 
             "<p><strong>", h(.("Actions:")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
-            li(.("Don't automatically delete outliers"), .("- may represent true biological variation")),
+            li(.("Don't automatically delete outliers:"), .("they may represent true biological variation")),
             lip(.("Verify against source data for transcription errors")),
             lip(.("Consider robust statistical methods (median-based, trimmed means)")),
             lip(.("Run sensitivity analysis with/without outliers")),

@@ -9,7 +9,7 @@ children:
     stretchFactor: 1
     children:
       - type: TargetLayoutBox
-        label: Categorical reader variables
+        label: Categorical Reader Variables
         children:
           - type: VariablesListBox
             name: vars
@@ -17,14 +17,14 @@ children:
             isTarget: true
             itemDropBehaviour: emptyspace
       - type: TargetLayoutBox
-        label: Case ID variable (optional)
+        label: Case ID Variable (optional)
         children:
           - type: VariablesListBox
             name: caseID
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: Reference/expert standard (optional)
+        label: Reference/Expert Standard (optional)
         children:
           - type: VariablesListBox
             name: referenceStandard
@@ -32,7 +32,7 @@ children:
             isTarget: true
             enable: (performClustering || categoryAnalysis || pathologyContext || readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
       - type: TargetLayoutBox
-        label: Trend sequence variable (optional)
+        label: Trend Sequence Variable (optional)
         children:
           - type: VariablesListBox
             name: sequenceVariable
@@ -40,14 +40,14 @@ children:
             isTarget: true
             enable: (readerWorkflow:off && (agreementTrendAnalysis))
       - type: TargetLayoutBox
-        label: Numeric reader scores
+        label: Numeric Reader Scores
         children:
           - type: VariablesListBox
             name: readerScores
             isTarget: true
             enable: (readerWorkflow:numeric_cutoff)
       - type: TargetLayoutBox
-        label: Patient/cluster ID (optional)
+        label: Patient/Cluster ID (optional)
         children:
           - type: VariablesListBox
             name: readerCluster
@@ -81,7 +81,7 @@ children:
   - type: ComboBox
     name: readerWorkflow
   - type: CollapseBox
-    label: Reference interpretation and reader study design
+    label: Reference Interpretation and Reader Study Design
     collapsed: true
     children:
     - type: ComboBox
@@ -214,7 +214,7 @@ children:
         name: readerCode
         enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
   - type: CollapseBox
-    label: 'Step 1: Core agreement analysis'
+    label: 'Step 1: Core Agreement Analysis'
     collapsed: false
     children:
       - type: LayoutBox
@@ -249,7 +249,7 @@ children:
             enable: (readerWorkflow:off)
             label: Conger's exact kappa (rater-specific marginals)
   - type: CollapseBox
-    label: 'Step 2: Clinical output and interpretation'
+    label: 'Step 2: Clinical Output and Interpretation'
     collapsed: false
     children:
       - type: LayoutBox
@@ -308,7 +308,7 @@ children:
             label: Color theme
             enable: (readerWorkflow:off && (heatmap))
   - type: CollapseBox
-    label: 'Advanced: Consensus analysis'
+    label: 'Advanced: Consensus Analysis'
     collapsed: true
     children:
       - type: LayoutBox
@@ -331,7 +331,7 @@ children:
             label: Case-by-case consensus results
             enable: (readerWorkflow:off && (consensus))
   - type: CollapseBox
-    label: 'Advanced: Statistical methods (Krippendorff, ICC, Gwet, etc.)'
+    label: 'Advanced: Statistical Methods (Krippendorff, ICC, Gwet, etc.)'
     collapsed: true
     children:
       - type: LayoutBox
@@ -383,7 +383,7 @@ children:
             label: Interval method
             enable: (readerWorkflow:off && (bootstrap || agreementStabilityAnalysis))
   - type: CollapseBox
-    label: 'Advanced: Diagnostic style clustering (Usubutun method)'
+    label: 'Advanced: Diagnostic Style Clustering (Usubutun method)'
     collapsed: true
     children:
       - type: LayoutBox
@@ -510,7 +510,7 @@ children:
 
               META_specialty   | GYN     | GYN     | GEN
   - type: CollapseBox
-    label: 'Advanced: Detailed analysis (pairwise, bias, trends)'
+    label: 'Advanced: Detailed Analysis (pairwise, bias, trends)'
     collapsed: true
     children:
       - type: LayoutBox
@@ -561,7 +561,7 @@ children:
             enable: (readerWorkflow:off)
             label: Agreement stability (bootstrap)
   - type: CollapseBox
-    label: 'Planning: Study design and sample size'
+    label: 'Planning: Study Design and Sample Size'
     collapsed: true
     children:
       - type: LayoutBox
@@ -582,7 +582,7 @@ children:
             format: number
             enable: (readerWorkflow:off && (sampleSizePlanning))
   - type: CollapseBox
-    label: 'Technical: System options'
+    label: 'Technical: System Options'
     collapsed: true
     children:
       - type: LayoutBox

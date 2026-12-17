@@ -6105,7 +6105,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     return()
                 }
 
-                table$setNote("design", .("Each test uses one value per rater, so the sample size is the number of raters; p-values are not adjusted across characteristics. Categorical characteristics use Fisher's exact test (10,000 simulations, seeded) when any expected count is below 5; effect size is Cramer's V, or epsilon-squared for numeric characteristics."))
+                table$setNote("design", .("Each test uses one value per rater, so the sample size is the number of raters; p-values are not adjusted across characteristics. Categorical characteristics use Fisher's exact test (10,000 simulations, seeded) when any expected count is below 5; effect size is Cram\u00e9r's V, or epsilon-squared for numeric characteristics."))
 
                 # Test each characteristic
                 for (char_name in names(characteristics_data)) {

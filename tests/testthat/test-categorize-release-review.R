@@ -88,7 +88,7 @@ test_that("collapsed quantile bins are reported, not silently accepted", {
   # 60% ties make three of the five quartile breaks identical
   x <- c(rep(0, 60), 1:40)
   res <- ca(data.frame(lab = x), var = "lab", method = "quantile", nbins = 4)
-  msg <- ca_txt(res$notices$content)
+  msg <- ca_txt(.native_notice_text(res))
 
   expect_match(msg, "Bin collapse")
   expect_match(msg, "requested 4 categories but only 2")
@@ -97,7 +97,7 @@ test_that("collapsed quantile bins are reported, not silently accepted", {
 
 test_that("a constant variable is refused with a clear message", {
   res <- ca(data.frame(v = rep(50, 10)), var = "v", method = "equal", nbins = 3)
-  msg <- ca_txt(res$notices$content)
+  msg <- ca_txt(.native_notice_text(res))
   expect_match(msg, "zero variability")
   expect_equal(nrow(res$freqTable$asDF), 0L)
 })

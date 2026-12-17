@@ -128,26 +128,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         .renderNotices = function() {
-            if (length(private$.noticeList) == 0) {
-                self$results$notices$setContent("")
-                return()
-            }
-
-            # Plain text only notices avoid HTML by project convention; the Preformatted
-            # output item renders this literally (no markup, no injection surface).
-            blocks <- vapply(private$.noticeList, function(notice) {
-                # The severity label and the title are one template, so a
-                # translator controls the punctuation between them.
-                heading <- switch(notice$type,
-                    ERROR          = .("ERROR: {title}"),
-                    STRONG_WARNING = .("WARNING: {title}"),
-                    WARNING        = .("WARNING: {title}"),
-                    INFO           = .("NOTE: {title}"),
-                    "{title}")
-                paste0(.fmt(heading, title = notice$title), "\n", notice$content)
-            }, character(1))
-
-            self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         # Validate weight variable for weighted alluvial plots

@@ -182,7 +182,7 @@ grep -n "addRow(rowKey" R/<fn>.b.R     # a fixed / option-determined row set bel
 grep -n "visible: *( *!" jamovi/<fn>.r.yaml   # a leading "!" is silently ALWAYS VISIBLE
 grep -nE '\.\(\s*"[[:space:],;:.]|\.\(\s*"[^"]*[[:space:]]"\s*[,)]' R/<fn>.b.R   # separator/padding inside .()
 grep -nE '^\s*(type: *(File|Text)|mode: *vector)\s*$' jamovi/<fn>.a.yaml jamovi/<fn>.r.yaml; grep -n '^minApp' jamovi/0000.yaml   # File/Text need module-wide `minApp: 28.4.0` (File) / `28.11.0` (Text) (Text table columns are false hits); vector = bounded-mark plots only
-python3 tools/release_gate.py          # requiresData, CollapseBox Title Case, refs, .() " [..]"/\u{}/padding, translation %-specifiers, notice title colours (FAIL = blocking)
+python3 tools/release_gate.py          # requiresData (both FAIL), state_payload (direct & indirect FAIL), refs incl. url (FAIL), .() " [..]"/\u{}/padding (FAIL), translation %-specifiers (FAIL), TODO/FIXME (FAIL), catalog scope + po/json sync, CollapseBox Title Case, notice title colours (FAIL = blocking)
 #   round-8 WARNs (2026-10-23 meddecide): html_tables, error_presentation, variables_first, level_as_string,
 #   number_list_strings, default_guidance, empty_preformatted, setnote_errors, uyaml_structure,
 #   plot_theme_option, label_notation, text_number_cells, notice_myths
@@ -209,7 +209,7 @@ Checklist:
 - [ ] No `style=` attribute sets a hex `background-color` without a `color:`. Pale
       panel fills are translucent `rgba()` + `color: inherit`; saturated chips keep
       their fill but declare an explicit foreground.
-- [ ] Only the five structural HTML entities appear. Everything else is a `\uXXXX` escape — never braced `\u{}` inside `.()`, which the catalog extractor cannot read.
+- [ ] Only the five structural HTML entities appear. Everything else is a `\uXXXX` escape — never braced `\u{}` inside `.()`, which the catalog extractor cannot read (`check_i18n_braced_escape` **FAIL**).
 - [ ] `setVisible(FALSE)` never signals failure; nothing is written to a hidden element;
       no `.init()`-hides / `.run()`-restores pair (use the declarative `visible:`).
 - [ ] Table rows that depend only on options or data shape are created in `.init()` and
@@ -217,10 +217,14 @@ Checklist:
 - [ ] `warning()` is reserved for internal diagnostics; anything the user would notice
       goes to a notice element.
 - [ ] Every `.()` wraps a complete sentence with `{}` placeholders — no `paste()`/`paste0()`
-      splices, no single-word `ifelse(..., .("word"), ...)` (`check_i18n_splices`), no leading/trailing
-      space, no `\n` inside the string, and no bare English severity prefixes (`"ERROR: "`,
-      `"WARNING: "`) in notice renderers (`check_notice_channels`). `jmvcore::reject()` messages
-      are wrapped too — but never `.()` inside a file-level (non-R6) helper (#122).
+      splices, no single-word `ifelse(..., .("word"), ...)` (`check_i18n_splices`), no indirect
+      nesting of one `.()` variable inside another `.()` template (verify with a `«…»`
+      pseudo-translator), no leading/trailing space or escaped `\n`/`\t` inside double- or
+      single-quoted `.()` (`check_i18n_padding` **FAIL**), no `.("...")` examples inside R `#`
+      comments (`jamovi-compiler` extracts them), and no bare English severity prefixes
+      (`"ERROR: "`, `"WARNING: "`) in notice renderers (`check_notice_channels`).
+      `jmvcore::reject()` messages are wrapped too — but never `.()` inside a file-level
+      (non-R6) helper (#122).
 - [ ] Every `Image` whose renderer reaches `self$data` — directly or through any `private$`
       helper (`.cleandata()`, `.getData()`, a model refit) — declares `requiresData: true`;
       an `Image` that draws only from `image$state` does not.

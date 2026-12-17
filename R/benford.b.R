@@ -92,51 +92,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         .renderNotices = function() {
-            # Visibility is set on BOTH branches from this one place, so an
-            # empty "Important Information" heading never sits over a clean run
-            # and a notice is never written to an item that has been hidden.
-            if (length(private$.noticeList) == 0) {
-                self$results$notices$setContent("")
-                self$results$notices$setVisible(FALSE)
-                return()
-            }
-            self$results$notices$setVisible(TRUE)
-            # Most severe first. Notices are appended in whatever order the code
-            # reaches them, so an analysis-stopping ERROR could sit below an
-            # advisory WARNING: a variable holding Inf values AND fewer than 30
-            # valid observations adds the non-finite WARNING first and the stop
-            # ERROR second. severity_rank is a local DISPLAY rank keyed by the
-            # type NAME - deliberately NOT jmvcore::NoticeType's integer codes,
-            # and nothing maps an integer back to a name, so the off-by-one that
-            # has bitten other files here cannot reappear. The seq_along key
-            # sorts stably, preserving insertion order within one level.
-            severity_rank <- c(ERROR = 1L, WARNING = 2L, INFO = 3L)
-            ranks <- severity_rank[
-                vapply(private$.noticeList, function(n) n$type, character(1))]
-            ordered_notices <- private$.noticeList[
-                order(ranks, seq_along(ranks), na.last = TRUE)]
-            blocks <- vapply(ordered_notices, function(notice) {
-                # ERROR / WARNING / INFO are the three levels this analysis
-                # actually uses and each renders distinctly. STRONG_WARNING was
-                # retired rather than given a louder prefix: it rendered as the
-                # literal "WARNING: " too, so the level was invisible, and its two
-                # call sites say the METHOD DOES NOT APPLY (short range, small
-                # sample) rather than that the data are bad. This module reports
-                # what it measured and does not grade, so a louder prefix on those
-                # two would have been the wrong register.
-                # The switch KEYS are internal type codes and stay English; the
-                # values are printed. ": " is composed outside .() so no
-                # translatable string carries trailing punctuation.
-                prefix <- switch(notice$type,
-                    ERROR   = .("Error"),
-                    WARNING = .("Warning"),
-                    INFO    = .("Note"),
-                    "")
-                if (nzchar(prefix))
-                    prefix <- paste0(prefix, ": ")
-                paste0(prefix, notice$title, "\n", notice$content)
-            }, character(1))
-            self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         # No p-value is exactly zero, so never print one. "%.4f" renders any p
@@ -482,7 +438,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "<p><strong>", .("Warning: Data spans less than two orders of magnitude."), "</strong></p>",
                     "<p>", .("Benford's Law works best when data spans multiple orders of magnitude (e.g., values ranging from 10 to 1000+)."), "</p>",
                     # One sentence, one .(). The range used to be assembled from
-                    # the fragments .("to") and .("orders of magnitude") glued
+                    # the fragments "to" and "orders of magnitude" glued
                     # around bare numbers, which gives a translator three
                     # unconnected pieces in fixed English word order.
                     # The decade count is always rendered with two decimals: a

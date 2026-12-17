@@ -115,12 +115,17 @@ in §31 and the [external audit learning guide](jamovi_external_audit_learning_g
 - `tools/test_release_gate.py` — self-check that the §30 gate rules fire on a module breaking each one
 - `tools/release_gate.py` — implemented static checks; FAILs on a shipped hit and prints
   the rest as `promotion debt`. Includes `check_column_formats` (§21), `check_fabricated_stats` (§20),
-  `check_state_payload` (§17, with a measured `# state-payload:` waiver), `check_text_number_cells`
-  (**FAIL** since 2026-12-05, §6), `check_min_app` (**FAIL** on non-3-part semver `minApp` floats,
-  `ggforce >= 0.5.0` under `minApp < 28.0.0`, and File/Text below floor, §30), `check_menu_icons`
-  (§30), `check_notice_channels` (§13, recognises `.renderNativeNotices()`), `check_i18n_splices`
-  (§9), `check_control_sentencecase` (§12), and extended `check_label_notation` (R package names
-  incl. `easyalluvial`/`RColorBrewer`, `theme_*`, unaccented `Cramer's V`, §12)
+  `check_state_payload` (direct & indirect **FAIL**, §17, with a measured `# state-payload:` waiver),
+  `check_requires_data` (missing & surplus **FAIL**, §15), `check_refs` (dangling, incomplete, and
+  missing `url` **FAIL**, §1), `check_todo_comments` (**FAIL**, §18), `check_i18n_padding` (whole
+  literals across quotes/escapes/helpers **FAIL**, §9), `check_i18n_braced_escape` (**FAIL** since
+  2026-12-17, §9), `check_i18n_po_formats` (**FAIL**, §9), `check_i18n_catalog_scope` (unused
+  `catalog.pot` msgids, missing shipped `R/*.R` `.()` strings, and `.po`/`inst/i18n/*.json` sync, §9),
+  `check_text_number_cells` (**FAIL** since 2026-12-05, §6), `check_min_app` (**FAIL** on non-3-part
+  semver `minApp` floats, `ggforce >= 0.5.0` under `minApp < 28.0.0`, and File/Text below floor, §30),
+  `check_menu_icons` (§30), `check_notice_channels` (§13, recognises `.renderNativeNotices()`),
+  `check_i18n_splices` (§9), `check_control_sentencecase` (§12), and extended `check_label_notation`
+  (R package names incl. `easyalluvial`/`RColorBrewer`, `theme_*`, unaccented `Cramer's V`, §12)
 - `jamovi_external_audit_learning_guide.md` — per-finding coverage map and test recipes;
   explicitly records what the generic gates cannot prove, including `clearWith` completeness,
   numerical encodings, row mapping and saved-file/export behaviour

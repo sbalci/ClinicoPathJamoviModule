@@ -303,9 +303,9 @@ test_that("C21: power advisory guard thresholds fire accurately at t-1, t, t+1",
       A = factor(c(rep("P", k), rep("N", n - k)), levels = c("N", "P")),
       B = factor(rep(c("P", "N"), length.out = n), levels = c("N", "P"))
     )
-    as.character(suppressWarnings(suppressMessages(
+    as.character(.native_notice_text(suppressWarnings(suppressMessages(
       vn_call(d, var1 = "A", var1true = "P", var2 = "B", var2true = "P", show_ggvenn = FALSE)
-    ))$notices$content)
+    ))))
   }
   expect_match(notice_for(4L, 100L), "Very Few Positive Cases", fixed = TRUE)
   expect_false(grepl("Very Few Positive Cases", notice_for(5L, 100L), fixed = TRUE))
@@ -511,8 +511,8 @@ test_that("C21: all-addNA variable reports 'only missing values' instead of 'Ava
   # Oracle: explicit NA factor level represents missing data, not a valid category
   d <- data.frame(A = addNA(factor(c(NA, NA, NA))), B = factor(c("Pos", "Neg", "Pos")))
   res <- suppressWarnings(suppressMessages(vn_call(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos", show_ggvenn = FALSE)))
-  expect_match(as.character(res$notices$content), "only missing values", fixed = TRUE)
-  expect_match(as.character(res$notices$content), "ERROR:", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(res)), "only missing values", fixed = TRUE)
+  expect_true(.native_notice_has(res, "ERROR"))
 })
 
 test_that("C22: empty dataset with var1 and var2 selected hides welcome panel", {
@@ -546,7 +546,7 @@ test_that("IND-venn-01: public wrapper excludes numeric NaN instead of scoring l
   expect_identical(as.integer(res$summary$asDF$totalCount), c(4L, 4L))
   expect_identical(as.integer(res$summary$asDF$trueCount), c(1L, 2L))
   expect_identical(as.integer(res$summary$asDF$falseCount), c(3L, 2L))
-  expect_match(as.character(res$notices$content), "CASE EXCLUSION: 1 case (20.0%)", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(res)), "CASE EXCLUSION: 1 case (20.0%)", fixed = TRUE)
 })
 
 test_that("IND-venn-02: ggVennDiagram colorPalette exposes only strictly monotonic sequential/viridis palettes with legend", {
@@ -654,13 +654,13 @@ test_that("IND-venn-07: runtime notices fire for UpSetR sortBy='none', ComplexUp
     d_cu15, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos",
     show_ggvenn = FALSE, show_upsetR = TRUE, sortBy = "none"
   )))
-  expect_match(as.character(ru$notices$content), "Unsorted Order Is Not Supported by UpSetR", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(ru)), "Unsorted Order Is Not Supported by UpSetR", fixed = TRUE)
 
   rc <- suppressWarnings(suppressMessages(vn_call(
     d_cu15, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos",
     show_ggvenn = FALSE, show_complexUpset = TRUE, minSize = 15L
   )))
-  expect_match(as.character(rc$notices$content), "Minimum Intersection Size Hides All Positive Intersections", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(rc)), "Minimum Intersection Size Hides All Positive Intersections", fixed = TRUE)
 
   hp <- ClinicoPath::histopathology
   r5 <- suppressWarnings(suppressMessages(vn_call(
@@ -673,19 +673,15 @@ test_that("IND-venn-07: runtime notices fire for UpSetR sortBy='none', ComplexUp
   )))
   expect_true(isTRUE(r5$plotGgVennDiagram$visible))
   expect_false(isTRUE(r5$plotGgvenn$visible))
-  expect_match(as.character(r5$notices$content), "Defaulting to the ggVennDiagram Plot", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r5)), "Defaulting to the ggVennDiagram Plot", fixed = TRUE)
 })
 
-test_that("IND-venn-08a: notices$clearWith includes all notice-emitting options", {
+test_that("IND-venn-08a: venn uses native jmvcore::Notice instead of a legacy notices item", {
   path <- testthat::test_path("..", "..", "jamovi", "venn.r.yaml")
   skip_if_not(file.exists(path), "venn.r.yaml not reachable")
   ry <- yaml::read_yaml(path)
-  notices_item <- Filter(function(x) identical(x$name, "notices"), ry$items)[[1]]
-  cw <- unlist(notices_item$clearWith)
-  needed <- c("minSize", "shapeType", "edgeColor", "setLabelColor", "sortBy",
-              "show_ggvenn", "show_ggVennDiagram", "show_upsetR", "show_complexUpset",
-              "showMembershipTable", "membershipGroups")
-  expect_true(all(needed %in% cw))
+  notices_item <- Filter(function(x) identical(x$name, "notices"), ry$items)
+  expect_length(notices_item, 0L)
 })
 
 test_that("REVIEW-venn: membershipTable leaves state NULL (no dead O(N) serialization bloat) and unified notices channel works", {
@@ -840,8 +836,8 @@ test_that("FIX-venn-01/02: membershipTable error routes to visible notices and U
   # Trigger mismatched row_numbers error while membershipTable is hidden (showMembershipTable = FALSE)
   mydata <- data.frame(A = c(TRUE, TRUE, FALSE, FALSE), B = c(TRUE, FALSE, TRUE, FALSE))
   a$.__enclos_env__$private$.generateMembershipTable(mydata, c("A", "B"), list(A = "A", B = "B"), row_numbers = c(1L, 2L))
-  notices_txt <- as.character(a$results$notices$content)
-  expect_match(notices_txt, "WARNING: Membership Table Could Not Be Generated", fixed = TRUE)
+  notices_txt <- as.character(.native_notice_text(a$results))
+  expect_true(.native_notice_has(a$results, "WARNING", "Membership Table Could Not Be Generated"))
   expect_match(notices_txt, "Membership row identifiers do not match", fixed = TRUE)
 
   # UpSetR helper backstops for invalid sortBy and showAnnotations

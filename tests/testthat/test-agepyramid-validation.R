@@ -124,7 +124,7 @@ test_that("C01 all 6 presets assign exact left-closed boundary ages and ignore r
     expect_equal(bl$Female, rep(1, length(fb)), info = nm)
     expect_equal(bl$Male, rep(1, length(fb)), info = nm)
     expect_equal(r_r$pyramidTable$asDF, r_l$pyramidTable$asDF, info = nm)
-    expect_match(r_r$notices$content, "Right-closed bands do not apply", fixed = TRUE, info = nm)
+    expect_match(.native_notice_text(r_r), "Right-closed bands do not apply", fixed = TRUE, info = nm)
   }
 })
 
@@ -171,11 +171,11 @@ test_that("C03 custom_breaks parsing, sorting/deduping, override precedence, and
   expect_equal(.ap_di_row(r_1, "unbinned")$count, 2L)
 
   r_bad <- .ap_call(d, "age", "sex", "F", "M", custom_breaks = "0, abc, 50, xyz")
-  expect_match(r_bad$notices$content, "2 of the 4 entries", fixed = TRUE)
+  expect_match(.native_notice_text(r_bad), "2 of the 4 entries", fixed = TRUE)
   expect_equal(as.character(.ap_bands(r_bad)$Pop), c("50+", "0-49"))
 
   r_allbad <- .ap_call(d, "age", "sex", "F", "M", custom_breaks = "abc, xyz")
-  expect_match(r_allbad$notices$content, "No entry in 'Custom age breaks'", fixed = TRUE)
+  expect_match(.native_notice_text(r_allbad), "No entry in 'Custom age breaks'", fixed = TRUE)
   expect_equal(.ap_total(r_allbad)$Female + .ap_total(r_allbad)$Male, 5)
 
   # 1-year intervals left & right + decimal right-closed labels
@@ -281,15 +281,15 @@ test_that("C08 gender level state machine waits when unset, errors on invalid/eq
   r_w <- .ap_call(d, "age", "sex", female = NULL, male = NULL)
   expect_equal(r_w$pyramidTable$rowCount, 0L)
   expect_null(r_w$plot$state)
-  expect_match(r_w$notices$content, "Choose the Female and Male levels", fixed = TRUE)
+  expect_match(.native_notice_text(r_w), "Choose the Female and Male levels", fixed = TRUE)
 
   r_same <- .ap_call(d, "age", "sex", female = "F", male = "F")
   expect_equal(r_same$pyramidTable$rowCount, 0L)
-  expect_match(r_same$notices$content, "Error: Female and Male levels must be different", fixed = TRUE)
+  expect_true(.native_notice_has(r_same, "ERROR", "Female and Male levels must be different"))
 
   r_bad <- .ap_call(d, "age", "sex", female = "Missing", male = "M")
   expect_equal(r_bad$pyramidTable$rowCount, 0L)
-  expect_match(r_bad$notices$content, "Error: Gender level not found", fixed = TRUE)
+  expect_true(.native_notice_has(r_bad, "ERROR", "Gender level not found"))
 
   # Single-gender n=1 cohort runs cleanly
   r_sg <- .ap_call(data.frame(age = 42, sex = factor("F")), "age", "sex", female = "F", male = NULL)
@@ -410,36 +410,36 @@ test_that("C13 guard thresholds fire strictly at documented boundaries (t-1, t, 
   for (n_t in c(29L, 30L, 31L)) {
     d <- data.frame(age = rep(c(10, 20), length.out = n_t), sex = factor(rep(c("F", "M"), length.out = n_t)))
     r <- .ap_call(d, "age", "sex", "F", "M", bin_width = 10)
-    expect_equal(grepl("Few observations behind each band", r$notices$content, fixed = TRUE), n_t < 30L)
+    expect_equal(grepl("Few observations behind each band", .native_notice_text(r), fixed = TRUE), n_t < 30L)
   }
   for (k_s in c(4L, 5L, 6L)) {
     d <- data.frame(age = c(rep(10, k_s), rep(20, 30L)), sex = factor(rep(c("F", "M"), length.out = k_s + 30L)))
     r <- .ap_call(d, "age", "sex", "F", "M", bin_width = 10)
-    expect_equal(grepl("Some age bands hold very few observations", r$notices$content, fixed = TRUE), k_s < 5L)
+    expect_equal(grepl("Some age bands hold very few observations", .native_notice_text(r), fixed = TRUE), k_s < 5L)
   }
   for (nb in c(25L, 26L)) {
     d <- data.frame(age = rep(seq(0, by = 2, length.out = nb), each = 2), sex = factor(rep(c("F", "M"), nb)))
     r <- .ap_call(d, "age", "sex", "F", "M", bin_width = 2)
-    expect_equal(grepl("Many narrow age bands", r$notices$content, fixed = TRUE), nb > 25L)
+    expect_equal(grepl("Many narrow age bands", .native_notice_text(r), fixed = TRUE), nb > 25L)
   }
   for (n_ex in c(19L, 20L, 21L)) {
     d <- data.frame(age = c(rep(NA_real_, n_ex), rep(30, 100L - n_ex)), sex = factor(rep(c("F", "M"), 50L)))
     r <- .ap_call(d, "age", "sex", "F", "M", bin_width = 5)
-    expect_equal(grepl("A large share of the rows was excluded", r$notices$content, fixed = TRUE), n_ex > 20L)
+    expect_equal(grepl("A large share of the rows was excluded", .native_notice_text(r), fixed = TRUE), n_ex > 20L)
   }
   expect_false(grepl("Some ages are above 120 years",
-                     .ap_call(data.frame(age = c(20, 120), sex = factor(c("F", "M"))), "age", "sex", "F", "M")$notices$content,
+                     .native_notice_text(.ap_call(data.frame(age = c(20, 120), sex = factor(c("F", "M"))), "age", "sex", "F", "M")),
                      fixed = TRUE))
   expect_true(grepl("Some ages are above 120 years",
-                    .ap_call(data.frame(age = c(20, 120.1), sex = factor(c("F", "M"))), "age", "sex", "F", "M")$notices$content,
+                    .native_notice_text(.ap_call(data.frame(age = c(20, 120.1), sex = factor(c("F", "M"))), "age", "sex", "F", "M")),
                     fixed = TRUE))
   r_bw201 <- .ap_call(data.frame(age = c(20, 1000), sex = factor(c("F", "M"))), "age", "sex", "F", "M", bin_width = 5)
   expect_equal(r_bw201$pyramidTable$rowCount, 0L)
-  expect_match(r_bw201$notices$content, "Error: Too many age bands to draw", fixed = TRUE)
+  expect_true(.native_notice_has(r_bw201, "ERROR", "Too many age bands to draw"))
   r_cb201 <- .ap_call(data.frame(age = c(10, 20), sex = factor(c("F", "M"))), "age", "sex", "F", "M",
                       custom_breaks = paste(0:200, collapse = ","))
   expect_equal(r_cb201$pyramidTable$rowCount, 0L)
-  expect_match(r_cb201$notices$content, "Error: Too many age bands to draw", fixed = TRUE)
+  expect_true(.native_notice_has(r_cb201, "ERROR", "Too many age bands to draw"))
 })
 
 test_that("C14 visibility, null-data redraw (requiresData=FALSE), and RProtoBuf round-trip", {
@@ -576,7 +576,7 @@ test_that("VAL-agepyramid-04 (C13) Age>120 notice does not falsely claim 'long e
   # Oracle: cross-output consistency between notice text and plotted band count
   d <- data.frame(age = c(20, 25, 30, 999), sex = factor(c("F", "M", "F", "M")))
   r <- .ap_call(d, "age", "sex", "F", "M", bin_width = 5)
-  claims_tail <- grepl("long empty tail", r$notices$content, fixed = TRUE)
+  claims_tail <- grepl("long empty tail", .native_notice_text(r), fixed = TRUE)
   empty_bands <- nrow(.ap_bands(r)) - 4L
   expect_true(!claims_tail || empty_bands > 0L)
 })
@@ -605,11 +605,11 @@ test_that("VAL-agepyramid-07 (C13) notices reflect analyzed in-range rows and oc
   # Oracle: post-cut analyzed cohort and occupied bands
   d_unbin <- data.frame(age = c(5.5, 20, 30, 45, 60), sex = factor(c("F", "F", "M", "F", "M")))
   r_unbin <- .ap_call(d_unbin, "age", "sex", "F", "M", custom_breaks = "18, 40, 65")
-  expect_false(grepl("Some ages are not whole years", r_unbin$notices$content, fixed = TRUE))
+  expect_false(grepl("Some ages are not whole years", .native_notice_text(r_unbin), fixed = TRUE))
 
   d_ger <- data.frame(age = c(65, 70, 75, 80, 85, 90, 95), sex = factor(rep(c("F", "M"), length.out = 7)))
   r_ger <- .ap_call(d_ger, "age", "sex", "F", "M", age_groups = "geriatric")
-  expect_false(grepl("'0-64'", r_ger$notices$content, fixed = TRUE))
+  expect_false(grepl("'0-64'", .native_notice_text(r_ger), fixed = TRUE))
 })
 
 test_that("VAL-agepyramid-08 (C03 C05) custom_breaks rejects negative/Inf entries and single-gender footnote is accurate", {
@@ -619,7 +619,7 @@ test_that("VAL-agepyramid-08 (C03 C05) custom_breaks rejects negative/Inf entrie
   expect_false(any(grepl("^-", as.character(.ap_bands(r_neg)$Pop))))
 
   r_inf <- .ap_call(d, "age", "sex", "F", "M", custom_breaks = "0, Inf, 50")
-  expect_match(r_inf$notices$content, "Some custom age breaks could not be read", fixed = TRUE)
+  expect_match(.native_notice_text(r_inf), "Some custom age breaks could not be read", fixed = TRUE)
 
   r_sg <- .ap_call(data.frame(age = c(10, 20), sex = factor(c("Female", "Female"))),
                    "age", "sex", female = "Female", male = NULL, pct_base = "within_gender")
@@ -683,7 +683,7 @@ test_that("IR-agepyramid-01 native weightsSupport='full' sums exact fractional, 
   expect_equal(t_wf$Female, 2.9, tolerance = 1e-8)
   expect_equal(t_wf$Male, 2.09, tolerance = 1e-8)
   expect_equal(t_wf$Female_Pct, round(2.9 / 4.99 * 100, 1), tolerance = 1e-8)
-  expect_match(r_wf$notices$content, "Dataset weights are applied", fixed = TRUE)
+  expect_match(.native_notice_text(r_wf), "Dataset weights are applied", fixed = TRUE)
 
   # Normalized probability weights (all < 0.5) succeed without rounding to 0
   attr(d_wf, "jmv-weights") <- c(0.2, 0.3, 0.4, 0.1)
@@ -715,7 +715,7 @@ test_that("IR-agepyramid-04 boundary, refusal channel, age==gender, and precisio
   # 04a: right-closed custom_breaks widens [0,5] and emits WARNING
   d_rcb <- data.frame(age = c(0, 5, 6, 10, 11, 15), sex = factor(c("F", "M", "F", "M", "F", "M")))
   r_rcb <- .ap_call(d_rcb, "age", "sex", "F", "M", custom_breaks = "0, 5, 10, 15", age_interval = "right")
-  expect_match(r_rcb$notices$content, "Right-closed bands widen the youngest age group", fixed = TRUE)
+  expect_match(.native_notice_text(r_rcb), "Right-closed bands widen the youngest age group", fixed = TRUE)
 
   # 04b: fixed-width top bands under right-closed and fractional bin_width
   d_r12 <- data.frame(age = c(0, 5, 6, 10, 12), sex = factor(c("F", "M", "F", "M", "F")))
@@ -729,14 +729,14 @@ test_that("IR-agepyramid-04 boundary, refusal channel, age==gender, and precisio
   r_cb <- .ap_call(d_200, "age", "sex", "F", "M", custom_breaks = paste(0:200, collapse = ","))
   expect_equal(r_bw$pyramidTable$rowCount, 0L)
   expect_equal(r_cb$pyramidTable$rowCount, 0L)
-  expect_match(r_bw$notices$content, "Error: Too many age bands to draw", fixed = TRUE)
-  expect_match(r_cb$notices$content, "Error: Too many age bands to draw", fixed = TRUE)
+  expect_true(.native_notice_has(r_bw, "ERROR", "Too many age bands to draw"))
+  expect_true(.native_notice_has(r_cb, "ERROR", "Too many age bands to draw"))
 
   # 04d: age == gender refused via ERROR notice
   d_same <- data.frame(x = factor(c("10", "20", "10", "20")))
   r_same <- .ap_call(d_same, "x", "x", "10", "20")
   expect_equal(r_same$pyramidTable$rowCount, 0L)
-  expect_match(r_same$notices$content, "Age and Gender must be different variables", fixed = TRUE)
+  expect_match(.native_notice_text(r_same), "Age and Gender must be different variables", fixed = TRUE)
 
   # 04e: 5 + 1e-9 under age_interval='right' uses exact interval label '>5-10', not '6-10'
   d_eps <- data.frame(age = c(5 + 1e-9, 10), sex = factor(c("F", "M")))
@@ -747,14 +747,14 @@ test_that("IR-agepyramid-05 clinical notices, Ahmad2001 ref, and ggcharts state 
   # Unrecognized/non-binary gender attrition <= 20% raises INFO notice
   d_nb <- data.frame(age = c(rep(25, 19), 30), sex = factor(c(rep("F", 10), rep("M", 9), "Non-binary")))
   r_nb <- .ap_call(d_nb, "age", "sex", "F", "M")
-  expect_match(r_nb$notices$content, "Some gender values were excluded", fixed = TRUE)
+  expect_match(.native_notice_text(r_nb), "Some gender values were excluded", fixed = TRUE)
 
   # Strong sex imbalance >= 3:1 raises INFO tip on count bars, cleared on percent bars
   d_imb <- data.frame(age = rep(c(25, 35, 45, 55), 10), sex = factor(c(rep("F", 32), rep("M", 8))))
   r_cnt <- .ap_call(d_imb, "age", "sex", "F", "M", plot_values = "count")
   r_pct <- .ap_call(d_imb, "age", "sex", "F", "M", plot_values = "percent")
-  expect_match(r_cnt$notices$content, "Large sex imbalance on count bars", fixed = TRUE)
-  expect_false(grepl("Large sex imbalance on count bars", r_pct$notices$content, fixed = TRUE))
+  expect_match(.native_notice_text(r_cnt), "Large sex imbalance on count bars", fixed = TRUE)
+  expect_false(grepl("Large sex imbalance on count bars", .native_notice_text(r_pct), fixed = TRUE))
 
   # Ahmad2001 present in agepyramid.r.yaml refs
   r_path <- testthat::test_path("..", "..", "jamovi", "agepyramid.r.yaml")
@@ -784,8 +784,8 @@ test_that("Review improvements: fail-fast female==male, dp:1, weighted note, emp
   # 1. Fail-fast female == male: dirty negative ages must NOT stack a warning above the ERROR
   d_bad <- data.frame(age = c(-5, 20, 30), sex = factor(c("F", "F", "M")))
   r_same_dirty <- .ap_call(d_bad, "age", "sex", "F", "F", showSummary = TRUE, showExplanations = TRUE)
-  expect_match(r_same_dirty$notices$content, "Error: Female and Male levels must be different", fixed = TRUE)
-  expect_false(grepl("Some ages could not be used", r_same_dirty$notices$content, fixed = TRUE))
+  expect_true(.native_notice_has(r_same_dirty, "ERROR", "Female and Male levels must be different"))
+  expect_false(grepl("Some ages could not be used", .native_notice_text(r_same_dirty), fixed = TRUE))
   expect_equal(r_same_dirty$pyramidTable$rowCount, 0L)
   expect_equal(r_same_dirty$dataInfo$rowCount, 0L)
 
@@ -818,7 +818,7 @@ test_that("Review improvements: fail-fast female==male, dp:1, weighted note, emp
   # Age > 120 notice wording adapts truthfully to show_empty_bands
   d_out <- data.frame(age = c(20, 25, 150), sex = factor(c("F", "M", "F")))
   r_out_t <- .ap_call(d_out, "age", "sex", "F", "M", bin_width = 10, show_empty_bands = TRUE)
-  expect_match(r_out_t$notices$content, "empty intermediate bands displayed across the gap", fixed = TRUE)
+  expect_match(.native_notice_text(r_out_t), "empty intermediate bands displayed across the gap", fixed = TRUE)
 
   # 4. jamovi global palette in main plot and ggcharts plot
   ns <- asNamespace(.ap_pkg())
@@ -837,12 +837,12 @@ test_that("Review improvements: fail-fast female==male, dp:1, weighted note, emp
   # 5. Invalid custom color emits INFO notice rather than silent fallback
   r_badcol <- .ap_call(d_pal, "age", "sex", "F", "M",
                        color_palette = "custom", female_color = "not-a-color", male_color = "#2196F3")
-  expect_match(r_badcol$notices$content, "Invalid custom color replaced with default", fixed = TRUE)
-  expect_match(r_badcol$notices$content, "not-a-color", fixed = TRUE)
+  expect_match(.native_notice_text(r_badcol), "Invalid custom color replaced with default", fixed = TRUE)
+  expect_match(.native_notice_text(r_badcol), "not-a-color", fixed = TRUE)
   r_badgg <- .ap_call(d_pal, "age", "sex", "F", "M",
                       enableGGCharts = TRUE, ggcharts_colors = "custom",
                       ggcharts_color1 = "bad1", ggcharts_color2 = "bad2")
-  expect_match(r_badgg$notices$content, "Invalid split-panel custom colors replaced with defaults", fixed = TRUE)
+  expect_match(.native_notice_text(r_badgg), "Invalid split-panel custom colors replaced with defaults", fixed = TRUE)
 
   # 6. Opt-in showSummary and showExplanations: hidden by default, populated when TRUE, no <table>
   r_def <- .ap_call(d_pal, "age", "sex", "F", "M")
@@ -885,8 +885,8 @@ test_that("Review improvements: fail-fast female==male, dp:1, weighted note, emp
   # 9. Release-review regression: Age > 120 does NOT stack above > 200-band abort
   d_999 <- data.frame(age = c(20, 30, 999), sex = factor(c("F", "M", "F")))
   r_999 <- .ap_call(d_999, "age", "sex", "F", "M", bin_width = 1)
-  expect_match(r_999$notices$content, "Error: Too many age bands to draw", fixed = TRUE)
-  expect_false(grepl("Some ages are above 120 years", r_999$notices$content, fixed = TRUE))
+  expect_true(.native_notice_has(r_999, "ERROR", "Too many age bands to draw"))
+  expect_false(grepl("Some ages are above 120 years", .native_notice_text(r_999), fixed = TRUE))
   expect_equal(r_999$pyramidTable$rowCount, 0L)
 })
 

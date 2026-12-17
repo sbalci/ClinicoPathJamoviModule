@@ -53,11 +53,11 @@ options:
       title: Table style
       type: List
       options:
-        - title: arsenal
+        - title: Comprehensive comparison
           name: arsenal
-        - title: finalfit
+        - title: Clinical summary
           name: finalfit
-        - title: gtsummary
+        - title: Publication-ready
           name: gtsummary
         - title: NEJM
           name: nejm

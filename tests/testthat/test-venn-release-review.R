@@ -129,8 +129,8 @@ test_that("an absent true level is reported, not thrown", {
   d <- data.frame(a = factor(c("Yes", "Yes")), b = factor(c("No", "No")))
   res <- vn(d, var1 = "a", var1true = "Maybe", var2 = "b", var2true = "No")
 
-  msg <- as.character(res$notices$content)
-  expect_match(msg, "ERROR:", fixed = TRUE)
+  msg <- as.character(.native_notice_text(res))
+  expect_true(.native_notice_has(res, "ERROR"))
   expect_match(msg, "Maybe")
   expect_match(msg, "Available levels")
   # library-audit 2026-09-16 meddecide [LOW]: the summary rows are now laid down
@@ -147,7 +147,7 @@ test_that("excluded incomplete cases are disclosed", {
                   B = factor(c(rep("Pos", 5), rep("Neg", 3), NA, NA)))
   res <- vn(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos")
 
-  txt <- paste(as.character(res$notices$content), collapse = " ")
+  txt <- paste(as.character(.native_notice_text(res)), collapse = " ")
   expect_match(txt, "CASE EXCLUSION")
   expect_match(txt, "Original N=10")
   expect_match(txt, "Final N=8")
@@ -208,7 +208,7 @@ test_that("an explicit NA factor level is missing data, not a negative", {
   expect_equal(sm$truePercentage[sm$variable == "A"], 1)
 
   # and the exclusion is disclosed rather than silent
-  txt <- paste(as.character(res$notices$content), collapse = " ")
+  txt <- paste(as.character(.native_notice_text(res)), collapse = " ")
   expect_match(txt, "CASE EXCLUSION")
   expect_match(txt, "Original N=5")
   expect_match(txt, "Final N=3")
@@ -224,8 +224,8 @@ test_that("an all-missing optional variable is named, not reported as a level pr
   res <- vn(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos",
             var3 = "C", var3true = "Pos")
 
-  msg <- as.character(res$notices$content)
-  expect_match(msg, "ERROR:", fixed = TRUE)
+  msg <- as.character(.native_notice_text(res))
+  expect_true(.native_notice_has(res, "ERROR"))
   expect_match(msg, "only missing values")
   expect_match(msg, "'C'")
   expect_false(grepl("Available levels", msg))
@@ -239,7 +239,7 @@ test_that("a set covering almost every case is flagged, like its rare mirror ima
   mk <- function(a, b) data.frame(A = factor(a, levels = c("Pos", "Neg")),
                                   B = factor(b, levels = c("Pos", "Neg")))
   txt <- function(d) as.character(
-    vn(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos")$notices$content)
+    .native_notice_text(vn(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos")))
 
   balanced <- rep(c("Pos", "Neg"), n / 2)
 
@@ -281,7 +281,7 @@ test_that("the membership groups output column is written", {
   expect_equal(unlist(mg$.__enclos_env__$private$.rowNums, use.names = FALSE), 1:4)
   # the write succeeded, so the new failure notice must NOT appear
   expect_false(grepl("Membership Groups Column Was Not Added",
-                     as.character(a$results$notices$content)))
+                     as.character(.native_notice_text(a$results))))
 })
 
 test_that("fill colour mapping can actually be switched off", {
@@ -347,7 +347,7 @@ test_that("the ggvenn fallback is a notice, not a panel titled 'To Do'", {
   res <- vn(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos",
             show_ggvenn = FALSE)   # nothing else on either, so the fallback fires
 
-  expect_match(as.character(res$notices$content), "Defaulting to the ggvenn Diagram")
+  expect_match(as.character(.native_notice_text(res)), "Defaulting to the ggvenn Diagram")
   # the item is gone from the schema entirely, not merely blank
   expect_error(res$todo, "does not exist")
 })

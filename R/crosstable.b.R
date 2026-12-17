@@ -224,39 +224,24 @@ crosstableClass <- if (requireNamespace("jmvcore"))
             },
 
             .renderNotices = function() {
-                # Two plain-text Preformatted sinks: errors and warnings go to
-                # `notices` at the top of the output, INFO goes to `notes` below
-                # the tables, so a 100-word methodology note never pushes the
-                # table off the first screen. Plain text only (project
-                # convention); Preformatted renders it literally.
-                format_blocks <- function(list) {
-                    blocks <- vapply(list, function(notice) {
-                        header <- switch(notice$type,
-                            ERROR          = .fmt(.("ERROR: {title}"), title = notice$title),
-                            STRONG_WARNING = .fmt(.("Strong warning: {title}"), title = notice$title),
-                            WARNING        = .fmt(.("WARNING: {title}"), title = notice$title),
-                            notice$title)
-                        paste0(header, "\n", notice$content)
-                    }, character(1))
-                    paste(blocks, collapse = "\n\n")
-                }
+                # Errors and warnings go to native jmvcore::Notice banners at
+                # the top of results; INFO methodology notes stay in `notes`
+                # below the tables so a long methodology note never pushes the
+                # table off the first screen.
                 is_info <- vapply(private$.noticeList, function(n) identical(n$type, "INFO"), logical(1))
                 top_list <- private$.noticeList[!is_info]
                 bot_list <- private$.noticeList[is_info]
 
-                if (length(top_list) == 0) {
-                    self$results$notices$setContent("")
-                    self$results$notices$setVisible(FALSE)
-                } else {
-                    self$results$notices$setContent(format_blocks(top_list))
-                    self$results$notices$setVisible(TRUE)
-                }
+                .renderNativeNotices(self, top_list)
 
                 if (length(bot_list) == 0) {
                     self$results$notes$setContent("")
                     self$results$notes$setVisible(FALSE)
                 } else {
-                    self$results$notes$setContent(format_blocks(bot_list))
+                    blocks <- vapply(bot_list, function(notice) {
+                        paste0(notice$title, "\n", notice$content)
+                    }, character(1))
+                    self$results$notes$setContent(paste(blocks, collapse = "\n\n"))
                     self$results$notes$setVisible(TRUE)
                 }
             },

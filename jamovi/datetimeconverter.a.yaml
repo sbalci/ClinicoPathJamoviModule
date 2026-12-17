@@ -60,7 +60,7 @@ options:
 
     # === FORMAT CONFIGURATION ===
     - name: datetime_format
-      title: DateTime Format
+      title: Date/time format
       type: List
       options:
         - name: auto
@@ -140,7 +140,7 @@ options:
 
     # === PREVIEW OPTIONS ===
     - name: preview_rows
-      title: Number of Rows to Preview
+      title: Number of rows to preview
       type: Number
       min: 10
       max: 100

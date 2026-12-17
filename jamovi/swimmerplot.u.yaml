@@ -16,77 +16,77 @@ children:
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: "Start time (required)"
+        label: "Start Time (required)"
         children:
           - type: VariablesListBox
             name: startTime
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: "End time (required)"
+        label: "End Time (required)"
         children:
           - type: VariablesListBox
             name: endTime
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: "Response/Status variable (optional)"
+        label: "Response/Status Variable (optional)"
         children:
           - type: VariablesListBox
             name: responseVar
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: "Censoring/Event status (optional)"
+        label: "Censoring/Event Status (optional)"
         children:
           - type: VariablesListBox
             name: censorVar
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: "Grouping variable (optional)"
+        label: "Grouping Variable (optional)"
         children:
           - type: VariablesListBox
             name: groupVar
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: "Milestone 1 date"
+        label: "Milestone 1 Date"
         children:
           - type: VariablesListBox
             name: milestone1Date
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: "Milestone 2 date"
+        label: "Milestone 2 Date"
         children:
           - type: VariablesListBox
             name: milestone2Date
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: "Milestone 3 date"
+        label: "Milestone 3 Date"
         children:
           - type: VariablesListBox
             name: milestone3Date
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: "Milestone 4 date"
+        label: "Milestone 4 Date"
         children:
           - type: VariablesListBox
             name: milestone4Date
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: "Milestone 5 date"
+        label: "Milestone 5 Date"
         children:
           - type: VariablesListBox
             name: milestone5Date
             maxItemCount: 1
             isTarget: true
       - type: TargetLayoutBox
-        label: "Event type variable"
+        label: "Event Type Variable"
         children:
           - type: VariablesListBox
             name: eventVar
@@ -94,7 +94,7 @@ children:
             isTarget: true
             enable: (showEventMarkers)
       - type: TargetLayoutBox
-        label: "Event time variable"
+        label: "Event Time Variable"
         children:
           - type: VariablesListBox
             name: eventTimeVar
@@ -102,7 +102,7 @@ children:
             isTarget: true
             enable: (showEventMarkers)
       - type: TargetLayoutBox
-        label: "Sort by variable (optional)"
+        label: "Sort by Variable (optional)"
         children:
           - type: VariablesListBox
             name: sortVariable

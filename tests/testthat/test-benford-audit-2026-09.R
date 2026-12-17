@@ -12,7 +12,7 @@ test_that("NaN is counted by the non-finite notice, not folded into missing", {
 
   res <- benford(data = data.frame(v = c(bf_benford_data(200, 11), NaN, Inf)),
                  var = "v", digits = 1)
-  txt <- as.character(res$notices$content)
+  txt <- as.character(.native_notice_text(res))
   expect_match(txt, "Non-finite values excluded", fixed = TRUE)
   expect_match(txt, "2 value(s)", fixed = TRUE)
 })

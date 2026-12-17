@@ -5,19 +5,6 @@ jrs:   '1.1'
 
 items:
 
-    - name: notices
-      title: Important Information
-      type: Preformatted
-      visible: false
-      clearWith:
-          - vars
-          - group
-          - excl
-          - sty
-          - cont
-          - pcat
-          - p_adjust
-
     - name: errorNotice
       title: Error
       type: Html
@@ -62,7 +49,7 @@ items:
           - excl
 
     - name: todo2
-      title: Method Note (finalfit)
+      title: Method Note (Clinical summary)
       type: Html
       visible: (sty:finalfit)
       clearWith:

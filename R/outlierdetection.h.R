@@ -197,7 +197,6 @@ outlierdetectionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        warnings = function() private$.items[["warnings"]],
         plot = function() private$.items[["plot"]],
         outlier_summary = function() private$.items[["outlier_summary"]],
         outlier_table = function() private$.items[["outlier_table"]],
@@ -220,7 +219,7 @@ outlierdetectionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                     "bayestestR",
                     "dbscan",
                     "MASS",
-                    "bigutilsr",
+                    "maronna2002",
                     "ICS",
                     "ICSOutlier"))
             self$add(jmvcore::Html$new(
@@ -230,23 +229,6 @@ outlierdetectionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 visible=TRUE,
                 clearWith=list(
                     "vars")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="warnings",
-                title="Analysis Messages",
-                visible=TRUE,
-                clearWith=list(
-                    "vars",
-                    "method_category",
-                    "univariate_methods",
-                    "multivariate_methods",
-                    "composite_threshold",
-                    "zscore_threshold",
-                    "iqr_multiplier",
-                    "confidence_level",
-                    "seed",
-                    "sampleThreshold",
-                    "sampleSize")))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot",
@@ -508,11 +490,10 @@ outlierdetectionBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 #' @param multivariate_methods Specific multivariate method for outlier
 #'   detection when multivariate category is selected. NOTE:
 #'   "mahalanobis_robust" computes Orthogonalized Gnanadesikan-Kettenring (OGK)
-#'   distances through the bigutilsr package (not MCD); where bigutilsr is not
-#'   available the analysis says so and that choice produces no result. "mcd"
-#'   gives a robust multivariate distance through MASS::cov.mcd (a recommended
-#'   package that ships with R) using a 75 percent central subset, resisting
-#'   masking up to roughly a quarter of the sample.
+#'   distances (Maronna & Zamar, 2002) on standardized singular vectors in base
+#'   R (not MCD). "mcd" gives a robust multivariate distance through
+#'   MASS::cov.mcd (a recommended package that ships with R) using a 75 percent
+#'   central subset, resisting masking up to roughly a quarter of the sample.
 #' @param composite_threshold Threshold for composite outlier score (0.1-1.0).
 #'   Default 0.5 means observations  classified as outliers by at least half of
 #'   the methods are considered outliers. Applies to the composite and
@@ -565,7 +546,6 @@ outlierdetectionBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$warnings} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 #'   \code{results$outlier_summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$outlier_table} \tab \tab \tab \tab \tab a table \cr

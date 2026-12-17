@@ -96,7 +96,7 @@ test_that("summarydata - non-numeric and all-missing selections", {
     # A numeric all-NA column reaches the backend, which reports one plain-text
     # notice and leaves the data-information panel empty.
     res_na <- summarydata(data = test_data, vars = "all_na")
-    expect_match(as.character(res_na$notices$content),
+    expect_match(as.character(.native_notice_text(res_na)),
                  "every value in it is missing", fixed = TRUE)
     expect_equal(as.character(res_na$todo$content), "")
     expect_equal(as.character(res_na$text$content), "")

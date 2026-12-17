@@ -62,13 +62,13 @@ options:
     title: "Table style"
     type: List
     options:
-      - title: "tableone (Standard medical format)"
+      - title: "Standard medical format"
         name: t1
-      - title: "gtsummary (Publication-ready descriptives)"
+      - title: "Publication-ready descriptives"
         name: t2
-      - title: "arsenal (Comprehensive descriptive table)"
+      - title: "Comprehensive descriptive table"
         name: t3
-      - title: "janitor (Simple frequency tables)"
+      - title: "Simple frequency tables"
         name: t4
     default: t1
     description:

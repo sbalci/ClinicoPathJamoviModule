@@ -41,9 +41,8 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             super$.sourcifyOption(option)
         },
 
-        # Notice collection helpers. Uses a single Preformatted (plain-text) output
-        # item by project convention (plain text only, no HTML markup, and no
-        # out-of-bounds $insert() indices). ====
+        # Notice collection helpers using shared native jmvcore::Notice rendering
+        # (plain text, severity-ordered, deduplicated, hides stale banners on rerun). ====
         .noticeList = list(),
 
         .addNotice = function(type, title, content) {
@@ -65,24 +64,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         .renderNotices = function() {
-            if (length(private$.noticeList) == 0L) {
-                self$results$notices$setContent("")
-                return()
-            }
-
-            # Plain text only notices avoid HTML by project convention; the Preformatted
-            # output item renders this literally (no markup, no injection surface).
-            blocks <- vapply(private$.noticeList, function(notice) {
-                header <- switch(notice$type,
-                    ERROR          = .fmt(.("Error: {title}"), title = notice$title),
-                    STRONG_WARNING = .fmt(.("Warning: {title}"), title = notice$title),
-                    WARNING        = .fmt(.("Warning: {title}"), title = notice$title),
-                    INFO           = .fmt(.("Note: {title}"), title = notice$title),
-                    notice$title)
-                paste0(header, "\n", notice$content)
-            }, character(1))
-
-            self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         # A rejected run shows jamovi's error banner; any INFO/WARNING raised

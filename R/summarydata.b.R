@@ -62,40 +62,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
         },
 
         .renderNotices = function() {
-            if (length(private$.noticeList) == 0) {
-                self$results$notices$setContent("")
-                return()
-            }
-            rank_map <- c(ERROR = 1L, STRONG_WARNING = 2L, WARNING = 3L, INFO = 4L)
-            ranks <- vapply(private$.noticeList, function(notice) {
-                r <- unname(rank_map[notice$type])
-                if (is.na(r)) 5L else r
-            }, integer(1))
-            ordered_notices <- private$.noticeList[order(ranks, seq_along(ranks))]
-            blocks <- vapply(ordered_notices, function(notice) {
-                level <- switch(notice$type,
-                    ERROR          = .("Error"),
-                    STRONG_WARNING = .("Strong warning"),
-                    WARNING        = .("Warning"),
-                    INFO           = .("Note"),
-                    "")
-                if (nzchar(level)) {
-                    out <- .fmt(
-                        .("{level}: {title}: {content}"),
-                        level = level,
-                        title = notice$title,
-                        content = "\001"
-                    )
-                } else {
-                    out <- .fmt(
-                        .("{title}: {content}"),
-                        title = notice$title,
-                        content = "\001"
-                    )
-                }
-                sub("\001", notice$content, out, fixed = TRUE)
-            }, character(1))
-            self$results$notices$setContent(paste(blocks, collapse = "\n"))
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         # Blank every result item whose content depends on the variable

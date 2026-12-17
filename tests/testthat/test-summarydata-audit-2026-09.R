@@ -36,7 +36,7 @@ test_that("Preformatted notices show raw variable names, not HTML entities", {
   d[["CD3 & CD8"]][1:18] <- NA    # n = 2         -> Very small sample
 
   res <- summarydata(data = d, vars = c("Ki67 & p53", "CD3 & CD8"))
-  notices <- as.character(res$notices$content)
+  notices <- as.character(.native_notice_text(res))
 
   expect_match(notices, "High missingness", fixed = TRUE)
   expect_match(notices, "Very small sample", fixed = TRUE)

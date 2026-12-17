@@ -208,16 +208,16 @@ test_that("draft sentences disclose missingness and required reporting context",
 test_that("high missingness and very small samples produce strong notices", {
   high <- summarydata(data = data.frame(marker = c(1:7, NA, NA, NA)),
                       vars = "marker")
-  high_notice <- as.character(high$notices$content)
+  high_notice <- as.character(.native_notice_text(high))
 
-  expect_match(high_notice, "Strong warning: High missingness", fixed = TRUE)
+  expect_true(.native_notice_has(high, "STRONG_WARNING", "High missingness"))
   expect_match(high_notice, "3 missing values among 10 records (30.0%)",
                fixed = TRUE)
   expect_match(high_notice, "7 available observations", fixed = TRUE)
 
   small <- summarydata(data = data.frame(marker = c(1, 2, NA)), vars = "marker")
-  small_notice <- as.character(small$notices$content)
-  expect_match(small_notice, "Strong warning: Very small sample", fixed = TRUE)
+  small_notice <- as.character(.native_notice_text(small))
+  expect_true(.native_notice_has(small, "STRONG_WARNING", "Very small sample"))
   expect_match(small_notice, "only 2 non-missing observation(s)", fixed = TRUE)
 })
 
@@ -228,11 +228,11 @@ test_that("a simplified visual summary is disclosed", {
   )
 
   res <- summarydata(data = data.frame(marker = 1:5), vars = "marker")
-  notice <- as.character(res$notices$content)
+  notice <- as.character(.native_notice_text(res))
   visual_raw <- as.character(res$text1$content)
   visual <- sd_txt(visual_raw)
 
-  expect_match(notice, "Warning: Visual summary simplified", fixed = TRUE)
+  expect_true(.native_notice_has(res, "WARNING", "Visual summary simplified"))
   expect_match(notice, "inline distribution plots could not be rendered",
                fixed = TRUE)
   expect_match(visual, "Dataset Summary", fixed = TRUE)
@@ -261,9 +261,9 @@ test_that("the normal visual summary follows the jamovi colour theme", {
 test_that("multiple Shapiro-Wilk tests are labelled exploratory and unadjusted", {
   d <- data.frame(a = 1:10, b = 11:20)
   res <- summarydata(data = d, vars = c("a", "b"), distr = TRUE)
-  notice <- as.character(res$notices$content)
+  notice <- as.character(.native_notice_text(res))
 
-  expect_match(notice, "Note: Multiple distribution diagnostics", fixed = TRUE)
+  expect_true(.native_notice_has(res, "INFO", "Multiple distribution diagnostics"))
   expect_match(notice, "without multiplicity adjustment", fixed = TRUE)
   expect_match(notice, "not confirmatory hypothesis tests", fixed = TRUE)
 })

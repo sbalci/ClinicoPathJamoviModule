@@ -19,7 +19,7 @@
 #' 
 #' **Multivariate Methods:**
 #' - **Mahalanobis Distance:** Classical multivariate distance accounting for covariance
-#' - **Robust Mahalanobis Distance:** Orthogonalized Gnanadesikan-Kettenring (OGK) robust distance via bigutilsr (Maronna & Zamar, 2002)
+#' - **Robust Mahalanobis Distance:** Orthogonalized Gnanadesikan-Kettenring (OGK) robust distance (Maronna & Zamar, 2002)
 #' - **Minimum Covariance Determinant (MCD):** Robust covariance estimation via MASS::cov.mcd (75 percent central subset; resists up to ~25 percent contamination)
 #' - **OPTICS Clustering:** Density-based clustering approach
 #' - **Local Outlier Factor (LOF):** Local density deviation method
@@ -90,11 +90,9 @@
 #' )
 #'
 #' # Example 2: multivariate detection across correlated measurements.
-#' # NOTE: multivariate_methods = "mahalanobis_robust" is routed through the
-#' # bigutilsr package by performance; where bigutilsr is not available the
-#' # analysis reports that and produces no result. "mcd" is routed through
-#' # MASS::cov.mcd, which is a recommended package, so it is the portable
-#' # robust alternative.
+#' # NOTE: multivariate_methods = "mahalanobis_robust" computes Orthogonalized
+#' # Gnanadesikan-Kettenring (OGK) robust distances (Maronna & Zamar, 2002) in
+#' # base R. "mcd" is routed through MASS::cov.mcd (a recommended package).
 #' outlierdetection(
 #'   data = histopathology,
 #'   vars = c("MeasurementA", "MeasurementB", "OverallTime"),
@@ -158,8 +156,8 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
     inherit = outlierdetectionBase,
     private = list(
         
-        .messages = NULL,
-        .warningsBlocks = NULL,
+        .messages = list(),
+        .warningsBlocks = list(),
 
         # Syntax pane: jmvcore's default .sourcifyOption() interpolates OptionVariables
         # unescaped and quotes strings without escaping, and options from .omv/.omt
@@ -217,42 +215,37 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             as.integer(seed_val)
         },
 
-        .accumulateMessage = function(msg) {
-            private$.messages <- c(private$.messages, msg)
+        .accumulateMessage = function(msg, type = "WARNING") {
+            private$.messages[[length(private$.messages) + 1L]] <- list(
+                type = type,
+                content = msg
+            )
         },
 
-        # Accumulate a full HTML block (validation summary, sampling notice, error)
-        # to be shown in the always-visible `warnings` output.
-        .addWarningsBlock = function(html) {
-            private$.warningsBlocks <- c(private$.warningsBlocks, html)
+        # Accumulate a structured notice (validation finding, sampling notice,
+        # error) for native jmvcore::Notice rendering.
+        .addNotice = function(type, title = "", content = "") {
+            private$.warningsBlocks[[length(private$.warningsBlocks) + 1L]] <- list(
+                type = type,
+                title = title,
+                content = content
+            )
         },
 
         .resetMessages = function() {
-            private$.messages <- NULL
-            private$.warningsBlocks <- NULL
-            self$results$warnings$setContent("")
+            private$.messages <- list()
+            private$.warningsBlocks <- list()
+            .renderNativeNotices(self, list())
         },
 
-        # Compose all accumulated warning blocks + list messages into the
-        # always-visible `warnings` panel. Safe to call from early-return paths.
+        # Render all accumulated notices through the shared native Notice
+        # channel. Safe to call from early-return paths.
         .renderWarnings = function() {
-            parts <- character(0)
-            if (length(private$.warningsBlocks) > 0)
-                parts <- c(parts, private$.warningsBlocks)
-            if (length(private$.messages) > 0) {
-                parts <- c(parts, paste0(
-                    "<div class='alert alert-warning'>",
-                    paste0(
-                        "<h6>",
-                        .("Analysis Messages"),
-                        "</h6>"),
-                    "<ul>",
-                    paste(paste0("<li>", private$.messages, "</li>"), collapse = ""),
-                    "</ul></div>"
-                ))
-            }
-            if (length(parts) > 0)
-                self$results$warnings$setContent(paste(parts, collapse = ""))
+            .renderNativeNotices(
+                self,
+                c(private$.warningsBlocks, private$.messages),
+                default_type = "WARNING"
+            )
         },
 
         .createHTMLSection = function(title, content, style = "info", icon = NULL) {
@@ -376,26 +369,22 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
 
             # Validate dataset
             if (nrow(self$data) == 0) {
-                error_msg <- private$.createHTMLSection(
+                private$.addNotice(
+                    "ERROR",
                     .("Empty Dataset"),
-                    .("Dataset contains no rows. Please provide data with at least one observation."),
-                    style = "error",
-                    icon = ""
+                    .("Dataset contains no rows. Please provide data with at least one observation.")
                 )
-                private$.addWarningsBlock(error_msg)
                 private$.renderWarnings()
                 return()
             }
 
             # Safely require performance package
             if (!requireNamespace("performance", quietly = TRUE)) {
-                error_msg <- private$.createHTMLSection(
+                private$.addNotice(
+                    "ERROR",
                     .("Missing Package"),
-                    .("The performance package, which this analysis depends on, is not available in this session. It ships with the module, so this usually means a broken or partial installation - reinstall the module. No outlier results can be produced until it loads."),
-                    style = "error",
-                    icon = ""
+                    .("The performance package, which this analysis depends on, is not available in this session. It ships with the module, so this usually means a broken or partial installation - reinstall the module. No outlier results can be produced until it loads.")
                 )
-                private$.addWarningsBlock(error_msg)
                 private$.renderWarnings()
                 return()
             }
@@ -423,7 +412,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 # 7 are false positives. The user choosing LOF has no control over
                 # this, so tell them what it means for their result.
                 if (multivariate_method == "lof") {
-                    private$.accumulateMessage(.("<strong>About Local Outlier Factor:</strong> the neighborhood size is fixed at the number of selected variables by the underlying package, which is small by the standards of the LOF literature. LOF therefore tends to flag more points than the other multivariate methods on the same data, and the extra flags are usually borderline rather than erroneous. Conversely, a small cluster of similar outliers of size at least the number of variables can become each other's nearest neighbors and mask one another. Cross-check anything it flags (or misses) against Mahalanobis distance or MCD before making exclusion decisions."))
+                    private$.accumulateMessage(.("<strong>About Local Outlier Factor:</strong> the neighborhood size is fixed at the number of selected variables by the underlying package, which is small by the standards of the LOF literature. LOF therefore tends to flag more points than the other multivariate methods on the same data, and the extra flags are usually borderline rather than erroneous. Conversely, a small cluster of similar outliers of size at least the number of variables can become each other's nearest neighbors and mask one another. Cross-check anything it flags (or misses) against Mahalanobis distance or MCD before making exclusion decisions."), type = "INFO")
                 }
 
                 # Classical Mahalanobis measures each row against a covariance
@@ -436,14 +425,14 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 # flagged 20 of 20. Note that performance:::.check_outliers_mcd
                 # fixes percentage_central = 0.75 (25% breakdown, not 50%).
                 if (multivariate_method == "mahalanobis") {
-                    private$.accumulateMessage(.("<strong>About Mahalanobis distance:</strong> the covariance matrix each observation is measured against is estimated from the same rows being screened. A group of observations that are extreme in the same direction therefore widens that covariance and can fall inside its own boundary, so this method can report few or no outliers on data that contain several. <em>Minimum covariance determinant (MCD)</em> estimates the covariance from the most tightly grouped 75% subset of the rows instead, so it resists this up to roughly a quarter of the sample; run it as a cross-check, particularly when the count here is zero."))
+                    private$.accumulateMessage(.("<strong>About Mahalanobis distance:</strong> the covariance matrix each observation is measured against is estimated from the same rows being screened. A group of observations that are extreme in the same direction therefore widens that covariance and can fall inside its own boundary, so this method can report few or no outliers on data that contain several. <em>Minimum covariance determinant (MCD)</em> estimates the covariance from the most tightly grouped 75% subset of the rows instead, so it resists this up to roughly a quarter of the sample; run it as a cross-check, particularly when the count here is zero."), type = "INFO")
                 }
 
                 # MCD uses percentage_central = 0.75 (25% breakdown) and an asymptotic
                 # chi-square cut-off without finite-sample consistency correction.
                 if (multivariate_method == "mcd" &&
                     requireNamespace("MASS", quietly = TRUE)) {
-                    private$.accumulateMessage(.("<strong>About Minimum Covariance Determinant (MCD):</strong> the underlying implementation fits the covariance to a 75% central subset (MASS::cov.mcd), so it resists masking up to roughly a quarter of the sample rather than half. In moderate samples (e.g., n = 200), its asymptotic chi-square cut-off is moderately liberal on clean normal data (roughly 2-3 times the nominal 0.1% rate)."))
+                    private$.accumulateMessage(.("<strong>About Minimum Covariance Determinant (MCD):</strong> the underlying implementation fits the covariance to a 75% central subset (MASS::cov.mcd), so it resists masking up to roughly a quarter of the sample rather than half. In moderate samples (e.g., n = 200), its asymptotic chi-square cut-off is moderately liberal on clean normal data (roughly 2-3 times the nominal 0.1% rate)."), type = "INFO")
                 }
 
                 # OPTICS uses extractXi(xi = 0.05) with minPts = 2 * ncol(x), and
@@ -452,15 +441,16 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 # outliers form a small cluster of their own.
                 if (multivariate_method == "optics" &&
                     requireNamespace("dbscan", quietly = TRUE)) {
-                    private$.accumulateMessage(.("<strong>About OPTICS Clustering:</strong> OPTICS treats outliers as points left unassigned to any density cluster (extractXi with minPts = 2 x variables). On unimodal data without distinct density valleys, or when outliers form a small group of their own, it can silently return zero outliers even when extreme values are present, while flagging boundary points erratically on clean data. Cross-check results against MCD or Mahalanobis distance."))
+                    private$.accumulateMessage(.("<strong>About OPTICS Clustering:</strong> OPTICS treats outliers as points left unassigned to any density cluster (extractXi with minPts = 2 x variables). On unimodal data without distinct density valleys, or when outliers form a small group of their own, it can silently return zero outliers even when extreme values are present, while flagging boundary points erratically on clean data. Cross-check results against MCD or Mahalanobis distance."), type = "INFO")
                 }
 
-                # Robust Mahalanobis is routed through bigutilsr::dist_ogk on svd(scale(x))$u.
-                # covrob_ogk computes covariance on the central 90% without a tail-truncation
-                # consistency factor, inflating clean-MVN FPR ~6-7x against qchisq(0.999, p).
-                if (multivariate_method == "mahalanobis_robust" &&
-                    requireNamespace("bigutilsr", quietly = TRUE)) {
-                    private$.accumulateMessage(.("<strong>About Robust Mahalanobis Distance (OGK):</strong> this method computes Orthogonalized Gnanadesikan-Kettenring (OGK) distances on standardized singular vectors via bigutilsr against a chi-square cut-off, without a tail-truncation consistency correction. On clean multivariate normal data it flags more false positives than classical Mahalanobis distance (roughly 6-7 times the nominal 0.1% rate at n = 200) and is not invariant to general linear transformations. Cross-check flagged observations with MCD or classical Mahalanobis distance."))
+                # Robust Mahalanobis computes OGK distances (Maronna & Zamar, 2002)
+                # on svd(scale(x))$u directly in base R (avoiding bigutilsr / AGPL
+                # RhpcBLASctl). Reweighted covariance on the central 90% without a
+                # tail-truncation consistency factor inflates clean-MVN FPR ~6-7x
+                # against qchisq(0.999, p).
+                if (multivariate_method == "mahalanobis_robust") {
+                    private$.accumulateMessage(.("<strong>About Robust Mahalanobis Distance (OGK):</strong> this method computes Orthogonalized Gnanadesikan-Kettenring (OGK) distances (Maronna & Zamar, 2002) on standardized singular vectors against a chi-square cut-off, without a tail-truncation consistency correction. On clean multivariate normal data it flags more false positives than classical Mahalanobis distance (roughly 6-7 times the nominal 0.1% rate at n = 200) and is not invariant to general linear transformations. Cross-check flagged observations with MCD or classical Mahalanobis distance."), type = "INFO")
                 }
 
                 # Check for dbscan package for clustering methods
@@ -481,19 +471,6 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     !requireNamespace("MASS", quietly = TRUE)) {
                     private$.accumulateMessage(
                         .("<strong>Missing Package:</strong> The MCD method needs the MASS package, which is not available in this session. It is a recommended package that ships with R, so this usually means a broken installation; meanwhile, choose Mahalanobis distance or a univariate method instead.")
-                    )
-                }
-
-                # Robust Mahalanobis is routed through bigutilsr by the performance
-                # package. bigutilsr is a declared Import of ClinicoPath but not of
-                # every submodule that ships this analysis, so the availability is
-                # decided at runtime - say so BEFORE the run rather than letting it
-                # surface as a raw package error. (Do not state unconditionally that
-                # the package is missing: it is present in some builds.)
-                if (multivariate_method == "mahalanobis_robust" &&
-                    !requireNamespace("bigutilsr", quietly = TRUE)) {
-                    private$.accumulateMessage(
-                        .("<strong>Method Not Available:</strong> Robust Mahalanobis distance is computed through the bigutilsr package, which is not available in this session, so this run cannot produce a result. Choose <em>Minimum covariance determinant (MCD)</em> for a robust multivariate distance, or <em>Mahalanobis distance</em> for the classical one.")
                     )
                 }
             } else if (method_category == "all") {
@@ -524,13 +501,14 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             # Perform comprehensive input validation
             validation_results <- private$.validateInputs(dataset, selected_vars)
             
-            # Show validation summary if there are issues (routed to the always-visible
-            # `warnings` output; `interpretation` is reserved for the interpretation guide).
-            if (length(validation_results$warnings) > 0 || length(validation_results$info) > 0
-                || length(validation_results$errors) > 0) {
-                validation_html <- private$.generateValidationSummary(validation_results)
-                private$.addWarningsBlock(validation_html)
-            }
+            # Route validation findings to native notices (`interpretation` is
+            # reserved for the interpretation guide).
+            for (err in validation_results$errors)
+                private$.addNotice("ERROR", content = err)
+            for (warn in validation_results$warnings)
+                private$.addNotice("WARNING", content = warn)
+            for (info in validation_results$info)
+                private$.addNotice("INFO", content = info)
 
             # Stop if critical errors found
             if (validation_results$should_stop) {
@@ -690,65 +668,41 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     # Keep original_n preserved from above
                     analysis_data <- analysis_data[sample_idx, , drop = FALSE]
 
-                    performance_msg <- private$.createHTMLSection(
+                    private$.addNotice(
+                        "WARNING",
                         .("Performance Optimization"),
-                        paste0(
-                            "<p>",
+                        paste(
                             .pasteT(.("<strong>Large dataset detected:</strong> The selected variables give {originalN} complete cases, which is above the subsampling threshold of {sampleThreshold}. For faster analysis, we've sampled {sampleSize} observations."), originalN = original_n, sampleThreshold = sample_threshold, sampleSize = sample_size),
-                            "</p><p>",
                             .pasteT(.("<strong>What this costs you:</strong> A random subsample shows systematic problems well, but it can only find the outliers it happens to contain - roughly {v1}% of them here. If you are screening for individual erroneous values to verify against source records, analyze the full dataset instead."), v1 = round(100 * sample_size / original_n)),
-                            "</p><p><em>",
-                            .pasteT(.("To analyze every row, raise <strong>Subsample above (rows)</strong> under Threshold Settings past {originalN}; to keep more of them, raise <strong>Rows to analyze when subsampling</strong>. Both are slower."), originalN = original_n),
-                            "</em></p>"),
-                        style = "info",
-                        icon = ""
+                            .pasteT(.("To analyze every row, raise <strong>Subsample above (rows)</strong> under Threshold Settings past {originalN}; to keep more of them, raise <strong>Rows to analyze when subsampling</strong>. Both are slower."), originalN = original_n)
+                        )
                     )
                 } else if (nrow(analysis_data) > sample_threshold) {
-                    performance_msg <- private$.createHTMLSection(
+                    private$.addNotice(
+                        "INFO",
                         .("Processing Large Dataset"),
-                        paste0(
-                            "<p>",
-                            .pasteT(.("<strong>Large dataset detected:</strong> The selected variables give {originalN} complete cases, which is above the subsampling threshold of {sampleThreshold}, but <strong>Rows to analyze when subsampling</strong> ({sampleSizeOpt}) covers all {originalN} observations, so all {originalN} observations were analyzed in full (none left unsampled)."), originalN = original_n, sampleThreshold = sample_threshold, sampleSizeOpt = sample_size_opt),
-                            "</p>"),
-                        style = "info",
-                        icon = ""
+                        .pasteT(.("<strong>Large dataset detected:</strong> The selected variables give {originalN} complete cases, which is above the subsampling threshold of {sampleThreshold}, but <strong>Rows to analyze when subsampling</strong> ({sampleSizeOpt}) covers all {originalN} observations, so all {originalN} observations were analyzed in full (none left unsampled)."), originalN = original_n, sampleThreshold = sample_threshold, sampleSizeOpt = sample_size_opt)
                     )
                 } else {
                     # For moderately large datasets, just notify
-                    performance_msg <- private$.createHTMLSection(
+                    private$.addNotice(
+                        "INFO",
                         .("Processing Large Dataset"),
-                        paste0(
-                            "<p>",
+                        paste(
                             .pasteT(.("Analyzing {nAnalysisData} observations. This may take a moment for complex multivariate methods."), nAnalysisData = nrow(analysis_data)),
-                            "</p>",
-                            paste0(
-                                "<p><em>",
-                                .("Tip: For faster results, consider univariate methods or analyze fewer variables at once."),
-                                "</em></p>")),
-                        style = "info",
-                        icon = ""
+                            .("Tip: For faster results, consider univariate methods or analyze fewer variables at once.")
+                        )
                     )
-                }
-
-                # Route sampling / large-dataset notice to the always-visible warnings panel
-                if (!is.null(performance_msg)) {
-                    private$.addWarningsBlock(performance_msg)
                 }
             }
 
             if (is.null(analysis_data) || nrow(analysis_data) == 0) {
-                error_msg <- private$.createHTMLSection(
-                    .("No Complete Cases"),
-                    .("No complete cases found. Selected variables contain only missing values. Choose variables with complete data."),
-                    style = "error",
-                    icon = ""
-                )
                 # Compose onto everything accumulated so far instead of overwriting it.
-                # setContent() replaces the whole shared `warnings` item, so the direct
-                # call discarded the validation summary (which carries the per-variable
-                # missing-data percentages - exactly the diagnosis needed here), the
-                # small-sample note and the skewness notes.
-                private$.addWarningsBlock(error_msg)
+                private$.addNotice(
+                    "ERROR",
+                    .("No Complete Cases"),
+                    .("No complete cases found. Selected variables contain only missing values. Choose variables with complete data.")
+                )
                 private$.renderWarnings()
                 return()
             }
@@ -1151,15 +1105,6 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     }
                 }
 
-                # Robust Mahalanobis is routed through bigutilsr, which is not
-                # installed with this module, so without this guard the user gets
-                # a raw R error they cannot act on inside jamovi.
-                if (method == "mahalanobis_robust") {
-                    if (!requireNamespace("bigutilsr", quietly = TRUE)) {
-                        jmvcore::reject(.("Robust Mahalanobis distance is computed through the bigutilsr package, which is not installed with this module, so no result can be produced for this method. Choose Minimum covariance determinant (MCD) for a robust multivariate distance, or Mahalanobis distance for the classical one."))
-                    }
-                }
-
             } else if (method_category == "composite") {
                 method <- c("zscore_robust", "iqr", "mahalanobis")
                 threshold <- private$.compositeThresholds()
@@ -1171,11 +1116,9 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 
             } else if (method_category == "all") {
                 # Do NOT pass method = "all": the performance package expands that
-                # to a set including mahalanobis_robust and ics, which need the
-                # optional packages bigutilsr and ICS/ICSOutlier. Neither ships with
-                # this module, so "All methods" - one of four top-level user-visible
-                # choices - failed outright on every standard install. Build the set
-                # from what is actually loadable instead.
+                # to a set including mahalanobis_robust (which performance routes
+                # to bigutilsr) and ics (needs ICS/ICSOutlier). Build the set from
+                # what is loadable and compute mahalanobis_robust via base-R OGK.
                 method <- private$.allMethodSet()$methods
                 threshold <- private$.compositeThresholds()
 
@@ -1267,28 +1210,74 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             # reject() calls above in this method pass through untouched. withr::with_seed()
             # scopes the user-configured seed strictly to check_outliers() and restores RNG state.
             # suppressMessages() silences performance's single-core parallel console notice under ICS.
-            outlier_result <- tryCatch(
-                withr::with_seed(
-                    seed_val,
-                    suppressMessages(
-                        performance::check_outliers(data, method = method, threshold = threshold)
+            # mahalanobis_robust is computed directly via base-R Maronna & Zamar (2002) OGK so
+            # jamovi users never depend on bigutilsr (which pulls AGPL-3 RhpcBLASctl).
+            has_mahal_robust <- "mahalanobis_robust" %in% method
+            perf_methods <- setdiff(method, "mahalanobis_robust")
+            outlier_result <- NULL
+            outlier_data <- NULL
+
+            if (length(perf_methods) > 0L) {
+                outlier_result <- tryCatch(
+                    withr::with_seed(
+                        seed_val,
+                        suppressMessages(
+                            performance::check_outliers(data, method = perf_methods, threshold = threshold)
+                        )
+                    ),
+                    error = function(e) jmvcore::reject(
+                        .("Outlier detection could not be computed: {}. Check for infinite or extremely large values, or choose another method; for multivariate methods, try fewer variables."),
+                        code = NULL, conditionMessage(e))
+                )
+                if (is.null(outlier_result)) {
+                    jmvcore::reject(.("Outlier detection returned no results"))
+                }
+                outlier_data <- attr(outlier_result, "data")
+            }
+
+            if (has_mahal_robust) {
+                ogk_thr <- if (is.list(threshold) && !is.null(threshold$mahalanobis_robust)) {
+                    threshold$mahalanobis_robust
+                } else if (length(perf_methods) == 0L && is.numeric(threshold)) {
+                    threshold
+                } else {
+                    NULL
+                }
+                if (length(perf_methods) == 0L) {
+                    ogk_df <- tryCatch(
+                        private$.computeRobustMahalanobisOGK(data, threshold = ogk_thr),
+                        error = function(e) jmvcore::reject(
+                            .("Outlier detection could not be computed: {}. Check for infinite or extremely large values, or choose another method; for multivariate methods, try fewer variables."),
+                            code = NULL, conditionMessage(e))
                     )
-                ),
-                error = function(e) jmvcore::reject(
-                    .("Outlier detection could not be computed: {}. Check for infinite or extremely large values, or choose another method; for multivariate methods, try fewer variables."),
-                    code = NULL, conditionMessage(e))
-            )
+                    ogk_df$Outlier <- ogk_df$Outlier_Mahalanobis_robust
+                    outlier_data <- ogk_df
+                    outlier_result <- ogk_df$Outlier > 0.5
+                } else if (!is.null(outlier_data) && is.data.frame(outlier_data)) {
+                    ogk_df <- tryCatch(
+                        private$.computeRobustMahalanobisOGK(data, threshold = ogk_thr),
+                        error = function(e) NULL
+                    )
+                    if (!is.null(ogk_df) && nrow(ogk_df) == nrow(outlier_data)) {
+                        outlier_data$Distance_Mahalanobis_robust <- ogk_df$Distance_Mahalanobis_robust
+                        outlier_data$Outlier_Mahalanobis_robust <- ogk_df$Outlier_Mahalanobis_robust
+                    } else {
+                        outlier_data$Distance_Mahalanobis_robust <- rep(NA_real_, nrow(outlier_data))
+                        outlier_data$Outlier_Mahalanobis_robust <- rep(NA_real_, nrow(outlier_data))
+                    }
+                    flag_cols_now <- grep("^Outlier_", names(outlier_data), value = TRUE)
+                    if (length(flag_cols_now) > 0L) {
+                        outlier_data$Outlier <- rowMeans(outlier_data[, flag_cols_now, drop = FALSE], na.rm = TRUE)
+                        outlier_result <- outlier_data$Outlier > 0.5
+                    }
+                }
+            }
             private$.checkpoint()
 
             # Check if result is valid
             if (is.null(outlier_result)) {
                 jmvcore::reject(.("Outlier detection returned no results"))
             }
-
-            # CRITICAL FIX: Extract detailed data from attributes
-            # performance::check_outliers() returns a logical vector with
-            # detailed information stored in attr(result, "data")
-            outlier_data <- attr(outlier_result, "data")
 
             # Apply a strictly scale-equivariant relative tolerance to IQR fence comparisons
             # so observations mathematically equal to a decimal Tukey fence (e.g.
@@ -1316,7 +1305,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 outlier_data$Outlier_IQR <- as.numeric(apply(iqr_mat, 1, any, na.rm = TRUE))
                 flag_cols_now <- grep("^Outlier_", names(outlier_data), value = TRUE)
                 if (length(flag_cols_now) > 0 && "Outlier" %in% names(outlier_data)) {
-                    outlier_data$Outlier <- rowMeans(outlier_data[, flag_cols_now, drop = FALSE])
+                    outlier_data$Outlier <- rowMeans(outlier_data[, flag_cols_now, drop = FALSE], na.rm = TRUE)
                     outlier_result <- outlier_data$Outlier > 0.5
                 }
             }
@@ -1396,15 +1385,87 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             }
         },
 
+        # Pure base-R Orthogonalized Gnanadesikan-Kettenring (OGK) robust
+        # Mahalanobis distance on standardized singular vectors (Maronna &
+        # Zamar, 2002; Yohai & Zamar, 1988 tau-scale). Matches performance's
+        # mahalanobis_robust definition without requiring bigutilsr (which
+        # transitively pulls AGPL-3 RhpcBLASctl).
+        .computeRobustMahalanobisOGK = function(data, threshold = NULL, niter = 2L, beta = 0.9) {
+            X <- as.matrix(data)
+            n <- nrow(X)
+            p <- ncol(X)
+            if (p < 2L || n <= p) {
+                stop(.("Robust Mahalanobis distance (OGK) requires at least 2 variables and more observations than variables."))
+            }
+            Xs <- scale(X)
+            if (!all(is.finite(Xs))) {
+                stop(.("Constant or non-finite variable prevents standardization for OGK robust Mahalanobis distance."))
+            }
+            U <- svd(Xs)$u
+
+            scale_tau2 <- function(v, c1 = 4.5, c2 = 3.0) {
+                med <- stats::median(v)
+                s0 <- stats::median(abs(v - med))
+                if (!is.finite(s0) || s0 == 0) return(c(mu = med, sigma = 0))
+                u1 <- (v - med) / (c1 * s0)
+                w1 <- pmax(0, 1 - u1^2)^2
+                sw1 <- sum(w1)
+                mu <- if (sw1 > 0) sum(w1 * v) / sw1 else med
+                r <- (v - mu) / s0
+                sigma <- s0 * sqrt(mean(pmin(r^2, c2^2)))
+                c(mu = mu, sigma = sigma)
+            }
+
+            Z <- U
+            for (iter in seq_len(niter)) {
+                s <- vapply(seq_len(p), function(j) scale_tau2(Z[, j])["sigma"], numeric(1))
+                if (any(!is.finite(s) | s <= 0)) {
+                    stop(.("Degenerate robust scale in OGK estimation."))
+                }
+                Y <- sweep(Z, 2L, s, "/")
+                G <- diag(p)
+                for (j in seq_len(p - 1L)) {
+                    for (k in (j + 1L):p) {
+                        sp <- scale_tau2(Y[, j] + Y[, k])["sigma"]
+                        sm <- scale_tau2(Y[, j] - Y[, k])["sigma"]
+                        G[j, k] <- G[k, j] <- 0.25 * (sp^2 - sm^2)
+                    }
+                }
+                eig <- eigen(G, symmetric = TRUE)
+                Z <- Y %*% eig$vectors
+            }
+
+            ms <- vapply(seq_len(p), function(j) scale_tau2(Z[, j]), numeric(2))
+            if (any(!is.finite(ms["sigma", ]) | ms["sigma", ] <= 0)) {
+                stop(.("Degenerate robust scale in OGK distance computation."))
+            }
+            d <- rowSums(sweep(sweep(Z, 2L, ms["mu", ], "-"), 2L, ms["sigma", ], "/")^2)
+            cdelta <- stats::median(d) / stats::qchisq(0.5, df = p)
+            keep <- d < stats::qchisq(beta, df = p) * cdelta
+            if (sum(keep) <= p) {
+                stop(.("Too few central observations to estimate the reweighted OGK covariance matrix."))
+            }
+            U_in <- U[keep, , drop = FALSE]
+            wcenter <- colMeans(U_in)
+            wcov <- crossprod(sweep(U_in, 2L, wcenter, "-")) / nrow(U_in)
+            dist_ogk <- as.numeric(stats::mahalanobis(U, wcenter, wcov))
+            thr <- if (is.null(threshold)) stats::qchisq(p = 1 - 0.001, df = p) else as.numeric(threshold)[1L]
+
+            data.frame(
+                Row = seq_len(n),
+                Distance_Mahalanobis_robust = dist_ogk,
+                Outlier_Mahalanobis_robust = as.numeric(dist_ogk > thr),
+                stringsAsFactors = FALSE
+            )
+        },
+
         # The set of methods used for "All methods".
         #
         # performance::check_outliers(method = "all") expands to a fixed list that
-        # includes mahalanobis_robust (needs bigutilsr) and ics (needs ICS and
-        # ICSOutlier). None of those are declared dependencies of this module, so
-        # the literal "all" raised a hard package error on every standard install.
-        # Assemble the set from what is actually loadable and report the rest.
+        # includes mahalanobis_robust (computed via base-R OGK here) and ics
+        # (needs ICS and ICSOutlier). Assemble the set from what is loadable.
         .allMethodSet = function() {
-            methods <- c("zscore_robust", "iqr", "ci", "mahalanobis")
+            methods <- c("zscore_robust", "iqr", "ci", "mahalanobis", "mahalanobis_robust")
             missing <- character(0)
 
             if (requireNamespace("MASS", quietly = TRUE))
@@ -1416,11 +1477,6 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 methods <- c(methods, "optics", "lof")
             else
                 missing <- c(missing, .("OPTICS clustering and local outlier factor, which need dbscan"))
-
-            if (requireNamespace("bigutilsr", quietly = TRUE))
-                methods <- c(methods, "mahalanobis_robust")
-            else
-                missing <- c(missing, .("robust Mahalanobis distance, which needs bigutilsr"))
 
             if (requireNamespace("ICS", quietly = TRUE) &&
                 requireNamespace("ICSOutlier", quietly = TRUE))
@@ -2639,59 +2695,6 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             }
             
             return(validation_results)
-        },
-
-        .generateValidationSummary = function(validation_results) {
-            html_content <- "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 15px; border-radius: 8px; margin: 10px 0; color: inherit;'>"
-            html_content <- paste0(html_content, paste0(
-                "<h4 style='margin-top: 0;'>",
-                .("Data Validation Summary"),
-                "</h4>"))
-            
-            # Add errors
-            if (length(validation_results$errors) > 0) {
-                html_content <- paste0(html_content, "<div style='background-color: rgba(216, 33, 50, 0.18); padding: 10px; border-radius: 4px; margin: 10px 0; color: inherit;'>")
-                html_content <- paste0(html_content, paste0(
-                    "<h5 style='margin-top: 0;'>",
-                    .("Errors (Analysis Stopped)"),
-                    "</h5>"))
-                html_content <- paste0(html_content, "<ul>")
-                for (error in validation_results$errors) {
-                    html_content <- paste0(html_content, "<li>", htmltools::htmlEscape(error), "</li>")
-                }
-                html_content <- paste0(html_content, "</ul></div>")
-            }
-            
-            # Add warnings
-            if (length(validation_results$warnings) > 0) {
-                html_content <- paste0(html_content, "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 10px; border-radius: 4px; margin: 10px 0; color: inherit;'>")
-                html_content <- paste0(html_content, paste0(
-                    "<h5 style='margin-top: 0;'>",
-                    .("Warnings"),
-                    "</h5>"))
-                html_content <- paste0(html_content, "<ul>")
-                for (warning in validation_results$warnings) {
-                    html_content <- paste0(html_content, "<li>", htmltools::htmlEscape(warning), "</li>")
-                }
-                html_content <- paste0(html_content, "</ul></div>")
-            }
-            
-            # Add info messages
-            if (length(validation_results$info) > 0) {
-                html_content <- paste0(html_content, "<div style='background-color: rgba(33, 163, 188, 0.21); padding: 10px; border-radius: 4px; margin: 10px 0; color: inherit;'>")
-                html_content <- paste0(html_content, paste0(
-                    "<h5 style='margin-top: 0;'>",
-                    .("Information"),
-                    "</h5>"))
-                html_content <- paste0(html_content, "<ul>")
-                for (info in validation_results$info) {
-                    html_content <- paste0(html_content, "<li>", htmltools::htmlEscape(info), "</li>")
-                }
-                html_content <- paste0(html_content, "</ul></div>")
-            }
-            
-            html_content <- paste0(html_content, "</div>")
-            return(html_content)
         }
 
     )

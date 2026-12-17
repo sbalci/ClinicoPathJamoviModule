@@ -17,8 +17,8 @@ test_that('VAL-chisqposttest-01 actual NA levels are excluded before every calcu
     expect_equal(got$chisqTable$asDF$value,45)
     expect_equal(got$chisqTable$asDF$df,2L)
     expect_equal(got$chisqTable$asDF$p,exp(-45/2),tolerance=1e-12)
-    expect_match(got$notices$content,'2 of 122 rows',fixed=TRUE)
-    expect_match(got$notices$content,'120 observations in a 3 x 2 table',fixed=TRUE)
+    expect_match(.native_notice_text(got),'2 of 122 rows',fixed=TRUE)
+    expect_match(.native_notice_text(got),'120 observations in a 3 x 2 table',fixed=TRUE)
     expect_match(got$clinicalSummary$content,'n = 120',fixed=TRUE)
     expect_equal(sum(as.numeric(got$exportTable$asDF$value[
       got$exportTable$asDF$category=='Contingency Table'])),120)
@@ -28,15 +28,15 @@ test_that('VAL-chisqposttest-01 actual NA levels are excluded before every calcu
     w<-rbind(w,data.frame(r=NA_character_,c='X',n=9))
     w$r<-factor(w$r,exclude=NULL);weighted<-cq_daily_run(w,counts='n')
     expect_equal(weighted$chisqTable$asDF,ref$chisqTable$asDF)
-    expect_match(weighted$notices$content,'1 of 7 rows',fixed=TRUE)
+    expect_match(.native_notice_text(weighted),'1 of 7 rows',fixed=TRUE)
   }
   # The literal text NA is observed data, independent of a genuine NA level.
   x<-data.frame(r=factor(c(as.character(d$r),'NA','NA',NA),exclude=NULL),
                 c=factor(c(as.character(d$c),'X','Y','X')))
   got<-cq_daily_run(x)
   expect_equal(got$chisqTable$asDF$df,3L)
-  expect_match(got$notices$content,'1 of 123 rows',fixed=TRUE)
-  expect_match(got$notices$content,'122 observations in a 4 x 2 table',fixed=TRUE)
+  expect_match(.native_notice_text(got),'1 of 123 rows',fixed=TRUE)
+  expect_match(.native_notice_text(got),'122 observations in a 4 x 2 table',fixed=TRUE)
 })
 
 test_that('VAL-chisqposttest-02 empty selection clears prior computed results and recovers', {

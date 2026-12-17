@@ -147,7 +147,7 @@ children:
             children:
               - type: ComboBox
                 name: timetypeoutput
-                label: Time Type in Output
+                label: Time type in output
       - type: Label
         label: Landmark Analysis
         children:

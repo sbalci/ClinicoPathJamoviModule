@@ -243,15 +243,15 @@ test_that("C01, C06, C08, C14, C15, C19-C22 guard thresholds and degenerate inpu
   f_nom <- factor(c(10, 20, 30, 40, 50))
   attr(f_nom, "values") <- as.integer(levels(f_nom))
   r_nom <- val_run(data = data.frame(x = f_nom), vars = "x")
-  expect_match(as.character(r_nom$notices$content), "Variable excluded", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r_nom)), "Variable excluded", fixed = TRUE)
   expect_identical(as.character(r_nom$text$content), "")
 
   # Sample size boundaries n = 2, 3, 4
   r_n2 <- val_run(data = data.frame(x = c(1, 5)), vars = "x", distr = TRUE, outliers = TRUE)
   r_n3 <- val_run(data = data.frame(x = c(1, 2, 10)), vars = "x", distr = TRUE, outliers = TRUE)
   r_n4 <- val_run(data = data.frame(x = c(1, 2, 3, 10)), vars = "x", distr = TRUE, outliers = TRUE)
-  expect_match(as.character(r_n2$notices$content), "Very small sample", fixed = TRUE)
-  expect_no_match(as.character(r_n3$notices$content), "Very small sample", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r_n2)), "Very small sample", fixed = TRUE)
+  expect_no_match(as.character(.native_notice_text(r_n3)), "Very small sample", fixed = TRUE)
   expect_match(val_strip(r_n2$text$content), "between 3 and 5000", fixed = TRUE)
   expect_match(val_strip(r_n3$text$content), "Shapiro-Wilk p-value", fixed = TRUE)
   expect_match(val_strip(r_n3$outlierReport$content), "Fewer than 4", fixed = TRUE)
@@ -260,8 +260,8 @@ test_that("C01, C06, C08, C14, C15, C19-C22 guard thresholds and degenerate inpu
   # Exact 20.0% missingness does NOT fire High missingness; 20.04% (>20%) fires it
   r_m20 <- val_run(data = data.frame(x = c(rep(NA_real_, 20), seq_len(80))), vars = "x")
   r_m2004 <- val_run(data = data.frame(x = c(rep(NA_real_, 201), seq_len(802))), vars = "x")
-  expect_no_match(as.character(r_m20$notices$content), "High missingness", fixed = TRUE)
-  expect_match(as.character(r_m2004$notices$content), "High missingness", fixed = TRUE)
+  expect_no_match(as.character(.native_notice_text(r_m20)), "High missingness", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r_m2004)), "High missingness", fixed = TRUE)
 })
 
 test_that("C02, C11, C17, C27 exhaustive option combinations and decimal_places 0..5", {
@@ -336,7 +336,7 @@ test_that("C11 VAL-summarydata-01: n=1 variable renders valid HTML table (not ra
   r1 <- val_run(data = data.frame(x = 5), vars = "x")
   expect_true(val_parse_text1(r1$text1$content)$valid)
   expect_false(grepl("^list\\(", as.character(r1$text1$content)))
-  expect_match(as.character(r1$notices$content), "Visual summary simplified", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r1)), "Visual summary simplified", fixed = TRUE)
 
   r_multi <- val_run(
     data = data.frame(good = c(10, 20, 30, 40, 50), sparse = c(7, NA, NA, NA, NA)),
@@ -344,7 +344,7 @@ test_that("C11 VAL-summarydata-01: n=1 variable renders valid HTML table (not ra
   )
   expect_true(val_parse_text1(r_multi$text1$content)$valid)
   expect_false(grepl("^list\\(", as.character(r_multi$text1$content)))
-  expect_match(as.character(r_multi$notices$content), "Visual summary simplified", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r_multi)), "Visual summary simplified", fixed = TRUE)
 })
 
 test_that("C15 VAL-summarydata-02: observation mathematically equal to Q3+1.5*IQR is not falsely flagged by float roundoff", {
@@ -394,14 +394,14 @@ test_that("C16 VAL-summarydata-05: zero-IQR variable discloses degenerate IQR fe
   d <- data.frame(x = c(rep(0, 80), seq_len(20)))
   res <- val_run(data = d, vars = "x", outliers = TRUE)
   expect_match(val_strip(res$outlierReport$content), "IQR = 0|IQR is 0|zero|degenerate|identical quartiles", ignore.case = TRUE)
-  expect_match(as.character(res$notices$content), "Zero IQR in outlier detection", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(res)), "Zero IQR in outlier detection", fixed = TRUE)
 })
 
 test_that("C29 VAL-summarydata-06: distribution diagnostics disclose Shapiro-Wilk tie/rounding sensitivity", {
   set.seed(42)
   d <- data.frame(x = round(rnorm(200, mean = 37.0, sd = 0.5), 1))
   res <- val_run(data = d, vars = "x", distr = TRUE, show_guidance = TRUE)
-  expect_match(as.character(res$notices$content), "Shapiro-Wilk sensitivity to ties", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(res)), "Shapiro-Wilk sensitivity to ties", fixed = TRUE)
   expect_match(val_strip(res$glossary$content), "tie|rounded|discret", ignore.case = TRUE)
 })
 
@@ -426,7 +426,7 @@ test_that("C12 VAL-summarydata-08: text1 title is not literal '.', SVG axis has 
   r99 <- val_run(data = ClinicoPath::summarydata_test, vars = "insufficient_sample_var")
   t99 <- val_parse_text1(r99$text1$content)
   expect_true(length(xml2::xml_find_all(t99$doc, ".//svg")) >= 2 ||
-                grepl("plot", as.character(r99$notices$content), ignore.case = TRUE))
+                grepl("plot", as.character(.native_notice_text(r99)), ignore.case = TRUE))
 })
 
 test_that("C14 VAL-summarydata-09: outlierReport or glossary names the Hyndman-Fan type-7 quantile rule", {
@@ -484,7 +484,7 @@ test_that("C21 VAL-summarydata-15: excluded-variable notice preserves literal br
   d <- data.frame(a = 1:4, b = rep(NA_real_, 4), check.names = FALSE)
   names(d) <- c("valid", "Ki67 {IHC}")
   r <- val_run(data = d, vars = c("valid", "Ki67 {IHC}"))
-  expect_match(as.character(r$notices$content), "Ki67 {IHC}", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r)), "Ki67 {IHC}", fixed = TRUE)
 })
 
 test_that("C28 VAL-summarydata-16: jamovi/summarydata.r.yaml includes primary methodological citations", {
@@ -506,14 +506,14 @@ test_that("AUD-summarydata-01: active jamovi weights are ignored unweighted and 
   expect_match(val_strip(r_ni$text$content), "N = 5, missing = 0", fixed = TRUE)
   expect_match(val_strip(r_ni$text$content), "Mean 30.00 (SD 15.81)", fixed = TRUE)
   expect_match(val_strip(r_ni$reportSentences$content), "5 of 5 records", fixed = TRUE)
-  expect_match(as.character(r_ni$notices$content), "Weights not supported", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r_ni)), "Weights not supported", fixed = TRUE)
 
   d_neg <- data.frame(x = c(10, 20, 30, 40, 50))
   attr(d_neg, "jmv-weights") <- c(-1, 1, 1, 1, 1)
   attr(d_neg, "jmv-weights-name") <- "w"
   r_neg <- val_run(data = d_neg, vars = "x")
   expect_match(val_strip(r_neg$text$content), "N = 5, missing = 0", fixed = TRUE)
-  expect_match(as.character(r_neg$notices$content), "Weights not supported", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r_neg)), "Weights not supported", fixed = TRUE)
 })
 
 test_that("AUD-summarydata-02: finite 1e200 vector computes finite SD consistently across text, text1, and reportSentences", {
@@ -544,10 +544,10 @@ test_that("AUD-summarydata-04: excluded all-NA variable prevents false 'Each sel
   expect_match(ci, "1 selected variable(s) excluded", fixed = TRUE)
 })
 
-test_that("AUD-summarydata-05: notices clearWith includes outliers", {
+test_that("AUD-summarydata-05: native notices clear when rerunning cleanly", {
   opts <- ClinicoPath:::summarydataOptions$new(vars = "x", outliers = TRUE)
   res <- ClinicoPath:::summarydataResults$new(options = opts)
-  expect_true("outliers" %in% unlist(res$notices$.__enclos_env__$private$.clearWith))
+  expect_null(res$items[["notices"]])
 })
 
 test_that("AUD-summarydata-06: exact worst-missingness tie uses plural label", {
@@ -559,7 +559,7 @@ test_that("AUD-summarydata-06: exact worst-missingness tie uses plural label", {
 
 test_that("CFULL-summarydata-01: Shapiro-Wilk tie notice substitutes {percent} cleanly with no literal placeholder", {
   r_hist <- val_run(data = ClinicoPath::histopathology, vars = c("Age", "OverallTime"), distr = TRUE)
-  nt_hist <- as.character(r_hist$notices$content)
+  nt_hist <- as.character(.native_notice_text(r_hist))
   expect_no_match(nt_hist, "\\{[A-Za-z0-9_]+\\}")
   expect_match(nt_hist, "Age has 80\\.3% tied values \\(49 distinct values among 249 observations\\)")
   expect_match(nt_hist, "OverallTime has 36\\.3% tied values \\(158 distinct values among 248 observations\\)")
@@ -569,14 +569,16 @@ test_that("CFULL-summarydata-02: exact 20% and 50% tie boundaries fire reliably 
   # Exact 20% ties: n = 20, unique = 16 (100*(1 - 16/20) = 19.999999999999996 in IEEE-754)
   d20 <- data.frame(x = c(1:15, rep(16, 5)))
   r20 <- val_run(data = d20, vars = "x", distr = TRUE)
-  nt20 <- as.character(r20$notices$content)
-  expect_match(nt20, "Note: Shapiro-Wilk sensitivity to ties: x has 20\\.0% tied values \\(16 distinct values among 20 observations\\)")
+  nt20 <- as.character(.native_notice_text(r20))
+  expect_true(.native_notice_has(r20, "INFO", "Shapiro-Wilk sensitivity to ties"))
+  expect_match(nt20, "Shapiro-Wilk sensitivity to ties: x has 20\\.0% tied values \\(16 distinct values among 20 observations\\)")
 
   # Exact 50% ties at n = 30: unique = 15 -> WARNING
   d50 <- data.frame(x = c(1:14, rep(15, 16)))
   r50 <- val_run(data = d50, vars = "x", distr = TRUE)
-  nt50 <- as.character(r50$notices$content)
-  expect_match(nt50, "Warning: Shapiro-Wilk sensitivity to ties: x has 50\\.0% tied values \\(15 distinct values among 30 observations\\)")
+  nt50 <- as.character(.native_notice_text(r50))
+  expect_true(.native_notice_has(r50, "WARNING", "Shapiro-Wilk sensitivity to ties"))
+  expect_match(nt50, "Shapiro-Wilk sensitivity to ties: x has 50\\.0% tied values \\(15 distinct values among 30 observations\\)")
 })
 
 test_that("CFULL-summarydata-03: notices render in strict severity priority order (STRONG_WARNING > WARNING > INFO)", {
@@ -585,12 +587,12 @@ test_that("CFULL-summarydata-03: notices render in strict severity priority orde
   attr(d, "jmv-weights") <- c(1, 2, 1, 1, 1, 1, 1, 1, 1)
   attr(d, "jmv-weights-name") <- "w"
   r <- val_run(data = d, vars = "x", outliers = TRUE)
-  lines <- strsplit(as.character(r$notices$content), "\n", fixed = TRUE)[[1]]
-  expect_gte(length(lines), 3L)
-  idx_sw <- which(startsWith(lines, "Strong warning:"))[1]
-  idx_w  <- which(startsWith(lines, "Warning:"))[1]
-  idx_i  <- which(startsWith(lines, "Note:"))[1]
-  expect_true(idx_sw < idx_w && idx_w < idx_i)
+  ntypes <- .native_notice_types(r)
+  expect_gte(length(ntypes), 3L)
+  idx_sw <- match("STRONG_WARNING", ntypes)
+  idx_w  <- match("WARNING", ntypes)
+  idx_i  <- match("INFO", ntypes)
+  expect_true(!is.na(idx_sw) && !is.na(idx_w) && !is.na(idx_i) && idx_sw < idx_w && idx_w < idx_i)
 })
 
 test_that("ENH-summarydata-01: IQR (Q1 to Q3, Type 7) appears in text, reportSentences, and always-shown glossary", {

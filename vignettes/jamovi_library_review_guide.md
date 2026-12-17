@@ -150,9 +150,10 @@ Plus the cheap metadata gates the reviewer checks first:
   with exact casing. Every entry has `title`, `author`, `year`, `url`. Check this in the
   **generated submodule**, not only the umbrella: the umbrella keeps every entry on
   purpose, and `_updateModules.R` trims each submodule's copy to the keys it cites.
-  `tools/release_gate.py` `check_refs` FAILs on missing/empty `author`, `year` or `title`
-  (2026-09-16 jjstatsplot [LOW]: `ggdist` shipped with `author: ""` / `year: ""`);
-  a missing `url` is a WARN — treat it as blocking for any key a shipped analysis cites.
+  `tools/release_gate.py` `check_refs` **FAIL**s on missing/empty `author`, `year`, `title`,
+  or `url` (missing `url` promoted to FAIL on 2026-12-06 after `dichotomizing` and
+  `AltmanRoyston2006`; `bulmer1979` still regressed into `ClinicoPathDescriptives` `6fc77a2`
+  on 2026-12-16 when the gate was not run before the commit).
 - Every `Remotes:` entry in the **sibling's** `DESCRIPTION` belongs to a declared dependency
   (`Imports`/`Suggests`/`Depends`) and is pinned to a full commit SHA (`check_dead_remotes` WARN);
   pin a minimum version in `Imports:` whenever code relies on a version-specific API
@@ -985,13 +986,13 @@ sentences"). `jmvcore::Options$new()$translate(s)` has no catalog, so
 
 `python3 tools/release_gate.py` (add `--root ../<Module>` for a submodule):
 
-| Check | Level | Shipped count at round 4 |
+| Check | Level | Shipped count (dated) |
 |---|---|---|
-| `check_i18n_padding` — separator inside `.()`, read per whole literal (multi-line included) | **FAIL** since 2026-12-06 | round 4: OncoPath 0; CPD 2, JJ 3, MD 6. 2026-12-06: 0 in all five; umbrella 8 promotion debt |
-| `check_i18n_bracket` — `" [..]"` inside `.()` | **FAIL** | 0 everywhere |
-| `check_i18n_braced_escape` — `\u{…}` inside `.()` | WARN | OP 21, CPD 32, MD 51, JS 6 |
-| `check_i18n_po_formats` — translation drops or reorders a conversion | **FAIL** since 2026-12-06 | round 4: umbrella 0; CPD 2, MD 2, JS 1. 2026-12-06: CPD 8 reordered (crashed `sprintf()` in Turkish) → 0 in all five |
-| `check_i18n_catalog_scope` — catalog msgids unused by the module | WARN | OP 0; CPD 30,405, MD 28,736, JS 17 until regenerated |
+| `check_i18n_padding` — separator inside `.()`, whole literals across lines, single/double quotes, escaped `\n`/`\t`, and `R/*.R` helpers | **FAIL** since 2026-12-06 (hardened 2026-12-17) | round 4: OP 0; CPD 3 (`checkdata` ×2, `crosstable` multi-line), JJ 3, MD 6. 2026-12-17: 0 in all five siblings; umbrella 8 promotion debt |
+| `check_i18n_bracket` — `" [..]"` inside `.()` | **FAIL** | 0 in all five siblings; umbrella 1 debt |
+| `check_i18n_braced_escape` — `\u{…}` inside `.()` (single/double quotes, multi-line) | **FAIL** since 2026-12-17 | round 4: OP 21, CPD 32, MD 51, JS 6. 2026-12-17: **0** in all five siblings; umbrella 17 promotion debt |
+| `check_i18n_po_formats` — translation drops or reorders a conversion | **FAIL** since 2026-12-06 | round 4: CPD 25 (`f42da2c`) / 8 reordered (`19ee212`, crashed `sprintf()` in Turkish). 2026-12-17: 0 across all six trees |
+| `check_i18n_catalog_scope` — unused `catalog.pot` msgids, missing shipped `R/*.R` `.()` strings, and `.po` vs `inst/i18n/*.json` drift | WARN (extended 2026-12-17) | round 4: CPD 29,334 unused (`f42da2c`), 14 unused / 14 missing (`19ee212`). 2026-12-17: **0** unused, **0** missing, **0** `.po`/`.json` drift in all four catalog-shipping siblings (`OP`, `CPD`, `MD`, `JS`); umbrella 1 unused / 2 shipped missing |
 
 Splices and translated-word comparisons have no static detector (a lowercase `.()` word is
 usually a legitimate label: 46 hits in OncoPath, 19 of them fine); the pseudo-translation test
@@ -1735,8 +1736,9 @@ only when the stored object would be huge (the `rms` nomogram) — and then it n
 ### Enforce it
 
 `python3 tools/release_gate.py` traces each `renderFun` through the `private$`
-helpers it calls. A production analysis whose renderer reaches the data without
-`requiresData: true` is a **FAIL**; the reverse is a WARN count.
+helpers it calls. Both directions are **FAIL** for shipped analyses (missing `requiresData: true`
+since round 3; surplus `requiresData: true` since 2026-12-06, at 0 shipped across all five
+siblings).
 
 **Round 4 (2026-09-16):** the surplus WARN came back in OncoPath (5), ClinicoPathDescriptives (5),
 jjstatsplot (7) and meddecide (18) — a WARN only jsurvival had been swept against. OncoPath is 0;
@@ -1867,9 +1869,9 @@ jmvcore::reject(.fmt(.("Unknown survival type: {type}"), type = survival_type))
 jmvcore::reject("Unknown survival type: {}", code = NULL, survival_type)
 ```
 
-**Enforce it:** `check_reject_positional` (WARN) - a `reject()` call with two or more unnamed
-arguments and no `code =`. jsurvival 1 (the reviewer's site), the other four siblings 0; 64 in
-unshipped analyses.
+**Enforce it:** `check_reject_positional` (**FAIL** since 2026-11-22) - a `reject()` call with
+two or more unnamed arguments and no `code =`. 0 shipped across all five siblings (2026-12-17);
+64 in unshipped analyses (promotion debt).
 
 ---
 
@@ -1912,14 +1914,16 @@ self$results$plot3$setState(list(
   don't stash the dataset in state.
 - Still convert to a base `data.frame` before `setState()` (protobuf).
 
-Detect: `python3 tools/release_gate.py` → `check_state_payload`. It flags a heavy name used as a
-key (`list(cox_model = ...)`), as the whole payload (`setState(zph)`) or, since 2026-10-30, as the
-value of an innocent key (`list(data = mydata)`); its WARN branch also resolves variable `list()`
-payloads and flags bare/unwrapped `setState(plot)`, `setState(analysis_data)`, `setState(state_df)`
-and `setState(data)` / `setState(as.data.frame(data))` (added 2026-11-26 from 2026-09-16 jjstatsplot,
-where all five reviewer sites had read 0; it catches 3 of the 5 directly, while `raincloud`'s
-`plotState` and `hullplot`'s `prepared` remain runtime-measured via compressed size). A measured
-exception carries `# state-payload: <why>` on or just above the call.
+Detect: `python3 tools/release_gate.py` → `check_state_payload`. Both branches are **FAIL**
+for shipped analyses: the direct form flags a heavy name used as a key (`list(cox_model = ...)`),
+as the whole payload (`setState(zph)`) or, since 2026-10-30, as the value of an innocent key
+(`list(data = mydata)`); the indirect form (promoted to **FAIL** on 2026-12-06) resolves variable
+`list()` payloads — including `as.data.frame(<dataset>)` wrappers (`dataquality`, 2026-09-16 CPD) —
+and flags bare/unwrapped `setState(plot)`, `setState(analysis_data)`, `setState(state_df)`
+and `setState(data)` / `setState(as.data.frame(data))` (added 2026-11-26 from 2026-09-16 jjstatsplot;
+helper returns such as `hullplot`'s `prepared` and numbered copies such as `mydata2` remain
+runtime-measured via `serialize()` size). A measured exception carries `# state-payload: <why>`
+on or just above the call.
 
 
 **Round 8 (2026-10-23 meddecide [LOW]): rows the plot really draws.** A dot plot of one point per
@@ -2031,8 +2035,11 @@ that strips rows from a legacy saved state. Read the audited source before answe
   waiver: `# state-payload:` was only honoured above a line starting with `image` or `self$`
   until 2026-11-22.
 
-Counts after the pass, in jsurvival: both checks 0, three measured `# state-payload:` sites.
-ClinicoPathDescriptives still reads 2 and 5 (`venn`, `categorize`).
+Counts after the pass (2026-11-22), in jsurvival: both checks 0, three measured `# state-payload:`
+sites. ClinicoPathDescriptives then read 2 and 5 (`venn`, `categorize`); by 2026-12-17 both
+`check_state_payload` (direct and indirect, both **FAIL**) and `check_render_state_and_data` (WARN)
+read **0 shipped across all five siblings** (`categorize::.plot` carries `# render-route: data`
+since `6fc77a2`).
 
 ---
 
@@ -2266,10 +2273,52 @@ Report `2026-09-16 ClinicoPathDescriptives.md`, audited build 1.0.81 (`f42da2c`)
 3. **A workaround that hides the symptom is the next finding.** `deleteRows()` before `addRow()`
    kept the `venn` table from accumulating rows without fixing its structure, and the reviewer named
    the workaround as the symptom. When a fix needs a cleanup call to work, the structure is still wrong.
-4. **A parked analysis drifts in the sibling.** `benford` and `summarydata` are parked in the
-   umbrella and still shipped in the submodule. The mirror trimmed their citations, `benford`'s
-   shipped `requiresData` lagged the umbrella fix, and a full regeneration would delete both.
-   Un-park, or say so in the plan, before regenerating.
+4. **A parked analysis drifts in the sibling.** `benford` and `summarydata` were parked in the
+   umbrella on 2026-12-06 while still shipped in the submodule. The mirror trimmed their citations,
+   `benford`'s shipped `requiresData` lagged the umbrella fix, and a full regeneration would have
+   deleted both. Un-park, or say so in the plan, before regenerating. (Both were un-parked back to
+   `menuGroup: Exploration` by 2026-12-16; see the follow-up below.)
+
+#### Round 4 (ClinicoPathDescriptives) follow-up (2026-12-17)
+
+`ClinicoPathDescriptives` has since advanced from the 2026-12-06 close (`63bfdcb`) to a local
+**1.2.0** candidate (`6fc77a2`, 2026-12-16, 1 commit ahead of `origin/master`, no `v1.2.0` tag —
+newest tag `v1.1.6`; 71 files changed across 13 analyses and i18n catalogs). All 14 shipped
+analyses now route to `menuGroup: Exploration` in the umbrella (`dccf99e2c`), closing the
+2026-12-06 parking risk (`_updateModules.R --dry-run ClinicoPathDescriptives`: `14 analyses, 0 add, 3 update (po/pot), 0 delete, 111 unchanged`).
+
+Replaying the current gate (with the 2026-12-17 i18n detector hardenings) across the audited
+build (`f42da2c`, 1.0.81), the pre-trim close build (`19ee212`), and all five current 1.2.0
+sibling checkouts plus the umbrella:
+
+| Tree (clean source, 2026-12-17) | Missing citation `url` | Surplus `requiresData` | Indirect `setState` | `render_state_and_data` | `.()` padding | Braced `\u{}` | `po` formats | Catalog unused / missing / json drift | `TODO` comments | Fixed `.run()` rows | Gate blockers / advisories |
+|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|
+| CPD `f42da2c` (1.0.81 audited) | 2 | 5 | 6 | 5 | 3 | 32 | 25 | 29,334 / 0 / 0 | 4 | 1 | 9 / 21 (with braced `\u{}` FAIL) |
+| CPD `19ee212` (2026-12-06 pre-trim) | 0 | 0 | 0 | 1 | 3 | 32 | 8 | 12 / 14 / 0 | 4 | 1 | 4 / — (subset replay) |
+| **CPD `6fc77a2` (1.2.0 current)** | **1** (`bulmer1979`) | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 (3,577 msgids) | 0 | 1 (`checkdata::patterns`, data-driven) | **1 / 9** |
+| OncoPath `af13e3e` (1.2.0) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 (3,416 msgids) | 0 | 1 (`ihcheterogeneity`, data-driven) | 0 / 10 |
+| jjstatsplot `0256236` (1.2.0) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | none | 0 | 0 | 0 / 1 |
+| meddecide `8e54653` (1.2.0) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 (8,011 msgids) | 0 | 0 | 0 / 5 |
+| jsurvival `b277f72` (1.2.0) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 (4,356 msgids) | 0 | 0 | 0 / 4 |
+| Umbrella `dccf99e2c` (1.1.6; shipped / debt) | **1** (`bulmer1979`) | 0 / 206 | 0 / 18 | 0 / 3 | 0 / 8 | 0 / 17 | 0 | 1 / 2 / — | 0 / 294 | 2 / 68 | **1 / 17** |
+
+| Finding (2026-09-16 CPD) | Classification | Audited `f42da2c` → `63bfdcb` → Current `6fc77a2` (1.2.0) evidence |
+|---|---|---|
+| 1. `venn::summary` `.run()` `addRow` + `deleteRows` (MEDIUM) | RECURRED / REVERTED (`e3696ba86`), NO-CHECK | `check_init_row_structure` still misses the audited loop-index `venn::summary` shape on `f42da2c` (known blind spot). At `6fc77a2`: `.init()` scaffolds `var1`/`var2`/`var4`, no `deleteRows()`, and an R-side `asProtoBuf` → `fromProtoBuf(oChanges = "show_ggvenn")` → `run()` probe keeps keys `var1,var2,var4` and counts `2,1,2`. |
+| 2. `dataquality` dataset in `image$state` ×3 (LOW) | RECURRED / NO-CHECK (wrapped `as.data.frame`) | `check_state_payload` indirect (FAIL): `6` (`f42da2c`, 3 `dataquality` + 1 `outlierdetection` + 2 `venn`; misses `venn`'s `mydata2`) → `0` (`6fc77a2`). Existing audit test reuses the same instance after `.run()`; a fresh-instance `fromProtoBuf` → `.createImage()` probe today passed all 3 plots (`reads = 3`, `private$.data` re-nulled). |
+| 3. Six surplus `requiresData: true` (LOW) | RECURRED / WARN-SKIMMED, PARKED-DRIFT | `check_requires_data` surplus (FAIL): `5` (`f42da2c`) → `0` (`6fc77a2`); `check_render_state_and_data` (WARN): `5` (`f42da2c`, catching the 4 guard-only `venn` renderers + `categorize`) → `0` (`6fc77a2`). Fresh-instance `fromProtoBuf` → `.createImage()` probes passed for `venn` ×4 (`0` reads, `"Tumor grade"` preserved), `benford` (`0` reads), and `outlierdetection` (`0` reads). **Test drift at `6fc77a2`:** `outlierdetection`'s state gained `row_id` and `row_id_is_orig` (original row index, 6,167 bytes at `n = 500`), failing the audit test's pinned `c("binary", "score")` key check and `8L * n + 1024L` cap (4 failures); the existing test also calls `private$.plot()` directly rather than `.createImage()`. |
+| 4. `chisqposttest` heatmap recomputes (LOW) | RECURRED / INSTANCE (no static check) | No static detector distinguishes recomputation from a legitimate data route. At `6fc77a2`: `requiresData: false`, state keys `critical,stdres`; fresh-instance `fromProtoBuf` → `.createImage()` passed with `0` dataset reads (existing audit test also verifies `stdres` against `stats::chisq.test(..., correct = FALSE)` at `1e-12`). |
+| 5. `.run()` length (LOW) | Standing DEFERRED | Matched R parse (`utils::getParseData`, `FUNCTION` > 120 physical lines across 14 `.b.R`): `40/511` (`f42da2c`, `checkdata::.run` 1,187) → `42/539` (`63bfdcb`, 1,392) → `60/708` (`6fc77a2`: `agepyramid` 690 → 289, `benford` 360 → 108, `categorize` 702 → 612, `crosstable` 470 → 422, `reportcat` 310 → 272; `checkdata` 1,392, `vartree` 697 → 947, `dataquality` 491 → 607, `outlierdetection` 519 → 576, `summarydata` 382 → 516). Standing deferral still applies. |
+| 6. Leading-space `.()` fragments (LOW) | RECURRED / INSTANCE, NO-CHECK (line regex) | `check_i18n_padding` (FAIL, hardened 2026-12-17 for single quotes, escaped `\n`/`\t`, and `R/*.R` helpers): `3` (`f42da2c`) → `0` (`6fc77a2`; 8 umbrella debt). **Pseudo-translator (`«…»`) probe on `6fc77a2`** surfaced two non-mechanical splices invisible to static checks: `checkdata.b.R:2209,:2252` nests a `.()` variable inside `.("Not assessed - {reason}")` (`«Not assessed - «…»»`), and `dataquality.b.R:2123` splits a bullet via `li(.("…"), .("- may represent…"))`. `checkdata::.run` also retains 165 `check_untranslated_prose` hits (the only remaining analysis in CPD). |
+| 7. Citations without `url` (LOW) | **REGRESSED at `6fc77a2`** (was RECURRED / WARN-SKIMMED, closed `63bfdcb`) | `check_refs` missing `url` (FAIL): `2` (`f42da2c`) → `0` (`63bfdcb`) → **`1` (`6fc77a2` & umbrella `dccf99e2c`: `bulmer1979`, cited by `crosstable.r.yaml:215`)**. Fails both `release_gate.py --root` and `test-clinicopath-descriptives-audit.R:107`. Proves a promoted FAIL gate still regresses when not run before committing a version bump. |
+| 8. Inherited / out-of-sync i18n catalog (LOW) | RECURRED / OUR-FIX + WARN-SKIMMED (`po_formats`) | `check_i18n_catalog_scope` (extended 2026-12-17 for reverse missing `.()` and `.po`/`.json` drift): `29,334` unused (`f42da2c`) → `12` unused / `14` missing (`19ee212`) → **`0` unused / `0` missing / `0` `.po`/`.json` drift** (`6fc77a2`, 3,577 msgids). `check_i18n_po_formats` (FAIL): `25` (`f42da2c`) → `8` (`19ee212`) → **`0`** (`6fc77a2`); `check_i18n_braced_escape` (promoted to **FAIL** 2026-12-17): `32` (`f42da2c`) → **`0`** across all five siblings (17 umbrella debt). `msgfmt -c` passes (`tr.po`: 2,565 translated, 1,012 untranslated = 71.7%; `tr.json` matches 2,565/2,565; `i18n_carry_translations.py --base 63bfdcb`: `0 to carry, 765 to review, 0 obsolete duplicates`). Live Turkish runs (`crosstable`, `chisqposttest`, `venn`, `checkdata`) complete with 0 errors. Note: `jamovi-compiler` extracts `.()` without stripping `#` comments (`R/benford.b.R:485`), so avoid `.("...")` examples inside comments. |
+| 9. Four `TODO` comments (INFO) | RECURRED / NO-CHANNEL | `check_todo_comments` (FAIL): `4/4` (`f42da2c`) → `0` across all five siblings (`6fc77a2`; 294 umbrella debt). |
+
+**Verification and release-readiness summary at `6fc77a2` (2026-12-17, learn mode — no runtime fixes applied):**
+
+- `submodule_smoke.R`: `RESULT ClinicoPathDescriptives PASS (0 findings, 919 functions scanned)`. `check_test_namespaces.R`: `3 R test files; 0 foreign umbrella resolutions`. `check_state_guards.py` (0), `theme_safe_html.py` (0), `check_uyaml_duplicate_names.py` (OK).
+- Sibling test suite (`Rscript --vanilla`, installed `ClinicoPath` refused, `ClinicoPath loaded at the end: FALSE`): `test-zzz-dependency-declaration.R` `5 pass, 0 fail`; `test-clinicopath-descriptives-audit.R` **`318 pass, 7 fail, 0 err, 0 skip`** — 1 real regression (`bulmer1979` missing `url`), 4 stale state-key/size assertions (`outlierdetection` added `row_id`/`row_id_is_orig`), and 2 stale option assertions (`vartree::text2` now requires `pattern = TRUE` matching `.u.yaml`/`r.yaml`; passes `nrow = 3, sum(n) = 5` with `pattern = TRUE`).
+- **Release blockers / hazards before pushing `1.2.0`:** (1) `bulmer1979` missing `url` (gate FAIL); (2) `NEWS.md` has no `1.2.0` heading (newest `1.1.6`; `.github/workflows/release.yaml`'s `awk` extraction outputs **0 lines** and would tag `v1.2.0` with `"Release 1.2.0."` — same on OncoPath, meddecide, jsurvival 1.2.0); (3) `build/R4.6.0-arm64-macos` ships `RhpcBLASctl` with an unresolved AGPL declaration (`check_license` WARN); (4) desktop `.omv` save/reopen, resize, clipboard/SVG export, and interactive jamovi UI rendering remain outside R-side ProtoBuf verification.
 
 ### Round 5 (2026-09-22 OncoPath)
 

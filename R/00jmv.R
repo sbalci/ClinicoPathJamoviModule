@@ -2979,6 +2979,17 @@
         `pages`="S9-S24", 
         `doi`="10.1097/PGP.0000000000000552", 
         `url`="https://doi.org/10.1097/PGP.0000000000000552"), 
+    `maronna2002`=list(
+        `type`="article", 
+        `author`="Maronna, R. A., & Zamar, R. H.", 
+        `year`=2002, 
+        `title`="Robust Estimates of Location and Dispersion for High-Dimensional Datasets", 
+        `publisher`="Technometrics", 
+        `volume`=44, 
+        `issue`=4, 
+        `pages`="307-317", 
+        `doi`="10.1198/004017002188618509", 
+        `url`="https://doi.org/10.1198/004017002188618509"), 
     `matsuoka2011`=list(
         `type`="article", 
         `author`="Matsuoka T, Mitomi H, Fukui N, Kanazawa H, Saito T, Hayashi T, Yao T", 
@@ -5302,7 +5313,8 @@
         `author`="Bulmer, M. G.", 
         `year`=1979, 
         `title`="Principles of Statistics", 
-        `publisher`="Dover Publications"), 
+        `publisher`="Dover Publications", 
+        `url`="https://archive.org/details/principlesofstat0000bulm"), 
     `Fisher1958`=list(
         `type`="article", 
         `author`="Fisher, W. D.", 

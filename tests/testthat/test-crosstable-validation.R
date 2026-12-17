@@ -397,7 +397,7 @@ test_that("C28 VAL-crosstable-05 grouping variable included in vars is cleanly r
   d <- val_ct_tiny()
   for (sty in c("gtsummary", "arsenal", "finalfit", "nejm")) {
     res <- suppressWarnings(crosstable(data = d, vars = c("x_cont", "grp"), group = "grp", sty = sty))
-    expect_true(res$errorNotice$visible || grepl("ERROR", res$notices$content), info = sty)
+    expect_true(res$errorNotice$visible || .native_notice_has(res, "ERROR"), info = sty)
   }
 })
 
@@ -429,7 +429,7 @@ test_that("C28 VAL-crosstable-08 large sparse 4x4 Fisher in gtsummary reports va
   res <- suppressWarnings(crosstable(data = d_big4, vars = "cat", group = "grp",
                                      sty = "gtsummary", pcat = "chisq"))
   tb <- val_ct_table(res$tablestyle3$content)
-  expect_true(is.finite(val_ct_num(tb[1, "p-value"])) || res$errorNotice$visible || grepl("Fisher|workspace", res$notices$content))
+  expect_true(is.finite(val_ct_num(tb[1, "p-value"])) || res$errorNotice$visible || grepl("Fisher|workspace", .native_notice_text(res)))
 })
 
 test_that("C26 C27 VAL-crosstable-09 chi-square and 2x2 Yates notices only fire for variables tested by chi-square", {
@@ -531,7 +531,7 @@ test_that("AUD-crosstable-06 weightsSupport='none' preserves all rows and warns 
                                     sty = "gtsummary", showSMD = TRUE, showSummary = TRUE))
   expect_match(val_ct_text(rw$summary$content), "Cross table of 80 rows")
   expect_equal(val_ct_smd(rw, "x")$smd, val_ct_smd(r0, "x")$smd, tolerance = 1e-12)
-  expect_match(rw$notices$content, "Dataset weights are not applied")
+  expect_match(.native_notice_text(rw), "Dataset weights are not applied")
 })
 
 test_that("AUD-crosstable-07 one-arm all-NA variable warns without crashing finalfit, arsenal, or gtsummary", {
@@ -545,7 +545,7 @@ test_that("AUD-crosstable-07 one-arm all-NA variable warns without crashing fina
     res <- suppressWarnings(crosstable(data = d, vars = c("x_ok", "x_one_arm"),
                                        group = "grp", sty = sty, showSMD = TRUE))
     expect_false(res$errorNotice$visible, info = sty)
-    expect_match(res$notices$content, "x_one_arm", info = sty)
+    expect_match(.native_notice_text(res), "x_one_arm", info = sty)
     expect_true(is.finite(val_ct_smd(res, "x_ok")$smd), info = sty)
   }
 })
@@ -614,7 +614,7 @@ test_that("Completion note counts analyzed variables after omitting all-NA colum
   res <- suppressWarnings(crosstable(data = d, vars = c("valid", "all_na"),
                                      group = "grp", sty = "gtsummary"))
   expect_match(res$notes$content, "1 variable\\(s\\) compared across the levels of grp")
-  expect_match(res$notices$content, "WARNING: Variables with no values were left out")
+  expect_true(.native_notice_has(res, "WARNING", "Variables with no values were left out"))
 
   # Verify RNG state is untouched across a Monte Carlo Fisher fallback
   set.seed(999)

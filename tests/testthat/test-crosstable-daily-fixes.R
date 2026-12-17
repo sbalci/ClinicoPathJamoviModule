@@ -26,7 +26,7 @@ test_that("VAL-crosstable-01 genuine NA levels use the selected missing-data pol
     expect_match(got$summary$content, "1 of 41 rows", fixed = TRUE)
     expect_false(got$errorNotice$visible)
     expect_identical(dirty, before)
-    expect_match(paste(got$notes$content, got$notices$content),
+    expect_match(paste(got$notes$content, .native_notice_text(got)),
                  "removed 1 of 41 rows", fixed = TRUE)
     # Without listwise exclusion, x keeps the extra observation, but cat does not.
     kept <- ct_daily_run(dirty, excl = FALSE)
@@ -81,7 +81,7 @@ test_that("VAL-crosstable-02 normal returns and option changes clear old results
   expect_false(grepl("[[:alnum:]]", a$results$summary$content))
   expect_false(grepl("[[:alnum:]]", a$results$tablestyle3$content))
   expect_true(all(is.na(a$results$smdTable$asDF$smd)))
-  expect_match(a$results$notices$content, "Only one group")
+  expect_match(.native_notice_text(a$results), "Only one group")
 })
 
 test_that("VAL-crosstable-03 restored options cannot insert executable syntax", {

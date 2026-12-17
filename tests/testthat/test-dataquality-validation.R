@@ -655,28 +655,27 @@ test_that("IND-DQ-12 & IND-DQ-13: distinct <NA> vs literal 'NA' patterns and sin
 })
 
 test_that("Notices panel hides when empty on clean data and surfaces errors and critical warnings", {
-  # Clean dataset: notices must be hidden with empty content
+  # Clean dataset: no native notices emitted
   d_ok <- data.frame(x = seq_len(35L), g = factor(rep(c("A", "B"), length.out = 35L)))
   r_ok <- dq_run(d_ok, vars = c("x", "g"))
-  expect_false(isTRUE(r_ok$notices$visible))
-  expect_identical(as.character(r_ok$notices$content), "")
+  expect_length(.native_notices(r_ok), 0L)
+  expect_identical(as.character(.native_notice_text(r_ok)), "")
 
-  # Empty dataset: notices becomes visible with Error banner
+  # Empty dataset: native ERROR notice emitted
   r_emp <- dq_run(d_ok[0, ], vars = c("x", "g"))
-  expect_true(isTRUE(r_emp$notices$visible))
-  expect_match(as.character(r_emp$notices$content), "Error: Dataset contains no rows", fixed = TRUE)
+  expect_gt(length(.native_notices(r_emp)), 0L)
+  expect_true(.native_notice_has(r_emp, "ERROR", "Dataset contains no rows"))
 
-  # Critical flags (>50% missing, constant var, n < 20): notices visible with STRONG_WARNING entries
+  # Critical flags (>50% missing, constant var, n < 20): native STRONG_WARNING/WARNING notices emitted
   d_crit <- data.frame(
     hi_miss = c(rep(NA_real_, 10L), seq_len(5L)),
     cst_var = rep(42, 15L)
   )
   r_crit <- dq_run(d_crit, vars = c("hi_miss", "cst_var"))
-  expect_true(isTRUE(r_crit$notices$visible))
-  nt <- as.character(r_crit$notices$content)
-  expect_match(nt, "Warning: High missingness (>50%)", fixed = TRUE)
-  expect_match(nt, "Warning: Constant (zero-variance) variables", fixed = TRUE)
-  expect_match(nt, "Warning: Very small sample size", fixed = TRUE)
+  expect_gt(length(.native_notices(r_crit)), 0L)
+  expect_true(.native_notice_has(r_crit, c("STRONG_WARNING", "WARNING"), "High missingness (>50%)"))
+  expect_true(.native_notice_has(r_crit, c("STRONG_WARNING", "WARNING"), "Constant (zero-variance) variables"))
+  expect_true(.native_notice_has(r_crit, c("STRONG_WARNING", "WARNING"), "Very small sample size"))
 })
 
 test_that("Effective sample size aligns across notices, summary, and recommendations under scattered missingness", {
@@ -691,8 +690,8 @@ test_that("Effective sample size aligns across notices, summary, and recommendat
     v6 = c(rnorm(15L), rep(NA_real_, 3L), rnorm(17L))
   )
   r17 <- dq_run(d_eff17, vars = names(d_eff17), check_missing = TRUE)
-  expect_true(isTRUE(r17$notices$visible))
-  expect_match(as.character(r17$notices$content), "Very small effective sample size", fixed = TRUE)
+  expect_gt(length(.native_notices(r17)), 0L)
+  expect_match(as.character(.native_notice_text(r17)), "Very small effective sample size", fixed = TRUE)
   expect_match(dq_strip(r17$text$content), "Very small effective sample size", fixed = TRUE)
   expect_false(grepl("No quality flags raised", dq_strip(r17$summary$content), fixed = TRUE))
   expect_match(dq_strip(r17$summary$content), "Quality flags raised", fixed = TRUE)
@@ -707,7 +706,7 @@ test_that("Effective sample size aligns across notices, summary, and recommendat
     v4 = c(rnorm(8L), rep(NA_real_, 2L), rnorm(25L))
   )
   r25 <- dq_run(d_eff25, vars = names(d_eff25), check_missing = TRUE)
-  expect_false(isTRUE(r25$notices$visible))
+  expect_length(.native_notices(r25), 0L)
   expect_false(grepl("No quality flags raised", dq_strip(r25$summary$content), fixed = TRUE))
   expect_match(dq_strip(r25$summary$content), "Minor quality flags raised", fixed = TRUE)
   expect_false(grepl("No Critical Issues Detected", dq_strip(r25$recommendations$content), fixed = TRUE))

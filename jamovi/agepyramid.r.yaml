@@ -5,28 +5,6 @@ jrs:   '1.1'
 
 items:
 
-    - name: notices
-      title: Important Information
-      type: Preformatted
-      clearWith:
-          - age
-          - gender
-          - female
-          - male
-          - age_groups
-          - age_interval
-          - bin_width
-          - custom_breaks
-          - show_empty_bands
-          - plot_values
-          - color_palette
-          - female_color
-          - male_color
-          - enableGGCharts
-          - ggcharts_colors
-          - ggcharts_color1
-          - ggcharts_color2
-
     - name: welcome
       title: 'Getting Started'
       type: Html

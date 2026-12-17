@@ -212,17 +212,17 @@ test_that("an expected count below 1 is reported even when most cells are adequa
   big$cols[big$rows == "R1"] <- sample(c("C1", "C2"), sum(big$rows == "R1"), TRUE, c(.6, .4))
   ex <- suppressWarnings(chisq.test(table(big$rows, big$cols)))$expected
   expect_true(any(ex < 1) && mean(ex < 5) <= 0.2)     # exactly the gap being covered
-  expect_match(cq(big)$notices$content, "expected count below 1")
+  expect_match(.native_notice_text(cq(big)), "expected count below 1")
 })
 
 test_that("error paths write the notices panel as well as the red box", {
   d <- cq_data()
   one <- d; one$cols <- factor("C1")
   res <- cq(one)
-  expect_match(res$notices$content, "Error: The analysis cannot proceed")
-  expect_match(res$notices$content, "at least 2 rows and 2 columns")
+  expect_true(.native_notice_has(res, "ERROR", "The analysis cannot proceed"))
+  expect_match(.native_notice_text(res), "at least 2 rows and 2 columns")
   expect_match(as.character(res$todo$content), "at least 2 rows and 2 columns")
-  expect_match(cq(d[0, ])$notices$content, "no \\(complete\\) rows")
+  expect_match(.native_notice_text(cq(d[0, ])), "no \\(complete\\) rows")
 })
 
 test_that("non-integer counts are refused, whole-number counts are not", {
@@ -232,18 +232,19 @@ test_that("non-integer counts are refused, whole-number counts are not", {
   agg <- as.data.frame(table(d$rows, d$cols), stringsAsFactors = TRUE)
   names(agg) <- c("rows", "cols", "n")
   ok <- chisqposttest(data = agg, rows = "rows", cols = "cols", counts = "n")
-  expect_false(grepl("whole numbers", ok$notices$content))
+  expect_false(grepl("whole numbers", .native_notice_text(ok)))
   agg$n <- agg$n + 0.5
   frac <- chisqposttest(data = agg, rows = "rows", cols = "cols", counts = "n")
-  expect_match(frac$notices$content, "whole numbers")
+  expect_match(.native_notice_text(frac), "whole numbers")
 })
 
 test_that("every run ends with a one-line analysis summary", {
-  s <- cq(cq_data())$notices$content
-  expect_match(s, "Note: Analysis summary")
+  res <- cq(cq_data())
+  s <- .native_notice_text(res)
+  expect_true(.native_notice_has(res, "INFO", "Analysis summary"))
   expect_match(s, "180 observations in a 3 x 3 table")
   expect_match(s, "6 pairwise comparisons with Bonferroni adjustment")
-  expect_match(cq(cq_data(), posthoc = "none")$notices$content, "post-hoc method set to None")
+  expect_match(.native_notice_text(cq(cq_data(), posthoc = "none")), "post-hoc method set to None")
 })
 
 test_that("the bootstrap seed option is honoured by the wrapper", {

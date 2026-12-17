@@ -184,23 +184,7 @@ vennClass <- if (requireNamespace('jmvcore'))
             },
 
             .renderNotices = function() {
-                if (length(private$.noticeList) == 0) {
-                    self$results$notices$setContent("")
-                    return()
-                }
-
-                # Plain text only notices avoid HTML by project convention; the Preformatted
-                # output item renders this literally (no markup, no injection surface).
-                blocks <- vapply(private$.noticeList, function(notice) {
-                    header <- switch(notice$type,
-                        ERROR          = sprintf(.("ERROR: %s"), notice$title),
-                        STRONG_WARNING = sprintf(.("WARNING: %s"), notice$title),
-                        WARNING        = sprintf(.("WARNING: %s"), notice$title),
-                        notice$title)
-                    paste0(header, "\n", notice$content)
-                }, character(1))
-
-                self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+                .renderNativeNotices(self, private$.noticeList)
             },
 
             # library-audit 2026-09-16 ClinicoPathDescriptives [MEDIUM] DONE: summary has a fixed row set,

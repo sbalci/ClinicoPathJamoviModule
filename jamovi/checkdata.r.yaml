@@ -4,15 +4,6 @@ title: Single Variable Quality Check
 jrs: '1.1'
 
 items:
-    - name: notices
-      title: Important Information
-      type: Html
-      clearWith:
-        - var
-        - showOutliers
-        - outlierTransform
-        - clinicalValidation
-
     - name: todo
       title: Getting Started
       type: Html

@@ -158,12 +158,12 @@ test_that("C06: median split matches exact min/median/max and refuses tied extre
   r_min <- .val_quiet(categorize_fn(data = data.frame(x = c(rep(0, 7), 1, 2, 3)),
                                     var = "x", method = "median", showplot = FALSE))
   expect_equal(r_min$freqTable$rowCount, 0L)
-  expect_match(.val_strip(r_min$notices$content), "equals the minimum")
+  expect_match(.val_strip(.native_notice_text(r_min)), "equals the minimum")
 
   r_max <- .val_quiet(categorize_fn(data = data.frame(x = c(1, 2, 3, rep(10, 7))),
                                     var = "x", method = "median", showplot = FALSE))
   expect_equal(r_max$freqTable$rowCount, 0L)
-  expect_match(.val_strip(r_max$notices$content), "equals the maximum")
+  expect_match(.val_strip(.native_notice_text(r_max)), "equals the maximum")
 })
 
 test_that("C07: jenks exact breaks match independent Fisher-Jenks DP when nbins < n_unique", {
@@ -340,25 +340,25 @@ test_that("C20-C29, C31, C36: metamorphic invariants, degenerate refusals, and g
   attr(f_nom, "values") <- c(10L, 20L, 30L, 40L)
   r_nom <- .val_quiet(categorize_fn(data = data.frame(x = f_nom), var = "x", showplot = FALSE))
   expect_equal(r_nom$freqTable$rowCount, 0L)
-  expect_match(.val_strip(r_nom$notices$content), "not numeric")
+  expect_match(.val_strip(.native_notice_text(r_nom)), "not numeric")
 
   # Missingness > 20% strict boundary: 20/100 off, 21/100 on
   r_m20 <- .val_quiet(categorize_fn(data = data.frame(x = c(1:80, rep(NA_real_, 20))), var = "x", method = "equal", nbins = 2, showplot = FALSE))
   r_m21 <- .val_quiet(categorize_fn(data = data.frame(x = c(1:79, rep(NA_real_, 21))), var = "x", method = "equal", nbins = 2, showplot = FALSE))
-  expect_false(grepl("Missing values:", .val_strip(r_m20$notices$content)))
-  expect_true(grepl("Missing values:", .val_strip(r_m21$notices$content)))
+  expect_false(grepl("Missing values:", .val_strip(.native_notice_text(r_m20))))
+  expect_true(grepl("Missing values:", .val_strip(.native_notice_text(r_m21))))
 
   # Bin imbalance > 70% strict boundary: 70/100 off, 71/100 on
   r_i70 <- .val_quiet(categorize_fn(data = data.frame(x = c(rep(1, 70), rep(10, 30))), var = "x", method = "manual", breaks = "5", showplot = FALSE))
   r_i71 <- .val_quiet(categorize_fn(data = data.frame(x = c(rep(1, 71), rep(10, 29))), var = "x", method = "manual", breaks = "5", showplot = FALSE))
-  expect_false(grepl("Severe bin imbalance:", .val_strip(r_i70$notices$content)))
-  expect_true(grepl("Severe bin imbalance:", .val_strip(r_i71$notices$content)))
+  expect_false(grepl("Severe bin imbalance:", .val_strip(.native_notice_text(r_i70))))
+  expect_true(grepl("Severe bin imbalance:", .val_strip(.native_notice_text(r_i71))))
 
   # Tukey 3*IQR extreme outlier strict > boundary (Q1=10, Q3=20, IQR=10, fence=50)
   r_o50 <- .val_quiet(categorize_fn(data = data.frame(x = c(rep(10, 50), rep(20, 49), 50.0)), var = "x", method = "meansd", showplot = FALSE))
   r_o51 <- .val_quiet(categorize_fn(data = data.frame(x = c(rep(10, 50), rep(20, 49), 50.1)), var = "x", method = "meansd", showplot = FALSE))
-  expect_false(grepl("Outlier sensitivity:", .val_strip(r_o50$notices$content)))
-  expect_true(grepl("Outlier sensitivity:", .val_strip(r_o51$notices$content)))
+  expect_false(grepl("Outlier sensitivity:", .val_strip(.native_notice_text(r_o50))))
+  expect_true(grepl("Outlier sensitivity:", .val_strip(.native_notice_text(r_o51))))
 })
 
 # ============================================================================
@@ -382,12 +382,12 @@ test_that("C08 (VAL-categorize-02): jenks >20000 notice and seed note reflect cl
   set.seed(777)
   r_tied <- .val_quiet(categorize_fn(data = data.frame(x = sample(1:100, 25000, replace = TRUE)),
                                      var = "x", method = "jenks", nbins = 4, showplot = FALSE))
-  expect_false(grepl("random subsample", .val_strip(r_tied$notices$content)))
+  expect_false(grepl("random subsample", .val_strip(.native_notice_text(r_tied))))
   expect_null(r_tied$breakpointsTable$notes[["seed"]])
 
   r_5k <- .val_quiet(categorize_fn(data = data.frame(x = sample(rep(1:5000, each = 5L))),
                                    var = "x", method = "jenks", nbins = 4, showplot = FALSE))
-  expect_match(.val_strip(r_5k$notices$content), "random subsample of 500 values")
+  expect_match(.val_strip(.native_notice_text(r_5k)), "random subsample of 500 values")
 })
 
 test_that("C07 (VAL-categorize-03): jenks with nbins >= length(unique(x)) does not emit out-of-range/negative outer breaks", {
@@ -400,7 +400,7 @@ test_that("C07 (VAL-categorize-03): jenks with nbins >= length(unique(x)) does n
   expect_gte(min(br), 0)
   expect_lte(max(br), 4)
   expect_equal(br, c(0, 0.5, 1.5, 2.5, 3.5, 4), tolerance = 1e-12)
-  expect_match(.val_strip(r_ecog$notices$content), "did not cluster the data")
+  expect_match(.val_strip(.native_notice_text(r_ecog)), "did not cluster the data")
 })
 
 test_that("C15 (VAL-categorize-04): custom labels reject blank elements like 'Low, , High'", {
@@ -410,7 +410,7 @@ test_that("C15 (VAL-categorize-04): custom labels reject blank elements like 'Lo
                                 nbins = 3, labels = "custom", customlabels = "Low, , High", showplot = FALSE))
   cats <- r$freqTable$asDF$category
   expect_true(all(!is.na(cats) & nzchar(trimws(cats))))
-  expect_match(.val_strip(r$notices$content), "empty entries")
+  expect_match(.val_strip(.native_notice_text(r)), "empty entries")
 })
 
 test_that("C15 (VAL-categorize-05): semantic labels handle k=1 without 'Very Low' and k=6 symmetrically", {
@@ -447,7 +447,7 @@ test_that("C23 (VAL-categorize-07): outOfRange notice % agrees with freqTable % 
   d <- data.frame(x = c(rep(NA_real_, 20), 1:10, seq(21, 80, length.out = 60), 81:90))
   r <- .val_quiet(categorize_fn(data = d, var = "x", method = "manual", breaks = "20, 80",
                                 excludeoutofrange = TRUE, excl = FALSE, showplot = FALSE))
-  txt <- .val_strip(r$notices$content)
+  txt <- .val_strip(.native_notice_text(r))
   expect_true(grepl("\\(20%\\)|non-missing|valid", txt, ignore.case = TRUE))
 })
 
@@ -456,7 +456,7 @@ test_that("C25 (VAL-categorize-08): smallBins guard matches its stated strict 'u
   categorize_fn <- .val_fn("categorize")
   d <- data.frame(x = c(rep(1, 10), rep(10, 490)))
   r <- .val_quiet(categorize_fn(data = d, var = "x", method = "manual", breaks = "5", showplot = FALSE))
-  expect_false(grepl("Small bins detected:", .val_strip(r$notices$content)))
+  expect_false(grepl("Small bins detected:", .val_strip(.native_notice_text(r))))
 })
 
 test_that("C30 (VAL-categorize-09): custom label fallback notice matches actual Category 1..k labels", {
@@ -464,7 +464,7 @@ test_that("C30 (VAL-categorize-09): custom label fallback notice matches actual 
   categorize_fn <- .val_fn("categorize")
   r <- .val_quiet(categorize_fn(data = data.frame(x = 1:30), var = "x", method = "equal",
                                 nbins = 3, labels = "custom", customlabels = "Low, High", showplot = FALSE))
-  txt <- .val_strip(r$notices$content)
+  txt <- .val_strip(.native_notice_text(r))
   cats <- r$freqTable$asDF$category
   expect_true(if (grepl("Using numbered labels", txt)) identical(cats, c("1", "2", "3")) else grepl("Category 1", txt))
 })
@@ -499,7 +499,7 @@ test_that("C30 (VAL-categorize-13): mixed decimal-comma manual breaks '2,5, 7.5'
   categorize_fn <- .val_fn("categorize")
   r <- .val_quiet(categorize_fn(data = data.frame(x = seq(0, 10, by = 0.5)), var = "x",
                                 method = "manual", breaks = "2,5, 7.5", showplot = FALSE))
-  expect_match(.val_strip(r$notices$content), "were read as")
+  expect_match(.val_strip(.native_notice_text(r)), "were read as")
 })
 
 test_that("C34 (VAL-categorize-14): categorize refs match installed classInt year and omit unused questionr", {
@@ -521,7 +521,7 @@ test_that("MC-1/MC-2/MC-5: quantile type-7 note, manual boundary-tie notice, and
 
   r_m <- .val_quiet(categorize_fn(data = data.frame(ki67 = c(5, 14, 20, 35)), var = "ki67",
                                   method = "manual", breaks = "14, 20", rightclosed = TRUE, showplot = FALSE))
-  expect_match(.val_strip(r_m$notices$content), "Boundary ties: 2 observation\\(s\\).*lower interval")
+  expect_match(.val_strip(.native_notice_text(r_m)), "Boundary ties: 2 observation\\(s\\).*lower interval")
 
   r_oor <- .val_quiet(categorize_fn(data = data.frame(x = 1:20), var = "x", method = "manual",
                                     breaks = "5, 15", excludeoutofrange = TRUE, showplot = TRUE))
@@ -655,7 +655,7 @@ test_that("F06/F07/F08: boundaryDropped, summaryText spread precision, and narra
   # F06: dropped maximum when rightclosed=FALSE
   r_bd <- .val_quiet(categorize_fn(data = data.frame(x = 1:10), var = "x", method = "equal",
                                    nbins = 2, rightclosed = FALSE, includelowest = FALSE, showplot = FALSE))
-  bd_txt <- .val_strip(r_bd$notices$content)
+  bd_txt <- .val_strip(.native_notice_text(r_bd))
   expect_match(bd_txt, "maximum.*10")
   expect_false(grepl("Lowest value in first bin", bd_txt))
 
@@ -668,33 +668,33 @@ test_that("F06/F07/F08: boundaryDropped, summaryText spread precision, and narra
   # manualParsed on valid 30,60,90, binImbalance on dropped zeros
   r_ju <- .val_quiet(categorize_fn(data = data.frame(x = c(0, 0, 1, 1)), var = "x",
                                    method = "jenks", nbins = 2, showplot = FALSE))
-  expect_false(grepl("below 2", r_ju$notices$content))
+  expect_false(grepl("below 2", .native_notice_text(r_ju)))
 
   r_c0 <- .val_quiet(categorize_fn(data = data.frame(x = 1:10), var = "x", method = "manual",
                                    breaks = "100, 200", excludeoutofrange = TRUE, showplot = FALSE))
-  expect_false(grepl("Categorization completed: 0 observations", r_c0$notices$content))
+  expect_false(grepl("Categorization completed: 0 observations", .native_notice_text(r_c0)))
 
   r_c1 <- .val_quiet(categorize_fn(data = data.frame(x = c(1, 150, 300)), var = "x", method = "manual",
                                    breaks = "100, 200", excludeoutofrange = TRUE, showplot = FALSE))
-  expect_match(.val_strip(r_c1$notices$content), "1 observation placed")
+  expect_match(.val_strip(.native_notice_text(r_c1)), "1 observation placed")
 
   r_ms_u <- .val_quiet(categorize_fn(data = data.frame(x = 1:10), var = "x", method = "meansd",
                                      sdmult = 2, showplot = FALSE))
-  expect_false(grepl("happens on skewed distributions", r_ms_u$notices$content))
+  expect_false(grepl("happens on skewed distributions", .native_notice_text(r_ms_u)))
 
   r_sem8 <- .val_quiet(categorize_fn(data = data.frame(x = 1:100), var = "x", method = "equal",
                                      nbins = 8, labels = "semantic", showplot = FALSE))
-  expect_match(.val_strip(r_sem8$notices$content), "Level 1")
+  expect_match(.val_strip(.native_notice_text(r_sem8)), "Level 1")
 
   r_mp_ok <- .val_quiet(categorize_fn(data = data.frame(x = 1:100), var = "x", method = "manual",
                                       breaks = "30,60,90", showplot = FALSE))
-  expect_false(grepl("decimal separator", r_mp_ok$notices$content))
+  expect_false(grepl("decimal separator", .native_notice_text(r_mp_ok)))
 
   r_bi <- .val_quiet(categorize_fn(data = data.frame(x = c(rep(0, 60), rep(1, 10), 2, 3, 4)),
                                    var = "x", method = "quantile", nbins = 4,
                                    includelowest = FALSE, rightclosed = TRUE, showplot = FALSE))
-  expect_match(.val_strip(r_bi$notices$content), "equal 1\\.")
-  expect_false(grepl("equal 0\\.", r_bi$notices$content))
+  expect_match(.val_strip(.native_notice_text(r_bi)), "equal 1\\.")
+  expect_false(grepl("equal 0\\.", .native_notice_text(r_bi)))
 })
 
 test_that("F09/F10: trailing commas, negative rownames, HTML cells, subnormal plot, near-boundary & refs", {
@@ -704,10 +704,10 @@ test_that("F09/F10: trailing commas, negative rownames, HTML cells, subnormal pl
   # Trailing commas rejected symmetrically
   r_tc <- .val_quiet(categorize_fn(data = data.frame(x = 1:30), var = "x", method = "manual",
                                    breaks = "10, 20,", showplot = FALSE))
-  expect_match(.val_strip(r_tc$notices$content), "Invalid manual break points")
+  expect_match(.val_strip(.native_notice_text(r_tc)), "Invalid manual break points")
   r_tl <- .val_quiet(categorize_fn(data = data.frame(x = 1:10), var = "x", method = "equal",
                                    nbins = 2, labels = "custom", customlabels = "Low, High,", showplot = FALSE))
-  expect_match(.val_strip(r_tl$notices$content), "mismatch")
+  expect_match(.val_strip(.native_notice_text(r_tl)), "mismatch")
 
   # Negative/zero rownames fall back to 1:n in addtodata
   d_neg <- data.frame(x = 1:5)
@@ -727,12 +727,12 @@ test_that("F09/F10: trailing commas, negative rownames, HTML cells, subnormal pl
   # Floating-point near-boundary notice on derived 0.1 + 0.2 vs "0.3"
   r_fp <- .val_quiet(categorize_fn(data = data.frame(x = c(0.1, 0.1 + 0.2, 0.5)), var = "x",
                                    method = "manual", breaks = "0.3", showplot = FALSE))
-  expect_match(.val_strip(r_fp$notices$content), "Floating-point near-boundary")
+  expect_match(.val_strip(.native_notice_text(r_fp)), "Floating-point near-boundary")
 
   # Outlier sensitivity silent when IQR == 0
   r_iqr0 <- .val_quiet(categorize_fn(data = data.frame(x = c(rep(0, 75), rep(1, 25))), var = "x",
                                      method = "meansd", showplot = FALSE))
-  expect_false(grepl("Outlier sensitivity", r_iqr0$notices$content))
+  expect_false(grepl("Outlier sensitivity", .native_notice_text(r_iqr0)))
 
   # Primary literature references present in categorize.r.yaml and 00refs.yaml
   jamovi_dir <- testthat::test_path("..", "..", "jamovi")
@@ -758,24 +758,24 @@ test_that("Full-audit polish: clearWith, STRONG_WARNING label, equal leakage, an
     expect_false("excl" %in% by_name$addtodata$clearWith)
   }
 
-  # 2. STRONG_WARNING uses distinct accessible prefix "Strong warning:"
+  # 2. STRONG_WARNING uses native NoticeType$STRONG_WARNING
   r_sw <- .val_quiet(categorize_fn(
     data = data.frame(x = 1:10), var = "x", method = "equal", nbins = 2,
     includelowest = FALSE, showplot = FALSE
   ))
-  expect_match(r_sw$notices$content, "<strong>Strong warning:</strong>", fixed = TRUE)
+  expect_true(.native_notice_has(r_sw, "STRONG_WARNING", "Boundary values not categorized"))
 
   # 3. dataDrivenLeakage fires for equal + addtodata = TRUE (and stays silent for manual)
   an_eq <- .val_run_internal(
     data = data.frame(x = 1:20), addtodata = TRUE,
     var = "x", method = "equal", nbins = 4, showplot = FALSE
   )
-  expect_match(.val_strip(an_eq$results$notices$content), "data leakage")
+  expect_match(.val_strip(.native_notice_text(an_eq$results)), "data leakage")
   an_man <- .val_run_internal(
     data = data.frame(x = 1:20), addtodata = TRUE,
     var = "x", method = "manual", breaks = "5, 10, 15", showplot = FALSE
   )
-  expect_false(grepl("data leakage", an_man$results$notices$content))
+  expect_false(grepl("data leakage", .native_notice_text(an_man$results)))
 
   # 4. freqTable sets denom footnote when missing/OOR rows exist, and clears it on complete data
   d_miss <- data.frame(x = c(1:10, NA, NA))
@@ -891,7 +891,7 @@ test_that("Security Cat-I: backend option backstops reject out-of-range/invalid 
     an$init(noThrow = TRUE)
     an$run(noThrow = TRUE)
     expect_equal(an$results$freqTable$rowCount, 0, info = paste(opt_nm, bad_val))
-    expect_match(an$results$notices$content, "Error:", fixed = TRUE, info = paste(opt_nm, bad_val))
+    expect_true(.native_notice_has(an$results, "ERROR"), info = paste(opt_nm, bad_val))
   }
 
   check_rejects("nbins", 1L)
@@ -913,7 +913,7 @@ test_that("Security Cat-I: backend option backstops reject out-of-range/invalid 
     an <- an_cls$new(options = opt, data = df)
     an$init(noThrow = TRUE); an$run(noThrow = TRUE)
     expect_equal(an$results$freqTable$rowCount, 4)
-    expect_match(an$results$notices$content, "Custom labels were selected")
+    expect_match(.native_notice_text(an$results), "Custom labels were selected")
   }
   for (bad_nv in list(NULL, 123)) {
     opt <- opts_cls$new(var = "x", showplot = FALSE)

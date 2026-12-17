@@ -115,7 +115,7 @@ test_that("axis and condensation variables share one continuous-variable cutoff"
   # 15 distinct numbers: accepted as an axis, so accepted as condensation variable too
   res <- al(dc, vars = c("A", "B"), condensationvar = "k15")
   expect_false(is.null(res$plot2$state))
-  expect_match(al_txt(res$notices$content), "Too Many Categories")
+  expect_match(al_txt(.native_notice_text(res)), "Too Many Categories")
   # 25 distinct numbers: refused in both roles
   res25 <- al(dc, vars = c("A", "B"), condensationvar = "k25")
   expect_null(res25$plot2$state)
@@ -126,10 +126,10 @@ test_that("axis and condensation variables share one continuous-variable cutoff"
 test_that("a high-cardinality fill variable is flagged", {
   df <- d3; df$site <- factor(sample(sprintf("site%02d", 1:12), n, TRUE))
   df$few <- factor(sample(c("u", "v"), n, TRUE))
-  many <- al_txt(al(df, vars = c("S", "G"), engine = "ggalluvial", fillGgalluvial = "site")$notices$content)
+  many <- al_txt(.native_notice_text(al(df, vars = c("S", "G"), engine = "ggalluvial", fillGgalluvial = "site")))
   expect_match(many, "Too Many Fill Categories")
   expect_match(many, "site")
-  few <- al_txt(al(df, vars = c("S", "G"), engine = "ggalluvial", fillGgalluvial = "few")$notices$content)
+  few <- al_txt(.native_notice_text(al(df, vars = c("S", "G"), engine = "ggalluvial", fillGgalluvial = "few")))
   expect_false(grepl("Too Many Fill Categories", few))
 })
 

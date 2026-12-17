@@ -117,7 +117,7 @@ children:
                         label: Input time type
                       - type: ComboBox
                         name: timetypeoutput
-                        label: Time Type in Output
+                        label: Time type in output
       - type: Label
         label: Landmark Analysis
         fitToGrid: true
@@ -132,7 +132,7 @@ children:
                   - type: TextBox
                     name: landmark
                     format: number
-                    label: Landmark Time
+                    label: Landmark time
                     enable: (uselandmark)
   - type: CollapseBox
     label: Analysis with Multiple Outcomes
@@ -218,7 +218,7 @@ children:
                 name: age_group_cutpoints
                 format: string
                 width: large
-                label: Age Group Cutpoints (comma-separated)
+                label: Age group cutpoints (comma-separated)
                 enable: >-
                   (age_adjustment && (age_stratified_cox || age_stratified_km ||
                   age_standardization))
@@ -254,12 +254,12 @@ children:
               - type: TextBox
                 name: calibration_timepoint
                 format: number
-                label: Time Point (0 = median)
+                label: Time point (0 = median)
                 enable: (calibration_curves)
               - type: TextBox
                 name: calibration_ngroups
                 format: number
-                label: Number of Risk Groups
+                label: Number of risk groups
                 enable: (calibration_curves)
               - type: CheckBox
                 name: bootstrapValidation
@@ -267,12 +267,12 @@ children:
               - type: TextBox
                 name: bootstrapValN
                 format: number
-                label: Bootstrap Resamples (50-1000)
+                label: Bootstrap resamples (50-1000)
                 enable: (bootstrapValidation)
               - type: TextBox
                 name: seed
                 format: number
-                label: Random Seed
+                label: Random seed
                 enable: (bootstrapValidation)
       - type: Label
         label: Non-Linearity Assessment
@@ -286,7 +286,7 @@ children:
               - type: TextBox
                 name: rcs_knots
                 format: number
-                label: Number of Knots (3-7)
+                label: Number of knots (3-7)
                 enable: (rcs_analysis)
       - type: Label
         label: Pairwise Comparisons
@@ -380,19 +380,19 @@ children:
               - type: TextBox
                 name: endplot
                 format: number
-                label: Plot End Time
+                label: Plot end time
               - type: TextBox
                 name: byplot
                 format: number
-                label: Time Interval
+                label: Time interval
               - type: TextBox
                 name: ybegin_plot
                 format: number
-                label: Y-axis Start
+                label: Y-axis start
               - type: TextBox
                 name: yend_plot
                 format: number
-                label: Y-axis End
+                label: Y-axis end
   - type: CollapseBox
     label: Survival Tables
     collapsed: true
@@ -407,7 +407,7 @@ children:
                 name: cutp
                 format: string
                 width: large
-                label: Time Points for Table
+                label: Time points for table
   - type: CollapseBox
     label: Person-Time Analysis
     collapsed: true
@@ -426,11 +426,11 @@ children:
                 format: string
                 enable: (person_time)
                 width: large
-                label: Time Intervals
+                label: Time intervals
               - type: TextBox
                 name: rate_multiplier
                 format: number
-                label: Rate Multiplier
+                label: Rate multiplier
                 enable: (person_time)
   - type: CollapseBox
     label: Data Export Options

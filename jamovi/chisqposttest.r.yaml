@@ -15,24 +15,6 @@ items:
           - sig
           - testSelection
 
-    - name:  notices
-      title: Important Information
-      type:  Preformatted
-      clearWith:
-          - rows
-          - cols
-          - counts
-          - excl
-          - sig
-          - posthoc
-          - testSelection
-          - phiCI
-          - seed
-          - showResiduals
-          - residualsCriterion
-          - residualsCutoff
-          - plot
-
     - name:  chisqTable
       title: Chi-Square Test Results
       type:  Table

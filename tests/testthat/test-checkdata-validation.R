@@ -334,14 +334,14 @@ test_that("VAL-checkdata-06 (C04/C22/C26/C27) thresholds use unrounded rates con
   cdt <- get("checkdata_test", envir = asNamespace(.cd_pkg()))
   r_chol <- .cd_call(cdt, var = "cholesterol_moderate_missing", showPatterns = TRUE)
   expect_identical(grepl("Substantial", .cd_row(r_chol$missingVals$asDF, "missing_vals")$interpretation),
-                   grepl("Substantial missing data", r_chol$notices$content))
+                   grepl("Substantial missing data", .native_notice_text(r_chol)))
 })
 
 test_that("VAL-checkdata-07 (C02/C27/C28) sample-size adequacy, penalties, and notices reflect complete cases, not total rows", {
   # Oracle: effective sample size is n_complete
   r_hi <- .cd_call(data.frame(x = c(10:17, rep(NA, 92))), var = "x", showOutliers = TRUE)
   expect_match(r_hi$qualityText$content, "Sample Size:\\s+-30 / 30 pts")
-  expect_match(r_hi$notices$content, "small sample", ignore.case = TRUE)
+  expect_match(.native_notice_text(r_hi), "small sample", ignore.case = TRUE)
   expect_false(.cd_row(r_hi$missingVals$asDF, "total_obs")$interpretation == "Adequate sample size")
 })
 
@@ -571,7 +571,7 @@ test_that("IR-checkdata-05/06/07/13/15/16 narrative, cross-output, and floating-
   expect_true(any(grepl("Substantial missing data", r18$patterns$asDF$description)))
   r40 <- .cd_call(data.frame(x = c(rep(NA, 40), seq_len(60))), var = "x", showOutliers = FALSE, showPatterns = TRUE)
   expect_true(any(grepl("Extensive missing data", r40$patterns$asDF$description)))
-  expect_match(r40$notices$content, "Extensive missing data")
+  expect_match(.native_notice_text(r40), "Extensive missing data")
 
   # Skew-confounded biomarker propagates to patterns and naturalSummary
   set.seed(42)
@@ -697,24 +697,24 @@ test_that("VAL-checkdata-23/24 (C11/C16/C25/C27/C30) unit-token prose, dropout q
 test_that("Full-audit notice fixes: strict STRONG_WARNING -> WARNING -> INFO order, singular clinical notice, and todo clearWith", {
   # 20% missing (WARNING) + n_complete=8 (STRONG_WARNING) + completion (INFO)
   r_ord <- .cd_call(data.frame(x = c(1:8, NA, NA)), var = "x")
-  nh <- r_ord$notices$content
-  pos_strong <- regexpr("<strong>Important Warning:</strong>", nh, fixed = TRUE)[1]
-  pos_warn   <- regexpr("<strong>Warning:</strong>", nh, fixed = TRUE)[1]
-  pos_info   <- regexpr("<strong>Note:</strong>", nh, fixed = TRUE)[1]
-  expect_gt(pos_strong, 0L)
+  ntypes <- .native_notice_types(r_ord)
+  pos_strong <- match("STRONG_WARNING", ntypes)
+  pos_warn   <- match("WARNING", ntypes)
+  pos_info   <- match("INFO", ntypes)
+  expect_false(is.na(pos_strong))
   expect_gt(pos_warn, pos_strong)
   expect_gt(pos_info, pos_warn)
 
   # Singular vs plural clinical notice wording
   r_c1 <- .cd_call(data.frame(Age = c(-5, rep(50, 30))), var = "Age", clinicalValidation = TRUE)
-  expect_match(r_c1$notices$content, "1 validation check failed\\.", fixed = FALSE)
+  expect_match(.native_notice_text(r_c1), "1 validation check failed\\.", fixed = FALSE)
   r_c2 <- .cd_call(data.frame(Age = c(-5, 250, rep(50, 30))), var = "Age", clinicalValidation = TRUE)
-  expect_match(r_c2$notices$content, "2 validation checks failed\\.", fixed = FALSE)
+  expect_match(.native_notice_text(r_c2), "2 validation checks failed\\.", fixed = FALSE)
 
   # analysisComplete reflects outlier-off disclosure cleanly
   r_off <- .cd_call(data.frame(x = 1:60), var = "x", showOutliers = FALSE)
-  expect_match(r_off$notices$content, "Overall quality: Excellent \\(Grade A\\)")
-  expect_match(r_off$notices$content, "Outlier screening did not run for this variable")
+  expect_match(.native_notice_text(r_off), "Overall quality: Excellent \\(Grade A\\)")
+  expect_match(.native_notice_text(r_off), "Outlier screening did not run for this variable")
 
   # todo carries clearWith: var
   expect_true("var" %in% r_ord$todo$.__enclos_env__$private$.clearWith)

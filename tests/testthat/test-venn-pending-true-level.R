@@ -33,13 +33,13 @@ plot_items <- c("plotGgvenn", "plotGgVennDiagram", "plotUpsetR", "plotComplexUps
 count_cols <- c("trueCount", "falseCount", "totalCount", "truePercentage")
 
 expect_waiting <- function(res, var, levels_text) {
-  notices <- as.character(res$notices$content)
+  notices <- as.character(.native_notice_text(res))
   expect_match(notices, "Waiting for a True Level", fixed = TRUE)
   expect_match(notices, paste0("'", var, "'"), fixed = TRUE)
   expect_match(notices, levels_text, fixed = TRUE)
   expect_match(notices, "Nothing is drawn or counted", fixed = TRUE)
   # INFO, not an error or a warning
-  expect_false(grepl("ERROR", notices, fixed = TRUE))
+  expect_false(any(.native_notice_types(res) %in% c("ERROR", "WARNING", "STRONG_WARNING")))
   # nothing counted, nothing to draw
   sm <- res$summary$asDF
   expect_true(all(is.na(sm[, count_cols])))
@@ -67,13 +67,13 @@ test_that("an unset true level for var1, var2 or var3 waits with the observed le
     res <- expect_no_error(vn_pending(d, var1true = unset))
     expect_waiting(res, "A", "Absent (n = 52), Present (n = 28)")
     # missing values and the unused level are not offered as levels
-    expect_false(grepl("Unknown", as.character(res$notices$content), fixed = TRUE),
+    expect_false(grepl("Unknown", as.character(.native_notice_text(res)), fixed = TRUE),
                  info = label)
 
     res <- expect_no_error(vn_pending(d, var2true = unset))
     expect_waiting(res, "B", "Neg (n = 32), Pos (n = 50)")
     # A and B are both chosen here, so only B is waiting
-    expect_false(grepl("'A'", as.character(res$notices$content), fixed = TRUE),
+    expect_false(grepl("'A'", as.character(.native_notice_text(res)), fixed = TRUE),
                  info = label)
 
     res <- expect_no_error(vn_pending(d, var3 = "C", var3true = unset))
@@ -84,7 +84,7 @@ test_that("an unset true level for var1, var2 or var3 waits with the observed le
 
 test_that("every selected variable without a true level gets its own waiting notice", {
   res <- vn_pending(pending_data(), var1true = NULL, var3 = "C", var3true = NULL)
-  notices <- as.character(res$notices$content)
+  notices <- as.character(.native_notice_text(res))
   expect_match(notices, "'A'", fixed = TRUE)
   expect_match(notices, "'C'", fixed = TRUE)
   expect_false(grepl("'B'", notices, fixed = TRUE))
@@ -127,14 +127,14 @@ test_that("ready -> waiting -> ready on one analysis object leaves no stale resu
   a$run()
   expect_equal(a$results$summary$asDF$trueCount, c(52L, 48L))
   expect_false(grepl("Waiting for a True Level",
-                     as.character(a$results$notices$content), fixed = TRUE))
+                     as.character(.native_notice_text(a$results)), fixed = TRUE))
   for (img in plot_items) expect_false(is.null(a$results[[img]]$state), info = img)
 })
 
 test_that("a true level that is not a level of its variable is an honest error", {
   res <- vn_pending(pending_data(), var1true = "Maybe")
-  msg <- as.character(res$notices$content)
-  expect_match(msg, "ERROR:", fixed = TRUE)
+  msg <- as.character(.native_notice_text(res))
+  expect_true(.native_notice_has(res, "ERROR"))
   expect_match(msg, "Maybe", fixed = TRUE)
   expect_match(msg, "'A'", fixed = TRUE)
   expect_match(msg, "Available levels: Absent, Present", fixed = TRUE)
@@ -149,7 +149,7 @@ test_that("with var2 still missing, an unset var1 level keeps the welcome panel"
   res <- expect_no_error(vn_pending(pending_data(), var1true = NULL,
                                     var2 = NULL, var2true = NULL))
   expect_true(res$welcome$visible)
-  expect_false(grepl("ERROR:", as.character(res$notices$content), fixed = TRUE))
+  expect_false(.native_notice_has(res, "ERROR"))
   expect_false(grepl("Waiting for a True Level",
-                     as.character(res$notices$content), fixed = TRUE))
+                     as.character(.native_notice_text(res)), fixed = TRUE))
 })

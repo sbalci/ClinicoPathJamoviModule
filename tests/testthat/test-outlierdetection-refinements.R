@@ -35,7 +35,7 @@ test_that("warnings panel captures small sample size", {
     # The warnings are in $results$warnings
     
     # Access the HTML content
-    warnings_html <- analysis$results$warnings$content
+    warnings_html <- .native_notice_text(analysis$results)
     
     # Verify warning message present
     expect_true(!is.null(warnings_html))
@@ -59,7 +59,7 @@ test_that("skewness warning triggers for standard methods on skewed data", {
     analysis <- outlierdetectionClass$new(options = options, data = data)
     analysis$run()
     
-    warnings_html <- analysis$results$warnings$content
+    warnings_html <- .native_notice_text(analysis$results)
     expect_true(grepl("highly skewed", warnings_html))
     # the backend's wording is "Consider Robust Z-score." - assert on the part
     # that carries the meaning rather than on an exact phrasing

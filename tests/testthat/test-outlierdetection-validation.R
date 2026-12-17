@@ -259,7 +259,7 @@ test_that("C22 boundary/degenerate inputs and jamovi integer-nominal factors beh
   # Oracle: refusal on empty/constant/Inf/labeled-nominal; exact numeric values on integer-nominal with values attr
   r0 <- od_call(data = data.frame(x = numeric(0)), vars = "x", show_outlier_table = TRUE)
   expect_equal(nrow(r0$outlier_table$asDF), 0L)
-  expect_match(r0$warnings$content, "Empty Dataset")
+  expect_match(.native_notice_text(r0), "Empty Dataset")
 
   expect_error(od_call(data = data.frame(x = rep(7, 20)), vars = "x"), "constant values")
   expect_error(od_call(data = data.frame(x = c(Inf, 1:15)), vars = "x"), "infinite")
@@ -323,7 +323,7 @@ test_that("C05 VAL-outlierdetection-01 HDI dead zone n=1000..1999 at ci=0.999 an
                  univariate_methods = "hdi", confidence_level = 0.90,
                  show_outlier_table = TRUE)
   expect_equal(as.integer(r20$outlier_table$asDF$Row), 20L)
-  expect_match(od_strip(r20$warnings$content), "at most about 1 value")
+  expect_match(od_strip(.native_notice_text(r20)), "at most about 1 value")
 })
 
 test_that("C17 VAL-outlierdetection-02 single-variable composite summary does not claim Mahalanobis or unqualified Z-score", {
@@ -357,7 +357,7 @@ test_that("C14/C15 VAL-outlierdetection-04 method_category=all discloses single-
                show_outlier_table = TRUE, show_method_comparison = TRUE)
   mc <- r$method_comparison$asDF
   expect_true(is.na(mc$outliers[mc$method == "Outlier_LOF"]))
-  expect_match(od_strip(r$warnings$content), "Failed to Classify|LOF", ignore.case = TRUE)
+  expect_match(od_strip(.native_notice_text(r)), "Failed to Classify|LOF", ignore.case = TRUE)
   expect_false("Outlier" %in% names(r$outlier_table$asDF))
 })
 
@@ -367,7 +367,7 @@ test_that("C02/C03 VAL-outlierdetection-05 zero-inflated MAD==0 and IQR==0 are g
   r <- od_call(data = d_zi, vars = "pdl1", method_category = "composite",
                show_exclusion_summary = TRUE, show_visualization = TRUE)
   expect_equal(od_row_key(r$exclusion_summary$asDF, "outliers")$count, 0L)
-  expect_match(od_strip(r$warnings$content), "Zero MAD|MAD = 0", ignore.case = TRUE)
+  expect_match(od_strip(.native_notice_text(r)), "Zero MAD|MAD = 0", ignore.case = TRUE)
   expect_false(any(is.nan(r$plot$state$score)))
 
   # Single-method zscore_robust refuses explicitly on MAD == 0
@@ -391,7 +391,7 @@ test_that("C02/C03 VAL-outlierdetection-05 zero-inflated MAD==0 and IQR==0 are g
   )
   r_iqr0_z <- od_call(data = d_iqr0, vars = "x", method_category = "univariate",
                       univariate_methods = "zscore")
-  expect_false(grepl("20 potentially extreme values", od_strip(r_iqr0_z$warnings$content), fixed = TRUE))
+  expect_false(grepl("20 potentially extreme values", od_strip(.native_notice_text(r_iqr0_z)), fixed = TRUE))
 })
 
 test_that("C08 VAL-outlierdetection-06 MCD advisory states true 25% breakdown (percentage_central=0.75), not ~50%", {
@@ -400,23 +400,22 @@ test_that("C08 VAL-outlierdetection-06 MCD advisory states true 25% breakdown (p
   d <- data.frame(x1 = stats::rnorm(50), x2 = stats::rnorm(50))
   r <- od_call(data = d, vars = c("x1", "x2"), method_category = "multivariate",
                multivariate_methods = "mahalanobis")
-  expect_false(grepl("up to roughly half the sample", od_strip(r$warnings$content), fixed = TRUE))
-  expect_match(od_strip(r$warnings$content), "75% central subset|quarter", ignore.case = TRUE)
+  expect_false(grepl("up to roughly half the sample", od_strip(.native_notice_text(r)), fixed = TRUE))
+  expect_match(od_strip(.native_notice_text(r)), "75% central subset|quarter", ignore.case = TRUE)
 
   r_mcd <- od_call(data = d, vars = c("x1", "x2"), method_category = "multivariate",
                    multivariate_methods = "mcd")
-  expect_match(od_strip(r_mcd$warnings$content), "75% central subset|25%", ignore.case = TRUE)
+  expect_match(od_strip(.native_notice_text(r_mcd)), "75% central subset|25%", ignore.case = TRUE)
 })
 
 test_that("C07 VAL-outlierdetection-07 mahalanobis_robust documents OGK algorithm and elevated clean-MVN FPR", {
-  # Oracle: performance:::.check_outliers_mahalanobis_robust uses bigutilsr::dist_ogk (Maronna & Zamar 2002 OGK)
-  skip_if_not_installed("bigutilsr")
+  # Oracle: base-R Maronna & Zamar (2002) OGK on svd(scale(x))$u (no bigutilsr dependency)
   set.seed(1)
   d <- data.frame(x1 = stats::rnorm(100), x2 = stats::rnorm(100), x3 = stats::rnorm(100))
   r <- od_call(data = d, vars = c("x1", "x2", "x3"), method_category = "multivariate",
                multivariate_methods = "mahalanobis_robust")
-  expect_match(od_strip(r$warnings$content), "OGK", ignore.case = FALSE)
-  expect_match(od_strip(r$warnings$content), "false|liberal|chi-square", ignore.case = TRUE)
+  expect_match(od_strip(.native_notice_text(r)), "OGK", ignore.case = FALSE)
+  expect_match(od_strip(.native_notice_text(r)), "false|liberal|chi-square", ignore.case = TRUE)
 })
 
 test_that("C09 VAL-outlierdetection-08 OPTICS discloses zero-power unimodal fallback", {
@@ -426,7 +425,7 @@ test_that("C09 VAL-outlierdetection-08 OPTICS discloses zero-power unimodal fall
   d <- data.frame(x1 = stats::rnorm(100), x2 = stats::rnorm(100), x3 = stats::rnorm(100))
   r <- od_call(data = d, vars = c("x1", "x2", "x3"), method_category = "multivariate",
                multivariate_methods = "optics")
-  expect_match(od_strip(r$warnings$content), "OPTICS.*cluster|unimodal|zero", ignore.case = TRUE)
+  expect_match(od_strip(.native_notice_text(r)), "OPTICS.*cluster|unimodal|zero", ignore.case = TRUE)
 })
 
 test_that("C19 VAL-outlierdetection-09 plot sets binary=TRUE for single methods, aligns row indices, and preserves legend after ggtheme", {
@@ -491,7 +490,7 @@ test_that("C21 VAL-outlierdetection-13 sampleThreshold < n <= sampleSize does no
   r <- od_call(data = d, vars = "v", method_category = "univariate",
                univariate_methods = "zscore_robust", sampleThreshold = 1000, sampleSize = 5000,
                show_outlier_table = TRUE)
-  expect_false(grepl("analyze the full dataset instead", od_strip(r$warnings$content), fixed = TRUE))
+  expect_false(grepl("analyze the full dataset instead", od_strip(.native_notice_text(r)), fixed = TRUE))
 })
 
 test_that("C17 VAL-outlierdetection-14 & IR-06 outlier_summary never prints 1 outlier as 0% and compares against expected rate", {
@@ -518,22 +517,23 @@ test_that("C18 VAL-outlierdetection-15 skewness warning does not recommend Robus
   d_sk <- data.frame(v = exp(stats::rnorm(100, 0, 1.5)))
   r <- od_call(data = d_sk, vars = "v", method_category = "univariate",
                univariate_methods = "zscore_robust")
-  expect_false(grepl("Consider Robust Z-score", od_strip(r$warnings$content), fixed = TRUE))
+  expect_false(grepl("Consider Robust Z-score", od_strip(.native_notice_text(r)), fixed = TRUE))
 
   # On classical zscore, skewness warning still fires with standard population skewness b1
   r_cl <- od_call(data = d_sk, vars = "v", method_category = "univariate",
                   univariate_methods = "zscore")
   xc <- d_sk$v - mean(d_sk$v)
   exp_b1 <- round(mean(xc^3) / (mean(xc^2)^(3/2)), 2)
-  expect_match(od_strip(r_cl$warnings$content), paste0("highly skewed (", sprintf("%.2f", exp_b1), ")"), fixed = TRUE)
+  expect_match(od_strip(.native_notice_text(r_cl)), paste0("highly skewed (", sprintf("%.2f", exp_b1), ")"), fixed = TRUE)
 })
 
-test_that("C23 VAL-outlierdetection-16 .r.yaml refs cite executed packages (bayestestR, bigutilsr, ICS, ICSOutlier) and omit unused robustbase", {
-  # Oracle: performance 0.18.2 calls MASS::cov.mcd, bayestestR::ci/eti/hdi, bigutilsr::dist_ogk, dbscan::optics/lof, ICS/ICSOutlier; never robustbase
+test_that("C23 VAL-outlierdetection-16 .r.yaml refs cite executed packages (bayestestR, maronna2002, ICS, ICSOutlier) and omit unused robustbase/bigutilsr", {
+  # Oracle: outlierdetection runs MASS::cov.mcd, bayestestR::ci/eti/hdi, base-R Maronna & Zamar (2002) OGK, dbscan::optics/lof, ICS/ICSOutlier; never robustbase or bigutilsr
   res_refs <- od_call(data = data.frame(x = 1:10), vars = "x")
   refs <- unlist(res_refs$.__enclos_env__$private$.refs)
-  expect_true(all(c("bayestestR", "bigutilsr", "ICS", "ICSOutlier", "MASS", "dbscan", "performance") %in% refs))
+  expect_true(all(c("bayestestR", "maronna2002", "ICS", "ICSOutlier", "MASS", "dbscan", "performance") %in% refs))
   expect_false("robustbase" %in% refs)
+  expect_false("bigutilsr" %in% refs)
 })
 
 # =============================================================================
@@ -641,26 +641,26 @@ test_that("REV-02 permissive threshold advisories are reachable and scoped to ac
   set.seed(101)
   d <- data.frame(v = stats::rnorm(60))
 
-  w_z15 <- od_strip(od_call(data = d, vars = "v", method_category = "univariate",
-                            univariate_methods = "zscore", zscore_threshold = 1.5)$warnings$content)
+  w_z15 <- od_strip(.native_notice_text(od_call(data = d, vars = "v", method_category = "univariate",
+                            univariate_methods = "zscore", zscore_threshold = 1.5)))
   expect_match(w_z15, "is permissive")
 
-  w_iqr_with_z15 <- od_strip(od_call(data = d, vars = "v", method_category = "univariate",
+  w_iqr_with_z15 <- od_strip(.native_notice_text(od_call(data = d, vars = "v", method_category = "univariate",
                                      univariate_methods = "iqr", zscore_threshold = 1.5,
-                                     iqr_multiplier = 1.7)$warnings$content)
+                                     iqr_multiplier = 1.7)))
   expect_false(grepl("is permissive", w_iqr_with_z15, fixed = TRUE))
 
-  w_iqr12 <- od_strip(od_call(data = d, vars = "v", method_category = "univariate",
-                              univariate_methods = "iqr", iqr_multiplier = 1.2)$warnings$content)
+  w_iqr12 <- od_strip(.native_notice_text(od_call(data = d, vars = "v", method_category = "univariate",
+                              univariate_methods = "iqr", iqr_multiplier = 1.2)))
   expect_match(w_iqr12, "inside Tukey's usual 1\\.5")
 
-  w_iqr15 <- od_strip(od_call(data = d, vars = "v", method_category = "univariate",
-                              univariate_methods = "iqr", iqr_multiplier = 1.5)$warnings$content)
+  w_iqr15 <- od_strip(.native_notice_text(od_call(data = d, vars = "v", method_category = "univariate",
+                              univariate_methods = "iqr", iqr_multiplier = 1.5)))
   expect_false(grepl("inside Tukey's usual 1\\.5", w_iqr15))
 
-  w_z_with_iqr12 <- od_strip(od_call(data = d, vars = "v", method_category = "univariate",
+  w_z_with_iqr12 <- od_strip(.native_notice_text(od_call(data = d, vars = "v", method_category = "univariate",
                                      univariate_methods = "zscore", zscore_threshold = 3.29,
-                                     iqr_multiplier = 1.2)$warnings$content)
+                                     iqr_multiplier = 1.2)))
   expect_false(grepl("inside Tukey's usual 1\\.5", w_z_with_iqr12))
 })
 
@@ -798,13 +798,13 @@ test_that("REV-05 plot round-trip redraw and deterministic visual thinning above
 test_that("REV-06 ETI/HDI quantile-cap notices have no splice/placeholder artifacts and source files are pure ASCII", {
   set.seed(404)
   d <- data.frame(x = stats::rnorm(200))
-  w_eti <- od_strip(od_call(data = d, vars = "x", method_category = "univariate",
-                            univariate_methods = "eti", confidence_level = 0.95)$warnings$content)
+  w_eti <- od_strip(.native_notice_text(od_call(data = d, vars = "x", method_category = "univariate",
+                            univariate_methods = "eti", confidence_level = 0.95)))
   expect_match(w_eti, "equal-tailed interval places its bounds")
   expect_false(grepl("%[sd]|\\{[a-z]+\\}", w_eti))
 
-  w_hdi <- od_strip(od_call(data = d, vars = "x", method_category = "univariate",
-                            univariate_methods = "hdi", confidence_level = 0.95)$warnings$content)
+  w_hdi <- od_strip(.native_notice_text(od_call(data = d, vars = "x", method_category = "univariate",
+                            univariate_methods = "hdi", confidence_level = 0.95)))
   expect_match(w_hdi, "highest density interval places its bounds")
   expect_false(grepl("%[sd]|\\{[a-z]+\\}", w_hdi))
 

@@ -112,10 +112,10 @@ options:
           R: >
             Specific multivariate method for outlier detection when multivariate category is selected.
             NOTE: "mahalanobis_robust" computes Orthogonalized Gnanadesikan-Kettenring (OGK) distances
-            through the bigutilsr package (not MCD); where bigutilsr is not available the analysis says
-            so and that choice produces no result. "mcd" gives a robust multivariate distance through
-            MASS::cov.mcd (a recommended package that ships with R) using a 75 percent central subset,
-            resisting masking up to roughly a quarter of the sample.
+            (Maronna & Zamar, 2002) on standardized singular vectors in base R (not MCD). "mcd" gives
+            a robust multivariate distance through MASS::cov.mcd (a recommended package that ships
+            with R) using a 75 percent central subset, resisting masking up to roughly a quarter of
+            the sample.
 
     - name: composite_threshold
       title: Composite score threshold

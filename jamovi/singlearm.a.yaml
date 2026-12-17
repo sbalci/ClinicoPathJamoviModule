@@ -165,7 +165,7 @@ options:
         This is useful for competing risk analysis when there are multiple event types.
 
     - name: analysistype
-      title: 'Survival Type'
+      title: 'Survival type'
       type: List
       options:
         - title: Overall
@@ -217,7 +217,7 @@ options:
 
 
     - name: timetypedata
-      title: 'Time Type in Data (e.g., YYYY-MM-DD)'
+      title: 'Time type in data (e.g., YYYY-MM-DD)'
       type: List
       options:
         - title: ymdhms
@@ -240,7 +240,7 @@ options:
 
 
     - name: timetypeoutput
-      title: Time Type in Output
+      title: Time type in output
       type: List
       options:
         - title: days
@@ -274,7 +274,7 @@ options:
         estimate a treatment effect, or justify excluding early events.
 
     - name: landmark
-      title: Landmark Time
+      title: Landmark time
       type: Number
       default: 3
       min: 0
@@ -328,7 +328,7 @@ options:
 
 
     - name: endplot
-      title: Plot End Time
+      title: Plot end time
       type: Number
       default: 60
       description: >-
@@ -357,7 +357,7 @@ options:
         plot manages its own y-axis.
 
     - name: byplot
-      title: Time Interval
+      title: Time interval
       type: Number
       default: 12
       description: >-
@@ -435,7 +435,7 @@ options:
 
     # number-list: open-ended
     - name: time_intervals
-      title: "Time Interval Stratification"
+      title: "Time interval stratification"
       type: String
       default: '12, 36, 60'
       description: >-
@@ -449,7 +449,7 @@ options:
         person-time cannot accrue before the start of observation or after the last one.
 
     - name: rate_multiplier
-      title: "Rate Multiplier"
+      title: "Rate multiplier"
       type: Integer
       default: 100
       description: >-

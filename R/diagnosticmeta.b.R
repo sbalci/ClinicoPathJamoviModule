@@ -742,10 +742,6 @@ diagnosticmetaClass <- R6::R6Class(
                     # draw from.
                     private$.biv_model <- NULL
                     private$.pooled_lr_ci <- NULL
-                    # Table notes are a plain-text sink (limited HTML allow-list),
-                    # so the message must NOT be HTML-escaped: escaping turned
-                    # "object 'x' not found" into "object &apos;x&apos; not found (numeric entity was rendered literally)".
-                    self$results$bivariateresults$setNote("error", sprintf(.("Bivariate analysis error: %s"), e$message))
                     private$.addNotice("ERROR", .("Bivariate model failed"), sprintf(
                         .("The Reitsma bivariate model could not be fitted (%s). Pooled sensitivity and specificity are unavailable; the SROC plot and summary fall back to descriptive output."),
                         e$message))

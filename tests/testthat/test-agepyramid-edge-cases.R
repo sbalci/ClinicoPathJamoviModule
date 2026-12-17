@@ -226,7 +226,7 @@ test_that("agepyramid handles negative ages gracefully", {
     male = "Male"
   )
   expect_s3_class(res, "agepyramidResults")
-  expect_match(res$notices$content, "Some ages could not be used", fixed = TRUE)
+  expect_match(.native_notice_text(res), "Some ages could not be used", fixed = TRUE)
   tot <- res$pyramidTable$asDF[res$pyramidTable$asDF$Pop == "Total", ]
   expect_equal(tot$Female + tot$Male, 4)
 })

@@ -176,7 +176,7 @@ options:
 
 
     - name: timetypedata
-      title: 'Time Type in Data (e.g., YYYY-MM-DD)'
+      title: 'Time type in data (e.g., YYYY-MM-DD)'
       type: List
       options:
         - title: 'Year-Month-Day Hour-Minute-Second'
@@ -202,7 +202,7 @@ options:
           data files record dates as "YYYY-MM-DD", select `ymd`.
 
     - name: timetypeoutput
-      title: Time Type in Output
+      title: Time type in output
       type: List
       options:
         - title: days
@@ -228,7 +228,7 @@ options:
           If true, applies a landmark analysis starting at a specified time point.
 
     - name: landmark
-      title: Landmark Time
+      title: Landmark time
       type: Number
       default: 3
       min: 0
@@ -315,7 +315,7 @@ options:
 
 
     - name: analysistype
-      title: 'Survival Type'
+      title: 'Survival type'
       type: List
       options:
         - title: Overall
@@ -412,14 +412,14 @@ options:
           values, and interaction coefficients are labelled as ratios of hazard ratios.
 
     - name: sty
-      title: Plot Style
+      title: Plot style
       type: List
       options:
-        - title: finalfit
+        - title: Classic hazard ratio plot
           name: t1
         # - title: ggstatsplot
         #   name: t2
-        - title: survminer forestplot
+        - title: Detailed forest plot
           name: t3
       default: t1
       description:
@@ -456,7 +456,7 @@ options:
 
 
     - name: endplot
-      title: Plot End Time
+      title: Plot end time
       type: Number
       default: 60
       min: 0
@@ -466,7 +466,7 @@ options:
 
 
     - name: byplot
-      title: Time Interval
+      title: Time interval
       type: Number
       default: 12
       min: 0
@@ -558,7 +558,7 @@ options:
 
 
     - name: numRiskGroups
-      title: Number of Risk Groups
+      title: Number of risk groups
       type: List
       options:
         - title: Two Groups
@@ -653,7 +653,7 @@ options:
             model.
 
     - name: ac_method
-      title: Adjustment Method
+      title: Adjustment method
       type: List
       # Labels state the ESTIMAND rather than a package's method name.
       #
@@ -887,7 +887,7 @@ options:
 
     # number-list: open-ended
     - name: time_intervals
-      title: "Time Interval Stratification"
+      title: "Time interval stratification"
       type: String
       default: '12, 36, 60'
       description: >-
@@ -896,7 +896,7 @@ options:
         "12, 36, 60" will create intervals 0-12, 12-36, 36-60, and 60+.
 
     - name: rate_multiplier
-      title: "Rate Multiplier"
+      title: "Rate multiplier"
       type: Integer
       default: 100
       min: 1
@@ -922,7 +922,7 @@ options:
 
     # number-list: open-ended
     - name: survmetrics_timepoints
-      title: "Timepoints for Brier / AUC"
+      title: "Timepoints for Brier score and AUC"
       type: String
       default: '12, 24, 36, 60'
       description:
