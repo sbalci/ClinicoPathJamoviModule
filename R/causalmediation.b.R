@@ -161,9 +161,9 @@ causalmediationClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             if (!.causalmediation_has_dependency()) {
                 # Drop values from an earlier successful run before reporting failure.
                 private$.mediation_results <- NULL
-                self$results$effectsTable$deleteRows()
-                self$results$proportionMediated$deleteRows()
-                self$results$sensitivityTable$deleteRows()
+                .deleteTableRows(self$results$effectsTable)
+                .deleteTableRows(self$results$proportionMediated)
+                .deleteTableRows(self$results$sensitivityTable)
                 self$results$modelInfo$setContent(paste0(
                     "<h3>Basic Mediation unavailable</h3>",
                     "<p>The 'mediation' package is required. ",
@@ -191,19 +191,19 @@ causalmediationClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             # Fit mediator model
             mediator_model_type <- self$options$mediator_model %||% "lm"
             if (mediator_model_type == "lm") {
-                model_m <- lm(mediator_formula, data = data)
+                model_m <- eval(bquote(lm(.(mediator_formula), data = data)))
             } else if (mediator_model_type == "glm_logit") {
-                model_m <- glm(mediator_formula, data = data, family = binomial(link = "logit"))
+                model_m <- eval(bquote(glm(.(mediator_formula), data = data, family = binomial(link = "logit"))))
             } else if (mediator_model_type == "glm_poisson") {
-                model_m <- glm(mediator_formula, data = data, family = poisson(link = "log"))
+                model_m <- eval(bquote(glm(.(mediator_formula), data = data, family = poisson(link = "log"))))
             }
 
             # Fit outcome model
             outcome_model_type <- self$options$outcome_model %||% "lm"
             if (outcome_model_type == "lm") {
-                model_y <- lm(outcome_formula, data = data)
+                model_y <- eval(bquote(lm(.(outcome_formula), data = data)))
             } else if (outcome_model_type == "glm_logit") {
-                model_y <- glm(outcome_formula, data = data, family = binomial(link = "logit"))
+                model_y <- eval(bquote(glm(.(outcome_formula), data = data, family = binomial(link = "logit"))))
             } else if (outcome_model_type == "survival") {
                 jmvcore::reject("Survival models not yet implemented for mediation")
             }
