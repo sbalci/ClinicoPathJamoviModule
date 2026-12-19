@@ -219,7 +219,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 tab$setNote("base", if (wt$weighted)
                     .("Rows count observations with positive weight. Percentages use valid weight or total weight, as indicated. Missing values have no valid percentage.")
                 else
-                    .("Valid percentages exclude missing values. Total percentages use all rows. Missing values have no valid percentage."))
+                    .("Valid percentages exclude missing values. Total percentages use all rows. Missing values have no valid percentage."), init = FALSE)
 
                 # Generate variable-by-variable text summaries
                 summaries <- purrr::map(

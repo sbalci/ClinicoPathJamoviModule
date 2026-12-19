@@ -24,6 +24,7 @@ children:
           - type: LevelSelector
             name: percvarLevel
             label: "Reference level"
+            enable: (percvar)
       - type: TargetLayoutBox
         label: Continuous Variable (for summary statistics)
         children:
@@ -40,8 +41,10 @@ children:
             isTarget: true
           - type: LevelSelector
             name: pruneLevel1
+            enable: (prunebelow)
           - type: LevelSelector
             name: pruneLevel2
+            enable: (prunebelow)
       - type: TargetLayoutBox
         label: Follow Below
         children:
@@ -51,8 +54,10 @@ children:
             isTarget: true
           - type: LevelSelector
             name: followLevel1
+            enable: (follow)
           - type: LevelSelector
             name: followLevel2
+            enable: (follow)
   - type: CollapseBox
     label: Basic Tree Options
     stretchFactor: 1

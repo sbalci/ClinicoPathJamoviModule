@@ -21,7 +21,7 @@
                   "hr|html|i|iframe|img|input|label|li|meta|ol|p|pre|script|section|small|span|strong|",
                   "style|sub|summary|sup|svg|table|tbody|td|th|thead|title|tr|u|ul)(?:", attr, ")*\\s*/?>",
                   "|<[A-Za-z][A-Za-z0-9]*(?:", attr, ")+\\s*/?>")
-    s <- gsub(tag, "", s, perl = TRUE)
+    s <- gsub(tag, "", s, perl = TRUE, ignore.case = TRUE)
     s <- gsub("&nbsp;", " ", s, fixed = TRUE)
     s <- gsub("&lt;", "<", s, fixed = TRUE)
     s <- gsub("&gt;", ">", s, fixed = TRUE)

@@ -280,8 +280,11 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # to ASCII 'u' before splitting so SI unit headers such as
             # "Creatinine (<U+00B5>mol/L)" and "WBC (<U+00B5>L)" yield "umol" and "ul".
             s <- gsub("[\u00b5\u03bc]", "u", var_name)
-            # Preserve metric litre abbreviations (dL, mL, uL, fL, pL) as single
-            # tokens before camelCase splitting so "g/dL" yields "dl", not "d","l".
+            # Split compound numerator+volume unit abbreviations (e.g. gdL, mgdL, gL,
+            # umolL) and preserve metric litre abbreviations (dL, mL, uL, fL, pL) as
+            # single tokens before camelCase splitting so "Hemoglobin_gdL" yields "dl",
+            # not "gd","l".
+            s <- gsub("(?<![A-Za-z])(m?g|u?mol|mmol|mEq|IU|U)([dmufpn]?)L(?![A-Za-z])", "\\1 \\2l", s, perl = TRUE)
             s <- gsub("(?<![A-Za-z])([dmufpn])L(?![A-Za-z])", "\\1l", s, perl = TRUE)
             s <- gsub("([a-z0-9])([A-Z])", "\\1 \\2", s)
             s <- gsub("([A-Z]+)([A-Z][a-z])", "\\1 \\2", s)
@@ -586,7 +589,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             Q1 <- stats::quantile(clean_var, 0.25)
             Q3 <- stats::quantile(clean_var, 0.75)
             IQR_val <- Q3 - Q1
-            iqr_outliers <- which(clean_var < (Q1 - 1.5 * IQR_val) | clean_var > (Q3 + 1.5 * IQR_val))
+            iqr_outliers <- which(.outsideIqrFences(clean_var, 1.5, c(Q1, Q3)))
             outlier_results$iqr <- list(
                 indices = iqr_outliers,
                 values = original_var[iqr_outliers],
@@ -613,7 +616,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # 325/900 contaminants, the old one flagged 0/900, and 88 were
                 # lost from the consensus outlier table entirely.
                 mad_val <- stats::mad(clean_var, constant = 1.4826)  # consistent estimate of sigma
-                if (mad_val > 0) {
+                if (is.finite(mad_val) && mad_val > 0) {
                     modified_z <- (clean_var - stats::median(clean_var)) / mad_val
                     modified_z_all <- modified_z  # full vector, for severity ranking
                     mad_outliers <- which(abs(modified_z) > 3.5)
@@ -1260,7 +1263,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 self$results$distribution$setNote(
                     "methodsNote",
-                    .("Skewness is the unadjusted population moment coefficient g1 (differs from jamovi Descriptives bias-adjusted G1 by sqrt(n*(n-1))/(n-2)); quartiles/IQR use R Type 7 linear interpolation; CV and skewness interpretation labels are descriptive rules of thumb (skewness bands per Bulmer, 1979)."))
+                    .("Skewness is the unadjusted population moment coefficient g1 (differs from jamovi Descriptives bias-adjusted G1 by sqrt(n*(n-1))/(n-2)); quartiles/IQR use R Type 7 linear interpolation; CV and skewness interpretation labels are descriptive rules of thumb (skewness bands per Bulmer, 1979)."), init = FALSE)
 
             } else if (is_categorical && n_complete >= 1) {
                 # Distribution analysis for categorical variables. Drop zero-count
@@ -1353,7 +1356,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 self$results$distribution$setNote(
                     "methodsNote",
-                    .("Category balance is normalized Shannon entropy H / log2(K) over non-empty categories; balance and category-count labels are descriptive rules of thumb."))
+                    .("Category balance is normalized Shannon entropy H / log2(K) over non-empty categories; balance and category-count labels are descriptive rules of thumb."), init = FALSE)
 
             } else {
                 # .init() creates the row set from the variable's TYPE alone, but
@@ -1371,7 +1374,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     paste(.("Distribution statistics are computed for numeric and for factor/character variables only."),
                           .("This variable is neither (for example a date, date-time or logical column); convert it to a numeric or a nominal variable to describe it here."))
                 }
-                self$results$distribution$setNote("notComputable", reason)
+                self$results$distribution$setNote("notComputable", reason, init = FALSE)
                 for (key in self$results$distribution$rowKeys)
                     self$results$distribution$setRow(rowKey=key, values=list(
                         value="", interpretation=.("Not computable")))
@@ -1440,7 +1443,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 } else {
                     .("Counts were computed on the raw (untransformed) values.")
                 }
-                self$results$outlierMethodSummary$setNote("transform", transform_status)
+                self$results$outlierMethodSummary$setNote("transform", transform_status, init = FALSE)
 
                 if (outliers_found > 0) {
                     # Show outliers table, hide no outliers message
@@ -1452,14 +1455,14 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # so - the surrounding text asks the user to go and check
                     # each flagged row in the spreadsheet.
                     complete_indices <- which(!is.na(variable))
-                    self$results$outliers$setNote("rowRef", .("Row numbers refer to the rows included in this analysis. If a row filter is active they will not match the spreadsheet row numbers."))
+                    self$results$outliers$setNote("rowRef", .("Row numbers refer to the rows included in this analysis. If a row filter is active they will not match the spreadsheet row numbers."), init = FALSE)
 
                     max_display_outliers <- 200L
                     n_display <- min(outliers_found, max_display_outliers)
                     if (outliers_found > max_display_outliers) {
                         self$results$outliers$setNote("truncated", .fmt(
                             .("Showing the first {shown} of {total} flagged outliers."),
-                            shown = max_display_outliers, total = outliers_found))
+                            shown = max_display_outliers, total = outliers_found), init = FALSE)
                     }
 
                     for (i in seq_len(n_display)) {
@@ -1875,7 +1878,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             if (n_infinite > 0)
                 self$results$missingVals$setNote("infinite", .fmt(
-                    .("{n} infinite values (Inf or -Inf) are counted as missing."), n = n_infinite))
+                    .("{n} infinite values (Inf or -Inf) are counted as missing."), n = n_infinite), init = FALSE)
 
             # Advanced outlier detection for numeric variables
             # Use the refactored .populateOutlierAnalysis method
@@ -1913,9 +1916,9 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     z_log <- is.finite(z_log_vals) & abs(z_log_vals) > 3
                     q_log <- stats::quantile(log_x, c(0.25, 0.75))
                     iqr_log <- q_log[2] - q_log[1]
-                    i_log <- log_x < (q_log[1] - 1.5 * iqr_log) | log_x > (q_log[2] + 1.5 * iqr_log)
+                    i_log <- .outsideIqrFences(log_x, 1.5, q_log)
                     mad_log <- stats::mad(log_x, constant = 1.4826)
-                    m_log <- if (mad_log > 0) abs((log_x - stats::median(log_x)) / mad_log) > 3.5 else rep(FALSE, length(log_x))
+                    m_log <- if (is.finite(mad_log) && mad_log > 0) abs((log_x - stats::median(log_x)) / mad_log) > 3.5 else rep(FALSE, length(log_x))
                     log_cons <- sum((as.integer(z_log) + as.integer(i_log) + as.integer(m_log)) >= 2L)
                     log_check_rate <- log_cons / length(log_x)
                     if (log_check_rate <= 0.02 || (log_check_rate <= 0.05 && log_check_rate <= 0.5 * outlier_rate)) {
@@ -1956,7 +1959,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     if (length(freq_table_sorted) > max_display)
                         self$results$duplicates$setNote("truncated", .fmt(
                             .("Showing the {max} most frequent of {total} categories."),
-                            max = max_display, total = length(freq_table_sorted)))
+                            max = max_display, total = length(freq_table_sorted)), init = FALSE)
                 } else {
                     # For numeric/other data, count duplicates using exact unique()
                     # matching rather than table() character coercion so duplicates
@@ -1985,15 +1988,15 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         if (length(dup_counts) > max_display)
                             self$results$duplicates$setNote("truncated", .fmt(
                                 .("Showing the {max} most frequent of {total} duplicated values."),
-                                max = max_display, total = length(dup_counts)))
+                                max = max_display, total = length(dup_counts)), init = FALSE)
                     } else {
                         self$results$duplicates$setNote("noDuplicates",
-                            .("No duplicate values found among complete observations."))
+                            .("No duplicate values found among complete observations."), init = FALSE)
                     }
                 }
             } else if (self$options$showDuplicates && n_complete == 0) {
                 self$results$duplicates$setNote("noDuplicates",
-                    .("No complete observations available for duplicate analysis."))
+                    .("No complete observations available for duplicate analysis."), init = FALSE)
             }
 
             # Cache pattern / categorical / clinical diagnostics so qualityText
@@ -2052,7 +2055,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (any(names(missing_patterns) %in% c("clustering", "alternating", "random"))) {
                     self$results$patterns$setNote(
                         "runsMethodNote",
-                        .("Runs test uses the exact discrete Swed-Eisenhart two-sided distance-from-mean p-value when min(n_missing, n_complete) <= 20, and the uncorrected asymptotic Wald-Wolfowitz normal approximation above 20."))
+                        .("Runs test uses the exact discrete Swed-Eisenhart two-sided distance-from-mean p-value when min(n_missing, n_complete) <= 20, and the uncorrected asymptotic Wald-Wolfowitz normal approximation above 20."), init = FALSE)
                 }
                 
                 # Categorical data quality patterns
@@ -2097,7 +2100,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             .("Which checks run is decided by whole-word pattern-matching the variable NAME for five implemented rules ('age', 'weight', 'height', 'hemoglobin', 'creatinine'), so non-standard naming can silently skip a check or apply the wrong one."),
                             .fmt(.("Units are taken from explicit unit labels in the variable name when present, or otherwise inferred from the data median (centimetres against metres, g/dL against g/L, mg/dL against {mu}mol/L); a misread unit will flag correct values as implausible."), mu = "\u{B5}"),
                             .("Confirm every flag against your own study protocol before excluding or correcting a value."),
-                            sep = " "))
+                            sep = " "), init = FALSE)
                 }
                 
                 # Data validation warnings integration

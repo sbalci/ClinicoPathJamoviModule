@@ -73,11 +73,27 @@ options:
     default: t1
     description:
       R: >
-        Specify the descriptive table style. 'tableone' reports mean (SD), or median (Q1, Q3) when nonnormal is TRUE, and categorical N (percent); only the second level of binary factors is displayed. 'gtsummary' reports median (Q1, Q3) for continuous variables and may treat numeric variables with fewer than 10 distinct values as categorical. 'arsenal' reports mean (SD) and range. 'janitor' tabulates factors, characters and logicals with at most 20 recorded categories; numeric measurements are skipped. Convert numeric category codes with factor() before using janitor. Omitted variables do not enter listwise exclusion or supplementary summaries.
-        Dichotomous gtsummary rows explicitly name the counted level. Janitor does not display unused factor levels.
+        Specify the descriptive table style using "t1", "t2", "t3", or "t4".
+        "t1" (Standard medical format; tableone) reports mean (SD), or median (Q1, Q3)
+        when nonnormal is TRUE, and categorical N (percent); only the second level of
+        binary factors is displayed. "t2" (Publication-ready descriptives; gtsummary)
+        reports median (Q1, Q3) for continuous variables and may treat numeric variables
+        with fewer than 10 distinct values as categorical. "t3" (Comprehensive descriptive
+        table; arsenal) reports mean (SD) and range. "t4" (Simple frequency tables;
+        janitor) tabulates factors, characters and logicals with at most 20 recorded
+        categories; numeric measurements are skipped. Convert numeric category codes with
+        factor() before using "t4". Omitted variables do not enter listwise exclusion
+        or supplementary summaries.
+        Dichotomous "t2" rows explicitly name the counted level. "t4" does not display
+        unused factor levels.
       jamovi: >
-        Choose the descriptive format. 'tableone' shows mean (SD), or median (Q1, Q3) when requested; 'gtsummary' shows median (Q1, Q3); 'arsenal' shows mean (SD) and range. 'janitor' tabulates categorical variables with at most 20 recorded categories and skips numeric measurements. Set numeric category codes to Nominal or Ordinal first.
-        Unused factor levels are hidden in janitor; dichotomous gtsummary labels name the counted level.
+        Choose the descriptive format. Standard medical format (t1) shows mean (SD),
+        or median (Q1, Q3) when requested; Publication-ready descriptives (t2) shows
+        median (Q1, Q3); Comprehensive descriptive table (t3) shows mean (SD) and
+        range. Simple frequency tables (t4) tabulate categorical variables with at most
+        20 recorded categories and skip numeric measurements. Set numeric category codes
+        to Nominal or Ordinal first. Unused factor levels are hidden in t4; dichotomous
+        t2 labels name the counted level.
         
   - name: excl
     title: "Missing-value exclusion (NA)"

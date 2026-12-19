@@ -853,9 +853,9 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Note the random seed only when classInt actually subsampled, and
             # disclose Hyndman-Fan type 7 explicitly for sample quantiles.
             breakTable$setNote("seed", if (method == "jenks" && isTRUE(private$.jenksSubsampled))
-                .fmt(.("Random seed: {seed}"), seed = self$options$seed))
+                .fmt(.("Random seed: {seed}"), seed = self$options$seed), init = FALSE)
             breakTable$setNote("method", if (method == "quantile")
-                .("Sample quantiles computed using R's default Hyndman-Fan type 7 definition."))
+                .("Sample quantiles computed using R's default Hyndman-Fan type 7 definition."), init = FALSE)
             for (i in seq_along(breaks)) {
                 breakTable$addRow(rowKey = i, values = list(
                     index = i,
@@ -998,7 +998,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("Percentages are based on valid categorized observations.")
                 else
                     .("Percentages are based on all rows (including missing and non-categorized observations).")
-            })
+            }, init = FALSE)
 
             list(
                 freq          = freq,
@@ -1042,11 +1042,23 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 } else {
                     .fmt(.("{ncat} groups"), ncat = n_categories)
                 }
-                main_sent <- .fmt(
-                    .("{var} (median {med}, range {lo} to {hi}) was categorized into {grp} using the {method} method across {obs} (break points: {breaks})."),
-                    var = var_esc, med = med_str, lo = lo_str, hi = hi_str,
-                    grp = grp_phrase, method = method_lbl, obs = obs_phrase,
-                    breaks = paste(freq_info$break_labels, collapse = ", "))
+                has_denom_gap <- !isTRUE(self$options$excl) &&
+                    (freq_info$n_missing_obs > 0L || freq_info$n_oor_obs > 0L) &&
+                    freq_info$pct_denom > length(x_clean)
+                main_sent <- if (has_denom_gap) {
+                    .fmt(
+                        .("{var} (median {med}, range {lo} to {hi}) was categorized into {grp} using the {method} method across {obs} of {ntotal} total rows (break points: {breaks})."),
+                        var = var_esc, med = med_str, lo = lo_str, hi = hi_str,
+                        grp = grp_phrase, method = method_lbl, obs = obs_phrase,
+                        ntotal = freq_info$pct_denom,
+                        breaks = paste(freq_info$break_labels, collapse = ", "))
+                } else {
+                    .fmt(
+                        .("{var} (median {med}, range {lo} to {hi}) was categorized into {grp} using the {method} method across {obs} (break points: {breaks})."),
+                        var = var_esc, med = med_str, lo = lo_str, hi = hi_str,
+                        grp = grp_phrase, method = method_lbl, obs = obs_phrase,
+                        breaks = paste(freq_info$break_labels, collapse = ", "))
+                }
 
                 cnt_parts <- vapply(freq_info$valid_indices, function(idx) {
                     nm <- htmltools::htmlEscape(names(freq_info$freq)[idx])
@@ -1058,8 +1070,14 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     }
                     .fmt(.("{cat} (n = {n}, {pct})"), cat = nm, n = nv, pct = pct_txt)
                 }, character(1))
-                dist_sent <- .fmt(.("Category frequencies were {counts}."),
-                                  counts = paste(cnt_parts, collapse = "; "))
+                dist_sent <- if (has_denom_gap) {
+                    .fmt(.("Category frequencies (percentages of all {ntotal} rows) were {counts}."),
+                         ntotal = freq_info$pct_denom,
+                         counts = paste(cnt_parts, collapse = "; "))
+                } else {
+                    .fmt(.("Category frequencies were {counts}."),
+                         counts = paste(cnt_parts, collapse = "; "))
+                }
 
                 sentences <- c(main_sent, dist_sent)
                 if (freq_info$n_missing_obs > 0L && freq_info$n_oor_obs > 0L) {

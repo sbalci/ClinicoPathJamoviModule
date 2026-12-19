@@ -2494,3 +2494,380 @@ test_that("detailed post-hoc output stops between complete pairs", {
   expect_equal(r$pairwiseCells$rowCount, 238L)
   expect_match(r$pairwiseCells$notes$displayLimit$note, "238 of 588 cells")
 })
+
+test_that("crosstable guards untestable tangram p-values, excl all-NA cols, duplicate vars, finalfit notes, smdTable labels, and zero-SD ANOVA", {
+  # 1. Constant and single-arm variables produce no fabricated significant p-value in nejm
+  df_const <- data.frame(
+    grp = factor(c(rep("A", 30), rep("B", 10))),
+    const_fac = factor(rep("Same", 40)),
+    one_arm_fac = factor(c(rep("X", 25), rep("Y", 5), rep(NA, 10))),
+    const_num = rep(5, 40)
+  )
+  r_nejm <- expect_no_warning(
+    audit_get("crosstable")(df_const, vars = c("const_fac", "one_arm_fac", "const_num"),
+                            group = "grp", sty = "nejm", showSummary = TRUE)
+  )
+  expect_false(grepl("differed between the groups", r_nejm$summary$content, fixed = TRUE))
+  expect_false(grepl("p = 0.002", r_nejm$summary$content, fixed = TRUE))
+
+  # 2. excl = TRUE drops all-missing variable before listwise deletion
+  df_allna <- data.frame(grp = factor(rep(c("A", "B"), 10)), age = 1:20, all_na = rep(NA_real_, 20))
+  r_excl <- audit_get("crosstable")(df_allna, vars = c("age", "all_na"), group = "grp",
+                                    sty = "gtsummary", excl = TRUE)
+  expect_match(as.character(r_excl$tablestyle3$content), "age", fixed = TRUE)
+
+  # 3. Duplicate vars are deduplicated across finalfit, gtsummary, and SMD
+  df_dup <- data.frame(grp = factor(rep(c("A", "B"), 10)), age = 1:20)
+  r_dup_ff <- audit_get("crosstable")(df_dup, vars = c("age", "age"), group = "grp",
+                                      sty = "finalfit", showSMD = TRUE)
+  expect_equal(nrow(r_dup_ff$smdTable$asDF), 1L)
+  r_dup_gt <- audit_get("crosstable")(df_dup, vars = c("age", "age"), group = "grp",
+                                      sty = "gtsummary", p_adjust = "bonferroni")
+  tb <- r_dup_gt$tablestyle1$content
+  expect_true(nzchar(tb))
+
+  # 4. finalfit categorical missingness goes to a table footnote, not first category row
+  df_ff <- data.frame(grp = factor(c(rep("A", 15), rep("B", 15))),
+                      sex = factor(c("M", "F", NA, rep(c("M", "F"), 13), "M")))
+  r_ff <- audit_get("crosstable")(df_ff, vars = "sex", group = "grp", sty = "finalfit")
+  ff_df <- r_ff$finalfitTable$asDF
+  expect_false(any(grepl("\\(n = ", ff_df$total)))
+  expect_match(r_ff$finalfitTable$notes$missing_n$note, "non-missing")
+  expect_false(isTRUE(r_ff$finalfitTable$notes$missing_n$init))
+
+  # 5. smdTable preserves bracketed group level names and escapes < tags
+  df_smd <- data.frame(grp = factor(c(rep("Group [A]", 10), rep("<LOD", 10))),
+                       check.names = FALSE)
+  df_smd[["<LOD"]] <- seq_len(20)
+  r_smd <- audit_get("crosstable")(df_smd, vars = "<LOD", group = "grp", showSMD = TRUE)
+  expect_match(r_smd$smdTable$notes$smd$note, "Yang & Dalton", fixed = TRUE)
+  expect_match(r_smd$smdTable$asDF$variable[1], "< LOD", fixed = TRUE)
+
+  # 6. Zero-variance vs positive-variance ANOVA emits unequal-variance warning
+  df_zvar <- data.frame(grp = factor(c(rep("A", 15), rep("B", 15))),
+                        x = c(rep(10, 15), seq(0, 28, by = 2)))
+  r_zvar <- audit_get("crosstable")(df_zvar, vars = "x", group = "grp",
+                                    sty = "arsenal", cont = "mean")
+  notice_nms <- grep("^\\.notice", names(r_zvar$items), value = TRUE)
+  notices_txt <- paste(vapply(notice_nms, function(nm) r_zvar$items[[nm]]$content %||% "",
+                              character(1)), collapse = " ")
+  expect_match(notices_txt, "zero variance", ignore.case = TRUE)
+})
+
+test_that("outlierdetection rejects collinear OGK, guards OPTICS n <= 2p, and declares weightsSupport none", {
+  od_obj <- audit_get("outlierdetectionClass")$new(options = audit_get("outlierdetectionOptions")$new())
+  expect_identical(od_obj$.__enclos_env__$private$.weightsSupport, "none")
+
+  set.seed(42)
+  x1 <- rnorm(100); x2 <- rnorm(100)
+  expect_error(
+    audit_get("outlierdetection")(
+      data = data.frame(x1 = x1, x2 = 2 * x1),
+      vars = c("x1", "x2"),
+      method_category = "multivariate",
+      multivariate_methods = "mahalanobis_robust"
+    ),
+    "collinear|singular"
+  )
+  expect_error(
+    audit_get("outlierdetection")(
+      data = data.frame(x1 = x1, x2 = x2, x3 = x1 + x2),
+      vars = c("x1", "x2", "x3"),
+      method_category = "multivariate",
+      multivariate_methods = "mahalanobis_robust"
+    ),
+    "collinear|singular"
+  )
+
+  df_opt <- as.data.frame(matrix(rnorm(6 * 3), ncol = 3))
+  expect_error(
+    audit_get("outlierdetection")(
+      data = df_opt, vars = names(df_opt),
+      method_category = "multivariate", multivariate_methods = "optics"
+    ),
+    "twice the number of variables|2 x p"
+  )
+  df_opt_all <- as.data.frame(matrix(rnorm(12 * 6), ncol = 6))
+  r_all <- suppressWarnings(audit_get("outlierdetection")(
+    data = df_opt_all, vars = names(df_opt_all),
+    method_category = "all"
+  ))
+  notice_nms <- grep("^\\.notice", names(r_all$items), value = TRUE)
+  notices_txt <- paste(vapply(notice_nms, function(nm) r_all$items[[nm]]$content %||% "",
+                              character(1)), collapse = " ")
+  expect_match(notices_txt, "OPTICS omitted", fixed = TRUE)
+})
+
+test_that("summarydata and checkdata use scale-safe IQR fences, compound SI units, and rareCategoryThreshold clearWith", {
+  # summarydata high-offset IQR outliers
+  df_hi <- data.frame(
+    ts_zero_iqr  = c(1e12, 1e12, 1e12, 1e12, 1e12, 1e12 + 0.005),
+    ts_small_iqr = c(1e12, 1e12, 1e12 + 0.001, 1e12 + 0.001, 1e12 + 0.001, 1e12 + 0.01)
+  )
+  r_sd <- audit_get("summarydata")(df_hi, vars = c("ts_zero_iqr", "ts_small_iqr"),
+                                   outliers = TRUE, decimal_places = 5)
+  expect_false(grepl("No observations were flagged", r_sd$outlierReport$content, fixed = TRUE))
+
+  # checkdata compound SI units (gdL, mgdL)
+  hb <- rep(c(12.5, 13.8, 14.2, 11.9, 15.1), 10)
+  r_hb1 <- audit_get("checkdata")(data = data.frame(Hemoglobin_gdL = hb),
+                                  var = "Hemoglobin_gdL", showPatterns = TRUE)
+  r_hb2 <- audit_get("checkdata")(data = data.frame(Hb_gdL = hb),
+                                  var = "Hb_gdL", showPatterns = TRUE)
+  expect_false(grepl("30-200 g/L", r_hb1$qualityText$content, fixed = TRUE))
+  expect_false(grepl("30-200 g/L", r_hb2$qualityText$content, fixed = TRUE))
+
+  # checkdata exact-boundary IQR parity with .outsideIqrFences()
+  df_b <- data.frame(x = c(rep(0.1, 10), rep(0.7, 10), 1.6))
+  r_cd <- audit_get("checkdata")(data = df_b, var = "x", showOutliers = TRUE)
+  iqr_row <- r_cd$outlierMethodSummary$asDF
+  iqr_n <- iqr_row[grepl("IQR", iqr_row$method, ignore.case = TRUE), "outliers_detected"]
+  expect_equal(as.integer(iqr_n[1]), 0L)
+
+  # checkdata rareCategoryThreshold in clearWith for qualityText and naturalSummary
+  expect_true("rareCategoryThreshold" %in% unlist(r_cd$qualityText$.__enclos_env__$private$.clearWith))
+  expect_true("rareCategoryThreshold" %in% unlist(r_cd$naturalSummary$.__enclos_env__$private$.clearWith))
+})
+
+test_that("benford and dataquality declare weightsSupport none and dataquality catches pattern collinearity", {
+  bf_obj <- audit_get("benfordClass")$new(options = audit_get("benfordOptions")$new())
+  dq_obj <- audit_get("dataqualityClass")$new(options = audit_get("dataqualityOptions")$new())
+  expect_identical(bf_obj$.__enclos_env__$private$.weightsSupport, "none")
+  expect_identical(dq_obj$.__enclos_env__$private$.weightsSupport, "none")
+
+  set.seed(1); n <- 100
+  neut <- runif(n, 40, 70); lymph <- runif(n, 15, 35); other <- 100 - neut - lymph
+  df_comp <- data.frame(
+    Neutrophils = c(neut[1:90], rep(NA, 10)),
+    Lymphocytes = c(lymph[1:90], rep(NA, 10)),
+    Other_WBC = other,
+    CRP = c(rnorm(2, 5, 2), rep(NA, 98))
+  )
+  r_dq <- audit_get("dataquality")(data = df_comp, vars = names(df_comp), check_missing = TRUE)
+  expect_match(r_dq$text$content, "linearly dependent|collinear", ignore.case = TRUE)
+  expect_false(grepl("purrr::pmap_dbl|solve\\.default", r_dq$text$content))
+})
+
+test_that("chisqposttest validates seed cap, V=1 CI boundary, bracketed notes, clearWith sig, phi_ci visibility, and sparse pct", {
+  df3 <- data.frame(
+    r = factor(c(rep("A", 30), rep("B", 30), rep("C", 30))),
+    c = factor(c(rep("X", 25), rep("Y", 5), rep("X", 5), rep("Y", 25), rep("X", 15), rep("Y", 15)))
+  )
+  expect_error(
+    audit_get("chisqposttest")(data = df3, rows = "r", cols = "c", phiCI = TRUE, seed = 3e9),
+    "2147483647"
+  )
+
+  # V=1 boundary consistency across N <= 2000 and N > 2000, silent (no boot.ci stdout)
+  make_sep <- function(k) {
+    d <- expand.grid(r = factor(c("A", "B", "C")), c = factor(c("X", "Y")))
+    d$n <- c(k, 0L, 500L, 0L, k, 500L)
+    d
+  }
+  out_2000 <- capture.output(
+    r_2000 <- audit_get("chisqposttest")(data = make_sep(1000L), rows = "r", cols = "c",
+                                         counts = "n", phiCI = TRUE, testSelection = "chisquare")
+  )
+  out_2002 <- capture.output(
+    r_2002 <- audit_get("chisqposttest")(data = make_sep(1001L), rows = "r", cols = "c",
+                                         counts = "n", phiCI = TRUE, testSelection = "chisquare")
+  )
+  expect_length(out_2000, 0L)
+  expect_length(out_2002, 0L)
+  ph_2000 <- r_2000$posthocTable$asDF
+  ph_2002 <- r_2002$posthocTable$asDF
+  expect_false(any(grepl("\\[1\\.000, 1\\.000\\]", ph_2000$phi_ci)))
+  expect_false(any(grepl("\\[1\\.000, 1\\.000\\]", ph_2002$phi_ci)))
+
+  # Bracketed names preserved in Table$setNote
+  df_br <- data.frame(
+    `Age [years]` = factor(c(rep("[0, 25)", 20), rep("[25, 50)", 20), rep("[50, 75]", 4)),
+                           levels = c("[0, 25)", "[25, 50)", "[50, 75]")),
+    `Outcome [bin]` = factor(c(rep("Yes", 18), rep("No", 2), rep("Yes", 4), rep("No", 16), rep("Yes", 3), rep("No", 1))),
+    check.names = FALSE
+  )
+  r_br <- audit_get("chisqposttest")(data = df_br, rows = "Age [years]", cols = "Outcome [bin]",
+                                     testSelection = "chisquare")
+  expect_match(r_br$contingencyTable$notes$variables$note, "Outcome", fixed = TRUE)
+  expect_match(r_br$posthocTable$notes$sparse$note, "below 5", fixed = TRUE)
+
+  # sig in chisqTable clearWith; phi_ci hidden when phiCI = FALSE
+  r_def <- audit_get("chisqposttest")(data = df3, rows = "r", cols = "c", phiCI = FALSE)
+  expect_true("sig" %in% unlist(r_def$chisqTable$.__enclos_env__$private$.clearWith))
+  expect_false(isTRUE(r_def$posthocTable$columns$phi_ci$visible))
+  r_ci <- audit_get("chisqposttest")(data = df3, rows = "r", cols = "c", phiCI = TRUE)
+  expect_true(isTRUE(r_ci$posthocTable$columns$phi_ci$visible))
+
+  # < 0.5% sparse cell message does not round to 0%
+  tab15 <- matrix(10, nrow = 15, ncol = 15)
+  tab15[1, 1] <- 1; tab15[1, 2:15] <- 0; tab15[2:15, 1] <- 0
+  tab15[1, 1] <- 1; tab15[1, 2] <- 1
+  d15 <- expand.grid(r = factor(seq_len(15)), c = factor(seq_len(15)))
+  d15$n <- as.numeric(tab15)
+  r_15 <- audit_get("chisqposttest")(data = d15, rows = "r", cols = "c", counts = "n",
+                                     posthoc = "none", testSelection = "chisquare",
+                                     showAssumptionsCheck = TRUE)
+  expect_false(grepl("Critical: 0% of cells", r_15$assumptionsCheck$content, fixed = TRUE))
+})
+
+test_that("categorize reportSentence discloses total denominator when excl = FALSE with missing values", {
+  df_cat <- data.frame(x = c(seq(10, 80, 10), NA, NA))
+  r_cat <- audit_get("categorize")(data = df_cat, var = "x", method = "quantile",
+                                   nbins = 2, excl = FALSE, showsummary = TRUE)
+  expect_match(r_cat$reportSentence$content, "10 total rows", fixed = TRUE)
+  expect_match(r_cat$reportSentence$content, "percentages of all 10 rows", fixed = TRUE)
+})
+
+test_that("agepyramid rejects NaN weights and uses tolerance for modal band ties", {
+  df_nan <- data.frame(Age = c(10, 20, 30, 40), Sex = factor(c("F", "M", "F", "M")))
+  attr(df_nan, "jmv-weights") <- c(1, NaN, 2, 3)
+  expect_error(
+    audit_get("agepyramid")(data = df_nan, age = "Age", gender = "Sex", female = "F", male = "M"),
+    "finite|NaN|non-negative"
+  )
+
+  df_tie <- data.frame(Age = c(10, 12, 20, 22), Sex = factor(c("F", "M", "F", "M")))
+  attr(df_tie, "jmv-weights") <- c(0.1, 0.2, 0.3, 0.0)
+  r_tie <- audit_get("agepyramid")(data = df_tie, age = "Age", gender = "Sex", female = "F", male = "M",
+                                   bin_width = 10, showSummary = TRUE)
+  expect_match(r_tie$summary$content, "10-19", fixed = TRUE)
+  expect_match(r_tie$summary$content, "20-29", fixed = TRUE)
+})
+
+test_that("vartree reports pruned leaf summaries truthfully and toggles todo/text1 visibility", {
+  df_vt <- data.frame(
+    A = factor(c(rep("a1", 4), rep("a2", 4))),
+    B = factor(c("b1", "b1", "b2", "b2", "b1", "b1", "b2", "b2")),
+    X = 1:8
+  )
+  r_vt <- audit_get("vartree")(
+    data = df_vt, vars = c("A", "B"), summaryvar = "X",
+    summarylocation = "leafonly", useprunesmaller = TRUE, prunesmaller = 3,
+    showInterpretation = TRUE, percvarLevel = NULL,
+    pruneLevel1 = NULL, pruneLevel2 = NULL, followLevel1 = NULL, followLevel2 = NULL
+  )
+  expect_false(grepl("mean=", r_vt$text1$content, fixed = TRUE))
+  expect_match(r_vt$reportSentence$content, "no continuous summaries were displayed", ignore.case = TRUE)
+  expect_false(isTRUE(r_vt$todo$visible))
+  expect_true(isTRUE(r_vt$text1$visible))
+
+  r_vt_empty <- audit_get("vartree")(
+    data = df_vt, vars = NULL, percvarLevel = NULL,
+    pruneLevel1 = NULL, pruneLevel2 = NULL, followLevel1 = NULL, followLevel2 = NULL
+  )
+  expect_true(isTRUE(r_vt_empty$todo$visible))
+  expect_false(isTRUE(r_vt_empty$text1$visible))
+})
+
+test_that("venn aliases reserved column names in UpSetR/ComplexUpset, strips ggtheme scales, and trims regionLabels", {
+  for (cn in c("x", "color", "intersection")) {
+    df_v <- data.frame(other = factor(c("Pos", "Pos", "Neg", "Neg", "Pos", "Neg")))
+    df_v[[cn]] <- factor(c("Pos", "Neg", "Pos", "Neg", "Pos", "Pos"))
+    res <- do.call(audit_get("venn"), list(
+      data = df_v, var1 = cn, var1true = "Pos", var2 = "other", var2true = "Pos",
+      var3 = NULL, var3true = NULL, var4 = NULL, var4true = NULL,
+      var5 = NULL, var5true = NULL, var6 = NULL, var6true = NULL, var7 = NULL, var7true = NULL,
+      show_upsetR = TRUE, show_complexUpset = TRUE, showAnnotations = TRUE
+    ))
+    pdf(NULL)
+    on.exit(grDevices::dev.off(), add = TRUE)
+    expect_no_error(res$plotUpsetR$print())
+    expect_no_error(res$plotComplexUpset$print())
+    grDevices::dev.off()
+    on.exit(NULL, add = FALSE)
+  }
+
+  # ggVennDiagram discrete scale stripping and trimmed regionLabels
+  df_v2 <- data.frame(
+    A = factor(c(rep("Yes", 1000), rep("No", 10))),
+    B = factor(c(rep("No", 1000), rep("Yes", 5), rep("No", 5)))
+  )
+  a <- audit_get("vennClass")$new(
+    data = df_v2,
+    options = audit_get("vennOptions")$new(
+      var1 = "A", var1true = "Yes", var2 = "B", var2true = "Yes",
+      var3 = NULL, var3true = NULL, var4 = NULL, var4true = NULL,
+      var5 = NULL, var5true = NULL, var6 = NULL, var6true = NULL, var7 = NULL, var7true = NULL,
+      show_ggVennDiagram = TRUE, regionLabels = "both", labelPrecisionDigits = 1
+    )
+  )
+  a$run()
+  p_priv <- a$.__enclos_env__$private
+  md <- data.frame(A = df_v2$A == "Yes", B = df_v2$B == "Yes")
+  expect_no_message(
+    gg <- p_priv$.plotGgVennDiagramHelper(
+      md, c("A", "B"),
+      ggtheme = jmvcore::theme_default(scale = "fill", palette = "jmv"),
+      theme = list(fill = c("#FFFFFF", "#79A6EA"))
+    )
+  )
+  reg_idx <- which(vapply(gg$layers, function(ly) is.data.frame(ly$data) && "both" %in% names(ly$data), logical(1)))
+  expect_length(reg_idx, 1L)
+  both_vals <- gg$layers[[reg_idx]]$data$both
+  expect_false(any(grepl("^ ", both_vals)))
+  expect_true(any(grepl("99\\.0%", both_vals)))
+})
+
+test_that("tableone deduplicates vars, preserves bracketed skipped notes, and documents t1-t4", {
+  df_t <- data.frame(check.names = FALSE,
+                     `Age [years]` = c(20, 30, 40, 50),
+                     Sex = factor(c("M", "F", "M", "F")))
+  r_t <- audit_get("tableone")(data = df_t, vars = c("Sex", "Sex", "Age [years]"),
+                               sty = "t4", showSummary = TRUE, showReportSentence = TRUE)
+  expect_equal(nrow(r_t$frequencyTable$asDF), 3L)
+  expect_match(r_t$frequencyTable$notes$skipped$note, "Simple frequency tables", fixed = TRUE)
+  expect_false(isTRUE(r_t$frequencyTable$notes$skipped$init))
+  expect_error(
+    audit_get("tableone")(data = df_t, vars = "Sex", sty = "gtsummary"),
+    "t1|t2|t3|t4"
+  )
+})
+
+test_that("run-time Table notes use init = FALSE and survive ProtoBuf round-trip", {
+  data("histopathology", package = audit_pkg)
+  # alluvial
+  r_al <- audit_get("alluvial")(data = histopathology, vars = c("Sex", "Grade_Level"), showFlowTable = TRUE)
+  expect_false(isTRUE(r_al$flowTable$notes$base$init))
+  # venn
+  r_vn <- audit_get("venn")(
+    data = histopathology, var1 = "LVI", var1true = "Present", var2 = "PNI", var2true = "Present",
+    var3 = NULL, var3true = NULL, var4 = NULL, var4true = NULL,
+    var5 = NULL, var5true = NULL, var6 = NULL, var6true = NULL, var7 = NULL, var7true = NULL
+  )
+  expect_false(isTRUE(r_vn$summary$notes$levels$init))
+  # reportcat
+  r_rc <- audit_get("reportcat")(data = histopathology, vars = c("Sex", "Grade_Level"))
+  expect_false(isTRUE(r_rc$frequencies$notes$base$init))
+  # categorize
+  r_cz <- audit_get("categorize")(data = histopathology, var = "Age", method = "quantile", nbins = 3)
+  expect_false(isTRUE(r_cz$breakpointsTable$notes$method$init))
+  # dataquality
+  r_dq <- audit_get("dataquality")(data = histopathology, vars = c("Age", "Sex"))
+  for (n in r_dq$qualitySummary$notes) expect_false(isTRUE(n$init))
+  # ProtoBuf round-trip check on venn$summary
+  if (requireNamespace("RProtoBuf", quietly = TRUE)) {
+    if (is.null(getFromNamespace("RProtoBuf_new", "jmvcore")))
+      testthat::local_mocked_bindings(RProtoBuf_new = RProtoBuf::new,
+                                      RProtoBuf_serialize = RProtoBuf::serialize,
+                                      RProtoBuf_read = RProtoBuf::read, .package = "jmvcore")
+    getFromNamespace("initProtoBuf", "jmvcore")()
+    pb <- r_vn$summary$asProtoBuf(includeState = TRUE)
+    r_vn2 <- audit_get("venn")(
+      data = histopathology, var1 = "LVI", var1true = "Present", var2 = "PNI", var2true = "Present",
+      var3 = NULL, var3true = NULL, var4 = NULL, var4true = NULL,
+      var5 = NULL, var5true = NULL, var6 = NULL, var6true = NULL, var7 = NULL, var7true = NULL
+    )
+    r_vn2$summary$setNote("levels", NULL)
+    r_vn2$summary$fromProtoBuf(pb, oChanges = character(), vChanges = character())
+    expect_match(r_vn2$summary$notes$levels$note, "LVI = Present", fixed = TRUE)
+  }
+})
+
+test_that("shared helpers handle uppercase tags in .noticeText() and empty templates in .pasteT()", {
+  nt <- get(".noticeText", envir = audit_ns, inherits = FALSE)
+  pt <- get(".pasteT", envir = audit_ns, inherits = FALSE)
+  expect_identical(nt("<STRONG>Warn:</STRONG> text"), "Warn: text")
+  expect_identical(nt("<B>hi</B>"), "hi")
+  expect_identical(pt(""), "")
+  expect_identical(pt("{x}", x = NULL), "")
+})

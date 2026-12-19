@@ -22,6 +22,7 @@ items:
         - mcarTest
         - clinicalValidation
         - cvMinMean
+        - rareCategoryThreshold
 
     - name: missingVals
       title: Missing Data Analysis
@@ -180,6 +181,7 @@ items:
         - showOutliers
         - outlierTransform
         - clinicalValidation
+        - rareCategoryThreshold
 
     - name: aboutAnalysis
       title: About This Analysis

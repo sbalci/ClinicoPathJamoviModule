@@ -39,6 +39,7 @@ items:
           - counts
           - excl
           - testSelection
+          - sig
           - seed
 
     - name:  assumptionsCheck
@@ -221,6 +222,7 @@ items:
         - name: phi_ci
           title: "Bootstrap 95% CI (Cramér's V)"
           type: text
+          visible: (phiCI)
         - name: sig
           title: "Significant"
           type: text

@@ -854,7 +854,7 @@ vennClass <- if (requireNamespace('jmvcore'))
                                               .rocLabel(summaryData$Variable),
                                               ifelse(is.na(summaryData$Level), .("(not set)"),
                                                      .rocLabel(summaryData$Level))),
-                                      collapse = "; ")))
+                                      collapse = "; ")), init = FALSE)
                     }
 
                     # Small-sample / low-prevalence advisories go to the always-visible
@@ -1469,9 +1469,19 @@ vennClass <- if (requireNamespace('jmvcore'))
                     fill_color = c("#0072B2", "#E69F00", "#009E73", "#CC79A7")
                 )
 
+                # Strip discrete scales from jamovi's ggtheme list so ggvenn keeps
+                # its own fill_color palette without a scale-replacement message.
+                theme_only <- if (is.list(ggtheme) && !inherits(ggtheme, "theme")) {
+                    Filter(function(el) inherits(el, "theme"), ggtheme)
+                } else {
+                    ggtheme
+                }
+
                 # Enhance the plot with a title and a refined theme for improved presentation.
+                if (length(theme_only) > 0L) {
+                    plot <- plot + theme_only
+                }
                 plot <- plot +
-                    ggtheme +
                     ggplot2::ggtitle(.("Venn Diagram of Selected Variables")) +
                     ggplot2::theme(
                         plot.title = ggplot2::element_text(hjust = 0.5, face = "bold"),
@@ -1488,11 +1498,65 @@ vennClass <- if (requireNamespace('jmvcore'))
                 return(plot)
             },
 
+            # Alias user column names that collide with internal columns created by
+            # UpSetR or ComplexUpset (e.g. x, color, intersection, group, name).
+            .aliasUpsetColumns = function(df, reserved) {
+                orig_names <- names(df)
+                safe_names <- orig_names
+                needs_alias <- orig_names %in% reserved
+                if (any(needs_alias)) {
+                    candidates <- make.unique(
+                        c(orig_names, paste0(".__upset_var_", seq_len(sum(needs_alias)), "__")),
+                        sep = "_"
+                    )
+                    safe_names[needs_alias] <- utils::tail(candidates, sum(needs_alias))
+                    names(df) <- safe_names
+                }
+                list(
+                    data = df,
+                    safe_names = safe_names,
+                    label_map = stats::setNames(orig_names, safe_names),
+                    aliased = any(needs_alias)
+                )
+            },
+
+            # Recursively restore aliased set names inside UpSetR grob text labels.
+            .relabelUpsetGrob = function(grob, label_map) {
+                if (!is.list(grob)) return(grob)
+                if (!is.null(grob$label) && is.character(grob$label)) {
+                    grob$label <- vapply(grob$label, function(lbl) {
+                        lead <- if (startsWith(lbl, " ")) " " else ""
+                        core <- if (nzchar(lead)) substring(lbl, 2L) else lbl
+                        if (core %in% names(label_map)) {
+                            paste0(lead, unname(label_map[[core]]))
+                        } else {
+                            lbl
+                        }
+                    }, character(1), USE.NAMES = FALSE)
+                }
+                if (!is.null(grob$children)) {
+                    for (nm in names(grob$children)) {
+                        grob$children[[nm]] <- private$.relabelUpsetGrob(grob$children[[nm]], label_map)
+                    }
+                }
+                if (!is.null(grob$grobs)) {
+                    for (i in seq_along(grob$grobs)) {
+                        grob$grobs[[i]] <- private$.relabelUpsetGrob(grob$grobs[[i]], label_map)
+                    }
+                }
+                grob
+            },
+
             # Helper function for UpSetR plotting
             .plotUpsetRHelper = function(mydata2, labels = NULL) {
                 # Restore original variable names so UpSetR displays the user's real set
                 # names instead of make.names() identifiers (VAL-venn-01).
                 mydata2 <- private$.restoreDisplayNames(mydata2, labels)
+                alias_info <- private$.aliasUpsetColumns(
+                    mydata2,
+                    c("x", "y", "color", "freq", "group", "name", "intersection", "set", "value")
+                )
+                mydata2 <- alias_info$data
 
                 # UpSetR:::Counter() drops all-zero rows, so a dataset with zero positive
                 # cases in every variable leaves 0 rows and crashes UpSetR with
@@ -1586,6 +1650,25 @@ vennClass <- if (requireNamespace('jmvcore'))
                     )
                 }
 
+                if (isTRUE(alias_info$aliased)) {
+                    plot$Matrix <- private$.relabelUpsetGrob(plot$Matrix, alias_info$label_map)
+                    if (!is.null(plot$Set_names)) {
+                        hit <- plot$Set_names %in% names(alias_info$label_map)
+                        plot$Set_names[hit] <- unname(alias_info$label_map[plot$Set_names[hit]])
+                    }
+                    if (!is.null(plot$labels)) {
+                        plot$labels <- vapply(plot$labels, function(lbl) {
+                            lead <- if (startsWith(lbl, " ")) " " else ""
+                            core <- if (nzchar(lead)) substring(lbl, 2L) else lbl
+                            if (core %in% names(alias_info$label_map)) {
+                                paste0(lead, unname(alias_info$label_map[[core]]))
+                            } else {
+                                lbl
+                            }
+                        }, character(1), USE.NAMES = FALSE)
+                    }
+                }
+
                 # The title is drawn by .plotUpsetR AFTER print(); see the comment there.
                 return(plot)
             },
@@ -1607,7 +1690,12 @@ vennClass <- if (requireNamespace('jmvcore'))
                 minSize <- as.integer(minSize)
 
                 # Prepare data for ComplexUpset (convert back to logical from integer)
-                upset_data <- mydata2
+                alias_info <- private$.aliasUpsetColumns(
+                    mydata2,
+                    c("intersection", "exclusive_intersection", "inclusive_intersection",
+                      "exclusive_union", "inclusive_union", "group", "value", "x", "y", "color", "name")
+                )
+                upset_data <- alias_info$data
                 for (col in names(upset_data)) {
                     upset_data[[col]] <- as.logical(upset_data[[col]])
                 }
@@ -1701,6 +1789,12 @@ vennClass <- if (requireNamespace('jmvcore'))
                 plot <- ComplexUpset::upset(
                     data = upset_data,
                     intersect = names(upset_data),
+                    labeller = if (isTRUE(alias_info$aliased)) {
+                        function(s) ifelse(s %in% names(alias_info$label_map),
+                                           unname(alias_info$label_map[s]), s)
+                    } else {
+                        identity
+                    },
                     min_size = effective_min_size,
                     sort_intersections = sort_mode,
                     sort_intersections_by = sort_key,
@@ -1936,9 +2030,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                 if (length(region_layer) > 0 && total_n > 0) {
                     rd <- plot$layers[[region_layer[1]]]$data
                     rd$percent <- paste0(
-                        round(rd$count * 100 / total_n, digits = labelPrecisionDigits), "%")
+                        formatC(rd$count * 100 / total_n, format = "f", digits = labelPrecisionDigits), "%")
                     if ("both" %in% names(rd))
-                        rd$both <- paste(base::format(rd$count, big.mark = ",", big.interval = 3L),
+                        rd$both <- paste(base::format(rd$count, big.mark = ",", big.interval = 3L, trim = TRUE),
                                          paste0("(", rd$percent, ")"), sep = "\n")
                     plot$layers[[region_layer[1]]]$data <- rd
                 }
@@ -2008,8 +2102,13 @@ vennClass <- if (requireNamespace('jmvcore'))
                             guide = "colorbar")
                 }
 
-                if (!is.null(ggtheme)) {
-                    plot <- plot + ggtheme
+                theme_only <- if (is.list(ggtheme) && !inherits(ggtheme, "theme")) {
+                    Filter(function(el) inherits(el, "theme"), ggtheme)
+                } else {
+                    ggtheme
+                }
+                if (length(theme_only) > 0L) {
+                    plot <- plot + theme_only
                 }
 
                 if (!is.null(palette_scale)) {
@@ -2421,7 +2520,7 @@ vennClass <- if (requireNamespace('jmvcore'))
                     if (n_all > max_rows) {
                         try({ table$setNote("truncated", .fmt(
                             .("Showing the first {shown} of {total} cases. Enable <b>Add membership groups to data</b> to get the group for every case as a dataset column; rendering one table row per case is slow and is capped here."),
-                            shown = max_rows, total = n_all)) }, silent = TRUE)
+                            shown = max_rows, total = n_all), init = FALSE) }, silent = TRUE)
                     } else {
                         try({ table$setNote("truncated", NULL) }, silent = TRUE)
                     }

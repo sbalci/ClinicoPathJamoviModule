@@ -338,7 +338,12 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                                     g_ns <- as.numeric(table(g_ok))
                                     g_sds <- as.numeric(tapply(x_ok, g_ok, stats::sd))
                                     valid_g <- g_ns >= 2 & is.finite(g_sds)
-                                    if (sum(valid_g) >= 2 && min(g_sds[valid_g]) > 0) {
+                                    if (sum(valid_g) >= 2 && min(g_sds[valid_g]) == 0 && max(g_sds[valid_g]) > 0) {
+                                        add("STRONG_WARNING", sprintf(
+                                            .("Unequal group variances in %s (one group has zero variance while another varies). The %s style uses pooled-variance ANOVA when Mean (SD) is selected, which assumes equal variances and can inflate false-positive rates; consider switching to Median (Q1, Q3) (Kruskal-Wallis) or using gtsummary."),
+                                            .display(var), sty
+                                        ))
+                                    } else if (sum(valid_g) >= 2 && min(g_sds[valid_g]) > 0) {
                                         sds_v <- g_sds[valid_g]
                                         ns_v  <- g_ns[valid_g]
                                         sd_ratio <- max(sds_v) / min(sds_v)
@@ -442,7 +447,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 # Robust variable matching with error handling
                 tryCatch({
                     # Match user-specified variables to cleaned names
-                    user_vars <- self$options$vars
+                    user_vars <- unique(self$options$vars)
                     if (length(user_vars) > 0) {
                         matched_indices <- match(user_vars, all_labels)
                         if (any(is.na(matched_indices))) {
@@ -575,9 +580,9 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 tab <- self$results$smdTable
                 tab$deleteRows()
                 if (isTRUE(self$options$showSMD)) {
-                    for (v in self$options$vars) {
+                    for (v in unique(self$options$vars)) {
                         key <- unname(as.character(v))
-                        tab$addRow(rowKey = key, values = list(variable = key))
+                        tab$addRow(rowKey = key, values = list(variable = private$.cellText(key)))
                     }
                 }
                 private$.initFinalfitColumns()
@@ -638,6 +643,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 if (length(var_rows) != length(myvars))
                     jmvcore::reject(.("Could not align test results with the variable labels in the table."))
                 valid_label <- .("{estimate} (n = {n})")
+                cat_missing_notes <- character(0)
                 for (i in seq_len(nrow(df))) {
                     values <- list(label = private$.cellText(df[[1]][i]),
                                    levels = private$.cellText(df[[2]][i]),
@@ -651,11 +657,23 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         valid <- !is.na(mydata[[myvars[k]]])
                         if (!all(valid)) {
                             g <- as.character(mydata[[mygroup]])
-                            values$total <- .fmt(valid_label, estimate = values$total, n = sum(valid))
-                            for (j in seq_along(groups)) {
-                                col <- group_cols[j]
-                                values[[col]] <- .fmt(valid_label, estimate = values[[col]],
-                                                      n = sum(valid & g == groups[j]))
+                            if (!.crosstableUsesCatTest(mydata[[myvars[k]]], "finalfit")) {
+                                values$total <- .fmt(valid_label, estimate = values$total, n = sum(valid))
+                                for (j in seq_along(groups)) {
+                                    col <- group_cols[j]
+                                    values[[col]] <- .fmt(valid_label, estimate = values[[col]],
+                                                          n = sum(valid & g == groups[j]))
+                                }
+                            } else {
+                                grp_n <- vapply(groups, function(glv) sum(valid & g == glv), integer(1))
+                                var_lbl <- attr(mydata[[myvars[k]]], "label", exact = TRUE)
+                                if (is.null(var_lbl) || !nzchar(var_lbl)) var_lbl <- myvars[k]
+                                var_lbl <- .rocLabel(var_lbl, note = TRUE)
+                                grp_parts <- paste(paste0(.rocLabel(groups, note = TRUE), ": ", grp_n), collapse = ", ")
+                                cat_missing_notes <- c(cat_missing_notes, .fmt(
+                                    .("{var} (n = {total} non-missing; {groups})"),
+                                    var = var_lbl, total = sum(valid), groups = grp_parts
+                                ))
                             }
                         }
                     }
@@ -664,6 +682,14 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         table$addFootnote(rowKey = i, col = "p",
                             .("The requested test could not be computed for this variable."))
                 }
+                if (length(cat_missing_notes) > 0L) {
+                    table$setNote("missing_n", .fmt(
+                        .("Categorical percentages use non-missing observations: {details}."),
+                        details = paste(cat_missing_notes, collapse = "; ")
+                    ), init = FALSE)
+                } else {
+                    table$setNote("missing_n", NULL)
+                }
             },
 
             .clearComputedResults = function(clear_method_note = TRUE) {
@@ -671,6 +697,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                                "summary", "qvalueExplanation", "testInformation"))
                     self$results$get(name)$setContent(" ")
                 .deleteTableRows(self$results$finalfitTable)
+                self$results$finalfitTable$setNote("missing_n", NULL)
                 # A partial selection or failed engine must not show empty table headings.
                 for (name in c("tablestyle1", "tablestyle3", "tablestyle4",
                                "summary", "finalfitTable", "smdTable"))
@@ -682,7 +709,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 self$results$qvalueExplanation$setVisible(FALSE)
                 self$results$testInformation$setVisible(FALSE)
                 tab <- self$results$smdTable
-                for (key in self$options$vars) {
+                for (key in unique(self$options$vars)) {
                     if (isTRUE(self$options$showSMD))
                         tab$setRow(rowKey = unname(as.character(key)), values = list(
                             vtype = NULL, smd = NULL, absSMD = NULL, balance = NULL))
@@ -878,10 +905,47 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 # Table One that silently drops a quarter of the cohort is not
                 # something a clinician can report; the pre-exclusion data is kept
                 # so the missing-percentage check below still sees what was there.
+                # When excl = TRUE, drop variables that are completely missing
+                # (within non-missing group rows) BEFORE listwise deletion so one
+                # empty column does not wipe out the entire cohort.
                 data_before_exclusion <- mydata
                 n_dropped <- 0L
                 n_missing_group <- 0L
+                all_missing_pre <- character(0)
                 if (self$options$excl) {
+                    non_na_grp <- !is.na(mydata[[mygroup]])
+                    n_distinct_pre <- vapply(myvars, function(v) {
+                        length(unique(stats::na.omit(mydata[[v]][non_na_grp])))
+                    }, integer(1))
+                    all_missing_pre <- myvars[n_distinct_pre == 0L]
+                    if (length(all_missing_pre) > 0L) {
+                        private$.addNotice(
+                            "WARNING",
+                            .("Variables with no values were left out"),
+                            sprintf(
+                                .("These variables have no non-missing values among the rows being analyzed, so nothing can be tabulated for them and they were left out of the table: %s."),
+                                paste(vapply(all_missing_pre, function(v) .crosstableDisplayName(v, original_names_mapping), character(1)), collapse = ", ")
+                            )
+                        )
+                        myvars <- setdiff(myvars, all_missing_pre)
+                        if (length(myvars) == 0L) {
+                            private$.clearComputedResults()
+                            private$.addNotice(
+                                "ERROR",
+                                .("Nothing left to tabulate"),
+                                .("Every selected variable was left out for the reasons above, so there is no table to build. Select at least one variable that has values in the rows being analyzed.")
+                            )
+                            return()
+                        }
+                        mydata <- mydata[, c(myvars, mygroup), drop = FALSE]
+                        for (nm in names(mydata)) {
+                            lbl <- attr(data_before_exclusion[[nm]], "label", exact = TRUE)
+                            if (!is.null(lbl)) attr(mydata[[nm]], "label") <- lbl
+                        }
+                        formula <- jmvcore::asFormula(jmvcore::constructFormula(
+                            terms = .crosstableEscapeVariableNames(myvars),
+                            dep = .crosstableEscapeVariableNames(mygroup)))
+                    }
                     mydata <- jmvcore::naOmit(mydata)
                     n_dropped <- nrow(data_before_exclusion) - nrow(mydata)
                     if (n_dropped > 0) {
@@ -1889,13 +1953,16 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     x <- mydata[[v]]
                     ok <- !is.na(x) & !is.na(g)
                     tryCatch({
+                        gg <- droplevels(factor(g[ok]))
+                        if (nlevels(gg) < 2L || length(unique(x[ok])) < 2L) return(NA_real_)
                         if (is.numeric(x)) {
-                            gg <- droplevels(factor(g[ok]))
                             stats::anova(stats::lm(rank(x[ok]) ~ gg))[["Pr(>F)"]][1]
-                        } else
-                            suppressWarnings(stats::chisq.test(
-                                table(droplevels(factor(x[ok])), droplevels(factor(g[ok]))),
-                                correct = FALSE))$p.value
+                        } else {
+                            tab <- table(droplevels(factor(x[ok])), gg)
+                            tab <- tab[rowSums(tab) > 0, colSums(tab) > 0, drop = FALSE]
+                            if (!all(dim(tab) >= 2L)) return(NA_real_)
+                            suppressWarnings(stats::chisq.test(tab, correct = FALSE))$p.value
+                        }
                     }, error = function(e) NA_real_)
                 }, numeric(1))
                 private$.pvaluesFrame(
@@ -2024,7 +2091,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 if (nlevels(g) != 2) {
                     tab$setNote("smd", sprintf(
                         .("Standardized mean differences require exactly two groups; cells are left empty because the grouping variable has %d levels."),
-                        nlevels(g)))
+                        nlevels(g)), init = FALSE)
                     return()
                 }
                 levs <- levels(g)
@@ -2057,20 +2124,20 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                            else .("notable (>= 0.2)")
                     display_name <- .crosstableDisplayName(v, name_mapping)
                     tab$setRow(rowKey = display_name, values = list(
-                        variable = display_name, vtype = vtype,
+                        variable = private$.cellText(display_name), vtype = vtype,
                         smd = if (is.na(smd)) "" else smd,
                         absSMD = if (is.na(a)) "" else a, balance = bal))
                 }
                 base_note <- sprintf(
                     .("Unweighted SMD between '%s' and '%s'. Continuous: (m1 - m2) / sqrt((s1^2 + s2^2)/2); numeric columns with 6 or fewer distinct values are labeled 'continuous (numeric codes)' and assume an ordered interval scale (not suitable for unordered nominal codes). Categorical: multinomial SMD (Yang & Dalton, 2012). |SMD| < 0.1 conventionally indicates negligible imbalance (Austin, 2009); in small samples, |SMD| frequently exceeds 0.1 by sampling variation alone."),
-                    levs[1], levs[2])
+                    .rocLabel(levs[1], note = TRUE), .rocLabel(levs[2], note = TRUE))
                 if (any_undefined) {
                     base_note <- paste(
                         base_note,
                         .("Blank SMD cells and a dash in Balance indicate an undefined SMD. Possible causes include zero within-group variance, complete separation or too few observations in a group.")
                     )
                 }
-                tab$setNote("smd", base_note)
+                tab$setNote("smd", base_note, init = FALSE)
             },
 
             .smdContinuous = function(x1, x2) {

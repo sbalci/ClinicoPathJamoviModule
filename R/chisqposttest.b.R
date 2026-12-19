@@ -369,7 +369,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # floor 1/(B + 1) sits comfortably below alpha.
             alpha <- self$options$sig
             B_mc <- max(2000L, min(100000L, as.integer(ceiling(20 / alpha))))
-            fisher_test <- try(withr::with_seed(self$options$seed,
+            fisher_test <- try(withr::with_seed(as.integer(self$options$seed),
                 stats::fisher.test(contTable, simulate.p.value = TRUE, B = B_mc)),
                 silent = TRUE)
             if (!inherits(fisher_test, "try-error"))
@@ -403,7 +403,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             alpha <- self$options$sig
             m_eff <- max(1L, as.integer(total_comparisons))
             B_mc <- max(2000L, min(100000L, as.integer(ceiling(20 * m_eff / alpha))))
-            fisher_test <- try(withr::with_seed(self$options$seed,
+            fisher_test <- try(withr::with_seed(as.integer(self$options$seed),
                 stats::fisher.test(subtable, simulate.p.value = TRUE, B = B_mc)),
                 silent = TRUE)
             if (!inherits(fisher_test, "try-error")) {
@@ -860,7 +860,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             target$setNote("displayLimit", if (target$rowCount < total) {
                 .fmt(.("Showing the first {shown} of {total} cells. Calculations use all cells. The display limit keeps large tables responsive."),
                      shown = target$rowCount, total = total)
-            } else NULL)
+            } else NULL, init = FALSE)
         },
 
         # Store full-precision values and display labels in separate typed cells.
@@ -942,7 +942,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (pearson_omnibus) {
                 if (prop_low_1 > 0) {
                     warning_level <- "severe"
-                    warning_msg <- c(warning_msg, sprintf(.("Critical: %.0f%% of cells have expected counts < 1"), prop_low_1 * 100))
+                    warning_msg <- c(warning_msg, sprintf(.("Critical: %d of %d cells (%.1f%%) have expected counts < 1"), low_expected_1, total_cells, prop_low_1 * 100))
                     if (prop_low_5 > 0.2) {
                         warning_msg <- c(warning_msg, sprintf(.("Warning: %.0f%% of cells have expected counts < 5"), prop_low_5 * 100))
                     }
@@ -1399,7 +1399,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Save and restore global RNG state via withr::local_seed() so seeding
             # here never perturbs the caller's session stream.
-            seed <- if (self$options$has("seed")) self$options$seed else 42L
+            seed <- if (self$options$has("seed")) as.integer(self$options$seed) else 42L
             withr::local_seed(seed)
 
             probs_ci <- c((1 - conf_level) / 2, 1 - (1 - conf_level) / 2)
@@ -1429,7 +1429,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     unname(sqrt(chi$statistic / sum(m)))
                 })
                 finite_t <- t_star[is.finite(t_star)]
-                if (length(finite_t) < 100L) return(fail_res)
+                if (length(finite_t) < 100L || diff(range(finite_t)) <= 1e-12) return(fail_res)
 
                 ci_method <- "perc"
                 interval <- unname(stats::quantile(finite_t, probs = probs_ci))
@@ -1487,7 +1487,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (inherits(boot_res, "try-error")) return(fail_res)
 
             finite_t <- boot_res$t[is.finite(boot_res$t)]
-            if (length(finite_t) < 100L) return(fail_res)
+            if (length(finite_t) < 100L || diff(range(finite_t)) <= 1e-12) return(fail_res)
 
             ci_method <- "bca"
             if (length(finite_t) < n_boot) {
@@ -1706,7 +1706,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (identical(self$options$testSelection, "fisher")) {
                 fisher_omnibus <- private$.fisherOmnibusPvalue(contTable)
                 if (identical(fisher_omnibus$method, "fisher_mc"))
-                    self$results$chisqTable$setNote("seed", .fmt(.("Random seed: {seed}"), seed = self$options$seed))
+                    self$results$chisqTable$setNote("seed", .fmt(.("Random seed: {seed}"), seed = self$options$seed), init = FALSE)
                 if (!is.null(fisher_omnibus))
                     omnibus_values <- list(
                         stat = if (identical(fisher_omnibus$method, "fisher_mc"))
@@ -1737,7 +1737,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (identical(chiSqTest$omnibus_method, "chisq") && nrow(contTable) == 2 && ncol(contTable) == 2)
                 self$results$chisqTable$setNote(
                     "continuity",
-                    .("Computed without Yates' continuity correction."))
+                    .("Computed without Yates' continuity correction."), init = FALSE)
             else
                 self$results$chisqTable$setNote("continuity", NULL)
 
@@ -1747,7 +1747,9 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.noteCellLimit(self$results$contingencyTable, length(contTable))
             self$results$contingencyTable$setNote("variables",
                 .fmt(.("Rows: {rows}. Columns: {cols}."),
-                     rows = private$.safeTableLabel(rows), cols = private$.safeTableLabel(cols)))
+                     rows = .rocLabel(private$.safeTableLabel(rows), note = TRUE),
+                     cols = .rocLabel(private$.safeTableLabel(cols), note = TRUE)),
+                init = FALSE)
 
             return(chiSqTest)
         },
@@ -1856,7 +1858,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # data: the pane collapsed and re-expanded as the user nudged the
                 # significance level across the omnibus p-value. The note says why
                 # it has no rows, so the header is not left standing unexplained.
-                self$results$posthocTable$setNote("norows", .("No pairwise comparisons were run because the overall test is not significant; see Multiple Testing Information above."))
+                self$results$posthocTable$setNote("norows", .("No pairwise comparisons were run because the overall test is not significant; see Multiple Testing Information above."), init = FALSE)
                 return(invisible(NULL))
             }
 
@@ -1983,7 +1985,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     } else {
                         .("The bootstrap interval is computed at 95% (BCa) for each comparison separately and is NOT adjusted for the number of comparisons, unlike the adjusted p-value column. Because Cram\u00e9r's V is bounded below at 0, nonparametric bootstrap intervals are upward-biased near 0 and under-cover at the boundary V = 0; an interval excluding 0 does not imply significance.")
                     }
-                    self$results$posthocTable$setNote("phici", phici_note)
+                    self$results$posthocTable$setNote("phici", phici_note, init = FALSE)
                 } else {
                     self$results$posthocTable$setNote("phici", NULL)
                 }
@@ -1995,14 +1997,14 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 } else {
                     NULL
                 }
-                self$results$posthocTable$setNote("seed", seed_note_ph)
+                self$results$posthocTable$setNote("seed", seed_note_ph, init = FALSE)
 
                 # A two-level variable is deliberately not split into pairs: its one
                 # pair is the whole table, i.e. the omnibus test reported above.
                 if (nrow(contTable) < 3 || ncol(contTable) < 3)
                     self$results$posthocTable$setNote(
                         "twolevel",
-                        .("A variable with only two categories is not split into pairs. Its single pair is the whole table, which is the chi-square test reported above, so including it would repeat that test inside its own post-hoc family and enlarge the multiple-testing correction. Only variables with three or more categories contribute pairwise comparisons."))
+                        .("A variable with only two categories is not split into pairs. Its single pair is the whole table, which is the chi-square test reported above, so including it would repeat that test inside its own post-hoc family and enlarge the multiple-testing correction. Only variables with three or more categories contribute pairwise comparisons."), init = FALSE)
                 else
                     self$results$posthocTable$setNote("twolevel", NULL)
 
@@ -2032,7 +2034,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("No valid pairwise comparisons could be performed. This may be due to insufficient data in subtables or table structure.")
                 self$results$multipleTestingInfo$setContent(
                     paste0("<div style='padding: 15px; background-color: rgba(255, 202, 33, 0.23); border: 1px solid #ffeaa7; color: inherit;'>", empty_message, "</div>"))
-                self$results$posthocTable$setNote("norows", .("No pairwise comparisons could be made for this table; see Multiple Testing Information above."))
+                self$results$posthocTable$setNote("norows", .("No pairwise comparisons could be made for this table; see Multiple Testing Information above."), init = FALSE)
                 if (isTRUE(self$options$showDetailedTables)) {
                     self$results$detailedComparisons$setContent(
                         paste0("<div style='padding: 12px; background-color: rgba(138, 155, 172, 0.06); border-left: 4px solid #6c757d; color: inherit;'>",
@@ -2243,7 +2245,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 (length(pairwise_results) > 0 && chiSqTest$omnibus_p < self$options$sig &&
                  self$options$posthoc != "none" &&
                  any(vapply(pairwise_results, function(x) identical(x$test_used, "fisher_mc"), logical(1))))
-            self$results$exportTable$setNote("seed", if (exported_phi_ci || mc_used) .fmt(.("Random seed: {seed}"), seed = self$options$seed) else NULL)
+            self$results$exportTable$setNote("seed", if (exported_phi_ci || mc_used) .fmt(.("Random seed: {seed}"), seed = self$options$seed) else NULL, init = FALSE)
 
             # Populate the export table
             for (i in seq_along(export_data)) {
@@ -2333,8 +2335,10 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 !is.finite(self$options$residualsCutoff) || self$options$residualsCutoff < 1.5 || self$options$residualsCutoff > 4.0)
                 jmvcore::reject(.("Residual significance cutoff must be a finite number between 1.5 and 4.0."))
             if (!is.numeric(self$options$seed) || length(self$options$seed) != 1L ||
-                !is.finite(self$options$seed) || self$options$seed < 1)
-                jmvcore::reject(.("Random seed must be a finite integer of at least 1."))
+                !is.finite(self$options$seed) || self$options$seed < 1 ||
+                self$options$seed != floor(self$options$seed) ||
+                self$options$seed > .Machine$integer.max)
+                jmvcore::reject(.("Random seed must be a finite integer between 1 and 2147483647."))
 
             data <- data_info$data
             rows <- data_info$rows
@@ -2399,7 +2403,8 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (assumptions$warning_level %in% c("none", "mild"))
                     assumptions$warning_level <- "moderate"
                 self$results$posthocTable$setNote("sparse",
-                    private$.safeTableLabel(chiSqTest$pair_warning))
+                    .rocLabel(private$.safeTableLabel(chiSqTest$pair_warning), note = TRUE),
+                    init = FALSE)
             }
             # Keep copy-ready text and the export consistent with the strong
             # approximation notices. The selected test and post-hoc gate stand.

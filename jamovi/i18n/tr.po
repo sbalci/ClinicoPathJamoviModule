@@ -251430,3 +251430,78 @@ msgstr "1 izole değer ({values}) diğerlerinin çok dışında kalıyor ve aral
 #: R/benford.b.R
 msgid "{k} isolated values ({values}) lie far outside the rest and are set aside when the range is measured."
 msgstr "{k} izole değer ({values}) diğerlerinin çok dışında kalıyor ve aralık ölçülürken dışarıda bırakılıyor."
+
+msgid "{var} (median {med}, range {lo} to {hi}) was categorized into {grp} using the {method} method across {obs} of {ntotal} total rows (break points: {breaks})."
+msgstr "{var} (medyan {med}, aralık {lo} - {hi}), toplam {ntotal} satırın {obs} üzerinde {method} yöntemiyle {grp} olarak kategorize edildi (kesim noktaları: {breaks})."
+
+msgid "{var} (n = {total} non-missing; {groups})"
+msgstr "{var} (n = {total} eksik olmayan; {groups})"
+
+msgid "<strong>About OPTICS Clustering:</strong> OPTICS treats outliers as points left unassigned to any density cluster (extractXi with minPts = 2 x variables). When no steep density valleys are found, it can mark most or all observations as unassigned noise (or zero outliers depending on version), and small outlier clusters can go unflagged. Cross-check results against MCD or Mahalanobis distance."
+msgstr "<strong>OPTICS Kümeleme Hakkında:</strong> OPTICS, aykırı değerleri herhangi bir yoğunluk kümesine atanmamış noktalar olarak değerlendirir (minPts = 2 x değişken ile extractXi). Belirgin yoğunluk vadileri bulunmadığında gözlemlerin çoğunu veya tamamını atanmamış gürültü olarak işaretleyebilir (ya da sürüme bağlı olarak sıfır aykırı değer döndürebilir) ve küçük aykırı değer kümeleri işaretlenmeden kalabilir. Sonuçları MCD veya Mahalanobis mesafesi ile karşılaştırarak kontrol edin."
+
+msgid "<strong>OPTICS omitted (n ≤ 2p):</strong> OPTICS requires more than %d complete cases for %d variables (minPts = 2 x p), and only %d are available. OPTICS was omitted from this run because it would otherwise leave every point unassigned."
+msgstr "<strong>OPTICS atlandı (n ≤ 2p):</strong> OPTICS, %2$d değişken için %1$d değerinden fazla eksiksiz vaka gerektirir (minPts = 2 x p) ve yalnızca %3$d vaka mevcuttur. Aksi takdirde tüm noktaları atanmamış bırakacağı için OPTICS bu çalıştırmadan çıkarıldı."
+
+msgid "Categorical percentages use non-missing observations: {details}."
+msgstr "Kategorik yüzdeler eksik olmayan gözlemleri kullanır: {details}."
+
+msgid "Category frequencies (percentages of all {ntotal} rows) were {counts}."
+msgstr "Kategori frekansları (tüm {ntotal} satırın yüzdesi olarak) {counts} şeklindeydi."
+
+msgid "Choose the descriptive format. Standard medical format (t1) shows mean (SD), or median (Q1, Q3) when requested; Publication-ready descriptives (t2) shows median (Q1, Q3); Comprehensive descriptive table (t3) shows mean (SD) and range. Simple frequency tables (t4) tabulate categorical variables with at most 20 recorded categories and skip numeric measurements. Set numeric category codes to Nominal or Ordinal first. Unused factor levels are hidden in t4; dichotomous t2 labels name the counted level."
+msgstr "Tanımlayıcı biçimi seçin. Standart tıbbi biçim (t1), ortalama (SS) veya istendiğinde medyan (Q1, Q3) gösterir; Yayına hazır tanımlayıcılar (t2) medyan (Q1, Q3) gösterir; Kapsamlı tanımlayıcı tablo (t3) ortalama (SS) ve aralık gösterir. Basit frekans tabloları (t4), en fazla 20 kayıtlı kategoriye sahip kategorik değişkenleri tablolar ve sayısal ölçümleri atlar. Sayısal kategori kodlarını önce Nominal veya Ordinal olarak ayarlayın. Kullanılmayan faktör düzeyleri t4'te gizlenir; iki düzeyli t2 etiketleri sayılan düzeyi adlandırır."
+
+msgid "Comprehensive descriptive table (arsenal): continuous variables as mean (SD) with the range; categorical variables as N (percent); missing counts on an N-Miss row."
+msgstr "Kapsamlı tanımlayıcı tablo (arsenal): sürekli değişkenler aralıkla birlikte ortalama (SS) olarak; kategorik değişkenler N (yüzde) olarak; eksik sayımlar bir N-Miss satırında gösterilir."
+
+msgid "Critical: %d of %d cells (%.1f%%) have expected counts < 1"
+msgstr "Kritik: %2$d hücrenin %1$d tanesinde (%3$.1f%%) beklenen sayım < 1"
+
+msgid "Generate publication-ready cross tables comparing continuous and categorical variables across groups in six styles (Comprehensive comparison, Clinical summary, Publication-ready, NEJM, Lancet, and hmisc) with style-appropriate hypothesis tests (chi-square, Fisher's exact, ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), optional multiple-testing correction in Publication-ready style (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), unweighted two-group standardized mean differences, plain-language summaries, and data-quality warnings. Runs unweighted per row assuming independent observations (dataset weights are not applied; clustered multi-core or repeated-measure data require patient-level aggregation or mixed-effects models)."
+msgstr "Gruplar arasında sürekli ve kategorik değişkenleri altı stilde (Kapsamlı karşılaştırma, Klinik özet, Yayına hazır, NEJM, Lancet ve hmisc), stile uygun hipotez testleri (ki-kare, Fisher's exact, ANOVA, Kruskal-Wallis, Wilcoxon sıra toplamı ve sıra tabanlı F), Yayına hazır stilde isteğe bağlı çoklu test düzeltmesi (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), ağırlıksız iki gruplu standartlaştırılmış ortalama farkları, sade dil özetleri ve veri kalitesi uyarılarıyla karşılaştıran yayına hazır çapraz tablolar oluşturun. Bağımsız gözlemler varsayarak satır başına ağırlıksız çalışır (veri seti ağırlıkları uygulanmaz; kümelenmiş çoklu çekirdek veya tekrarlı ölçüm verileri hasta düzeyinde birleştirme veya karma etkili modeller gerektirir)."
+
+msgid "Generates hierarchical variable trees summarizing counts, percentages, optional continuous variable summaries (mean/SD or median/IQR), and ordered pattern or sequence tables across categorical variables. Supports pruning small subgroups, following or pruning below specific levels, reference-level percentages, and plain-language interpretation."
+msgstr "Kategorik değişkenler genelinde sayımları, yüzdeleri, isteğe bağlı sürekli değişken özetlerini (ortalama/SS veya medyan/IQR) ve sıralı örüntü veya dizi tablolarını özetleyen hiyerarşik değişken ağaçları oluşturur. Küçük alt grupları budamayı, belirli düzeylerin altını izlemeyi veya budamayı, referans düzeyi yüzdelerini ve sade dil yorumlamayı destekler."
+
+msgid "Invalid table style selected. Choose t1 (Standard medical format / tableone), t2 (Publication-ready descriptives / gtsummary), t3 (Comprehensive descriptive table / arsenal), or t4 (Simple frequency tables / janitor)."
+msgstr "Geçersiz tablo stili seçildi. t1 (Standart tıbbi biçim / tableone), t2 (Yayına hazır tanımlayıcılar / gtsummary), t3 (Kapsamlı tanımlayıcı tablo / arsenal) veya t4 (Basit frekans tabloları / janitor) seçin."
+
+msgid "No displayed nodes met the minimum-size threshold, so no continuous summaries are shown in the tree"
+msgstr "Görüntülenen hiçbir düğüm minimum boyut eşiğini karşılamadığı için ağaçta sürekli değişken özeti gösterilmiyor"
+
+msgid "No leaf nodes met the minimum-size threshold, so no continuous summaries were displayed."
+msgstr "Hiçbir yaprak düğüm minimum boyut eşiğini karşılamadığı için sürekli değişken özeti görüntülenmedi."
+
+msgid "No selected categorical variable could be tabulated. Choose Standard medical format, Publication-ready descriptives, or Comprehensive descriptive table for numeric measurements."
+msgstr "Seçilen hiçbir kategorik değişken tabloya dökülemedi. Sayısal ölçümler için Standart tıbbi biçim, Yayına hazır tanımlayıcılar veya Kapsamlı tanımlayıcı tablo seçin."
+
+msgid "OPTICS clustering requires more observations than twice the number of variables (more than {minN} complete cases for {p} variables), because minPts is set to 2 x p. With {n} complete cases, no density cluster can form. Select fewer variables, provide more observations, or choose Mahalanobis distance or MCD instead."
+msgstr "OPTICS kümeleme, minPts = 2 x p olarak ayarlandığından değişken sayısının iki katından fazla gözlem gerektirir ({p} değişken için {minN} değerinden fazla eksiksiz vaka). {n} eksiksiz vaka ile hiçbir yoğunluk kümesi oluşamaz. Daha az değişken seçin, daha fazla gözlem sağlayın veya bunun yerine Mahalanobis mesafesi ya da MCD seçin."
+
+msgid "Publication-ready descriptives (gtsummary): continuous variables as median (Q1, Q3) using type-2 quartiles and adaptive precision; categorical variables as N (percent); missing counts on an Unknown row. Dichotomous row labels name the counted level, such as TRUE, 1 or yes. Because tableone uses type-7 and gtsummary uses type-2 quartiles, small-sample quartiles can differ slightly between styles."
+msgstr "Yayına hazır tanımlayıcılar (gtsummary): sürekli değişkenler tip-2 çeyreklikler ve uyarlanabilir hassasiyetle medyan (Q1, Q3) olarak; kategorik değişkenler N (yüzde) olarak; eksik sayımlar Unknown satırında gösterilir. İki düzeyli satır etiketleri TRUE, 1 veya yes gibi sayılan düzeyi adlandırır. tableone tip-7 ve gtsummary tip-2 çeyreklik kullandığından, küçük örneklem çeyreklikleri stiller arasında hafifçe farklılık gösterebilir."
+
+msgid "Screen continuous variables for univariate, multivariate, and composite outliers using standard and robust Z-scores (MAD), IQR fences, interval cut-offs (ETI and HDI), classical and robust Mahalanobis distance (OGK), minimum covariance determinant (MCD), invariant coordinate selection (ICS), OPTICS, and local outlier factor (LOF). Combines methods through composite voting and reports flagged observations, diagnostic plots, and row-aligned exclusion flags or scores."
+msgstr "Sürekli değişkenleri standart ve dayanıklı Z-skorları (MAD), IQR sınırları, aralık kesimleri (ETI ve HDI), klasik ve dayanıklı Mahalanobis mesafesi (OGK), minimum kovaryans determinantı (MCD), değişmez koordinat seçimi (ICS), OPTICS ve yerel aykırılık faktörü (LOF) kullanarak tek değişkenli, çok değişkenli ve bileşik aykırı değerler açısından tarayın. Yöntemleri bileşik oylamayla birleştirir ve işaretlenen gözlemleri, tanı grafiklerini ve satır hizalı dışlama bayraklarını veya skorlarını raporlar."
+
+msgid "Simple frequency tables (janitor) tabulate categorical, ordinal, text and logical variables with at most 20 recorded categories. Numeric measurements are not converted to categories automatically. Use another style for measurements; set numeric category codes to Nominal or Ordinal in jamovi, or convert them with factor() in R. Omitted variables do not enter missing-value exclusion or the analysis summary."
+msgstr "Basit frekans tabloları (janitor), en fazla 20 kayıtlı kategoriye sahip kategorik, sıralı, metin ve mantıksal değişkenleri tablolar. Sayısal ölçümler otomatik olarak kategorilere dönüştürülmez. Ölçümler için başka bir stil kullanın; sayısal kategori kodlarını jamovi'de Nominal veya Ordinal olarak ayarlayın ya da R'de factor() ile dönüştürün. Dışarıda bırakılan değişkenler eksik değer dışlamasına veya analiz özetine girmez."
+
+msgid "Simple frequency tables (janitor): counts and percentages for categorical, ordinal, text and logical variables with at most 20 recorded categories. Unused factor levels are not displayed. Numeric measurements are skipped; convert numeric category codes to factors explicitly. Percent uses all cases; Valid Percent uses recorded cases."
+msgstr "Basit frekans tabloları (janitor): en fazla 20 kayıtlı kategoriye sahip kategorik, sıralı, metin ve mantıksal değişkenler için sayımlar ve yüzdeler. Kullanılmayan faktör düzeyleri gösterilmez. Sayısal ölçümler atlanır; sayısal kategori kodlarını açıkça faktöre dönüştürün. Yüzde tüm vakaları; Geçerli Yüzde kayıtlı vakaları kullanır."
+
+msgid "Standard medical format (tableone): continuous variables as mean (SD), or median (Q1, Q3) using R type-7 quartiles when requested (row header prints IQR for the quartile pair); categorical variables as N (percent). Missingness is shown as a percentage column. Only the second level of a binary factor is displayed, with that level named."
+msgstr "Standart tıbbi biçim (tableone): sürekli değişkenler ortalama (SS) veya istendiğinde R tip-7 çeyreklikleriyle medyan (Q1, Q3) olarak (çeyreklik çifti için satır başlığı IQR yazar); kategorik değişkenler N (yüzde) olarak gösterilir. Eksiklik yüzde sütunu olarak gösterilir. İkili faktörün yalnızca ikinci düzeyi, o düzeyin adıyla birlikte görüntülenir."
+
+msgid "Unequal group variances in %s (one group has zero variance while another varies). The %s style uses pooled-variance ANOVA when Mean (SD) is selected, which assumes equal variances and can inflate false-positive rates; consider switching to Median (Q1, Q3) (Kruskal-Wallis) or using gtsummary."
+msgstr "%1$s içinde eşit olmayan grup varyansları (bir grubun varyansı sıfırken diğeri değişkenlik gösteriyor). %2$s stili, Ortalama (SS) seçildiğinde eşit varyans varsayan ve yanlış pozitif oranlarını şişirebilen birleştirilmiş varyans ANOVA'sı kullanır; Medyan (Q1, Q3) (Kruskal-Wallis) seçeneğine geçmeyi veya gtsummary kullanmayı değerlendirin."
+
+msgid "Variables are collinear (singular covariance matrix), so Robust Mahalanobis distance (OGK) cannot be computed."
+msgstr "Değişkenler çoklu doğrusal bağımlı (tekil kovaryans matrisi) olduğundan Dayanıklı Mahalanobis mesafesi (OGK) hesaplanamaz."
+
+msgid "Visualizes set overlaps across two to seven categorical variables using classic and advanced Venn diagrams and UpSet plots (UpSetR and ComplexUpset). Reports per-set positive counts, inclusive and exclusive intersection tables, case-level membership patterns, and optional saved membership group assignments."
+msgstr "Klasik ve gelişmiş Venn diyagramları ile UpSet grafikleri (UpSetR ve ComplexUpset) kullanarak iki ila yedi kategorik değişken arasındaki küme örtüşmelerini görselleştirir. Küme başına pozitif sayımları, kapsayıcı ve dışlayıcı kesişim tablolarını, vaka düzeyinde üyelik örüntülerini ve isteğe bağlı kaydedilmiş üyelik grubu atamalarını raporlar."
+
+msgid "Weights must be finite and non-negative. Check the weight variable for negative, infinite, or NaN values."
+msgstr "Ağırlıklar sonlu ve negatif olmayan değerler olmalıdır. Ağırlık değişkenini negatif, sonsuz veya NaN değerler açısından kontrol edin."

@@ -1274,7 +1274,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                              label = private$.naLabel)
                     )
                 }
-                tbl$setNote("base", base_note)
+                tbl$setNote("base", base_note, init = FALSE)
             }
 
             # How many groups the fill scale has to colour. Counted here, from the

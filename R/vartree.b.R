@@ -471,9 +471,13 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "</div>"
                 )
                 self$results$todo$setContent(todo)
+                self$results$todo$setVisible(TRUE)
+                self$results$text1$setVisible(FALSE)
                 return()
             } else {
                 self$results$todo$setContent(" ")
+                self$results$todo$setVisible(FALSE)
+                self$results$text1$setVisible(TRUE)
             }
 
             # Error Message - Check for empty dataset
@@ -1326,7 +1330,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     small_nodes = small_summary_nodes,
                     perc_spec_drawn = isTRUE(perc_active),
                     summarystat = summarystat,
-                    pattern_mode = pattern_mode
+                    pattern_mode = pattern_mode,
+                    has_summary_drawn = !is.na(metrics$min_summary_n)
                 )
                 clinical_summary <- private$.generateClinicalSummary(summarystat = summarystat)
                 about_section <- private$.generateAboutSection(summarystat = summarystat)
@@ -1346,7 +1351,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     use_pattern = use_pattern,
                     use_sequence = use_sequence,
                     summarystat = summarystat,
-                    all_hidden = isTRUE(metrics$all_hidden)
+                    all_hidden = isTRUE(metrics$all_hidden),
+                    has_summary_drawn = !is.na(metrics$min_summary_n)
                 )
                 self$results$reportSentence$setContent(report_sentence)
 
@@ -1385,7 +1391,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
         # Enhanced interpretation generation grounded in the active options
         .generateInterpretation = function(small_nodes = FALSE, perc_spec_drawn = FALSE,
-                                           summarystat = "meansd", pattern_mode = FALSE) {
+                                           summarystat = "meansd", pattern_mode = FALSE,
+                                           has_summary_drawn = TRUE) {
             show_c <- isTRUE(self$options$showcount)
             show_p <- isTRUE(self$options$pct)
             node_desc <- if (show_c && show_p) {
@@ -1415,7 +1422,9 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             if (!is.null(self$options$summaryvar)) {
                 stat_lbl <- if (identical(summarystat, "medianiqr")) .("median, IQR") else .("mean, SD")
-                summary_bullet <- if (isTRUE(small_nodes)) {
+                summary_bullet <- if (!isTRUE(has_summary_drawn)) {
+                    .("No displayed nodes met the minimum-size threshold, so no continuous summaries are shown in the tree")
+                } else if (isTRUE(small_nodes)) {
                     .fmt(.("Statistical summaries ({stat}) are shown for the continuous variable, including in nodes with only one or two non-missing observations"),
                          stat = stat_lbl)
                 } else {
@@ -1733,7 +1742,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                            eff_prunebelow = NULL, eff_follow = NULL,
                                            all_labels = NULL,
                                            use_pattern = FALSE, use_sequence = FALSE,
-                                           summarystat = "meansd", all_hidden = FALSE) {
+                                           summarystat = "meansd", all_hidden = FALSE,
+                                           has_summary_drawn = TRUE) {
             quoted <- paste0("'", self$options$vars, "'")
             if (n_vars == 1L) {
                 var_text <- quoted[1]
@@ -1802,6 +1812,8 @@ vartreeClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(self$options$summaryvar)) {
                 if (isTRUE(all_hidden)) {
                     sentence <- paste(sentence, .("No nodes met the minimum-size threshold, so no continuous summaries were displayed."))
+                } else if (!isTRUE(has_summary_drawn)) {
+                    sentence <- paste(sentence, .("No leaf nodes met the minimum-size threshold, so no continuous summaries were displayed."))
                 } else {
                     stat_lbl <- if (identical(summarystat, "medianiqr")) .("median, IQR") else .("mean, SD")
                     is_allnodes <- identical(self$options$summarylocation, "allnodes")

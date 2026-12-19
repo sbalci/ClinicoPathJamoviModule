@@ -879,7 +879,8 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Identify modal age band(s) from combined Female + Male band totals
             band_sums <- plotData2_bands$Female + plotData2_bands$Male
             max_band_val <- max(band_sums, na.rm = TRUE)
-            modal_bands <- plotData2_bands$Pop[band_sums == max_band_val]
+            band_tol <- if (is.finite(max_band_val) && max_band_val > 0) 1e-12 * abs(max_band_val) else 0
+            modal_bands <- plotData2_bands$Pop[abs(band_sums - max_band_val) <= band_tol]
             modal_label <- if (length(modal_bands) > 2L) {
                 paste0(paste(modal_bands[1:2], collapse = ", "), ", ...")
             } else {
@@ -1667,9 +1668,9 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("The weight variable is invalid or does not match the number of dataset rows.")
                 )
             }
-            if (any(!is.na(raw_w) & (!is.finite(raw_w) | raw_w < 0))) {
+            if (any(is.nan(raw_w)) || any(!is.na(raw_w) & (!is.finite(raw_w) | raw_w < 0))) {
                 private$.rejectClean(
-                    .("Weights must be finite and non-negative. Check the weight variable for negative or infinite values.")
+                    .("Weights must be finite and non-negative. Check the weight variable for negative, infinite, or NaN values.")
                 )
             }
             list(

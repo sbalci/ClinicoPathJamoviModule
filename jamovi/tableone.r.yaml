@@ -30,6 +30,7 @@ items:
     clearWith:
       - vars
       - excl
+      - sty
       - nonnormal
     visible: (length(vars) > 0 && sty:t1)
     refs: tableone
@@ -40,6 +41,7 @@ items:
     clearWith:
       - vars
       - excl
+      - sty
     visible: (length(vars) > 0 && sty:t2)
     refs: gtsummary
 
@@ -49,6 +51,7 @@ items:
     clearWith:
       - vars
       - excl
+      - sty
     visible: (length(vars) > 0 && sty:t3)
     refs: arsenal
 
@@ -59,6 +62,7 @@ items:
     clearWith:
       - vars
       - excl
+      - sty
     visible: (length(vars) > 0 && sty:t4)
     refs: janitor
     columns:
@@ -91,6 +95,7 @@ items:
       - vars
       - excl
       - sty
+      - showReportSentence
     refs: ClinicoPathJamoviModule
 
   - name: summary
@@ -101,6 +106,7 @@ items:
       - vars
       - excl
       - sty
+      - showSummary
     # Clinical summary and data quality information
 
   - name: about
@@ -109,6 +115,7 @@ items:
     visible: (showAbout)
     clearWith:
       - vars
+      - showAbout
     # Educational content about Table One
 
 refs:

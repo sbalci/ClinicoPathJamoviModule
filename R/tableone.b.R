@@ -265,6 +265,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         },
 
         .prepareVariables = function(selected_vars) {
+            selected_vars <- unique(selected_vars)
             # Normalize actual NA factor levels before any engine or exclusion.
             # levels<- removes the NA level and marks its entries as missing;
             # literal text levels "NA"/"Unknown" and unused levels are preserved.
@@ -808,7 +809,7 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     return(FALSE)
                 }
             } else {
-                private$.rejectPlain(.("Invalid table style selected. Choose tableone, gtsummary, arsenal or janitor."))
+                private$.rejectPlain(.("Invalid table style selected. Choose t1 (Standard medical format / tableone), t2 (Publication-ready descriptives / gtsummary), t3 (Comprehensive descriptive table / arsenal), or t4 (Simple frequency tables / janitor)."))
             }
             TRUE
         },
@@ -836,15 +837,15 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             table <- self$results$frequencyTable
             table$setNote("legend", if (isTRUE(has_rows)) paste(
                 .("N and Percent count all cases, including the missing (NA) row. Valid Percent counts only the cases with a recorded value, so it equals Percent for a variable with no missing values."),
-                .("Unused factor levels are not displayed.")) else NULL)
+                .("Unused factor levels are not displayed.")) else NULL, init = FALSE)
             table$setNote("none", if (isFALSE(has_rows))
-                .("No selected categorical variable could be tabulated. Choose the tableone, gtsummary or arsenal style for numeric measurements.")
-                else NULL)
+                .("No selected categorical variable could be tabulated. Choose Standard medical format, Publication-ready descriptives, or Comprehensive descriptive table for numeric measurements.")
+                else NULL, init = FALSE)
             table$setNote("skipped", if (length(skipped_vars) > 0L) paste0(
                 "<b>", .("Not tabulated"), ":</b> ",
-                paste(unlist(skipped_vars), collapse = "; "), ". ",
-                .("Janitor tabulates categorical, ordinal, text and logical variables with at most 20 recorded categories. Numeric measurements are not converted to categories automatically. Use another style for measurements; set numeric category codes to Nominal or Ordinal in jamovi, or convert them with factor() in R. Omitted variables do not enter missing-value exclusion or the analysis summary."))
-                else NULL)
+                chartr("[]", "()", paste(unlist(skipped_vars), collapse = "; ")), ". ",
+                .("Simple frequency tables (janitor) tabulate categorical, ordinal, text and logical variables with at most 20 recorded categories. Numeric measurements are not converted to categories automatically. Use another style for measurements; set numeric category codes to Nominal or Ordinal in jamovi, or convert them with factor() in R. Omitted variables do not enter missing-value exclusion or the analysis summary."))
+                else NULL, init = FALSE)
         },
 
         .buildWelcomeMessage = function() {
@@ -928,13 +929,13 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 .("Table One summarizes characteristics of the overall cohort, such as demographics, tumor grade and laboratory measurements. It does not stratify by group or compute p-values, confidence intervals or standardized mean differences."),
                 "</p><p>", .("A row is treated as one case. Repeated records are not deduplicated. Frequency weights, when supplied, represent replicated rows, not verified unique patients or a complex survey design."),
                 "</p><h5>", .("Output styles"), "</h5><ul><li>",
-                .("tableone: continuous variables as mean (SD), or median (Q1, Q3) using R type-7 quartiles when requested (row header prints IQR for the quartile pair); categorical variables as N (percent). Missingness is shown as a percentage column. Only the second level of a binary factor is displayed, with that level named."),
+                .("Standard medical format (tableone): continuous variables as mean (SD), or median (Q1, Q3) using R type-7 quartiles when requested (row header prints IQR for the quartile pair); categorical variables as N (percent). Missingness is shown as a percentage column. Only the second level of a binary factor is displayed, with that level named."),
                 "</li><li>",
-                .("gtsummary: continuous variables as median (Q1, Q3) using type-2 quartiles and adaptive precision; categorical variables as N (percent); missing counts on an Unknown row. Dichotomous row labels name the counted level, such as TRUE, 1 or yes. Because tableone uses type-7 and gtsummary uses type-2 quartiles, small-sample quartiles can differ slightly between styles."),
+                .("Publication-ready descriptives (gtsummary): continuous variables as median (Q1, Q3) using type-2 quartiles and adaptive precision; categorical variables as N (percent); missing counts on an Unknown row. Dichotomous row labels name the counted level, such as TRUE, 1 or yes. Because tableone uses type-7 and gtsummary uses type-2 quartiles, small-sample quartiles can differ slightly between styles."),
                 "</li><li>",
-                .("arsenal: continuous variables as mean (SD) with the range; categorical variables as N (percent); missing counts on an N-Miss row."),
+                .("Comprehensive descriptive table (arsenal): continuous variables as mean (SD) with the range; categorical variables as N (percent); missing counts on an N-Miss row."),
                 "</li><li>",
-                .("janitor: counts and percentages for categorical, ordinal, text and logical variables with at most 20 recorded categories. Unused factor levels are not displayed. Numeric measurements are skipped; convert numeric category codes to factors explicitly. Percent uses all cases; Valid Percent uses recorded cases."),
+                .("Simple frequency tables (janitor): counts and percentages for categorical, ordinal, text and logical variables with at most 20 recorded categories. Unused factor levels are not displayed. Numeric measurements are skipped; convert numeric category codes to factors explicitly. Percent uses all cases; Valid Percent uses recorded cases."),
                 "</li></ul><h5>", .("Example interpretation"), "</h5><p>",
                 .("If 50 of 100 values are missing and 15 recorded values are category A, tableone, gtsummary and arsenal report A as 15 (30%). Janitor reports Percent as 15% and Valid Percent as 30%. Missingness is reported separately."),
                 "</p><p>",

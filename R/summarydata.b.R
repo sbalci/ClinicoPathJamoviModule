@@ -1042,17 +1042,9 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 lower_bound <- Q1 - 1.5 * IQR_val
                 upper_bound <- Q3 + 1.5 * IQR_val
 
-                # Scale-aware floating-point tolerance prevents IEEE-754 roundoff
-                # in Q1 +/- 1.5*IQR from falsely flagging observations mathematically
-                # equal to a fence (e.g., 0.12 vs 0.09 + 1.5*(0.09 - 0.07)).
-                scale_ref <- max(abs(Q1), abs(Q3), IQR_val)
-                fence_tol <- if (is.finite(scale_ref) && scale_ref > 0)
-                    64 * .Machine$double.eps * scale_ref else 0
-                
-                outlier_indices <- which(
-                    var_data < (lower_bound - fence_tol) |
-                    var_data > (upper_bound + fence_tol)
-                )
+                # Compare distances from Q1/Q3 so a large baseline offset cannot
+                # inflate roundoff tolerance and mask genuine outliers.
+                outlier_indices <- which(.outsideIqrFences(var_data, 1.5, quartiles = c(Q1, Q3)))
                 # Sort ascending so the reported list does not depend on row order.
                 outlier_values <- sort(var_data[outlier_indices])
                 zero_iqr <- (IQR_val == 0 && length(unique(var_data_clean)) > 1)

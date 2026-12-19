@@ -140,7 +140,8 @@ utils::globalVariables(c(
         if (i <= length(keys))
             parts[length(parts) + 1L] <- list(values[[substr(keys[i], 2L, nchar(keys[i]) - 1L)]])
     }
-    do.call(paste0, parts)
+    out <- do.call(paste0, parts)
+    if (length(out) == 0L) "" else out
 }
 
 

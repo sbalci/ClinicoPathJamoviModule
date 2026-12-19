@@ -444,13 +444,13 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     private$.accumulateMessage(.("<strong>About Minimum Covariance Determinant (MCD):</strong> the underlying implementation fits the covariance to a 75% central subset (MASS::cov.mcd), so it resists masking up to roughly a quarter of the sample rather than half. In moderate samples (e.g., n = 200), its asymptotic chi-square cut-off is moderately liberal on clean normal data (roughly 2-3 times the nominal 0.1% rate)."), type = "INFO")
                 }
 
-                # OPTICS uses extractXi(xi = 0.05) with minPts = 2 * ncol(x), and
-                # performance:::.check_outliers_optics silently returns 0 flags when
-                # extractXi finds no steep clusters (common on unimodal data) or when
-                # outliers form a small cluster of their own.
+                # OPTICS uses extractXi(xi = 0.05) with minPts = 2 * ncol(x).
+                # When n <= 2 * p or no steep density clusters exist, dbscan::extractXi
+                # can return cluster == 0 for every point (flagging 100%) or zero
+                # outliers depending on dbscan version.
                 if (multivariate_method == "optics" &&
                     requireNamespace("dbscan", quietly = TRUE)) {
-                    private$.accumulateMessage(.("<strong>About OPTICS Clustering:</strong> OPTICS treats outliers as points left unassigned to any density cluster (extractXi with minPts = 2 x variables). On unimodal data without distinct density valleys, or when outliers form a small group of their own, it can silently return zero outliers even when extreme values are present, while flagging boundary points erratically on clean data. Cross-check results against MCD or Mahalanobis distance."), type = "INFO")
+                    private$.accumulateMessage(.("<strong>About OPTICS Clustering:</strong> OPTICS treats outliers as points left unassigned to any density cluster (extractXi with minPts = 2 x variables). When no steep density valleys are found, it can mark most or all observations as unassigned noise (or zero outliers depending on version), and small outlier clusters can go unflagged. Cross-check results against MCD or Mahalanobis distance."), type = "INFO")
                 }
 
                 # Robust Mahalanobis computes OGK distances (Maronna & Zamar, 2002)
@@ -1102,6 +1102,16 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     }
                 }
                 
+                if (method == "optics" && nrow(data) <= 2L * ncol(data)) {
+                    jmvcore::reject(
+                        .fmt(
+                            .("OPTICS clustering requires more observations than twice the number of variables (more than {minN} complete cases for {p} variables), because minPts is set to 2 x p. With {n} complete cases, no density cluster can form. Select fewer variables, provide more observations, or choose Mahalanobis distance or MCD instead."),
+                            minN = 2L * ncol(data), p = ncol(data), n = nrow(data)
+                        ),
+                        code = "optics_small_n"
+                    )
+                }
+
                 if (method == "mcd") {
                     # MASS, not robustbase: performance's MCD backend is MASS::cov.mcd.
                     if (!requireNamespace("MASS", quietly = TRUE)) {
@@ -1157,6 +1167,15 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 is.finite(iq) && iq == 0
             }, logical(1))]
             dropped_methods <- character(0)
+
+            if ("optics" %in% method && nrow(data) <= 2L * ncol(data)) {
+                method <- setdiff(method, "optics")
+                dropped_methods <- c(dropped_methods, "optics")
+                private$.accumulateMessage(sprintf(
+                    .("<strong>OPTICS omitted (n \u2264 2p):</strong> OPTICS requires more than %d complete cases for %d variables (minPts = 2 x p), and only %d are available. OPTICS was omitted from this run because it would otherwise leave every point unassigned."),
+                    2L * ncol(data), ncol(data), nrow(data)
+                ))
+            }
 
             if ("zscore_robust" %in% method && length(mad_zero_vars) > 0) {
                 if (method_category == "univariate") {
@@ -1400,7 +1419,11 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             if (!all(is.finite(Xs))) {
                 stop(.("Constant or non-finite variable prevents standardization for OGK robust Mahalanobis distance."))
             }
-            U <- svd(Xs)$u
+            sv <- svd(Xs)
+            if (!all(is.finite(sv$d)) || max(sv$d) <= 0 || min(sv$d) <= max(sv$d) * 1e-7) {
+                stop(.("Variables are collinear (singular covariance matrix), so Robust Mahalanobis distance (OGK) cannot be computed."))
+            }
+            U <- sv$u
 
             scale_tau2 <- function(v, c1 = 4.5, c2 = 3.0) {
                 med <- stats::median(v)
@@ -2191,16 +2214,16 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 } else {
                     .("Row numbers refer to the original dataset. Verify each flagged value against source records before excluding it.")
                 }
-                tbl$setNote("summary", paste(summary_note, cap_note, row_note))
+                tbl$setNote("summary", paste(summary_note, cap_note, row_note), init = FALSE)
             } else {
-                tbl$setNote("summary", .pasteT(.("{summaryNote} No observation reached the outlier threshold, so there is nothing to list here."), summaryNote = summary_note))
+                tbl$setNote("summary", .pasteT(.("{summaryNote} No observation reached the outlier threshold, so there is nothing to list here."), summaryNote = summary_note), init = FALSE)
             }
 
             if (!is.null(original_n) && original_n != nrow(outlier_df)) {
-                tbl$setNote("sampling", .pasteT(.("Sampling Applied: Analysis performed on {nOutlierDf} randomly sampled observations from the original {originalN} observations. Outlier counts and rates refer to the sampled subset."), nOutlierDf = nrow(outlier_df), originalN = original_n))
+                tbl$setNote("sampling", .pasteT(.("Sampling Applied: Analysis performed on {nOutlierDf} randomly sampled observations from the original {originalN} observations. Outlier counts and rates refer to the sampled subset."), nOutlierDf = nrow(outlier_df), originalN = original_n), init = FALSE)
             }
             if (!is.null(seed_text)) {
-                tbl$setNote("seed", seed_text)
+                tbl$setNote("seed", seed_text, init = FALSE)
             }
             invisible(NULL)
         },
@@ -2212,8 +2235,8 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             for (k in names(tbl$notes)) tbl$setNote(k, NULL)
 
             if (!(self$options$method_category %in% c("composite", "all"))) {
-                tbl$setNote("single_method", .pasteT(.("Nothing to Compare: The {v1} run applies a single detection method, so there is only one set of flags and no second method to compare it against. Set Detection method category to Composite (multiple methods) or All methods to get a per-method breakdown here."), v1 = private$.get_method_description()))
-                if (!is.null(seed_text)) tbl$setNote("seed", seed_text)
+                tbl$setNote("single_method", .pasteT(.("Nothing to Compare: The {v1} run applies a single detection method, so there is only one set of flags and no second method to compare it against. Set Detection method category to Composite (multiple methods) or All methods to get a per-method breakdown here."), v1 = private$.get_method_description()), init = FALSE)
+                if (!is.null(seed_text)) tbl$setNote("seed", seed_text, init = FALSE)
                 return(invisible(NULL))
             }
 
@@ -2245,7 +2268,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
 
                     active_cols <- setdiff(valid_cols, failed_cols)
                     if (length(failed_cols) > 0L) {
-                        tbl$setNote("unclassified_methods", .pasteT(.("Method(s) Not Classified: {failedCols} returned NA for all observations and are shown blank and excluded from the agreement denominator below."), failedCols = paste(vapply(failed_cols, private$.methodTitle, ""), collapse = ", ")))
+                        tbl$setNote("unclassified_methods", .pasteT(.("Method(s) Not Classified: {failedCols} returned NA for all observations and are shown blank and excluded from the agreement denominator below."), failedCols = paste(vapply(failed_cols, private$.methodTitle, ""), collapse = ", ")), init = FALSE)
                     }
                     if (length(active_cols) > 0L) {
                         flags <- as.matrix(detailed_data[, active_cols, drop = FALSE])
@@ -2255,13 +2278,13 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         n_none <- sum(hits == 0)
                         n_all <- sum(hits == n_meth)
                         n_some <- n_total - n_none - n_all
-                        tbl$setNote("agreement", .pasteT(.("Agreement Between Methods: Of the {nTotal} observations analyzed, {nAll} were flagged by all {nMeth} active method(s), {nSome} by some but not all of them, and {nNone} by none. Observations in the middle group are the ones the methods disagree about; which of them count as outliers here is decided entirely by the composite threshold."), nTotal = n_total, nAll = n_all, nMeth = n_meth, nSome = n_some, nNone = n_none))
+                        tbl$setNote("agreement", .pasteT(.("Agreement Between Methods: Of the {nTotal} observations analyzed, {nAll} were flagged by all {nMeth} active method(s), {nSome} by some but not all of them, and {nNone} by none. Observations in the middle group are the ones the methods disagree about; which of them count as outliers here is decided entirely by the composite threshold."), nTotal = n_total, nAll = n_all, nMeth = n_meth, nSome = n_some, nNone = n_none), init = FALSE)
                     }
                 }
             }
 
-            tbl$setNote("logic", .pasteT(.("Composite Logic: An observation is classified as a composite outlier if it is flagged by at least {v1}% of the methods used."), v1 = round(self$options$composite_threshold * 100)))
-            if (!is.null(seed_text)) tbl$setNote("seed", seed_text)
+            tbl$setNote("logic", .pasteT(.("Composite Logic: An observation is classified as a composite outlier if it is flagged by at least {v1}% of the methods used."), v1 = round(self$options$composite_threshold * 100)), init = FALSE)
+            if (!is.null(seed_text)) tbl$setNote("seed", seed_text, init = FALSE)
             invisible(NULL)
         },
 
@@ -2298,13 +2321,13 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
 
             sampling_note <- ""
             if (is_sampled) {
-                es$setNote("sampling", .pasteT(.("Note: Statistics refer to the {nAnalyzed} sampled observations from the original {originalN} observations."), nAnalyzed = n_analyzed, originalN = original_n))
+                es$setNote("sampling", .pasteT(.("Note: Statistics refer to the {nAnalyzed} sampled observations from the original {originalN} observations."), nAnalyzed = n_analyzed, originalN = original_n), init = FALSE)
                 sampling_note <- paste0(
                     "<p style='color: inherit; background-color: rgba(255, 202, 33, 0.23); padding: 10px; border-radius: 4px; margin-bottom: 10px;'>",
                     .pasteT(.("<strong> Note:</strong> Statistics below refer to the {nAnalyzed} sampled observations from the original {originalN} observations."), nAnalyzed = n_analyzed, originalN = original_n),
                     "</p>")
             }
-            if (!is.null(seed_text)) es$setNote("seed", seed_text)
+            if (!is.null(seed_text)) es$setNote("seed", seed_text, init = FALSE)
 
             exclusion_html <- paste0(
                 "<div style='background-color: rgba(255, 169, 33, 0.14); padding: 20px; border-radius: 8px; color: inherit;'>",

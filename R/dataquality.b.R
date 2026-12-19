@@ -314,14 +314,32 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         pw_mask <- lower.tri(pw_cor) & (co_obs >= 3L) & is.finite(pw_cor)
         is_collinear <- any(pw_mask) && any(abs(pw_cor[pw_mask]) >= 1 - 1e-8)
         if (!is_collinear) {
-            cc_num <- stats::na.omit(numeric_data)
-            if (nrow(cc_num) >= 3L) {
-                cc_sds <- vapply(cc_num, stats::sd, numeric(1))
-                cc_var <- cc_num[, is.finite(cc_sds) & cc_sds > 0, drop = FALSE]
-                if (ncol(cc_var) >= 2L && nrow(cc_var) > ncol(cc_var)) {
-                    cc_cor <- suppressWarnings(stats::cor(cc_var))
-                    if (any(!is.finite(cc_cor)) || rcond(cc_cor) < 1e-8)
-                        is_collinear <- TRUE
+            # Check multivariate collinearity on complete cases AND within each
+            # distinct missing-data pattern holding >= 3 observed variables, so
+            # compositional sets (e.g. Neut + Lymph + Other = 100) are caught even
+            # when a sparse fourth column leaves too few fully complete rows.
+            check_sub_collinear <- function(sub_df) {
+                if (nrow(sub_df) < 3L) return(FALSE)
+                sds <- vapply(sub_df, stats::sd, numeric(1))
+                sub_var <- sub_df[, is.finite(sds) & sds > 0, drop = FALSE]
+                if (ncol(sub_var) < 2L || nrow(sub_var) <= ncol(sub_var)) return(FALSE)
+                cm <- suppressWarnings(stats::cor(sub_var))
+                any(!is.finite(cm)) || rcond(cm) < 1e-8
+            }
+            if (check_sub_collinear(stats::na.omit(numeric_data))) {
+                is_collinear <- TRUE
+            } else {
+                pat_keys <- apply(!is.na(numeric_data), 1L, function(r) paste0(as.integer(r), collapse = ""))
+                uniq_pats <- unique(pat_keys)
+                for (pk in uniq_pats) {
+                    obs_cols <- which(strsplit(pk, "", fixed = TRUE)[[1]] == "1")
+                    if (length(obs_cols) >= 3L) {
+                        rows_ok <- rowSums(!is.na(numeric_data[, obs_cols, drop = FALSE])) == length(obs_cols)
+                        if (check_sub_collinear(numeric_data[rows_ok, obs_cols, drop = FALSE])) {
+                            is_collinear <- TRUE
+                            break
+                        }
+                    }
                 }
             }
         }
@@ -398,8 +416,15 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             # carry a decision, made from the unrounded p-value.
             structure(message, mcar_rejected = rejected)
         }, error = function(e) {
+            msg <- conditionMessage(e)
+            if (grepl("singular|dgesv", msg, ignore.case = TRUE)) {
+                return(paste0(
+                    .("Little's MCAR test was not run because the selected numeric variables are linearly dependent (collinear / singular covariance matrix), so Little's quadratic form is not identifiable. Remove duplicate or linearly derived numeric columns and re-run."),
+                    excluded_note
+                ))
+            }
             .fmt(.("Little's MCAR test could not be computed. Review variable types and missing-data patterns. Reason: {reason}"),
-                 reason = conditionMessage(e))
+                 reason = msg)
         })
     },
 
@@ -919,12 +944,12 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 .("The high-cardinality flag is applied to categorical and text variables only (>50 unique values and >50% of non-missing observations); numeric, date/time, and logical variables are deliberately not flagged."),
                 .("A high %Duplicates is expected for categorical variables with few levels (a binary variable in n=500 reads about 99.6%) and only signals a problem for identifier variables."),
                 .fmt(.("Read %Outliers rather than the raw count: under Tukey's 1.5{times}IQR rule (computed with Hyndman-Fan type-7 quartiles, which can differ from boxplot hinges in small samples), the asymptotic Normal outside rate is 0.698% (n -> Inf), whereas finite Normal samples have higher expected rates (~2% at n=30 and ~3.5% at n=11; Hoaglin, Iglewicz & Tukey, 1986). The rule is not applied to variables with 10 or fewer non-missing values, and the >5% summary warning requires at least 2 flagged values and IQR > 0."), times = "\u00d7")
-            ))
+            ), init = FALSE)
             if (length(iqr_zero_vars) > 0L) {
                 qs$setNote("iqr_zero", .fmt(
                     .("Zero-IQR variables ({vars}): the first and third quartiles coincide. Both Tukey fences equal that quartile, so the table counts every differing value as an outlier. These variables are excluded from the >5% elevated-outlier warning."),
                     vars = paste(.descriptivesCellText(iqr_zero_vars), collapse = ", ")
-                ))
+                ), init = FALSE)
             }
         }
 
