@@ -78,7 +78,6 @@ plots.}
 \value{
 A results object containing:
 \tabular{llllll}{
-\code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$plain_summary} \tab \tab \tab \tab \tab a html \cr
 \code{results$summary_table} \tab \tab \tab \tab \tab a table \cr
 \code{results$individual_tests_table} \tab \tab \tab \tab \tab a table \cr

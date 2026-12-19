@@ -8,7 +8,8 @@ validate_clinical_data(
   data,
   required_vars = NULL,
   min_observations = 1,
-  clinical_checks = TRUE
+  clinical_checks = TRUE,
+  translate = function(text) text
 )
 }
 \arguments{
@@ -19,6 +20,8 @@ validate_clinical_data(
 \item{min_observations}{Minimum number of observations required}
 
 \item{clinical_checks}{Additional clinical validation checks}
+
+\item{translate}{Function applied to each message; an analysis passes its translator.}
 }
 \value{
 A list with \code{valid} (logical), character vectors \code{errors} and \code{warnings}, and integer counts \code{n_observations} and \code{n_variables}.

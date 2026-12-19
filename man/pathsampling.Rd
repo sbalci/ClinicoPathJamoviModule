@@ -82,8 +82,8 @@ total tumor blocks examined, total lymph nodes dissected, total omentum
 sections.}
 
 \item{firstDetection}{Sample number where outcome was first detected (e.g.,
-which block first showed VI). Leave as NA for negative cases. For positive
-cases, enter the sequential sample number (1, 2, 3, etc.).}
+which block first showed VI). Use NA for no observed detection. Resolve
+unknown or unrecorded positions before analysis.}
 
 \item{positiveCount}{.}
 
@@ -195,7 +195,11 @@ result interpretation.}
 \item{showReferencesText}{Display statistical methods documentation and
 literature references.}
 
-\item{estimationMethod}{.}
+\item{estimationMethod}{Geometric uses the reciprocal mean first position
+among observed detections. In general, lymph node and omentum modes, auto
+pools positive counts over examined totals for eligible detected cases when
+a positive count variable is supplied. Neither method establishes clinical
+sensitivity.}
 
 \item{showHeterogeneityTest}{Test the geometric approximation across sample
 types among eventually detected cases. Only available when Sample Type

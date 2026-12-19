@@ -133,7 +133,6 @@ tables.}
 A results object containing:
 \tabular{llllll}{
 \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
-\code{results$notices} \tab \tab \tab \tab \tab a html \cr
 \code{results$rawContingency} \tab \tab \tab \tab \tab a table \cr
 \code{results$rawCounts} \tab \tab \tab \tab \tab a table \cr
 \code{results$cTable} \tab \tab \tab \tab \tab a table \cr

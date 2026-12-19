@@ -11,7 +11,8 @@ bootstrapNRI(
   direction = ">=",
   thresholds = NULL,
   n_boot = 1000,
-  conf_level = 0.95
+  conf_level = 0.95,
+  translate = function(text) text
 )
 }
 \arguments{
@@ -28,6 +29,9 @@ bootstrapNRI(
 \item{n_boot}{Number of bootstrap iterations}
 
 \item{conf_level}{Confidence level (default 0.95)}
+
+\item{translate}{Function applied to each warning and error message; an analysis passes its
+translator.}
 }
 \value{
 List with NRI components and exploratory percentile intervals. The

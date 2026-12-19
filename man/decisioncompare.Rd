@@ -185,7 +185,6 @@ rows.}
 \value{
 A results object containing:
 \tabular{llllll}{
-\code{results$notices} \tab \tab \tab \tab \tab a html \cr
 \code{results$levelMapping} \tab \tab \tab \tab \tab a table \cr
 \code{results$goldFrequency} \tab \tab \tab \tab \tab a table \cr
 \code{results$originalCrossTab} \tab \tab \tab \tab \tab a table \cr

@@ -2507,8 +2507,9 @@ analyses:
     menuSubgroup: IHC Analysis
     menuTitle: IHC Immunoreactive Score (IRS)
     description: >
-      Calculates the published AQP1 0-12 IRS and optionally saves it as a data column.
-      Does not apply a diagnostic cut-off.
+      Computes the 0-12 AQP1 immunoreactive score described by Leoncini et al.
+      (doi:10.1111/his.70108) from one grade and a whole percentage per
+      specimen. This is not a diagnostic classifier or an H-score.
   - title: Digital Pathology Validation
     name: digitalvalidation
     ns: ClinicoPath

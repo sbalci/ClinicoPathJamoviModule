@@ -485,7 +485,6 @@ other panels.}
 \value{
 A results object containing:
 \tabular{llllll}{
-\code{results$results$notices} \tab \tab \tab \tab \tab a html \cr
 \code{results$results$instructions} \tab \tab \tab \tab \tab a html \cr
 \code{results$results$outcomeCoding} \tab \tab \tab \tab \tab Outcome levels with their counts and the role each plays in the analysis \cr
 \code{results$results$imbalanceMetrics} \tab \tab \tab \tab \tab a table \cr

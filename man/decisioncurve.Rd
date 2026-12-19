@@ -231,7 +231,6 @@ A results object containing:
 \tabular{llllll}{
 \code{results$instructions} \tab \tab \tab \tab \tab a html \cr
 \code{results$procedureNotes} \tab \tab \tab \tab \tab a html \cr
-\code{results$notices} \tab \tab \tab \tab \tab a html \cr
 \code{results$resultsTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$benefitRangeTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$clinicalImpactTable} \tab \tab \tab \tab \tab a table \cr
