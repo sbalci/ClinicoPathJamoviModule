@@ -29,7 +29,7 @@ The outlier detection module supports four main categories of methods:
 \strong{Multivariate Methods:}
 \itemize{
 \item \strong{Mahalanobis Distance:} Classical multivariate distance accounting for covariance
-\item \strong{Robust Mahalanobis Distance:} Orthogonalized Gnanadesikan-Kettenring (OGK) robust distance via bigutilsr (Maronna & Zamar, 2002)
+\item \strong{Robust Mahalanobis Distance:} Orthogonalized Gnanadesikan-Kettenring (OGK) robust distance (Maronna & Zamar, 2002)
 \item \strong{Minimum Covariance Determinant (MCD):} Robust covariance estimation via MASS::cov.mcd (75 percent central subset; resists up to ~25 percent contamination)
 \item \strong{OPTICS Clustering:} Density-based clustering approach
 \item \strong{Local Outlier Factor (LOF):} Local density deviation method
@@ -125,11 +125,9 @@ outlierdetection(
 )
 
 # Example 2: multivariate detection across correlated measurements.
-# NOTE: multivariate_methods = "mahalanobis_robust" is routed through the
-# bigutilsr package by performance; where bigutilsr is not available the
-# analysis reports that and produces no result. "mcd" is routed through
-# MASS::cov.mcd, which is a recommended package, so it is the portable
-# robust alternative.
+# NOTE: multivariate_methods = "mahalanobis_robust" computes Orthogonalized
+# Gnanadesikan-Kettenring (OGK) robust distances (Maronna & Zamar, 2002) in
+# base R. "mcd" is routed through MASS::cov.mcd (a recommended package).
 outlierdetection(
   data = histopathology,
   vars = c("MeasurementA", "MeasurementB", "OverallTime"),
@@ -187,6 +185,7 @@ outlierdetection(
 \section{Methods}{
 \subsection{Public methods}{
   \itemize{
+    \item \href{#method-outlierdetectionClass-init}{\code{outlierdetectionClass$init()}}
     \item \href{#method-outlierdetectionClass-clone}{\code{outlierdetectionClass$clone()}}
   }
 }
@@ -210,7 +209,6 @@ outlierdetection(
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="asProtoBuf"><a href='../../jmvcore/html/Analysis.html#method-Analysis-asProtoBuf'><code>jmvcore::Analysis$asProtoBuf()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="asSource"><a href='../../jmvcore/html/Analysis.html#method-Analysis-asSource'><code>jmvcore::Analysis$asSource()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="check"><a href='../../jmvcore/html/Analysis.html#method-Analysis-check'><code>jmvcore::Analysis$check()</code></a></span></li>
-  <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="init"><a href='../../jmvcore/html/Analysis.html#method-Analysis-init'><code>jmvcore::Analysis$init()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="optionsChangedHandler"><a href='../../jmvcore/html/Analysis.html#method-Analysis-optionsChangedHandler'><code>jmvcore::Analysis$optionsChangedHandler()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="postInit"><a href='../../jmvcore/html/Analysis.html#method-Analysis-postInit'><code>jmvcore::Analysis$postInit()</code></a></span></li>
   <li><span class="pkg-link" data-pkg="jmvcore" data-topic="Analysis" data-id="print"><a href='../../jmvcore/html/Analysis.html#method-Analysis-print'><code>jmvcore::Analysis$print()</code></a></span></li>
@@ -223,6 +221,25 @@ outlierdetection(
   <li><code>outlierdetectionBase$initialize()</code></li>
 </ul>
 </details>}}
+\if{html}{\out{<hr>}}
+\if{html}{\out{<a id="method-outlierdetectionClass-init"></a>}}
+\if{latex}{\out{\hypertarget{method-outlierdetectionClass-init}{}}}
+\subsection{\code{outlierdetectionClass$init()}}{
+  Validate the R selection before loading columns.
+  \subsection{Usage}{
+    \if{html}{\out{<div class="r">}}
+    \preformatted{outlierdetectionClass$init(noThrow = FALSE)}
+    \if{html}{\out{</div>}}
+  }
+  \subsection{Arguments}{
+    \if{html}{\out{<div class="arguments">}}
+    \describe{
+      \item{\code{noThrow}}{Whether initialization errors are stored in the results.}
+    }
+    \if{html}{\out{</div>}}
+  }
+}
+
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-outlierdetectionClass-clone"></a>}}
 \if{latex}{\out{\hypertarget{method-outlierdetectionClass-clone}{}}}

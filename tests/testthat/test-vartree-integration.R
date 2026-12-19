@@ -517,10 +517,7 @@ test_that("percvar level must exist in data", {
         outcome = factor(c("Yes", "No"))
     )
 
-    # The analysis reports an invalid percentage level in its notices panel
-    # rather than throwing, so expect_error() asserted the opposite of the
-    # intended behaviour.
-    res <- vartree(
+    expect_error(vartree(
         data = testData,
         vars = c("group"),
         percvar = "outcome",
@@ -528,8 +525,5 @@ test_that("percvar level must exist in data", {
         summaryvar = NULL,
         prunebelow = NULL, pruneLevel1 = NULL, pruneLevel2 = NULL,
         follow = NULL, followLevel1 = NULL, followLevel2 = NULL,
-        pct = TRUE)
-
-    notices <- as.character(.native_notice_text(res))
-    expect_match(notices, "Invalid Percentage Level")
+        pct = TRUE), "Maybe.*not present")
 })

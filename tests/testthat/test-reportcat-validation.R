@@ -86,7 +86,7 @@ test_that("C01-C06, C13-C16, C18-C19: known-answer tiny nominal with tie, unused
   expect_match(cs, "Missing values: 20\\.0% of cases\\.")
   expect_match(rs, "'Low', 'High' were equally the most frequent categories \\(n = 3 of 8 valid cases each, 37\\.5% each\\)")
   expect_match(rs, "Missing data: 2 of 10 cases \\(20\\.0%\\)\\.")
-  expect_match(as_txt, "Variable 'Status' has 3 of 3 observed categories with fewer than 5 cases")
+  expect_match(as_txt, "Variable 'Status' has 3 of 3 observed categories with fewer than 5 contributing rows")
   expect_false(grepl("High missing rates", as_txt))
 })
 
@@ -201,7 +201,7 @@ test_that("C25, C27: metamorphic invariances and jamovi integer frequency weight
   expect_identical(pd$levels$n, 2L * p0$levels$n)
   expect_identical(pd$levels$pct, p0$levels$pct)
 
-  # Jamovi frequency weights (weightsSupport = "auto")
+  # Jamovi frequency weights (weightsSupport = "full")
   dw <- data.frame(Cat = factor(c("A", "B", "C"), levels = c("A", "B", "C")))
   attr(dw, "jmv-weights") <- c(2L, 3L, 5L)
   attr(dw, "jmv-weights-name") <- "wt"
@@ -214,7 +214,7 @@ test_that("C25, C27: metamorphic invariances and jamovi integer frequency weight
   on.exit(options(sass.cache = old_cache), add = TRUE)
   aw$run()
   pw <- val_parse_text(aw$results$text$content)[[1]]
-  expect_identical(pw$total_rows, 10L)
+  expect_match(pw$header, "3 rows (weighted total 10)", fixed = TRUE)
   expect_identical(pw$levels$n, c(5L, 3L, 2L))
   expect_identical(pw$levels$pct, c("50.0%", "30.0%", "20.0%"))
 })
@@ -229,7 +229,7 @@ test_that("C17, C18, C19: guard threshold boundaries (threshold - 1, threshold, 
   for (mc in c(4L, 5L, 6L)) {
     ds <- data.frame(SP = factor(c(rep("A", 20), rep("B", mc))))
     txt <- val_strip_html(val_rc_call(ds, "SP")$assumptions$content)
-    expect_identical(grepl("observed categories with fewer than 5 cases", txt), mc < 5L)
+    expect_identical(grepl("observed categories with fewer than 5 contributing rows", txt), mc < 5L)
   }
   for (mn in c(19L, 20L, 21L)) {
     dm <- data.frame(MS = factor(c(rep(NA, mn), rep("A", 100L - mn))))
@@ -283,7 +283,8 @@ test_that("C11, C12, C22, C23, C24, C28: fallbacks, adversarial names, visibilit
   r1 <- val_rc_call(d_fb, "G")
   set.seed(999)
   r2 <- val_rc_call(d_fb, "G")
-  for (nm in names(r1)) {
+  expect_identical(r1$frequencies$asDF, r2$frequencies$asDF)
+  for (nm in setdiff(names(r1), "frequencies")) {
     expect_identical(as.character(r1[[nm]]$content), as.character(r2[[nm]]$content), label = nm)
   }
 })
@@ -698,6 +699,7 @@ test_that("Release review: A -> B protobuf restore matches fresh B byte-for-byte
   res_fresh <- run_once("sex")
 
   expect_identical(names(res_ab), names(res_fresh))
+  expect_identical(res_ab$frequencies$asDF, res_fresh$frequencies$asDF)
   for (nm in c("todo", "clinicalSummary", "aboutAnalysis", "assumptions",
                "text", "text1", "reportSentences")) {
     expect_identical(isTRUE(res_ab[[nm]]$visible), isTRUE(res_fresh[[nm]]$visible), label = nm)

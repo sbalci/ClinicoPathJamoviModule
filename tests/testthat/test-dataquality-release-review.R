@@ -55,13 +55,12 @@ test_that("the variance flag is labelled as what it detects", {
   r <- dataquality(data = d, vars = c("const", "tiny", "normal"),
                    showExplanations = TRUE, showRecommendations = TRUE)
 
-  panel <- dq_txt(r$text$content)
-  expect_match(panel, "Constant (zero variance): const", fixed = TRUE)
-  # only `const` may be listed on that flag line - `tiny` (sd = 1e-9) is not
-  # detected, which is exactly the limitation the label now admits to
-  flagged <- regmatches(panel, regexpr("Constant \\(zero variance\\): [^A-Z]+", panel))
-  expect_false(grepl("tiny", flagged))
-  expect_false(grepl("normal", flagged))
+  panel <- .native_notice_text(r)
+  expect_match(panel, "Constant (zero-variance) variables", fixed = TRUE)
+  expect_match(panel, "Variables with no variation at all: const.", fixed = TRUE)
+  expect_false(grepl("tiny", panel, fixed = TRUE))
+  expect_false(grepl("normal", panel, fixed = TRUE))
+  expect_false(grepl("Constant (zero variance): const", dq_txt(r$text$content), fixed = TRUE))
 
   # no output may still call this a near-zero-variance screen
   for (item in list(r$text, r$summary, r$recommendations, r$explanations))

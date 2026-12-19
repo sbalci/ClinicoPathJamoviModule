@@ -303,14 +303,16 @@ options:
             engine only; not applied to UpSetR).
 
     - name: showAnnotations
-      title: "Percentage labels"
+      title: "Intersection labels (classic counts, annotated percentages)"
       type: Bool
       default: false
       description:
           R: >
-            Add percentage labels to intersection sizes in ComplexUpset plots or enhanced text scaling in UpSetR plots.
+            Show intersection counts with larger text on the classic UpSet plot
+            and add percentages to counts on the annotated UpSet plot.
           jamovi: >
-            Add percentage labels and enhanced text formatting to the plot.
+            The classic UpSet plot shows counts in larger text. The annotated
+            UpSet plot adds percentages to counts.
 
     - name: explanatory
       title: "All explanatory panels"

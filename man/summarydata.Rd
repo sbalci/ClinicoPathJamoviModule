@@ -18,17 +18,18 @@ summarydata(
 \item{data}{The data as a data frame.}
 
 \item{vars}{A character vector naming the numeric variables from
-\code{data} to summarize. In jamovi, an empty selection shows a welcome
-panel with instructions; in programmatic R calls with a non-empty data
-frame, supply at least one numeric variable name (jmvcore rejects a
-zero-column selection on non-empty data; call with \code{data =
-data.frame(), vars = NULL} to inspect the welcome state).}
+\code{data} to summarize. At least one selected numeric variable must
+contain an observed value. jmvcore rejects a zero-column selection on
+non-empty data. Use \code{data = data.frame(), vars = NULL} to view the
+welcome instructions.}
 
 \item{distr}{If TRUE, additional distribution diagnostics (Shapiro-Wilk
 test, skewness, and kurtosis) will be computed and explained.}
 
-\item{decimal_places}{Number of decimal places to display for statistical
-measures. Default of 2 is a general-purpose starting value; adjust to match
+\item{decimal_places}{Decimal places for measurements in the text and
+visual summary. Skewness and kurtosis retain at least two decimal places.
+The native statistics table stores unrounded values for copying and export.
+Default of 2 is a general-purpose starting value; adjust to match
 measurement precision (typically one decimal place beyond raw
 measurements). Governs the text summary, the skewness and kurtosis values,
 the visual summary table, the outlier report and the draft statistical
@@ -52,9 +53,9 @@ intervals.}
 \value{
 A results object containing:
 \tabular{llllll}{
-\code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$text} \tab \tab \tab \tab \tab a html \cr
+\code{results$statistics} \tab \tab \tab \tab \tab a table \cr
 \code{results$text1} \tab \tab \tab \tab \tab a html \cr
 \code{results$clinicalInterpretation} \tab \tab \tab \tab \tab a html \cr
 \code{results$aboutAnalysis} \tab \tab \tab \tab \tab a html \cr
@@ -62,6 +63,12 @@ A results object containing:
 \code{results$reportSentences} \tab \tab \tab \tab \tab a html \cr
 \code{results$glossary} \tab \tab \tab \tab \tab a html \cr
 }
+
+Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+
+\code{results$statistics$asDF}
+
+\code{as.data.frame(results$statistics)}
 }
 \description{
 Generate unweighted per-row descriptive statistics (mean, standard

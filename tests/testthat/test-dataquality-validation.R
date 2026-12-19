@@ -589,11 +589,9 @@ test_that("IND-DQ-09: threshold > 50 avoids contradiction and boundary-crossing 
   expect_match(dq_strip(r_1004$text$content), "251/2500 (10.04%)", fixed = TRUE)
 })
 
-test_that("IND-DQ-10: empty nrow=0 hides qualitySummary and visualOverview; value-level dups use neutral context card", {
+test_that("IND-DQ-10: reject zero rows and give context for repeated values", {
   d_emp <- data.frame(x = numeric(0), y = character(0))
-  r_emp <- dq_run(d_emp, vars = c("x", "y"), plot_data_overview = TRUE)
-  expect_false(isTRUE(r_emp$qualitySummary$visible))
-  expect_false(isTRUE(r_emp$visualOverview$visible))
+  expect_error(dq_run(d_emp, vars = c("x", "y"), plot_data_overview = TRUE), "no rows")
 
   d_cat <- data.frame(sex = rep(c("M", "F"), 25), stage = rep(c("I", "II", "III", "IV", "I"), 10))
   r_cat <- dq_run(d_cat, vars = c("sex", "stage"), check_duplicates = TRUE, row_level_duplicates = FALSE)
@@ -661,10 +659,8 @@ test_that("Notices panel hides when empty on clean data and surfaces errors and 
   expect_length(.native_notices(r_ok), 0L)
   expect_identical(as.character(.native_notice_text(r_ok)), "")
 
-  # Empty dataset: native ERROR notice emitted
-  r_emp <- dq_run(d_ok[0, ], vars = c("x", "g"))
-  expect_gt(length(.native_notices(r_emp)), 0L)
-  expect_true(.native_notice_has(r_emp, "ERROR", "Dataset contains no rows"))
+  # Configured errors use a single rejection rather than a second results panel.
+  expect_error(dq_run(d_ok[0, ], vars = c("x", "g")), "Dataset contains no rows")
 
   # Critical flags (>50% missing, constant var, n < 20): native STRONG_WARNING/WARNING notices emitted
   d_crit <- data.frame(
@@ -692,7 +688,7 @@ test_that("Effective sample size aligns across notices, summary, and recommendat
   r17 <- dq_run(d_eff17, vars = names(d_eff17), check_missing = TRUE)
   expect_gt(length(.native_notices(r17)), 0L)
   expect_match(as.character(.native_notice_text(r17)), "Very small effective sample size", fixed = TRUE)
-  expect_match(dq_strip(r17$text$content), "Very small effective sample size", fixed = TRUE)
+  expect_false(grepl("Very small effective sample size", dq_strip(r17$text$content), fixed = TRUE))
   expect_false(grepl("No quality flags raised", dq_strip(r17$summary$content), fixed = TRUE))
   expect_match(dq_strip(r17$summary$content), "Quality flags raised", fixed = TRUE)
   expect_false(grepl("No Critical Issues Detected", dq_strip(r17$recommendations$content), fixed = TRUE))
@@ -779,10 +775,21 @@ test_that("ProtoBuf A -> B state restoration matches fresh B across variable and
     a$.setReadDatasetHeaderSource(function(vars) d_ab[0, intersect(unlist(vars), names(d_ab)), drop = FALSE])
     a$.setReadDatasetSource(function(vars) d_ab[, intersect(unlist(vars), names(d_ab)), drop = FALSE])
     a$init()
+    # Release the header-only frame so the run reads the selected observations.
+    a$.__enclos_env__$private$.data <- NULL
     if (!is.null(prev)) {
-      a$results$fromProtoBuf(prev$results$asProtoBuf(), prev$options$asProtoBuf(), a$options$asProtoBuf())
+      saved <- prev$results$asProtoBuf(
+        status = RProtoBuf::P("jamovi.coms.AnalysisStatus")$ANALYSIS_COMPLETE,
+        includeState = TRUE
+      )
+      expect_gt(length(RProtoBuf::serialize(saved, NULL)), 0L)
+      changed <- c("vars", "check_missing", "check_duplicates", "row_level_duplicates",
+                   "missing_threshold_visual", "plot_data_overview", "plot_missing_patterns",
+                   "plot_data_types", "showRecommendations", "showExplanations")
+      a$results$fromProtoBuf(saved, changed, character())
     }
     a$run()
+    expect_equal(a$results$qualitySummary$asDF$n, rep(50, length(opts_new$vars)))
     a
   }
 

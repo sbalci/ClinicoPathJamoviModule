@@ -200,9 +200,9 @@ test_that("C11 composite and C15 method_comparison match independent base-R comp
   expect_equal(sort(as.integer(r$outlier_table$asDF$Row)),
                sort(as.integer(rownames(cc)[prop >= 0.5])))
   mc <- r$method_comparison$asDF
-  expect_equal(mc$outliers[mc$method == "Outlier_Zscore_robust"], as.integer(sum(fz)))
-  expect_equal(mc$outliers[mc$method == "Outlier_IQR"], as.integer(sum(fi)))
-  expect_equal(mc$outliers[mc$method == "Outlier_Mahalanobis"], as.integer(sum(fm)))
+  expect_equal(mc$outliers[mc$method == "Robust Z-score (MAD-based)"], as.integer(sum(fz)))
+  expect_equal(mc$outliers[mc$method == "IQR"], as.integer(sum(fi)))
+  expect_equal(mc$outliers[mc$method == "Mahalanobis distance"], as.integer(sum(fm)))
   expect_equal(mc$pct_flagged, mc$outliers / nrow(cc), tolerance = 1e-12)
 })
 
@@ -356,7 +356,7 @@ test_that("C14/C15 VAL-outlierdetection-04 method_category=all discloses single-
   r <- od_call(data = d_tie, vars = c("a", "b"), method_category = "all", seed = 123,
                show_outlier_table = TRUE, show_method_comparison = TRUE)
   mc <- r$method_comparison$asDF
-  expect_true(is.na(mc$outliers[mc$method == "Outlier_LOF"]))
+  expect_true(is.na(mc$outliers[mc$method == "LOF"]))
   expect_match(od_strip(.native_notice_text(r)), "Failed to Classify|LOF", ignore.case = TRUE)
   expect_false("Outlier" %in% names(r$outlier_table$asDF))
 })

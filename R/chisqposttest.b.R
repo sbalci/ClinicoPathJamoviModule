@@ -26,9 +26,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         #' @description Initialize safely when the supplied data has no selected variables.
         #' @param noThrow Whether initialization errors are stored in the results.
         init = function(noThrow = FALSE) {
-            if (!is.null(private$.data) && length(self$options$varsRequired) == 0L) {
-                private$.data <- data.frame()
-            }
+            private$.data <- .descriptivesInput(private$.data, self$options)
             super$init(noThrow = noThrow)
         },
 
@@ -127,14 +125,6 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         .renderNotices = function() {
             .renderNativeNotices(self, private$.noticeList)
-        },
-
-        # Red error box for the `todo` element. Callers push the SAME sentence to
-        # the notices panel first, so the two never disagree and the panel is not
-        # left empty on the very runs where it matters most.
-        .errorBox = function(msg) {
-            paste0("<div style='padding: 15px; background-color: rgba(216, 33, 50, 0.18); border: 1px solid #f5c6cb; color: inherit;'>",
-                   "<strong>", .("Error:"), "</strong> ", msg, "</div>")
         },
 
         # Observation counts for prose. A weighted (counts) table can sum to a
@@ -573,7 +563,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 private$.addNotice(
                     "WARNING",
                     .("Pairwise comparisons disabled for high-cardinality table"),
-                    sprintf(.("The contingency table generates %d pairwise comparisons, exceeding the safety threshold of 500. Pairwise comparisons were disabled to avoid computational freezing and extreme multiple-testing penalties. Please bin continuous variables or group factor levels."), total_comparisons)
+                    jmvcore::format(.("The contingency table generates {} pairwise comparisons, exceeding the safety threshold of 500. Pairwise comparisons were disabled to avoid computational freezing and extreme multiple-testing penalties. Please bin continuous variables or group factor levels."), total_comparisons)
                 )
                 return(list())
             }
@@ -796,6 +786,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 test_fisher   = .("Fisher's exact test"),
                 test_fishermc = .("Fisher's exact test (Monte Carlo)"),
                 method_chi    = .("Method: %s (standard approach)"),
+                method_sparse = .("Method: %s (exploratory because an expected count is below 5)"),
                 method_low    = .("Method: %s (used because an expected count is below 5)"),
                 method_forced = .("Method: %s (chosen in the options for every comparison)"),
                 stats_chi     = .("Chi-square(%d) = %s, p %s, adjusted p %s"),
@@ -804,8 +795,6 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             comparison_divs <- lapply(seq_along(comparisons), function(i) {
                 result <- comparisons[[i]]
-                subtable <- result$subtable
-
                 # Determine test method and significance. Anything but the
                 # chi-square key is an exact-test p-value, Monte Carlo included.
                 use_fisher <- !identical(result$test_used, "chisq")
@@ -826,7 +815,8 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     fisher    = lbl$test_fisher,
                     fisher_mc = lbl$test_fishermc,
                     lbl$test_chisq)
-                method_tpl <- if (!use_fisher) lbl$method_chi
+                method_tpl <- if (private$.sparsePearson(result)) lbl$method_sparse
+                    else if (!use_fisher) lbl$method_chi
                     else if (identical(result$test_selection, "fisher")) lbl$method_forced
                     else lbl$method_low
                 p_value <- result$actual_pvalue
@@ -851,215 +841,83 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     sig_indicator
                 )
                 
-                # Create contingency table using htmltools
-                contingency_table <- private$.createContingencyTableHTML(subtable, row_var_name, col_var_name)
-                
                 # Wrap in comparison div
                 htmltools::div(
                     style = "margin: 20px 0; padding: 15px; border: 1px solid #ddd; border-radius: 5px;",
                     htmltools::h4(style = "margin-top: 0; color: inherit;", result$comparison),
-                    test_results,
-                    contingency_table
+                    test_results
                 )
             })
             
             return(comparison_divs)
         },
         
-        # Helper function to create main contingency table HTML
-        .createMainContingencyTableHTML = function(contTable, expValues = NULL, row_var_name = NULL, col_var_name = NULL) {
-            row_names <- rownames(contTable)
-            col_names <- colnames(contTable)
-            
-            # Create header row with variable names
-            header_cells <- list(
-                htmltools::tags$th(
-                    style = "border: 1px solid #e1e5e9; padding: 8px; text-align: center; background-color: rgba(138, 155, 172, 0.06); color: inherit;", 
-                    htmltools::div(
-                        style = "font-weight: bold; color: inherit;",
-                        if (!is.null(col_var_name)) paste0(col_var_name, " \u2192") else "",
-                        htmltools::br(),
-                        if (!is.null(row_var_name)) paste0(row_var_name, " \u2193") else ""
-                    )
-                )
-            )
-            
-            # Add column headers with variable name context
-            for (col in col_names) {
-                header_cells[[length(header_cells) + 1]] <- htmltools::tags$th(
-                    style = "border: 1px solid #e1e5e9; padding: 8px; text-align: center; background-color: rgba(33, 152, 239, 0.13); color: inherit;", 
-                    htmltools::div(
-                        style = "font-weight: bold;",
-                        if (!is.null(col_var_name)) {
-                            list(
-                                htmltools::div(style = "font-size: 11px; color: inherit; opacity: 0.75; margin-bottom: 2px;", col_var_name),
-                                htmltools::div(style = "font-size: 13px; color: inherit;", col)
-                            )
-                        } else {
-                            col
-                        }
-                    )
-                )
+        # Table$addRow re-encodes every previous key. Limit display work,
+        # leaving the full matrices available for inference and adjustment.
+        .cellDisplayLimit = 250L,
+
+        .noteCellLimit = function(target, total) {
+            target$setNote("displayLimit", if (target$rowCount < total) {
+                .fmt(.("Showing the first {shown} of {total} cells. Calculations use all cells. The display limit keeps large tables responsive."),
+                     shown = target$rowCount, total = total)
+            } else NULL)
+        },
+
+        # Store full-precision values and display labels in separate typed cells.
+        # Use an integer row key so repeated category names cannot collide.
+        .fillCells = function(target, x, expected = NULL, residuals = NULL, pair = NULL) {
+            rows <- private$.safeTableLabel(rownames(x))
+            cols <- private$.safeTableLabel(colnames(x))
+            offset <- target$rowCount
+            if (!is.null(pair)) {
+                rs <- rowSums(x)
+                cs <- colSums(x)
+                total <- sum(cs)
             }
-            header_row <- htmltools::tags$tr(style = "background-color: rgba(33, 152, 239, 0.13); color: inherit;", header_cells)
-            
-            # Create data rows
-            data_rows <- lapply(seq_along(row_names), function(i) {
-                row_cells <- list(
-                    htmltools::tags$th(
-                        style = "border: 1px solid #e1e5e9; padding: 8px; background-color: rgba(33, 152, 239, 0.13); font-weight: bold; color: inherit;",
-                        if (!is.null(row_var_name)) {
-                            htmltools::div(
-                                htmltools::div(style = "font-size: 11px; color: inherit; opacity: 0.75; margin-bottom: 2px;", row_var_name),
-                                htmltools::div(style = "font-size: 13px; color: inherit;", row_names[i])
-                            )
-                        } else {
-                            row_names[i]
-                        }
-                    )
-                )
-                
-                # Add data cells
-                for (j in seq_along(col_names)) {
-                    obs <- contTable[i, j]
-                    
-                    if (!is.null(expValues)) {
-                        exp <- round(expValues[i, j], 1)
-                        cell_content <- list(obs, htmltools::br(), htmltools::tags$small(paste0("(", exp, ")")))
+            remaining <- private$.cellDisplayLimit - offset
+            for (i in seq_len(nrow(x))) {
+                for (j in seq_len(ncol(x))) {
+                    cell <- (i - 1L) * ncol(x) + j
+                    if (cell > remaining) return(invisible(NULL))
+                    if ((offset + cell) %% 50L == 0L) private$.checkpoint()
+                    values <- list(rowLevel = rows[i], colLevel = cols[j])
+                    if (is.null(residuals)) {
+                        values$observed <- as.numeric(x[i, j])
+                        values$expected <- if (is.null(expected)) "" else expected[i, j]
                     } else {
-                        cell_content <- obs
+                        values$residual <- residuals$adjusted_residuals[i, j]
+                        values$interpretation <- residuals$interpretation[i, j]
                     }
-                    
-                    row_cells <- c(row_cells, list(
-                        htmltools::tags$td(
-                            style = "border: 1px solid #e1e5e9; padding: 8px; text-align: center;",
-                            cell_content
-                        )
-                    ))
+                    if (!is.null(pair)) {
+                        values$variable <- private$.safeTableLabel(pair$variable)
+                        values$comparison <- private$.safeTableLabel(pair$comparison)
+                        values$rowTotal <- rs[i]
+                        values$colTotal <- cs[j]
+                        values$total <- total
+                        values$rowPercent <- if (rs[i] > 0) x[i, j] / rs[i] else ""
+                        values$colShare <- if (total > 0) cs[j] / total else ""
+                    }
+                    target$addRow(rowKey = offset + cell, values = values)
                 }
-                
-                htmltools::tags$tr(row_cells)
-            })
-            
-            # Create complete table with jamovi-like styling
-            table_content <- htmltools::tags$table(
-                style = "border-collapse: collapse; width: 100%; margin: 15px 0; font-family: 'Segoe UI', system-ui, sans-serif; font-size: 13px; color: inherit; box-shadow: 0 1px 3px rgba(0,0,0,0.1);",
-                htmltools::tags$thead(header_row),
-                htmltools::tags$tbody(data_rows)
-            )
-            
-            # Add explanation if expected values are shown
-            if (!is.null(expValues)) {
-                full_content <- htmltools::div(
-                    htmltools::p(.("Values shown as: Observed"), htmltools::br(), htmltools::tags$small(.("(Expected)"))),
-                    table_content
-                )
-                return(as.character(full_content))
-            } else {
-                return(as.character(table_content))
             }
         },
-        
-        # Helper function to create contingency table HTML using htmltools
-        .createContingencyTableHTML = function(subtable, row_var_name = NULL, col_var_name = NULL) {
-            row_names <- rownames(subtable)
-            col_names <- colnames(subtable)
-            row_totals <- rowSums(subtable)
-            col_totals <- colSums(subtable)
-            grand_total <- sum(subtable)
 
-            # Create table header (iterate over every column, not just the first two,
-            # so 2xC / Rx2 subtables render all categories)
-            header_cells <- list(
-                htmltools::tags$th(
-                    style = "border: 1px solid #e1e5e9; padding: 8px; text-align: center; background-color: rgba(138, 155, 172, 0.06); color: inherit;",
-                    if (!is.null(col_var_name) || !is.null(row_var_name)) {
-                        htmltools::div(
-                            style = "font-weight: bold; color: inherit; font-size: 11px;",
-                            if (!is.null(col_var_name)) paste0(col_var_name, " \u2192") else "",
-                            htmltools::br(),
-                            if (!is.null(row_var_name)) paste0(row_var_name, " \u2193") else ""
-                        )
-                    } else {
-                        ""
-                    }
-                )
-            )
-            for (col in col_names) {
-                header_cells[[length(header_cells) + 1]] <- htmltools::tags$th(
-                    style = "border: 1px solid #e1e5e9; padding: 8px; text-align: center;",
-                    if (!is.null(col_var_name)) {
-                        htmltools::div(
-                            htmltools::div(style = "font-size: 11px; color: inherit; opacity: 0.75; margin-bottom: 2px;", col_var_name),
-                            htmltools::div(style = "font-size: 13px; color: inherit;", col)
-                        )
-                    } else {
-                        col
-                    }
-                )
-            }
-            header_cells[[length(header_cells) + 1]] <- htmltools::tags$th(
-                style = "border: 1px solid #e1e5e9; padding: 8px; text-align: center;", htmltools::strong(.("Total")))
-            header_row <- htmltools::tags$tr(style = "background-color: rgba(33, 152, 239, 0.13); color: inherit;", header_cells)
+        # A well-populated overall table can contain a sparse pairwise subtable.
+        # Only flag the Pearson p-values actually used, including any fallback.
+        .sparsePearson = function(result) {
+            identical(result$test_used, "chisq") && any(result$expected < 5)
+        },
 
-            # Create data rows (iterate over every row and every column)
-            data_rows <- lapply(seq_along(row_names), function(i) {
-                cells <- list(
-                    htmltools::tags$td(
-                        style = "border: 1px solid #e1e5e9; padding: 8px; background-color: rgba(33, 152, 239, 0.13); font-weight: bold; color: inherit;",
-                        if (!is.null(row_var_name)) {
-                            htmltools::div(
-                                htmltools::div(style = "font-size: 11px; color: inherit; opacity: 0.75; margin-bottom: 2px;", row_var_name),
-                                htmltools::div(style = "font-size: 13px; color: inherit;", row_names[i])
-                            )
-                        } else {
-                            row_names[i]
-                        }
-                    )
-                )
-                for (j in seq_along(col_names)) {
-                    row_pct <- if (row_totals[i] > 0) round(subtable[i, j] / row_totals[i] * 100, 1) else 0
-                    cells[[length(cells) + 1]] <- htmltools::tags$td(
-                        style = "border: 1px solid #e1e5e9; padding: 8px; text-align: center;",
-                        subtable[i, j], htmltools::br(), htmltools::tags$small(paste0("(", row_pct, "%)"))
-                    )
-                }
-                cells[[length(cells) + 1]] <- htmltools::tags$td(
-                    style = "border: 1px solid #e1e5e9; padding: 8px; text-align: center; font-weight: bold;",
-                    row_totals[i]
-                )
-                htmltools::tags$tr(cells)
-            })
-
-            # Create total row (iterate over every column)
-            total_cells <- list(
-                htmltools::tags$td(style = "border: 1px solid #e1e5e9; padding: 8px;", .("Total"))
-            )
-            for (j in seq_along(col_names)) {
-                col_pct <- if (grand_total > 0) round(col_totals[j] / grand_total * 100, 1) else 0
-                total_cells[[length(total_cells) + 1]] <- htmltools::tags$td(
-                    style = "border: 1px solid #e1e5e9; padding: 8px; text-align: center;",
-                    col_totals[j], htmltools::br(), htmltools::tags$small(paste0("(", col_pct, "%)"))
-                )
-            }
-            total_cells[[length(total_cells) + 1]] <- htmltools::tags$td(
-                style = "border: 1px solid #e1e5e9; padding: 8px; text-align: center;",
-                grand_total
-            )
-            total_row <- htmltools::tags$tr(style = "background-color: rgba(88, 88, 88, 0.06); font-weight: bold; color: inherit;", total_cells)
-
-            # Build complete table with percentage-denominator legend
-            htmltools::div(
-                htmltools::tags$table(
-                    style = "border-collapse: collapse; width: 100%; margin: 10px 0;",
-                    htmltools::tags$thead(header_row),
-                    htmltools::tags$tbody(data_rows, total_row)
-                ),
-                htmltools::p(
-                    style = "margin: 4px 0 0 0; font-size: 11px; color: inherit; opacity: 0.75;",
-                    .("Cell percentages are row percentages; Total row percentages are column shares of the sub-table total.")
-                )
-            )
+        .pairwiseWarning = function(pairs) {
+            affected <- Filter(private$.sparsePearson, pairs)
+            if (!length(affected)) return(NULL)
+            labels <- vapply(affected, function(x) {
+                paste0(x$variable, " (", x$comparison, ")")
+            }, character(1))
+            minimum <- min(vapply(affected, function(x) min(x$expected), numeric(1)))
+            .fmt(.("For {pairs}, at least one expected count is below 5 (minimum {minimum}). Treat these Pearson comparisons as exploratory and check them with Fisher's exact test before drawing conclusions."),
+                 pairs = paste(labels, collapse = ", "),
+                 minimum = format(signif(minimum, 4), scientific = FALSE, trim = TRUE))
         },
 
         # Validate chi-square test assumptions
@@ -1257,7 +1115,12 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             } else {
                 "2,000"
             }
-            summary_text <- switch(chiSqTest$omnibus_method,
+            summary_text <- if (!is.null(chiSqTest$approximation_warning)) {
+                paste(sprintf(
+                    .("Pearson's test for %s gave \u03c7\u00b2(%d) = %.2f, p %s, n = %s (Cram\u00e9r's V = %.3f)."),
+                    var_names, chiSqTest$parameter, chiSqTest$statistic, p_text,
+                    private$.fmtCount(n), cramers_v), chiSqTest$approximation_warning)
+            } else switch(chiSqTest$omnibus_method,
                 fisher = sprintf(
                     .("The association between %s was %s (Fisher's exact test, p %s, n = %s). The effect size was %s (Cram\u00e9r's V = %.3f) based on Cohen's (1988) benchmarks."),
                     var_names, significance_text, p_text, private$.fmtCount(n), effect_interpretation, cramers_v),
@@ -1274,14 +1137,16 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 summary_text <- paste(summary_text, .("Pairwise post-hoc comparisons were not performed because the post-hoc method is set to 'None'."))
             } else if (chiSqTest$omnibus_p < alpha && !is.null(pairwise_results) && length(pairwise_results) > 0) {
                 posthoc_text <- sprintf(
-                    .("Post-hoc analysis revealed %d significant pairwise difference(s) out of %d comparisons after %s correction."),
+                    if (!is.null(chiSqTest$approximation_warning) || !is.null(chiSqTest$pair_warning))
+                        .("In exploratory comparisons, %d of %d pairwise p-values fell below the threshold after %s correction.")
+                    else .("Post-hoc analysis revealed %d significant pairwise difference(s) out of %d comparisons after %s correction."),
                     n_significant_pairs,
                     length(pairwise_results),
                     private$.posthocMethodLabel()
                 )
                 # paste(), not paste0(): these are two complete sentences and this
                 # panel is offered for copying into reports.
-                summary_text <- paste(summary_text, posthoc_text)
+                summary_text <- paste(c(summary_text, posthoc_text, chiSqTest$pair_warning), collapse = " ")
             }
 
             return(list(
@@ -1289,7 +1154,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 effect_size = cramers_v,
                 effect_interpretation = effect_interpretation,
                 n_significant_pairs = n_significant_pairs,
-                significant = chiSqTest$omnibus_p < alpha
+                significant = is.null(chiSqTest$approximation_warning) && chiSqTest$omnibus_p < alpha
             ))
         },
 
@@ -1339,7 +1204,9 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         pair_test_phrase, pair_mc_B_str)
                 }
                 posthoc_methods <- sprintf(
-                    .("Following the significant overall test, %d pairwise sub-table comparisons were evaluated using %s with %s p-value adjustment."),
+                    if (!is.null(chiSqTest$approximation_warning) || !is.null(chiSqTest$pair_warning))
+                        .("The analysis included %d exploratory pairwise comparisons using %s with %s p-value adjustment.")
+                    else .("Following the significant overall test, %d pairwise sub-table comparisons were evaluated using %s with %s p-value adjustment."),
                     length(pairwise_results), pair_test_phrase, private$.posthocMethodLabel())
                 sentences$methods <- paste(sentences$methods, posthoc_methods)
             }
@@ -1348,7 +1215,9 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             sentences$results <- clinical_summary$summary_text
 
             # Statistical conclusion
-            sentences$conclusion <- if (chiSqTest$omnibus_p < self$options$sig) {
+            sentences$conclusion <- if (!is.null(chiSqTest$approximation_warning)) {
+                .("Use an exact test before drawing a conclusion about independence.")
+            } else if (chiSqTest$omnibus_p < self$options$sig) {
                 sprintf(
                     .("The null hypothesis of independence was rejected at the \u03b1 = %g significance level."),
                     self$options$sig
@@ -1656,11 +1525,19 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ")
                 html <- self$results$todo
                 html$setContent(todo)
+                html$setVisible(TRUE)
+                if (!is.null(self$options$rows) || !is.null(self$options$cols) ||
+                    !is.null(self$options$counts)) {
+                    prompt <- if (is.null(self$options$rows) && is.null(self$options$cols))
+                        .("Select a variable in Rows and another in Columns.")
+                    else if (is.null(self$options$rows)) .("Select a variable in Rows.")
+                    else .("Select a variable in Columns.")
+                    private$.addNotice("INFO", .("Complete the table"), prompt)
+                }
                 return(FALSE) # Indicates setup not complete
             } else {
-                todo <- ""
-                html <- self$results$todo
-                html$setContent(todo)
+                self$results$todo$setContent(" ")
+                self$results$todo$setVisible(FALSE)
                 return(TRUE) # Setup complete
             }
         },
@@ -1670,9 +1547,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Error Message ----
             if (nrow(self$data) == 0) {
                 msg <- .("Data contains no (complete) rows. Please check your dataset and variable selections.")
-                private$.addNotice("ERROR", .("The analysis cannot proceed"), msg)
-                self$results$todo$setContent(private$.errorBox(msg))
-                return(NULL)
+                jmvcore::reject(msg)
             }
 
             # Prepare Data ----
@@ -1686,17 +1561,13 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # crashes downstream at rowSums()).
             if (identical(rows, cols)) {
                 msg <- .("Rows and columns must be two different variables. Select distinct row and column variables and re-run.")
-                private$.addNotice("ERROR", .("The analysis cannot proceed"), msg)
-                self$results$todo$setContent(private$.errorBox(msg))
-                return(NULL)
+                jmvcore::reject(msg)
             }
 
             # Check if counts variable exists when specified
             if (!is.null(counts) && !(counts %in% names(data))) {
                 tpl <- .("The counts variable '%s' does not exist in the data. Please select a valid numeric variable for counts.")
-                private$.addNotice("ERROR", .("The analysis cannot proceed"), sprintf(tpl, counts))
-                self$results$todo$setContent(private$.errorBox(sprintf(tpl, htmltools::htmlEscape(counts))))
-                return(NULL)
+                jmvcore::reject(sprintf(tpl, counts))
             }
 
             # Missing values are handled in ONE place, .buildContingencyTable().
@@ -1745,9 +1616,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (any(!is.finite(frequency)) || any(frequency < 0) ||
                         any(frequency != round(frequency))) {
                     msg <- .("Counts must be finite, non-negative whole numbers. No test was computed. Supply observed frequencies rather than fractional weights.")
-                    private$.addNotice("ERROR", .("Invalid frequency counts"), msg)
-                    self$results$todo$setContent(private$.errorBox(msg))
-                    return(NULL)
+                    jmvcore::reject(msg)
                 }
             }
 
@@ -1774,8 +1643,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (inherits(contTable, "try-error")) {
                 if (show_warnings) {
                     msg <- .("The contingency table could not be created. Please check your data format and variable selections, and ensure the row and column variables are categorical.")
-                    private$.addNotice("ERROR", .("The analysis cannot proceed"), msg)
-                    self$results$todo$setContent(private$.errorBox(msg))
+                    jmvcore::reject(msg)
                 }
                 return(NULL)
             }
@@ -1784,8 +1652,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (length(dim(contTable)) != 2L || any(dim(contTable) < 2)) {
                 if (show_warnings) {
                     msg <- .("The contingency table must have at least 2 rows and 2 columns. Please check that each variable has at least 2 categories.")
-                    private$.addNotice("ERROR", .("The analysis cannot proceed"), msg)
-                    self$results$todo$setContent(private$.errorBox(msg))
+                    jmvcore::reject(msg)
                 }
                 return(NULL)
             }
@@ -1876,9 +1743,12 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Format contingency table with optional expected values ----
             expValues <- if (self$options$exp) chiSqTest$expected else NULL
-            tableHtml <- private$.createMainContingencyTableHTML(contTable, expValues, rows, cols)
-            self$results$contingencyTable$setContent(tableHtml)
-            
+            private$.fillCells(self$results$contingencyTable, contTable, expValues)
+            private$.noteCellLimit(self$results$contingencyTable, length(contTable))
+            self$results$contingencyTable$setNote("variables",
+                .fmt(.("Rows: {rows}. Columns: {cols}."),
+                     rows = private$.safeTableLabel(rows), cols = private$.safeTableLabel(cols)))
+
             return(chiSqTest)
         },
         
@@ -1902,13 +1772,14 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             
             # Create residuals interpretation panel and results using htmltools
             residuals_panel <- private$.createEducationalPanel("residuals")
-            residuals_table <- private$.createResidualsTableHTML(residuals_analysis, contTable, rows, cols)
-            
-            # Combine panel and table
+            private$.fillCells(self$results$residualCells, contTable, residuals = residuals_analysis)
+            private$.noteCellLimit(self$results$residualCells, length(contTable))
+            # Summarize the observed interpretations without duplicating the cell grid.
+            categories <- unique(as.vector(residuals_analysis$interpretation))
             full_content <- htmltools::div(
                 style = "margin: 15px 0;",
                 residuals_panel,
-                residuals_table,
+                htmltools::p(paste(categories, collapse = ", ")),
                 htmltools::p(
                     style = "margin-top: 10px;",
                     htmltools::tags$small(
@@ -1920,98 +1791,6 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             
             self$results$residualsGuidance$setContent(residuals_guidance)
             self$results$residualsAnalysis$setContent(as.character(full_content))
-        },
-        
-        # Helper method to create residuals table using htmltools
-        .createResidualsTableHTML = function(residuals_analysis, contTable, row_var_name = NULL, col_var_name = NULL) {
-            row_names <- rownames(contTable)
-            col_names <- colnames(contTable)
-            
-            # Create header row with variable names
-            header_cells <- list(
-                htmltools::tags$th(
-                    style = "border: 1px solid #e1e5e9; padding: 8px; background-color: rgba(138, 155, 172, 0.06); color: inherit;", 
-                    htmltools::div(
-                        style = "font-weight: bold; color: inherit;",
-                        if (!is.null(col_var_name)) paste0(col_var_name, " \u2192") else "",
-                        htmltools::br(),
-                        if (!is.null(row_var_name)) paste0(row_var_name, " \u2193") else ""
-                    )
-                )
-            )
-            
-            # Add column headers with variable name context
-            for (col in col_names) {
-                header_cells[[length(header_cells) + 1]] <- htmltools::tags$th(
-                    style = "border: 1px solid #e1e5e9; padding: 8px; text-align: center; background-color: rgba(33, 159, 33, 0.1); color: inherit;", 
-                    htmltools::div(
-                        style = "font-weight: bold;",
-                        if (!is.null(col_var_name)) {
-                            list(
-                                htmltools::div(style = "font-size: 11px; color: inherit; opacity: 0.75; margin-bottom: 2px;", col_var_name),
-                                htmltools::div(style = "font-size: 13px; color: inherit;", col)
-                            )
-                        } else {
-                            col
-                        }
-                    )
-                )
-            }
-            header_row <- htmltools::tags$tr(style = "background-color: rgba(33, 159, 33, 0.1); color: inherit;", header_cells)
-            
-            # Create data rows
-            data_rows <- lapply(seq_along(row_names), function(i) {
-                # Row header
-                row_cells <- list(
-                    htmltools::tags$td(
-                        style = "border: 1px solid #e1e5e9; padding: 8px; font-weight: bold; background-color: rgba(88, 88, 88, 0.06); color: inherit;",
-                        if (!is.null(row_var_name)) {
-                            htmltools::div(
-                                htmltools::div(style = "font-size: 11px; color: inherit; opacity: 0.75; margin-bottom: 2px;", row_var_name),
-                                htmltools::div(style = "font-size: 13px; color: inherit;", row_names[i])
-                            )
-                        } else {
-                            row_names[i]
-                        }
-                    )
-                )
-                
-                # Data cells
-                for (j in seq_along(col_names)) {
-                    residual_val <- round(residuals_analysis$adjusted_residuals[i, j], 3)
-                    is_significant <- residuals_analysis$significant_cells[i, j]
-                    interpretation <- residuals_analysis$interpretation[i, j]
-                    
-                    # Determine cell styling based on significance
-                    cell_style <- if (is_significant) {
-                        if (residual_val > 0) {
-                            "border: 1px solid #e1e5e9; padding: 8px; text-align: center; background-color: rgba(255, 33, 67, 0.09); color: inherit; font-weight: bold;"
-                        } else {
-                            "border: 1px solid #e1e5e9; padding: 8px; text-align: center; background-color: rgba(33, 152, 239, 0.13); color: inherit; font-weight: bold;"
-                        }
-                    } else {
-                        "border: 1px solid #e1e5e9; padding: 8px; text-align: center; background-color: rgba(155, 155, 155, 0.06); color: inherit;"
-                    }
-                    
-                    row_cells <- c(row_cells, list(
-                        htmltools::tags$td(
-                            style = cell_style,
-                            residual_val,
-                            htmltools::br(),
-                            htmltools::tags$small(interpretation)
-                        )
-                    ))
-                }
-                
-                htmltools::tags$tr(row_cells)
-            })
-            
-            # Create complete table with jamovi-like styling
-            htmltools::tags$table(
-                style = "border-collapse: collapse; width: 100%; margin: 15px 0; font-family: 'Segoe UI', system-ui, sans-serif; font-size: 13px; color: inherit; box-shadow: 0 1px 3px rgba(0,0,0,0.1);",
-                htmltools::tags$thead(header_row),
-                htmltools::tags$tbody(data_rows)
-            )
         },
         
         # Helper method to handle post-hoc testing
@@ -2136,7 +1915,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     # final else, a "Post-hoc Testing Not Performed" message written
                     # on an earlier run stayed on screen above a fully populated
                     # pairwise table once the user raised the significance level.
-                    self$results$multipleTestingInfo$setContent("")
+                    self$results$multipleTestingInfo$setContent("<div></div>")
                 }
 
                 # Populate pairwise results table
@@ -2229,6 +2008,16 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
                 # Create detailed comparison tables (conditional)
                 if (self$options$showDetailedTables) {
+                    cells <- self$results$pairwiseCells
+                    sizes <- vapply(pairwise_results, function(p) length(p$subtable), integer(1))
+                    for (pair in pairwise_results) {
+                        # Do not display an incomplete comparison.
+                        if (cells$rowCount + length(pair$subtable) > private$.cellDisplayLimit)
+                            break
+                        private$.fillCells(cells, pair$subtable, pair$expected, pair = pair)
+                    }
+                    private$.noteCellLimit(cells, sum(sizes))
+                    cells$setVisible(TRUE)
                     detailed_html <- private$.createDetailedComparisonHTML(pairwise_results, rows, cols)
                     self$results$detailedComparisons$setContent(detailed_html)
                 }
@@ -2299,7 +2088,9 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     fisher_mc = .("P-value (Fisher's exact test, Monte Carlo)"),
                     .("P-value")),
                 value = format.pval(chiSqTest$omnibus_p, digits = 4),
-                interpretation = if (chiSqTest$omnibus_p < self$options$sig)
+                interpretation = if (!is.null(chiSqTest$approximation_warning))
+                    chiSqTest$approximation_warning
+                else if (chiSqTest$omnibus_p < self$options$sig)
                     sprintf(.("Statistically significant association at \u03b1 = %g"), self$options$sig)
                 else
                     sprintf(.("No statistically significant association detected at \u03b1 = %g; absence of evidence is not evidence of absence, so read the effect size and its precision alongside this"), self$options$sig)
@@ -2418,7 +2209,10 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             category = .("Pairwise Comparisons"),
                             measure = paste(comp_safe, "-", .("Adjusted p-value")),
                             value = format.pval(p_adj, digits = 4),
-                            interpretation = if (p_adj < self$options$sig) .("Significant after correction") else .("Not significant after correction")
+                            interpretation = if (private$.sparsePearson(result))
+                                .("Low expected counts make this adjusted p-value exploratory.")
+                            else if (p_adj < self$options$sig) .("Significant after correction")
+                            else .("Not significant after correction")
                         )
                         row_index <- row_index + 1L
 
@@ -2467,6 +2261,12 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 .deleteTableRows(self$results[[name]])
                 self$results[[name]]$setNote("seed", NULL)
             }
+            for (name in c("residualCells", "pairwiseCells")) {
+                .deleteTableRows(self$results[[name]])
+                self$results[[name]]$setNote("displayLimit", NULL)
+            }
+            self$results$pairwiseCells$setVisible(FALSE)
+            self$results$posthocTable$setNote("sparse", NULL)
             self$results$posthocTable$setNote("phici", NULL)
             self$results$posthocTable$setNote("twolevel", NULL)
             self$results$posthocTable$setNote("norows", NULL)
@@ -2481,7 +2281,9 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     stat = "", value = "", df = "", p = ""))
                 self$results$chisqTable$setNote("seed", NULL)
                 self$results$chisqTable$setNote("continuity", NULL)
-                panels <- c(panels, "contingencyTable")
+                .deleteTableRows(self$results$contingencyTable)
+                self$results$contingencyTable$setNote("variables", NULL)
+                self$results$contingencyTable$setNote("displayLimit", NULL)
             }
             for (name in panels)
                 self$results[[name]]$setContent("<div></div>")
@@ -2506,19 +2308,14 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 self$results$weightedDataInfo$setContent(as.character(weight_info))
             }
 
-            # Initial setup and validation
+            # Clear before validation so a rejected run never retains old estimates.
+            private$.clearComputedResults()
             if (!private$.handleInitialSetup()) {
-                private$.clearComputedResults()
                 return()
             }
 
             # Prepare and validate data
             data_info <- private$.prepareAndValidateData()
-            if (is.null(data_info)) {
-                private$.clearComputedResults()
-                return()  # Error notice already inserted
-            }
-
             # Defense-in-depth option domain backstops (guard callers bypassing init())
             if (!is.numeric(self$options$sig) || length(self$options$sig) != 1L ||
                 !is.finite(self$options$sig) || self$options$sig < 0.001 || self$options$sig > 0.1)
@@ -2546,11 +2343,6 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Create contingency table
             contTable <- private$.buildContingencyTable(data, rows, cols, counts, show_warnings = TRUE)
-            if (is.null(contTable)) {
-                private$.clearComputedResults()
-                return()  # Error notice already inserted
-            }
-            
             # The "Exclude missing values" checkbox is inert: listwise deletion is
             # unconditional (see .buildContingencyTable). Only say so when the user
             # has actually cleared the box, so the notice never appears unprompted.
@@ -2562,7 +2354,6 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Perform main chi-square test
             chiSqTest <- private$.performChiSquareTest(contTable, rows, cols)
-            private$.clearComputedResults(clear_main = FALSE)
             # library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: the heatmap draws these r x c adjusted
             #   standardized residuals and one critical value - the numbers the residuals table uses - so a
             #   redraw rebuilds no table, runs no test and reads no dataset (requiresData: false).
@@ -2600,6 +2391,22 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Validate assumptions and show warnings
             assumptions <- private$.validateAssumptions(contTable, chiSqTest)
+            chiSqTest$pair_warning <- private$.pairwiseWarning(pairwise_results)
+            if (!is.null(chiSqTest$pair_warning)) {
+                private$.addNotice("STRONG_WARNING", .("Sparse pairwise comparisons"),
+                                   chiSqTest$pair_warning)
+                assumptions$warning_msg <- c(assumptions$warning_msg, chiSqTest$pair_warning)
+                if (assumptions$warning_level %in% c("none", "mild"))
+                    assumptions$warning_level <- "moderate"
+                self$results$posthocTable$setNote("sparse",
+                    private$.safeTableLabel(chiSqTest$pair_warning))
+            }
+            # Keep copy-ready text and the export consistent with the strong
+            # approximation notices. The selected test and post-hoc gate stand.
+            if (pearson_omnibus && (assumptions$total_n < 20 ||
+                assumptions$prop_low_5 > 0.2 || assumptions$low_expected_1 > 0)) {
+                chiSqTest$approximation_warning <- .("The chi-square approximation is unreliable for this table. Treat the overall p-value as exploratory.")
+            }
             if (self$options$showAssumptionsCheck) {
                 private$.displayAssumptionsCheck(assumptions, chiSqTest)
             }
@@ -2725,7 +2532,6 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             # One-line methodology summary, added last so it sits below any warning.
-            # %g for n, not %d: a weighted table can sum to a non-integer.
             n_pairs <- length(pairwise_results)
             pairwise_text <- if (self$options$posthoc == "none")
                 .("no pairwise comparisons (post-hoc method set to None)")
@@ -2734,7 +2540,9 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             else if (n_pairs == 0)
                 .("no pairwise sub-comparisons for this table shape")
             else
-                sprintf(.("%d pairwise comparisons with %s adjustment, %d significant"),
+                sprintf(if (!is.null(chiSqTest$pair_warning))
+                            .("%d pairwise comparisons with %s adjustment, %d below alpha including exploratory tests")
+                        else .("%d pairwise comparisons with %s adjustment, %d significant"),
                         n_pairs, private$.posthocMethodLabel(),
                         sum(vapply(pairwise_results,
                                    function(x) x$actual_pvalue_adjusted < self$options$sig, logical(1))))
@@ -2745,20 +2553,20 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
             summary_body <- if (identical(chiSqTest$omnibus_method, "fisher")) {
                 sprintf(
-                    .("%g observations in a %d x %d table; Fisher's exact test, p %s at alpha = %g; %s. Assumes independent observations and unordered categories."),
-                    sum(contTable), nrow(contTable), ncol(contTable),
+                    .("%s observations in a %d x %d table; Fisher's exact test, p %s at alpha = %g; %s. Assumes independent observations and unordered categories."),
+                    private$.fmtCount(sum(contTable)), nrow(contTable), ncol(contTable),
                     private$.fmtPval(chiSqTest$omnibus_p, self$options$sig),
                     self$options$sig, pairwise_text)
             } else if (identical(chiSqTest$omnibus_method, "fisher_mc")) {
                 sprintf(
-                    .("%g observations in a %d x %d table; Fisher's exact test (Monte Carlo, B = %s), p %s at alpha = %g; %s. Assumes independent observations and unordered categories."),
-                    sum(contTable), nrow(contTable), ncol(contTable), private$.fmtBigInt(mc_B_summary),
+                    .("%s observations in a %d x %d table; Fisher's exact test (Monte Carlo, B = %s), p %s at alpha = %g; %s. Assumes independent observations and unordered categories."),
+                    private$.fmtCount(sum(contTable)), nrow(contTable), ncol(contTable), private$.fmtBigInt(mc_B_summary),
                     private$.fmtPval(chiSqTest$omnibus_p, self$options$sig),
                     self$options$sig, pairwise_text)
             } else {
                 sprintf(
-                    .("%g observations in a %d x %d table; Pearson chi-square without continuity correction, p %s at alpha = %g; %s. Assumes independent observations and unordered categories."),
-                    sum(contTable), nrow(contTable), ncol(contTable),
+                    .("%s observations in a %d x %d table; Pearson chi-square without continuity correction, p %s at alpha = %g; %s. Assumes independent observations and unordered categories."),
+                    private$.fmtCount(sum(contTable)), nrow(contTable), ncol(contTable),
                     private$.fmtPval(chiSqTest$omnibus_p, self$options$sig),
                     self$options$sig, pairwise_text)
             }

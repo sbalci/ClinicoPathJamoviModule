@@ -1,3 +1,35 @@
+## Unreleased — ClinicoPathDescriptives (2026-12-19)
+
+- Benford flags insufficient support before offering a conclusion. Pairwise chi-square
+  tests now identify sparse comparisons even when the overall table is well populated.
+- Chi-square cell tables show up to 250 cells each, with a note for larger tables.
+  Detailed comparisons keep whole pairs together. All calculations use the full counts.
+- A failed exact test leaves the descriptive rows and other tests available. Table One
+  explains when complete-case exclusion removes every row.
+- Categorical and continuous summaries now export numeric tables. The categorical table
+  distinguishes contributing rows from weights, and tie diagnostics count repeats.
+- Venn preserves distinct saved memberships when names collide. Variable Tree explains
+  node denominators. Alluvial, Age Pyramid and Categorize clarify scaling and precision.
+- Data checks flag mixed category encodings, explain coincident quartiles, and distinguish
+  an empty column from a group of columns with no complete rows.
+- Restored 13 example datasets for R users and expanded Turkish coverage.
+- R calls with no selected variables now show setup guidance. Errors for missing columns
+  identify the column even when none of the requested columns exist.
+- Venn help stays consistent while choosing levels. Outlier Detection clears the welcome
+  text when variables are selected again.
+- Turkish output now covers adjusted cross-table summaries, categorical missingness and
+  exclusion messages, and five-set Venn warnings. Cross tables also use valid border styling.
+- Venn preserves all cases for columns named collapse, sep or recycle0. Variable Tree
+  and Table One distinguish recorded categories from missing values. Dense UpSet plots
+  rotate percentage labels to keep them readable.
+- Categorical reports distinguish rows from weight totals. Age Pyramid and categorical
+  reports preserve small positive weights. Categorize reproduces manual cut points in R.
+- Data Quality includes the outcome of Little’s test in its summary and recommendations.
+  Creatinine checks account for the units in the column label. IQR checks are less
+  sensitive to large offsets in the measurements.
+- Cross Tables leaves undefined standardized differences blank. Sparse-table cautions
+  accompany test conclusions. Normality notices count completed tests.
+
 ## Unreleased — meddecide 1.1.8: pre-library-submission re-review (2026-11-30)
 
 - **Independent re-review of all 15 meddecide analyses** against independent oracles plus an

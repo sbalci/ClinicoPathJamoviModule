@@ -13,6 +13,14 @@
 agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
     "agepyramidClass",
     inherit = agepyramidBase,
+    public = list(
+        #' @description Validate the R selection before loading columns.
+        #' @param noThrow Whether initialization errors are stored in the results.
+        init = function(noThrow = FALSE) {
+            private$.data <- .descriptivesInput(private$.data, self$options)
+            super$init(noThrow = noThrow)
+        }
+    ),
     private = list(
 
         # Escape all character options in the jamovi R syntax pane and drop
@@ -86,8 +94,8 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             .deleteTableRows(self$results$dataInfo)
             self$results$plot$setState(NULL)
             self$results$plotGGCharts$setState(NULL)
-            self$results$summary$setContent("")
-            self$results$explanations$setContent("")
+            self$results$summary$setContent(" ")
+            self$results$explanations$setContent(" ")
         },
 
         .renderWelcome = function() {
@@ -169,8 +177,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .fmt(.("The level '{level}' chosen under 'Male level' is not a level of '{gender}'. Levels available: {levels}."),
                              level = chosen, gender = gender, levels = list_levels(level_counts))
                     }
-                    private$.addNotice("ERROR", .("Gender level not found"), msg)
-                    return(NULL)
+                    private$.rejectClean(msg)
                 }
             }
 
@@ -179,14 +186,9 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # this fatal configuration error.
             if (!is.null(female_level) && !is.null(male_level) && identical(as.character(female_level), as.character(male_level))) {
                 private$.clearResults()
-                private$.addNotice(
-                    "ERROR",
-                    .("Female and Male levels must be different"),
-                    .fmt(
-                        .("The level '{level}' is selected for BOTH the female and the male side, so there is nothing to compare and no pyramid was drawn. Choose two different levels of '{gender}'."),
-                        level = female_level, gender = gender)
-                )
-                return(NULL)
+                private$.rejectClean(.fmt(
+                    .("The level '{level}' is selected for both sides. Choose two different levels of '{gender}'."),
+                    level = female_level, gender = gender))
             }
 
             if (is.null(female_level) && is.null(male_level)) {
@@ -485,7 +487,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             # Guard the number of bands consistently across BOTH bin_width and
-            # custom_breaks via an ERROR notice + cleared results.
+            # custom_breaks by clearing results before rejection.
             too_many_n <- attr(breaks_seq, "too_many_bands", exact = TRUE)
             n_bands <- if (!is.null(too_many_n)) too_many_n else (length(breaks_seq) - 1L)
             if (!is.finite(n_bands) || n_bands > 200) {
@@ -499,9 +501,8 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("The current settings produce far more than 200 age bands over an age range ending at {maxAge} years. No table or figure was drawn: that many bands need one table row and two bars each, which takes a long time to render and cannot be read. Increase the bin width, type fewer custom breaks, or choose one of the age group presets - about 25 bands or fewer is readable at the size this plot is drawn."),
                         maxAge = round(max_age, 2))
                 }
-                private$.addNotice("ERROR", .("Too many age bands to draw"), msg)
                 private$.clearResults()
-                return(NULL)
+                private$.rejectClean(msg)
             }
 
             list(
@@ -745,6 +746,14 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
         },
 
+        # A positive weight must remain distinguishable from a zero count.
+        .formatNumber = function(v, digits = 1L) {
+            rounded <- round(v, digits)
+            if (is.finite(v) && v != 0 && rounded == 0)
+                return(base::format(v, digits = 4L, trim = TRUE, scientific = TRUE))
+            base::format(rounded, trim = TRUE, scientific = FALSE)
+        },
+
         # Compute percentages, append Total row, populate pyramidTable, and set
         # the data-dependent pct footnote (with init = FALSE for protobuf restore).
         .populatePyramidTable = function(plotData2, total_female, total_male,
@@ -780,7 +789,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 pyramidTable$addRow(rowKey = i, values = plotData2[i, ])
             }
 
-            w_str <- base::format(round(total_weight, 4), trim = TRUE, scientific = FALSE)
+            w_str <- private$.formatNumber(total_weight, 4L)
             pct_note <- if (pct_base == "total") {
                 if (is_weighted) {
                     .fmt(
@@ -855,9 +864,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 return(invisible(NULL))
             }
             esc <- htmltools::htmlEscape
-            fmt_num <- function(v, digits = 1L) {
-                base::format(round(v, digits), trim = TRUE, scientific = FALSE)
-            }
+            fmt_num <- private$.formatNumber
 
             ages <- mydata[["Age"]]
             wts <- mydata[[".weight"]]
@@ -931,7 +938,12 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 .("Table percentages represent column shares within each gender (Female and Male columns each sum to 100%).")
             }
 
-            paragraph <- paste(lead_sent, sex_sent, modal_sent, pct_sent)
+            method_sent <- if (all(wts == wts[1L])) {
+                .("Equal weights use linear interpolation (type 7) for age quartiles.")
+            } else {
+                .("Unequal weights use the first age reaching each quartile of cumulative weight. At an exact boundary the two adjacent distinct ages are averaged.")
+            }
+            paragraph <- paste(lead_sent, sex_sent, modal_sent, pct_sent, method_sent)
             self$results$summary$setContent(paste0(
                 "<div style='background-color: rgba(33, 152, 239, 0.10); padding: 14px 16px; border-radius: 6px; border-left: 4px solid #2196F3; color: inherit;'>",
                 "<p style='margin: 0; line-height: 1.6;'>", esc(paragraph), "</p>",
@@ -1060,6 +1072,12 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (is.null(self$options$age) || is.null(self$options$gender)) {
                 private$.clearResults()
                 private$.renderWelcome()
+                if (!is.null(self$options$age))
+                    private$.addNotice("INFO", .("Choose Gender"),
+                        .("Select a categorical gender variable to split the age distribution."))
+                if (!is.null(self$options$gender))
+                    private$.addNotice("INFO", .("Choose Age"),
+                        .("Select a numeric age variable to define the age bands."))
                 return()
             }
             self$results$welcome$setVisible(FALSE)
@@ -1072,14 +1090,9 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             if (identical(age, gender)) {
                 private$.clearResults()
-                private$.addNotice(
-                    "ERROR",
-                    .("Age and Gender must be different variables"),
-                    .fmt(
-                        .("The variable '{column}' is selected for both Age and Gender. Choose a numeric age column for Age and a separate categorical column for Gender."),
-                        column = age)
-                )
-                return()
+                private$.rejectClean(.fmt(
+                    .("The variable '{column}' is selected for both Age and Gender. Choose a numeric age column for Age and a separate categorical column for Gender."),
+                    column = age))
             }
 
             # Validate and resolve Female / Male levels BEFORE data cleaning
@@ -1223,7 +1236,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             total_weight <- sum(plotData$n, na.rm = TRUE)
             if (is_weighted) {
-                w_str <- base::format(round(total_weight, 4), trim = TRUE, scientific = FALSE)
+                w_str <- private$.formatNumber(total_weight, 4L)
                 w_msg <- if (!is.null(w_info$name) && nzchar(w_info$name)) {
                     .fmt(.("Dataset weights ('{name}') are applied: counts and percentages sum exact row weights (total weight {wTotal} across {n} analyzed observations) without rounding. Weighting adjusts point estimates only and does not model complex-survey variance."),
                          name = w_info$name, wTotal = w_str, n = n_final)
@@ -1775,7 +1788,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     metric = metric,
                     count = count,
                     pct = pct,
-                    details = details
+                    details = .descriptivesCellText(details)
                 ))
             }
 
@@ -1783,7 +1796,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             add("final", .("Final observations"), count = as.integer(n_final))
             if (is_weighted && is.finite(total_weight)) {
                 add("total_weight", .("Total weight"),
-                    details = base::format(round(total_weight, 4), trim = TRUE, scientific = FALSE))
+                    details = private$.formatNumber(total_weight, 4L))
             }
 
             if (n_excluded > 0L) {

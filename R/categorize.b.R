@@ -28,15 +28,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         #' @param data Optional data frame containing the variable to categorize.
         #' @param ... Additional arguments passed to \code{super$initialize()}.
         initialize = function(options, data = NULL, ...) {
-            # When var is NULL with any non-empty R data.frame (e.g.
-            # ClinicoPath::categorize(data = df)), jmvcore::select(data, character(0))
-            # throws "invalid 'row.names' length" before .run() can show the
-            # welcome panel. Pass a 0x0 data.frame so init() reaches .run()'s
-            # welcome branch cleanly; GUI calls pass data = NULL and are unaffected.
-            if (!is.null(data) && is.data.frame(data) &&
-                (nrow(data) > 0L || ncol(data) > 0L) && length(options$var) == 0L) {
-                data <- data.frame()
-            }
+            data <- .descriptivesInput(data, options)
             super$initialize(options = options, data = data, ...)
         }
     ),
@@ -125,13 +117,15 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # to identical strings (e.g. 1000001:1000005 printing "1e+06 - 1e+06").
         .fmtSummaryVal = function(val, x_min, x_max) {
             if (!is.finite(val)) return(as.character(val))
+            # Allow two additional significant digits beyond the first
+            # differing endpoint digit for the mean and the median. Pass
+            # digits to format itself to avoid the default second rounding.
             sig <- 4L
             if (is.finite(x_min) && is.finite(x_max) && x_max > x_min) {
-                while (sig < 12L && signif(x_min, sig) == signif(x_max, sig)) {
+                while (sig < 17L && signif(x_min, sig - 2L) == signif(x_max, sig - 2L))
                     sig <- sig + 1L
-                }
             }
-            base::format(signif(val, sig), trim = TRUE)
+            base::format(val, digits = sig, trim = TRUE)
         },
 
         # Split comma-separated input while preserving a trailing empty token
@@ -273,7 +267,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # Validate breaks for strict monotonicity and uniqueness
         # Single reading of the manual break-point string, shared by the
         # analysis and the generated R snippet.
-        .parseManualBreaks = function(manual_breaks) {
+        .parseManualBreaks = function(manual_breaks, as_tokens = FALSE) {
             if (!is.character(manual_breaks) || length(manual_breaks) != 1L ||
                 is.na(manual_breaks) || !nzchar(trimws(manual_breaks)))
                 return(NULL)
@@ -282,7 +276,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 return(NULL)
             vals <- suppressWarnings(as.numeric(tokens))
             if (anyNA(vals)) return(NULL)
-            vals
+            if (as_tokens) tokens else vals
         },
 
         .validateBreaks = function(breaks) {
@@ -668,7 +662,9 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     nbins + 1, "), na.rm = TRUE))\n"),
                 "manual" = paste0(
                     "# Break points entered by hand\n",
-                    "breaks <- sort(", lit(private$.parseManualBreaks(manual_breaks)), ")\n",
+                    # Reparse the validated text so a tie cannot move across a rounded cut.
+                    "breaks <- sort(as.numeric(",
+                    lit(private$.parseManualBreaks(manual_breaks, as_tokens = TRUE)), "))\n",
                     if (exclude_oor)
                         "# Kept exactly as entered: values outside them are not categorized\n"
                     else ""),
@@ -1255,6 +1251,8 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .emitError(.("Random seed must be a finite integer."))
                     return()
                 }
+                if (abs(seed_val) > .Machine$integer.max)
+                    jmvcore::reject(.("Choose a random seed between -2147483647 and 2147483647."))
             }
             valid_labels <- c("auto", "semantic", "numbered", "lettered", "custom")
             label_opt <- self$options$labels
@@ -1274,6 +1272,13 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # .calculateBreaks() returns NULL and .validateBreaks() would
             # report the generic "Insufficient break points" instead.
             if (method == "manual") {
+                if (is.null(manual_breaks) || (is.character(manual_breaks) &&
+                    length(manual_breaks) == 1L && !is.na(manual_breaks) &&
+                    !nzchar(trimws(manual_breaks)))) {
+                    .renderNativeNotices(self, list(list(type = "INFO",
+                        content = .("Enter comma-separated numeric break points, for example 10, 20, 30."))))
+                    return()
+                }
                 manual_vals <- private$.parseManualBreaks(manual_breaks)
                 if (is.null(manual_vals)) {
                     .emitError(

@@ -8,7 +8,7 @@ A comprehensive Benford's Law analysis with clinical interpretation.
 }
 \description{
 This function performs a Benford's Law analysis on a numeric variable to detect unusual digit patterns that may indicate data quality issues.
-It returns the Benford's Law distribution and a list of potential suspects with clinical interpretation.
+It returns the Benford's Law distribution and observations in the two most-deviating digit bins.
 }
 \details{
 The Benford's Law analysis is a statistical test to determine if the distribution of the first digits of a numeric variable follows Benford's Law.

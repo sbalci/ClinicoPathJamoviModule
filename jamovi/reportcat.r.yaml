@@ -49,6 +49,34 @@ items:
       clearWith:
           - vars
 
+    - name: frequencies
+      title: Category Frequencies
+      type: Table
+      visible: false
+      rows: 0
+      clearWith: [vars]
+      columns:
+        - name: 'variable'
+          title: 'Variable'
+          type: text
+        - name: 'level'
+          title: 'Category'
+          type: text
+        - name: 'rows'
+          title: 'Contributing rows'
+          type: integer
+        - name: 'weight'
+          title: 'Weight total'
+          type: number
+        - name: 'validPercent'
+          title: 'Percent of valid'
+          type: number
+          format: pc
+        - name: 'totalPercent'
+          title: 'Percent of total'
+          type: number
+          format: pc
+
     - name:  text1
       title: 'Summary Table'
       type:  Html

@@ -67,12 +67,10 @@ test_that("venn requires two variables before it analyses anything", {
                    var5 = NULL, var5true = NULL, var6 = NULL, var6true = NULL,
                    var7 = NULL, var7true = NULL)
 
-  # No variables at all: jmvcore's select() builds a zero-column frame from an
-  # empty variable list and fails in row.names<- before .run() is entered - a
-  # jmvcore-level limitation shared by every analysis in the module.
-  expect_error(
-    do.call(venn, c(list(data = mtcars, var1true = NULL, var2true = NULL), nullargs)),
-    "row.names")
+  empty <- do.call(venn, c(list(data = mtcars, var1true = NULL, var2true = NULL), nullargs))
+  expect_true(isTRUE(empty$welcome$visible))
+  expect_true(nzchar(trimws(empty$welcome$content)))
+  expect_equal(nrow(empty$summary$asDF), 0L)
 
   # One variable only: a Venn diagram needs at least two sets, so the analysis
   # shows its Getting Started panel rather than throwing. expect_error() here
@@ -205,7 +203,7 @@ test_that("venn handles edge cases", {
     var2 = factor(rep("No", 10))
   )
   
-  result2 <- venn(data = all_false, 
+  expect_error(venn(data = all_false,
                   var1 = "var1", var1true = "Yes", 
                   var2 = "var2", var2true = "Yes",
                  var3 = NULL,
@@ -217,9 +215,8 @@ test_that("venn handles edge cases", {
                  var6 = NULL,
                  var6true = NULL,
                  var7 = NULL,
-                 var7true = NULL)
-  
-  expect_false(is.null(result2))
+                 var7true = NULL),
+               "Selected 'true' level 'Yes' not found")
   
   # Test with single observation
   single_obs <- data.frame(
@@ -227,7 +224,7 @@ test_that("venn handles edge cases", {
     var2 = factor("No")
   )
   
-  result3 <- venn(data = single_obs, 
+  expect_error(venn(data = single_obs,
                   var1 = "var1", var1true = "Yes", 
                   var2 = "var2", var2true = "Yes",
                  var3 = NULL,
@@ -239,9 +236,8 @@ test_that("venn handles edge cases", {
                  var6 = NULL,
                  var6true = NULL,
                  var7 = NULL,
-                 var7true = NULL)
-  
-  expect_false(is.null(result3))
+                 var7true = NULL),
+               "Selected 'true' level 'Yes' not found")
 })
 
 test_that("venn works with missing optional parameters", {

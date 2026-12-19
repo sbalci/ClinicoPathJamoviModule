@@ -154,6 +154,14 @@
 # import-collision warnings.
 outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierdetectionClass",
     inherit = outlierdetectionBase,
+    public = list(
+        #' @description Validate the R selection before loading columns.
+        #' @param noThrow Whether initialization errors are stored in the results.
+        init = function(noThrow = FALSE) {
+            private$.data <- .descriptivesInput(private$.data, self$options)
+            super$init(noThrow = noThrow)
+        }
+    ),
     private = list(
         
         .messages = list(),
@@ -278,7 +286,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
 
         .clearResultOutputs = function() {
             for (name in c("outlier_summary", "exclusion_recommendations", "interpretation"))
-                self$results[[name]]$setContent("")
+                self$results[[name]]$setContent(" ")
             for (nm in c("outlier_table", "method_comparison")) {
                 tbl <- self$results[[nm]]
                 .deleteTableRows(tbl)
@@ -364,6 +372,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 self$results$todo$setVisible(TRUE)
                 return()
             } else {
+                self$results$todo$setContent(" ")
                 self$results$todo$setVisible(FALSE)
             }
 
@@ -567,6 +576,11 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
 
             # CRITICAL FIX: Preserve original dataset size before sampling
             original_n <- nrow(analysis_data)
+            if (original_n == 0L) {
+                jmvcore::reject(
+                    .("No complete cases. 0 of {} rows contain finite values for every selected variable. Check the missing values or select fewer variables."),
+                    code = NULL, as.character(n_input))
+            }
 
             if (n_input > original_n) {
                 private$.accumulateMessage(sprintf(
@@ -696,17 +710,6 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 }
             }
 
-            if (is.null(analysis_data) || nrow(analysis_data) == 0) {
-                # Compose onto everything accumulated so far instead of overwriting it.
-                private$.addNotice(
-                    "ERROR",
-                    .("No Complete Cases"),
-                    .("No complete cases found. Selected variables contain only missing values. Choose variables with complete data.")
-                )
-                private$.renderWarnings()
-                return()
-            }
-
             # The validation inside the detection raises jmvcore::reject(), and it must reach jamovi
             # as an error. A catch-all tryCatch here turned every specific message into a generic
             # "Outlier Detection Error" panel on an analysis marked complete, and swallowed
@@ -824,10 +827,11 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 raw_pct <- if (n_analyzed > 0) n_outliers / n_analyzed * 100 else 0
                 pct_label <- if (n_outliers > 0 && raw_pct < 0.05) "&lt;0.1%" else sprintf("%.1f%%", raw_pct)
 
-                private$.accumulateMessage(sprintf(
-                    .("<strong>Analysis Complete:</strong> %d observations analyzed, %d outliers detected (%s) using %s method."),
-                    n_analyzed, n_outliers, pct_label, private$.get_method_description()
-                ))
+                private$.accumulateMessage(jmvcore::format(
+                    .("Analysis Complete: {count} observations analyzed, {flagged} outliers detected ({pct}) using {method}."),
+                    count = as.character(n_analyzed), flagged = as.character(n_outliers),
+                    pct = pct_label, method = private$.get_method_description()
+                ), type = "INFO")
             }
 
             # Render accumulated warning blocks + list messages to the always-visible panel.
@@ -1175,14 +1179,14 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 if (method_category == "univariate") {
                     jmvcore::reject(
                         .fmt(
-                            .("Interquartile Range (IQR) outlier detection cannot be computed because variable(s) {vars} have an interquartile range (IQR) of 0 (at least 75 percent of observations share the same value, such as zero-inflated or below-LOD measurements). With IQR = 0, Tukey fences collapse onto Q1 = Q3 and would flag every differing observation with undefined distance. Use Standard Z-score or clinical cut-offs instead."),
+                            .("Interquartile Range (IQR) outlier detection cannot be computed because variable(s) {vars} have an interquartile range (IQR) of 0 because the first and third quartiles coincide. With IQR = 0, Tukey fences collapse onto Q1 = Q3 and would flag every differing observation with undefined distance. Use Standard Z-score or clinical cut-offs instead."),
                             vars = paste(iqr_zero_vars, collapse = ", ")),
                         code = "zero_iqr_scale")
                 } else {
                     method <- setdiff(method, "iqr")
                     dropped_methods <- c(dropped_methods, "iqr")
                     private$.accumulateMessage(sprintf(
-                        .("<strong>Zero IQR (IQR = 0):</strong> Variable(s) %s have an interquartile range of 0 (at least 75%% of observations share the same value). The IQR method was omitted from this run because zero-width Tukey fences collapse onto Q1 = Q3 and flag every differing value."),
+                        .("<strong>Zero IQR (IQR = 0):</strong> Variable(s) %s have an interquartile range of 0 because the first and third quartiles coincide. The IQR method was omitted from this run because zero-width Tukey fences collapse onto Q1 = Q3 and flag every differing value."),
                         htmltools::htmlEscape(paste(iqr_zero_vars, collapse = ", "))
                     ))
                 }
@@ -1256,8 +1260,14 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 } else if (!is.null(outlier_data) && is.data.frame(outlier_data)) {
                     ogk_df <- tryCatch(
                         private$.computeRobustMahalanobisOGK(data, threshold = ogk_thr),
-                        error = function(e) NULL
+                        error = function(e) e
                     )
+                    if (inherits(ogk_df, "error")) {
+                        private$.accumulateMessage(.fmt(
+                            .("Robust Mahalanobis distance (OGK) could not be computed. Reason: {reason}"),
+                            reason = htmltools::htmlEscape(conditionMessage(ogk_df))))
+                        ogk_df <- NULL
+                    }
                     if (!is.null(ogk_df) && nrow(ogk_df) == nrow(outlier_data)) {
                         outlier_data$Distance_Mahalanobis_robust <- ogk_df$Distance_Mahalanobis_robust
                         outlier_data$Outlier_Mahalanobis_robust <- ogk_df$Outlier_Mahalanobis_robust
@@ -1279,11 +1289,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 jmvcore::reject(.("Outlier detection returned no results"))
             }
 
-            # Apply a strictly scale-equivariant relative tolerance to IQR fence comparisons
-            # so observations mathematically equal to a decimal Tukey fence (e.g.
-            # 9.00 == 9.85 - 1.7*0.50) are not falsely flagged by 1e-15 IEEE-754 rounding
-            # noise, without imposing an absolute floor that would suppress small-scale
-            # (e.g., picomolar/femtomolar) outliers.
+            # Use the same centered comparison for classification and the driver column.
             if (!is.null(outlier_data) && is.data.frame(outlier_data) &&
                 "iqr" %in% method && "Outlier_IQR" %in% names(outlier_data)) {
                 k_iqr <- if (is.list(threshold) && !is.null(threshold$iqr)) {
@@ -1291,15 +1297,8 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 } else {
                     self$options$iqr_multiplier
                 }
-                iqr_mat <- vapply(data, function(v) {
-                    qs <- stats::quantile(v, c(0.25, 0.75), na.rm = TRUE, names = FALSE)
-                    iq <- qs[2] - qs[1]
-                    lo <- qs[1] - k_iqr * iq
-                    hi <- qs[2] + k_iqr * iq
-                    scale_ref <- max(abs(lo), abs(hi), iq)
-                    eps <- if (is.finite(scale_ref) && scale_ref > 0) 1e-12 * scale_ref else 0
-                    (v < lo - eps) | (v > hi + eps)
-                }, logical(nrow(data)))
+                iqr_mat <- vapply(data, .outsideIqrFences, logical(nrow(data)),
+                                  multiplier = k_iqr)
                 if (is.null(dim(iqr_mat)))
                     iqr_mat <- matrix(iqr_mat, ncol = 1L)
                 outlier_data$Outlier_IQR <- as.numeric(apply(iqr_mat, 1, any, na.rm = TRUE))
@@ -1346,8 +1345,8 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         }
                     } else if (length(failed_methods) > 0) {
                         private$.accumulateMessage(sprintf(
-                            .("<strong>Method(s) Failed to Classify:</strong> %s returned NA for all %d observations (for example, duplicate or tied values producing infinite LOF) and were excluded from the composite proportion and method-agreement count."),
-                            htmltools::htmlEscape(paste(failed_methods, collapse = ", ")),
+                            .("<strong>Method(s) Failed to Classify:</strong> %s returned NA for all %d observations and were excluded from the composite proportion and method-agreement count."),
+                            htmltools::htmlEscape(paste(vapply(failed_methods, private$.methodTitle, ""), collapse = ", ")),
                             nrow(data)
                         ))
                     }
@@ -1666,17 +1665,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     if (scale == 0) return(x != centre)
                     abs((x - centre) / scale) > self$options$zscore_threshold
                 } else if (m == "iqr") {
-                    q <- stats::quantile(x, c(0.25, 0.75), na.rm = TRUE, names = FALSE)
-                    span <- q[2] - q[1]
-                    if (!is.finite(span)) return(rep(FALSE, length(x)))
-                    # span == 0 needs no special case: the fences collapse onto the
-                    # quartiles, which is what performance computes there too.
-                    k <- self$options$iqr_multiplier
-                    lo <- q[1] - k * span
-                    hi <- q[2] + k * span
-                    scale_ref <- max(abs(lo), abs(hi), span)
-                    eps <- if (is.finite(scale_ref) && scale_ref > 0) 1e-12 * scale_ref else 0
-                    (x < lo - eps) | (x > hi + eps)
+                    .outsideIqrFences(x, self$options$iqr_multiplier)
                 } else if (m == "hdi") {
                     # Delegate single-column HDI check to performance so bounds match bit-for-bit
                     # without introducing a direct bayestestR:: namespace dependency.
@@ -1719,6 +1708,46 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             }
             labels[!nzchar(labels)] <- "-"
             labels
+        },
+
+        .methodLabels = function() {
+            c(
+                zscore_robust = .("Robust Z-score (MAD-based)"),
+                zscore = .("Standard Z-score"),
+                iqr = .("IQR"),
+                eti = .("Equal-Tailed Interval"),
+                hdi = .("Highest Density Interval"),
+                ci = .("Equal-Tailed Interval (CI)"),
+                mahalanobis = .("Mahalanobis distance"),
+                mahalanobis_robust = .("Robust Mahalanobis distance (OGK)"),
+                mcd = .("MCD"),
+                optics = .("OPTICS"),
+                lof = .("LOF"),
+                ics = .("ICS")
+            )
+        },
+
+        .methodColumns = function() {
+            c(
+                Outlier_Zscore_robust = "zscore_robust",
+                Outlier_Zscore = "zscore",
+                Outlier_IQR = "iqr",
+                Outlier_eti = "eti",
+                Outlier_hdi = "hdi",
+                Outlier_ci = "ci",
+                Outlier_Mahalanobis = "mahalanobis",
+                Outlier_Mahalanobis_robust = "mahalanobis_robust",
+                Outlier_MCD = "mcd",
+                Outlier_OPTICS = "optics",
+                Outlier_LOF = "lof",
+                Outlier_ICS = "ics"
+            )
+        },
+
+        .methodTitle = function(column) {
+            key <- unname(private$.methodColumns()[column])
+            if (is.na(key)) return(sub("^Outlier_", "", column))
+            private$.methodLabels()[[key]]
         },
 
         .get_method_description = function() {
@@ -1848,34 +1877,8 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             }
 
             # Method description in plain language matching ONLY the methods that ACTUALLY classified rows
-            method_label_map <- c(
-                zscore_robust = .("Robust Z-score (MAD-based)"),
-                zscore = .("Standard Z-score"),
-                iqr = .("IQR"),
-                eti = .("Equal-Tailed Interval"),
-                hdi = .("Highest Density Interval"),
-                ci = .("Equal-Tailed Interval (CI)"),
-                mahalanobis = .("Mahalanobis distance"),
-                mahalanobis_robust = .("Robust Mahalanobis distance (OGK)"),
-                mcd = .("MCD"),
-                optics = .("OPTICS"),
-                lof = .("LOF"),
-                ics = .("ICS")
-            )
-            col_to_method_map <- c(
-                Outlier_Zscore_robust = "zscore_robust",
-                Outlier_Zscore = "zscore",
-                Outlier_IQR = "iqr",
-                Outlier_eti = "eti",
-                Outlier_hdi = "hdi",
-                Outlier_ci = "ci",
-                Outlier_Mahalanobis = "mahalanobis",
-                Outlier_Mahalanobis_robust = "mahalanobis_robust",
-                Outlier_MCD = "mcd",
-                Outlier_OPTICS = "optics",
-                Outlier_LOF = "lof",
-                Outlier_ICS = "ics"
-            )
+            method_label_map <- private$.methodLabels()
+            col_to_method_map <- private$.methodColumns()
             format_method_list <- function(ms) {
                 lbls <- vapply(ms, function(m) {
                     if (m %in% names(method_label_map)) method_label_map[[m]] else m
@@ -2138,8 +2141,15 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     } else {
                         "text"
                     }
-                    # Native jmvcore::Table escapes display text itself; do not htmlEscape() here.
-                    col_title <- raw_col
+                    col_title <- if (startsWith(raw_col, "Outlier_")) {
+                        .pasteT(.("Flagged by {method}"), method = private$.methodTitle(raw_col))
+                    } else if (startsWith(raw_col, "Distance_")) {
+                        key <- sub("^Distance_", "Outlier_", raw_col)
+                        .pasteT(.("Score for {method}"), method = private$.methodTitle(key))
+                    } else {
+                        switch(raw_col, Row = .("Row"), "Driven by" = .("Driven by"),
+                               Proportion_Outlier = .("Proportion flagged"), .descriptivesCellText(raw_col))
+                    }
                     if (ck %in% existing) {
                         col_obj <- tbl$getColumn(ck)
                         col_obj$setTitle(col_title)
@@ -2158,13 +2168,13 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         if (is.null(v) || length(v) == 0L || is.na(v)) {
                             vals[[ck]] <- ""
                         } else if (identical(raw_col, "Row")) {
-                            vals[[ck]] <- as.character(v)
+                            vals[[ck]] <- .descriptivesCellText(v)
                         } else if (is.logical(v)) {
                             vals[[ck]] <- if (isTRUE(v)) .("Yes") else .("No")
                         } else if (is.numeric(v)) {
                             vals[[ck]] <- if (is.finite(v)) as.numeric(v) else ""
                         } else {
-                            vals[[ck]] <- as.character(v)
+                            vals[[ck]] <- .descriptivesCellText(v)
                         }
                     }
                     tbl$addRow(rowKey = as.character(ri), values = vals)
@@ -2218,7 +2228,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         if (all(is.na(vals))) {
                             failed_cols <- c(failed_cols, col)
                             tbl$addRow(rowKey = col, values = list(
-                                method = col,
+                                method = private$.methodTitle(col),
                                 outliers = "",
                                 pct_flagged = ""
                             ))
@@ -2226,7 +2236,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                             n_flagged <- as.integer(sum(as.logical(vals), na.rm = TRUE))
                             prop <- if (n_total > 0L) n_flagged / n_total else ""
                             tbl$addRow(rowKey = col, values = list(
-                                method = col,
+                                method = private$.methodTitle(col),
                                 outliers = n_flagged,
                                 pct_flagged = prop
                             ))
@@ -2235,7 +2245,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
 
                     active_cols <- setdiff(valid_cols, failed_cols)
                     if (length(failed_cols) > 0L) {
-                        tbl$setNote("unclassified_methods", .pasteT(.("Method(s) Not Classified: {failedCols} returned NA for all observations (for example, duplicate/tied values in LOF) and are shown blank and excluded from the agreement denominator below."), failedCols = paste(failed_cols, collapse = ", ")))
+                        tbl$setNote("unclassified_methods", .pasteT(.("Method(s) Not Classified: {failedCols} returned NA for all observations and are shown blank and excluded from the agreement denominator below."), failedCols = paste(vapply(failed_cols, private$.methodTitle, ""), collapse = ", ")))
                     }
                     if (length(active_cols) > 0L) {
                         flags <- as.matrix(detailed_data[, active_cols, drop = FALSE])

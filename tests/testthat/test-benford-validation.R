@@ -261,11 +261,10 @@ test_that("VAL-benford-C11 Detailed Analysis Results 1-digit table matches hand 
     4.1, 45.0, 470.0, 5.5, 560.0, 6.8, 670.0, 7.4, 780.0, 8.9, 890.0, 9.5
   )
   r <- bf_run(data = data.frame(v = tiny30), var = "v", digits = 1)
-  lines <- strsplit(r$text$content, "\n")[[1]]
-  rows <- grep("^[1-9]\\s+\\|", lines, value = TRUE)
-  expect_length(rows, 9L)
-  obs_pct <- as.numeric(sub("^.*\\|.*\\|\\s*([0-9.]+)%\\s*\\|.*$", "\\1", rows))
-  expect_equal(obs_pct, round(100 * c(9, 5, 4, 3, 2, 2, 2, 2, 1) / 30, 1), tolerance = 1e-8)
+  rows <- r$digitDistribution$asDF
+  expect_equal(rows$leadingDigits, 1:9)
+  expect_equal(rows$observed, c(9, 5, 4, 3, 2, 2, 2, 2, 1) / 30, tolerance = 1e-12)
+  expect_equal(sum(rows$observed), 1)
 })
 
 test_that("VAL-benford-C12 Leading-Digit Bin Membership aligns rows, protects PHI, preserves non-ASCII names", {
@@ -276,12 +275,11 @@ test_that("VAL-benford-C12 Leading-Digit Bin Membership aligns rows, protects PH
   d <- data.frame(patient_phi = paste0("PAT-", seq_along(x_nf)), v = x_nf, stringsAsFactors = FALSE)
   r <- bf_run(data = d, var = "v", digits = 1)
   expect_false(grepl("PAT-", r$text2$content, fixed = TRUE))
-  pairs <- regmatches(r$text2$content, gregexpr("(?m)^\\s*([0-9]+)\\s+([0-9.eE+-]+)\\s*$", r$text2$content, perl = TRUE))[[1]]
-  expect_gt(length(pairs), 5L)
-  rows <- as.integer(sub("^\\s*([0-9]+).*", "\\1", pairs))
-  vals <- as.numeric(sub("^\\s*[0-9]+\\s+", "", pairs))
-  expect_true(all(rows >= 5L))
-  expect_true(all(abs(x_nf[rows] - vals) <= pmax(1e-3, 1e-4 * abs(vals))))
+  pairs <- r$binMembership$asDF
+  expect_gt(nrow(pairs), 5L)
+  expect_identical(names(pairs), c("row", "value", "leadingDigits"))
+  expect_true(all(pairs$row >= 5L))
+  expect_equal(x_nf[pairs$row], pairs$value)
 
   # Non-ASCII + space column name
   nm <- "Gr\u{00E9}ade sc (ng/mL)"
@@ -344,19 +342,17 @@ test_that("VAL-benford-C15 Welcome visibility works when called with no argument
   expect_false(isTRUE(r0$summary$visible))
 })
 
-test_that("VAL-benford-C16 Bundled troponin example matches .a.yaml docstring and invalid digits are rejected", {
+test_that("VAL-benford-C16 Bundled survival example matches .a.yaml docstring and invalid digits are rejected", {
   # Oracle: jamovi/benford.a.yaml usage example + option schema bounds (min=1, max=3)
   skip_if_not_installed("benford.analysis")
-  skip_if_not(exists("timeroc_cardiovascular_risk", envir = bf_ns, inherits = TRUE))
-  d_trop <- get("timeroc_cardiovascular_risk", envir = bf_ns, inherits = TRUE)
-  r <- bf_run(data = d_trop, var = "troponin_level")
-  expect_identical(as.integer(bf_row(r, "Sample Size")$value), 400L)
-  expect_identical(sprintf("%.2f", r$plot$state$stats$chisq$p.value), "0.70")
+  data("sarcoma_ihc_data", package = bf_pkg, envir = environment())
+  r <- bf_run(data = sarcoma_ihc_data, var = "Overall_Survival_Months")
+  expect_identical(as.integer(bf_row(r, "Sample Size")$value), 300L)
+  expect_identical(sprintf("%.2f", r$plot$state$stats$chisq$p.value), "0.30")
   expect_identical(bf_row(r, "Assessment")$value, "No departure detected")
 
-  expect_error(bf_run(data = d_trop, var = "troponin_level", digits = 0))
-  expect_error(bf_run(data = d_trop, var = "troponin_level", digits = 4))
-  expect_error(bf_run(data = d_trop, var = "troponin_level", digits = 1.5))
+  for (digits in c(0, 4, 1.5))
+    expect_error(bf_run(data = sarcoma_ihc_data, var = "Overall_Survival_Months", digits = digits))
 })
 
 # ==============================================================================
@@ -414,9 +410,8 @@ test_that("VAL-benford-03 (C05) Summary Row 3 does not claim Assessment is based
 
 test_that("VAL-benford-04 (C10) Clinical Report qualifies unreliable MAD conformity label below reliability N", {
   skip_if_not_installed("benford.analysis")
-  skip_if_not(exists("timeroc_cardiovascular_risk", envir = bf_ns, inherits = TRUE))
-  d_trop <- get("timeroc_cardiovascular_risk", envir = bf_ns, inherits = TRUE)
-  r <- bf_run(data = d_trop, var = "troponin_level", digits = 2)
+  data("sarcoma_ihc_data", package = bf_pkg, envir = environment())
+  r <- bf_run(data = sarcoma_ihc_data, var = "Overall_Survival_Months", digits = 2)
   txt <- bf_strip_html(r$reportSentence$content)
   expect_false(grepl("(Nonconformity)", txt, fixed = TRUE) &&
                !grepl("not reliable|unreliable|noise", txt, ignore.case = TRUE))

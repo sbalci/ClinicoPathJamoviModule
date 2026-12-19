@@ -1,5 +1,5 @@
 #' @title Summary of Continuous Variables with Distribution Diagnostics
-#' @return Text and an HTML summary table (with optional distribution diagnostics)
+#' @return Numerical statistics, visual summaries and optional distribution diagnostics.
 #'
 #' @importFrom R6 R6Class
 #' @import jmvcore
@@ -11,7 +11,14 @@
 NULL
 
 summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataClass",
-    inherit = summarydataBase, private = list(
+    inherit = summarydataBase,
+    public = list(
+        init = function(noThrow = FALSE) {
+            private$.data <- .descriptivesInput(private$.data, self$options)
+            super$init(noThrow = noThrow)
+        }
+    ),
+    private = list(
 
         # Escape character values (including OptionVariables column names) and drop
         # undeclared option names or list payloads when exporting R syntax, so
@@ -39,11 +46,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
         # Per-run cache of Shapiro-Wilk results keyed by variable name
         .shapiroCache = NULL,
 
-        # Notice collection helpers. A single Preformatted (plain-text) output
-        # item keeps all data-quality and rendering notices deduplicated,
-        # deterministic, and HTML-free (project convention: notice content is
-        # plain text). Data-quality problems such as a dropped variable belong
-        # here, not in the introductory data panel.
+        # Keep native notices deduplicated within each run.
         .noticeList = list(),
 
         .addNotice = function(type, title, content) {
@@ -70,16 +73,20 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
         # this an early return leaves the previous selection's mean/SD line on
         # screen next to a variable the user has already deselected.
         .clearComputedOutputs = function() {
-            self$results$text$setContent("")
-            self$results$text1$setContent("")
-            self$results$clinicalInterpretation$setContent("")
-            self$results$outlierReport$setContent("")
-            self$results$reportSentences$setContent("")
+            self$results$text$setContent("<div></div>")
+            self$results$text1$setContent("<div></div>")
+            self$results$clinicalInterpretation$setContent("<div></div>")
+            self$results$outlierReport$setContent("<div></div>")
+            self$results$reportSentences$setContent("<div></div>")
         },
 
         .run = function() {
         # Reset per-run state (the R6 instance persists across runs).
         private$.shapiroCache <- list()
+        .deleteTableRows(self$results$statistics)
+        private$.clearComputedOutputs()
+        self$results$aboutAnalysis$setContent("<div></div>")
+        self$results$glossary$setContent("<div></div>")
         private$.noticeList <- list()
         private$.renderNotices()
         # Check if variables have been selected. If not, display a welcoming message with instructions.
@@ -94,14 +101,13 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 self$results$aboutAnalysis$setContent(private$.generateAboutContent())
                 self$results$glossary$setContent(private$.generateGlossary())
             } else {
-                self$results$aboutAnalysis$setContent("")
-                self$results$glossary$setContent("")
+                self$results$aboutAnalysis$setContent("<div></div>")
+                self$results$glossary$setContent("<div></div>")
             }
-            private$.clearComputedOutputs()
             return()
         } else {
             # Clear any introductory message if variables are selected.
-            self$results$todo$setContent("")
+            self$results$todo$setContent("<div></div>")
             # The condition is zero ROWS, not zero complete rows - the two send
             # a user looking in completely different places, and the usual cause
             # of an empty frame here is an over-restrictive row filter.
@@ -153,24 +159,12 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
 
             vars <- setdiff(vars, vars_to_remove)
 
-            if (length(vars) == 0) {
-                if (self$options$show_guidance) {
-                    self$results$aboutAnalysis$setContent(private$.generateAboutContent())
-                    self$results$glossary$setContent(private$.generateGlossary())
-                } else {
-                    self$results$aboutAnalysis$setContent("")
-                    self$results$glossary$setContent("")
-                }
-                private$.clearComputedOutputs()
-                return()
-            }
-
-            if (self$options$distr && length(vars) > 1) {
-                private$.addNotice(
-                    "INFO",
-                    .("Multiple distribution diagnostics"),
-                    .("A separate Shapiro-Wilk test is reported for each variable without multiplicity adjustment. Treat these as exploratory distribution checks, not confirmatory hypothesis tests, and interpret them with the visual summaries.")
-                )
+            if (length(vars) == 0L) {
+                private$.noticeList <- list()
+                private$.renderNotices()
+                jmvcore::reject(
+                    .("No usable numeric variables remain. Every selected variable is nonnumeric or entirely missing. Check the selection and active filters."),
+                    code = "no_usable_variables")
             }
 
             # Summaries use each variable's own non-missing observations rather
@@ -238,14 +232,22 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 # Calculate all statistics at once with specified decimal places
                 decimal_places <- self$options$decimal_places
                 
-                mean_x <- private$.fmtNum(mean(numeric_data, na.rm = TRUE), decimal_places)
-                sd_x <- private$.fmtNum(private$.safeSd(numeric_data), decimal_places)
-                median_x <- private$.fmtNum(median(numeric_data, na.rm = TRUE), decimal_places)
-                quartiles_x <- unname(stats::quantile(numeric_data, probs = c(0.25, 0.75), na.rm = TRUE, type = 7))
-                q1_x <- private$.fmtNum(quartiles_x[1], decimal_places)
-                q3_x <- private$.fmtNum(quartiles_x[2], decimal_places)
-                min_x <- private$.fmtNum(min(numeric_data, na.rm = TRUE), decimal_places)
-                max_x <- private$.fmtNum(max(numeric_data, na.rm = TRUE), decimal_places)
+                center <- mean(numeric_data, na.rm = TRUE)
+                spread <- private$.safeSd(numeric_data)
+                qs <- unname(stats::quantile(numeric_data, probs = c(0, .25, .5, .75, 1),
+                                             na.rm = TRUE, type = 7))
+                self$results$statistics$addRow(
+                    rowKey = myvar, values = list(
+                        variable = .descriptivesCellText(myvar), n = n_x, missing = missing_x,
+                        mean = center, sd = if (is.finite(spread)) spread else "",
+                        minimum = qs[1], q1 = qs[2], median = qs[3], q3 = qs[4], maximum = qs[5]))
+                mean_x <- private$.fmtNum(center, decimal_places)
+                sd_x <- private$.fmtNum(spread, decimal_places)
+                median_x <- private$.fmtNum(qs[3], decimal_places)
+                q1_x <- private$.fmtNum(qs[2], decimal_places)
+                q3_x <- private$.fmtNum(qs[4], decimal_places)
+                min_x <- private$.fmtNum(qs[1], decimal_places)
+                max_x <- private$.fmtNum(qs[5], decimal_places)
                 dist_text <- ""
                 # If the distribution diagnostics option is enabled, add additional tests.
                 if (self$options$distr) {
@@ -293,7 +295,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                                     notice_type,
                                     .("Shapiro-Wilk sensitivity to ties"),
                                     private$.fmtVar(
-                                        .("{variable} has {percent}% tied values ({unique} distinct values among {n} observations); rounding or discretization ties inflate Shapiro-Wilk false-positive rates, so rely primarily on visual inspection rather than the p-value alone."),
+                                        .("{variable} has {percent}% repeated observations beyond the first occurrence of each value ({unique} distinct values among {n} observations); rounding or discretization ties inflate Shapiro-Wilk false-positive rates, so rely primarily on visual inspection rather than the p-value alone."),
                                         myvar,
                                         percent = formatC(tie_pct, format = "f", digits = 1),
                                         unique = n_unique,
@@ -336,8 +338,8 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                         skew_num <- moments::skewness(moments_x)
                         kurt_num <- moments::kurtosis(moments_x)
                     }
-                    skew_val <- private$.fmtNum(skew_num)
-                    kurt_val <- private$.fmtNum(kurt_num)
+                    skew_val <- private$.fmtNum(skew_num, max(2L, decimal_places))
+                    kurt_val <- private$.fmtNum(kurt_num, max(2L, decimal_places))
                     skew_available <- length(valid_data) >= 3 && n_unique > 1 && is.finite(skew_num)
                     # For n = 3, unadjusted Pearson kurtosis b2 is algebraically
                     # identical to 1.5 for every non-constant 3-point sample;
@@ -467,6 +469,15 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 paste0(summary_text, dist_text, "<br><br>")
             }
             results <- purrr::map(.x = var_list, .f = mysummary)
+            # Count only the tests reported above, excluding skipped or failed tests.
+            if (self$options$distr &&
+                sum(vapply(private$.shapiroCache, function(x) !is.null(x$value), logical(1))) > 1L) {
+                private$.addNotice(
+                    "INFO",
+                    .("Multiple distribution diagnostics"),
+                    .("Shapiro-Wilk tests are reported for eligible variables without multiplicity adjustment. Treat these as exploratory distribution checks, not confirmatory hypothesis tests, and interpret them with the visual summaries.")
+                )
+            }
             # Collapse the per-variable summary strings into a single HTML string.
             # setContent() on an Html result item writes to a non-repeated protobuf
             # field, so a length > 1 vector (multiple variables) triggers a
@@ -571,9 +582,9 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 self$results$aboutAnalysis$setContent(private$.generateAboutContent())
                 self$results$glossary$setContent(private$.generateGlossary())
             } else {
-                self$results$clinicalInterpretation$setContent("")
-                self$results$aboutAnalysis$setContent("")
-                self$results$glossary$setContent("")
+                self$results$clinicalInterpretation$setContent("<div></div>")
+                self$results$aboutAnalysis$setContent("<div></div>")
+                self$results$glossary$setContent("<div></div>")
             }
             
             # Generate outlier detection report if enabled
@@ -581,7 +592,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 outlier_report <- private$.generateOutlierReport(var_list, dataset)
                 self$results$outlierReport$setContent(outlier_report)
             } else {
-                self$results$outlierReport$setContent("")
+                self$results$outlierReport$setContent("<div></div>")
             }
             
             # Generate report sentences if enabled
@@ -589,7 +600,7 @@ summarydataClass <- if (requireNamespace("jmvcore")) R6::R6Class("summarydataCla
                 report_sentences <- private$.generateReportSentences(var_list, dataset)
                 self$results$reportSentences$setContent(report_sentences)
             } else {
-                self$results$reportSentences$setContent("")
+                self$results$reportSentences$setContent("<div></div>")
             }
         }
         },

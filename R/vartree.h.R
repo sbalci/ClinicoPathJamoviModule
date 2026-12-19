@@ -586,7 +586,9 @@ vartreeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'}
 #' @param data The data as a data frame.
 #' @param vars Categorical variables for tree construction.
-#' @param percvar Variable for percentage calculations.
+#' @param percvar Reference variable for node percentages. With missing-value
+#'   exclusion, a chosen reference level and percentages enabled, its missing
+#'   values exclude cases from the entire tree and pattern table.
 #' @param percvarLevel Specific level for percentage calculations.
 #' @param summaryvar Continuous variable for statistical summaries (mean/SD or
 #'   median/IQR) in tree nodes.
@@ -615,13 +617,18 @@ vartreeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param follow Variable for conditional following of tree branches.
 #' @param followLevel1 First level for follow condition.
 #' @param followLevel2 Second level for follow condition.
-#' @param excl Exclude rows with missing values from analysis.
+#' @param excl Exclude rows missing any tree variable, the selected continuous
+#'   summary variable or an active reference variable. The reference is active
+#'   only with a selected level and percentages enabled.
 #' @param vp Calculate percentages based on valid (non-missing) values.
 #' @param horizontal Display tree in horizontal orientation.
 #' @param sline Display variable names and values on same line.
 #' @param varnames Show variable names in tree nodes.
 #' @param nodelabel Show labels for tree nodes.
-#' @param pct Display percentages in tree nodes.
+#' @param pct Pattern or sequence percentages use all analyzed cases. Child
+#'   nodes use their parent as the base. Reference percentages use recorded
+#'   reference values within each node. With exclusion enabled and a reference
+#'   level selected, this option can change the analyzed sample.
 #' @param pctdigits Number of decimal places for displayed node,
 #'   reference-level, and pattern-table percentages (0 to 2).
 #' @param showcount Display counts in tree nodes.

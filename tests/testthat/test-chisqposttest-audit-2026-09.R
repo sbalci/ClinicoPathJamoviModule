@@ -36,18 +36,11 @@ test_that("fractional weighted counts are refused, whole-number counts run", {
   small <- data.frame(rows = factor(c("A", "A", "B", "B")),
                       cols = factor(c("X", "Y", "X", "Y")),
                       n = c(4.5, 2.5, 3, 5.5))
-  res <- ClinicoPath::chisqposttest(data = small, rows = "rows", cols = "cols",
-                                    counts = "n", showAssumptionsCheck = TRUE)
-  expect_match(.native_notice_text(res), "whole numbers")
-  expect_match(as.character(res$todo$content), "whole numbers")
-
-  res <- ClinicoPath::chisqposttest(data = audit_counts(0.5), rows = "rows", cols = "cols",
-                                    counts = "n", showClinicalSummary = TRUE,
-                                    copyReadySentences = TRUE, showAssumptionsCheck = TRUE,
-                                    exportResults = TRUE)
-  expect_match(.native_notice_text(res), "whole numbers")
-  # nothing downstream is computed from a refused table
-  expect_false(grepl("n = 84.5", as.character(res$clinicalSummary$content), fixed = TRUE))
+  expect_error(ClinicoPath::chisqposttest(data = small, rows = "rows", cols = "cols",
+      counts = "n", showAssumptionsCheck = TRUE), "whole numbers")
+  expect_error(ClinicoPath::chisqposttest(data = audit_counts(0.5), rows = "rows", cols = "cols",
+      counts = "n", showClinicalSummary = TRUE, copyReadySentences = TRUE,
+      showAssumptionsCheck = TRUE, exportResults = TRUE), "whole numbers")
 
   # whole-number totals still run and still print as integers
   res <- ClinicoPath::chisqposttest(data = audit_counts(0), rows = "rows", cols = "cols",

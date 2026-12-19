@@ -68,6 +68,8 @@ categorizeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             private$..seed <- jmvcore::OptionInteger$new(
                 "seed",
                 seed,
+                min=-2147483647,
+                max=2147483647,
                 default=20240101)
             private$..labels <- jmvcore::OptionList$new(
                 "labels",

@@ -242,9 +242,7 @@ test_that("C01, C06, C08, C14, C15, C19-C22 guard thresholds and degenerate inpu
   # Jamovi Nominal integer factor carrying values attribute must not be silently coerced to level codes
   f_nom <- factor(c(10, 20, 30, 40, 50))
   attr(f_nom, "values") <- as.integer(levels(f_nom))
-  r_nom <- val_run(data = data.frame(x = f_nom), vars = "x")
-  expect_match(as.character(.native_notice_text(r_nom)), "Variable excluded", fixed = TRUE)
-  expect_identical(as.character(r_nom$text$content), "")
+  expect_error(val_run(data = data.frame(x = f_nom), vars = "x"), "No usable numeric")
 
   # Sample size boundaries n = 2, 3, 4
   r_n2 <- val_run(data = data.frame(x = c(1, 5)), vars = "x", distr = TRUE, outliers = TRUE)
@@ -292,11 +290,11 @@ test_that("C02, C11, C17, C27 exhaustive option combinations and decimal_places 
       report_sentences = g$report_sentences, show_guidance = g$show_guidance
     )
     expect_identical(grepl("Distribution diagnostics", as.character(r$text$content), fixed = TRUE), g$distr)
-    expect_identical(nzchar(as.character(r$outlierReport$content)), g$outliers)
-    expect_identical(nzchar(as.character(r$reportSentences$content)), g$report_sentences)
-    expect_identical(nzchar(as.character(r$clinicalInterpretation$content)), g$show_guidance)
-    expect_identical(nzchar(as.character(r$aboutAnalysis$content)), g$show_guidance)
-    expect_identical(nzchar(as.character(r$glossary$content)), g$show_guidance)
+    expect_identical(as.character(r$outlierReport$content) != "<div></div>", g$outliers)
+    expect_identical(as.character(r$reportSentences$content) != "<div></div>", g$report_sentences)
+    expect_identical(as.character(r$clinicalInterpretation$content) != "<div></div>", g$show_guidance)
+    expect_identical(as.character(r$aboutAnalysis$content) != "<div></div>", g$show_guidance)
+    expect_identical(as.character(r$glossary$content) != "<div></div>", g$show_guidance)
   }
 })
 
@@ -561,8 +559,8 @@ test_that("CFULL-summarydata-01: Shapiro-Wilk tie notice substitutes {percent} c
   r_hist <- val_run(data = ClinicoPath::histopathology, vars = c("Age", "OverallTime"), distr = TRUE)
   nt_hist <- as.character(.native_notice_text(r_hist))
   expect_no_match(nt_hist, "\\{[A-Za-z0-9_]+\\}")
-  expect_match(nt_hist, "Age has 80\\.3% tied values \\(49 distinct values among 249 observations\\)")
-  expect_match(nt_hist, "OverallTime has 36\\.3% tied values \\(158 distinct values among 248 observations\\)")
+  expect_match(nt_hist, "Age has 80\\.3% repeated observations beyond the first occurrence of each value \\(49 distinct values among 249 observations\\)")
+  expect_match(nt_hist, "OverallTime has 36\\.3% repeated observations beyond the first occurrence of each value \\(158 distinct values among 248 observations\\)")
 })
 
 test_that("CFULL-summarydata-02: exact 20% and 50% tie boundaries fire reliably without IEEE-754 miss", {
@@ -571,14 +569,14 @@ test_that("CFULL-summarydata-02: exact 20% and 50% tie boundaries fire reliably 
   r20 <- val_run(data = d20, vars = "x", distr = TRUE)
   nt20 <- as.character(.native_notice_text(r20))
   expect_true(.native_notice_has(r20, "INFO", "Shapiro-Wilk sensitivity to ties"))
-  expect_match(nt20, "Shapiro-Wilk sensitivity to ties: x has 20\\.0% tied values \\(16 distinct values among 20 observations\\)")
+  expect_match(nt20, "Shapiro-Wilk sensitivity to ties: x has 20\\.0% repeated observations beyond the first occurrence of each value \\(16 distinct values among 20 observations\\)")
 
   # Exact 50% ties at n = 30: unique = 15 -> WARNING
   d50 <- data.frame(x = c(1:14, rep(15, 16)))
   r50 <- val_run(data = d50, vars = "x", distr = TRUE)
   nt50 <- as.character(.native_notice_text(r50))
   expect_true(.native_notice_has(r50, "WARNING", "Shapiro-Wilk sensitivity to ties"))
-  expect_match(nt50, "Shapiro-Wilk sensitivity to ties: x has 50\\.0% tied values \\(15 distinct values among 30 observations\\)")
+  expect_match(nt50, "Shapiro-Wilk sensitivity to ties: x has 50\\.0% repeated observations beyond the first occurrence of each value \\(15 distinct values among 30 observations\\)")
 })
 
 test_that("CFULL-summarydata-03: notices render in strict severity priority order (STRONG_WARNING > WARNING > INFO)", {
@@ -734,6 +732,7 @@ test_that("SEC-summarydata-02: .run() rejects out-of-range decimal_places even u
     an$init(noThrow = TRUE)
     suppressWarnings(suppressMessages(an$run(noThrow = TRUE)))
     expect_identical(an$.__enclos_env__$private$.status, "error")
-    expect_identical(as.character(an$results$text$content), "")
+    expect_identical(as.character(an$results$text$content), "<div></div>")
+    expect_equal(an$results$statistics$rowCount, 0L)
   }
 })

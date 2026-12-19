@@ -145,8 +145,9 @@ frequency.}
 ComplexUpset engine only; UpSetR does not filter intersections by minimum
 size.}
 
-\item{showAnnotations}{Add percentage labels to intersection sizes in
-ComplexUpset plots or enhanced text scaling in UpSetR plots.}
+\item{showAnnotations}{Show intersection counts with larger text on the
+classic UpSet plot and add percentages to counts on the annotated UpSet
+plot.}
 
 \item{explanatory}{Show all four explanatory panels at once - About This
 Analysis, Clinical Summary, Copy-Ready Clinical Summary and Interpretation
@@ -226,7 +227,6 @@ interpretations.}
 \value{
 A results object containing:
 \tabular{llllll}{
-\code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
 \code{results$summary} \tab \tab \tab \tab \tab a table \cr
 \code{results$plotGgvenn} \tab \tab \tab \tab \tab an image \cr

@@ -221,18 +221,16 @@ test_that("C04 & C05: metamorphic invariance, raw vs aggregated parity, and inva
   # Negative, fractional, and Inf counts are refused cleanly
   for (bad in list(c(10, -1, 10, 10), c(10.5, 10, 10, 10), c(Inf, 10, 10, 10))) {
     db <- data.frame(rows = factor(c("A", "A", "B", "B")), cols = factor(c("X", "Y", "X", "Y")), n = bad)
-    rb <- chisqposttest(data = db, rows = "rows", cols = "cols", counts = "n")
-    expect_true(is.na(rb$chisqTable$asDF$value[1]))
-    expect_match(.native_notice_text(rb), "whole numbers", fixed = TRUE)
+    expect_error(chisqposttest(data = db, rows = "rows", cols = "cols", counts = "n"),
+                 "whole numbers")
   }
 })
 
 test_that("C05 / VAL-chisqposttest-05: rows == cols with counts does not crash with unhandled array error", {
   # Oracle: degenerate input contract (actionable refusal instead of 1D xtabs crash)
   d_dupvar <- data.frame(rows = factor(c("A", "B", "C")), n = c(10, 20, 30))
-  res <- chisqposttest(data = d_dupvar, rows = "rows", cols = "rows", counts = "n")
-  expect_true(is.na(res$chisqTable$asDF$value[1]))
-  expect_true(.native_notice_has(res, "ERROR"))
+  expect_error(chisqposttest(data = d_dupvar, rows = "rows", cols = "rows", counts = "n"),
+               "two different variables")
 })
 
 test_that("C06 & C09: pairwise Bonferroni, Holm, BH/FDR and chunked (m=28 > 25) match from-scratch formulas", {
@@ -337,13 +335,11 @@ test_that("C12 & C13: adjusted standardized residuals match Agresti (2013) Table
   expect_equal(unname(r_ag$plot$state$stdres[1, ]), c(4.502053521, 0.699451703, -5.315945543), tolerance = 1e-6)
   expect_equal(r_ag$plot$state$critical, stats::qnorm(1 - 0.05 / 12), tolerance = 1e-10)
 
-  # Exact boundary |z| == 2.0 is not flagged under strict '>' (inspect tbody only, excluding legend prose)
+  # Exact boundary |z| == 2.0 is not flagged under strict '>' (inspect the native cell classifications)
   mat_z2 <- matrix(c(30, 20, 20, 30), 2, byrow = TRUE, dimnames = list(c("A", "B"), c("X", "Y")))
   r_z2 <- chisqposttest(data = .val_agg_table(mat_z2), rows = "rows", cols = "cols", counts = "n",
                         showResiduals = TRUE, residualsCriterion = "fixed", residualsCutoff = 2.0)
-  tbody_z2 <- regmatches(as.character(r_z2$residualsAnalysis$content),
-                         regexpr("<tbody>.*</tbody>", as.character(r_z2$residualsAnalysis$content)))
-  expect_false(grepl("Over-represented|Under-represented", tbody_z2))
+  expect_equal(r_z2$residualCells$asDF$interpretation, rep("As expected", 4))
 
   # Jamovi redraw with private$.data <- NULL
   opts <- ClinicoPath:::chisqposttestOptions$new(rows = "Gender", cols = "Party", counts = "Count", plot = TRUE)
@@ -562,7 +558,10 @@ test_that("IR-01: Fisher omnibus, Fisher pairwise, and error states serialize bl
   expect_false(grepl("d:\\s*nan", as.character(r_fis3$posthocTable$asProtoBuf()), ignore.case = TRUE))
 
   d_emp <- data.frame(rows = factor(character(0)), cols = factor(character(0)))
-  r_emp <- chisqposttest(data = d_emp, rows = "rows", cols = "cols")
+  a_emp <- ClinicoPath:::chisqposttestClass$new(
+    options = ClinicoPath:::chisqposttestOptions$new(rows = "rows", cols = "cols"), data = d_emp)
+  expect_error(a_emp$run(), "no (complete) rows", fixed = TRUE)
+  r_emp <- a_emp$results
   expect_true(is.na(r_emp$chisqTable$asDF$value[1]))
   expect_false(grepl("d:\\s*nan", as.character(r_emp$chisqTable$asProtoBuf()), ignore.case = TRUE))
 })
@@ -638,7 +637,8 @@ test_that("IR-04: posthocTable 'twolevel' footnote clears on non-significant, 2x
   a$.__enclos_env__$private$.data <- .val_agg_table(mat1); a$run()
   expect_true(is.null(a$results$posthocTable$notes[["twolevel"]]))
 
-  a$.__enclos_env__$private$.data <- data.frame(rows = factor(character(0)), cols = factor(character(0)), n = numeric(0)); a$run()
+  a$.__enclos_env__$private$.data <- data.frame(rows = factor(character(0)), cols = factor(character(0)), n = numeric(0))
+  expect_error(a$run(), "no (complete) rows", fixed = TRUE)
   expect_true(is.null(a$results$posthocTable$notes[["twolevel"]]))
 })
 
@@ -649,7 +649,7 @@ test_that("IR-05: HTML-tag-like category '<pT2' is sanitized in posthocTable and
   res <- chisqposttest(data = .val_agg_table(mat_p), rows = "rows", cols = "cols", counts = "n", exportResults = TRUE)
   expect_false(grepl("<pT2", as.character(res$posthocTable$asProtoBuf()), fixed = TRUE))
   expect_false(grepl("<pT2", as.character(res$exportTable$asProtoBuf()), fixed = TRUE))
-  expect_match(as.character(res$contingencyTable$content), "&lt;pT2", fixed = TRUE)
+  expect_equal(res$contingencyTable$asDF$rowLevel[1], "< pT2")
 })
 
 test_that("IR-06, IR-07, IR-08, IR-09, IR-10, IR-11, IR-13: clinical wording, alpha/m precision, MC B, and ultra-tight p", {
@@ -700,7 +700,7 @@ test_that("IR-06, IR-07, IR-08, IR-09, IR-10, IR-11, IR-13: clinical wording, al
   expect_match(as.character(r_ut$clinicalSummary$content), "p &lt; 0.05", fixed = TRUE)
 })
 
-test_that("Release check: empty variable selection initializes safely and full-options run populates all 17 outputs", {
+test_that("Release check: empty variable selection initializes safely and full-options run populates native grids and prose", {
   df_empty_vars <- data.frame(
     Treatment = factor(c("Drug A", "Drug B", "Placebo", NA)),
     Response = factor(c("Complete", "Partial", "None", "Complete"))
@@ -724,11 +724,14 @@ test_that("Release check: empty variable selection initializes safely and full-o
     showAssumptionsCheck = TRUE, showGlossary = TRUE
   )
   expect_equal(nrow(r_all$chisqTable$asDF), 1L)
+  expect_equal(nrow(r_all$contingencyTable$asDF), 9L)
+  expect_equal(nrow(r_all$residualCells$asDF), 9L)
+  expect_equal(nrow(r_all$pairwiseCells$asDF), 36L)
   expect_true(nrow(r_all$posthocTable$asDF) == 6L)
   expect_true(nrow(r_all$exportTable$asDF) > 10L)
   expect_true(r_all$posthocTable$columns$phi_ci$title == "Bootstrap 95% CI (Cram\u00e9r's V)")
   for (panel in c("assumptionsCheck", "clinicalSummary", "educationalOverview",
-                  "weightedDataInfo", "contingencyTable", "residualsGuidance",
+                  "weightedDataInfo", "residualsGuidance",
                   "residualsAnalysis", "multipleTestingInfo", "detailedComparisons",
                   "reportSentences", "glossaryPanel")) {
     expect_true(nchar(as.character(r_all[[panel]]$content)) > 20L, info = panel)
@@ -743,7 +746,8 @@ test_that("Review hygiene: silent plot render, aligned excl notice, no duplicate
   # 1. Assumption STRONG_WARNING appears in notices and is not duplicated in todo
   r_small <- chisqposttest(data = .val_agg_table(mat_small), rows = "rows", cols = "cols", counts = "n")
   expect_match(.native_notice_text(r_small), "Sample too small", fixed = TRUE)
-  expect_equal(as.character(r_small$todo$content), "")
+  expect_false(r_small$todo$visible)
+  expect_identical(trimws(r_small$todo$content), "")
 
   # 2. excl = FALSE warning references the current UI label
   r_excl <- chisqposttest(data = .val_agg_table(mat_small), rows = "rows", cols = "cols", counts = "n", excl = FALSE)

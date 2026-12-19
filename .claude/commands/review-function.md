@@ -383,7 +383,8 @@ Checklist:
 | en.po up to date | ☐ | Reflects current code |
 | Placeholders match in msgid/msgstr | ☐ | `{n}` in both |
 | No fuzzy entries | ☐ | Review `#, fuzzy` markers |
-| Reworded strings kept their Turkish | ☐ | `python3 tools/i18n_carry_translations.py <module> --base <rev>` reads 0 to carry, 0 obsolete |
+| Reworded strings kept their Turkish | ☐ | Compare with `python3 tools/i18n_carry_translations.py <module> --base <before-rewording>`. Resolve CARRY and obsolete duplicates. Inspect REVIEW for each changed branch. |
+| Translated results | ☐ | Run both sides of changed conditions with the sibling's `tr.json` and check the displayed sentences, labels and values. A matching catalog can contain empty translations. See the [worked example](../../vignettes/jamovi_i18n_guide.md#checking-translated-output-in-the-sibling). |
 | UTF-8 encoding | ☐ | Turkish characters display |
 | **Testing** | | |
 | Tested with Turkish language | ☐ | Change jamovi language setting |

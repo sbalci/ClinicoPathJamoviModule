@@ -61,17 +61,15 @@ test_that("clean Benford data is never accused of manipulation", {
     expect_false(grepl("manipulation", txt), info = lbl)
     expect_false(grepl("IMMEDIATE REVIEW", txt), info = lbl)
     expect_false(grepl("does NOT conform", txt), info = lbl)
-    # and the output must say why the conformity label is being set aside
-    expect_match(bf_assessment(res), "sampling noise", info = lbl)
     expect_match(bf_madrow(res), "not reliable", info = lbl)
-    # NOT expect_identical(bf_finding(res), "No departure detected"): the
-    # chi-square test is correctly sized here (measured 4.8% over 400 seeds at
-    # nominal 5%), so demanding that no seed ever lands in its own 5% tail tests
-    # randomness, not behaviour - seed 1100 at n=1000 sits at the 0.5th
-    # percentile and legitimately reports a departure. What IS deterministic:
-    # every cell spans 4 decades with n >= 100, so neither gate may fire.
-    expect_true(bf_finding(res) %in% c("Departure detected", "No departure detected"),
-                info = paste(lbl, "- finding =", bf_finding(res)))
+    if (cell$d == 2 && cell$n == 150) {
+      expect_identical(bf_finding(res), "Limited evidence", info = lbl)
+      expect_match(bf_assessment(res), "expected count", info = lbl)
+    } else {
+      expect_match(bf_assessment(res), "sampling noise", info = lbl)
+      expect_true(bf_finding(res) %in% c("Departure detected", "No departure detected"),
+                  info = paste(lbl, "- finding =", bf_finding(res)))
+    }
   }
 })
 
@@ -216,22 +214,17 @@ test_that("the suspicious-values panel lists the flagged rows, not the first row
 
   x <- benford_data(2000, 11)
   res <- benford(data = data.frame(v = x), var = "v", digits = 2)
-  panel <- as.character(res$text2$content)
+  pairs <- res$binMembership$asDF
 
   b <- benford.analysis::benford(x, number.of.digits = 2)
   flagged <- as.numeric(benford.analysis::getSuspects(
     bfd = b, data = data.frame(value = x))$value)
   expect_gt(length(flagged), 0)
 
-  # The panel prints "row  value" pairs. Parse them and check the invariant that
-  # was broken: the printed row number must actually hold the printed value.
-  pairs <- regmatches(panel, gregexpr("(?m)^\\s*([0-9]+)\\s+([0-9.]+)\\s*$", panel, perl = TRUE))[[1]]
-  expect_gt(length(pairs), 5)
-
-  rows <- as.integer(sub("^\\s*([0-9]+).*", "\\1", pairs))
-  vals <- as.numeric(sub("^\\s*[0-9]+\\s+", "", pairs))
-
-  expect_true(all(abs(x[rows] - vals) < 1e-4))          # row really holds value
+  expect_gt(nrow(pairs), 5)
+  rows <- pairs$row
+  vals <- pairs$value
+  expect_equal(x[rows], vals)
   expect_true(all(vapply(vals, function(v)              # and value really flagged
     any(abs(flagged - v) < 1e-6), logical(1))))
   expect_false(identical(rows, seq_along(rows)))        # not just 1, 2, 3, ...
@@ -412,14 +405,10 @@ test_that("the bin listing caps at 100 rows and says how many it withheld", {
                               regmatches(panel, regexpr("bins: [0-9]+ /", panel))))
   expect_gt(n_flagged, 100)
 
-  # the withheld-count sentence rendered, with all three numbers substituted
-  expect_match(panel, sprintf("and %d more \\(showing the first 100 of %d\\)",
-                              n_flagged - 100, n_flagged))
+  expect_match(panel, sprintf("first 100 of %d observations", n_flagged), fixed = TRUE)
+  expect_match(panel, sprintf("remaining %d are omitted", n_flagged - 100), fixed = TRUE)
   expect_false(grepl("{", panel, fixed = TRUE))   # no unsubstituted placeholder
   expect_false(grepl("\u{2026}", panel, fixed = TRUE))  # no jmvcore miss marker
 
-  # exactly 100 data rows are printed
-  pairs <- regmatches(panel, gregexpr("(?m)^\\s*[0-9]+\\s+[0-9.]+\\s*$",
-                                      panel, perl = TRUE))[[1]]
-  expect_equal(length(pairs), 100L)
+  expect_equal(res$binMembership$rowCount, 100L)
 })

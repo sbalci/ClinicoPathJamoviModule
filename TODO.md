@@ -3,23 +3,20 @@
 The library reviewer counts TODO/FIXME comments in shipped R files as a finding, so follow-ups live here.
 `tools/release_gate.py` (`check_todo_comments`) now FAILs on one in any shipped file.
 
-### outlierdetection
-- [ ] Most user-visible prose is still outside `.()` (25 calls in ~2,100 lines; the gate's untranslated-prose
-      list names `.run`, `.validateInputs`, `.generate_plain_summary`, `.populateExclusionSummary`,
-      `.generate_interpretation_guide` and four more). Do it as one `/prepare-translation` pass, with Turkish.
+### ClinicoPathDescriptives follow-up (2026-12-19, `78ac10f`)
 
-### checkdata
-- [ ] Split `.run()` (~1,200 lines) along its seams when next opened for feature work: outlier checks,
-      distribution, plausibility, HTML rendering (Finding 5 of the same report, DEFERRED with this trigger).
-
-### chisqposttest, venn
-- [ ] 32 `.()` strings write Greek letters as `\u{3B1}`; the extractor stores the escape literally, so they never
-      match and always show in English. Rewrite as `\u03B1`, then `i18nUpdate()` and Turkish (gate WARN).
-
-### benford, summarydata
-- [ ] Parked at `ExplorationT` in the source package but still shipped in ClinicoPathDescriptives: a full
-      `_updateModules.R` run deletes them from the module, and the mirror's 00refs trim already drops their
-      citations (`moments`). Un-park both (run the release gate first) before the next full regeneration.
+- [x] Translated the [12 English messages seen in Turkish output](vignettes/jamovi_library_review_guide.md#descriptives-verification-on-2026-12-19)
+      and three more `reportcat` sentences in both catalogs. Verified adjusted summaries, missingness
+      and exclusion messages, and the four five-set warning bullets in the installed sibling.
+      The shared audit suite now repeats these [output checks](vignettes/jamovi_i18n_guide.md#checking-translated-output-in-the-sibling).
+- [ ] Split `checkdata::.run` (1,518 physical lines) by responsibility when next opened for
+      planned feature or bug work. Finding 5 stays deferred. Start with outlier checks,
+      distribution, plausibility and HTML rendering.
+- [x] The `outlierdetection` wrapping pass is present. The backend has 261 `.()` calls and
+      all 245 Turkish catalog entries referencing that backend have translations.
+- [x] The 32 braced escapes in `chisqposttest` and `venn` are gone. The power warning resolves
+      in Turkish, as does the five-set warning.
+- [x] `benford` and `summarydata` route through `Exploration` again. The sibling defines and cites `moments`.
 
 ### kappaSizeFixedN, kappaSizeCI (meddecide)
 - [ ] One restricted-ML fit: `kappaSizeCI.b.R:.rmlSlopes` still fits with BFGS over the plain simplex, the

@@ -78,6 +78,9 @@ test_that("agepyramid handles single gender data", {
     gender = rep("Female", 50)
   )
 
+  expect_error(agepyramid(data = female_only, age = "age", gender = "gender",
+                          female = "Female", male = "Male"), "'Male'.*is not a level")
+  female_only$gender <- factor(female_only$gender, levels = c("Female", "Male"))
   result1 <- agepyramid(
     data = female_only,
     age = "age",
@@ -95,6 +98,9 @@ test_that("agepyramid handles single gender data", {
     gender = rep("Male", 50)
   )
 
+  expect_error(agepyramid(data = male_only, age = "age", gender = "gender",
+                          female = "Female", male = "Male"), "'Female'.*is not a level")
+  male_only$gender <- factor(male_only$gender, levels = c("Female", "Male"))
   result2 <- agepyramid(
     data = male_only,
     age = "age",

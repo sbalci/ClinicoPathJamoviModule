@@ -11,7 +11,13 @@ test_that('vartree clears computed outputs and recovers across invalid input', {
     if (mode=='empty') p$.data <- d[FALSE,,drop=FALSE]
     if (mode=='unset') { o <- opts$option('vars'); o$value <- NULL }
     if (mode=='excluded') p$.data <- data.frame(Stage=factor(rep(NA_character_,6)))
-    p$.run()
+    if (mode == "empty") {
+      expect_error(p$.run(), "dataset has no rows")
+    } else if (mode == "excluded") {
+      expect_error(p$.run(), "All cases were removed")
+    } else {
+      p$.run()
+    }
     for (id in c('text1','reportSentence','interpretation')) {
       expect_true(all(!nzchar(trimws(as.character(a$results[[id]]$content)))), info=paste(mode,id))
     }

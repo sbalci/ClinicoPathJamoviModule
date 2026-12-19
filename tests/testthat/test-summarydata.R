@@ -93,13 +93,7 @@ test_that("summarydata - non-numeric and all-missing selections", {
     d$non_numeric <- "a"
     expect_error(summarydata(data = d, vars = "non_numeric"), "numeric variable")
 
-    # A numeric all-NA column reaches the backend, which reports one plain-text
-    # notice and leaves the data-information panel empty.
-    res_na <- summarydata(data = test_data, vars = "all_na")
-    expect_match(as.character(.native_notice_text(res_na)),
-                 "every value in it is missing", fixed = TRUE)
-    expect_equal(as.character(res_na$todo$content), "")
-    expect_equal(as.character(res_na$text$content), "")
+    expect_error(summarydata(data = test_data, vars = "all_na"), "No usable numeric")
 })
 
 test_that("summarydata - a constant variable reports zero variance", {

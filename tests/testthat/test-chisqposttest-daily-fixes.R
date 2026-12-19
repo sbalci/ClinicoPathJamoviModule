@@ -52,13 +52,15 @@ test_that('VAL-chisqposttest-02 empty selection clears prior computed results an
   expect_true(all(is.na(a$results$chisqTable$asDF$p)))
   expect_equal(nrow(a$results$posthocTable$asDF),0L)
   expect_equal(nrow(a$results$exportTable$asDF),0L)
-  for(nm in c('contingencyTable','clinicalSummary','reportSentences','assumptionsCheck',
+  for(nm in c('contingencyTable','residualCells','pairwiseCells'))
+    expect_equal(nrow(a$results[[nm]]$asDF),0L,info=nm)
+  for(nm in c('clinicalSummary','reportSentences','assumptionsCheck',
               'residualsGuidance','residualsAnalysis','detailedComparisons','multipleTestingInfo',
               'educationalOverview','glossaryPanel','weightedDataInfo'))
     expect_identical(a$results[[nm]]$content,'<div></div>',info=nm)
   opt$value<-'r';p$.init();p$.run()
   fresh<-do.call(chisqposttest,c(list(data=d),settings))
-  for(nm in c('chisqTable','posthocTable','exportTable'))
+  for(nm in c('chisqTable','posthocTable','exportTable','contingencyTable','residualCells','pairwiseCells'))
     expect_equal(a$results[[nm]]$asDF,fresh[[nm]]$asDF,info=nm)
   expect_identical(a$results$clinicalSummary$content,fresh$clinicalSummary$content)
   # A subsequent valid null table must not retain old detailed significant comparisons.

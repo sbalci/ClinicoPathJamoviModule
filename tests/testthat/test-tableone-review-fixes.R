@@ -85,7 +85,7 @@ test_that("original non-scalar columns are rejected before framework flattening"
   analysis <- tableone_review_analysis(d, vars = "m")
   expect_error(analysis$init(noThrow = TRUE), NA)
   expect_identical(analysis$status, "error")
-  expect_identical(analysis$results$summary$content, "")
+  expect_identical(analysis$results$summary$content, "<div></div>")
 })
 
 test_that("escaping cannot change factor codes or missingness", {
@@ -114,7 +114,7 @@ test_that("frequency rendering is bounded by recorded categories", {
   d <- data.frame(g = factor(paste0("L", 1:21), levels = paste0("L", 1:1000)))
   r <- tableone(d, "g", sty = "t4", showReportSentence = TRUE)
   expect_match(tableone_freq_text(r), "maximum 20 categories")
-  expect_identical(r$reportSentence$content, "")
+  expect_identical(r$reportSentence$content, "<div></div>")
 })
 
 test_that("dichotomous rows identify the counted level", {

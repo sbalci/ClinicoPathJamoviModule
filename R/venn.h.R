@@ -989,8 +989,9 @@ vennBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param minSize Minimum size of intersections to display. Applies to the
 #'   ComplexUpset engine only; UpSetR does not filter intersections by minimum
 #'   size.
-#' @param showAnnotations Add percentage labels to intersection sizes in
-#'   ComplexUpset plots or enhanced text scaling in UpSetR plots.
+#' @param showAnnotations Show intersection counts with larger text on the
+#'   classic UpSet plot and add percentages to counts on the annotated UpSet
+#'   plot.
 #' @param explanatory Show all four explanatory panels at once - About This
 #'   Analysis, Clinical Summary, Copy-Ready Clinical Summary and Interpretation
 #'   Guide & Assumptions - without ticking them individually.

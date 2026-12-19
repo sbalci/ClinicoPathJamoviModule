@@ -212,26 +212,17 @@ test_that("Variables with spaces/special characters are handled", {
 })
 
 
-test_that("Factor variables trigger validation warning", {
-    skip_if_not_installed("ClinicoPath")
-    skip_if_not_installed("performance")
-
-    # Create test data with a factor variable
-    set.seed(444)
-    n <- 50
-    testData <- data.frame(
-        numeric_var = rnorm(n, mean = 50, sd = 10),
-        # This will be imported as factor if not careful
-        character_var = as.character(round(rnorm(n, mean = 100, sd = 20)))
-    )
-
-    # The validation should warn about character/factor variables
-    # and attempt conversion, but the conversion should be applied
-    # BEFORE calling check_outliers()
-
-    # This test validates that the fix addresses the issue where
-    # .validateInputs() converts variables but the conversions
-    # are never written back to analysis_data
+test_that("The outlier wrapper rejects numeric-looking factors and text", {
+    values <- c(rep(c(10, 20, 30, 40), 12), 1000)
+    for (x in list(factor(values), as.character(values))) {
+        expect_error(
+            outlierdetection(
+                data = data.frame(value = x), vars = "value",
+                method_category = "univariate", univariate_methods = "iqr"
+            ),
+            "requires a numeric variable.*value"
+        )
+    }
 })
 
 

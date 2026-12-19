@@ -457,7 +457,7 @@ test_that("posthoc='none' disables all pairwise testing", {
 
 # ===== Edge Cases =====
 
-test_that("2x2 table generates row and column comparisons", {
+test_that("A significant 2x2 table has no additional pairwise comparisons", {
   data <- data.frame(
     var1 = factor(rep(c("A", "B"), each = 50)),
     var2 = factor(c(rep("X", 30), rep("Y", 20), rep("X", 20), rep("Y", 30)))
@@ -472,16 +472,9 @@ test_that("2x2 table generates row and column comparisons", {
 
   posthoc_table <- extract_table_data(result, "posthocTable")
 
-  # Implementation performs both row (A vs B) and column (X vs Y) comparisons
-  # This is non-standard but matches current implementation
-  if (!is.null(posthoc_table) && nrow(posthoc_table) > 0) {
-    expect_true(nrow(posthoc_table) >= 1)
-
-    # Check comparisons include expected pairs
-    comparisons_str <- paste(posthoc_table$comparison, collapse = " ")
-    # Should include row or column comparisons
-    expect_true(grepl("A.*B|X.*Y", comparisons_str))
-  }
+  # Each pair spans the entire 2x2 table, so repeating the test adds no information.
+  expect_lt(result$chisqTable$asDF$p[1], 0.05)
+  expect_equal(nrow(posthoc_table), 0L)
 })
 
 test_that("Very small sample sizes handled gracefully", {

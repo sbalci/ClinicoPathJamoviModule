@@ -64,12 +64,11 @@ style).}
 \value{
 A results object containing:
 \tabular{llllll}{
-\code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$subtitle} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$todo2} \tab \tab \tab \tab \tab a html \cr
 \code{results$tablestyle1} \tab \tab \tab \tab \tab a html \cr
-\code{results$tablestyle2} \tab \tab \tab \tab \tab a html \cr
+\code{results$finalfitTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$tablestyle3} \tab \tab \tab \tab \tab a html \cr
 \code{results$tablestyle4} \tab \tab \tab \tab \tab a html \cr
 \code{results$summary} \tab \tab \tab \tab \tab a html \cr
@@ -81,9 +80,9 @@ A results object containing:
 
 Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
 
-\code{results$smdTable$asDF}
+\code{results$finalfitTable$asDF}
 
-\code{as.data.frame(results$smdTable)}
+\code{as.data.frame(results$finalfitTable)}
 }
 \description{
 Generate publication-ready cross tables comparing continuous and

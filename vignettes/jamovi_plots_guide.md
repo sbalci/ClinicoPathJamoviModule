@@ -489,17 +489,35 @@ establish that it contains the intended plot. The jYS remediation report's `.sav
 is an unverified external workaround, not a template to copy. See the
 [lifecycle recipe](jamovi_external_audit_learning_guide.md#6-test-restoration-and-export-as-separate-lifecycle-paths).
 
-Record what the fixture actually exercises. The jjstatsplot round-4 audit tests (and the
-ClinicoPathDescriptives `outlierdetection` audit test) transfer the same state object, inject
-`data = d`, and call a private renderer on a fresh instance. That tests drawing without `.run()`;
-`length(serialize(st, NULL))` additionally measures payload size (avoid pinning an overly tight
-key list or byte ceiling that breaks when a compact per-row field such as original spreadsheet
-`row_id` is added — assert absence of data frames/models and size proportional to the carried
-vectors). For a serialization round trip, restore through `asProtoBuf()` / `fromProtoBuf()` on a
-fresh analysis (or `unserialize(serialize(st, NULL))`); for `requiresData`, use the counting
-dataset source and `.createImage()` recipe above on a fresh instance (reusing the `.run()`
-instance leaves private caches populated). Neither is evidence of a desktop save/reopen unless
-that path was also executed (review guide §18, 2026-11-28 and 2026-12-17 refreshes).
+Record what crosses the boundary. A private renderer with injected data exercises drawing.
+`length(serialize(st, NULL))` measures size. An R serialization round trip checks the R object.
+In ClinicoPathDescriptives `78ac10f` the audit tests use the following paths.
+
+| Test | What runs |
+|---|---|
+| `outlierdetection` | R serialization round trip, then `$setState()` on a fresh analysis and `.createImage()`. The score and original row ID vectors legitimately scale with the number of rows. |
+| `venn` and `chisqposttest` | Fresh analysis with the previous R state injected via `$setState()`, then `.createImage()`. |
+| `dataquality` | Counted dataset reads on the original analysis. Private caches can survive this check. |
+
+#### Checking a restored heatmap
+
+For the separate [round 4 verification](jamovi_library_review_guide.md#descriptives-verification-on-2026-12-19),
+the 2 × 2 input had rows `(30, 18)` and `(20, 32)`. Keep the default residual criterion, enable
+`plot` and change `sig` from 0.05 to 0.01 and back to 0.05. Use these checks.
+
+1. Initialize a new instance per change. Restore the previous results with `oChanges = "sig"`,
+   check that the old image state was discarded, then run. Compare `stdres` cell by cell with
+   `stats::chisq.test(tab, correct = FALSE)$stdres` and `critical` with `qnorm(1 - sig / 2)`
+   for this fixture.
+2. Call `results$asProtoBuf(status = complete, includeState = TRUE)` with the
+   `ANALYSIS_COMPLETE` enum. Serialize and read the bytes with RProtoBuf. Initialize another
+   instance, restore with `fromProtoBuf(pb, character(), character())` and do not run it.
+3. Clear the data, install the counting reader above and call `.createImage()`. Require zero
+   reads. Match each rendered text label to the corresponding row and column, accounting for
+   the reversed y-axis. There must be four labels and **4 → 0 → 4** stars. Removing the stars
+   before comparing unique labels would miss a stale significance threshold.
+
+Test desktop reopen and export separately.
 
 ### State Data Structure Best Practices
 

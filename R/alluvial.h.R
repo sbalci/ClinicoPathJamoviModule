@@ -392,7 +392,10 @@ alluvialBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param data The data as a data frame.
 #' @param vars a string naming the variables from \code{data} that contains
 #'   the values used for the Alluvial Diagram.
-#' @param condensationvar The primary variable to be used for condensation.
+#' @param condensationvar The starting variable for counting distinct paths as
+#'   axes are added. The ratio is 100 times the number of distinct paths divided
+#'   by the number of unweighted rows. A value of 100 means every path is
+#'   unique.
 #' @param excl Exclude missing values from the analysis.
 #' @param marg Include marginal plots.
 #' @param fill A list for the argument fill for selecting the variable to be

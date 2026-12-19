@@ -132,21 +132,14 @@ test_that("both levels chosen: the table follows the user's assignment", {
     expect_equal(swapped$Male, pg_expected$Female)
 })
 
-test_that("the same level on both sides keeps the existing error and draws nothing", {
-    res <- pg_run(pg_data(), female = "Female", male = "Female")
-    expect_true(.native_notice_has(res, "ERROR", "Female and Male levels must be different"))
-    pg_expect_nothing_drawn(res)
+test_that("the same level on both sides is rejected", {
+    expect_error(pg_run(pg_data(), female = "Female", male = "Female"), "different levels")
 })
 
 test_that("a chosen level the variable does not have is an error, never a reason to wait", {
     # Codex review 2026-10-18: a stale selection used to wait (one side) or silently empty a side.
     for (args in list(list(female = "Missing", male = NULL), list(female = "Female", male = "Missing"))) {
-        res <- do.call(pg_run, c(list(d = pg_data()), args))
-        notices <- .native_notice_text(res)
-        expect_true(.native_notice_has(res, "ERROR", "Gender level not found"))
-        expect_match(notices, "The level 'Missing' chosen under", fixed = TRUE)
-        expect_false(grepl("Choose the", notices, fixed = TRUE))
-        pg_expect_nothing_drawn(res)
+        expect_error(do.call(pg_run, c(list(d = pg_data()), args)), "The level 'Missing' chosen under")
     }
     # a declared but unused level is still a level: a male-only cohort may name both sides
     male_only <- data.frame(age = rep(10:29, 2), sex = factor(rep("Male", 40), levels = c("Female", "Male")))
@@ -190,8 +183,7 @@ test_that("ready -> waiting -> ready on one analysis object leaves no stale numb
 
     # same through the existing equal-levels error
     female_opt$value <- "Male"
-    priv$.run()
-    expect_match(.native_notice_text(a$results), "must be different", fixed = TRUE)
+    expect_error(priv$.run(), "different levels")
     pg_expect_nothing_drawn(a$results, "equal levels")
 
     female_opt$value <- "Female"

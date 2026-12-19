@@ -70,7 +70,7 @@ test_that("the sparse-category warning counts observed categories only", {
   # but genuinely rare observed categories are still flagged
   f2 <- factor(c(rep("A", 30), rep("B", 30), "C", "D"))
   guidance2 <- as.character(reportcat(data = data.frame(g = f2), vars = "g")$assumptions$content)
-  expect_match(guidance2, "2 of 4 observed categories with fewer than 5 cases")
+  expect_match(guidance2, "2 of 4 observed categories with fewer than 5 contributing rows")
 })
 
 test_that("counts and percentages match a hand-computed frequency table", {

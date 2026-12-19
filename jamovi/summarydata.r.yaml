@@ -20,6 +20,44 @@ items:
           - distr
           - decimal_places
 
+    - name: statistics
+      title: Descriptive Statistics
+      type: Table
+      visible: (vars)
+      rows: 0
+      clearWith: [vars]
+      columns:
+        - name: 'variable'
+          title: 'Variable'
+          type: text
+        - name: 'n'
+          title: 'Valid N'
+          type: integer
+        - name: 'missing'
+          title: 'Missing'
+          type: integer
+        - name: 'mean'
+          title: 'Mean'
+          type: number
+        - name: 'sd'
+          title: 'SD'
+          type: number
+        - name: 'minimum'
+          title: 'Minimum'
+          type: number
+        - name: 'q1'
+          title: 'Q1'
+          type: number
+        - name: 'median'
+          title: 'Median'
+          type: number
+        - name: 'q3'
+          title: 'Q3'
+          type: number
+        - name: 'maximum'
+          title: 'Maximum'
+          type: number
+
     - name:  text1
       title: 'Continuous Data Plots'
       type:  Html

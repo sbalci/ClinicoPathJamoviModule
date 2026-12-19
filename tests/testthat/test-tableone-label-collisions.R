@@ -81,9 +81,9 @@ test_that("collision labels use the compiled Turkish translations", {
   engine_labels <- vapply(c("Total", "Unknown", "N-Miss"), translator$translate, "")
   run <- function(levels, style) {
     d <- data.frame(g = factor(rep(c(levels, NA), 4)))
-    analysis <- get("tableoneClass", ns)$new(data = d,
-      options = get("tableoneOptions", ns)$new(vars = "g", sty = style))
-    analysis$options$.__enclos_env__$private$.translator <- translator
+    opts <- get("tableoneOptions", ns)$new(vars = "g", sty = style)
+    opts$.__enclos_env__$private$.translator <- translator
+    analysis <- get("tableoneClass", ns)$new(data = d, options = opts)
     analysis$run()
     tableone_main_text(analysis$results, style)
   }

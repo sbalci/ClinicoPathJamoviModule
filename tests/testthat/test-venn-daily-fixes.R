@@ -11,7 +11,13 @@ test_that('invalid reruns clear prior Venn results and recover', {
   if (bad=='empty') p$.data <- d[FALSE,,drop=FALSE]
   if (bad=='missing') { z <- d; z$A[] <- NA; p$.data <- z }
   if (bad=='deselected') opt$value <- NULL
-  a$run()
+  if (bad == "empty") {
+   expect_error(a$run(), "Dataset is empty")
+  } else if (bad == "missing") {
+   expect_error(a$run(), "contains only missing values")
+  } else {
+   a$run()
+  }
   for (nm in c('clinicalSummary','reportSentences','setCalculations'))
    expect_false(grepl('[0-9]',as.character(a$results[[nm]]$content)),info=paste(bad,nm))
   for (nm in c('plotGgvenn','plotGgVennDiagram','plotUpsetR','plotComplexUpset'))

@@ -587,7 +587,9 @@ agepyramidBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   observations' to match the plotted scale.
 #' @param showSummary Display a copy-ready natural-language summary paragraph
 #'   describing cohort size, sex distribution, observed age range, median/IQR
-#'   age, and modal age bands.
+#'   age, and modal age bands. Equal weights use R type 7 sample quantiles.
+#'   Unequal weights use cumulative weight, averaging adjacent ages at an exact
+#'   quantile boundary.
 #' @param showExplanations Display an explanatory panel describing age band
 #'   boundary conventions, percentage denominators, clinical assumptions,
 #'   caveats, and a brief glossary.

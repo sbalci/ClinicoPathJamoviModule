@@ -424,8 +424,11 @@ options:
           R: >
             Display a copy-ready natural-language summary paragraph describing cohort size,
             sex distribution, observed age range, median/IQR age, and modal age bands.
+            Equal weights use R type 7 sample quantiles. Unequal weights use cumulative
+            weight, averaging adjacent ages at an exact quantile boundary.
           jamovi: >
-            Display a plain-language summary paragraph of the analyzed cohort.
+            Summarize the analyzed cohort. Equal weights use interpolated age
+            quantiles and unequal weights use cumulative weight.
 
     - name: showExplanations
       title: Method notes and caveats

@@ -47,14 +47,10 @@ test_that("summarydata handles required arguments correctly", {
   expect_no_error(result)
 })
 
-test_that("summarydata requires variables to be specified", {
-  # `vars` defaults to NULL in the schema, but an explicit NULL still reaches
-  # jmvcore's zero-column select path and fails before the backend. The jamovi
-  # UI can still show its welcome panel before a variable is selected.
-  expect_error(
-    summarydata(data = summarydata_test, vars = NULL),
-    "row.names"
-  )
+test_that("summarydata shows guidance until a variable is selected", {
+  empty <- summarydata(data = summarydata_test, vars = NULL)
+  expect_true(isTRUE(empty$todo$visible))
+  expect_true(nzchar(trimws(empty$todo$content)))
   result <- summarydata(
     data = summarydata_test,
     vars = "age_normal"
@@ -252,12 +248,9 @@ test_that("summarydata works with data from RDA", {
 # ═══════════════════════════════════════════════════════════
 
 test_that("summarydata handles empty variable list gracefully", {
-  # An empty selection is not a valid R call. The GUI handles its initial empty
-  # selection through the backend welcome state.
-  expect_error(
-    summarydata(data = summarydata_test, vars = character(0)),
-    "row.names"
-  )
+  result <- summarydata(data = summarydata_test, vars = character(0))
+  expect_true(isTRUE(result$todo$visible))
+  expect_true(nzchar(trimws(result$todo$content)))
 })
 
 # ═══════════════════════════════════════════════════════════

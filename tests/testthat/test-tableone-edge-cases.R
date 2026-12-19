@@ -141,9 +141,8 @@ test_that("tableone handles empty dataset after exclusions", {
   test_data$Age[1:5] <- NA
   test_data$Sex[6:10] <- NA
 
-  # Listwise deletion drops all rows; the analysis reports "No cases left" in todo
-  result <- tableone(data = test_data, vars = c("Age", "Sex"), excl = TRUE)
-  expect_match(result$todo$content, "No cases left")
+  expect_error(tableone(data = test_data, vars = c("Age", "Sex"), excl = TRUE),
+               "0 of 10 retained")
 })
 
 # ═══════════════════════════════════════════════════════════
@@ -515,16 +514,17 @@ test_that("all styles handle data with no complete cases", {
   test_data$Sex[6:10] <- NA  # No complete cases
 
   for (style in c("t1", "t2", "t3", "t4")) {
-    result <- tableone(data = test_data, vars = c("Age", "Sex"), sty = style,
-                       excl = TRUE)
+    run <- function() tableone(data = test_data, vars = c("Age", "Sex"), sty = style,
+                               excl = TRUE)
     if (style == "t4") {
+      result <- run()
       # Age is not a frequency variable and must not drive case exclusion.
       expect_false(grepl("No cases left", result$todo$content, fixed = TRUE))
       expect_match(tableone_freq_text(result), "Age (not categorical", fixed = TRUE)
       sex <- tableone_freq(result)$Sex
       expect_equal(unlist(sex[sex$level == "Total", c("n", "percent")], use.names = FALSE), c(5, 1))
     } else {
-      expect_match(result$todo$content, "No cases left", info = style)
+      expect_error(run(), "0 of 10 retained")
     }
   }
 })

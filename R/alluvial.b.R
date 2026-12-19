@@ -32,6 +32,14 @@
 alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
     "alluvialClass",
     inherit = alluvialBase,
+    public = list(
+        #' @description Validate the R selection before loading columns.
+        #' @param noThrow Whether initialization errors are stored in the results.
+        init = function(noThrow = FALSE) {
+            private$.data <- .descriptivesInput(private$.data, self$options)
+            super$init(noThrow = noThrow)
+        }
+    ),
     private = list(
 
         # Notice collection helpers. A single Preformatted (plain-text) output item
@@ -334,7 +342,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             return(data_clean)
         },
 
-        # Shared validation helper. Every failure is an ERROR notice in the one
+        # Shared validation helper. Setup prompts and errors share one
         # notices panel; the analysis used to split these between an HTML
         # "Data Validation" panel and the notices, so a user had two places to
         # look for why no plot appeared.
@@ -342,10 +350,10 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (is.null(self$options$vars) || length(self$options$vars) == 0)
                 return(FALSE)
 
-            if (length(self$options$vars) < 2 || length(unique(self$options$vars)) < 2) {
+            if (length(self$options$vars) < 2) {
                 private$.addNotice(
-                    "ERROR",
-                    .("Insufficient Variables"),
+                    "INFO",
+                    .("Choose a second variable"),
                     .("Alluvial diagrams require at least 2 distinct variables. Select additional variables from the left panel.")
                 )
                 return(FALSE)
@@ -1089,8 +1097,8 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     if (n_weight_dropped > 0) {
                         pct_na <- round(100 * n_weight_dropped / nrow(mydata), 1)
                         private$.addNotice("STRONG_WARNING", .("Missing Weights"), .fmt(
-                            .("{n} observations ({pct}%) have missing weights. These will be excluded from the visualization."),
-                            n = n_weight_dropped, pct = pct_na))
+                            .("{n} of {total} rows complete on all plotted axes ({pct}%) have missing weights and are excluded."),
+                            n = n_weight_dropped, total = nrow(mydata), pct = pct_na))
                     }
                     mydata <- mydata[keep_w, , drop = FALSE]
                     row_idx <- row_idx[keep_w]
@@ -1134,8 +1142,8 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     if (n_weight_dropped > 0) {
                         pct_na <- round(100 * n_weight_dropped / n_rows_before, 1)
                         private$.addNotice("STRONG_WARNING", .("Missing Weights"), .fmt(
-                            .("{n} observations ({pct}%) have missing weights. These will be excluded from the visualization."),
-                            n = n_weight_dropped, pct = pct_na))
+                            .("{n} of {total} input rows ({pct}%) have missing weights and are excluded."),
+                            n = n_weight_dropped, total = n_rows_before, pct = pct_na))
                     }
                     mydata <- mydata[keep_w, , drop = FALSE]
                     row_idx <- row_idx[keep_w]
@@ -1251,7 +1259,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     if (i %% 100L == 0L)
                         private$.checkpoint()
                     tbl$addRow(rowKey = i, values = list(
-                        path = flows$path[i], n = flows$n[i],
+                        path = .descriptivesCellText(flows$path[i]), n = flows$n[i],
                         pct = flows$pct[i], w = flows$w[i], wpct = flows$wpct[i]))
                 }
                 base_note <- if (weighted) {
@@ -1712,7 +1720,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             } else {
                 # Hide onboarding message once variables are selected (option state)
                 html <- self$results$todo
-                html$setContent("")
+                html$setContent(" ")
                 html$setVisible(FALSE)
 
                 # Use shared validation logic. Every failure branch inside
@@ -1976,14 +1984,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             max_flows <- max(flow_counts)
+            keys <- c(.("Number of flows"), .("Distinct paths per 100 rows"))
             data.frame(
                 comb_str = rep(comb_labels, 2L),
                 max_flows = rep(max_flows, 2L * n_steps),
-                key = factor(
-                    c(rep("number of flows", n_steps),
-                      rep("percent condensation", n_steps)),
-                    levels = c("number of flows", "percent condensation")
-                ),
+                key = factor(rep(keys, each = n_steps), levels = keys),
                 value = c(flow_counts, pct_values),
                 hline = c(
                     rep(if (max_flows >= 1500) 1500 else NA_real_, n_steps),

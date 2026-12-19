@@ -14,8 +14,15 @@ test_that('OD01 invalid reruns clear previous computed outputs and recover', {
     if (invalid=='unset') opt$value <- character(0)
     if (invalid=='empty') p$.data <- dat[FALSE,,drop=FALSE]
     if (invalid=='missing') p$.data <- data.frame(x=rep(NA_real_,40))
-    p$.run()
-    for (panel in html_panels) expect_true(is.null(obj$results[[panel]]$content) || nchar(as.character(obj$results[[panel]]$content))==0, info=paste(invalid,panel))
+    if (invalid == "missing") {
+      expect_error(p$.run(), "0 of 40 rows")
+    } else {
+      p$.run()
+    }
+    for (panel in html_panels) {
+      expect_false(any(nzchar(trimws(as.character(obj$results[[panel]]$content)))),
+                   info = paste(invalid, panel))
+    }
     expect_equal(obj$results$outlier_table$rowCount, 0L, info=invalid)
     expect_equal(obj$results$method_comparison$rowCount, 0L, info=invalid)
     expect_null(obj$results$plot$state, info=invalid)

@@ -510,16 +510,18 @@ test_that("C22/C08: venn.a.yaml var5-var7 descriptions match independent-checkbo
 test_that("C21: all-addNA variable reports 'only missing values' instead of 'Available levels: NA'", {
   # Oracle: explicit NA factor level represents missing data, not a valid category
   d <- data.frame(A = addNA(factor(c(NA, NA, NA))), B = factor(c("Pos", "Neg", "Pos")))
-  res <- suppressWarnings(suppressMessages(vn_call(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos", show_ggvenn = FALSE)))
-  expect_match(as.character(.native_notice_text(res)), "only missing values", fixed = TRUE)
-  expect_true(.native_notice_has(res, "ERROR"))
+  expect_error(vn_call(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos",
+                       show_ggvenn = FALSE), "only missing values")
 })
 
 test_that("C22: empty dataset with var1 and var2 selected hides welcome panel", {
   # Oracle: welcome panel should be hidden whenever var1 and var2 are both provided
   d0 <- data.frame(A = factor(character(0), levels = c("Yes", "No")), B = factor(character(0), levels = c("Yes", "No")))
-  res <- suppressWarnings(suppressMessages(vn_call(d0, var1 = "A", var1true = "Yes", var2 = "B", var2true = "Yes")))
-  expect_false(isTRUE(res$welcome$visible))
+  opts <- .venn_options$new(var1 = "A", var1true = "Yes", var2 = "B", var2true = "Yes")
+  a <- .venn_class$new(data = d0, options = opts)
+  a$init()
+  expect_error(a$run(), "Dataset is empty")
+  expect_false(isTRUE(a$results$welcome$visible))
 })
 
 test_that("C22: welcome and glossary agree with code that ggvenn handles up to 4 variables", {
@@ -788,8 +790,8 @@ test_that("SEC-venn-02: summary$setNote('levels') HTML-escapes variable names an
   lvl_note <- res$summary$.__enclos_env__$private$.notes[["levels"]]$note
   expect_false(grepl("<img", lvl_note, fixed = TRUE))
   expect_false(grepl("<b>", lvl_note, fixed = TRUE))
-  expect_match(lvl_note, "&lt;img src=x&gt; = &lt;b&gt;Pos&lt;/b&gt;", fixed = TRUE)
-  expect_match(lvl_note, "Var &amp; &lt;tag&gt; = A&amp;B", fixed = TRUE)
+  expect_match(lvl_note, "< img src=x> = < b>Pos< /b>", fixed = TRUE)
+  expect_match(lvl_note, "Var & < tag> = A&B", fixed = TRUE)
 })
 
 test_that("SEC-venn-03: plot helpers safely handle out-of-range options under direct run(noThrow = TRUE)", {

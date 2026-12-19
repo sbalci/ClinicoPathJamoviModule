@@ -497,26 +497,11 @@ test_that("validation fails when selected true level not present", {
         b = factor(c("No", "No"))
     )
 
-    # A jamovi analysis reports a bad level in its unified notices panel rather
-    # than throwing, so expect_error() asserted the opposite of the wanted
-    # behaviour. The message must name the level and list what is available.
-    res <- venn(
+    expect_error(venn(
         data = data,
         var1 = "a", var1true = "Maybe",   # not present
         var2 = "b", var2true = "No",
         var3 = NULL, var3true = NULL, var4 = NULL, var4true = NULL,
         var5 = NULL, var5true = NULL, var6 = NULL, var6true = NULL,
-        var7 = NULL, var7true = NULL)
-
-    msg <- as.character(.native_notice_text(res))
-    expect_true(.native_notice_has(res, "ERROR"))
-    expect_match(msg, "Maybe")
-    expect_match(msg, "Available levels")
-    # library-audit 2026-09-16 meddecide [LOW]: the summary rows are now laid down
-    # by .init() (one per selected variable) and only filled by .run(), so a failed
-    # validation leaves both rows in place with every count blank instead of an empty
-    # table. The intent is unchanged: no counts appear underneath the error.
-    sm <- res$summary$asDF
-    expect_equal(sm$variable, c("a", "b"))
-    expect_true(all(is.na(sm[, c("trueCount", "falseCount", "totalCount", "truePercentage")])))
+        var7 = NULL, var7true = NULL), "Maybe.*Available levels: Yes")
 })

@@ -132,15 +132,8 @@ test_that("ready -> waiting -> ready on one analysis object leaves no stale resu
 })
 
 test_that("a true level that is not a level of its variable is an honest error", {
-  res <- vn_pending(pending_data(), var1true = "Maybe")
-  msg <- as.character(.native_notice_text(res))
-  expect_true(.native_notice_has(res, "ERROR"))
-  expect_match(msg, "Maybe", fixed = TRUE)
-  expect_match(msg, "'A'", fixed = TRUE)
-  expect_match(msg, "Available levels: Absent, Present", fixed = TRUE)
-  expect_false(grepl("backticks", msg, fixed = TRUE))
-  expect_false(grepl("Waiting for a True Level", msg, fixed = TRUE))
-  expect_true(all(is.na(res$summary$asDF[, count_cols])))
+  expect_error(vn_pending(pending_data(), var1true = "Maybe"),
+               "Maybe.*'A'.*Available levels: Absent, Present")
 })
 
 test_that("with var2 still missing, an unset var1 level keeps the welcome panel", {

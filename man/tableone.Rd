@@ -71,11 +71,17 @@ A results object containing:
 \code{results$tablestyle1} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$tablestyle2} \tab \tab \tab \tab \tab a html \cr
 \code{results$tablestyle3} \tab \tab \tab \tab \tab a html \cr
-\code{results$tablestyle4} \tab \tab \tab \tab \tab a html \cr
+\code{results$frequencyTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$reportSentence} \tab \tab \tab \tab \tab a html \cr
 \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 \code{results$about} \tab \tab \tab \tab \tab a html \cr
 }
+
+Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+
+\code{results$frequencyTable$asDF}
+
+\code{as.data.frame(results$frequencyTable)}
 }
 \description{
 Generate an overall-cohort descriptive Table One for clinicopathological

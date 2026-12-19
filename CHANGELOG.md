@@ -5,6 +5,34 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-19 — library audit round 4 (ClinicoPathDescriptives) revisited
+
+### Turkish summaries and a warning plot still contain English
+
+- **Failure mode.** At `78ac10f`, Turkish output included two English `crosstable` summaries,
+  six `reportcat` messages and four `venn` warning bullets. All 12 had empty translations.
+  Catalog synchronization and conversion checks passed.
+- **Detection signal.** Replaying the September 16 LOW catalog finding with the module's
+  `tr.json` exposed the fallback. Comparing against `1a27eb2` flagged only the four new
+  exclusion messages. The other eight were already empty at that revision.
+- **Prevention rule.** Compare against the revision before the wording changed. Check outputs
+  with a translated control, including plot labels. The [executable example](vignettes/jamovi_i18n_guide.md#checking-translated-output-in-the-sibling)
+  and [round 4 evidence](vignettes/jamovi_library_review_guide.md#descriptives-verification-on-2026-12-19)
+  separate missing translations, lookup misses and formatting errors.
+
+### Reordered numeric placeholders can return the wrong values
+
+- **Failure mode.** The old log treated eight format flags as crashes on every Turkish run.
+  At `19ee212` seven templates threw on specific branches. A power template swapped two
+  numbers when formatted directly. The running helper missed its escaped alpha key.
+- **Detection signal.** Seven distinct failing calls and two working controls in nine runs,
+  plus a direct comparison of the power template with the translated helper output.
+- **Prevention rule.** Check lookup, argument order and displayed values independently.
+  `tools/test_release_gate.py` now exercises both a numeric swap and a type error with
+  correctly numbered counterparts. The blocking rule is unchanged.
+
+---
+
 ## 2026-12-19 — chisqposttest corrected a 2x2 table's residuals for four cells
 
 - **Failure mode:** the Bonferroni divisor was `length(table)`. In a 2x2 table the four adjusted residuals are one number with two signs (the square root of the Pearson statistic), so a table with p = 0.016 showed four cells "As expected" and "0 of 4 cells significant" under a critical value of 2.498.
@@ -292,11 +320,16 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ## 2026-12-06 — library audit round 4 close (ClinicoPathDescriptives): a WARN sat on top of a crash
 
-### `chisqposttest`, `crosstable` and `venn` stopped on every Turkish run
+### Reordered Turkish templates failed on affected branches
 
-- **Failure mode:** 8 Turkish `tr.po` entries put the count before the word (`%d … %s` for an English `%s … %d`). `sprintf()` passes arguments in English order, so `%d` got a string: *invalid format '%d'; use format %s for character objects*, in Turkish only.
-- **Detection signal:** found while closing the 2026-09-16 ClinicoPathDescriptives [LOW] catalog finding. `check_i18n_po_formats` had listed all 8 as a WARN the whole time; nobody read a WARN as a crash.
-- **Prevention rule:** reorder with positional markers (`%2$d … %1$s`) in the umbrella `tr.po`; `check_i18n_po_formats` is FAIL; the CPD audit test runs every Turkish template with typed arguments. Set a check's level by what its hit does to the user. Guide §9, §18 Round 4 (CPD); i18n guide.
+- **Failure mode.** Eight `tr.po` entries changed conversion order. For example, `%d` received
+  a string where the English template expected `%s`. The December 19 replay above separates
+  the seven reachable errors from the power template's lookup miss.
+- **Detection signal.** While closing the September 16 LOW catalog finding, the team found
+  all eight entries in the `check_i18n_po_formats` warnings.
+- **Prevention rule.** Use positional markers (`%2$d … %1$s`). The gate now blocks
+  incompatible formats. The sibling audit test exercises translated templates with typed
+  arguments. Verify the actual language and values on the branch as well.
 
 ### A padded `.()` literal hard-wrapped over six lines was invisible to the padding check
 

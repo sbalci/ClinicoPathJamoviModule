@@ -231,9 +231,11 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
         contingencyTable = function() private$.items[["contingencyTable"]],
         residualsGuidance = function() private$.items[["residualsGuidance"]],
         residualsAnalysis = function() private$.items[["residualsAnalysis"]],
+        residualCells = function() private$.items[["residualCells"]],
         multipleTestingInfo = function() private$.items[["multipleTestingInfo"]],
         posthocTable = function() private$.items[["posthocTable"]],
         detailedComparisons = function() private$.items[["detailedComparisons"]],
+        pairwiseCells = function() private$.items[["pairwiseCells"]],
         exportTable = function() private$.items[["exportTable"]],
         reportSentences = function() private$.items[["reportSentences"]],
         glossaryPanel = function() private$.items[["glossaryPanel"]],
@@ -308,6 +310,8 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "counts",
                     "excl",
                     "sig",
+                    "posthoc",
+                    "seed",
                     "testSelection",
                     "showAssumptionsCheck")))
             self$add(jmvcore::Html$new(
@@ -343,16 +347,37 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "rows",
                     "cols",
                     "counts")))
-            self$add(jmvcore::Html$new(
+            self$add(jmvcore::Table$new(
                 options=options,
                 name="contingencyTable",
                 title="Contingency Table",
+                rows=0,
+                visible="(length(rows) > 0 && length(cols) > 0)",
                 clearWith=list(
                     "rows",
                     "cols",
                     "counts",
                     "excl",
-                    "exp")))
+                    "exp"),
+                columns=list(
+                    list(
+                        `name`="rowLevel", 
+                        `title`="Row category", 
+                        `type`="text", 
+                        `combineBelow`=TRUE),
+                    list(
+                        `name`="colLevel", 
+                        `title`="Column category", 
+                        `type`="text"),
+                    list(
+                        `name`="observed", 
+                        `title`="Observed", 
+                        `type`="number"),
+                    list(
+                        `name`="expected", 
+                        `title`="Expected", 
+                        `type`="number", 
+                        `visible`="(exp)"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="residualsGuidance",
@@ -381,6 +406,39 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "showResiduals",
                     "residualsCriterion",
                     "residualsCutoff")))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="residualCells",
+                title="Cell Residuals",
+                rows=0,
+                visible="(length(rows) > 0 && length(cols) > 0 && showResiduals)",
+                clearWith=list(
+                    "rows",
+                    "cols",
+                    "counts",
+                    "excl",
+                    "sig",
+                    "showResiduals",
+                    "residualsCriterion",
+                    "residualsCutoff"),
+                columns=list(
+                    list(
+                        `name`="rowLevel", 
+                        `title`="Row category", 
+                        `type`="text", 
+                        `combineBelow`=TRUE),
+                    list(
+                        `name`="colLevel", 
+                        `title`="Column category", 
+                        `type`="text"),
+                    list(
+                        `name`="residual", 
+                        `title`="Adjusted residual", 
+                        `type`="number"),
+                    list(
+                        `name`="interpretation", 
+                        `title`="Interpretation", 
+                        `type`="text"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="multipleTestingInfo",
@@ -468,6 +526,72 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "showDetailedTables",
                     "testSelection",
                     "seed")))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="pairwiseCells",
+                title="Pairwise Contingency Tables",
+                rows=0,
+                visible="(length(rows) > 0 && length(cols) > 0 && showDetailedTables && (posthoc:bonferroni || posthoc:holm || posthoc:fdr))",
+                clearWith=list(
+                    "rows",
+                    "cols",
+                    "counts",
+                    "excl",
+                    "posthoc",
+                    "sig",
+                    "showDetailedTables",
+                    "testSelection",
+                    "seed"),
+                columns=list(
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text", 
+                        `combineBelow`=TRUE),
+                    list(
+                        `name`="comparison", 
+                        `title`="Comparison", 
+                        `type`="text", 
+                        `combineBelow`=TRUE),
+                    list(
+                        `name`="rowLevel", 
+                        `title`="Row category", 
+                        `type`="text", 
+                        `combineBelow`=TRUE),
+                    list(
+                        `name`="colLevel", 
+                        `title`="Column category", 
+                        `type`="text"),
+                    list(
+                        `name`="observed", 
+                        `title`="Observed", 
+                        `type`="number"),
+                    list(
+                        `name`="expected", 
+                        `title`="Expected", 
+                        `type`="number"),
+                    list(
+                        `name`="rowPercent", 
+                        `title`="Row %", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="rowTotal", 
+                        `title`="Row total", 
+                        `type`="number"),
+                    list(
+                        `name`="colTotal", 
+                        `title`="Column total", 
+                        `type`="number"),
+                    list(
+                        `name`="colShare", 
+                        `title`="Column share", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="total", 
+                        `title`="Total", 
+                        `type`="number"))))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="exportTable",
@@ -663,12 +787,14 @@ chisqposttestBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$clinicalSummary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$educationalOverview} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$weightedDataInfo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$contingencyTable} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$contingencyTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$residualsGuidance} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$residualsAnalysis} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$residualCells} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$multipleTestingInfo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$posthocTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$detailedComparisons} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$pairwiseCells} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$exportTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$reportSentences} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$glossaryPanel} \tab \tab \tab \tab \tab a html \cr

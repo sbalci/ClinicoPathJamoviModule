@@ -125,14 +125,13 @@ test_that("enabling the membership table does not slow the rest of the analysis"
   expect_lt(without, 5)
 })
 
-test_that("an absent true level is reported, not thrown", {
+test_that("an absent true level is rejected with the summary scaffold intact", {
   d <- data.frame(a = factor(c("Yes", "Yes")), b = factor(c("No", "No")))
-  res <- vn(d, var1 = "a", var1true = "Maybe", var2 = "b", var2true = "No")
-
-  msg <- as.character(.native_notice_text(res))
-  expect_true(.native_notice_has(res, "ERROR"))
-  expect_match(msg, "Maybe")
-  expect_match(msg, "Available levels")
+  opts <- vennOptions$new(var1 = "a", var1true = "Maybe", var2 = "b", var2true = "No")
+  a <- vennClass$new(options = opts, data = d)
+  a$init()
+  expect_error(a$run(), "Maybe.*Available levels: Yes")
+  res <- a$results
   # library-audit 2026-09-16 meddecide [LOW]: the summary rows are now laid down
   # by .init() (one per selected variable) and only filled by .run(), so a failed
   # validation leaves both rows in place with every count blank instead of an empty
@@ -221,14 +220,8 @@ test_that("an all-missing optional variable is named, not reported as a level pr
                   B = factor(rep("Pos", 4)),
                   C = factor(rep(NA_character_, 4), levels = c("Pos", "Neg")))
 
-  res <- vn(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos",
-            var3 = "C", var3true = "Pos")
-
-  msg <- as.character(.native_notice_text(res))
-  expect_true(.native_notice_has(res, "ERROR"))
-  expect_match(msg, "only missing values")
-  expect_match(msg, "'C'")
-  expect_false(grepl("Available levels", msg))
+  expect_error(vn(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos",
+                  var3 = "C", var3true = "Pos"), "'C' contains only missing values")
 })
 
 test_that("a set covering almost every case is flagged, like its rare mirror image", {

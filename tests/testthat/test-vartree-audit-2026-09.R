@@ -23,7 +23,7 @@ audit_data <- function() data.frame(
   A = factor(c(rep("big", 80), rep("mid", 17), rep("rare", 3), NA, NA)),
   B = factor(rep(c("x", "y"), length.out = 102)))
 
-test_that("vars carries default: NULL, and the no-variable call is jmvcore-bound", {
+test_that("vars defaults to NULL and the R wrapper shows setup guidance", {
   # `vars` must carry `default: NULL`, otherwise the generated wrapper makes it a
   # REQUIRED argument and vartree(data = d) throws
   # 'argument "vars" is missing, with no default' before .run() can answer.
@@ -32,12 +32,9 @@ test_that("vars carries default: NULL, and the no-variable call is jmvcore-bound
   expect_true("default" %in% names(vars_opt))
   expect_null(vars_opt$default)
 
-  # The welcome panel is not reachable through the R wrapper with no variables at
-  # all: jmvcore's select() fails with "invalid 'row.names' length" before .run()
-  # is entered, which is jmvcore-wide rather than a vartree defect (summarydata,
-  # reportcat, dataquality and alluvial all behave the same way). The jamovi GUI is
-  # unaffected. Assert the contract that actually holds.
-  expect_error(vt(audit_data()), "row.names")
+  empty <- vt(audit_data())
+  expect_true(isTRUE(empty$todo$visible))
+  expect_true(nzchar(trimws(empty$todo$content)))
 
   # With one variable the backend is reached and answers.
   res <- vt(audit_data(), vars = names(audit_data())[1])

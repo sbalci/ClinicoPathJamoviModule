@@ -32,7 +32,13 @@ test_that('DQ04 reused analyses clear HTML and plot state on invalid input and r
  baseline <- as.character(a$results$text$content)
  for(mode in c('unset','empty')) {
   if(mode=='unset') { opt <- opts$option('vars'); opt$value <- NULL } else {p$.data <- d[0,]}
-  p$.run()
+  if (mode == "empty") {
+   expect_error(p$.run(), "Dataset contains no rows")
+   expect_true(isTRUE(a$results$qualitySummary$visible))
+   expect_true(isTRUE(a$results$visualOverview$visible))
+  } else {
+   p$.run()
+  }
   for(nm in c('text','summary','recommendations','explanations')) {
    expect_false(grepl('Variable Quality Summary|Plain-Language Summary|Recommended Actions|Understanding Quality Metrics',
       as.character(a$results[[nm]]$content)))

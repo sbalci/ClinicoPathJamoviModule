@@ -24,8 +24,8 @@ test_that("assumptions panel is never a visible empty heading", {
   expect_match(tableone(data.frame(x = rep(NA_real_, 40)), "x")$assumptions$content,
                "could be summarized")
   # listwise deletion emptied the frame
-  expect_match(tableone(data.frame(x = c(NA, 2), y = c(1, NA)), c("x", "y"),
-                        excl = TRUE)$assumptions$content, "left no cases")
+  expect_error(tableone(data.frame(x = c(NA, 2), y = c(1, NA)), c("x", "y"),
+                        excl = TRUE), "left no cases")
   # janitor: nothing tabulable
   expect_match(tableone(data.frame(x = 1:40), "x", sty = "t4")$assumptions$content,
                "could be tabulated")
@@ -39,7 +39,7 @@ test_that("assumptions panel is never a visible empty heading", {
   expect_match(ok, "Data Quality Check")
   expect_false(grepl(skipped, ok, fixed = TRUE))
   # no selection: hidden by visible: (vars), body stays empty
-  expect_identical(tableone(data.frame(x = 1:40))$assumptions$content, "")
+  expect_identical(tableone(data.frame(x = 1:40))$assumptions$content, "<div></div>")
 })
 
 test_that("a failed janitor table withholds the data quality check with a reason", {

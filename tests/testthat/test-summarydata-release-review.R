@@ -179,9 +179,9 @@ test_that("educational guidance is opt-in", {
   default <- summarydata(data = d, vars = "marker")
   guided <- summarydata(data = d, vars = "marker", show_guidance = TRUE)
 
-  expect_identical(as.character(default$clinicalInterpretation$content), "")
-  expect_identical(as.character(default$aboutAnalysis$content), "")
-  expect_identical(as.character(default$glossary$content), "")
+  expect_identical(as.character(default$clinicalInterpretation$content), "<div></div>")
+  expect_identical(as.character(default$aboutAnalysis$content), "<div></div>")
+  expect_identical(as.character(default$glossary$content), "<div></div>")
 
   expect_match(sd_txt(guided$clinicalInterpretation$content),
                "Clinical Interpretation Guide", fixed = TRUE)

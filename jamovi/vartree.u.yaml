@@ -76,6 +76,7 @@ children:
                     name: showcount
                   - type: CheckBox
                     name: pct
+                    label: Percentages (reference affects exclusions)
                   - type: TextBox
                     name: pctdigits
                     format: number

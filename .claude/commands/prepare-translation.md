@@ -363,7 +363,13 @@ False Discovery Rate (FDR) → Yanlış Keşif Oranı (YKO)
 - Confirm the NAMESPACE imports the translation helper `.` (`importFrom(jmvcore, .)` or `import(jmvcore)`).
 - `jmvtools::i18nUpdate()` ran cleanly and the `jamovi/i18n/` diff contains only SANITIZED_FN-related changes.
 - Ensure all known YAML files exist; suggest creation if missing.
-- Validate `.po` files for untranslated or inconsistent entries.
+- Validate each `.po` file for untranslated or inconsistent entries. For Turkish, run
+  `msgfmt -c --statistics -o /dev/null jamovi/i18n/tr.po`. Compare with the
+  last revision before the text changed using `python3 tools/i18n_carry_translations.py <module> --base <rev>`.
+  Inspect REVIEW even if CARRY is zero. Keys already empty at the base are omitted.
+- Follow the [translated output check](../../vignettes/jamovi_i18n_guide.md#checking-translated-output-in-the-sibling)
+  using the module's compiled catalog. Exercise the relevant branches, including warning plots.
+  For reordered `sprintf` arguments use numbered conversions and verify which value follows each label.
 - Review Turkish translations for clinical accuracy and tone.
 
 ---

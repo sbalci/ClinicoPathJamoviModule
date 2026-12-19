@@ -49,9 +49,12 @@ options:
       default: NULL
       description:
           R: >
-            The primary variable to be used for condensation.
+            The starting variable for counting distinct paths as axes are added.
+            The ratio is 100 times the number of distinct paths divided by the
+            number of unweighted rows. A value of 100 means every path is unique.
           jamovi: >
-            The primary variable to be used for condensation.
+            Start with this variable. The chart shows distinct paths per 100 rows.
+            Lower values mean more rows share paths.
 
     - name: excl
       title: Missing-value exclusion (NA)

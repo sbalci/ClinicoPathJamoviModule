@@ -188,10 +188,6 @@ msgstr ""
 msgid "..."
 msgstr ""
 
-#: R/benford.b.R
-msgid "... and {more} more (showing the first {shown} of {total})"
-msgstr ""
-
 #: R/agepyramid.b.R
 msgid ""
 "'{column}' is a time-difference (difftime) variable in {units}, not numeric "
@@ -770,10 +766,6 @@ msgstr ""
 
 #: R/jjhistostats.b.R
 msgid "(evidence against normality)"
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid "(Expected)"
 msgstr ""
 
 #: R/agreementintro.b.R
@@ -1364,6 +1356,12 @@ msgid ""
 msgstr ""
 
 #: R/dataquality.b.R
+msgid ""
+"{count} variable(s) exceed 50% missingness: {vars}. Complete-case analysis "
+"may be severely biased."
+msgstr ""
+
+#: R/dataquality.b.R
 msgid "{crit} ({custom}; highest: {var} at {pct} missing)"
 msgstr ""
 
@@ -1506,6 +1504,10 @@ msgid ""
 "event type, and the competing-risk outcome is coded 0/1/2. Use the "
 "cumulative incidence output instead, or supply an outcome with one event "
 "type."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "{estimate} (n = {n})"
 msgstr ""
 
 #: R/outlierdetection.b.R
@@ -2413,6 +2415,16 @@ msgid ""
 "excluded from this model because it needs positive times."
 msgstr ""
 
+#: R/alluvial.b.R
+msgid "{n} of {total} input rows ({pct}%) have missing weights and are excluded."
+msgstr ""
+
+#: R/alluvial.b.R
+msgid ""
+"{n} of {total} rows complete on all plotted axes ({pct}%) have missing "
+"weights and are excluded."
+msgstr ""
+
 #: R/checkdata.b.R
 msgid "{n} plausibility checks failed ({rule} rule)"
 msgstr ""
@@ -2579,13 +2591,6 @@ msgstr ""
 
 #: R/dataquality.b.R
 msgid "{n} variables"
-msgstr ""
-
-#: R/reportcat.b.R
-msgid ""
-"{n} variables ({vars}) have observed categories with fewer than 5 cases; "
-"consider exact tests or penalized models for downstream analyses (Cochran, "
-"1954)."
 msgstr ""
 
 #: R/dataquality.b.R
@@ -8073,10 +8078,10 @@ msgstr ""
 
 #: R/summarydata.b.R
 msgid ""
-"{variable} has {percent}% tied values ({unique} distinct values among {n} "
-"observations); rounding or discretization ties inflate Shapiro-Wilk "
-"false-positive rates, so rely primarily on visual inspection rather than the "
-"p-value alone."
+"{variable} has {percent}% repeated observations beyond the first occurrence "
+"of each value ({unique} distinct values among {n} observations); rounding or "
+"discretization ties inflate Shapiro-Wilk false-positive rates, so rely "
+"primarily on visual inspection rather than the p-value alone."
 msgstr ""
 
 #: R/summarydata.b.R
@@ -9852,6 +9857,12 @@ msgid ""
 msgstr ""
 
 #: R/chisqposttest.b.R
+msgid ""
+"%d pairwise comparisons with %s adjustment, %d below alpha including "
+"exploratory tests"
+msgstr ""
+
+#: R/chisqposttest.b.R
 msgid "%d pairwise comparisons with %s adjustment, %d significant"
 msgstr ""
 
@@ -10227,26 +10238,6 @@ msgstr ""
 msgid "%Duplicates"
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid ""
-"%g observations in a %d x %d table; Fisher's exact test (Monte Carlo, B = "
-"%s), p %s at alpha = %g; %s. Assumes independent observations and unordered "
-"categories."
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid ""
-"%g observations in a %d x %d table; Fisher's exact test, p %s at alpha = %g; "
-"%s. Assumes independent observations and unordered categories."
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid ""
-"%g observations in a %d x %d table; Pearson chi-square without continuity "
-"correction, p %s at alpha = %g; %s. Assumes independent observations and "
-"unordered categories."
-msgstr ""
-
 #: dataquality/results/qualitySummary.columns.title
 msgid "%Missing"
 msgstr ""
@@ -10549,6 +10540,26 @@ msgstr ""
 
 #: R/singlearm.b.R
 msgid "%s was %%.1f %%s"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"%s observations in a %d x %d table; Fisher's exact test (Monte Carlo, B = "
+"%s), p %s at alpha = %g; %s. Assumes independent observations and unordered "
+"categories."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"%s observations in a %d x %d table; Fisher's exact test, p %s at alpha = %g; "
+"%s. Assumes independent observations and unordered categories."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"%s observations in a %d x %d table; Pearson chi-square without continuity "
+"correction, p %s at alpha = %g; %s. Assumes independent observations and "
+"unordered categories."
 msgstr ""
 
 #: R/venn.b.R
@@ -16635,12 +16646,6 @@ msgstr ""
 
 #: R/outlierdetection.b.R
 msgid ""
-"<strong>Analysis Complete:</strong> %d observations analyzed, %d outliers "
-"detected (%s) using %s method."
-msgstr ""
-
-#: R/outlierdetection.b.R
-msgid ""
 "<strong>Analysis Goals:</strong> Descriptive vs. inferential statistics may "
 "warrant different approaches"
 msgstr ""
@@ -18153,13 +18158,6 @@ msgstr ""
 msgid "<strong>Method:</strong> %s"
 msgstr ""
 
-#: R/outlierdetection.b.R
-msgid ""
-"<strong>Method(s) Failed to Classify:</strong> %s returned NA for all %d "
-"observations (for example, duplicate or tied values producing infinite LOF) "
-"and were excluded from the composite proportion and method-agreement count."
-msgstr ""
-
 #: R/singlearm.b.R
 msgid ""
 "<strong>Methodological note:</strong> This output reports piecewise event "
@@ -18175,6 +18173,13 @@ msgstr ""
 msgid ""
 "<strong>Methodological:</strong> Reference standards, blinding, cut-off "
 "thresholds"
+msgstr ""
+
+#: R/outlierdetection.b.R
+msgid ""
+"<strong>Method(s) Failed to Classify:</strong> %s returned NA for all %d "
+"observations and were excluded from the composite proportion and "
+"method-agreement count."
 msgstr ""
 
 #: R/outlierdetection.b.R
@@ -20159,9 +20164,9 @@ msgstr ""
 #: R/outlierdetection.b.R
 msgid ""
 "<strong>Zero IQR (IQR = 0):</strong> Variable(s) %s have an interquartile "
-"range of 0 (at least 75%% of observations share the same value). The IQR "
-"method was omitted from this run because zero-width Tukey fences collapse "
-"onto Q1 = Q3 and flag every differing value."
+"range of 0 because the first and third quartiles coincide. The IQR method "
+"was omitted from this run because zero-width Tukey fences collapse onto Q1 = "
+"Q3 and flag every differing value."
 msgstr ""
 
 #: R/outlierdetection.b.R
@@ -23455,13 +23460,6 @@ msgid ""
 "patients). All other results are unaffected."
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"A percentage close to the expected share is what conforming data looks like. "
-"Whether the data depart from Benford's Law is answered by the MAD and "
-"chi-square results in the summary table, not by this count."
-msgstr ""
-
 #: R/pathagreement.b.R
 msgid ""
 "A percentile interval is shown where the BCa acceleration could not be "
@@ -23665,13 +23663,6 @@ msgstr ""
 msgid ""
 "a sensitivity of 1.000 here means the model calls every case positive, not "
 "that it is a sensitive test"
-msgstr ""
-
-#: R/summarydata.b.R
-msgid ""
-"A separate Shapiro-Wilk test is reported for each variable without "
-"multiplicity adjustment. Treat these as exploratory distribution checks, not "
-"confirmatory hypothesis tests, and interpret them with the visual summaries."
 msgstr ""
 
 #: R/diagnosticmeta.b.R
@@ -24877,6 +24868,10 @@ msgstr ""
 msgid "Accessibility Features"
 msgstr ""
 
+#: R/benford.b.R
+msgid "Acceptable conformity"
+msgstr ""
+
 #: R/dataquality.b.R
 msgid "Account for clustering:"
 msgstr ""
@@ -25932,6 +25927,10 @@ msgstr ""
 msgid "Add median survival time annotations to plot."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Add at least one variable to Dependent Variables."
+msgstr ""
+
 #: venn/results/membershipGroups.title
 msgid "Add Membership Groups to Data"
 msgstr ""
@@ -25974,10 +25973,6 @@ msgstr ""
 
 #: advancedbarplot/options/pattern_type.description.jamovi
 msgid "Add patterns/textures to bars for black & white printing."
-msgstr ""
-
-#: venn/options/showAnnotations.description.jamovi
-msgid "Add percentage labels and enhanced text formatting to the plot."
 msgstr ""
 
 #: groupsummary/options/addPercentage.title
@@ -27053,6 +27048,10 @@ msgstr ""
 #: R/clinicalscore.b.R
 #: R/jjcoefstats.b.R
 msgid "Adjusted R-squared"
+msgstr ""
+
+#: chisqposttest/results/residualCells.columns.title
+msgid "Adjusted residual"
 msgstr ""
 
 #: R/chisqposttest.b.R
@@ -28351,10 +28350,6 @@ msgstr ""
 
 #: survival/results/ageAdjustedInterpretation.title
 msgid "Age Adjustment Interpretation"
-msgstr ""
-
-#: R/agepyramid.b.R
-msgid "Age and Gender must be different variables"
 msgstr ""
 
 #: R/survival.b.R
@@ -30858,6 +30853,24 @@ msgid ""
 "records."
 msgstr ""
 
+#: R/benford.b.R
+msgid ""
+"An assessment requires at least 100 observations, a span of at least two "
+"orders of magnitude and at least one expected observation per digit bin. "
+"Otherwise the test statistics are descriptive only. When these conditions "
+"hold, the chi-square test assesses departure. The MAD classification also "
+"contributes once the cutoffs exceed twice the expected sampling noise (981 "
+"observations for one digit, 5204 for two and 10203 for three). A marginal or "
+"nonconforming MAD then flags a departure. Counts in the two most-deviating "
+"bins describe membership only."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"An assessment requires at least 100 observations, a span of two or more "
+"orders of magnitude and an expected count of at least one per digit bin."
+msgstr ""
+
 #: R/chisqposttest.b.R
 msgid "An exact test could not be computed for one comparison"
 msgstr ""
@@ -31140,6 +31153,12 @@ msgstr ""
 #: R/stagemigration.b.R
 #: R/survival.b.R
 msgid "Analysis complete"
+msgstr ""
+
+#: R/outlierdetection.b.R
+msgid ""
+"Analysis Complete: {count} observations analyzed, {flagged} outliers "
+"detected ({pct}) using {method}."
 msgstr ""
 
 #: R/crosstable.b.R
@@ -31741,6 +31760,10 @@ msgstr ""
 #: spikeslabpriors/results.title
 #: survivalbart/results.title
 msgid "Analysis Results"
+msgstr ""
+
+#: benford/results/binMembership.columns.title
+msgid "Analysis row"
 msgstr ""
 
 #: R/tableone.b.R
@@ -33034,6 +33057,12 @@ msgstr ""
 
 #: agreement/options/specificCIMethod/legacy.title
 msgid "Approximate Wilson (legacy)"
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Approximate p-value {p}. At least one expected count is below one, so this "
+"p-value is descriptive only."
 msgstr ""
 
 #: R/checkdata.b.R
@@ -36505,6 +36534,13 @@ msgstr ""
 msgid "Base Graphics Visualization"
 msgstr ""
 
+#: R/reportcat.b.R
+msgid ""
+"Bars show weighted frequencies among valid cases. Missing is the percentage "
+"of total weight. Ordinal categories follow their declared order. Nominal "
+"categories are ordered by descending weighted frequency."
+msgstr ""
+
 #: R/dataquality.b.R
 msgid ""
 "Base predictor count on outcome events and formal sample-size criteria "
@@ -38067,6 +38103,13 @@ msgid ""
 "Benford's Law analysis of {n} observations spanning {decades} orders of "
 "magnitude (fewer than the two orders of magnitude required for Benford's "
 "Law). Finding: {level}."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Benford's Law analysis of {n} observations using {d} leading digits yielded "
+"MAD = {mad} and approximate chi-square p {pval}. At least one expected count "
+"was below one, so the p-value is descriptive only. Finding: {level}."
 msgstr ""
 
 #: R/benford.b.R
@@ -40038,6 +40081,13 @@ msgstr ""
 #: treeadvanced/options/plot_palette/Blues.title
 #: treemedical/options/plot_palette/Blues.title
 msgid "Blues"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Blank SMD cells and a dash in Balance indicate an undefined SMD. Possible "
+"causes include zero within-group variance, complete separation or too few "
+"observations in a group."
 msgstr ""
 
 #: venn/options/colorPalette/Blues.title
@@ -45035,6 +45085,10 @@ msgid ""
 "patient demographics."
 msgstr ""
 
+#: package/datasets/CategoricalVariablesReport.name
+msgid "Categorical Variables Report"
+msgstr ""
+
 #: R/reportcat.b.R
 msgid "Categorical Variables Summary"
 msgstr ""
@@ -45912,12 +45966,6 @@ msgstr ""
 msgid "Cell Percentage Matrix"
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid ""
-"Cell percentages are row percentages; Total row percentages are column "
-"shares of the sub-table total."
-msgstr ""
-
 #: multiplexanalysis/options/analysis_focus/phenotyping.title
 msgid "Cell Phenotyping"
 msgstr ""
@@ -45969,13 +46017,6 @@ msgid ""
 "frequencies. Valid only if that variable counts cases; on a measurement the "
 "statistic scales with the unit of measurement and <b>overstates</b> "
 "significance."
-msgstr ""
-
-#: R/crosstable.b.R
-msgid ""
-"Cells marked '-' indicate an undefined SMD (zero within-group variance, "
-"rank-deficient covariance under complete separation across groups, or fewer "
-"than 2 observations in a group) - not necessarily missing data."
 msgstr ""
 
 #: multiplexanalysis/results/diversityanalysis.title
@@ -46923,6 +46964,10 @@ msgid ""
 "even when the total looks adequate (Buderer 1996)."
 msgstr ""
 
+#: R/checkdata.b.R
+msgid "check the flagged values and coding against source records"
+msgstr ""
+
 #: R/categorize.b.R
 msgid "Check the frequency table and the distribution plot"
 msgstr ""
@@ -47366,6 +47411,14 @@ msgid ""
 "clinical context."
 msgstr ""
 
+#: R/categorize.b.R
+msgid "Choose a random seed between -2147483647 and 2147483647."
+msgstr ""
+
+#: R/alluvial.b.R
+msgid "Choose a second variable"
+msgstr ""
+
 #: venn/options/colorPalette.description.jamovi
 msgid "Choose a sequential color palette for region fill gradients."
 msgstr ""
@@ -47548,6 +47601,14 @@ msgstr ""
 
 #: basegraphics/options/grid_style.description.jamovi
 msgid "Choose grid line appearance."
+msgstr ""
+
+#: R/agepyramid.b.R
+msgid "Choose Age"
+msgstr ""
+
+#: R/agepyramid.b.R
+msgid "Choose Gender"
 msgstr ""
 
 #: R/categorize.b.R
@@ -51815,10 +51876,6 @@ msgstr ""
 msgid "Close to 1 (within 0.1, a heuristic band)"
 msgstr ""
 
-#: R/checkdata.b.R
-msgid "Close to mean (symmetric)"
-msgstr ""
-
 #: R/jjarcdiagram.b.R
 msgid "Closeness Centrality"
 msgstr ""
@@ -52400,6 +52457,14 @@ msgstr ""
 
 #: multiplexanalysis/results/correlationtable.columns.title
 msgid "Co-expression Pattern"
+msgstr ""
+
+#: R/benford.b.R
+msgid "Close conformity"
+msgstr ""
+
+#: R/checkdata.b.R
+msgid "Close to mean"
 msgstr ""
 
 #: R/venn.b.R
@@ -53750,6 +53815,20 @@ msgstr ""
 msgid "Column-normalized (precision)"
 msgstr ""
 
+#: chisqposttest/results/contingencyTable.columns.title
+#: chisqposttest/results/residualCells.columns.title
+#: chisqposttest/results/pairwiseCells.columns.title
+msgid "Column category"
+msgstr ""
+
+#: chisqposttest/results/pairwiseCells.columns.title
+msgid "Column share"
+msgstr ""
+
+#: chisqposttest/results/pairwiseCells.columns.title
+msgid "Column total"
+msgstr ""
+
 #: R/chisqposttest.b.R
 msgid "Column-wise Pairwise Comparisons"
 msgstr ""
@@ -54995,19 +55074,6 @@ msgid ""
 "that pattern; it does not identify why."
 msgstr ""
 
-#: package/analyses/benford.description
-#: benford/options.description.main
-msgid ""
-"Compares the leading digits of a positive numeric variable against Benford's "
-"Law, using a chi-square goodness-of-fit test, the Mantissa Arc Test and "
-"Nigrini's MAD conformity classification. The MAD classification is reported "
-"only when the sample is large enough for its cut-offs to exceed sampling "
-"noise; otherwise the chi-square test carries the finding. Benford's Law "
-"applies to data spanning at least two orders of magnitude. The analysis "
-"reports whether a departure from the expected leading-digit frequencies was "
-"detected; it does not identify a cause."
-msgstr ""
-
 #: R/agreement.b.R
 msgid ""
 "Compares the mixed model with and without an institution random intercept, "
@@ -55086,6 +55152,19 @@ msgstr ""
 msgid ""
 "Comparing the mean of all regions with the reference requires at least %d "
 "cases with all measurements."
+msgstr ""
+
+#: package/analyses/benford.description
+#: benford/options.description.main
+msgid ""
+"Compares the leading digits of a positive numeric variable against Benford's "
+"Law, using a chi-square goodness-of-fit test, the Mantissa Arc Test and "
+"Nigrini's MAD conformity classification. The assessment requires a span of "
+"at least two orders of magnitude, at least 100 observations and an expected "
+"count of at least one in every digit bin. With sparse bins the approximate "
+"chi-square p-value is descriptive only. MAD labels inform the assessment "
+"only when their cut-offs exceed sampling noise. A departure does not "
+"identify a cause."
 msgstr ""
 
 #: R/nonparametric.b.R
@@ -56038,6 +56117,10 @@ msgstr ""
 
 #: jjoncoplot/results/clinicalSummary.columns.title
 msgid "Complete Values"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Complete the table"
 msgstr ""
 
 #: R/dataquality.b.R
@@ -60177,10 +60260,6 @@ msgid ""
 msgstr ""
 
 #: R/dataquality.b.R
-msgid "Constant (zero variance):"
-msgstr ""
-
-#: R/dataquality.b.R
 msgid "Constant (zero-variance) variables"
 msgstr ""
 
@@ -60730,6 +60809,10 @@ msgid ""
 "regression models for both staging systems."
 msgstr ""
 
+#: package/datasets/ContinuousVariablesSummary.name
+msgid "Continuous Variables Summary"
+msgstr ""
+
 #: R/crosstable.b.R
 msgid ""
 "Continuous variables: ANOVA or Kruskal-Wallis, depending on the style and on "
@@ -61039,6 +61122,10 @@ msgstr ""
 #: partialcorrelation/ui[0][1].label
 #: partialcorrelation/results/diagnostics.columns.title
 msgid "Control Variables"
+msgstr ""
+
+#: reportcat/results/frequencies.columns.title
+msgid "Contributing rows"
 msgstr ""
 
 #: tableone/ui[3][0].label
@@ -62660,6 +62747,10 @@ msgid ""
 "example DD-MM-YYYY or MM-DD-YYYY), or check the column for mixed formats."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Could not align test results with the variable labels in the table."
+msgstr ""
+
 #: R/agreement.b.R
 #: R/categorize.b.R
 #: R/clinicalscore.b.R
@@ -62872,6 +62963,10 @@ msgstr ""
 
 #: agreement/options/heatmapShowCounts.title
 msgid "Counts in cells"
+msgstr ""
+
+#: R/reportcat.b.R
+msgid "Counts are weighted. Missing is the percentage of total weight."
 msgstr ""
 
 #: R/chisqposttest.b.R
@@ -64600,6 +64695,12 @@ msgid ""
 "'Fixed cutoff' to use the value in the cutoff box instead."
 msgstr ""
 
+#: R/checkdata.b.R
+msgid ""
+"Creatinine falls outside the 0.03-1 mmol/L plausibility range. Verify the "
+"measurement units."
+msgstr ""
+
 #: R/chisqposttest.b.R
 msgid ""
 "Criterion: Bonferroni-corrected normal deviate, which accounts for the "
@@ -64623,10 +64724,6 @@ msgstr ""
 
 #: patientdashboard/options/dashboard_type/critical_care.title
 msgid "Critical Care Focus"
-msgstr ""
-
-#: R/dataquality.b.R
-msgid "Critical Data Quality Warnings"
 msgstr ""
 
 #: multisurvival/results/errors.title
@@ -68487,10 +68584,6 @@ msgstr ""
 msgid "Dataset Information"
 msgstr ""
 
-#: R/venn.b.R
-msgid "Dataset Is Empty"
-msgstr ""
-
 #: R/jjwithinstats.b.R
 msgid "Dataset is empty (0 rows). Please load data first."
 msgstr ""
@@ -71151,6 +71244,10 @@ msgstr ""
 msgid "Design Parameters"
 msgstr ""
 
+#: package.title
+msgid "Descriptives Functions for Clinicopathological Research"
+msgstr ""
+
 #: R/chisqposttest.b.R
 msgid ""
 "Design prerequisite (not verifiable from counts): Observations must be "
@@ -73022,16 +73119,8 @@ msgstr ""
 msgid "Diffusion/Signal"
 msgstr ""
 
-#: R/benford.b.R
-msgid "Digit"
-msgstr ""
-
 #: benford/results/plot.title
 msgid "Digit Distribution Analysis"
-msgstr ""
-
-#: R/benford.b.R
-msgid "DIGIT DISTRIBUTION ANALYSIS ({digits}-digit)"
 msgstr ""
 
 #: rocreg/options/clinical_application/digital_path.title
@@ -73050,10 +73139,6 @@ msgstr ""
 
 #: ihcscoring/results/digitalvalidation/validationplot.title
 msgid "Digital Validation Plot"
-msgstr ""
-
-#: R/benford.b.R
-msgid "Digits"
 msgstr ""
 
 #: gtsummary/options/digitsByGroup.title
@@ -74184,10 +74269,6 @@ msgid ""
 "Display a plain-language summary paragraph of comparison results. Useful for "
 "reading the statistical comparison at a glance without needing to interpret "
 "every table cell."
-msgstr ""
-
-#: agepyramid/options/showSummary.description.jamovi
-msgid "Display a plain-language summary paragraph of the analyzed cohort."
 msgstr ""
 
 #: categorize/options/showplot.description.jamovi
@@ -75998,6 +76079,10 @@ msgid ""
 "flexible)"
 msgstr ""
 
+#: R/alluvial.b.R
+msgid "Distinct paths per 100 rows"
+msgstr ""
+
 #: checkdata/results/distribution.title
 #: featurequality/options/distribution_analysis.title
 #: featurequality/results/distribution_analysis.title
@@ -77122,6 +77207,10 @@ msgstr ""
 
 #: advancedanova/results/dunnett.title
 msgid "Dunnett's Test vs Control"
+msgstr ""
+
+#: R/outlierdetection.b.R
+msgid "Driven by"
 msgstr ""
 
 #: checkdata/options/showDuplicates.title
@@ -80686,6 +80775,10 @@ msgstr ""
 msgid "Enter custom label for Y-axis."
 msgstr ""
 
+#: R/categorize.b.R
+msgid "Enter comma-separated numeric break points, for example 10, 20, 30."
+msgstr ""
+
 #: categorize/options/customlabels.description.jamovi
 msgid "Enter custom labels separated by commas (must match number of categories)."
 msgstr ""
@@ -81150,6 +81243,10 @@ msgstr ""
 #: entropyanalysis/options/binning_method/equal_width.title
 #: jviolin/options/scale_violin/width.title
 msgid "Equal Width"
+msgstr ""
+
+#: R/agepyramid.b.R
+msgid "Equal weights use linear interpolation (type 7) for age quartiles."
 msgstr ""
 
 #: outlierdetection/options/univariate_methods/eti.title
@@ -82199,10 +82296,6 @@ msgstr ""
 
 #: R/decisioncompare.b.R
 msgid "Estimates Conditional on Selected Levels"
-msgstr ""
-
-#: R/dataquality.b.R
-msgid "estimates may be unstable"
 msgstr ""
 
 #: package/analyses/gcomputation.description
@@ -84407,6 +84500,34 @@ msgstr ""
 msgid "Example data format:"
 msgstr ""
 
+#: package/datasets/TableOne.description
+msgid "Example analysis for Table One function."
+msgstr ""
+
+#: package/datasets/AgePyramid.description
+msgid "Example dataset for the Age Pyramid analysis."
+msgstr ""
+
+#: package/datasets/BenfordAnalysis.description
+msgid "Example dataset for the Benford Analysis analysis."
+msgstr ""
+
+#: package/datasets/CategoricalVariablesReport.description
+msgid "Example dataset for the Categorical Variables Report analysis."
+msgstr ""
+
+#: package/datasets/ContinuousVariablesSummary.description
+msgid "Example dataset for the Continuous Variables Summary analysis."
+msgstr ""
+
+#: package/datasets/DataQuality.description
+msgid "Example dataset for the Data Quality analysis."
+msgstr ""
+
+#: package/datasets/DataQualityCheck.description
+msgid "Example dataset for the Data Quality Check analysis."
+msgstr ""
+
 #: R/tableone.b.R
 msgid "Example interpretation"
 msgstr ""
@@ -85011,13 +85132,6 @@ msgid ""
 "rest, not values that are wrong."
 msgstr ""
 
-#: R/tableone.b.R
-msgid ""
-"Excluding missing values left no cases: each of the {n} cases has at least "
-"one missing value among the selected variables. Untick Missing-value "
-"exclusion (NA), or select fewer variables."
-msgstr ""
-
 #: R/survivalcont.b.R
 msgid ""
 "Excluding this share of the cohort can introduce selection bias; the "
@@ -85140,10 +85254,6 @@ msgstr ""
 #: standardizedratio/results/overallTable.columns.title
 #: standardizedratio/results/stratumTable.columns.title
 msgid "Expected"
-msgstr ""
-
-#: R/benford.b.R
-msgid "Expected %"
 msgstr ""
 
 #: sigmametrics/results/defectRateAnalysis.columns.title
@@ -86168,6 +86278,10 @@ msgstr ""
 
 #: R/decisioncalculator.b.R
 msgid "Explore diagnostic methods or illustrative cut-off scenarios."
+msgstr ""
+
+#: package/datasets/HistopathologyDataIncludingAnalysis.description
+msgid "Explore patient characteristics, age by sex and overlap between LVI and PNI."
 msgstr ""
 
 #: R/alluvial.b.R
@@ -88440,10 +88554,6 @@ msgstr ""
 msgid "Female (n)"
 msgstr ""
 
-#: R/agepyramid.b.R
-msgid "Female and Male levels must be different"
-msgstr ""
-
 #: agepyramid/options/female_color.title
 msgid "Female color"
 msgstr ""
@@ -88683,6 +88793,13 @@ msgstr ""
 
 #: cohenskappa/options/rater5.description
 msgid "Fifth rater for multi-rater agreement"
+msgstr ""
+
+#: R/reportcat.b.R
+msgid ""
+"Fewer than 5 contributing rows in at least one category of {vars}. Smallest "
+"category size in rows = {minimum}. This check counts unweighted rows with "
+"positive weight."
 msgstr ""
 
 #: venn/options/var5.description.jamovi
@@ -89451,6 +89568,18 @@ msgstr ""
 msgid "Fisher's Exact"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"Fisher p-values for {variables} were estimated by seeded Monte Carlo "
+"simulation with 10,000 draws."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"Fisher p-values were estimated by seeded Monte Carlo simulation with 10,000 "
+"draws."
+msgstr ""
+
 #: R/chisqposttest.b.R
 msgid "Fisher's exact"
 msgstr ""
@@ -89515,6 +89644,10 @@ msgid ""
 "Fisher's exact test for %s could not be computed: %s. No p-value is "
 "reported. Review the group counts or combine groups only when clinically "
 "justified."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Fisher's exact test could not be completed. No substitute test was used."
 msgstr ""
 
 #: R/chisqposttest.b.R
@@ -90063,6 +90196,10 @@ msgid "Flag Uncertain Cases"
 msgstr ""
 
 #: R/outlierdetection.b.R
+msgid "Flagged by {method}"
+msgstr ""
+
+#: R/outlierdetection.b.R
 msgid "flagged by at least {v1}% of the methods used"
 msgstr ""
 
@@ -90585,10 +90722,6 @@ msgid "Follow the standard decision analysis workflow"
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Follow Variable Not Found"
-msgstr ""
-
-#: R/vartree.b.R
 msgid "Follow variable not found in dataset. Please verify your variable selection."
 msgstr ""
 
@@ -90949,6 +91082,13 @@ msgstr ""
 
 #: R/multisurvival.b.R
 msgid "For {variable} = {level}, {quantity} is {median}{ci} {unit}."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"For {pairs}, at least one expected count is below 5 (minimum {minimum}). "
+"Treat these Pearson comparisons as exploratory and check them with Fisher's "
+"exact test before drawing conclusions."
 msgstr ""
 
 #: R/reportcat.b.R
@@ -93260,10 +93400,6 @@ msgstr ""
 #: agepyramid/options/gender.title
 #: agepyramid/ui[0][1].label
 msgid "Gender"
-msgstr ""
-
-#: R/agepyramid.b.R
-msgid "Gender level not found"
 msgstr ""
 
 #: R/agepyramid.b.R
@@ -98621,10 +98757,6 @@ msgstr ""
 msgid "High Missingness (>50%)"
 msgstr ""
 
-#: R/dataquality.b.R
-msgid "High missingness (>50%):"
-msgstr ""
-
 #: R/jjarcdiagram.b.R
 msgid "High Network Density"
 msgstr ""
@@ -99286,6 +99418,10 @@ msgstr ""
 #: adaptivetrialdesign/options/historical_data_weight.title
 #: bayesianclinical/options/historical_data_weight.title
 msgid "Historical Data Weight"
+msgstr ""
+
+#: package/datasets/HistopathologyDataIncludingAnalysis.name
+msgid "Histopathology Data Including Analysis"
 msgstr ""
 
 #: R/dataquality.b.R
@@ -102869,18 +103005,10 @@ msgstr ""
 msgid "In Legend"
 msgstr ""
 
-#: R/vartree.b.R
+#: R/chisqposttest.b.R
 msgid ""
-"In multi-variable pattern/sequence mode, every pattern (including "
-"combinations with missing values) carries a percentage of the total sample "
-"size (N={n}), regardless of the 'Valid percentages' setting. Percentages are "
-"rounded to {d} decimal place(s)."
-msgstr ""
-
-#: R/vartree.b.R
-msgid ""
-"In multi-variable pattern/sequence mode, percentages are calculated relative "
-"to the total sample size N"
+"In exploratory comparisons, %d of %d pairwise p-values fell below the "
+"threshold after %s correction."
 msgstr ""
 
 #: R/agreement.b.R
@@ -102984,6 +103112,22 @@ msgid ""
 "curves and internal validation use the risk model the data support. Under "
 "the direction selected, %1$s performs worse than those outputs show. Check "
 "Direction and Positive class."
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"In multi-variable pattern/sequence mode, the first split and Pattern Table "
+"use the total sample size N. Each child percentage uses the count in its "
+"parent node."
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"In multi-variable pattern/sequence mode, the first split and the Pattern "
+"Table use the total sample size (N={n}), including combinations with missing "
+"values. Child nodes use their parent as the denominator and can show 100% "
+"when all its cases follow the same path. Percentages are rounded to {d} "
+"decimal place(s)."
 msgstr ""
 
 #: R/venn.b.R
@@ -105824,10 +105968,6 @@ msgstr ""
 msgid "Insufficient valid replicates"
 msgstr ""
 
-#: R/alluvial.b.R
-msgid "Insufficient Variables"
-msgstr ""
-
 #: R/psychopdaROC.b.R
 msgid "Insufficient variables for comparison"
 msgstr ""
@@ -107166,16 +107306,6 @@ msgstr ""
 msgid "Interquartile Range (IQR) method"
 msgstr ""
 
-#: R/outlierdetection.b.R
-msgid ""
-"Interquartile Range (IQR) outlier detection cannot be computed because "
-"variable(s) {vars} have an interquartile range (IQR) of 0 (at least 75 "
-"percent of observations share the same value, such as zero-inflated or "
-"below-LOD measurements). With IQR = 0, Tukey fences collapse onto Q1 = Q3 "
-"and would flag every differing observation with undefined distance. Use "
-"Standard Z-score or clinical cut-offs instead."
-msgstr ""
-
 #: R/swimmerplot.b.R
 msgid "Interquartile Range (observed durations)"
 msgstr ""
@@ -107207,6 +107337,19 @@ msgstr ""
 
 #: stereology/options/intersections.title
 msgid "Intersection Counts"
+msgstr ""
+
+#: R/outlierdetection.b.R
+msgid ""
+"Interquartile Range (IQR) outlier detection cannot be computed because "
+"variable(s) {vars} have an interquartile range (IQR) of 0 because the first "
+"and third quartiles coincide. With IQR = 0, Tukey fences collapse onto Q1 = "
+"Q3 and would flag every differing observation with undefined distance. Use "
+"Standard Z-score or clinical cut-offs instead."
+msgstr ""
+
+#: venn/options/showAnnotations.title
+msgid "Intersection labels (classic counts, annotated percentages)"
 msgstr ""
 
 #: R/venn.b.R
@@ -107696,10 +107839,6 @@ msgstr "Invalid foci counts"
 msgid "Invalid Follow-Below Level"
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid "Invalid frequency counts"
-msgstr ""
-
 #: R/pathsampling.b.R
 msgid "Invalid LNR thresholds"
 msgstr "Invalid LNR thresholds"
@@ -107734,10 +107873,6 @@ msgstr ""
 
 #: R/enhancedROC.b.R
 msgid "Invalid Partial AUC Range"
-msgstr ""
-
-#: R/vartree.b.R
-msgid "Invalid Percentage Level"
 msgstr ""
 
 #: R/multisurvival.b.R
@@ -107968,6 +108103,12 @@ msgid ""
 "Investigate the differences between %s and resolve them against a common "
 "standard, such as a reference measurement, before using the regions "
 "interchangeably."
+msgstr ""
+
+#: R/dataquality.b.R
+msgid ""
+"Investigate why values are missing and assess the risk of selection bias "
+"before relying on complete cases."
 msgstr ""
 
 #: R/dataquality.b.R
@@ -111746,6 +111887,11 @@ msgstr ""
 msgid "Lead Time Analysis"
 msgstr ""
 
+#: benford/results/digitDistribution.columns.title
+#: benford/results/binMembership.columns.title
+msgid "Leading digits"
+msgstr ""
+
 #: R/benford.b.R
 msgid ""
 "Leading-digit analysis is not informative for a variable with this range. "
@@ -111759,6 +111905,10 @@ msgstr ""
 
 #: R/benford.b.R
 msgid "Leading-digit bin membership"
+msgstr ""
+
+#: benford/results/digitDistribution.title
+msgid "Leading-Digit Distribution"
 msgstr ""
 
 #: R/benford.b.R
@@ -113455,8 +113605,8 @@ msgstr ""
 
 #: R/dataquality.b.R
 msgid ""
-"Little's MCAR test could not be computed for the selected variables. Review "
-"variable types and missing-data patterns."
+"Little's MCAR test could not be computed. Review variable types and "
+"missing-data patterns. Reason: {reason}"
 msgstr ""
 
 #: R/checkdata.b.R
@@ -113698,6 +113848,18 @@ msgstr ""
 
 #: spatialautocorrelation/options/autocorr_method/local_morans.title
 msgid "Local Moran's I (LISA)"
+msgstr ""
+
+#: R/dataquality.b.R
+msgid ""
+"Little's test does not reject the MCAR assumption for the numeric variables "
+"tested. This does not establish MCAR."
+msgstr ""
+
+#: R/dataquality.b.R
+msgid ""
+"Little's test found evidence against the MCAR assumption for the numeric "
+"variables tested."
 msgstr ""
 
 #: R/outlierdetection.b.R
@@ -114872,6 +115034,10 @@ msgstr ""
 
 #: R/kappaSizePower.b.R
 msgid "Low power."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Low expected counts make this adjusted p-value exploratory."
 msgstr ""
 
 #: R/venn.b.R
@@ -117136,6 +117302,10 @@ msgstr ""
 msgid "Matrix Visualization"
 msgstr ""
 
+#: R/benford.b.R
+msgid "Marginally acceptable conformity"
+msgstr ""
+
 #: R/venn.b.R
 msgid "Matrix-style intersection plots for many variables"
 msgstr ""
@@ -118353,10 +118523,6 @@ msgstr ""
 #: clinicalprediction/results/shap_summary.columns.title
 #: stagemigration/results/shapGlobalImportance.columns.title
 msgid "Mean |SHAP|"
-msgstr ""
-
-#: R/benford.b.R
-msgid "Mean Absolute Deviation (MAD): {mad}"
 msgstr ""
 
 #: R/survival.b.R
@@ -121461,18 +121627,15 @@ msgid "Method: %s (chosen in the options for every comparison)"
 msgstr ""
 
 #: R/chisqposttest.b.R
+msgid "Method: %s (exploratory because an expected count is below 5)"
+msgstr ""
+
+#: R/chisqposttest.b.R
 msgid "Method: %s (standard approach)"
 msgstr ""
 
 #: R/chisqposttest.b.R
 msgid "Method: %s (used because an expected count is below 5)"
-msgstr ""
-
-#: R/outlierdetection.b.R
-msgid ""
-"Method(s) Not Classified: {failedCols} returned NA for all observations (for "
-"example, duplicate/tied values in LOF) and are shown blank and excluded from "
-"the agreement denominator below."
 msgstr ""
 
 #: survivalmodelvalidation/results/methodologicalNotes.title
@@ -121638,6 +121801,12 @@ msgstr ""
 
 #: R/ihcheterogeneity.b.R
 msgid "Methods used in this run"
+msgstr ""
+
+#: R/outlierdetection.b.R
+msgid ""
+"Method(s) Not Classified: {failedCols} returned NA for all observations and "
+"are shown blank and excluded from the agreement denominator below."
 msgstr ""
 
 #: R/chisqposttest.b.R
@@ -122512,10 +122681,6 @@ msgstr ""
 #: R/psychopdaROC.b.R
 #: patientreported/ui[2][0]/response_scale_min.suffix
 msgid "minimum"
-msgstr ""
-
-#: R/benford.b.R
-msgid "Minimum 100-1000 observations recommended for reliable results"
 msgstr ""
 
 #: R/diagnosticmeta.b.R
@@ -123797,6 +123962,10 @@ msgstr ""
 msgid "Missing values"
 msgstr ""
 
+#: R/reportcat.b.R
+msgid "Missing values account for {rate} of total weight."
+msgstr ""
+
 #: R/dataquality.b.R
 msgid ""
 "Missing values across selected variables reduce complete cases to {complete} "
@@ -123838,12 +124007,6 @@ msgstr ""
 msgid ""
 "Missing values range from {min} to {max} across the analyzed variables (mean "
 "{avg}); highest: {var}."
-msgstr ""
-
-#: R/dataquality.b.R
-msgid ""
-"missing values reduce the effective sample below 20; estimates may be "
-"unstable"
 msgstr ""
 
 #: R/tableone.b.R
@@ -123994,6 +124157,12 @@ msgstr ""
 #: tableone/ui[2]/excl.label
 #: vartree/options/excl.title
 msgid "Missing-value exclusion (NA)"
+msgstr ""
+
+#: R/tableone.b.R
+msgid ""
+"Missing-value exclusion left no cases (0 of {} retained). Disable exclusion "
+"or select fewer variables."
 msgstr ""
 
 #: R/crosstable.b.R
@@ -126832,10 +127001,6 @@ msgid ""
 "when fewer than two non-empty categories are present."
 msgstr ""
 
-#: R/benford.b.R
-msgid "Most-deviating digit combinations:"
-msgstr ""
-
 #: R/pathagreement.b.R
 msgid "Mostly agreement with some dissent"
 msgstr ""
@@ -128824,6 +128989,10 @@ msgstr ""
 msgid "Name for the computed ratio variable"
 msgstr ""
 
+#: R/vartree.b.R
+msgid "NA (category)"
+msgstr ""
+
 #: categorize/options/newvarname.description.jamovi
 msgid "Name for the new categorized variable. Leave empty for automatic naming."
 msgstr ""
@@ -130804,10 +130973,6 @@ msgstr ""
 msgid "No cases for cut-off"
 msgstr ""
 
-#: R/tableone.b.R
-msgid "No cases left"
-msgstr ""
-
 #: R/decisioncompare.b.R
 msgid ""
 "No cases remain for {test} after applying the selected positive and negative "
@@ -130933,10 +131098,6 @@ msgstr ""
 msgid "No complete cases available"
 msgstr ""
 
-#: R/venn.b.R
-msgid "No Complete Cases Available"
-msgstr ""
-
 #: R/singlearm.b.R
 msgid ""
 "No complete cases available for analysis. All observations have missing time "
@@ -130961,14 +131122,14 @@ msgid ""
 "variables."
 msgstr ""
 
-#: R/outlierdetection.b.R
-msgid ""
-"No complete cases found. Selected variables contain only missing values. "
-"Choose variables with complete data."
-msgstr ""
-
 #: R/decisioncombine.b.R
 msgid "No complete cases remain after removing missing data."
+msgstr ""
+
+#: R/outlierdetection.b.R
+msgid ""
+"No complete cases. 0 of {} rows contain finite values for every selected "
+"variable. Check the missing values or select fewer variables."
 msgstr ""
 
 #: R/alluvial.b.R
@@ -131360,12 +131521,6 @@ msgstr ""
 msgid ""
 "No data provided for analysis. Please ensure your dataset contains data. "
 "Load a dataset with diagnostic test variables and a gold standard reference."
-msgstr ""
-
-#: R/tableone.b.R
-msgid ""
-"No data quality check was performed because missing-value exclusion left no "
-"cases; the Instructions panel above explains why."
 msgstr ""
 
 #: R/tableone.b.R
@@ -132122,6 +132277,10 @@ msgstr ""
 #: qualitycontrol/options/outlier_detection/none.title
 #: referenceintervals/options/outlier_detection/none.title
 msgid "No Outlier Detection"
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "No other variable differed between the groups at p < 0.05."
 msgstr ""
 
 #: R/checkdata.b.R
@@ -133161,6 +133320,12 @@ msgstr ""
 msgid "No valid analysis variables specified"
 msgstr ""
 
+#: R/summarydata.b.R
+msgid ""
+"No usable numeric variables remain. Every selected variable is nonnumeric or "
+"entirely missing. Check the selection and active filters."
+msgstr ""
+
 #: R/reportcat.b.R
 msgid "No valid categorical data available for report generation."
 msgstr ""
@@ -134162,6 +134327,10 @@ msgid ""
 "classifications are excluded. These estimates do not replace the determinate "
 "binary table and are not inputs to binary likelihood ratios or disease-risk "
 "calculations."
+msgstr ""
+
+#: R/benford.b.R
+msgid "Nonconformity"
 msgstr ""
 
 #: R/agreement.b.R
@@ -136883,10 +137052,6 @@ msgstr ""
 msgid "Number of Clusters:"
 msgstr ""
 
-#: R/benford.b.R
-msgid "Number of combinations analyzed: {bins}"
-msgstr ""
-
 #: pcacox/options/n_components.title
 #: pcaloadingheatmap/ui[1][0][0]/ncomp.label
 #: pcaloadingtest/ui[1][0][0]/ncomp.label
@@ -137385,6 +137550,10 @@ msgstr ""
 #: R/lollipop.b.R
 #: tidydensity/options/n_observations.title
 msgid "Number of Observations"
+msgstr ""
+
+#: R/alluvial.b.R
+msgid "Number of flows"
 msgstr ""
 
 #: R/benford.b.R
@@ -138342,8 +138511,8 @@ msgstr ""
 msgid "Observations follow a multinomial/Dirichlet contingency table sampling model"
 msgstr ""
 
-#: R/benford.b.R
-msgid "Observations in those bins:"
+#: benford/results/binMembership.title
+msgid "Observations in the Two Selected Bins"
 msgstr ""
 
 #: R/benford.b.R
@@ -138439,10 +138608,6 @@ msgid ""
 "adds no independent evidence about discrimination. Use the confidence "
 "interval for the observed AUC (%1$.3f), or plan against a prespecified "
 "target AUC."
-msgstr ""
-
-#: R/benford.b.R
-msgid "Observed %"
 msgstr ""
 
 #: R/survival.b.R
@@ -139081,6 +139246,13 @@ msgid ""
 "the notices). The unconfirmed objective response rate (ORR) was %.1f%% (95%% "
 "CI %.1f-%.1f%%; complete response n = %d, partial response n = %d), and the "
 "disease control rate (DCR) was %.1f%% (95%% CI %.1f-%.1f%%)."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Of {bins} digit combinations, the table shows the ten largest absolute "
+"differences between observed and expected shares. Difference is the observed "
+"share minus the expected share."
 msgstr ""
 
 #: agepyramid/options/pct_base/total.title
@@ -144967,14 +145139,6 @@ msgstr ""
 msgid "P-value"
 msgstr ""
 
-#: R/crosstable.b.R
-msgid "The p-value is below the value shown."
-msgstr ""
-
-#: crosstable/results/finalfitTable.columns.title
-msgid "p"
-msgstr ""
-
 #: comparingSurvival/results/compsurvTable2.columns.title
 #: stagemigration/results/crossValidationResults.columns.title
 msgid "P-Value"
@@ -146172,6 +146336,10 @@ msgstr ""
 
 #: R/raincloud.b.R
 msgid "Pairwise pooled-SD t-tests"
+msgstr ""
+
+#: chisqposttest/results/pairwiseCells.title
+msgid "Pairwise Contingency Tables"
 msgstr ""
 
 #: R/chisqposttest.b.R
@@ -148763,6 +148931,10 @@ msgid ""
 "Pearson, but it still measures a linear association."
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid "Pearson's test for %s gave χ²(%d) = %.2f, p %s, n = %s (Cramér's V = %.3f)."
+msgstr ""
+
 #: R/agepyramid.b.R
 msgid "Pediatric"
 msgstr ""
@@ -149302,6 +149474,14 @@ msgstr ""
 msgid "Percent of rows"
 msgstr ""
 
+#: reportcat/results/frequencies.columns.title
+msgid "Percent of total"
+msgstr ""
+
+#: reportcat/results/frequencies.columns.title
+msgid "Percent of valid"
+msgstr ""
+
 #: alluvial/results/flowTable.columns.title
 msgid "Percent of weight"
 msgstr ""
@@ -149467,10 +149647,6 @@ msgstr ""
 msgid "Percentage format"
 msgstr ""
 
-#: venn/options/showAnnotations.title
-msgid "Percentage labels"
-msgstr ""
-
 #: R/jjsegmentedtotalbar.b.R
 msgid "Percentage labels → <strong>off</strong>, formatted as <strong>{fmt}</strong>"
 msgstr ""
@@ -149485,6 +149661,10 @@ msgstr ""
 
 #: R/datetimeconverter.b.R
 msgid "Percentage of all observations"
+msgstr ""
+
+#: R/venn.b.R
+msgid "Percentage Labels May Overlap"
 msgstr ""
 
 #: R/dataquality.b.R
@@ -149517,13 +149697,6 @@ msgid ""
 "process that increases false positive rates."
 msgstr ""
 
-#: R/vartree.b.R
-msgid ""
-"Percentage of the count in the node directly above; at the first split that "
-"node is the root, so the denominator is the whole sample (in multi-variable "
-"pattern/sequence mode, the denominator is always the total sample size N)"
-msgstr ""
-
 #: R/ihcheterogeneity.b.R
 msgid ""
 "Percentage of tumor cells staining positive (for example Ki67); range 0 to "
@@ -149547,7 +149720,10 @@ msgid "Percentage Type"
 msgstr ""
 
 #: R/vartree.b.R
-msgid "Percentage Variable Not Found"
+msgid ""
+"Percentage of the count in the parent node. At the first split the parent is "
+"the root. In multi-variable pattern/sequence mode only the first split and "
+"Pattern Table use the total sample size N."
 msgstr ""
 
 #: R/vartree.b.R
@@ -149564,6 +149740,10 @@ msgstr ""
 #: ppv/results/confusion.title
 #: vartree/options/pct.title
 msgid "Percentages"
+msgstr ""
+
+#: vartree/ui[1][0][0][0]/pct.label
+msgid "Percentages (reference affects exclusions)"
 msgstr ""
 
 #: agepyramid/options/plot_values/percent.title
@@ -160268,6 +160448,10 @@ msgstr ""
 msgid "Proximity Threshold (pixels)"
 msgstr ""
 
+#: R/outlierdetection.b.R
+msgid "Proportion flagged"
+msgstr ""
+
 #: R/vartree.b.R
 msgid "Prune / Follow Below Last Variable Has No Effect"
 msgstr ""
@@ -160282,10 +160466,6 @@ msgstr ""
 
 #: vartree/ui[0][3].label
 msgid "Prune Below"
-msgstr ""
-
-#: R/vartree.b.R
-msgid "Prune Below Variable Not Found"
 msgstr ""
 
 #: R/vartree.b.R
@@ -161232,6 +161412,12 @@ msgstr ""
 #: enhancedfrequency/ui[3][0][0][0].label
 #: referenceintervals/options/quality_assessment.title
 msgid "Quality Assessment"
+msgstr ""
+
+#: R/checkdata.b.R
+msgid ""
+"Quality assessment completed for {ncomp} complete observations out of "
+"{ntot}. Grade {grade} covers only the scored components."
 msgstr ""
 
 #: R/checkdata.b.R
@@ -164668,6 +164854,10 @@ msgstr ""
 msgid "Recommended Transformation"
 msgstr ""
 
+#: R/tableone.b.R
+msgid "Recorded blank"
+msgstr ""
+
 #: R/benford.b.R
 msgid ""
 "Recording patterns that produce leading-digit departures include systematic "
@@ -165611,6 +165801,10 @@ msgstr ""
 msgid ""
 "Reference variable contains fewer than two distinct classes; imbalance-aware "
 "classification benchmarking requires at least two ground-truth classes."
+msgstr ""
+
+#: R/vartree.b.R
+msgid "Reference variable and case exclusion"
 msgstr ""
 
 #: vartree/ui[0][1].label
@@ -166952,6 +167146,10 @@ msgstr ""
 msgid "Repeated Cross-Validation"
 msgstr ""
 
+#: R/checkdata.b.R
+msgid "Repeated category labels are expected. Review their frequencies and balance."
+msgstr ""
+
 #: R/dataquality.b.R
 msgid ""
 "Repeated identifiers likely indicate duplicate records - enable 'Duplicate "
@@ -167534,6 +167732,12 @@ msgstr ""
 msgid "Required for raw measurements: Select time variable with baseline = 0"
 msgstr ""
 
+#: vartree/options/excl.description.jamovi
+msgid ""
+"Require complete tree and summary values. When percentages are on and a "
+"reference level is selected, also require a recorded reference value."
+msgstr ""
+
 #: R/checkdata.b.R
 msgid "Required Input:"
 msgstr ""
@@ -167728,12 +167932,6 @@ msgstr ""
 
 #: R/survivalPower.b.R
 msgid "Requires {percent}% of the events a superiority trial at HR {hr} would need"
-msgstr ""
-
-#: R/benford.b.R
-msgid ""
-"Requires 100+ observations for reliable results. Data should span at least "
-"two orders of magnitude."
 msgstr ""
 
 #: R/agreement.b.R
@@ -170584,6 +170782,10 @@ msgstr ""
 msgid "Robust SE"
 msgstr ""
 
+#: R/outlierdetection.b.R
+msgid "Robust Mahalanobis distance (OGK) could not be computed. Reason: {reason}"
+msgstr ""
+
 #: R/checkdata.b.R
 msgid "Robust spread measure (resistant to outliers)"
 msgstr ""
@@ -171421,6 +171623,12 @@ msgstr ""
 msgid "Row Numbers"
 msgstr ""
 
+#: chisqposttest/results/contingencyTable.columns.title
+#: chisqposttest/results/residualCells.columns.title
+#: chisqposttest/results/pairwiseCells.columns.title
+msgid "Row category"
+msgstr ""
+
 #: R/outlierdetection.b.R
 msgid ""
 "Row numbers refer to the original dataset, including when a subsample was "
@@ -171477,6 +171685,10 @@ msgstr ""
 #: clinicalheatmap/options/rowVar.title
 #: clinicalheatmap/ui[0][0].label
 msgid "Row Variable (Required)"
+msgstr ""
+
+#: chisqposttest/results/pairwiseCells.columns.title
+msgid "Row total"
 msgstr ""
 
 #: R/dataquality.b.R
@@ -171576,6 +171788,12 @@ msgid ""
 "Rows excluded because {name} held an infinite value: {count}. Infinite "
 "values usually indicate a division by zero or an out-of-range entry - check "
 "the source data."
+msgstr ""
+
+#: R/reportcat.b.R
+msgid ""
+"Rows count observations with positive weight. Percentages use valid weight "
+"or total weight, as indicated. Missing values have no valid percentage."
 msgstr ""
 
 #: R/crosstable.b.R
@@ -171928,6 +172146,10 @@ msgstr ""
 
 #: R/waterfall.b.R
 msgid "Run Analysis"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Rows: {rows}. Columns: {cols}."
 msgstr ""
 
 #: R/dataquality.b.R
@@ -173770,6 +173992,10 @@ msgstr ""
 msgid "Scree/variance explained plot"
 msgstr ""
 
+#: R/outlierdetection.b.R
+msgid "Score for {method}"
+msgstr ""
+
 #: R/dataquality.b.R
 msgid "Screen for outliers that may influence results"
 msgstr ""
@@ -174755,6 +174981,10 @@ msgstr ""
 msgid "Select a categorical variable in 'Grouping Variable'."
 msgstr ""
 
+#: R/agepyramid.b.R
+msgid "Select a categorical gender variable to split the age distribution."
+msgstr ""
+
 #: R/alluvial.b.R
 msgid "Select a categorical variable, or clean the values before plotting."
 msgstr ""
@@ -174807,6 +175037,14 @@ msgid ""
 "Select a different variable for the test under evaluation. Comparing a "
 "variable against itself always yields perfect agreement and tells you "
 "nothing about the test."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "Select a Grouping Variable to compare the selected variables."
+msgstr ""
+
+#: R/agepyramid.b.R
+msgid "Select a numeric age variable to define the age bands."
 msgstr ""
 
 #: R/benford.b.R
@@ -174888,6 +175126,18 @@ msgstr ""
 
 #: competingsurvival/options/analysistype.title
 msgid "Select Analysis Type"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Select a variable in Columns."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Select a variable in Rows and another in Columns."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Select a variable in Rows."
 msgstr ""
 
 #: R/venn.b.R
@@ -175869,10 +176119,6 @@ msgstr ""
 
 #: decisioncurve/options/selectedThresholds.title
 msgid "Selected thresholds for table"
-msgstr ""
-
-#: R/venn.b.R
-msgid "Selected True Level Not Found"
 msgstr ""
 
 #: clinicaltrialdesign/results/design_summary.columns.title
@@ -177727,6 +177973,13 @@ msgstr ""
 
 #: agreement/results/blandAltmanGroup/blandAltmanStats.columns.title
 msgid "Shapiro-Wilk W"
+msgstr ""
+
+#: R/summarydata.b.R
+msgid ""
+"Shapiro-Wilk tests are reported for eligible variables without multiplicity "
+"adjustment. Treat these as exploratory distribution checks, not confirmatory "
+"hypothesis tests, and interpret them with the visual summaries."
 msgstr ""
 
 #: R/benford.b.R
@@ -181357,6 +181610,12 @@ msgstr ""
 msgid "Showing the first {shown} of {total} discordant cases."
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid ""
+"Showing the first {shown} of {total} cells. Calculations use all cells. The "
+"display limit keeps large tables responsive."
+msgstr ""
+
 #: R/checkdata.b.R
 msgid "Showing the first {shown} of {total} flagged outliers."
 msgstr ""
@@ -181406,6 +181665,12 @@ msgstr ""
 msgid ""
 "Shows best response for each patient as vertical bars, ideal for single "
 "timepoint or best response data."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Showing the first {shown} of {total} observations for {variable}. The "
+"remaining {more} are omitted."
 msgstr ""
 
 #: R/venn.b.R
@@ -184023,6 +184288,10 @@ msgstr ""
 msgid "Sort Bars"
 msgstr ""
 
+#: R/crosstable.b.R
+msgid "Some tests could not be computed"
+msgstr ""
+
 #: agepyramid/options/ggcharts_sort.description.jamovi
 msgid "Sort bars by population count."
 msgstr ""
@@ -185479,6 +185748,10 @@ msgid ""
 "Specify which outcome level represents the positive case (e.g., \"Dead\", "
 "\"Event\", \"Yes\"). Both Positive and Negative outcome levels must be "
 "selected; any other outcome levels are excluded."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid "Sparse pairwise comparisons"
 msgstr ""
 
 #: R/categorize.b.R
@@ -187221,6 +187494,12 @@ msgstr ""
 
 #: multistatesurvival/results/individualPredictions.columns.title
 msgid "State 3 Prob"
+msgstr ""
+
+#: alluvial/options/condensationvar.description.jamovi
+msgid ""
+"Start with this variable. The chart shows distinct paths per 100 rows. Lower "
+"values mean more rows share paths."
 msgstr ""
 
 #: R/dataquality.b.R
@@ -191411,6 +191690,16 @@ msgid ""
 "for skewed measurements. Applies to the 'tableone' style only."
 msgstr ""
 
+#: package/datasets/TreatmentResponse.description
+msgid "Summarize response values and check their distribution and possible outliers."
+msgstr ""
+
+#: agepyramid/options/showSummary.description.jamovi
+msgid ""
+"Summarize the analyzed cohort. Equal weights use interpolated age quantiles "
+"and unequal weights use cumulative weight."
+msgstr ""
+
 #: R/decisioncompare.b.R
 #: R/jjdotchart.b.R
 #: R/jjscatterstats.b.R
@@ -191872,10 +192161,6 @@ msgstr ""
 msgid ""
 "Summary variable '{variable}' must be numeric (got {cls}). Select a "
 "continuous numeric variable for statistical summaries."
-msgstr ""
-
-#: R/vartree.b.R
-msgid "Summary Variable Not Found"
 msgstr ""
 
 #: R/vartree.b.R
@@ -196712,18 +196997,6 @@ msgid ""
 "effect size and its interval alongside the test statistic."
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"The {digits}-digit analysis spreads {n} observations over {bins} digit bins. "
-"The smallest expected count is {minexp} and {sparse} percent of the bins "
-"have an expected count below 5, so the chi-square approximation is only "
-"approximate here and rejects more often than its nominal rate: on simulated "
-"conforming data the rejection rate in this regime ran between 6 and 14 "
-"percent against a nominal 5 percent, worst at the 3-digit setting. Read the "
-"p-value as indicative rather than exact. A 1-digit analysis uses 9 bins and "
-"puts far more observations in each."
-msgstr ""
-
 #: R/lollipop.b.R
 msgid ""
 "The {groups} groups hold {raw} observations between them, fewer than three "
@@ -196756,6 +197029,15 @@ msgid ""
 "they were enrolled recently - check that before interpreting the selection. "
 "Report the landmark, the number excluded and the reason alongside any rate "
 "taken from this analysis."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"The {digits}-digit analysis spreads {n} observations over {bins} bins. The "
+"smallest expected count is {minexp} and {sparse} percent of bins have "
+"expected counts below 5. The chi-square approximation can overstate evidence "
+"of a departure. No verdict is given. Use fewer digits or collect more "
+"observations."
 msgstr ""
 
 #: R/alluvial.b.R
@@ -196900,14 +197182,6 @@ msgid ""
 "of the minimum and may select no predictors."
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"The 2 leading-digit bins whose observed frequency deviates most from "
-"Benford's Law were selected, and every observation falling in them is listed "
-"below. An observation appears here because of its leading digits, not "
-"because it is individually unusual."
-msgstr ""
-
 #: R/decisioncompare.b.R
 msgid ""
 "The 95 percent confidence interval for the accuracy difference comes from "
@@ -196994,6 +197268,13 @@ msgid ""
 "during the observation period, so this median is undefined."
 msgstr ""
 
+#: R/benford.b.R
+msgid ""
+"The 2 leading-digit bins whose observed frequency deviates most from "
+"Benford's Law were selected. An observation appears here because of its "
+"leading digits, not because it is individually unusual."
+msgstr ""
+
 #: R/crosstable.b.R
 msgid ""
 "The adjusted p-value equals the original p-value: a multiple-testing "
@@ -197064,10 +197345,6 @@ msgstr ""
 
 #: R/agreement.b.R
 msgid "The analysis automatically selects appropriate statistics based on data type:"
-msgstr ""
-
-#: R/chisqposttest.b.R
-msgid "The analysis cannot proceed"
 msgstr ""
 
 #: R/decisioncurve.b.R
@@ -197275,6 +197552,12 @@ msgid ""
 "of controls per case (or of cases per control) would produce."
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid ""
+"The analysis included %d exploratory pairwise comparisons using %s with %s "
+"p-value adjustment."
+msgstr ""
+
 #: R/agepyramid.b.R
 msgid ""
 "The analyzed cohort included {n} observations ({nInit} initial rows) "
@@ -197331,6 +197614,25 @@ msgid ""
 "1.0 perfect ordering."
 msgstr ""
 
+#: R/agreement.b.R
+msgid ""
+"The association (weighted) kappa of Nelson and Edwards is a function of the "
+"latent ICC alone, so it adds nothing to it and is not shown."
+msgstr ""
+
+#: R/venn.b.R
+msgid ""
+"The annotated UpSet plot shows %d bars. If the percentage labels overlap, "
+"widen the plot, turn off 'Intersection labels' or use 'Minimum intersection "
+"size' to hide smaller intersections."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"The approximate chi-square p-value is descriptive only because an expected "
+"count is below one."
+msgstr ""
+
 #: R/benford.b.R
 msgid ""
 "The Assessment row reports what the tests found, not how concerned to be - "
@@ -197343,15 +197645,9 @@ msgid ""
 "limit, and a subset of records entered differently all produce this, as does "
 "a variable that simply does not follow Benford's Law, and the test does not "
 "distinguish among them. {notassessable} means the data span less than two "
-"orders of magnitude, where the method does not apply. {limited} means the "
-"sample is too small for the tests to resolve anything but a very large "
-"departure."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"The association (weighted) kappa of Nelson and Edwards is a function of the "
-"latent ICC alone, so it adds nothing to it and is not shown."
+"orders of magnitude, where the method does not apply. {limited} means that "
+"the sample is below 100 or at least one digit bin has an expected count "
+"below one."
 msgstr ""
 
 #: R/chisqposttest.b.R
@@ -198045,6 +198341,19 @@ msgid ""
 "that either system predicts survival better."
 msgstr ""
 
+#: R/crosstable.b.R
+msgid ""
+"The chi-square approximation is unreliable for %s because of low expected "
+"counts. Check these comparisons with an exact test before drawing "
+"conclusions."
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"The chi-square approximation is unreliable for this table. Treat the overall "
+"p-value as exploratory."
+msgstr ""
+
 #: R/chisqposttest.b.R
 msgid ""
 "The chi-square test could not be computed: %s. Check that both variables are "
@@ -198137,6 +198446,12 @@ msgstr ""
 
 #: R/stagemigration-part4.R
 msgid "The cmprsk package is not available."
+msgstr ""
+
+#: venn/options/showAnnotations.description.jamovi
+msgid ""
+"The classic UpSet plot shows counts in larger text. The annotated UpSet plot "
+"adds percentages to counts."
 msgstr ""
 
 #: R/venn.b.R
@@ -198380,7 +198695,7 @@ msgstr ""
 
 #: R/chisqposttest.b.R
 msgid ""
-"The contingency table generates %d pairwise comparisons, exceeding the "
+"The contingency table generates {} pairwise comparisons, exceeding the "
 "safety threshold of 500. Pairwise comparisons were disabled to avoid "
 "computational freezing and extreme multiple-testing penalties. Please bin "
 "continuous variables or group factor levels."
@@ -199656,6 +199971,10 @@ msgid ""
 "ratings."
 msgstr ""
 
+#: R/benford.b.R
+msgid "The digit distribution plot could not be drawn. Reason: {reason}"
+msgstr ""
+
 #: R/chisqposttest.b.R
 msgid "The exact test could not be computed for the whole table"
 msgstr ""
@@ -200104,6 +200423,13 @@ msgstr ""
 msgid "The geographic level for mapping."
 msgstr ""
 
+#: R/dataquality.b.R
+msgid ""
+"the first and third quartiles coincide and both fences equal that value. The "
+"table counts every differing observation. These variables are excluded from "
+"the >5% elevated-outlier warning."
+msgstr ""
+
 #: R/alluvial.b.R
 msgid ""
 "The GG Alluvial engine needs the R package 'ggalluvial', which is not "
@@ -200236,6 +200562,12 @@ msgstr ""
 msgid ""
 "The grouping variable '{group}' cannot also be selected in 'Dependent "
 "Variables'. Choose distinct outcome and grouping columns."
+msgstr ""
+
+#: R/checkdata.b.R
+msgid ""
+"The grade reflects these findings: {findings}. Review their impact on the "
+"intended analysis."
 msgstr ""
 
 #: R/crosstable.b.R
@@ -200386,6 +200718,10 @@ msgid ""
 "The High contrast palette provides 8 colors and the response variable has %d "
 "categories, so the plot uses the Viridis palette instead. Group the response "
 "categories to keep High contrast."
+msgstr ""
+
+#: R/checkdata.b.R
+msgid "The heuristic grade excludes these checks. Review before analysis."
 msgstr ""
 
 #: R/summarydata.b.R
@@ -200922,13 +201258,6 @@ msgid ""
 "Levels available: {levels}."
 msgstr ""
 
-#: R/agepyramid.b.R
-msgid ""
-"The level '{level}' is selected for BOTH the female and the male side, so "
-"there is nothing to compare and no pyramid was drawn. Choose two different "
-"levels of '{gender}'."
-msgstr ""
-
 #: R/oddsratio.b.R
 msgid ""
 "The level '{level}' is treated as a positive test result as specified "
@@ -200939,6 +201268,12 @@ msgstr ""
 msgid ""
 "The level {level} does not occur in the grouping variable, so nothing is "
 "highlighted; pick a level that is present in the data."
+msgstr ""
+
+#: R/agepyramid.b.R
+msgid ""
+"The level '{level}' is selected for both sides. Choose two different levels "
+"of '{gender}'."
 msgstr ""
 
 #: venn/options/var1true.description.jamovi
@@ -202927,10 +203262,6 @@ msgstr ""
 msgid "The primary title displayed at the top of the chart."
 msgstr ""
 
-#: alluvial/options/condensationvar.description.jamovi
-msgid "The primary variable to be used for condensation."
-msgstr ""
-
 #: R/outcomeorganizer.b.R
 msgid ""
 "The priority event code %s does not occur in the recoded outcome (the codes "
@@ -203478,6 +203809,16 @@ msgstr ""
 msgid ""
 "The requested treatment threshold grid exceeds 100 points. Tables and plots "
 "use 100 equally spaced thresholds spanning the requested minimum and maximum."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid ""
+"The requested p-value was unavailable for {variables}. These estimates are "
+"descriptive only."
+msgstr ""
+
+#: R/crosstable.b.R
+msgid "The requested test could not be computed for this variable."
 msgstr ""
 
 #: R/dataquality.b.R
@@ -204308,6 +204649,13 @@ msgid ""
 "entirely. Interpret group-level estimates with caution."
 msgstr ""
 
+#: R/benford.b.R
+msgid ""
+"The smallest expected count is {minimum} across {bins} digit bins. With "
+"expected counts below one, the chi-square approximation is too uncertain to "
+"establish a departure or its absence."
+msgstr ""
+
 #: R/vartree.b.R
 msgid ""
 "The smallest subgroup with a percentage in this output holds {n} case(s). A "
@@ -204739,6 +205087,10 @@ msgstr ""
 msgid "The t-test CIs and the limits of agreement assume roughly normal differences."
 msgstr ""
 
+#: R/benford.b.R
+msgid "The table lists observations for {variable}."
+msgstr ""
+
 #: R/tableone.b.R
 msgid ""
 "The Table One summary was computed but could not be formatted for display: "
@@ -204756,6 +205108,12 @@ msgstr ""
 msgid ""
 "The table reports rows at {values}, which fall outside the analyzed "
 "threshold range of {lo}% to {hi}%."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"The table shows all nine first digits. Difference is the observed share "
+"minus the expected share."
 msgstr ""
 
 #: R/tableone.b.R
@@ -205836,6 +206194,12 @@ msgstr ""
 
 #: R/cotest.b.R
 msgid "These dependence values are the analysis defaults, not estimates from data."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"These counts describe the two selected bins. See the Assessment row for the "
+"strength of the evidence."
 msgstr ""
 
 #: R/reportcat.b.R
@@ -211125,10 +211489,6 @@ msgstr ""
 msgid "too few variables selected"
 msgstr ""
 
-#: R/agepyramid.b.R
-msgid "Too many age bands to draw"
-msgstr ""
-
 #: R/alluvial.b.R
 msgid "Too Many Categories"
 msgstr ""
@@ -214176,23 +214536,6 @@ msgid ""
 "high in both disease groups, as dense tissue might produce."
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"Two measures are read together. The MAD (Mean Absolute Deviation) conformity "
-"label measures the SIZE of the departure against Nigrini's "
-"digit-count-specific cutoffs, and its label is only used once the sample is "
-"large enough for those cutoffs to exceed twice the exact binomial "
-"sampling-noise floor (981 observations at 1 digit, 5204 at 2, 10203 at 3); "
-"above that threshold both Marginally acceptable conformity and Nonconformity "
-"trigger a Departure detected finding, while below it the summary table says "
-"so and the verdict comes from the chi-square test instead. The chi-square "
-"goodness-of-fit test asks whether ANY departure is detectable and gains "
-"power as N grows, so at large N it can flag a departure too small to move "
-"the MAD label - reported here as a detectable but small departure rather "
-"than as an all-clear. The flagged-observation count is bin membership, not "
-"an outlier count, and is descriptive only."
-msgstr ""
-
 #: R/agreement.b.R
 msgid ""
 "Two pathologists classify 100 biopsies as benign/malignant. Results: 90 both "
@@ -215995,6 +216338,12 @@ msgstr ""
 msgid "Unequal Variances Permitted:"
 msgstr ""
 
+#: R/agepyramid.b.R
+msgid ""
+"Unequal weights use the first age reaching each quartile of cumulative "
+"weight. At an exact boundary the two adjacent distinct ages are averaged."
+msgstr ""
+
 #: R/dataquality.b.R
 msgid "Unexpected patterns (e.g., same tumor size for multiple patients)"
 msgstr ""
@@ -217248,6 +217597,16 @@ msgstr ""
 msgid "Use Cases"
 msgstr ""
 
+#: R/chisqposttest.b.R
+msgid "Use an exact test before drawing a conclusion about independence."
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Use at least 100 observations and check the expected counts for your chosen "
+"number of digits"
+msgstr ""
+
 #: R/dataquality.b.R
 msgid "Use caution with complex models:"
 msgstr ""
@@ -217430,6 +217789,12 @@ msgstr ""
 
 #: R/decisiongraph.b.R
 msgid "Use for: One-time decisions with clear outcomes"
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Use fewer leading digits or collect more observations before interpreting "
+"the test."
 msgstr ""
 
 #: R/dataquality.b.R
@@ -218005,15 +218370,6 @@ msgid ""
 "difference."
 msgstr ""
 
-#: R/benford.b.R
-msgid ""
-"Use with naturally occurring numerical data (lab values, measurements, "
-"counts) that span multiple orders of magnitude. Requires at least 100 "
-"observations for reliable results, and assumes independent observations "
-"(deduplicate or aggregate repeated measurements per patient). Not suitable "
-"for artificial ranges, assigned IDs, or categorical data."
-msgstr ""
-
 #: R/decisiongraph.b.R
 msgid "Useful for chronic diseases where health status changes over time"
 msgstr ""
@@ -218093,6 +218449,15 @@ msgstr "User-specified probability"
 
 #: qtwist/options/tau_selection/user_specified.title
 msgid "User-Specified Value"
+msgstr ""
+
+#: R/benford.b.R
+msgid ""
+"Use with naturally occurring numerical data (lab values, measurements, "
+"counts) that span multiple orders of magnitude. Requires at least 100 "
+"independent observations and an expected count of at least one per digit bin "
+"(deduplicate or aggregate repeated measurements per patient). Not suitable "
+"for artificial ranges, assigned IDs, or categorical data."
 msgstr ""
 
 #: R/dataquality.b.R
@@ -218378,6 +218743,12 @@ msgstr ""
 
 #: stagemigration/ui[8][3]/validateCutpoint.label
 msgid "Validate cutpoint"
+msgstr ""
+
+#: R/reportcat.b.R
+msgid ""
+"Valid percentages exclude missing values. Total percentages use all rows. "
+"Missing values have no valid percentage."
 msgstr ""
 
 #: R/dataquality.b.R
@@ -219245,10 +219616,6 @@ msgid ""
 "{finding} for this variable rather than being interpreted."
 msgstr ""
 
-#: R/chisqposttest.b.R
-msgid "Values shown as: Observed"
-msgstr ""
-
 #: R/dataquality.b.R
 msgid "Values strictly outside these bounds are flagged as outliers"
 msgstr ""
@@ -219508,6 +219875,10 @@ msgstr ""
 msgid "Variable '{name}' not found in data"
 msgstr ""
 
+#: R/benford.b.R
+msgid "Variable '{}' not found in data."
+msgstr ""
+
 #: R/vartree.b.R
 msgid "Variable '{name}' not found in dataset. Please verify variable selection."
 msgstr ""
@@ -219585,10 +219956,10 @@ msgstr ""
 #: R/reportcat.b.R
 msgid ""
 "Variable '{var}' has {n} of {total} observed categories with fewer than 5 "
-"cases. Sparse cells can lead to low expected cell counts in downstream "
-"chi-square tests (Cochran, 1954) or unstable regression estimates; consider "
-"exact tests, penalized models, or combining rare categories where clinically "
-"appropriate."
+"contributing rows (unweighted, positive weight only). Sparse cells can lead "
+"to low expected cell counts in downstream chi-square tests (Cochran, 1954) "
+"or unstable regression estimates; consider exact tests, penalized models, or "
+"combining rare categories where clinically appropriate."
 msgstr ""
 
 #: R/reportcat.b.R
@@ -219714,12 +220085,6 @@ msgstr ""
 msgid ""
 "Variable '{vars}' has {rate} missing data (above the 20% rule-of-thumb "
 "threshold); review Data Quality & Assumptions."
-msgstr ""
-
-#: R/reportcat.b.R
-msgid ""
-"Variable '{vars}' has observed categories with fewer than 5 cases; consider "
-"exact tests or penalized models for downstream analyses (Cochran, 1954)."
 msgstr ""
 
 #: R/venn.b.R
@@ -220057,10 +220422,6 @@ msgstr ""
 
 #: multiclassdiagnostics/options/actual.description
 msgid "Variable containing true class labels"
-msgstr ""
-
-#: R/venn.b.R
-msgid "Variable Contains Only Missing Values"
 msgstr ""
 
 #: variablebiplot/options/showContribTable.title
@@ -220820,12 +221181,6 @@ msgstr ""
 msgid "Variables exceeding {threshold}% missing:"
 msgstr ""
 
-#: R/dataquality.b.R
-msgid ""
-"Variables exceeding 50% missingness: {vars}. Complete-case analysis may be "
-"severely biased."
-msgstr ""
-
 #: autoeda/options/vars.title
 #: autoeda/ui[0][0].label
 #: missingdata/options/analysis_vars.title
@@ -220998,22 +221353,18 @@ msgstr ""
 msgid "Variables not found in data: {vars}"
 msgstr ""
 
-#: R/dataquality.b.R
-msgid "Variables not found in dataset"
-msgstr ""
-
 #: R/hullplot.b.R
 msgid "Variables not found in dataset: {missing}"
 msgstr ""
 
-#: R/outlierdetection.b.R
-msgid "Variables not found in dataset: {missingVars}"
-msgstr ""
-
 #: R/dataquality.b.R
 msgid ""
-"Variables not found in dataset: {vars}. Please check variable names and try "
+"Variables not found in dataset: {}. Please check variable names and try "
 "again."
+msgstr ""
+
+#: R/outlierdetection.b.R
+msgid "Variables not found in dataset: {missingVars}"
 msgstr ""
 
 #: R/jjwithinstats.b.R
@@ -221902,10 +222253,6 @@ msgid "Very Small Effective Sample Size (n={n} rows; {eff} effective)"
 msgstr ""
 
 #: R/dataquality.b.R
-msgid "Very small effective sample size (n={n} rows; complete cases: {complete}):"
-msgstr ""
-
-#: R/dataquality.b.R
 msgid "very small effective sample, estimates may be unstable"
 msgstr ""
 
@@ -222015,10 +222362,6 @@ msgstr ""
 
 #: R/dataquality.b.R
 msgid "Very Small Sample Size (n={n})"
-msgstr ""
-
-#: R/dataquality.b.R
-msgid "Very small sample size (n={n}):"
 msgstr ""
 
 #: R/checkdata.b.R
@@ -224900,14 +225243,6 @@ msgid ""
 "data-derived cut-off."
 msgstr ""
 
-#: R/dataquality.b.R
-msgid ""
-"when at least 75% of values are identical (e.g., 0/1 binary indicators or "
-"zero-inflated counts), both fences collapse to Q1 and every differing value "
-"is counted in the table; these variables are noted and excluded from the >5% "
-"elevated-outlier warning"
-msgstr ""
-
 #: R/crosstable.b.R
 msgid ""
 "When comparing multiple variables across groups (as in this cross-table), "
@@ -226354,6 +226689,18 @@ msgid ""
 "patterns."
 msgstr ""
 
+#: vartree/options/percvar.description.jamovi
+msgid ""
+"With a selected level and missing-value exclusion, turning on percentages "
+"excludes rows missing the reference value from the entire tree."
+msgstr ""
+
+#: vartree/options/pct.description.jamovi
+msgid ""
+"With exclusion enabled and a reference level selected, this also removes "
+"cases missing that reference value from the whole analysis."
+msgstr ""
+
 #: R/dataquality.b.R
 msgid ""
 "With fewer than 20 complete cases, multivariable regression estimates are "
@@ -226463,6 +226810,13 @@ msgstr ""
 
 #: stagemigration/options/rfSamplingType/swr.title
 msgid "With Replacement"
+msgstr ""
+
+#: R/vartree.b.R
+msgid ""
+"With percentages enabled, missing values in the reference variable '{name}' "
+"exclude cases from the entire tree and pattern table. Turning off "
+"percentages can change the analyzed sample."
 msgstr ""
 
 #: R/agepyramid.b.R
@@ -228683,15 +229037,6 @@ msgstr ""
 msgid "Zero-IQR Numeric Variables:"
 msgstr ""
 
-#: R/dataquality.b.R
-msgid ""
-"Zero-IQR variables ({vars}): at least 75% of observed values are identical "
-"(typical for 0/1 binary indicators or zero-inflated counts), collapsing "
-"Tukey fences to the single point Q1 (Q1 = Q3) so every differing value is "
-"counted in Outliers; these variables are excluded from the >5% "
-"elevated-outlier warning."
-msgstr ""
-
 #: diagnosticsamplesize/ui[6].label
 msgid "Zero-miss precision planning"
 msgstr ""
@@ -228706,6 +229051,14 @@ msgstr ""
 
 #: R/jjcorrmat.b.R
 msgid "Zero-order:"
+msgstr ""
+
+#: R/dataquality.b.R
+msgid ""
+"Zero-IQR variables ({vars}): the first and third quartiles coincide. Both "
+"Tukey fences equal that quartile, so the table counts every differing value "
+"as an outlier. These variables are excluded from the >5% elevated-outlier "
+"warning."
 msgstr ""
 
 #: R/alluvial.b.R

@@ -1,6 +1,6 @@
 #' @title Benford's Law Analysis
 #' @description This function performs a Benford's Law analysis on a numeric variable to detect unusual digit patterns that may indicate data quality issues.
-#' It returns the Benford's Law distribution and a list of potential suspects with clinical interpretation.
+#' It returns the Benford's Law distribution and observations in the two most-deviating digit bins.
 #' @details The Benford's Law analysis is a statistical test to determine if the distribution of the first digits of a numeric variable follows Benford's Law.
 #' This is used in clinical research as a screen for systematic recording patterns such as rounding, preferred values, or truncation.
 #' The analysis returns structured results with clinical interpretation and actionable guidance.
@@ -9,7 +9,7 @@
 #' @importFrom jmvcore toNumeric
 #' @importFrom graphics par
 #' @importFrom stats dbinom pchisq
-#' @importFrom utils capture.output
+#' @importFrom utils head
 #'
 #'
 #' @returns A comprehensive Benford's Law analysis with clinical interpretation.
@@ -17,7 +17,7 @@
 #'
 
 # NOTE on the graphics/stats/utils tags above - keep them INSIDE the roxygen
-# block. Bare calls (e.g. capture.output) and namespaced pkg:: calls contribute
+# block. Bare calls (e.g. head) and namespaced pkg:: calls contribute
 # nothing to NAMESPACE, and each submodule's DESCRIPTION Imports are synced FROM
 # its own NAMESPACE (ClinicoPathDescriptives / JamoviTest).
 
@@ -43,8 +43,9 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 } else if (length(options$var) == 1L && is.character(options$var) &&
                            nzchar(options$var) && ncol(data) > 0L &&
                            !(options$var %in% names(data))) {
-                    stop(sprintf("Variable '%s' not found in data.", options$var),
-                         call. = FALSE)
+                    # .() uses self$options. Initialize without selecting the missing column.
+                    super$initialize(options = options, data = NULL, ...)
+                    jmvcore::reject(.("Variable '{}' not found in data."), code = NULL, options$var)
                 }
             }
             super$initialize(options = options, data = data, ...)
@@ -70,10 +71,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             super$.sourcifyOption(option)
         },
 
-        # Notice collection helpers. A single Preformatted (plain-text) output
-        # item supports multi-sentence quantitative explanations (native
-        # jmvcore::Notice is single-line only; see jamovi_library_review_guide
-        # Section 13.2) while keeping all notices plain text and severity-sorted.
+        # Publish native notices as they are collected, including early exits.
         .noticeList = list(),
 
         .addNotice = function(type, title, content) {
@@ -196,6 +194,17 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             else if (mad <= cuts[2]) "Acceptable conformity"
             else if (mad <= cuts[3]) "Marginally acceptable conformity"
             else "Nonconformity"
+        },
+
+        # Internal classification keys remain stable across interface languages.
+        .madLabel = function(key) {
+            if (is.na(key)) return(NA_character_)
+            switch(key,
+                "Close conformity" = .("Close conformity"),
+                "Acceptable conformity" = .("Acceptable conformity"),
+                "Marginally acceptable conformity" = .("Marginally acceptable conformity"),
+                "Nonconformity" = .("Nonconformity"),
+                key)
         },
 
         # Exact Benford calculation returning a trimmed "Benford" S3 object
@@ -523,7 +532,8 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Extract ACTUAL statistical evidence from benford object
             # These are scientifically validated measures, not arbitrary thresholds
             mad_value <- benford_obj$MAD
-            mad_conformity <- as.character(benford_obj$MAD.conformity)
+            mad_key <- as.character(benford_obj$MAD.conformity)
+            mad_conformity <- private$.madLabel(mad_key)
 
             # Extract chi-square test results
             chisq_stat <- benford_obj$stats$chisq$statistic
@@ -555,21 +565,14 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             magnitude_range <- bulk$span
             range_ok <- is.finite(magnitude_range) && magnitude_range >= 2
 
-            # Pearson's chi-square is a large-sample approximation and needs
-            # adequate expected cell counts. Here the smallest expected count is
-            # n * log10(1 + 1/(10^d - 1)), which is far below 1 at clinical
-            # sample sizes: 0.13 at n = 300 with 3 digits. Measured rejection
-            # rates on exactly-Benford data are in the comment on
-            # .madLabelIsReliable(); they return to nominal once the smallest
-            # expected count clears about 1 (2 digits: n >= 230; 3 digits:
-            # n >= 2302). Disclose the sparsity in that regime rather than
-            # letting the p-value be read as exact - it is the sole basis of the
-            # verdict whenever the MAD label is unusable.
+            # Retain the Pearson statistic, but withhold a verdict when even one
+            # expected frequency is below one. The asymptotic tail can be too small.
             expected_counts <- as.numeric(n_used * benford_obj$bfd$benford.dist)
             min_expected <- if (length(expected_counts) > 0) min(expected_counts) else NA_real_
-            if (range_ok && is.finite(min_expected) && min_expected < 1)
+            sparse <- is.finite(min_expected) && min_expected < 1
+            if (range_ok && sparse)
                 private$.addNotice("WARNING", .("Chi-square p-value is approximate at this sample size"),
-                    .fmt(.("The {digits}-digit analysis spreads {n} observations over {bins} digit bins. The smallest expected count is {minexp} and {sparse} percent of the bins have an expected count below 5, so the chi-square approximation is only approximate here and rejects more often than its nominal rate: on simulated conforming data the rejection rate in this regime ran between 6 and 14 percent against a nominal 5 percent, worst at the 3-digit setting. Read the p-value as indicative rather than exact. A 1-digit analysis uses 9 bins and puts far more observations in each."),
+                    .fmt(.("The {digits}-digit analysis spreads {n} observations over {bins} bins. The smallest expected count is {minexp} and {sparse} percent of bins have expected counts below 5. The chi-square approximation can overstate evidence of a departure. No verdict is given. Use fewer digits or collect more observations."),
                             digits = n_digits, n = n_used,
                             bins = length(expected_counts),
                             minexp = sprintf("%.2f", min_expected),
@@ -594,6 +597,12 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 considerations <- .("A larger sample, typically several hundred observations or more, is needed before a leading-digit result carries much weight either way.")
                 finding <- .("Limited evidence")
 
+            } else if (sparse) {
+                finding <- .("Limited evidence")
+                clinical_interpretation <- .fmt(
+                    .("The smallest expected count is {minimum} across {bins} digit bins. With expected counts below one, the chi-square approximation is too uncertain to establish a departure or its absence."),
+                    minimum = sprintf("%.2f", min_expected), bins = length(expected_counts))
+                considerations <- .("Use fewer leading digits or collect more observations before interpreting the test.")
             } else if (!is.na(mad_conformity) && !mad_label_reliable) {
                 private$.addNotice("INFO", .("MAD conformity label not usable at this sample size"),
                     .fmt(.("Nigrini's MAD cut-off for {digits}-digit analysis is {cutoff}, but sampling noise alone produces a MAD of about {floor} at N={n}, so the label '{label}' cannot separate a real departure from noise. It needs at least N = {needed}. The assessment below is taken instead from the chi-square goodness-of-fit test, together with the size of the MAD relative to that noise level."),
@@ -602,12 +611,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             floor = base::format(signif(mad_floor, 3)),
                             n = n_total, label = mad_conformity,
                             needed = ceiling(private$.minNForMadLabel(n_digits))))
-                # The MAD cut-offs cannot separate signal from sampling noise at
-                # this n and digit setting, so the conformity label is reported but
-                # NOT converted into a data-integrity verdict. The chi-square test
-                # is not tied to fixed cut-offs, so the verdict comes from it
-                # instead - together with the sparse-expected-count notice above,
-                # which says when its p-value is only approximate.
+                # The sample clears the range, size and expected-count checks.
                 if (!is.na(chisq_pvalue) && chisq_pvalue < 0.05) {
                     mad_ratio <- mad_value / mad_floor
                     clinical_interpretation <- .fmt(
@@ -667,7 +671,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             } else {
                 # Nigrini (2012), Table 7.1, p. 160 (closed upper bounds on lower
                 # bands, strict > on the nonconformity cut-off).
-                if (mad_conformity == "Close conformity" || mad_conformity == "Acceptable conformity") {
+                if (mad_key == "Close conformity" || mad_key == "Acceptable conformity") {
                     if (!is.na(chisq_pvalue) && chisq_pvalue < 0.05) {
                         mad_ratio <- mad_value / mad_floor
                         clinical_interpretation <- .fmt(
@@ -689,7 +693,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         finding <- .("No departure detected")
                     }
 
-                } else if (mad_conformity == "Marginally acceptable conformity") {
+                } else if (mad_key == "Marginally acceptable conformity") {
                     clinical_interpretation <- .fmt(
                         .("Data shows marginally acceptable conformity to Benford's Law (MAD={mad}). Chi-square test: p {p}. Consider reviewing data collection procedures."),
                         mad = sprintf("%.4f", mad_value), p = private$.fmtPEq(chisq_pvalue)
@@ -717,6 +721,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 mad_conformity = mad_conformity,
                 mad_floor = mad_floor,
                 mad_label_reliable = mad_label_reliable,
+                sparse = sparse,
                 n_digits = n_digits,
                 n_used = n_used,
                 chisq_statistic = chisq_stat,
@@ -750,18 +755,18 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             what_title = .("What it does:"),
             what_text = .("Compares the distribution of leading digits in your data against Benford's Law, which describes how leading digits are distributed in data spanning several orders of magnitude. A departure indicates the values do not follow that pattern; it does not identify why."),
             when_title = .("When to use:"),
-            when_text = .("Use with naturally occurring numerical data (lab values, measurements, counts) that span multiple orders of magnitude. Requires at least 100 observations for reliable results, and assumes independent observations (deduplicate or aggregate repeated measurements per patient). Not suitable for artificial ranges, assigned IDs, or categorical data."),
+            when_text = .("Use with naturally occurring numerical data (lab values, measurements, counts) that span multiple orders of magnitude. Requires at least 100 independent observations and an expected count of at least one per digit bin (deduplicate or aggregate repeated measurements per patient). Not suitable for artificial ranges, assigned IDs, or categorical data."),
             tests_title = .("Statistical tests performed:"),
             tests_text = .("(1) MAD (Mean Absolute Deviation): Primary measure of conformity using Nigrini (2012) Table 7.1 thresholds with closed upper bounds on lower bands. (2) Chi-square goodness-of-fit test: Tests overall distribution fit (a sparsity warning fires whenever the smallest expected bin count falls below 1). (3) Mantissa Arc Test (Alexander, 2009): Tests for circular uniformity of log10 mantissas. All tests are from published Benford's Law literature (Nigrini, 2012)."),
             interpret_title = .("How to interpret:"),
-            interpret_text = .("Two measures are read together. The MAD (Mean Absolute Deviation) conformity label measures the SIZE of the departure against Nigrini's digit-count-specific cutoffs, and its label is only used once the sample is large enough for those cutoffs to exceed twice the exact binomial sampling-noise floor (981 observations at 1 digit, 5204 at 2, 10203 at 3); above that threshold both Marginally acceptable conformity and Nonconformity trigger a Departure detected finding, while below it the summary table says so and the verdict comes from the chi-square test instead. The chi-square goodness-of-fit test asks whether ANY departure is detectable and gains power as N grows, so at large N it can flag a departure too small to move the MAD label - reported here as a detectable but small departure rather than as an all-clear. The flagged-observation count is bin membership, not an outlier count, and is descriptive only."),
+            interpret_text = .("An assessment requires at least 100 observations, a span of at least two orders of magnitude and at least one expected observation per digit bin. Otherwise the test statistics are descriptive only. When these conditions hold, the chi-square test assesses departure. The MAD classification also contributes once the cutoffs exceed twice the expected sampling noise (981 observations for one digit, 5204 for two and 10203 for three). A marginal or nonconforming MAD then flags a departure. Counts in the two most-deviating bins describe membership only."),
             action_title = .("Reading the finding:"),
             # The four Assessment labels are passed in as placeholders: they are
             # translated once (the same .() strings .interpretResults() writes
             # into the table), and the curly quotes stay out of the msgid, where
             # they would otherwise be stored as the literal "\u{201C}" escape.
             action_text = .fmt(
-                .("The Assessment row reports what the tests found, not how concerned to be - that judgement depends on how the variable was collected and belongs to you. {nodeparture} means the leading-digit frequencies are consistent with Benford's Law; it does not establish that the data are free of errors, because this test looks only at leading digits. {departure} means the frequencies differ from Benford's Law by more than sampling noise explains; systematic rounding, preferred or repeated values, truncation at a detection limit, and a subset of records entered differently all produce this, as does a variable that simply does not follow Benford's Law, and the test does not distinguish among them. {notassessable} means the data span less than two orders of magnitude, where the method does not apply. {limited} means the sample is too small for the tests to resolve anything but a very large departure."),
+                .("The Assessment row reports what the tests found, not how concerned to be - that judgement depends on how the variable was collected and belongs to you. {nodeparture} means the leading-digit frequencies are consistent with Benford's Law; it does not establish that the data are free of errors, because this test looks only at leading digits. {departure} means the frequencies differ from Benford's Law by more than sampling noise explains; systematic rounding, preferred or repeated values, truncation at a detection limit, and a subset of records entered differently all produce this, as does a variable that simply does not follow Benford's Law, and the test does not distinguish among them. {notassessable} means the data span less than two orders of magnitude, where the method does not apply. {limited} means that the sample is below 100 or at least one digit bin has an expected count below one."),
                 nodeparture   = paste0("\u{201C}", .("No departure detected"), "\u{201D}"),
                 departure     = paste0("\u{201C}", .("Departure detected"), "\u{201D}"),
                 notassessable = paste0("\u{201C}", .("Not assessable"), "\u{201D}"),
@@ -788,6 +793,13 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     n = interpretation_results$total_observations,
                     level = interpretation_results$finding
                 )
+            } else if (isTRUE(interpretation_results$sparse)) {
+                summary_text <- .fmt(
+                    .("Benford's Law analysis of {n} observations using {d} leading digits yielded MAD = {mad} and approximate chi-square p {pval}. At least one expected count was below one, so the p-value is descriptive only. Finding: {level}."),
+                    n = interpretation_results$total_observations, d = digits,
+                    mad = sprintf("%.4f", interpretation_results$mad_value),
+                    pval = private$.fmtPEqHtml(interpretation_results$chisq_pvalue),
+                    level = interpretation_results$finding)
             } else {
                 conformity_text <- if (isTRUE(interpretation_results$mad_label_reliable)) {
                     interpretation_results$mad_conformity
@@ -872,7 +884,8 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .setComputedVisible = function(visible) {
             r <- self$results
             for (item in list(r$summary, r$explanation, r$todo,
-                              r$text, r$text2, r$reportSentence, r$plot))
+                              r$text, r$digitDistribution, r$text2, r$binMembership,
+                              r$reportSentence, r$plot))
                 item$setVisible(visible)
         },
 
@@ -905,7 +918,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             use2 = .("Scientific measurements spanning orders of magnitude"),
             use3 = .("Screening for systematic recording patterns such as rounding or preferred values"),
             note_title = .("Note:"),
-            note_text = .("Requires 100+ observations for reliable results. Data should span at least two orders of magnitude.")
+            note_text = .("An assessment requires at least 100 observations, a span of two or more orders of magnitude and an expected count of at least one per digit bin.")
             )
         },
 
@@ -931,7 +944,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ",
                 guidelines_title = .("Analysis Guidelines"),
                 guideline1 = .("Ensure data represents independent, naturally occurring numbers (deduplicate repeated measurements per patient; avoid bounded or artificial ranges)"),
-                guideline2 = .("Minimum 100-1000 observations recommended for reliable results"),
+                guideline2 = .("Use at least 100 observations and check the expected counts for your chosen number of digits"),
                 guideline3 = .("1-digit analysis has only 9 bins, so its MAD conformity label becomes usable at about 1000 observations against about 5200 for 2 digits; 2-digit analysis is more sensitive but needs the larger sample"),
                 more_info = .fmt(.("Leading-digit statistics are computed directly from base-10 decimal digits (diagnostic plots use benford.analysis). For technical details, see {link}."), link = doclink)
             )
@@ -970,6 +983,9 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             chisq_p_eq <- private$.fmtPEq(interpretation$chisq_pvalue)
             chisq_interp <- if (!isTRUE(interpretation$range_ok)) {
                 .fmt(.("p-value {p}. Not used for Assessment because the variable spans less than two orders of magnitude."),
+                     p = chisq_p_eq)
+            } else if (isTRUE(interpretation$sparse)) {
+                .fmt(.("Approximate p-value {p}. At least one expected count is below one, so this p-value is descriptive only."),
                      p = chisq_p_eq)
             } else if (interpretation$total_observations < 100) {
                 .fmt(.("p-value {p}. Reported for completeness; sample size is below 100."),
@@ -1020,6 +1036,9 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.noticeList <- list()
             private$.renderNotices()
 
+            .deleteTableRows(self$results$digitDistribution)
+            .deleteTableRows(self$results$binMembership)
+
             # Welcome message when no variable selected
             if (is.null(self$options$var)) {
                 self$results$welcome$setContent(private$.generateWelcomeHtml())
@@ -1034,7 +1053,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # (filters, cell edits) cannot leave stale results above an error.
             self$results$text$setContent("")
             self$results$text2$setContent("")
-            self$results$reportSentence$setContent("")
+            self$results$reportSentence$setContent("<div></div>")
             self$results$plot$setState(NULL)
             private$.blankSummaryRows()
 
@@ -1094,7 +1113,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 enhanced_text <- private$.generateEnhancedTextOutput(
                     bfd.cp, var_cleaned, digits,
                     mad_label_reliable = interpretation$mad_label_reliable,
-                    range_ok = interpretation$range_ok)
+                    range_ok = interpretation$range_ok, sparse = interpretation$sparse)
                 self$results$text$setContent(enhanced_text)
 
                 if (!is.null(suspects_safe) && nrow(suspects_safe) > 0) {
@@ -1112,6 +1131,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 }
                 self$results$text2$setContent(suspects_text)
 
+                self$results$binMembership$setVisible(!is.null(suspects_safe))
                 private$.populateSummaryTable(interpretation)
                 self$results$reportSentence$setContent(
                     private$.generateReportSentence(interpretation, digits))
@@ -1135,6 +1155,8 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     msg = e$message)
             }
 
+            .deleteTableRows(self$results$digitDistribution)
+            .deleteTableRows(self$results$binMembership)
             private$.blankSummaryRows()
             private$.markNotComputed()
             self$results$plot$setState(NULL)
@@ -1145,63 +1167,23 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         .generateEnhancedTextOutput = function(benford_obj, cleaned_data, digits,
                                                mad_label_reliable = TRUE,
-                                               range_ok = TRUE) {
-            # Enhanced text output with digit distribution table (from benford2)
-
-            # Extract distribution data
-            observed_props <- benford_obj$bfd$data.dist
-            expected_props <- benford_obj$bfd$benford.dist
-
-            # Create digit distribution table
-            dist_table <- paste0(
-                "\n",
-                paste(rep("=", 50), collapse = ""), "\n",
-                .fmt(.("DIGIT DISTRIBUTION ANALYSIS ({digits}-digit)"),
-                                digits = digits), "\n",
-                paste(rep("=", 50), collapse = ""), "\n"
-            )
-
-            if (digits == 1) {
-                # Show full table for 1-digit analysis
-                digit_labels <- benford_obj$bfd$digits
-                dist_table <- paste0(dist_table,
-                    sprintf("%-8s | %-10s | %-10s | %-10s\n", .("Digit"), .("Expected %"), .("Observed %"), .("Deviation")),
-                    paste(rep("-", 50), collapse = ""), "\n"
-                )
-
-                for (i in seq_along(observed_props)) {
-                    dist_table <- paste0(dist_table,
-                        sprintf("%-8d | %9.1f%% | %9.1f%% | %+9.1f%%\n",
-                               digit_labels[i],
-                               expected_props[i] * 100,
-                               observed_props[i] * 100,
-                               (observed_props[i] - expected_props[i]) * 100)
-                    )
-                }
-            } else {
-                dist_table <- paste0(dist_table,
-                    .fmt(.("Mean Absolute Deviation (MAD): {mad}"),
-                                    mad = sprintf("%.6f", benford_obj$MAD)), "\n",
-                    .fmt(.("Number of combinations analyzed: {bins}"),
-                                    bins = length(observed_props)), "\n",
-                    "\n", .("Most-deviating digit combinations:"), "\n",
-                    sprintf("%-8s | %-10s | %-10s | %-10s\n", .("Digits"), .("Expected %"), .("Observed %"), .("Deviation")),
-                    paste(rep("-", 50), collapse = ""), "\n"
-                )
-                bfd_df <- as.data.frame(benford_obj$bfd)
-                top <- utils::head(order(bfd_df$absolute.diff, decreasing = TRUE), 10)
-                for (i in top) {
-                    dist_table <- paste0(dist_table,
-                        sprintf("%-8s | %9.2f%% | %9.2f%% | %+9.2f%%\n",
-                                as.character(bfd_df$digits[i]),
-                                expected_props[i] * 100,
-                                observed_props[i] * 100,
-                                (observed_props[i] - expected_props[i]) * 100)
-                    )
-                }
+                                               range_ok = TRUE, sparse = FALSE) {
+            bfd <- benford_obj$bfd
+            rows <- if (digits == 1L) seq_len(nrow(bfd)) else
+                utils::head(order(bfd$absolute.diff, decreasing = TRUE), 10L)
+            for (i in rows) {
+                self$results$digitDistribution$addRow(rowKey = i, values = list(
+                    leadingDigits = as.integer(bfd$digits[i]),
+                    expected = bfd$benford.dist[i],
+                    observed = bfd$data.dist[i],
+                    deviation = bfd$data.dist[i] - bfd$benford.dist[i]))
             }
-
-            dist_table <- paste0(dist_table, paste(rep("=", 50), collapse = ""), "\n")
+            dist_table <- if (digits == 1L) {
+                .("The table shows all nine first digits. Difference is the observed share minus the expected share.")
+            } else {
+                .fmt(.("Of {bins} digit combinations, the table shows the ten largest absolute differences between observed and expected shares. Difference is the observed share minus the expected share."),
+                     bins = nrow(bfd))
+            }
 
             min_c <- min(cleaned_data)
             max_c <- max(cleaned_data)
@@ -1212,14 +1194,15 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 sprintf("10^%.1f", log10(max_c) - log10(min_c))
             }
 
+            mad_display <- private$.madLabel(benford_obj$MAD.conformity)
             mad_label_txt <- if (!isTRUE(range_ok)) {
                 .fmt(.("{label}; not applicable because range spans less than two orders of magnitude"),
-                     label = benford_obj$MAD.conformity)
+                     label = mad_display)
             } else if (isTRUE(mad_label_reliable) || is.na(benford_obj$MAD.conformity)) {
-                benford_obj$MAD.conformity
+                mad_display
             } else {
                 .fmt(.("{label}; not reliable at N={n}"),
-                     label = benford_obj$MAD.conformity,
+                     label = mad_display,
                      n = length(cleaned_data))
             }
 
@@ -1233,12 +1216,12 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                               max = base::format(max_c, big.mark = ",")), "\n",
                 "  ", .fmt(.("Range ratio: {ratio}x"),
                               ratio = ratio_txt), "\n",
-                dist_table,
-                "\n",
+                "\n", dist_table, "\n",
                 .("Statistical tests:"), "\n",
                 "  ", .fmt(.("Chi-square: {stat} (p {p})"),
                               stat = round(benford_obj$stats$chisq$statistic, 4),
                               p = private$.fmtPEq(benford_obj$stats$chisq$p.value)), "\n",
+                if (sparse) paste0("  ", .("The approximate chi-square p-value is descriptive only because an expected count is below one."), "\n"),
                 "  ", .fmt(.("MAD: {mad} ({label})"),
                               mad = round(benford_obj$MAD, 6),
                               label = mad_label_txt), "\n",
@@ -1286,30 +1269,21 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 expected_text <- sprintf("%.1f%%", 100 * sum(bfd_df$benford.dist[top]))
             }
 
-            # Two descriptive counts used to print here: values that are
-            # multiples of 100, and repeated values. Both were computed only over
-            # the 2 SELECTED BINS rather than the variable, so "repeated values"
-            # answered a question nobody asked, and "multiples of 100" is a poor
-            # rounding probe for clinical data, which is far more often recorded
-            # to the nearest 5, 10, 0.5 or a fixed number of decimals. They were
-            # removed rather than repaired: the panel already reports the bins
-            # selected, the share of the data they hold and the share expected,
-            # which is what makes the listing readable. (An earlier "threshold
-            # avoidance" test - proximity to 1000 / 5000 / 10000 - was an
-            # accounting reporting-threshold check with no meaning for lab
-            # values, tumour sizes or cell counts, and went the same way.)
-            # Cap the listing. Membership scales with the data: 1820 rows at
-            # n=5000 with 1 digit. Rendering every row into the results pane
-            # also serialises all of them into the saved .omv on every run.
-            max_listed <- 100
-            listing <- utils::head(suspects_safe, max_listed)
-            listing_text <- paste(capture.output(print(listing, row.names = FALSE)),
-                                  collapse = "\n")
-            if (n_suspects > max_listed)
-                listing_text <- paste0(listing_text, "\n",
-                    .fmt(.("... and {more} more (showing the first {shown} of {total})"),
-                            more = n_suspects - max_listed, shown = max_listed,
-                            total = n_suspects))
+            # Only the selected variable and row position are published. The cap
+            # limits workbook size and does not alter any membership counts.
+            listing <- utils::head(suspects_safe, 100L)
+            digits <- private$.extractLeadingDigits(listing[[2]], benford_obj$info$number.of.digits)
+            for (i in seq_len(nrow(listing))) {
+                self$results$binMembership$addRow(rowKey = i, values = list(
+                    row = listing[[1]][i], value = listing[[2]][i], leadingDigits = digits[i]))
+            }
+            listing_text <- if (n_suspects > nrow(listing)) {
+                .fmt(.("Showing the first {shown} of {total} observations for {variable}. The remaining {more} are omitted."),
+                     shown = nrow(listing), total = n_suspects, variable = names(listing)[2],
+                     more = n_suspects - nrow(listing))
+            } else {
+                .fmt(.("The table lists observations for {variable}."), variable = names(listing)[2])
+            }
 
             # The two explanatory paragraphs below used to be seven separate
             # .() calls, each holding the fragment that happened to fit on one
@@ -1323,7 +1297,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 .("Leading-digit bin membership"), "\n",
                 paste(rep("=", 50), collapse = ""), "\n\n",
                 .("What this list is:"), "\n",
-                private$.wrapText(.("The 2 leading-digit bins whose observed frequency deviates most from Benford's Law were selected, and every observation falling in them is listed below. An observation appears here because of its leading digits, not because it is individually unusual.")), "\n\n",
+                private$.wrapText(.("The 2 leading-digit bins whose observed frequency deviates most from Benford's Law were selected. An observation appears here because of its leading digits, not because it is individually unusual.")), "\n\n",
                 if (nzchar(bins_text)) paste0("  ",
                     .fmt(.("Bins selected: {bins}"), bins = bins_text), "\n") else "",
                 "  ", .fmt(.("Observations in those bins: {n} / {total} ({pct}%)"),
@@ -1331,8 +1305,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                                       pct = suspect_rate), "\n",
                 "  ", .fmt(.("Share expected in those same bins under Benford's Law: {pct}"),
                                       pct = expected_text), "\n\n",
-                private$.wrapText(.("A percentage close to the expected share is what conforming data looks like. Whether the data depart from Benford's Law is answered by the MAD and chi-square results in the summary table, not by this count.")), "\n\n",
-                .("Observations in those bins:"), "\n",
+                private$.wrapText(.("These counts describe the two selected bins. See the Assessment row for the strength of the evidence.")), "\n\n",
                 listing_text, "\n\n",
                 # The Row column holds positions in the ANALYSIS dataset, i.e.
                 # the rows left after any jamovi row filter, not spreadsheet row
@@ -1408,8 +1381,13 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 plot(plotData, except = except_panels)
                 TRUE
             }, error = function(e) {
-                # If plot fails, return FALSE silently
-                FALSE
+                # A failed optional plot should explain itself on the image device.
+                graphics::par(mfrow = c(1L, 1L), mar = rep(1, 4))
+                graphics::plot.new()
+                msg <- .fmt(.("The digit distribution plot could not be drawn. Reason: {reason}"),
+                            reason = conditionMessage(e))
+                graphics::text(0.5, 0.5, paste(strwrap(msg, 65L), collapse = "\n"))
+                TRUE
             })
         }
     )

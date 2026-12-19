@@ -286,8 +286,10 @@ test_that("the method comparison table reports each method's own flag count", {
                                           threshold = list(zscore_robust = 3.29, iqr = 1.7)), "data")
   expected <- colSums(ref[, grep("^Outlier_", names(ref)), drop = FALSE])
   mc <- r$method_comparison$asDF
+  labels <- c(Outlier_Zscore_robust = "Robust Z-score (MAD-based)", Outlier_IQR = "IQR",
+              Outlier_Mahalanobis = "Mahalanobis distance")
   for (col in names(expected)) {
-    row <- mc[mc$method == col, , drop = FALSE]
+    row <- mc[mc$method == labels[[col]], , drop = FALSE]
     expect_equal(nrow(row), 1L, label = col)
     expect_equal(row$outliers, unname(as.integer(expected[[col]])), label = col)
   }

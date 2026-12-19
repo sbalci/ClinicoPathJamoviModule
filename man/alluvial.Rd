@@ -36,7 +36,10 @@ alluvial(
 \item{vars}{a string naming the variables from \code{data} that contains
 the values used for the Alluvial Diagram.}
 
-\item{condensationvar}{The primary variable to be used for condensation.}
+\item{condensationvar}{The starting variable for counting distinct paths as
+axes are added. The ratio is 100 times the number of distinct paths divided
+by the number of unweighted rows. A value of 100 means every path is
+unique.}
 
 \item{excl}{Exclude missing values from the analysis.}
 
@@ -97,7 +100,6 @@ ggalluvial for manual control with curve types and Sankey styling.}
 \value{
 A results object containing:
 \tabular{llllll}{
-\code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$flowTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$plot} \tab \tab \tab \tab \tab an image \cr

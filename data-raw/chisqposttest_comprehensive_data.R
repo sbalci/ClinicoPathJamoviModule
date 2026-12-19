@@ -224,50 +224,19 @@ chisqposttest_perfect <- data.frame(
 
 
 # ============================================================================
-# Save all datasets as CSV files
+# Save the data objects and CSV exports
 # ============================================================================
 
-# Main comprehensive dataset
-write.csv(chisqposttest_comprehensive,
-          "data/chisqposttest_comprehensive.csv",
-          row.names = FALSE)
-
-# Weighted data
-write.csv(chisqposttest_weighted,
-          "data/chisqposttest_weighted.csv",
-          row.names = FALSE)
-
-# Small sample
-write.csv(chisqposttest_small,
-          "data/chisqposttest_small.csv",
-          row.names = FALSE)
-
-# Null association
-write.csv(chisqposttest_null,
-          "data/chisqposttest_null.csv",
-          row.names = FALSE)
-
-# Perfect association
-write.csv(chisqposttest_perfect,
-          "data/chisqposttest_perfect.csv",
-          row.names = FALSE)
-
-
-# ============================================================================
-# Create combined dataset with all scenarios
-# ============================================================================
-
-# Add scenario identifier to each dataset
-chisqposttest_comprehensive$Dataset <- "Main"
-chisqposttest_small$Dataset <- "Small"
-chisqposttest_null$Dataset <- "Null"
-chisqposttest_perfect$Dataset <- "Perfect"
-
-# Save combined dataset for easy access
-write.csv(chisqposttest_comprehensive,
-          "data/chisqposttest_all_features.csv",
-          row.names = FALSE)
-
+# R reads CSV examples from data/ as semicolon-delimited files. Ship the
+# original data frames with their factor levels, alongside portable CSVs.
+chisqposttest_all_features <- chisqposttest_comprehensive
+chisqposttest_all_features$Dataset <- "Main"
+for (id in c("chisqposttest_comprehensive", "chisqposttest_weighted",
+             "chisqposttest_small", "chisqposttest_null",
+             "chisqposttest_perfect", "chisqposttest_all_features")) {
+  save(list = id, file = file.path("data", paste0(id, ".rda")), compress = "xz")
+  write.csv(get(id), file.path("data", paste0(id, ".csv")), row.names = FALSE)
+}
 
 # ============================================================================
 # Print Summary

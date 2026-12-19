@@ -13,11 +13,11 @@ test_that("empty R selections reach onboarding without inventing a dataset", {
     expect_match(result$todo$content, "Welcome")
     expect_match(result$about$content, "About Table One")
     expect_identical(result$tablestyle1$content, "")
-    expect_identical(result$summary$content, "")
+    expect_identical(result$summary$content, "<div></div>")
   }
   expect_match(tableone(d)$todo$content, "Welcome")
   expect_match(tableone(d[FALSE, , drop = FALSE])$todo$content, "No Data Available")
-  expect_identical(tableone(d)$about$content, "")
+  expect_identical(tableone(d)$about$content, "<div></div>")
   expect_error(tableone(1:5), "data frame")
 })
 
@@ -41,8 +41,8 @@ test_that("unsupported classes are omitted before exclusion and reporting", {
   }
   result <- tableone(d, "VisitDate", showSummary = TRUE, showReportSentence = TRUE)
   expect_match(result$todo$content, "Nothing to summarize")
-  expect_identical(result$reportSentence$content, "")
-  expect_identical(result$summary$content, "")
+  expect_identical(result$reportSentence$content, "<div></div>")
+  expect_identical(result$summary$content, "<div></div>")
   expect_match(result$assumptions$content, "Data quality check not performed")
 })
 
@@ -68,7 +68,7 @@ test_that("real protobuf style restoration cannot retain obsolete reports", {
     if (style == "t4") {
       expect_match(tableone_freq_text(restored$results), "Not tabulated")
       for (name in c("summary", "reportSentence")) {
-        expect_identical(restored$results[[name]]$content, "", info = name)
+        expect_identical(restored$results[[name]]$content, "<div></div>", info = name)
       }
       expect_match(restored$results$assumptions$content, "Data quality check not performed")
     } else {
@@ -98,14 +98,19 @@ test_that("all no-table and failed-engine paths clear restored outputs", {
     restored$init()
     restored$postInit()
     restored$results$fromProtoBuf(saved, c("vars", "excl", "showAbout"), character())
-    restored$run()
-    for (name in c("tablestyle1", "summary", "reportSentence", "about")) {
-      expect_identical(restored$results[[name]]$content, "", info = paste(label, name))
+    if (label == "no_complete") {
+      expect_error(restored$run(), "0 of 2 retained")
+    } else {
+      restored$run()
+    }
+    expect_identical(restored$results$tablestyle1$content, "")
+    for (name in c("summary", "reportSentence", "about")) {
+      expect_identical(restored$results[[name]]$content, "<div></div>", info = paste(label, name))
     }
     # The panel is visible whenever variables are selected, so it must carry
     # a body on every early return; without a selection it stays hidden/empty.
-    if (label == "unselected") {
-      expect_identical(restored$results$assumptions$content, "", info = label)
+    if (label %in% c("unselected", "no_complete")) {
+      expect_identical(restored$results$assumptions$content, "<div></div>", info = label)
     } else {
       expect_match(restored$results$assumptions$content,
                    "Data quality check not performed", info = label)
@@ -123,8 +128,8 @@ test_that("all no-table and failed-engine paths clear restored outputs", {
   failed$results$fromProtoBuf(saved, character(), character())
   # The subclass forces an engine error without changing dependency namespaces.
   expect_error(failed$run(), "engine unavailable")
-  expect_identical(failed$results$summary$content, "")
-  expect_identical(failed$results$reportSentence$content, "")
+  expect_identical(failed$results$summary$content, "<div></div>")
+  expect_identical(failed$results$reportSentence$content, "<div></div>")
 })
 
 test_that("arsenal output exports whitespace without decoding user markup", {
@@ -189,8 +194,8 @@ test_that("a failed frequency table shows no rows for its variable and withholds
   expect_match(tableone_freq_text(result), "totals unavailable")
   expect_equal(result$frequencyTable$rowCount, 0)
   expect_match(result$todo$content, "output is incomplete")
-  expect_identical(result$summary$content, "")
-  expect_identical(result$reportSentence$content, "")
+  expect_identical(result$summary$content, "<div></div>")
+  expect_identical(result$reportSentence$content, "<div></div>")
 })
 
 test_that("table statistics and recorded denominators agree with base R", {

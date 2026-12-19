@@ -25,6 +25,16 @@ library(testthat)
                      female = female, male = male), list(...)))
 }
 
+.ap_rejected <- function(reason, data, age, gender, female, male, ...) {
+  ns <- asNamespace(.ap_pkg())
+  opts <- get("agepyramidOptions", ns)$new(
+    age = age, gender = gender, female = female, male = male, ...)
+  a <- get("agepyramidClass", ns)$new(options = opts, data = data)
+  a$init()
+  expect_error(a$run(), reason)
+  a$results
+}
+
 .ap_data <- function(name) {
   ns <- asNamespace(.ap_pkg())
   obj <- get0(name, envir = ns, inherits = FALSE)
@@ -283,13 +293,11 @@ test_that("C08 gender level state machine waits when unset, errors on invalid/eq
   expect_null(r_w$plot$state)
   expect_match(.native_notice_text(r_w), "Choose the Female and Male levels", fixed = TRUE)
 
-  r_same <- .ap_call(d, "age", "sex", female = "F", male = "F")
+  r_same <- .ap_rejected("different levels", d, "age", "sex", female = "F", male = "F")
   expect_equal(r_same$pyramidTable$rowCount, 0L)
-  expect_true(.native_notice_has(r_same, "ERROR", "Female and Male levels must be different"))
 
-  r_bad <- .ap_call(d, "age", "sex", female = "Missing", male = "M")
+  r_bad <- .ap_rejected("is not a level", d, "age", "sex", female = "Missing", male = "M")
   expect_equal(r_bad$pyramidTable$rowCount, 0L)
-  expect_true(.native_notice_has(r_bad, "ERROR", "Gender level not found"))
 
   # Single-gender n=1 cohort runs cleanly
   r_sg <- .ap_call(data.frame(age = 42, sex = factor("F")), "age", "sex", female = "F", male = NULL)
@@ -433,13 +441,11 @@ test_that("C13 guard thresholds fire strictly at documented boundaries (t-1, t, 
   expect_true(grepl("Some ages are above 120 years",
                     .native_notice_text(.ap_call(data.frame(age = c(20, 120.1), sex = factor(c("F", "M"))), "age", "sex", "F", "M")),
                     fixed = TRUE))
-  r_bw201 <- .ap_call(data.frame(age = c(20, 1000), sex = factor(c("F", "M"))), "age", "sex", "F", "M", bin_width = 5)
+  r_bw201 <- .ap_rejected("age bands", data.frame(age = c(20, 1000), sex = factor(c("F", "M"))), "age", "sex", "F", "M", bin_width = 5)
   expect_equal(r_bw201$pyramidTable$rowCount, 0L)
-  expect_true(.native_notice_has(r_bw201, "ERROR", "Too many age bands to draw"))
-  r_cb201 <- .ap_call(data.frame(age = c(10, 20), sex = factor(c("F", "M"))), "age", "sex", "F", "M",
+  r_cb201 <- .ap_rejected("age bands", data.frame(age = c(10, 20), sex = factor(c("F", "M"))), "age", "sex", "F", "M",
                       custom_breaks = paste(0:200, collapse = ","))
   expect_equal(r_cb201$pyramidTable$rowCount, 0L)
-  expect_true(.native_notice_has(r_cb201, "ERROR", "Too many age bands to draw"))
 })
 
 test_that("C14 visibility, null-data redraw (requiresData=FALSE), and RProtoBuf round-trip", {
@@ -723,20 +729,17 @@ test_that("IR-agepyramid-04 boundary, refusal channel, age==gender, and precisio
   d_bw15 <- data.frame(age = c(0, 1.5, 3.0, 4.5), sex = factor(c("F", "M", "F", "M")))
   expect_equal(.ap_bands(.ap_call(d_bw15, "age", "sex", "F", "M", bin_width = 1.5, age_interval = "left"))$Pop[1], "4.5-<6")
 
-  # 04c: >200 bands unified ERROR notice channel for both bin_width and custom_breaks
+  # 04c: >200 bands rejection for both bin_width and custom_breaks
   d_200 <- data.frame(age = c(0, 100), sex = factor(c("F", "M")))
-  r_bw <- .ap_call(d_200, "age", "sex", "F", "M", bin_width = 0.2)
-  r_cb <- .ap_call(d_200, "age", "sex", "F", "M", custom_breaks = paste(0:200, collapse = ","))
+  r_bw <- .ap_rejected("age bands", d_200, "age", "sex", "F", "M", bin_width = 0.2)
+  r_cb <- .ap_rejected("age bands", d_200, "age", "sex", "F", "M", custom_breaks = paste(0:200, collapse = ","))
   expect_equal(r_bw$pyramidTable$rowCount, 0L)
   expect_equal(r_cb$pyramidTable$rowCount, 0L)
-  expect_true(.native_notice_has(r_bw, "ERROR", "Too many age bands to draw"))
-  expect_true(.native_notice_has(r_cb, "ERROR", "Too many age bands to draw"))
 
-  # 04d: age == gender refused via ERROR notice
+  # 04d: age == gender rejected before data processing
   d_same <- data.frame(x = factor(c("10", "20", "10", "20")))
-  r_same <- .ap_call(d_same, "x", "x", "10", "20")
+  r_same <- .ap_rejected("both Age and Gender", d_same, "x", "x", "10", "20")
   expect_equal(r_same$pyramidTable$rowCount, 0L)
-  expect_match(.native_notice_text(r_same), "Age and Gender must be different variables", fixed = TRUE)
 
   # 04e: 5 + 1e-9 under age_interval='right' uses exact interval label '>5-10', not '6-10'
   d_eps <- data.frame(age = c(5 + 1e-9, 10), sex = factor(c("F", "M")))
@@ -783,8 +786,7 @@ test_that("IR-agepyramid-05 clinical notices, Ahmad2001 ref, and ggcharts state 
 test_that("Review improvements: fail-fast female==male, dp:1, weighted note, empty bands, jamovi palette, colors, summary/explanations", {
   # 1. Fail-fast female == male: dirty negative ages must NOT stack a warning above the ERROR
   d_bad <- data.frame(age = c(-5, 20, 30), sex = factor(c("F", "F", "M")))
-  r_same_dirty <- .ap_call(d_bad, "age", "sex", "F", "F", showSummary = TRUE, showExplanations = TRUE)
-  expect_true(.native_notice_has(r_same_dirty, "ERROR", "Female and Male levels must be different"))
+  r_same_dirty <- .ap_rejected("different levels", d_bad, "age", "sex", "F", "F", showSummary = TRUE, showExplanations = TRUE)
   expect_false(grepl("Some ages could not be used", .native_notice_text(r_same_dirty), fixed = TRUE))
   expect_equal(r_same_dirty$pyramidTable$rowCount, 0L)
   expect_equal(r_same_dirty$dataInfo$rowCount, 0L)
@@ -884,8 +886,7 @@ test_that("Review improvements: fail-fast female==male, dp:1, weighted note, emp
 
   # 9. Release-review regression: Age > 120 does NOT stack above > 200-band abort
   d_999 <- data.frame(age = c(20, 30, 999), sex = factor(c("F", "M", "F")))
-  r_999 <- .ap_call(d_999, "age", "sex", "F", "M", bin_width = 1)
-  expect_true(.native_notice_has(r_999, "ERROR", "Too many age bands to draw"))
+  r_999 <- .ap_rejected("age bands", d_999, "age", "sex", "F", "M", bin_width = 1)
   expect_false(grepl("Some ages are above 120 years", .native_notice_text(r_999), fixed = TRUE))
   expect_equal(r_999$pyramidTable$rowCount, 0L)
 })

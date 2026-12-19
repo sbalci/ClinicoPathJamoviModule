@@ -50,7 +50,9 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         summary = function() private$.items[["summary"]],
         todo = function() private$.items[["todo"]],
         text = function() private$.items[["text"]],
+        digitDistribution = function() private$.items[["digitDistribution"]],
         text2 = function() private$.items[["text2"]],
+        binMembership = function() private$.items[["binMembership"]],
         reportSentence = function() private$.items[["reportSentence"]],
         plot = function() private$.items[["plot"]]),
     private = list(),
@@ -114,6 +116,34 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 clearWith=list(
                     "var",
                     "digits")))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="digitDistribution",
+                title="Leading-Digit Distribution",
+                rows=0,
+                clearWith=list(
+                    "var",
+                    "digits"),
+                columns=list(
+                    list(
+                        `name`="leadingDigits", 
+                        `title`="Leading digits", 
+                        `type`="integer"),
+                    list(
+                        `name`="expected", 
+                        `title`="Expected", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="observed", 
+                        `title`="Observed", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="deviation", 
+                        `title`="Difference", 
+                        `type`="number", 
+                        `format`="pc"))))
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="text2",
@@ -121,6 +151,27 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 clearWith=list(
                     "var",
                     "digits")))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="binMembership",
+                title="Observations in the Two Selected Bins",
+                rows=0,
+                clearWith=list(
+                    "var",
+                    "digits"),
+                columns=list(
+                    list(
+                        `name`="row", 
+                        `title`="Analysis row", 
+                        `type`="integer"),
+                    list(
+                        `name`="value", 
+                        `title`="Value", 
+                        `type`="number"),
+                    list(
+                        `name`="leadingDigits", 
+                        `title`="Leading digits", 
+                        `type`="integer"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="reportSentence",
@@ -165,24 +216,20 @@ benfordBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'
 #' Compares the leading digits of a positive numeric variable against 
 #' Benford's Law, using a chi-square goodness-of-fit test, the Mantissa Arc 
-#' Test and Nigrini's MAD conformity classification. The MAD classification is 
-#' reported only when the sample is large enough for its cut-offs to exceed 
-#' sampling noise; otherwise the chi-square test carries the finding. 
-#' Benford's Law applies to data spanning at least two orders of magnitude. 
-#' The analysis reports whether a departure from the expected leading-digit 
-#' frequencies was detected; it does not identify a cause.
+#' Test and Nigrini's MAD conformity classification. The assessment requires a 
+#' span of at least two orders of magnitude, at least 100 observations and an 
+#' expected count of at least one in every digit bin. With sparse bins the 
+#' approximate chi-square p-value is descriptive only. MAD labels inform the 
+#' assessment only when their cut-offs exceed sampling noise. A departure does 
+#' not identify a cause.
 #' 
 #'
 #' @examples
 #' \donttest{
-#' # Leading-digit screen on cardiac troponin: 400 patients,
-#' # 0.005 to 8.96 ng/mL, spanning 3.3 orders of magnitude. At the
-#' # default 2-digit setting Nigrini's MAD cut-off is not usable
-#' # below n = 5204, so the chi-square goodness-of-fit test carries
-#' # the finding here (p = 0.70; no departure detected).
-#' # benford(
-#' #     data = timeroc_cardiovascular_risk,
-#' #     var = "troponin_level")
+#' # Example screen on 300 positive survival times in months.
+#' # Follow-up limits and rounding can influence the leading digits.
+#' data("sarcoma_ihc_data", package = "ClinicoPath")
+#' benford(data = sarcoma_ihc_data, var = "Overall_Survival_Months")
 #'}
 #' @param data The data as a data frame.
 #' @param var a string naming the variable from \code{data} that contains the
@@ -197,7 +244,9 @@ benfordBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$summary} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text} \tab \tab \tab \tab \tab a preformatted \cr
+#'   \code{results$digitDistribution} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr
+#'   \code{results$binMembership} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$reportSentence} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
 #' }

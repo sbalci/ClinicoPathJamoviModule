@@ -246,14 +246,14 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 return(invisible(NULL))  # Stop further processing until variables are selected.
             } else {
                 # Clear the instructions message once variables are selected.
-                self$results$todo$setContent("")
+                self$results$todo$setContent("<div></div>")
             }
 
             private$.checkpoint()
             selection <- private$.prepareVariables(self$options$vars)
             if (is.null(selection))
                 return(invisible(NULL))
-            cohort <- private$.prepareCohort(selection$vars, selection$todo_html)
+            cohort <- private$.prepareCohort(selection$vars)
             if (is.null(cohort))
                 return(invisible(NULL))
 
@@ -282,7 +282,8 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     .("Actual NA factor levels were treated as missing before exclusion and tabulation: {variables}. Literal text categories such as NA or Unknown are unchanged."),
                     variables = paste(htmltools::htmlEscape(normalized_vars), collapse = "; ")),
                 "</p>") else ""
-            self$results$todo$setContent(todo_html)
+            if (nzchar(todo_html))
+                self$results$todo$setContent(todo_html)
             # A variable that is entirely NA is dropped before it ever reaches the
             # table, and the only trace was an R console warning that a jamovi user
             # never sees: they selected 8 variables, got 7 rows, and nothing said
@@ -352,6 +353,8 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 return(invisible(NULL))
             }
 
+            self$results$todo$setVisible(nzchar(todo_html))
+
             # Decide which variables can be tabulated BEFORE listwise deletion and
             # supplementary reporting. Missingness in an omitted measurement must
             # not remove cases from a categorical frequency table.
@@ -387,11 +390,10 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 }
             }
 
-            list(vars = selected_vars, todo_html = todo_html,
-                 frequency_skipped = frequency_skipped)
+            list(vars = selected_vars, frequency_skipped = frequency_skipped)
         },
 
-        .prepareCohort = function(selected_vars, todo_html) {
+        .prepareCohort = function(selected_vars) {
             # jmvcore::select() restores the original column names on the way out
             # (colnames(data) <- names(out)) and jamovi has already validated every
             # entry of `vars` against the dataset, so names(data) is exactly
@@ -411,23 +413,10 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 excluded_n <- original_n - nrow(data)
             }
 
-            # Listwise deletion over several variables can empty the frame. Each
-            # engine then dies with its own jargon - tableone "No valid variables",
-            # gtsummary "Expecting `data` argument to have at least 1 row and 1
-            # column", arsenal "No (non-missing) observations" - none of which names
-            # the cause. Return rather than reject() so the About panel survives.
-            if (nrow(data) == 0) {
-                self$results$todo$setContent(paste0(
-                    todo_html,
-                    "<div style='background: rgba(255, 202, 33, 0.23); color: inherit;border-left:4px solid #ffc107;",
-                    "padding:10px;margin:10px 0;'><b>",
-                    .("No cases left"), ":</b> ",
-                    private$.formatText(.("Excluding missing values left no cases: each of the {n} cases has at least one missing value among the selected variables. Untick Missing-value exclusion (NA), or select fewer variables."),
-                                        n = original_n),
-                    "</div>"))
-                private$.setAssumptionsSkipped(
-                    .("No data quality check was performed because missing-value exclusion left no cases; the Instructions panel above explains why."))
-                return(invisible(NULL))
+            if (nrow(data) == 0L) {
+                jmvcore::reject(
+                    .("Missing-value exclusion left no cases (0 of {} retained). Disable exclusion or select fewer variables."),
+                    code = "no_complete_cases", original_n)
             }
 
             list(data = data, original_data = original_data,
@@ -459,10 +448,11 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         },
 
         .clearOutputs = function() {
+            self$results$todo$setVisible(TRUE)
             for (name in c("todo", "tablestyle1", "tablestyle2", "tablestyle3",
                            "reportSentence", "summary", "about",
                            "assumptions")) {
-                self$results[[name]]$setContent("")
+                self$results[[name]]$setContent(if (name == "tablestyle1") "" else "<div></div>")
             }
             .deleteTableRows(self$results$frequencyTable)
             private$.setFrequencyNotes(list(), has_rows = NA)
@@ -529,6 +519,26 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     private$.rejectPlain(private$.formatText(
                         .("The Table One summary was computed but could not be formatted for display: {error}. Try another table style, or deselect variables with unusual storage types."),
                         error = sub("\\.+$", "", render_state$error)))
+
+                # print.TableOne accepts a single precision. Reuse its own rounded
+                # rows at each required precision, mapped by the Missing column
+                # so prefix collisions and multi-row factors cannot shift values.
+                if (cont_digits > 2L && "Missing" %in% colnames(rendered_mat)) {
+                    head_rows <- which(nzchar(trimws(rendered_mat[, "Missing"])))
+                    digits <- vapply(data, function(x) {
+                        if (!is.numeric(x)) return(NA_integer_)
+                        private$.adaptiveContDigits(list(x), nonnormal = isTRUE(self$options$nonnormal))
+                    }, integer(1))
+                    if (length(head_rows) == length(digits)) {
+                        for (dp in unique(digits[!is.na(digits) & digits < cont_digits])) {
+                            formatted <- print(mytable, printToggle = FALSE, quote = FALSE,
+                                               noSpaces = TRUE, missing = TRUE, contDigits = dp,
+                                               nonnormal = nonnormal_vars)
+                            idx <- head_rows[which(digits == dp)]
+                            rendered_mat[idx, ] <- formatted[idx, , drop = FALSE]
+                        }
+                    }
+                }
 
                 # Do not display "0.0" in the Missing column when a variable has
                 # rare nonzero missingness (<0.05%, e.g., 1/10000). Map variable
@@ -723,6 +733,13 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
                                 # Display labels must not collide with real categories.
                                 tab[[1]] <- as.character(tab[[1]])
+                                # Keep recorded blanks in the valid denominator, with
+                                # distinct labels for distinct whitespace categories.
+                                blank <- which(!is.na(tab[[1]]) & !nzchar(trimws(tab[[1]])))
+                                for (i in blank) {
+                                    tab[[1]][i] <- private$.uniqueSummaryLabel(
+                                        .("Recorded blank"), tab[[1]])
+                                }
                                 if (anyNA(tab[[1]])) {
                                     missing_label <- if ("NA" %in% tab[[1]]) {
                                         private$.uniqueSummaryLabel(
@@ -1298,14 +1315,12 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     }
                     private$.rejectPlain(message)
                 }
-            }
-            # jmvcore 2.7 select(df, character()) assigns nonempty row names
-            # to a zero-row frame. Only the no-selection R path needs this
-            # workaround; preserve the source frame for onboarding afterwards.
-            if (length(self$options$vars) == 0L && is.data.frame(private$.data)) {
-                source_data <- private$.data
-                private$.data <- source_data[FALSE, FALSE, drop = FALSE]
-                on.exit(private$.data <- source_data, add = TRUE)
+                # Restore the original frame after the initial selection and validation.
+                if (!length(selected)) {
+                    source_data <- private$.data
+                    private$.data <- .descriptivesInput(source_data, self$options)
+                    on.exit(private$.data <- source_data, add = TRUE)
+                }
             }
             super$init(noThrow = noThrow)
         },

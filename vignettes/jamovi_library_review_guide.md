@@ -118,6 +118,7 @@ Rscript --vanilla tools/submodule_smoke.R ../<Module>   # installed namespace of
 #    text-number cells (FAIL), minApp 3-part semver & dep floors (FAIL),
 #    notice channels, menuIcons, i18n splices, control sentence case,
 #    and label notation / package names / eponyms                     [CRITICAL..LOW]
+# In the umbrella omit --root so the gate distinguishes parked analyses from shipped ones.
 python3 tools/release_gate.py      # FAIL lines block; read every WARN for shipped analyses
 python3 tools/release_gate.py --root ../<Module>   # the same checks on the tree the reviewer reads
 
@@ -153,10 +154,13 @@ Plus the cheap metadata gates the reviewer checks first:
   `tools/release_gate.py` `check_refs` **FAIL**s on missing/empty `author`, `year`, `title`,
   or `url` (missing `url` promoted to FAIL on 2026-12-06 after `dichotomizing` and
   `AltmanRoyston2006`; `bulmer1979` still regressed into `ClinicoPathDescriptives` `6fc77a2`
-  on 2026-12-16 when the gate was not run before the commit; closed 2026-12-17). It reads both
-  `refs: key` and `refs:` lists since 2026-12-17; before that a dangling scalar key passed. It also
-  **FAIL**s on an unquoted number in `type`, `author`, `title`, `publisher`, `url` or `pages`
-  (`pages: 355`): jmvcore cannot serialize it, so every analysis citing that entry shows nothing in jamovi.
+  on 2026-12-16 and was fixed in `1a27eb2`). Since 2026-12-17 it reads both
+  `refs: key` and `refs:` lists. Previously a dangling scalar key passed.
+  The count covers only YAML uses. Check R callers before treating a difference as an unused entry
+  (`meddecide` `bba8a19` has 141 definitions and 140 YAML citations because `decision.b.R`
+  passes `Schuetz2012` in `refs =`). The gate also **FAIL**s on an unquoted number in `type`,
+  `author`, `title`, `publisher`, `url` or `pages`. For example, jmvcore cannot serialize `pages: 355`
+  into a string field, so the analysis can show nothing in jamovi.
 - Every `Remotes:` entry in the **sibling's** `DESCRIPTION` belongs to a declared dependency
   (`Imports`/`Suggests`/`Depends`) and is pinned to a full commit SHA (`check_dead_remotes` WARN);
   pin a minimum version in `Imports:` whenever code relies on a version-specific API
@@ -1007,11 +1011,15 @@ sentences"). `jmvcore::Options$new()$translate(s)` has no catalog, so
 | same check, second part — another sentence attached through a placeholder after a full stop (`….{caveat}`, `….%s`) | **FAIL** since 2026-12-17 | 2026-12-17: JJ 10 (`84c8375`: `jjarcdiagram` 8, `jjpiestats` 2), JS 5 (`2b32cee`: `survival` 3, `outcomeorganizer`, `timeinterval`), CPD 1 (`1a27eb2`) → **0** in all five siblings |
 | `check_i18n_bracket` — `" [..]"` inside `.()` | **FAIL** | 0 in all five siblings; umbrella 1 debt |
 | `check_i18n_braced_escape` — `\u{…}` inside `.()` (single/double quotes, multi-line) | **FAIL** since 2026-12-17 | round 4: OP 21, CPD 32, MD 51, JS 6. 2026-12-17: **0** in all five siblings; umbrella 17 promotion debt |
-| `check_i18n_po_formats` — translation drops or reorders a conversion | **FAIL** since 2026-12-06 | round 4: CPD 25 (`f42da2c`) / 8 reordered (`19ee212`, crashed `sprintf()` in Turkish). 2026-12-17: 0 across all six trees |
-| `check_i18n_catalog_scope` — unused `catalog.pot` msgids, missing shipped `R/*.R` `.()` strings, and `.po` vs `inst/i18n/*.json` drift | WARN (extended 2026-12-17) | round 4: CPD 29,334 unused (`f42da2c`), 14 unused / 14 missing (`19ee212`). 2026-12-17: **0** unused, **0** missing, **0** `.po`/`.json` drift in all four catalog-shipping siblings (`OP`, `CPD`, `MD`, `JS`); umbrella 113 unused / 274 shipped missing at `f7c03f99b` (its catalog is the translation source, not a shipped file) |
+| `check_i18n_po_formats` — translation drops or reorders a conversion | **FAIL** since 2026-12-06 | round 4: CPD 25 (`f42da2c`) / 8 reordered (`19ee212`, seven errors and one lookup miss in the [branch checks](#descriptives-verification-on-2026-12-19)). 2026-12-17: 0 across all six trees |
+| `check_i18n_catalog_scope` — unused `catalog.pot` msgids, missing shipped `R/*.R` `.()` strings, and `.po` vs `inst/i18n/*.json` drift | WARN (extended 2026-12-17) | round 4: CPD 29,334 unused (`f42da2c`), 12 unused / 14 missing (`19ee212`). 2026-12-17: **0** unused, **0** missing, **0** `.po`/`.json` drift in all four catalog-shipping siblings (`OP`, `CPD`, `MD`, `JS`); umbrella 113 unused / 274 shipped missing at `f7c03f99b` (its catalog is the translation source, not a shipped file) |
 | `check_i18n_umbrella_sync` — a module translation the umbrella `tr.po` lacks or words differently; regeneration overwrites it | WARN (added 2026-12-17; modules with `i18n_files` only) | 2026-12-17: CPD 1 → 0 (added to the umbrella), OP 1 → 0 (module wording matched to the umbrella), MD 0 |
 
-Splices and translated-word comparisons have no static detector (a lowercase `.()` word is
+Check the last commit **before the wording changed** with `i18n_carry_translations.py --base`.
+A synced catalog can still contain empty translations. Run the affected branches with the sibling's
+`tr.json` and check the resulting sentences and values. See the [executable example](jamovi_i18n_guide.md#checking-translated-output-in-the-sibling).
+
+Indirect splices and translated-word comparisons need runtime checks (a lowercase `.()` word is
 usually a legitimate label: 46 hits in OncoPath, 19 of them fine); the pseudo-translation test
 is the check. **Do not silence `check_i18n_padding` by moving the space or punctuation outside
 `.()`.** In `jjstatsplot` after 2026-09-16, `.(" nodes")` became `sprintf("... %d %s", ..., .("nodes"))`
@@ -2316,26 +2324,27 @@ helpers. The learning changes do not alter those runtime contracts.
 
 Report `2026-09-16 ClinicoPathDescriptives.md`, audited build 1.0.81 (`f42da2c`), 9 findings
 (1 MEDIUM, 7 LOW, 1 INFO). Implement pass closed on 2026-12-06: 8 DONE, 1 standing DEFERRED
-(`.run()` length). Every class except length had been raised before; none was new.
+(`.run()` length). The earlier reviews covered these themes, but the inherited catalog
+was a new consequence of adding catalog distribution. See the [dated verification](#descriptives-verification-on-2026-12-19)
+for the current evidence and the distinction between a repeat class and a reverted fix.
 
 | Finding | Rule existed? | Why it recurred | Now enforced by (shipped, 2026-12-06) |
 |---|---|---|---|
 | `venn` `summary` table built by `addRow()` in `.run()` (MEDIUM) | Yes, §6 | REVERTED: the **same table** as round 2, whose fix cleanup commit `e3696ba86` undid. The `deleteRows()` left in `.run()` hid the duplicate rows without moving them to `.init()` | `check_init_row_structure` WARN: `venn` 0. CPD keeps 1 (`checkdata::patterns`, data-driven rows, read and kept) |
 | `dataquality` copies the dataset into `image$state` ×3 (LOW) | Yes, §17 | NO-CHECK for the wrapped form: `plotData <- list(data = as.data.frame(analysis_data))`. The payload check matched a bare name only | indirect payload check, **FAIL** since 2026-12-06 (0 in all five; umbrella 18 debt) |
-| Six surplus `requiresData: true` (LOW) | Yes, §15 | WARN-SKIMMED; and `benford`'s shipped copy still said `true` after the umbrella was fixed, because the analysis was parked (§29) | `check_requires_data` surplus **FAIL** (0 in all five) |
+| Six surplus `requiresData: true` (LOW) | Yes, §15 | The September 9 build predates the surplus check. Later, `benford` kept `true` in the sibling while parked in the umbrella (§29) | `check_requires_data` surplus **FAIL** (0 in all five) |
 | `chisqposttest` heatmap reruns the chi-square on every redraw (LOW) | Partly, §15/§17 | No detector can tell a recomputing renderer from a legitimate data route; the heatmap really did read the data, so its `requiresData: true` was *correct* | moved to state (`requiresData: false`); `check_render_state_and_data` WARN covers state + data in one renderer (CPD 1, `categorize::.plot`). Recomputation itself: no static check |
 | `.run()` length, `checkdata` ~1,190 lines (LOW) | Known | Standing decision | DEFERRED; trigger recorded in the umbrella `TODO.md` |
 | Fragments with a leading space spliced via `%s` (LOW) | Yes, §9 | INSTANCE, and the detector was line-based. `crosstable`'s finalfit note was one `.()` literal hard-wrapped over six lines; its msgid opened with `<br>` and a newline, and no line showed the padding | `check_i18n_padding` reads whole literals, **FAIL** (0 in all five; umbrella 6 → 8 debt once multi-line literals were visible). CPD audit test parses `R/*.b.R` with `getParseData()` |
-| Two citations with no `url` (LOW) | Yes, §1 | WARN-SKIMMED: the same `dichotomizing` key had been raised in an earlier round | `check_refs` missing url **FAIL** |
-| Catalog inherited and out of sync (LOW) | Yes, §9 (OUR-FIX, closed at build in round 4) | While closing it, 8 Turkish `tr.po` entries were found that swapped the order of the numbers. Each one **stopped `chisqposttest`, `crosstable` or `venn` on every Turkish run** (`sprintf()` error). `check_i18n_po_formats` had listed all 8 as a WARN | `check_i18n_po_formats` **FAIL**; CPD audit test runs every Turkish template with typed arguments and checks the values arrive |
+| Two citations with no `url` (LOW) | Yes, §1 | The same `dichotomizing` key appeared in round 3 jsurvival. Verify each sibling and each `url` separately | `check_refs` missing url **FAIL** |
+| Catalog inherited and out of sync (LOW) | Round 2 concerned an absent catalog | OUR-FIX. The updater copied the umbrella catalog without trimming it. During cleanup the format check also flagged eight reordered Turkish templates | `check_i18n_catalog_scope` and `check_i18n_po_formats`. The audit test exercises translated, unnumbered source templates it can format |
 | Four `TODO` comments (INFO) | Yes (NO-CHANNEL, every round) | A `TODO` that records a decision reads as an open bug to the reviewer | `check_todo_comments` **FAIL** (0 in all five; umbrella 294 debt); follow-ups moved to `TODO.md` |
 
 **What this round adds:**
 
-1. **A WARN can sit on top of a crash.** `check_i18n_po_formats` listed the 8 reordered Turkish
-   templates for weeks while `chisqposttest`, `crosstable` and `venn` failed on every Turkish run.
-   Set a check's level by what happens to the user, not by how sure the detector is. A check whose
-   every hit is a runtime error starts at FAIL.
+1. **Test each warning on a branch that uses the string.** The eight Turkish format warnings
+   included seven reachable errors and one numeric swap in an entry the translator missed.
+   A mismatch can block release even if the analysis returns. Check the displayed values.
 2. **Scan the unit the class lives in.** `.()` padding is a property of a string literal, and
    literals cross lines. A line-at-a-time regex is blind to a hard-wrapped literal in the same way
    the round-8 `setNote` grep missed calls that span lines. Parse (R: `getParseData()`), or match
@@ -2358,13 +2367,13 @@ analyses now route to `menuGroup: Exploration` in the umbrella (`dccf99e2c`), cl
 2026-12-06 parking risk (`_updateModules.R --dry-run ClinicoPathDescriptives`: `14 analyses, 0 add, 3 update (po/pot), 0 delete, 111 unchanged`).
 
 Replaying the current gate (with the 2026-12-17 i18n detector hardenings) across the audited
-build (`f42da2c`, 1.0.81), the pre-trim close build (`19ee212`), and all five current 1.2.0
+build (`f42da2c`, 1.0.81), the already trimmed catalog before its final refresh (`19ee212`), and all five then-current 1.2.0
 sibling checkouts plus the umbrella:
 
 | Tree (clean source, 2026-12-17) | Missing citation `url` | Surplus `requiresData` | Indirect `setState` | `render_state_and_data` | `.()` padding | Braced `\u{}` | `po` formats | Catalog unused / missing / json drift | `TODO` comments | Fixed `.run()` rows | Gate blockers / advisories |
 |---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|
 | CPD `f42da2c` (1.0.81 audited) | 2 | 5 | 6 | 5 | 3 | 32 | 25 | 29,334 / 0 / 0 | 4 | 1 | 9 / 21 (with braced `\u{}` FAIL) |
-| CPD `19ee212` (2026-12-06 pre-trim) | 0 | 0 | 0 | 1 | 3 | 32 | 8 | 12 / 14 / 0 | 4 | 1 | 4 / — (subset replay) |
+| CPD `19ee212` (2026-12-06 before catalog refresh) | 0 | 0 | 0 | 1 | 3 | 32 | 8 | 12 / 14 / 0 | 4 | 1 | 4 / — (subset replay) |
 | **CPD `6fc77a2` (2026-12-16; superseded, see the refresh below)** | **1** (`bulmer1979`) | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 (3,577 msgids) | 0 | 1 (`checkdata::patterns`, data-driven) | **1 / 9** |
 | OncoPath `af13e3e` (1.2.0) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 (3,416 msgids) | 0 | 1 (`ihcheterogeneity`, data-driven) | 0 / 10 |
 | jjstatsplot `0256236` (1.2.0) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | none | 0 | 0 | 0 / 1 |
@@ -2372,17 +2381,24 @@ sibling checkouts plus the umbrella:
 | jsurvival `b277f72` (1.2.0) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 (4,356 msgids) | 0 | 0 | 0 / 4 |
 | Umbrella `dccf99e2c` (1.1.6; shipped / debt) | **1** (`bulmer1979`) | 0 / 206 | 0 / 18 | 0 / 3 | 0 / 8 | 0 / 17 | 0 | 1 / 2 / — | 0 / 294 | 2 / 68 | **1 / 17** |
 
-| Finding (2026-09-16 CPD) | Classification | Audited `f42da2c` → `63bfdcb` → `6fc77a2` evidence (closures: refresh below) |
-|---|---|---|
-| 1. `venn::summary` `.run()` `addRow` + `deleteRows` (MEDIUM) | RECURRED / REVERTED (`e3696ba86`), NO-CHECK | `check_init_row_structure` still misses the audited loop-index `venn::summary` shape on `f42da2c` (known blind spot). At `6fc77a2`: `.init()` scaffolds `var1`/`var2`/`var4`, no `deleteRows()`, and an R-side `asProtoBuf` → `fromProtoBuf(oChanges = "show_ggvenn")` → `run()` probe keeps keys `var1,var2,var4` and counts `2,1,2`. |
-| 2. `dataquality` dataset in `image$state` ×3 (LOW) | RECURRED / NO-CHECK (wrapped `as.data.frame`) | `check_state_payload` indirect (FAIL): `6` (`f42da2c`, 3 `dataquality` + 1 `outlierdetection` + 2 `venn`; misses `venn`'s `mydata2`) → `0` (`6fc77a2`). Existing audit test reuses the same instance after `.run()`; a fresh-instance `fromProtoBuf` → `.createImage()` probe today passed all 3 plots (`reads = 3`, `private$.data` re-nulled). |
-| 3. Six surplus `requiresData: true` (LOW) | RECURRED / WARN-SKIMMED, PARKED-DRIFT | `check_requires_data` surplus (FAIL): `5` (`f42da2c`) → `0` (`6fc77a2`); `check_render_state_and_data` (WARN): `5` (`f42da2c`, catching the 4 guard-only `venn` renderers + `categorize`) → `0` (`6fc77a2`). Fresh-instance `fromProtoBuf` → `.createImage()` probes passed for `venn` ×4 (`0` reads, `"Tumor grade"` preserved), `benford` (`0` reads), and `outlierdetection` (`0` reads). **Test drift at `6fc77a2`:** `outlierdetection`'s state gained `row_id` and `row_id_is_orig` (original row index, 6,167 bytes at `n = 500`), failing the audit test's pinned `c("binary", "score")` key check and `8L * n + 1024L` cap (4 failures); the existing test also calls `private$.plot()` directly rather than `.createImage()`. |
-| 4. `chisqposttest` heatmap recomputes (LOW) | RECURRED / INSTANCE (no static check) | No static detector distinguishes recomputation from a legitimate data route. At `6fc77a2`: `requiresData: false`, state keys `critical,stdres`; fresh-instance `fromProtoBuf` → `.createImage()` passed with `0` dataset reads (existing audit test also verifies `stdres` against `stats::chisq.test(..., correct = FALSE)` at `1e-12`). |
-| 5. `.run()` length (LOW) | Standing DEFERRED | Matched R parse (`utils::getParseData`, `FUNCTION` > 120 physical lines across 14 `.b.R`): `40/511` (`f42da2c`, `checkdata::.run` 1,187) → `42/539` (`63bfdcb`, 1,392) → `60/708` (`6fc77a2`: `agepyramid` 690 → 289, `benford` 360 → 108, `categorize` 702 → 612, `crosstable` 470 → 422, `reportcat` 310 → 272; `checkdata` 1,392, `vartree` 697 → 947, `dataquality` 491 → 607, `outlierdetection` 519 → 576, `summarydata` 382 → 516). Standing deferral still applies. |
-| 6. Leading-space `.()` fragments (LOW) | RECURRED / INSTANCE, NO-CHECK (line regex) | `check_i18n_padding` (FAIL, hardened 2026-12-17 for single quotes, escaped `\n`/`\t`, and `R/*.R` helpers): `3` (`f42da2c`) → `0` (`6fc77a2`; 8 umbrella debt). **Pseudo-translator (`«…»`) probe on `6fc77a2`** surfaced two non-mechanical splices invisible to static checks: `checkdata.b.R:2209,:2252` nests a `.()` variable inside `.("Not assessed - {reason}")` (`«Not assessed - «…»»`), and `dataquality.b.R:2123` splits a bullet via `li(.("…"), .("- may represent…"))`. `checkdata::.run` also retains 165 `check_untranslated_prose` hits (the only remaining analysis in CPD). |
-| 7. Citations without `url` (LOW) | **REGRESSED at `6fc77a2`, closed at `1a27eb2`** (was RECURRED / WARN-SKIMMED, closed `63bfdcb`) | `check_refs` missing `url` (FAIL): `2` (`f42da2c`) → `0` (`63bfdcb`) → **`1` (`6fc77a2` & umbrella `dccf99e2c`: `bulmer1979`, cited by `crosstable.r.yaml:215`)**. Fails both `release_gate.py --root` and `test-clinicopath-descriptives-audit.R:107`. Proves a promoted FAIL gate still regresses when not run before committing a version bump. |
-| 8. Inherited / out-of-sync i18n catalog (LOW) | RECURRED / OUR-FIX + WARN-SKIMMED (`po_formats`) | `check_i18n_catalog_scope` (extended 2026-12-17 for reverse missing `.()` and `.po`/`.json` drift): `29,334` unused (`f42da2c`) → `12` unused / `14` missing (`19ee212`) → **`0` unused / `0` missing / `0` `.po`/`.json` drift** (`6fc77a2`, 3,577 msgids). `check_i18n_po_formats` (FAIL): `25` (`f42da2c`) → `8` (`19ee212`) → **`0`** (`6fc77a2`); `check_i18n_braced_escape` (promoted to **FAIL** 2026-12-17): `32` (`f42da2c`) → **`0`** across all five siblings (17 umbrella debt). `msgfmt -c` passes (`tr.po`: 2,565 translated, 1,012 untranslated = 71.7%; `tr.json` matches 2,565/2,565; `i18n_carry_translations.py --base 63bfdcb`: `0 to carry, 765 to review, 0 obsolete duplicates`). Live Turkish runs (`crosstable`, `chisqposttest`, `venn`, `checkdata`) complete with 0 errors. Note: `jamovi-compiler` extracts `.()` without stripping `#` comments (`R/benford.b.R:485`), so avoid `.("...")` examples inside comments. |
-| 9. Four `TODO` comments (INFO) | RECURRED / NO-CHANNEL | `check_todo_comments` (FAIL): `4/4` (`f42da2c`) → `0` across all five siblings (`6fc77a2`; 294 umbrella debt). |
+#### Classification of the nine Descriptives findings
+
+The disposition belongs to the September report. RECURRED refers to a class seen in earlier
+reviews, sometimes in another module. For a prior PARTIAL or DEFERRED, the table names that
+status explicitly. The preceding table preserves the December 17 counts. The last column
+below uses the December 19 checks. Counts can change when the detector changes.
+
+| Finding and disposition | Recurrence and root cause | Audited build `f42da2c` and subsequent history | CPD `78ac10f` on 2026-12-19 |
+|---|---|---|---|
+| 1. MEDIUM • `venn` summary rows • DONE | REGRESSION / REVERTED, NO-CHECK | Round 2 said “All five tables now build their row structure in `.init()`”. Umbrella `89f0045b7` → `e3696ba86` and CPD `fd9b3b3` → `5097717` reversed the scaffold. `0bc806c` added `deleteRows()`. `5554076` restored the scaffold. | §6. The static row check misses the audited loop index. After a `show_ggvenn` change, restored keys `var1,var2,var4` retained counts `2,1,2`. The audit test separately checks repeat runs and blank pending cells. |
+| 2. LOW • `dataquality` stored three selections • DONE | RECURRED class / NO-CHECK | The wrapped frame predates the round 3 jsurvival finding (CPD `e864b21`). The indirect check now finds all three, plus `outlierdetection` and two `venn` sites. It misses `mydata2`. | §17. Zero heavy payload hits. The sibling test compares 200 and 2,000 rows. Three restored images each read the data once, then released it. |
+| 3. LOW • Six surplus `requiresData` flags • DONE | RECURRED class / INSTANCE, UMBRELLA-SCOPE | Round 3 jsurvival “Removed `requiresData: true` from all 29 images”. The surplus check (`777424adf`, September 15) postdates the September 9 build. Five surplus hits were `benford`, `outlierdetection` and the three in finding 2. A separate state-plus-data check caught four `venn` guards and `categorize`. | §15. Zero missing, surplus or mixed-route hits. Six restored images drew with zero reads. `Tumor grade` survived. The four obsolete `outlierdetection` key and size assertions at `6fc77a2` were updated by `1a27eb2`. |
+| 4. LOW • `chisqposttest` recomputation • DONE | RECURRED / INSTANCE | Round 1 named `alluvial`. A renderer genuinely using the dataset can still repeat a calculation. Only a targeted comparison establishes agreement. | §17. Restored `stdres` and `critical` matched the oracle. Three redraws took zero reads. The [plot check](jamovi_plots_guide.md#checking-a-restored-heatmap) also tests the stars on each tile. |
+| 5. LOW • Long methods • DEFERRED | NO-CHANNEL / standing decision | Round 2 DEFERRED. The reviewer estimated 43. Counting all `FUNCTION` expressions spanning more than 120 physical lines in 14 backends gives 40/511 at `f42da2c`, 42/539 at `63bfdcb`, 60/708 at `6fc77a2` and 60/704 at `1a27eb2`. | §2. 57/711 by the same parse, including `checkdata::.run` at 1,518 lines. Split by responsibility during planned feature or bug work. No length gate. |
+| 6. LOW • Translated fragments • DONE | RECURRED / INSTANCE, NO-CHECK | Round 2 said “No spliced `.()` fragments remain anywhere in the file.” `0247c20ff` / CPD `c85f05b` then wrapped two padded `checkdata` literals. The third hit was a multiline `crosstable` note. The newer check also finds `checkdata`'s trailing `%s` at line 1853. | §9. Zero padding, attached sentences or direct splices. The indirect `checkdata` and `dataquality` cases at `6fc77a2` were repaired in `1a27eb2`. Five more `dataquality` and `outlierdetection` fixes reached `5d97c4c`. |
+| 7. LOW • Two missing citation URLs • DONE | RECURRED / INSTANCE, UMBRELLA-SCOPE | Round 3 jsurvival also named `dichotomizing`. CPD added its URL at `33d208f` (September 16). `AltmanRoyston2006` still had only a DOI there. Its URL arrived at `fb4480b` (November 23), after umbrella `7e95b90f2`. `bulmer1979` was a separate recurrence at `6fc77a2`, fixed at `1a27eb2`. | §1. 79 defined and cited, zero missing URLs, incomplete or dangling entries. `5d97c4c` also quoted `visdat` page 355. This checks source fields only. |
+| 8. LOW • Inherited catalog • DONE | REGRESSION / OUR-FIX, WARN-SKIMMED | Round 2 CPD deferred the absent catalog. `99779adfe` introduced copying for meddecide. `fd5c3b5ec` enabled CPD and `4df9104` received the copy. Mismatched formats fell from 25 to 8 at `19ee212` and zero at `63bfdcb`. | §9. 3,757 keys, zero unused, missing extracted R literals, Turkish JSON differences or umbrella sync warnings. [Runtime checks](#descriptives-verification-on-2026-12-19) found English fallback despite these zeros. |
+| 9. INFO • Four open code comments • DONE | NO-CHANNEL / prior PARTIAL | Round 2 left “12 TODOs” open. The detector finds all four audited comments at `f42da2c` and `19ee212`. Three remained after the `checkdata` promotion. | §18. Zero shipped markers. `TODO.md` holds the remaining tasks, including finding 5. |
 
 **Verification and release-readiness summary at `6fc77a2` (2026-12-17, learn mode — no runtime fixes applied):**
 
@@ -2392,18 +2408,18 @@ sibling checkouts plus the umbrella:
 
 #### Refresh at `1a27eb2` (2026-12-17, later the same day)
 
-The tables above describe `6fc77a2`. An implement pass followed and was committed the same evening
+The December 17 comparison started at `6fc77a2`. An implement pass followed and was committed the same evening
 (`ClinicoPathDescriptives` `1a27eb2`, umbrella `f7c03f99b`). Everything below was re-run on
 `1a27eb2`, clean tree, `Rscript --vanilla`, `ClinicoPath` and `bigutilsr` refused in the suite.
 
 | Open at `6fc77a2` | At `1a27eb2` |
 |---|---|
-| Gate 1 blocking / 9 advisory | **0 / 2** (`checkdata::patterns`, data-driven; two third-party HTML tables), plus the new translation-sync WARN below |
+| Gate 1 blocking / 9 advisory | **0 / 2** (`checkdata::patterns`, data-driven, and two third-party HTML tables), plus the new translation-sync WARN below |
 | `bulmer1979` without `url` | closed; 79 defined, 79 cited, 0 dangling |
 | Audit suite 318 pass, 7 fail | **387 pass, 0 fail, 0 skip** (audit 382, dependency guard 5) |
 | `NEWS.md` without a 1.2.0 heading | the `release.yaml` extraction returns 39 lines; non-empty in all five siblings |
 | `RhpcBLASctl` AGPL in `build/` | gone with `bigutilsr`; the base-R OGK distance equals `bigutilsr::dist_ogk()` (difference 0) on 40 simulated datasets with planted outliers and on tied, collinear and n = 6 data, and stops with the same error on a half-zero column |
-| Notices: 2 presentations, 6 bare prefixes | **native 13**, 0 dual, 0 bare, through `R/utils-native-notices.R` (moved out of `utils-ggstatsplot.R`) |
+| Notices: 2 presentations, 6 bare prefixes | **native 13**, 0 dual, 0 bare by the then-current detector. See §13 for the panels that check missed |
 | Nested "Not assessed" reason, dash-split bullet | closed; `checkdata` shows no nested marker under the pseudo-translator |
 | Methods over 120 lines 60/708 | 60/704; `checkdata::.run` 1,392 → 1,518 (its prose is now wrapped). Standing DEFERRED |
 | Turkish 2,565 of 3,577 | 2,801 of 3,796 (73.8%); `i18n_carry_translations.py` reads 0 to review from `6fc77a2` and **760 from `63bfdcb`**, so quote the base with the count |
@@ -2429,13 +2445,69 @@ exactly the notices of a fresh run. Desktop save and reopen was not exercised.
    `outlierdetection.b.R` a translated "your dataset of %d observations". A static prototype missed all
    three and returned about 100 mixed hits in the other modules, so none was added. A label or a
    `{title}: {detail}` pair filling a placeholder is fine; a word that needs a case ending is not.
-   *Closed the same day, uncommitted:* tracing translated values through the R parse tree (a variable
+   *Closed the same day, committed in CPD `5d97c4c` on December 19.* Tracing translated values through the R parse tree (a variable
    assigned from `.()` that reaches another `.()` template) listed 73 fills in CPD and two sites the
    pseudo-translator run had not reached: "no" in `dataquality`'s constant-variable advice (Turkish
    showed "yok" inside an English sentence) and `{methodDesc}.{samplingCaveat}` in `outlierdetection`.
    A run only shows the branches it enters. The sentence-after-a-full-stop shape is a check now.
 5. **A learning table ages within hours.** Name the commit in each "current" claim, and re-run before
    repeating it.
+
+#### Descriptives verification on 2026-12-19
+
+The [nine findings](#classification-of-the-nine-descriptives-findings) still have eight DONE
+responses and one DEFERRED. The reviewed build was **1.0.81**. The local **1.2.0** source
+(`../ClinicoPathDescriptives` at `78ac10f`) has no local `v1.2.0` tag. The release workflow's
+`NEWS.md` extraction returned 68 lines. These are source checks only.
+
+- Using the gate at umbrella `1c8c8bd6a`, CPD, OncoPath `2efd499`, jjstatsplot `e9c85cc`,
+  meddecide `bba8a19` and jsurvival `a8aa0b9` each returned **0 blocking, 0 advisory**.
+  CPD's earlier two advisories disappeared for different reasons. The counter check now
+  excludes conditional rows (`6cc752ee5`), while `5d97c4c` changed the two HTML grids to Tables.
+  The same row check also returns zero on the faulty `f42da2c` loop. Keep the runtime test.
+- The umbrella had **0 blocking, 8 advisory**. Its warnings covered release notes, build
+  licenses, imports, remotes, unused and missing catalog keys, menu icons and untranslated
+  prose. Run `python3 tools/release_gate.py` there and add `--root ../<Module>` for a sibling.
+  Passing the umbrella itself to `--root` sets `FULL`. Then `_file_shipped()` counts even parked
+  files as shipped. The 294 comment hits in that invocation belong to promotion debt.
+- `Rscript --vanilla` ran 498 audit and 5 dependency assertions with zero failures, errors,
+  skips or warnings. `ClinicoPath` stayed unloaded. The separate installed smoke check scanned
+  912 functions with zero findings. The additional R probe serialized and read the results
+  through RProtoBuf and restored them on fresh instances before `.createImage()`. UpSetR emitted
+  three ggplot2 deprecation warnings. Desktop save, reopen and export were outside these checks.
+- The audit counted 31,691 `msgid` lines including the header. The gate counts 31,690 keys,
+  29,334 unused at `f42da2c`. At `19ee212` it found 12 unused and 14 absent shipped R literals.
+  The reviewer's 549 came from a different inventory. The gate's normalized literal scan returned
+  zero missing on `f42da2c` and cannot reproduce that figure.
+
+**Which of the eight Turkish format findings affected output?** Nine runs per revision used
+each sibling archive's own `inst/i18n/tr.json` through jmvcore 2.7.38. At `19ee212` seven
+configurations hit seven different errors (six `%d`, one `%g`). Two controls returned normally.
+All nine returned at `63bfdcb` and `78ac10f`. Check the output as well as the return status.
+
+| Fixture | What the replay established |
+|---|---|
+| `chisqposttest`, counts (54, 6), (30, 30), (6, 54) | Default, no post hoc, and copy-ready sentences each reached a different bad template. Fisher with no post hoc was the control. |
+| `crosstable`, 40 rows | One remaining group and both Bonferroni summary branches failed. At `78ac10f` both adjusted summaries end in English. |
+| `venn`, three sets with ggVennDiagram | The unsupported triangle reached the broken warning. The circle returned normally. |
+| Separate power helper | Direct formatting swapped two numbers in the eighth entry. The catalog stored literal `\u{3B1}` while R requested α, so the helper returned English at both earlier revisions. At `78ac10f` it showed Turkish with power 37.8% and α 0.05 for `.checkPower(40, 2, .05)`. |
+
+**Open translation coverage.** `msgfmt -c` passed for both catalogs. Turkish contains 2,768
+translated and 989 untranslated entries. We confirmed **12 distinct English messages** in
+the tested Turkish outputs. Other branches may contain more.
+
+| Output | Empty translations seen at `78ac10f` |
+|---|---|
+| `crosstable` adjusted summaries | 2 sentences, with and without a significant difference |
+| `reportcat` data completeness | 2 missing-rate sentences and 4 exclusion messages, singular and plural |
+| `venn` warning plot | 4 English bullets under Turkish headings when `show_ggvenn` is enabled with five sets |
+
+`i18n_carry_translations.py --base 1a27eb2` showed only the four exclusion messages changed
+at `78ac10f`. The other eight keys were already empty at that base. Using `--base 63bfdcb`
+included all 12 among 754 REVIEW entries. Both comparisons had zero to carry and zero
+obsolete duplicates. The [translation probe](jamovi_i18n_guide.md#checking-translated-output-in-the-sibling)
+isolates these branches. The follow-up concerns translation coverage, separate from the
+original catalog distribution fix.
 
 ### Round 5 (2026-09-22 OncoPath)
 

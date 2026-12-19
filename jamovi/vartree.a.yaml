@@ -73,7 +73,12 @@ options:
       permitted: [ factor ]
       description:
           R: >
-            Variable for percentage calculations.
+            Reference variable for node percentages. With missing-value exclusion,
+            a chosen reference level and percentages enabled, its missing values
+            exclude cases from the entire tree and pattern table.
+          jamovi: >
+            With a selected level and missing-value exclusion, turning on percentages
+            excludes rows missing the reference value from the entire tree.
 
     - name: percvarLevel
       title: Level
@@ -242,7 +247,12 @@ options:
       default: false
       description:
           R: >
-            Exclude rows with missing values from analysis.
+            Exclude rows missing any tree variable, the selected continuous summary
+            variable or an active reference variable. The reference is active only
+            with a selected level and percentages enabled.
+          jamovi: >
+            Require complete tree and summary values. When percentages are on and
+            a reference level is selected, also require a recorded reference value.
 
     - name: vp
       title: Valid percentages
@@ -290,7 +300,13 @@ options:
       default: false
       description:
           R: >
-            Display percentages in tree nodes.
+            Pattern or sequence percentages use all analyzed cases. Child nodes
+            use their parent as the base. Reference percentages use recorded
+            reference values within each node. With exclusion enabled and a
+            reference level selected, this option can change the analyzed sample.
+          jamovi: >
+            With exclusion enabled and a reference level selected, this also removes
+            cases missing that reference value from the whole analysis.
 
     - name: pctdigits
       title: 'Percentage decimals'

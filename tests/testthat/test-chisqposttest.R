@@ -202,15 +202,11 @@ test_that("chisqposttest handles errors appropriately", {
         "NonexistentVar"
     )
     
-    # Test 3: Same variable for rows and cols
-    testthat::expect_silent({
-        results <- ClinicoPath::chisqposttest(
-            data = histopathology,
-            rows = "Sex",
-            cols = "Sex"
-        )
-    })
-    
+    testthat::expect_error(
+        ClinicoPath::chisqposttest(data = histopathology, rows = "Sex", cols = "Sex"),
+        "Rows and columns must be two different variables"
+    )
+
     # Test 4: Continuous variables (should handle gracefully)
     testthat::expect_silent({
         results <- ClinicoPath::chisqposttest(
@@ -220,15 +216,10 @@ test_that("chisqposttest handles errors appropriately", {
         )
     })
     
-    # Test 5: Empty data
-    empty_data <- histopathology[0, ]
-    testthat::expect_silent({
-        results <- ClinicoPath::chisqposttest(
-            data = empty_data,
-            rows = "Sex",
-            cols = "Group"
-        )
-    })
+    testthat::expect_error(
+        ClinicoPath::chisqposttest(data = histopathology[0, ], rows = "Sex", cols = "Group"),
+        "Data contains no"
+    )
 })
 
 test_that("chisqposttest parameter validation", {
@@ -316,16 +307,14 @@ test_that("chisqposttest with different data types", {
         stringsAsFactors = TRUE
     )
     
-    # Test 2x2 table
-    testthat::expect_silent({
-        results_2x2 <- ClinicoPath::chisqposttest(
-            data = test_data,
-            rows = "var3",
-            cols = "var3",  # Same variable should work
-            posthoc = "bonferroni"
-        )
-    })
-    
+    # A 2 x 2 comparison needs two distinct variables.
+    test_data$var4 <- factor(rep(c("U", "V"), 50))
+    results_2x2 <- ClinicoPath::chisqposttest(
+        data = test_data, rows = "var3", cols = "var4", posthoc = "bonferroni"
+    )
+    testthat::expect_equal(results_2x2$contingencyTable$asDF$observed, rep(25, 4))
+    testthat::expect_equal(results_2x2$chisqTable$asDF$value[1], 0)
+
     # Test 3x3 table
     testthat::expect_silent({
         results_3x3 <- ClinicoPath::chisqposttest(

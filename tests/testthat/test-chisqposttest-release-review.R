@@ -215,14 +215,11 @@ test_that("an expected count below 1 is reported even when most cells are adequa
   expect_match(.native_notice_text(cq(big)), "expected count below 1")
 })
 
-test_that("error paths write the notices panel as well as the red box", {
+test_that("configured errors report one actionable rejection", {
   d <- cq_data()
   one <- d; one$cols <- factor("C1")
-  res <- cq(one)
-  expect_true(.native_notice_has(res, "ERROR", "The analysis cannot proceed"))
-  expect_match(.native_notice_text(res), "at least 2 rows and 2 columns")
-  expect_match(as.character(res$todo$content), "at least 2 rows and 2 columns")
-  expect_match(.native_notice_text(cq(d[0, ])), "no \\(complete\\) rows")
+  expect_error(cq(one), "at least 2 rows and 2 columns")
+  expect_error(cq(d[0, ]), "no (complete) rows", fixed = TRUE)
 })
 
 test_that("non-integer counts are refused, whole-number counts are not", {
@@ -234,8 +231,8 @@ test_that("non-integer counts are refused, whole-number counts are not", {
   ok <- chisqposttest(data = agg, rows = "rows", cols = "cols", counts = "n")
   expect_false(grepl("whole numbers", .native_notice_text(ok)))
   agg$n <- agg$n + 0.5
-  frac <- chisqposttest(data = agg, rows = "rows", cols = "cols", counts = "n")
-  expect_match(.native_notice_text(frac), "whole numbers")
+  expect_error(chisqposttest(data = agg, rows = "rows", cols = "cols", counts = "n"),
+               "whole numbers")
 })
 
 test_that("every run ends with a one-line analysis summary", {

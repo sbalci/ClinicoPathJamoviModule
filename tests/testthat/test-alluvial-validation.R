@@ -312,13 +312,13 @@ test_that("C20 (VAL-alluvial-02): condensation facet matches its unit label (0-1
     cap <- .val_capture_plot(d, item = "plot2", render_fn = ".plot2",
                              vars = c("Stage", "Grade", "Resp"), condensationvar = "Stage")
     cd <- attr(cap$plot, "data")
-    pct_rows <- cd[cd$key != "number of flows", ]
+    pct_rows <- cd[cd$key != "Number of flows", ]
     expect_equal(sort(pct_rows$value), c(30, 50), tolerance = 1e-8)
     expect_equal(unique(pct_rows$hline), 50, tolerance = 1e-8)
 })
 
 test_that("C20 (VAL-alluvial-03): condensation plot with 2 total variables does not inject NA rows", {
-    # Oracle: 1 pair (Stage, Grade) -> 2 data rows (n_flows=4, percent condensation=40), 0 NAs.
+    # Oracle: 1 pair (Stage, Grade) -> 2 data rows (n_flows=4, Distinct paths per 100 rows=40), 0 NAs.
     skip_if_not_installed("easyalluvial")
     d <- .val_tiny_clean()
     cap <- .val_capture_plot(d, item = "plot2", render_fn = ".plot2",
@@ -327,8 +327,8 @@ test_that("C20 (VAL-alluvial-03): condensation plot with 2 total variables does 
     cd <- attr(cap$plot, "data")
     expect_false(anyNA(cd$value))
     expect_equal(nrow(cd), 2L)
-    expect_equal(cd$value[cd$key == "number of flows"], 4, tolerance = 1e-8)
-    expect_equal(cd$value[cd$key == "percent condensation"], 40, tolerance = 1e-8)
+    expect_equal(cd$value[cd$key == "Number of flows"], 4, tolerance = 1e-8)
+    expect_equal(cd$value[cd$key == "Distinct paths per 100 rows"], 40, tolerance = 1e-8)
 })
 
 test_that("C32/C25 (VAL-alluvial-04): missing notices do not double-count overlapping NA vars and NA weights", {
@@ -341,7 +341,8 @@ test_that("C32/C25 (VAL-alluvial-04): missing notices do not double-count overla
     expect_false(grepl("A further 2 row\\(s\\)", .native_notice_text(r_keep)))
 
     r_excl <- .val_al(d, vars = c("A", "B"), excl = TRUE, engine = "ggalluvial", weight = "w", showFlowTable = TRUE)
-    expect_false(grepl("2 observations \\(33\\.3%\\) have missing weights", .native_notice_text(r_excl)))
+    expect_match(.native_notice_text(r_keep), "2 of 6 input rows (33.3%)", fixed = TRUE)
+    expect_false(grepl("Missing Weights", .native_notice_text(r_excl), fixed = TRUE))
 })
 
 test_that("C25 (VAL-alluvial-05): all-zero weights remaining after excl=TRUE are refused with ERROR", {
@@ -548,8 +549,8 @@ test_that("REV-alluvial-01: 4-variable condensation with redundant variable adva
                              condensationvar = "Stage")
     expect_false(cap$fell_back)
     cd <- attr(cap$plot, "data")
-    cd_n <- cd[cd$key == "number of flows", ]
-    cd_p <- cd[cd$key == "percent condensation", ]
+    cd_n <- cd[cd$key == "Number of flows", ]
+    cd_p <- cd[cd$key == "Distinct paths per 100 rows", ]
     expect_equal(nrow(cd_n), 3L)
     expect_equal(length(unique(cd_n$comb_str)), 3L)
     expect_equal(cd_n$value, c(3, 3, 5))

@@ -6,16 +6,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     inherit = checkdataBase,
     public = list(
         initialize = function(options, data = NULL, ...) {
-            # When the public R wrapper is called with its documented default
-            # var = NULL on any non-empty data frame, jmvcore::select(data,
-            # character(0)) fails trying to copy names/row.names onto a 0x0
-            # result. Passing a 0x0 data.frame when var is unselected keeps R
-            # calls clean while leaving jamovi GUI (data = NULL) and
-            # selected-var calls untouched.
-            if (!is.null(data) && is.data.frame(data) &&
-                (nrow(data) > 0L || ncol(data) > 0L) && length(options$var) == 0L) {
-                data <- data.frame()
-            }
+            data <- .descriptivesInput(data, options)
             super$initialize(options = options, data = data, ...)
         }
     ),
@@ -433,6 +424,9 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .("Consider collecting additional data or interpreting results cautiously"))
             }
             
+            # These general warnings already have scored components and notices.
+            covered <- length(validation_results$warnings)
+
             # Numeric-specific validations
             if (is.numeric(check_var)) {
                 clean_var <- check_var[!is.na(check_var)]
@@ -495,6 +489,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
             
+            validation_results$additional <- utils::tail(
+                validation_results$warnings, length(validation_results$warnings) - covered)
             return(validation_results)
         },
         
@@ -1042,13 +1038,19 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # commonly means complete response, not creatinine.
             if (match_rule("creatinine", c("creatinine", "creat", "scr"))) {
                 matched_rules <- c(matched_rules, "creatinine")
-                # mg/dL (US) typically 0.3-10, umol/L (SI) typically 30-1000
-                is_umol_l <- (("umol" %in% tokens || "mmol" %in% tokens) && !("dl" %in% tokens)) ||
-                    (!("dl" %in% tokens) && stats::median(clean_var, na.rm = TRUE) > 20)
-                if (is_umol_l) {
-                    # Likely umol/L
-                    if (any(clean_var < 30) || any(clean_var > 1000)) {
-                        clinical_issues$creatinine_range <- .fmt(.("PLAUSIBILITY CHECK: Creatinine outside 30-1000 {mu}mol/L range (assumed SI units, threshold: 30-1000) - verify units"), mu = "\u{B5}")
+                # Normalize only the plausibility check. Descriptive statistics
+                # and displayed measurements stay in the recorded units.
+                is_mmol_l <- "mmol" %in% tokens && !("dl" %in% tokens)
+                is_si <- !("dl" %in% tokens) && (is_mmol_l || "umol" %in% tokens ||
+                    stats::median(clean_var, na.rm = TRUE) > 20)
+                if (is_si) {
+                    umol_l <- if (is_mmol_l) clean_var * 1000 else clean_var
+                    if (any(umol_l < 30) || any(umol_l > 1000)) {
+                        clinical_issues$creatinine_range <- if (is_mmol_l) {
+                            .("Creatinine falls outside the 0.03-1 mmol/L plausibility range. Verify the measurement units.")
+                        } else {
+                            .fmt(.("PLAUSIBILITY CHECK: Creatinine outside 30-1000 {mu}mol/L range (assumed SI units, threshold: 30-1000) - verify units"), mu = "\u{B5}")
+                        }
                     }
                 } else {
                     # Likely mg/dL
@@ -1183,7 +1185,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # sd_val is 0 for a constant variable; guard non-finite SD too.
                     interpretation=if (!is.finite(sd_val)) .("Central tendency (SD non-finite)")
                                    else if (sd_val == 0) .("Equal to mean (constant value)")
-                                   else if (abs(mean_val - median_val) / sd_val < 0.2) .("Close to mean (symmetric)")
+                                   else if (abs(mean_val - median_val) / sd_val < 0.2) .("Close to mean")
                                    else .("Different from mean (skewed)")
                 ))
 
@@ -1273,7 +1275,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # never silently flips which category is declared modal)
                 modal_freq <- max(freq_table)
                 modal_cats <- names(freq_table)[freq_table == modal_freq]
-                modal_category <- paste(modal_cats, collapse = ", ")
+                modal_category <- .descriptivesCellText(paste(modal_cats, collapse = ", "))
                 modal_pct_raw <- 100 * modal_freq / n_complete
                 modal_pct <- round(modal_pct_raw, 1)
 
@@ -1855,6 +1857,8 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 .("No complete observations")
             } else if (n_unique == 1) {
                 .("No variability (single unique value)")
+            } else if (is_categorical) {
+                .("Repeated category labels are expected. Review their frequencies and balance.")
             } else if (unique_pct_raw > 95) {
                 .("Very high variability")
             } else if (unique_pct_raw > 50) {
@@ -1944,7 +1948,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     for (i in seq_len(max_display)) {
                         dup_pct <- round(100 * freq_table_sorted[i] / n_complete, 1)
                         self$results$duplicates$addRow(rowKey=i, values=list(
-                            value=names(freq_table_sorted)[i],
+                            value=.descriptivesCellText(names(freq_table_sorted)[i]),
                             count=as.integer(freq_table_sorted[i]),
                             percentage=dup_pct
                         ))
@@ -1973,7 +1977,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             dup_pct <- round(100 * dup_counts[i] / n_complete, 1)
                             val_label <- if (is.numeric(dup_vals)) base::format(dup_vals[i], digits = 12, trim = TRUE) else as.character(dup_vals[i])
                             self$results$duplicates$addRow(rowKey=i, values=list(
-                                value=val_label,
+                                value=.descriptivesCellText(val_label),
                                 count=as.integer(dup_counts[i]),
                                 percentage=dup_pct
                             ))
@@ -1995,7 +1999,18 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Cache pattern / categorical / clinical diagnostics so qualityText
             # and Component 4 reuse them instead of recomputing on the same data.
             missing_patterns_cached <- NULL
-            categorical_issues_cached <- NULL
+            categorical_issues_cached <- if (is_categorical)
+                private$.analyzeCategoricalQuality(variable) else NULL
+            # The five score components and thresholds are unchanged. Separately
+            # disclose coding and distribution findings, even with Patterns off.
+            review_keys <- c("case_inconsistency", "whitespace_issues", "imbalance",
+                             "moderate_imbalance", "moderate_cardinality", "rare_categories")
+            review_findings <- unique(c(validation_results$additional,
+                unlist(categorical_issues_cached[review_keys], use.names = FALSE)))
+            review_msg <- if (length(review_findings)) {
+                paste(.("The heuristic grade excludes these checks. Review before analysis."),
+                      paste(review_findings, collapse = ". "))
+            } else NULL
             clinical_evaluated <- FALSE
             clinical_issues_cached <- NULL
 
@@ -2042,14 +2057,14 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 
                 # Categorical data quality patterns
                 if (is_categorical) {
-                    categorical_issues <- private$.analyzeCategoricalQuality(variable)
-                    categorical_issues_cached <- categorical_issues
+                    categorical_issues <- categorical_issues_cached
                     if (!is.null(categorical_issues)) {
                         for (issue_name in names(categorical_issues)) {
                             self$results$patterns$addRow(rowKey=pattern_count, values=list(
                                 pattern=.fmt(.("Categorical: {kind}"), kind = stringr::str_to_title(gsub("_", " ", issue_name))),
-                                description=categorical_issues[[issue_name]],
-                                recommendation=ifelse(grepl("imbalance", issue_name),
+                                description=.descriptivesCellText(categorical_issues[[issue_name]]),
+                                recommendation=if (issue_name == "balanced") "" else
+                                    ifelse(grepl("imbalance", issue_name),
                                                     .("Consider sampling strategy or analysis method"),
                                                     .("Review category definitions and data entry"))
                             ))
@@ -2090,7 +2105,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     for (warning_msg in validation_results$warnings) {
                         self$results$patterns$addRow(rowKey=pattern_count, values=list(
                             pattern=.("Data Validation Warning"),
-                            description=warning_msg,
+                            description=.descriptivesCellText(warning_msg),
                             recommendation=.("Review data collection procedures")
                         ))
                         pattern_count <- pattern_count + 1
@@ -2098,7 +2113,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
                 
                 # Low uniqueness pattern (enhanced)
-                if (n_complete > 0 && (n_unique / n_complete < 0.1)) {
+                if (is_numeric && n_complete > 0 && n_unique / n_complete < 0.1) {
                     uniqueness_desc <- if (n_unique == 1) {
                         .fmt(.("Constant value detected: {pct}% unique values ({nuniq}/{ncomp})"),
                              pct = sprintf("%.1f", unique_pct), nuniq = n_unique, ncomp = n_complete)
@@ -2440,7 +2455,12 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # INFO: Analysis complete with quality summary (complete translatable
             # sentences, avoiding fragment splices for non-English word order).
-            complete_base <- if (quality_score >= 90) {
+            if (!is.null(review_msg))
+                quality_notices_html$review <- .noticeBox("WARNING", review_msg)
+            complete_base <- if (!is.null(review_msg)) {
+                .fmt(.("Quality assessment completed for {ncomp} complete observations out of {ntot}. Grade {grade} covers only the scored components."),
+                     ntot = n_total, ncomp = n_complete, grade = quality_grade)
+            } else if (quality_score >= 90) {
                 .fmt(.("Quality assessment completed: {ntot} observations ({ncomp} complete). Overall quality: Excellent (Grade A). Note: Scoring is heuristic-based; review component breakdown for details."),
                      ntot = n_total, ncomp = n_complete)
             } else if (quality_score >= 80) {
@@ -2468,7 +2488,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             priority_order <- c(
                 'severeMissing', 'veryHighOutliers', 'verySmallSample', 'extremeLowVar',
                 'substantialMissing', 'highOutliers', 'skewConfoundedOutliers',
-                'smallSample', 'clinicalIssues', 'analysisComplete'
+                'smallSample', 'clinicalIssues', 'review', 'analysisComplete'
             )
             rendered <- list()
             for (name in priority_order) {
@@ -2482,7 +2502,7 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             banner_rule <- "\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}\u{2550}"
             quality_text <- paste0(
                 banner_rule, "\n",
-                "   ", toupper(.fmt(.("Data quality assessment for '{var}'"), var = var_name)), "\n",
+                "   ", .fmt(.("Data quality assessment for '{var}'"), var = var_name), "\n",
                 banner_rule, "\n\n")
 
             # Soften presentation: show band instead of precise /100 score
@@ -2753,7 +2773,9 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Enhanced recommendations based on grade and context
             quality_text <- paste0(quality_text, toupper(.("Recommendations")), ":\n")
 
-            if (quality_grade == "A") {
+            if (!is.null(review_msg)) {
+                quality_text <- paste0(quality_text, review_msg, "\n")
+            } else if (quality_grade == "A") {
                 quality_text <- paste0(
                     quality_text,
                     .("INTERPRETATION: High-Quality Data (by heuristic rules)"), "\n",
@@ -3044,14 +3066,17 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 summary_html <- paste0(summary_html, "</p>")
 
                 # Quality interpretation
-                interp_sentence <- if (quality_grade == "A") {
+                interp_sentence <- if (!is.null(review_msg)) {
+                    review_msg
+                } else if (quality_grade == "A") {
                     .("The data show excellent quality with minimal issues detected. The variable appears suitable for standard statistical analysis without major concerns.")
                 } else if (quality_grade == "B") {
                     .("The data show good quality with minor issues that should be documented but do not prevent analysis. Review specific flagged observations and note any limitations in study methods.")
                 } else if (quality_grade == "C") {
                     .("The data show quality concerns that may affect analysis validity. Careful review of specific issues is recommended, and sensitivity analyses should be performed to assess impact on study conclusions.")
                 } else {
-                    .("The data show significant quality issues that may threaten analysis validity. Major concerns include high missing data rates or numerous outliers/implausible values. Consider whether data cleaning or re-collection is necessary before proceeding with analysis.")
+                    .fmt(.("The grade reflects these findings: {findings}. Review their impact on the intended analysis."),
+                         findings = paste(quality_issues, collapse = ", "))
                 }
                 summary_html <- paste0(
                     summary_html,
@@ -3059,7 +3084,9 @@ checkdataClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     htmltools::htmlEscape(interp_sentence), "</p>")
 
                 # Recommendations
-                recommendations <- c()
+                recommendations <- if (!is.null(review_msg)) {
+                    .("check the flagged values and coding against source records")
+                } else character()
                 if (missing_pct_raw > 15) recommendations <- c(recommendations, .("investigate missing data mechanisms"))
                 if (outliers_found > 0) {
                     if (outliers_skew_confounded) {

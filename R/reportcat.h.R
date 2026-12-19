@@ -41,6 +41,7 @@ reportcatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         aboutAnalysis = function() private$.items[["aboutAnalysis"]],
         assumptions = function() private$.items[["assumptions"]],
         text = function() private$.items[["text"]],
+        frequencies = function() private$.items[["frequencies"]],
         text1 = function() private$.items[["text1"]],
         reportSentences = function() private$.items[["reportSentences"]]),
     private = list(),
@@ -88,6 +89,41 @@ reportcatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 visible=FALSE,
                 clearWith=list(
                     "vars")))
+            self$add(jmvcore::Table$new(
+                options=options,
+                name="frequencies",
+                title="Category Frequencies",
+                visible=FALSE,
+                rows=0,
+                clearWith=list(
+                    "vars"),
+                columns=list(
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text"),
+                    list(
+                        `name`="level", 
+                        `title`="Category", 
+                        `type`="text"),
+                    list(
+                        `name`="rows", 
+                        `title`="Contributing rows", 
+                        `type`="integer"),
+                    list(
+                        `name`="weight", 
+                        `title`="Weight total", 
+                        `type`="number"),
+                    list(
+                        `name`="validPercent", 
+                        `title`="Percent of valid", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="totalPercent", 
+                        `title`="Percent of total", 
+                        `type`="number", 
+                        `format`="pc"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="text1",
@@ -154,9 +190,16 @@ reportcatBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$aboutAnalysis} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$assumptions} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$frequencies} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$text1} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$reportSentences} \tab \tab \tab \tab \tab a html \cr
 #' }
+#'
+#' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+#'
+#' \code{results$frequencies$asDF}
+#'
+#' \code{as.data.frame(results$frequencies)}
 #'
 #' @export
 reportcat <- function(

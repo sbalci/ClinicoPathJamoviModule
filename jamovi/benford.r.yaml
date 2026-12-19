@@ -59,12 +59,54 @@ items:
           - var
           - digits
 
+    - name: digitDistribution
+      title: Leading-Digit Distribution
+      type: Table
+      rows: 0
+      clearWith:
+          - var
+          - digits
+      columns:
+          - name: leadingDigits
+            title: Leading digits
+            type: integer
+          - name: expected
+            title: Expected
+            type: number
+            format: pc
+          - name: observed
+            title: Observed
+            type: number
+            format: pc
+          - name: deviation
+            title: Difference
+            type: number
+            format: pc
+
     - name:  text2
       title: Leading-Digit Bin Membership
       type:  Preformatted
       clearWith:
           - var
           - digits
+
+    - name: binMembership
+      title: Observations in the Two Selected Bins
+      type: Table
+      rows: 0
+      clearWith:
+          - var
+          - digits
+      columns:
+          - name: row
+            title: Analysis row
+            type: integer
+          - name: value
+            title: Value
+            type: number
+          - name: leadingDigits
+            title: Leading digits
+            type: integer
 
     - name:  reportSentence
       title: Clinical Report

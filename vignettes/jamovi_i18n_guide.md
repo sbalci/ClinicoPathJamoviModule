@@ -773,18 +773,23 @@ percent sign before the number, and a translator turned `"(sensitivity ≈ 100%%
 `"(duyarlılık ≈ %%%100)."`. After `%%` that leaves `%100)`, and `sprintf()` stops with
 *unrecognised format specification* — in Turkish only (2026-09-16: `diagnosticmeta`, jsurvival
 `singlearm`). The correct form is `%%100`. A template formatted twice keeps `%%%%` in both
-msgid and msgstr. `python3 tools/release_gate.py` `check_i18n_po_formats` compares the
-conversions of every `.po` entry with its msgid.
+msgid and msgstr. The `check_i18n_po_formats` check in `tools/release_gate.py` compares
+nonempty translations with source strings that contain recognized conversions or `%%`.
 
 **Reordering the values needs numbered markers.** Turkish often puts the count first:
 `"After %s adjustment across the %d variables, ..."` became `"%d değişken genelinde %s
 düzeltmesinden sonra ..."`. `sprintf()` still hands the arguments over in English order, so the
 `%d` receives a word and the call stops with *invalid format '%d'; use format %s for character
-objects*. That happened on every Turkish run of `chisqposttest`, `crosstable` and `venn` until
-2026-12-06 (8 entries). Write the reordered translation with positional markers, which name the
-argument they take: `"%2$d değişken genelinde %1$s düzeltmesinden sonra ..."`. The check is a
-**FAIL**; a module's audit test can also run every Turkish template with typed arguments and
-check that each value appears in the output (`test-clinicopath-descriptives-audit.R`).
+objects*. Write `"%2$d değişken genelinde %1$s düzeltmesinden sonra ..."` so each
+conversion selects its argument. Two numbers can also trade places without an error. Use
+distinct values and check which label each value follows.
+
+In ClinicoPathDescriptives `19ee212`, seven of eight flags produced errors on specific paths.
+The eighth template swapped power and alpha in isolation. Its key contained a literal
+`\u{3B1}`, so the running analysis requested α and got English. Check lookup first, then
+formatting, then the output of the requested branch. `check_i18n_po_formats` blocks
+incompatible conversions. The sibling's typed-argument test skips empty translations,
+numbered English source templates and sources its sample arguments cannot format.
 
 **Keep each `.()` literal on one line, or know that the line breaks are part of the msgid.**
 A literal hard-wrapped in the source carries its newlines and indentation into the msgid, and
@@ -799,8 +804,10 @@ source with regex and does not strip `#` comments, so a commented example such a
 **Keep `catalog.pot`, `*.po`, and `inst/i18n/*.json` synchronized in both directions.**
 `check_i18n_catalog_scope` (WARN) checks unused `catalog.pot` msgids, shipped `R/*.R` `.()`
 literals missing from `catalog.pot`, and translation drift between `jamovi/i18n/<lang>.po`
-and compiled `inst/i18n/<lang>.json` (which `--regen` can overwrite with a stale copy; rebuild
-with `Rscript --vanilla tools/i18n_rebuild_json.R <sibling>`).
+and existing compiled `inst/i18n/<lang>.json` for languages other than English. It compares
+nonempty entries. Check file presence and count empty translations separately with
+`msgfmt -c --statistics -o /dev/null jamovi/i18n/tr.po`. Rebuild stale JSON with
+`Rscript --vanilla tools/i18n_rebuild_json.R <sibling>`.
 
 **Never compare a translated string with English.** `cls <- .("not estimable")` followed by
 `if (cls != "not estimable")` is always TRUE once translated — in Turkish that printed
@@ -1683,7 +1690,8 @@ private$.run = function() {
 build or the tests shows it, because English falls back to the msgid. Changing "Youden Index" to
 "Youden's index", or "cut-point" to "cutoff", is enough.
 
-**Solution:** after `i18nUpdate()`, compare the catalog with the last commit:
+**Solution.** After `i18nUpdate()`, compare the catalog with the revision immediately
+before the wording changed. Use `HEAD` only if it still has the old strings.
 
 ```bash
 python3 tools/i18n_carry_translations.py <module> [--base REV]           # list
@@ -1694,8 +1702,8 @@ msgfmt -c -o /dev/null <module>/jamovi/i18n/tr.po
 
 - **CARRY**: the new wording differs only in case, spelling (British/American, cut-off/cutoff) or
   quote marks from a translated entry. `--write` copies the old Turkish, editing only that `msgstr`.
-- **REVIEW**: the meaning changed: a dropped parenthetical, a merged phrase, a corrected range.
-  Rewrite the Turkish by hand. A copied translation would still say "(kappa0)" or "[Kategorik]".
+- **REVIEW** lists new empty entries without a translated match at the base. This can include
+  entirely new text. Confirm the intended meaning before writing the translation.
 - **OBSOLETE**: a live `msgid` also survives as a `#~` entry (a label renamed back to an earlier
   wording). `msgfmt -c` rejects that as a duplicate definition; delete the `#~` block. A later
   `i18nUpdate()` does not bring it back.
@@ -1706,12 +1714,78 @@ and OncoPath, `_updateModules.R` copies the umbrella's `jamovi/i18n/tr.po` over 
 overwritten at the next regeneration. `python3 tools/release_gate.py --root ../<Module>` names each
 one (`check_i18n_umbrella_sync`, WARN); add it to the umbrella `tr.po` before regenerating.
 
-REVIEW counts everything reworded since `--base`, so state the base: on 2026-12-17
-ClinicoPathDescriptives read 0 from `6fc77a2` and 760 from `63bfdcb`.
+REVIEW skips keys already present at `--base`, even if they are empty. On 2026-12-19
+ClinicoPathDescriptives `78ac10f` had four REVIEW entries from `1a27eb2` and 754 from
+`63bfdcb`. The earlier base reveals two adjusted summaries and two missing-rate sentences
+that the later comparison cannot see. It also flags four `venn` warning bullets. Both comparisons report zero CARRY.
 
 Match on the catalog's text, not on the R source. An R literal holds `—` where the `.po` holds
 "—", so a script that reads old strings out of `.b.R` misses those entries. That is how four
 translations went missing in a 250-label pass, until the tool found them (meddecide, 2026-10-26).
+
+#### Checking translated output in the sibling
+
+Run this example with `Rscript --vanilla` from `ClinicoPathDescriptives`. It uses the
+checkout's compiled Turkish catalog through the jmvcore 2.7.38 translator. The first two
+checks exercise the Bonferroni summary with one difference and with none. Then a translated
+control establishes the language before six selections vary the missingness rate and number
+of excluded columns. `TRUE` indicates visible English fallback in the named output.
+
+```r
+suppressMessages(devtools::load_all(".", quiet = TRUE))
+ns <- asNamespace("ClinicoPathDescriptives")
+stopifnot(normalizePath(getNamespaceInfo(ns, "path")) == normalizePath("."))
+tr <- getFromNamespace("Translator", "jmvcore")$new(jsonlite::read_json("inst/i18n/tr.json"))
+render <- function(cls, opts, data, panel) {
+  opts$.__enclos_env__$private$.translator <- tr
+  a <- cls$new(options = opts, data = data)
+  a$init()
+  a$run()
+  item <- a$results[[panel]]
+  stopifnot(isTRUE(item$visible), nzchar(item$content))
+  item$content
+}
+
+d <- data.frame(g = factor(rep(c("A", "B"), each = 20)), y = rep(1:20, 2))
+for (x in list(1:40, rep(20:1, 2))) {
+  opts <- ns$crosstableOptions$new(vars = c("x", "y"), group = "g", sty = "gtsummary",
+                                  showSummary = TRUE, p_adjust = "bonferroni")
+  txt <- render(ns$crosstableClass, opts, data.frame(d, x = x), "summary")
+  stopifnot(grepl("Bonferroni", txt, fixed = TRUE))
+  print(grepl("After Bonferroni adjustment", txt, fixed = TRUE))
+}
+
+d <- data.frame(g = factor(rep(c("a", "b"), 10)),
+                h = factor(c(rep(c("x", "y"), 8), rep(NA, 4))),
+                e = factor(rep(NA_character_, 20)), f = factor(rep(NA_character_, 20)))
+report <- function(vars) {
+  render(ns$reportcatClass, ns$reportcatOptions$new(vars = vars), d, "clinicalSummary")
+}
+stopifnot(grepl("Seçilen değişkenlerin hiçbirinde", report("g"), fixed = TRUE))
+for (keep in list("g", "h", c("g", "h"))) {
+  for (drop in list("e", c("e", "f"))) {
+    txt <- report(c(keep, drop))
+    stopifnot(grepl("Veri Tamlığı", txt, fixed = TRUE))
+    print(c(exclusion = grepl("100.0% missing", txt, fixed = TRUE),
+            rate = grepl("Missing values: |Missing values range from ", txt)))
+  }
+}
+```
+
+At `78ac10f` both adjusted summaries and all six exclusion messages fell back to English.
+Four selections also displayed the English missing-rate sentence. These are **eight distinct
+empty translations** across two analyses.
+
+Check graphics separately. In `venn`, select five binary factors covering all 32 combinations,
+set each true level to `Pos` and explicitly enable `show_ggvenn`. The automatic choice for five
+sets would bypass the warning. With the same translator, call
+`a$.createImage(".plotGgvenn", a$results$plotGgvenn)` on a graphics device and inspect
+`ggplot2::ggplot_build(ggplot2::last_plot())$data[[1]]$label`. At `78ac10f` the heading and
+count were Turkish, but all four advice bullets were English.
+
+After translation, require false for each fallback check and verify the translated counts,
+rates, adjustment method and four bullets. Compare the
+[round 4 evidence](jamovi_library_review_guide.md#descriptives-verification-on-2026-12-19).
 
 ### 11.5 Special Characters Not Displaying
 

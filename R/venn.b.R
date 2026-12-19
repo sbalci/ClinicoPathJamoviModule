@@ -361,6 +361,15 @@ vennClass <- if (requireNamespace('jmvcore'))
                         trueCount = "", falseCount = "",
                         totalCount = "", truePercentage = ""))
 
+                # These panels depend only on the help options. Populate them even
+                # on a fresh run while the user is choosing variables and levels.
+                if (self$options$explanatory || self$options$aboutAnalysis)
+                    private$.generateAboutAnalysis()
+                if (self$options$explanatory || self$options$assumptions)
+                    private$.generateAssumptions()
+                if (self$options$showGlossary)
+                    private$.generateGlossary()
+
                 # Hide welcome panel before validation early-returns whenever both
                 # required variables are selected (VAL-venn-09).
                 if (!is.null(self$options$var1) && !is.null(self$options$var2)) {
@@ -368,9 +377,7 @@ vennClass <- if (requireNamespace('jmvcore'))
                 }
 
                 # Validate required variables and their true levels
-                if (!private$.validateVariables()) {
-                    return()  # Validation failed; ERROR notice already rendered
-                }
+                private$.validateVariables()
 
                 # If no plot type selected, default to ggvenn for 2-4 sets or
                 # ggVennDiagram for 5-7 sets (since ggvenn supports at most 4 sets,
@@ -521,11 +528,6 @@ vennClass <- if (requireNamespace('jmvcore'))
                             .("No plot type is selected and more than 4 variables are chosen (exceeding the 4-set limit of the classic Venn diagram), so the advanced Venn diagram below is drawn by default. Tick Classic UpSet plot or Annotated UpSet plot in Plot Selection for matrix-style intersection plots."))
                     }
 
-                    # Generate explanatory content if requested
-                    if (self$options$explanatory || self$options$aboutAnalysis) {
-                        private$.generateAboutAnalysis()
-                    }
-
                     # CRITICAL FIX: Capture original data BEFORE any filtering
                     # This ensures we report actual missingness, not post-exclusion stats
                     private$.checkpoint()
@@ -590,12 +592,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                     # by zero: the summary table shows NaN in a percent-formatted column,
                     # .powerAdvisories returns early so no caution is raised.
                     if (nrow(full_data) == 0) {
-                        private$.addNotice(
-                            "ERROR",
-                            .("No Complete Cases Available"),
-                            sprintf(.("No case has a non-missing value for every selected variable, so there is nothing to count or draw. Original N=%d, complete cases=0. Select fewer variables, or inspect the missing-data pattern of the selected variables."),
+                        jmvcore::reject(sprintf(.("No case has a non-missing value for every selected variable, so there is nothing to count or draw. Original N=%d, complete cases=0. Select fewer variables, or inspect the missing-data pattern of the selected variables."),
                                     original_n))
-                        return()
                     }
 
                     # CRITICAL WARNING: Report case loss if any exclusions occurred
@@ -670,7 +668,8 @@ vennClass <- if (requireNamespace('jmvcore'))
                     #   not the rows, so state holds each distinct TRUE/FALSE pattern once with its count
                     #   (at most 2^7 rows at any n; .membershipRows() expands it) and the original variable
                     #   names for the labels, because private$.name_mapping is empty on a redraw.
-                    pattern_key <- do.call(paste, c(lapply(mydata, as.character), sep = "\r"))
+                    # Pass columns positionally, even if named sep, collapse or recycle0.
+                    pattern_key <- do.call(paste, c(unname(lapply(mydata, as.character)), sep = "\r"))
                     unique_key <- unique(pattern_key)
                     patterns <- mydata[match(unique_key, pattern_key), , drop = FALSE]
                     rownames(patterns) <- NULL
@@ -772,6 +771,16 @@ vennClass <- if (requireNamespace('jmvcore'))
                             rowSums(plotDataVenn$patterns) > 0L else logical(0)
                         max_pos_intersection <- if (any(pos_pattern_mask))
                             max(plotDataVenn$counts[pos_pattern_mask]) else 0L
+                        # Count bars after the same filter (including its fallback) as the plot.
+                        effective_min <- if (min_size_val > max_intersection) 0L else min_size_val
+                        n_bars <- sum(plotDataVenn$counts >= effective_min)
+                        if (isTRUE(self$options$showAnnotations) && n_bars > 64L) {
+                            private$.addNotice(
+                                "INFO",
+                                .("Percentage Labels May Overlap"),
+                                sprintf(.("The annotated UpSet plot shows %d bars. If the percentage labels overlap, widen the plot, turn off 'Intersection labels' or use 'Minimum intersection size' to hide smaller intersections."),
+                                        n_bars))
+                        }
                         if (min_size_val > max_intersection) {
                             private$.addNotice(
                                 "INFO",
@@ -842,9 +851,9 @@ vennClass <- if (requireNamespace('jmvcore'))
                             self$results$summary$setNote("levels", .fmt(
                                 .("\"True\" means the variable equals the level selected for it: {levels}. Every count, percentage and sentence below calls that level positive."),
                                 levels = paste(sprintf("%s = %s",
-                                              htmltools::htmlEscape(summaryData$Variable),
+                                              .rocLabel(summaryData$Variable),
                                               ifelse(is.na(summaryData$Level), .("(not set)"),
-                                                     htmltools::htmlEscape(summaryData$Level))),
+                                                     .rocLabel(summaryData$Level))),
                                       collapse = "; ")))
                     }
 
@@ -859,12 +868,6 @@ vennClass <- if (requireNamespace('jmvcore'))
                     }
                     if (self$options$explanatory || self$options$reportSentences) {
                         private$.generateReportSentences(summaryData, mydata)
-                    }
-                    if (self$options$explanatory || self$options$assumptions) {
-                        private$.generateAssumptions()
-                    }
-                    if (self$options$showGlossary) {
-                        private$.generateGlossary()
                     }
 
                     # Generate set calculations if requested
@@ -1050,13 +1053,11 @@ vennClass <- if (requireNamespace('jmvcore'))
             .validateVariables = function() {
                 # Returns TRUE if validation passes, FALSE if errors found (errors posted to notices)
 
-                # Check if dataset is empty
+                # An empty selection should reach the welcome panel.
+                if (!length(self$options$varsRequired))
+                    return(TRUE)
                 if (nrow(self$data) == 0) {
-                    private$.addNotice(
-                        "ERROR",
-                        .("Dataset Is Empty"),
-                        .("Dataset is empty. Please provide data with observations."))
-                    return(FALSE)
+                    jmvcore::reject(.("Dataset is empty. Please provide data with observations."))
                 }
 
                 # Validate every selected variable (var1, var2 required; var3-7 optional).
@@ -1071,11 +1072,7 @@ vennClass <- if (requireNamespace('jmvcore'))
                     if (!is.null(var_value)) {
                         var_data <- self$data[[var_value]]
                         if (is.null(var_data)) {
-                            private$.addNotice(
-                                "ERROR",
-                                .("Variable Not Found"),
-                                sprintf(.("Variable '%s' was not found in the dataset."), var_value))
-                            return(FALSE)
+                            jmvcore::reject(sprintf(.("Variable '%s' was not found in the dataset."), var_value))
                         }
                         # Strip explicit NA factor levels (addNA()) and literal "NaN"
                         # levels produced by wrapper as.factor(NaN) BEFORE checking
@@ -1085,21 +1082,13 @@ vennClass <- if (requireNamespace('jmvcore'))
                         # report "Available levels: " with an empty list, which names
                         # the symptom rather than the problem.
                         if (all(is.na(var_data))) {
-                            private$.addNotice(
-                                "ERROR",
-                                .("Variable Contains Only Missing Values"),
-                                sprintf(.("Variable '%s' contains only missing values. Please select a different variable with valid data."), var_value))
-                            return(FALSE)
+                            jmvcore::reject(sprintf(.("Variable '%s' contains only missing values. Please select a different variable with valid data."), var_value))
                         }
                         if (!private$.levelUnset(var_true_value) &&
                             !var_true_value %in% levels(as.factor(var_data))) {
                             available_levels <- paste(levels(as.factor(var_data)), collapse = ", ")
-                            private$.addNotice(
-                                "ERROR",
-                                .("Selected True Level Not Found"),
-                                sprintf(.("Selected 'true' level '%s' not found in Variable '%s'. Available levels: %s"),
+                            jmvcore::reject(sprintf(.("Selected 'true' level '%s' not found in Variable '%s'. Available levels: %s"),
                                         var_true_value, var_value, available_levels))
-                            return(FALSE)
                         }
                     }
                 }
@@ -1644,13 +1633,34 @@ vennClass <- if (requireNamespace('jmvcore'))
                 # reverse UpSetR only.
                 sort_key <- if (sortBy == "degree") "degree" else "cardinality"
 
+                # ComplexUpset::upset() ABORTS - "No intersections left after filtering:
+                # the maximal size for `min_size` for this dataset is N" - as soon as
+                # min_size exceeds the largest exclusive intersection, and minSize is a
+                # free TextBox with no upper bound. Verified against ComplexUpset 1.3.3
+                # that the maximum it compares against INCLUDES the all-negative
+                # ("Outside of known sets") region, so the guard is taken over every
+                # membership pattern. .run() posts a notice when the guard bites.
+                # Clamping to max_intersection is NOT safe: ComplexUpset keeps
+                # intersections with size >= min_size, so min_size = max keeps ONLY the
+                # single largest pattern and silently drops every other bar (verified
+                # with ComplexUpset::upset_data() on histopathology LVI/PNI/
+                # PreinvasiveComponent: min_size = 77 leaves "Outside of known sets"
+                # alone, 1 of 8 patterns). An unsatisfiable filter is therefore dropped
+                # altogether, which is what the notice in .run() tells the user.
+                if (is.null(pattern_counts) && nrow(upset_data) > 0L) {
+                    pattern_counts <- table(apply(upset_data, 1, paste, collapse = "|"))
+                }
+                max_intersection <- if (length(pattern_counts)) max(pattern_counts) else 0L
+                effective_min_size <- if (minSize > max_intersection) 0 else minSize
+                n_bars <- sum(pattern_counts >= effective_min_size)
+
                 # Percentage labels ride on the intersection-size bars that are already
                 # drawn, instead of stacking a second, redundant panel on top of them.
                 # The label expression MUST use ComplexUpset's own size-mode helper:
                 # rlang::sym('intersection_size') resolves to a non-numeric column when
                 # the aesthetics are computed, and the whole plot died with
                 # "non-numeric argument to binary operator" as soon as the user ticked
-                # "Percentage labels". The denominator is the full analysed cohort, not
+                # "Intersection labels". The denominator is the full analysed cohort, not
                 # sum() over the DISPLAYED intersections, so the percentages keep
                 # meaning "share of all cases" even when minSize hides small bars.
                 # text_mapping REPLACES the default count label rather than adding to
@@ -1658,7 +1668,21 @@ vennClass <- if (requireNamespace('jmvcore'))
                 # the user elsewhere to report raw counts alongside percentages.
                 n_cases <- nrow(upset_data)
                 base_annotations_list <- list(
-                    'Intersection size' = if (showAnnotations) {
+                    'Intersection size' = if (showAnnotations && n_bars > 32L) {
+                        # Keep a single vertical label per bar. Reserve space above
+                        # the tallest bars so none of the labels need to be dropped.
+                        ComplexUpset::intersection_size(
+                            bar_number_threshold = 1,
+                            text = list(size = if (n_bars > 96L) 2.2 else 2.8,
+                                        angle = 90, vjust = 0.5, hjust = -0.1),
+                            text_mapping = ggplot2::aes(label = paste0(
+                                !!ComplexUpset::get_size_mode('exclusive_intersection'),
+                                ' (',
+                                round(100 * !!ComplexUpset::get_size_mode('exclusive_intersection') / n_cases, 1),
+                                '%)'))
+                        ) + ggplot2::scale_y_continuous(
+                            expand = ggplot2::expansion(mult = c(0, 0.3)))
+                    } else if (showAnnotations) {
                         ComplexUpset::intersection_size(
                             text = list(size = 3),
                             text_mapping = ggplot2::aes(label = paste0(
@@ -1674,29 +1698,6 @@ vennClass <- if (requireNamespace('jmvcore'))
                     }
                 )
 
-                # ComplexUpset::upset() ABORTS - "No intersections left after filtering:
-                # the maximal size for `min_size` for this dataset is N" - as soon as
-                # min_size exceeds the largest exclusive intersection, and minSize is a
-                # free TextBox with no upper bound. Verified against ComplexUpset 1.3.3
-                # that the maximum it compares against INCLUDES the all-negative
-                # ("Outside of known sets") region, so the guard is taken over every
-                # membership pattern. .run() posts a notice when the guard bites.
-                # Clamping to max_intersection is NOT safe: ComplexUpset keeps
-                # intersections with size >= min_size, so min_size = max keeps ONLY the
-                # single largest pattern and silently drops every other bar (verified
-                # with ComplexUpset::upset_data() on histopathology LVI/PNI/
-                # PreinvasiveComponent: min_size = 77 leaves "Outside of known sets"
-                # alone, 1 of 8 patterns). An unsatisfiable filter is therefore dropped
-                # altogether, which is what the notice in .run() tells the user.
-                max_intersection <- if (!is.null(pattern_counts) && length(pattern_counts) > 0L) {
-                    max(pattern_counts)
-                } else if (nrow(upset_data) > 0L) {
-                    max(table(apply(upset_data, 1, paste, collapse = "|")))
-                } else {
-                    0L
-                }
-                effective_min_size <- if (minSize > max_intersection) 0 else minSize
-
                 plot <- ComplexUpset::upset(
                     data = upset_data,
                     intersect = names(upset_data),
@@ -1709,16 +1710,17 @@ vennClass <- if (requireNamespace('jmvcore'))
                     height_ratio = 0.8,
                     wrap = TRUE,
                     base_annotations = base_annotations_list,
-                    themes = list(
+                    matrix = ComplexUpset::intersection_matrix(
+                        geom = ggplot2::geom_point(size = if (n_bars > 96L) 1.6 else 3)
+                    ),
+                    themes = ComplexUpset::upset_modify_themes(list(
                         'intersections_matrix' = ggplot2::theme(
-                            text = ggplot2::element_text(size = 10),
-                            axis.text = ggplot2::element_text(size = 8)
+                            axis.text.y = ggplot2::element_text(size = 8)
                         ),
                         'overall_sizes' = ggplot2::theme(
-                            text = ggplot2::element_text(size = 10),
-                            axis.text = ggplot2::element_text(size = 8)
+                            axis.text.x = ggplot2::element_text(size = 8)
                         )
-                    )
+                    ))
                 )
 
                 # Add title
@@ -2327,14 +2329,23 @@ vennClass <- if (requireNamespace('jmvcore'))
                     group_labels <- if (nrow(mydata) == 0L) {
                         character()
                     } else {
-                        pat_key <- do.call(
-                            paste,
-                            c(lapply(mydata[, set_columns, drop = FALSE], as.integer), sep = "\r"))
-                        uniq_key <- unique(pat_key)
+                        cols <- unname(lapply(mydata[, set_columns, drop = FALSE], as.integer))
+                        pat_key <- do.call(paste, c(cols, sep = "\r"))
+                        uniq_key <- sort(unique(pat_key), method = "radix")
                         uniq_mat <- member_mat[match(uniq_key, pat_key), , drop = FALSE]
                         uniq_labels <- apply(uniq_mat, 1L, function(z) {
                             if (!any(z)) empty_label else paste(label_tokens[z], collapse = " & ")
                         })
+                        # Brackets in names can make a single set and an
+                        # intersection look identical. Give each ambiguous
+                        # group its membership vector in selected-set order.
+                        if (anyDuplicated(uniq_labels)) {
+                            clash <- duplicated(uniq_labels) | duplicated(uniq_labels, fromLast = TRUE)
+                            bits <- gsub("\r", ",", uniq_key[clash], fixed = TRUE)
+                            uniq_labels[clash] <- paste0(uniq_labels[clash], " (", bits, ")")
+                            # A literal column name could already contain this suffix.
+                            uniq_labels <- make.unique(uniq_labels, sep = " #")
+                        }
                         uniq_labels[match(pat_key, uniq_key)]
                     }
                     if (length(row_numbers) != nrow(mydata) || anyNA(row_numbers))
@@ -2679,6 +2690,12 @@ vennClass <- if (requireNamespace('jmvcore'))
             }
         ), # End of private list
         public = list(
+            #' @description Validate the R selection before loading columns.
+            #' @param noThrow Whether initialization errors are stored in the results.
+            init = function(noThrow = FALSE) {
+                private$.data <- .descriptivesInput(private$.data, self$options)
+                super$init(noThrow = noThrow)
+            },
             #' @description
             #' Generate R source code for venn diagram analysis
             #' @return Character string with R syntax for reproducible analysis

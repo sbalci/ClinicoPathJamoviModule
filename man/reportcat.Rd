@@ -23,9 +23,16 @@ A results object containing:
 \code{results$aboutAnalysis} \tab \tab \tab \tab \tab a html \cr
 \code{results$assumptions} \tab \tab \tab \tab \tab a html \cr
 \code{results$text} \tab \tab \tab \tab \tab a html \cr
+\code{results$frequencies} \tab \tab \tab \tab \tab a table \cr
 \code{results$text1} \tab \tab \tab \tab \tab a html \cr
 \code{results$reportSentences} \tab \tab \tab \tab \tab a html \cr
 }
+
+Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+
+\code{results$frequencies$asDF}
+
+\code{as.data.frame(results$frequencies)}
 }
 \description{
 Generates a detailed summary of categorical variables including counts,

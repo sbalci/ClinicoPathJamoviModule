@@ -743,8 +743,8 @@ children:
     assert not rg.FAIL, rg.FAIL
 print('round-10 jjstatsplot checks: ok')
 
-# library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: a translation that reorders sprintf conversions
-# without %n$ markers puts a string on %d (crosstable, chisqposttest failed on every Turkish run); blocking.
+# library-audit 2026-09-16 ClinicoPathDescriptives [LOW]: an unnumbered reorder can
+# throw on a string or silently swap two numbers. Both block, even if lookup misses.
 with tempfile.TemporaryDirectory() as m:
     write(m, 'jamovi/i18n/tr.po', """msgid ""
 msgstr ""
@@ -754,6 +754,12 @@ msgstr "Tüm %d satırı içeren yalnızca '%s' düzeyi kaldı."
 
 msgid "After %s adjustment across the %d variables, none differed."
 msgstr "%2$d değişken genelinde %1$s düzeltmesinden sonra, hiçbiri farklı değil."
+
+msgid "Power = %.1f%% at alpha = %g"
+msgstr "Alfa = %g düzeyinde güç = %%%.1f"
+
+msgid "Estimated power = %.1f%% at alpha = %g"
+msgstr "Alfa = %2$g düzeyinde tahmini güç = %%%1$.1f"
 """)
     sys.argv = ['release_gate.py', '--root', m]
     spec = importlib.util.spec_from_file_location('release_gate', GATE)
@@ -761,7 +767,10 @@ msgstr "%2$d değişken genelinde %1$s düzeltmesinden sonra, hiçbiri farklı d
     spec.loader.exec_module(rg)
     rg.check_i18n_po_formats()
     fails = '\n'.join(rg.FAIL)
-    assert '1 translations do not keep their sprintf conversions' in fails and 'Only the level' in fails, fails
+    assert '2 translations do not keep their sprintf conversions' in fails, fails
+    assert 'Only the level' in fails and 'Power = ' in fails, fails
+    assert 'Estimated power' not in fails, fails
+    assert 'wrong values' in fails, fails
     assert 'After %s adjustment' not in fails, fails                  # %n$ markers keep Turkish word order
 print('reordered sprintf translation check: ok')
 

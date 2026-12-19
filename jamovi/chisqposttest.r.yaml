@@ -51,6 +51,8 @@ items:
           - counts
           - excl
           - sig
+          - posthoc
+          - seed
           - testSelection
           - showAssumptionsCheck
 
@@ -89,13 +91,30 @@ items:
 
     - name:  contingencyTable
       title: 'Contingency Table'
-      type:  Html
+      type:  Table
+      rows: 0
+      visible: (length(rows) > 0 && length(cols) > 0)
       clearWith:
           - rows
           - cols
           - counts
           - excl
           - exp
+      columns:
+        - name: rowLevel
+          title: "Row category"
+          type: text
+          combineBelow: true
+        - name: colLevel
+          title: "Column category"
+          type: text
+        - name: observed
+          title: "Observed"
+          type: number
+        - name: expected
+          title: "Expected"
+          type: number
+          visible: (exp)
 
     - name:  residualsGuidance
       title: 'Residuals Interpretation Guidance'
@@ -124,6 +143,35 @@ items:
           - showResiduals
           - residualsCriterion
           - residualsCutoff
+
+    - name:  residualCells
+      title: 'Cell Residuals'
+      type:  Table
+      rows: 0
+      visible: (length(rows) > 0 && length(cols) > 0 && showResiduals)
+      clearWith:
+          - rows
+          - cols
+          - counts
+          - excl
+          - sig
+          - showResiduals
+          - residualsCriterion
+          - residualsCutoff
+      columns:
+        - name: rowLevel
+          title: "Row category"
+          type: text
+          combineBelow: true
+        - name: colLevel
+          title: "Column category"
+          type: text
+        - name: residual
+          title: "Adjusted residual"
+          type: number
+        - name: interpretation
+          title: "Interpretation"
+          type: text
 
     - name:  multipleTestingInfo
       title: 'Multiple Testing Information'
@@ -201,6 +249,61 @@ items:
           - showDetailedTables
           - testSelection
           - seed
+
+    - name:  pairwiseCells
+      title: 'Pairwise Contingency Tables'
+      type:  Table
+      rows: 0
+      visible: (length(rows) > 0 && length(cols) > 0 && showDetailedTables && (posthoc:bonferroni || posthoc:holm || posthoc:fdr))
+      clearWith:
+          - rows
+          - cols
+          - counts
+          - excl
+          - posthoc
+          - sig
+          - showDetailedTables
+          - testSelection
+          - seed
+      columns:
+        - name: variable
+          title: "Variable"
+          type: text
+          combineBelow: true
+        - name: comparison
+          title: "Comparison"
+          type: text
+          combineBelow: true
+        - name: rowLevel
+          title: "Row category"
+          type: text
+          combineBelow: true
+        - name: colLevel
+          title: "Column category"
+          type: text
+        - name: observed
+          title: "Observed"
+          type: number
+        - name: expected
+          title: "Expected"
+          type: number
+        - name: rowPercent
+          title: "Row %"
+          type: number
+          format: pc
+        - name: rowTotal
+          title: "Row total"
+          type: number
+        - name: colTotal
+          title: "Column total"
+          type: number
+        - name: colShare
+          title: "Column share"
+          type: number
+          format: pc
+        - name: total
+          title: "Total"
+          type: number
 
     - name:  exportTable
       title: 'Exported Results'

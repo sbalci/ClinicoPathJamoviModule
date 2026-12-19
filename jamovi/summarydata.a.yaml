@@ -48,12 +48,9 @@ options:
       description:
           R: >
             A character vector naming the numeric variables from `data` to
-            summarize. In jamovi, an empty selection shows a welcome panel with
-            instructions; in programmatic R calls with a non-empty data frame,
-            supply at least one numeric variable name (jmvcore rejects a
-            zero-column selection on non-empty data; call with
-            `data = data.frame(), vars = NULL` to inspect the welcome state).
-
+            summarize. At least one selected numeric variable must contain an observed
+            value. jmvcore rejects a zero-column selection on non-empty data.
+            Use `data = data.frame(), vars = NULL` to view the welcome instructions.
 
     - name: distr
       title: "Distribution diagnostics"
@@ -72,7 +69,9 @@ options:
       default: 2
       description:
         R: >
-          Number of decimal places to display for statistical measures.
+          Decimal places for measurements in the text and visual summary.
+          Skewness and kurtosis retain at least two decimal places. The native
+          statistics table stores unrounded values for copying and export.
           Default of 2 is a general-purpose starting value; adjust to match
           measurement precision (typically one decimal place beyond raw
           measurements).

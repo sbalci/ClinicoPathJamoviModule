@@ -76,7 +76,7 @@ test_that("cases with a missing weight are disclosed", {
   notices <- al_txt(.native_notice_text(al(d, vars = c("T1", "T2"), weight = "w",
                        engine = "ggalluvial")))
   expect_match(notices, "Missing Weights")
-  expect_match(notices, "9 observations")
+  expect_match(notices, "9 of 60 input rows (15%)", fixed = TRUE)
 })
 
 test_that("missing values become a visible stratum by default, not a silent drop", {
@@ -141,7 +141,7 @@ test_that("the condensation plot handles special-character names and tied variab
   a <- get("alluvialClass", ns)$new(options = opts, data = d_tie)
   a$run()
   cd <- a$results$plot2$state$cond_data
-  cd_n <- cd[cd$key == "number of flows", ]
+  cd_n <- cd[cd$key == "Number of flows", ]
   expect_equal(nrow(cd_n), 3L)
   expect_equal(length(unique(cd_n$comb_str)), 3L)
   expect_equal(cd_n$value, c(3, 3, 5))

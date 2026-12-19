@@ -37,7 +37,8 @@ test_that("repaired number splices render as whole English sentences", {
                  info = item)
   expect_match(as.character(ok$todo$content),
                "For technical details, see <a href=", fixed = TRUE)
-  expect_match(as.character(ok$text$content), "Digit    | Expected %", fixed = TRUE)
+  expect_equal(ok$digitDistribution$asDF$leadingDigits, 1:9)
+  expect_equal(ok$digitDistribution$asDF$expected, log10(1 + 1 / (1:9)))
   expect_match(as.character(ok$text$content), "Mantissa Arc Test: L\u{00B2} = ", fixed = TRUE)
 
   df <- ok$summary$asDF

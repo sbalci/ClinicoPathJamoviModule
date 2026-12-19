@@ -53,13 +53,7 @@ test_that("summarydata handles all missing values", {
   test_data_all_na <- summarydata_test
   test_data_all_na$all_na_var <- as.numeric(summarydata_test$all_missing)
 
-  result <- summarydata(
-    data = test_data_all_na,
-    vars = "all_na_var"
-  )
-
-  # Should handle gracefully (likely skip the variable)
-  expect_true(inherits(result, "summarydataResults"))
+  expect_error(summarydata(data = test_data_all_na, vars = "all_na_var"), "No usable numeric")
 })
 
 # ═══════════════════════════════════════════════════════════

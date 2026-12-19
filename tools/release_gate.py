@@ -966,10 +966,11 @@ def check_i18n_po_formats():
                     or bool(_BAD_PCT.search(strip(msgstr))) != bool(_BAD_PCT.search(strip(msgid)))):
                 bad.append('%s: %s' % (os.path.basename(p), msgid[:50]))
     if bad:
-        # Blocking since 2026-12-06 (library-audit 2026-09-16 ClinicoPathDescriptives [LOW]): 8 reordered
-        # tr.po templates stopped crosstable and chisqposttest on every Turkish run; reorder with %n$.
-        FAIL.append('%d translations do not keep their sprintf conversions (sprintf() fails in that '
-                    'language): %s' % (len(bad), '; '.join(cap(bad, 6))))
+        # library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: seven reordered
+        # templates threw on affected branches. The eighth swapped numeric arguments
+        # in isolation and missed lookup at runtime. Keep both cases blocking.
+        FAIL.append('%d translations do not keep their sprintf conversions (may raise errors '
+                    'or display wrong values when used): %s' % (len(bad), '; '.join(cap(bad, 6))))
     print('  translation format specifiers: %d mismatched' % len(bad))
 
 

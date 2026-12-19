@@ -121,12 +121,12 @@ test_that("node counts reproduce a hand-computed tabulation", {
   expect_match(drawn, as.character(n))     # root total
 })
 
-test_that("an invalid percentage level is reported, not thrown", {
+test_that("an invalid percentage level is rejected", {
   skip_if_not_installed("vtree")
   d <- data.frame(group = factor(c("A", "B")), outcome = factor(c("Yes", "No")))
 
-  res <- vt(d, vars = "group", percvar = "outcome", percvarLevel = "Maybe", pct = TRUE)
-  expect_match(as.character(.native_notice_text(res)), "Invalid Percentage Level")
+  expect_error(vt(d, vars = "group", percvar = "outcome", percvarLevel = "Maybe", pct = TRUE),
+               "Maybe.*not present")
 })
 
 test_that("a variable with more than 12 levels is flagged, a narrower one is not", {

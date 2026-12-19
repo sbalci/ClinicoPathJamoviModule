@@ -189,7 +189,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 .renderNativeNotices(self, top_list)
 
                 if (length(bot_list) == 0) {
-                    self$results$notes$setContent("")
+                    self$results$notes$setContent(" ")
                     self$results$notes$setVisible(FALSE)
                 } else {
                     blocks <- vapply(bot_list, function(notice) {
@@ -253,6 +253,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 acc$messages <- list()
                 add <- function(type, text) acc$messages[[length(acc$messages) + 1]] <- list(type = type, text = text)
                 group_sizes <- integer(0)
+                sparse_pearson <- character()
 
                 .display <- function(name) {
                     if (!is.null(name_mapping) && name %in% names(name_mapping) && !is.na(name_mapping[[name]]))
@@ -299,6 +300,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                                     fisher_selected <- sty %in% c("arsenal", "finalfit") && identical(pcat, "fisher")
                                     if (!is.null(expected) && all(is.finite(expected)) && any(expected < 5) && !fisher_selected) {
                                         min_exp_txt <- format(round(min(expected), 2), nsmall = 2)
+                                        if (!identical(sty, "gtsummary"))
+                                            sparse_pearson <- c(sparse_pearson, .display(var))
                                         if (identical(sty, "gtsummary")) {
                                             if (identical(pcat, "fisher")) {
                                                 add("WARNING", sprintf(
@@ -376,6 +379,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
 
                 return(list(
                     messages = acc$messages,
+                    sparse_pearson = sparse_pearson,
                     group_sizes = group_sizes
                 ))
             },
@@ -618,47 +622,47 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 out
             },
 
-            # summary_factorlist() returns the finished grid as character columns:
-            # variable label, level (or "Mean (SD)"), one column per group level,
-            # Total, p. Until 2026-12-18 that frame was printed with
-            # kableExtra::kable(format = "html"); an HTML grid ignores the results
-            # theme and copies as markup (review guide section 26). The composite
-            # "n (%)" cells stay text. The p-value is a number column filled from
-            # the unrounded values .pvaluesFromFinalfit() computes with finalfit's
-            # own test choices, on the row where finalfit prints its 3-decimal p.
-            .fillFinalfitTable = function(df, pvalues) {
+            # Use finalfit for the descriptive grid. The table and the copied
+            # summary share one full-precision test result per variable.
+            .fillFinalfitTable = function(df, pvalues, mydata, myvars, mygroup) {
                 table <- self$results$finalfitTable
                 .deleteTableRows(table)
-                level_idx <- setdiff(seq_len(ncol(df)), c(1L, 2L, ncol(df) - 1L, ncol(df)))
-                group_cols <- private$.finalfitGroupColumns(names(df)[level_idx])
+                level_idx <- setdiff(seq_len(ncol(df)), c(1L, 2L, ncol(df)))
+                groups <- names(df)[level_idx]
+                group_cols <- private$.finalfitGroupColumns(groups)
                 for (name in grep("^g[0-9]+$", names(table$columns), value = TRUE))
                     table$getColumn(name)$setVisible(name %in% group_cols)
 
-                p_text <- trimws(as.character(df[[ncol(df)]]))
-                p_text[is.na(p_text)] <- ""
-                # one label row per variable, after the "Total N (%)" row, in myvars order
+                # Each variable starts on its labelled row after Total N (%).
                 var_rows <- setdiff(which(nzchar(df[[1]])), 1L)
-                p_num <- if (!is.null(pvalues) && nrow(pvalues) == length(var_rows)) pvalues$p else NULL
+                if (length(var_rows) != length(myvars))
+                    jmvcore::reject(.("Could not align test results with the variable labels in the table."))
+                valid_label <- .("{estimate} (n = {n})")
                 for (i in seq_len(nrow(df))) {
                     values <- list(label = private$.cellText(df[[1]][i]),
                                    levels = private$.cellText(df[[2]][i]),
-                                   total = df[[ncol(df) - 1L]][i],
-                                   p = "")
+                                   total = df[[ncol(df)]][i], p = "")
                     for (j in seq_along(level_idx))
                         values[[group_cols[j]]] <- df[[level_idx[j]]][i]
-                    bound <- FALSE
-                    if (nzchar(p_text[i])) {
-                        p <- if (is.null(p_num)) NA_real_ else p_num[match(i, var_rows)]
-                        if (!is.finite(p)) {
-                            # No unrounded value: show finalfit's own figure.
-                            bound <- startsWith(p_text[i], "<")
-                            p <- suppressWarnings(as.numeric(sub("^<", "", p_text[i])))
-                        }
+                    k <- match(i, var_rows)
+                    if (!is.na(k)) {
+                        p <- pvalues$p[k]
                         if (is.finite(p)) values$p <- p
+                        valid <- !is.na(mydata[[myvars[k]]])
+                        if (!all(valid)) {
+                            g <- as.character(mydata[[mygroup]])
+                            values$total <- .fmt(valid_label, estimate = values$total, n = sum(valid))
+                            for (j in seq_along(groups)) {
+                                col <- group_cols[j]
+                                values[[col]] <- .fmt(valid_label, estimate = values[[col]],
+                                                      n = sum(valid & g == groups[j]))
+                            }
+                        }
                     }
                     table$addRow(rowKey = i, values = values)
-                    if (bound && is.numeric(values$p))
-                        table$addFootnote(rowKey = i, col = "p", .("The p-value is below the value shown."))
+                    if (!is.na(k) && !is.finite(pvalues$p[k]))
+                        table$addFootnote(rowKey = i, col = "p",
+                            .("The requested test could not be computed for this variable."))
                 }
             },
 
@@ -667,6 +671,10 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                                "summary", "qvalueExplanation", "testInformation"))
                     self$results$get(name)$setContent(" ")
                 .deleteTableRows(self$results$finalfitTable)
+                # A partial selection or failed engine must not show empty table headings.
+                for (name in c("tablestyle1", "tablestyle3", "tablestyle4",
+                               "summary", "finalfitTable", "smdTable"))
+                    self$results$get(name)$setVisible(FALSE)
                 if (clear_method_note) {
                     self$results$todo2$setContent(" ")
                     self$results$todo2$setVisible(FALSE)
@@ -718,8 +726,14 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 # If required options are missing, show a welcome message with instructions.
                 if (length(self$options$vars) == 0 || length(self$options$group) == 0) {
                     private$.clearComputedResults()
-                    self$results$subtitle$setContent("")
-                    # Initial state - no error, just show welcome message
+                    self$results$subtitle$setContent(" ")
+                    # Reserve the welcome-only state for an untouched analysis.
+                    if (length(self$options$vars) || length(self$options$group)) {
+                        prompt <- if (length(self$options$vars))
+                            .("Select a Grouping Variable to compare the selected variables.")
+                        else .("Add at least one variable to Dependent Variables.")
+                        .renderNativeNotices(self, list(list(type = "INFO", content = prompt)))
+                    }
                     todo <- paste0(
                         "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 20px; margin: 15px 0; border-radius: 8px; border-left: 5px solid #007bff; color: inherit;'>",
                         "<h3 style='margin-top: 0; color: #007bff;'>", .("Welcome to Cross Table Analysis"), "</h3>",
@@ -751,7 +765,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     return()
                 } else {
                     # Hide welcome message when analysis is running
-                    self$results$todo$setContent("")
+                    self$results$todo$setContent(" ")
                     self$results$todo$setVisible(FALSE)
                 }
 
@@ -777,7 +791,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     todo2 <- paste0("<br>", .("<b>finalfit</b> style compares continuous variables with <em>aov</em> (one-way analysis of variance) when Mean (SD) is displayed. For two groups this is the pooled-variance t-test, so it assumes equal variances in the groups; that assumption is not checked here. When Median (IQR) is displayed, Kruskal-Wallis is used instead (equivalent to the Mann-Whitney U / Wilcoxon rank sum test in two-group settings). Categorical variables use the chi-square or Fisher's exact test selected in Options, and numeric variables with fewer than 5 distinct values, counting missing as one of them, are summarized as categories rather than as measurements. See full documentation <a href='https://finalfit.org/reference/summary_factorlist.html'>here</a>."))
                     self$results$todo2$setVisible(TRUE)
                 } else {
-                    todo2 <- ""
+                    todo2 <- " "
                     self$results$todo2$setVisible(FALSE)
                 }
                 self$results$todo2$setContent(todo2)
@@ -1050,6 +1064,9 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     table_item <- switch(sty, arsenal = "tablestyle1",
                                          gtsummary = "tablestyle3", "tablestyle4")
                     self$results$get(table_item)$setContent(built$html)
+                    self$results$get(table_item)$setVisible(TRUE)
+                } else {
+                    self$results$finalfitTable$setVisible(TRUE)
                 }
 
                 # Completion note (INFO, rendered below the tables with the other notes)
@@ -1076,6 +1093,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     )
                 )
 
+                self$results$smdTable$setVisible(isTRUE(self$options$showSMD))
+                self$results$summary$setVisible(isTRUE(self$options$showSummary))
                 # Standardized mean differences (balance diagnostic, style-independent)
                 if (isTRUE(self$options$showSMD))
                     private$.populateSMD(
@@ -1090,10 +1109,12 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     self$results$summary$setContent(private$.summarySentence(
                         mydata, myvars, mygroup, original_names_mapping,
                         group_sizes = validation_results$group_sizes,
+                        sparse_pearson = validation_results$sparse_pearson,
                         n_dropped = n_dropped,
                         n_missing_group = n_missing_group,
                         style_display = style_display,
-                        pvalues = built$pvalues
+                        pvalues = built$pvalues,
+                        method_note = built$method_note
                     ))
                 }
 
@@ -1331,20 +1352,23 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     capture.output(tablearsenal),
                     collapse = "\n"
                 )
-                list(html = tablearsenal, pvalues = pvalues)
+                list(html = tablearsenal, pvalues = pvalues,
+                     method_note = if (fexact$failed)
+                         .("Fisher p-values were estimated by seeded Monte Carlo simulation with 10,000 draws.") else NULL)
             },
 
             .tableFinalfit = function(mydata, myvars, mygroup, name_mapping) {
                 myvars_term <- myvars
                 private$.checkpoint()
-                # Create the finalfit summary table.
+                # Asking the engine for p-values aborts the entire grid on
+                # one FEXACT error. Isolate each test in .pvaluesFromFinalfit().
                 tablefinalfit <- tryCatch(mydata %>%
                     finalfit::summary_factorlist(
                         .data = .,
                         dependent = mygroup,
                         explanatory = myvars_term,
                         total_col = TRUE,
-                        p = TRUE,
+                        p = FALSE,
                         add_dependent_label = TRUE,
                         na_include = FALSE,
                         na_to_p = FALSE,
@@ -1400,9 +1424,23 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         weights = NULL
                     ), error = function(e) { private$.reportTableError(e); NULL })
                 if (is.null(tablefinalfit)) return(NULL)
-                pvalues <- private$.pvaluesFromFinalfit(tablefinalfit, mydata, myvars, mygroup, name_mapping)
-                private$.fillFinalfitTable(tablefinalfit, pvalues)
-                list(html = NULL, pvalues = pvalues)
+                pvalues <- private$.pvaluesFromFinalfit(mydata, myvars, mygroup, name_mapping)
+                private$.fillFinalfitTable(tablefinalfit, pvalues, mydata, myvars, mygroup)
+                unavailable <- which(!is.finite(pvalues$p))
+                note <- NULL
+                if (length(unavailable)) {
+                    failed <- pvalues$display[unavailable]
+                    note <- .fmt(.("The requested p-value was unavailable for {variables}. These estimates are descriptive only."),
+                                 variables = paste(failed, collapse = ", "))
+                    fisher <- identical(self$options$pcat, "fisher") &&
+                        any(vapply(mydata[myvars[unavailable]], .crosstableUsesCatTest,
+                                   logical(1), sty = "finalfit"))
+                    if (fisher) {
+                        note <- paste(note, .("Fisher's exact test could not be completed. No substitute test was used."))
+                    }
+                    private$.addNotice("WARNING", .("Some tests could not be computed"), note)
+                }
+                list(html = NULL, pvalues = pvalues, method_note = note)
             },
 
             .tableGtsummary = function(mydata, myvars, mygroup, name_mapping) {
@@ -1619,10 +1657,13 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 # so the dependency is declared here, where it is used. If the package
                 # is missing, as_kable_extra() stops with gtsummary's own message.
                 requireNamespace("kableExtra", quietly = TRUE)
-                tablegtsummary <-
-                    gtsummary::as_kable_extra(tablegtsummary)
-
-                table_html <- tablegtsummary
+                table_html <- gtsummary::as_kable_extra(tablegtsummary)
+                # kableExtra 1.4.1 pastes a missing style attribute into its footnote CSS.
+                # Limit the repair to the opening tag and keep the kable attributes.
+                table_html[] <- sub(
+                    '^(<[^>]+ style=")NAborder-bottom: 0;"',
+                    '\\1border-bottom: 0;"', table_html
+                )
 
                 # Add adjustment explanation (only if adjustment is applied)
                 if (p_adjust_method != "none") {
@@ -1725,7 +1766,10 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     self$results$testInformation$setVisible(FALSE)
                 }
 
-                list(html = table_html, pvalues = pvalues)
+                list(html = table_html, pvalues = pvalues,
+                     method_note = if (length(mc_fisher_vars$vars))
+                         .fmt(.("Fisher p-values for {variables} were estimated by seeded Monte Carlo simulation with 10,000 draws."),
+                              variables = paste(mc_labels, collapse = ", ")) else NULL)
             },
 
             .tableTangram = function(mydata, formula, myvars, mygroup, name_mapping) {
@@ -1788,48 +1832,36 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     p = df$p.value)
             },
 
-            .pvaluesFromFinalfit = function(df, mydata = NULL, myvars = NULL, mygroup = NULL, name_mapping = NULL) {
-                # summary_factorlist() returns only 3-decimal formatted strings ("0.050"),
-                # which would misclassify exact p in [0.0495, 0.05) as non-significant.
-                # Recompute unrounded p-values using finalfit's exact test branches while
-                # preserving finalfit's displayed string when available.
-                if (!is.null(mydata) && !is.null(myvars) && !is.null(mygroup)) {
-                    g <- mydata[[mygroup]]
-                    p_num <- vapply(myvars, function(v) {
-                        x <- mydata[[v]]
-                        ok <- !is.na(x) & !is.na(g)
-                        tryCatch({
-                            gg <- droplevels(factor(g[ok]))
-                            if (nlevels(gg) < 2L) return(NA_real_)
-                            is_cat <- !is.numeric(x) || (dplyr::n_distinct(x) < 5L)
-                            if (is_cat) {
-                                tab <- table(droplevels(factor(x[ok])), gg)
-                                tab <- tab[rowSums(tab) > 0, colSums(tab) > 0, drop = FALSE]
-                                if (!all(dim(tab) >= 2L)) return(NA_real_)
-                                if (identical(self$options$pcat, "fisher")) {
-                                    stats::fisher.test(tab)$p.value
-                                } else {
-                                    suppressWarnings(stats::chisq.test(tab, correct = TRUE)$p.value)
-                                }
-                            } else if (identical(self$options$cont, "mean")) {
-                                stats::anova(stats::lm(x[ok] ~ gg))[["Pr(>F)"]][1]
+            .pvaluesFromFinalfit = function(mydata, myvars, mygroup, name_mapping) {
+                # Preserve finalfit's test choices, including its low-cardinality
+                # numeric rule and the continuity correction for 2 x 2 tables.
+                g <- mydata[[mygroup]]
+                p_num <- vapply(myvars, function(v) {
+                    private$.checkpoint()
+                    x <- mydata[[v]]
+                    ok <- !is.na(x) & !is.na(g)
+                    tryCatch({
+                        gg <- droplevels(factor(g[ok]))
+                        if (nlevels(gg) < 2L) return(NA_real_)
+                        is_cat <- .crosstableUsesCatTest(x, "finalfit")
+                        if (is_cat) {
+                            tab <- table(droplevels(factor(x[ok])), gg)
+                            tab <- tab[rowSums(tab) > 0, colSums(tab) > 0, drop = FALSE]
+                            if (!all(dim(tab) >= 2L)) return(NA_real_)
+                            if (identical(self$options$pcat, "fisher")) {
+                                stats::fisher.test(tab)$p.value
                             } else {
-                                stats::kruskal.test(x[ok] ~ gg)$p.value
+                                suppressWarnings(stats::chisq.test(tab, correct = TRUE)$p.value)
                             }
-                        }, error = function(e) NA_real_)
-                    }, numeric(1))
-                    disp <- vapply(myvars, function(v) .crosstableDisplayName(v, name_mapping), character(1))
-                    return(private$.pvaluesFrame(display = disp, p = p_num))
-                }
-                if (!is.data.frame(df) || ncol(df) < 2 || !("p" %in% names(df))) return(NULL)
-                p_txt <- trimws(as.character(df$p))
-                keep <- nzchar(p_txt) & !is.na(p_txt)
-                if (!any(keep)) return(NULL)
-                p_txt <- p_txt[keep]
-                private$.pvaluesFrame(
-                    display = as.character(df[[1]][keep]),
-                    p = suppressWarnings(as.numeric(sub("^<", "", p_txt))),
-                    p_text = ifelse(startsWith(p_txt, "<"), paste0("< ", sub("^<", "", p_txt)), paste0("= ", p_txt)))
+                        } else if (identical(self$options$cont, "mean")) {
+                            stats::anova(stats::lm(x[ok] ~ gg))[["Pr(>F)"]][1]
+                        } else {
+                            stats::kruskal.test(x[ok] ~ gg)$p.value
+                        }
+                    }, error = function(e) NA_real_)
+                }, numeric(1))
+                disp <- vapply(myvars, function(v) .crosstableDisplayName(v, name_mapping), character(1))
+                private$.pvaluesFrame(display = disp, p = p_num)
             },
 
             .pvaluesFromGtsummary = function(tbl, name_mapping) {
@@ -1875,7 +1907,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
             # Copy-ready plain-language summary (shown when showSummary is on)
             # ----------------------------------------------------------------
             .summarySentence = function(mydata, myvars, mygroup, name_mapping, group_sizes,
-                                        n_dropped, style_display, pvalues, n_missing_group = 0L) {
+                                        n_dropped, style_display, pvalues, n_missing_group = 0L,
+                                        sparse_pearson = character(), method_note = NULL) {
                 # Assembled as plain text and HTML-escaped ONCE at the end: that
                 # covers the user's variable names and the "<" in "p < 0.05"
                 # alike, with no double escaping.
@@ -1929,6 +1962,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 parts <- c(parts, sprintf(
                     .("Categorical variables were compared with %s and continuous variables with %s."),
                     cat_test, cont_test))
+                parts <- c(parts, method_note)
 
                 if (is.null(pvalues) || nrow(pvalues) == 0 || all(is.na(pvalues$p))) {
                     parts <- c(parts, .("Per-variable p-values could not be read from the table, so no significance summary is given."))
@@ -1938,7 +1972,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         method <- c(bonferroni = "Bonferroni", holm = "Holm",
                                     BH = "Benjamini-Hochberg", BY = "Benjamini-Yekutieli")[[p_adjust]]
                         is_fdr <- p_adjust %in% c("BH", "BY")
-                        adj_sym <- if (is_fdr) "q" else "adjusted p"
+                        adj_sym <- if (is_fdr) "q" else .("Adjusted p-value")
                         n_adj <- sum(!is.na(pvalues$q))
                         sig <- pvalues[!is.na(pvalues$q) & pvalues$q < 0.05, , drop = FALSE]
                         listing <- paste(sprintf("%s (p %s, %s %s)", sig$display, sig$p_text, adj_sym, private$.formatP(sig$q)), collapse = ", ")
@@ -1949,14 +1983,27 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                             sprintf(.("After %s adjustment across the %d variables, none differed between the groups at %s < 0.05."),
                                     method, n_adj, adj_sym))
                     } else {
+                        # Keep the reported p-values, but carry the reliability
+                        # warning into the summary when it is copied on its own.
+                        sparse <- pvalues$display %in% sparse_pearson & !is.na(pvalues$p)
+                        if (any(sparse)) {
+                            listing <- sprintf("%s (p %s)", pvalues$display[sparse],
+                                               pvalues$p_text[sparse])
+                            parts <- c(parts, sprintf(
+                                .("The chi-square approximation is unreliable for %s because of low expected counts. Check these comparisons with an exact test before drawing conclusions."),
+                                paste(listing, collapse = ", ")))
+                            pvalues <- pvalues[!sparse, , drop = FALSE]
+                        }
                         n_tested <- sum(!is.na(pvalues$p))
                         sig <- pvalues[!is.na(pvalues$p) & pvalues$p < 0.05, , drop = FALSE]
                         listing <- paste(sprintf("%s (p %s)", sig$display, sig$p_text), collapse = ", ")
-                        parts <- c(parts, if (nrow(sig) > 0)
+                        if (n_tested > 0) parts <- c(parts, if (nrow(sig) > 0)
                             sprintf(.("At p < 0.05, %d of %d variables differed between the groups: %s."),
                                     nrow(sig), n_tested, listing)
                         else
-                            .("No variable differed between the groups at p < 0.05."))
+                            if (any(sparse))
+                                .("No other variable differed between the groups at p < 0.05.")
+                            else .("No variable differed between the groups at p < 0.05."))
                     }
                 }
                 paste0("<p style='color: inherit;'>",
@@ -2010,8 +2057,9 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                            else .("notable (>= 0.2)")
                     display_name <- .crosstableDisplayName(v, name_mapping)
                     tab$setRow(rowKey = display_name, values = list(
-                        variable = display_name, vtype = vtype, smd = smd,
-                        absSMD = a, balance = bal))
+                        variable = display_name, vtype = vtype,
+                        smd = if (is.na(smd)) "" else smd,
+                        absSMD = if (is.na(a)) "" else a, balance = bal))
                 }
                 base_note <- sprintf(
                     .("Unweighted SMD between '%s' and '%s'. Continuous: (m1 - m2) / sqrt((s1^2 + s2^2)/2); numeric columns with 6 or fewer distinct values are labeled 'continuous (numeric codes)' and assume an ordered interval scale (not suitable for unordered nominal codes). Categorical: multinomial SMD (Yang & Dalton, 2012). |SMD| < 0.1 conventionally indicates negligible imbalance (Austin, 2009); in small samples, |SMD| frequently exceeds 0.1 by sampling variation alone."),
@@ -2019,7 +2067,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 if (any_undefined) {
                     base_note <- paste(
                         base_note,
-                        .("Cells marked '-' indicate an undefined SMD (zero within-group variance, rank-deficient covariance under complete separation across groups, or fewer than 2 observations in a group) - not necessarily missing data.")
+                        .("Blank SMD cells and a dash in Balance indicate an undefined SMD. Possible causes include zero within-group variance, complete separation or too few observations in a group.")
                     )
                 }
                 tab$setNote("smd", base_note)
@@ -2069,6 +2117,12 @@ crosstableClass <- if (requireNamespace("jmvcore"))
             }
         ), # End of private list
         public = list(
+            #' @description Validate the R selection before loading columns.
+            #' @param noThrow Whether initialization errors are stored in the results.
+            init = function(noThrow = FALSE) {
+                private$.data <- .descriptivesInput(private$.data, self$options)
+                super$init(noThrow = noThrow)
+            },
             #' @description
             #' Generate R source code for Cross Table analysis
             #' @return Character string with R syntax for reproducible analysis

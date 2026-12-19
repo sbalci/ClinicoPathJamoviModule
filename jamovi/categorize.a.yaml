@@ -123,6 +123,8 @@ options:
     - name: seed
       title: Random seed
       type: Integer
+      min: -2147483647
+      max: 2147483647
       default: 20240101
       description:
           R: >
