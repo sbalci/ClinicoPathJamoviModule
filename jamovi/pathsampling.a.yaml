@@ -68,7 +68,7 @@ options:
       default: NULL
       description: >
         Sample number where outcome was first detected (e.g., which block first showed VI).
-        Leave as NA for negative cases. For positive cases, enter the sequential sample number (1, 2, 3, etc.).
+        Use NA for no observed detection. Resolve unknown or unrecorded positions before analysis.
 
     - name: positiveCount
       title: Positive Samples Count (Optional)
@@ -407,6 +407,11 @@ options:
         - name: empirical
           title: Empirical Proportion (requires positive count)
       default: auto
+      description: >
+        Geometric uses the reciprocal mean first position among observed detections.
+        In general, lymph node and omentum modes, auto pools positive counts over examined totals
+        for eligible detected cases when a positive count variable is supplied.
+        Neither method establishes clinical sensitivity.
 
     - name: showHeterogeneityTest
       title: Heterogeneity test
