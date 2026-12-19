@@ -3,7 +3,7 @@
 # jmvcore::Notice design where each notice was its own named result item; it returns
 # NULL now, so these tests were asserting against nothing.
 sp_notices <- function(res)
-  gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", paste(as.character(res$notices$content), collapse = " ")))
+  gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", .native_notice_text(res)))
 
 test_that("Type inference works correctly", {
   skip_if_not_installed('jmvReadWrite')

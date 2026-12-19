@@ -1,7 +1,7 @@
 # meddecide 1.1.1 release fixes (independent review 2026-10-21): DC2-01 / XA-01 zero-cell ratios,
 # DC2-02 Fagan verb and plot LR, DC2-03 never-positive / never-negative wording.
 
-rf_notices <- function(r) r$notices$content
+rf_notices <- function(r) .native_notice_text(r)
 rf_strip <- function(h) gsub("\\s+", " ", gsub("<[^>]+>", " ", h))
 rf_ci <- function(r, key) {
   df <- r$epirTable_number$asDF

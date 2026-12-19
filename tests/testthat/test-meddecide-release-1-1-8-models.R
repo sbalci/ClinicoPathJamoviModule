@@ -174,10 +174,10 @@ test_that("E-4 decisioncurve points to the range of benefit only when it is show
     base <- list(data = d, outcome = "y", outcomePositive = "Yes", models = "p1",
                  decisionRuleVar = NULL, decisionRulePositive = NULL)
     res <- .r118models_call("decisioncurve", base)
-    expect_match(res$notices$content, "Review the decision curves below.", fixed = TRUE)
-    expect_false(grepl("range of benefit below", res$notices$content, fixed = TRUE))
+    expect_match(.native_notice_text(res), "Review the decision curves below.", fixed = TRUE)
+    expect_false(grepl("range of benefit below", .native_notice_text(res), fixed = TRUE))
     res <- .r118models_call("decisioncurve", c(base, list(showBenefitRange = TRUE)))
-    expect_match(res$notices$content, "Review the decision curves and the range of benefit below.",
+    expect_match(.native_notice_text(res), "Review the decision curves and the range of benefit below.",
                  fixed = TRUE)
 })
 

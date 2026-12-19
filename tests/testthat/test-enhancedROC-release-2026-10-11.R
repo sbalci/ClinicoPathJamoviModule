@@ -91,9 +91,9 @@ test_that("F-04: no bootstrap AUC interval when one class has a single member", 
             expect_match(rel11_footnotes(r$aucSummary, col, "m"), single, fixed = TRUE)
         }
         expect_equal(r$aucSummary$asDF$auc, 50 / 99, tolerance = 1e-12)
-        expect_match(r$notices$content, "No AUC Interval: m", fixed = TRUE)
+        expect_match(.native_notice_text(r), "No AUC Interval: m", fixed = TRUE)
         # no BCa fallback is reported for an interval that is not shown
-        expect_false(grepl("Bias-Corrected Interval Not Available", r$notices$content, fixed = TRUE))
+        expect_false(grepl("Bias-Corrected Interval Not Available", .native_notice_text(r), fixed = TRUE))
     }
 
     # Multi-class: the one-member class 'C' gets no bootstrap interval; the others keep theirs.

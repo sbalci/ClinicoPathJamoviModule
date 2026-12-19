@@ -2629,6 +2629,11 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             }
         },
 
+        .showInstructions = function(html) {
+            self$results$instructions$setVisible(TRUE)
+            self$results$instructions$setContent(html)
+        },
+
         .run = function() {
             # Reset notice collection AND re-render immediately: a run that
             # produces zero notices must clear the previous run's text, which
@@ -2647,6 +2652,9 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # A nonempty blank HTML payload also replaces cached client content.
             # An empty string left the previous guidance visible after recovery.
             self$results$instructions$setContent('<div></div>')
+            # Guidance belongs to the empty state: the panel is hidden for a run that can
+            # proceed, and .showInstructions() brings it back with whatever it has to say.
+            self$results$instructions$setVisible(FALSE)
 
             # Clear every repopulated output too. Each .update*() starts with its
             # own deleteRows(), but those all run AFTER the four early returns
@@ -2715,7 +2723,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
 
                 # Keep detailed HTML guidance
                 instructions <- private$.generateInstructions()
-                self$results$instructions$setContent(instructions)
+                private$.showInstructions(instructions)
                 return()
             }
 
@@ -2734,7 +2742,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 }
                 # Detailed HTML guidance (body in R/swimmerplot-html.R)
                 mismatch_guidance <- swimmerplot_mismatch_guidance_html(self, safe_examples)
-                self$results$instructions$setContent(mismatch_guidance)
+                private$.showInstructions(mismatch_guidance)
                 jmvcore::reject(
                     .("Date/time input type was selected but the time variables contain numeric values. Switch Time Input Type to Raw values (or correct the data) and re-run."),
                     code = "time_type_mismatch")
@@ -2751,7 +2759,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 }
                 # (body in R/swimmerplot-html.R)
                 date_guidance <- swimmerplot_date_guidance_html(self, safe_format, safe_examples_date)
-                self$results$instructions$setContent(date_guidance)
+                private$.showInstructions(date_guidance)
                 # The analysis stops here. Without this the only notice on
                 # the page was "Time units", and every summary value came
                 # out NA with nothing saying why.
@@ -2781,7 +2789,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     "</ul>",
                     "</div>"
                 )
-                self$results$instructions$setContent(error_msg)
+                private$.showInstructions(error_msg)
                 safe_msg <- gsub("{", "(", gsub("}", ")", as.character(validation_result$message), fixed = TRUE), fixed = TRUE)
                 jmvcore::reject(safe_msg, code = "invalid_timeline")
             }
@@ -2979,7 +2987,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     "</ul>",
                     "</div>"
                 )
-                self$results$instructions$setContent(error_msg)
+                private$.showInstructions(error_msg)
                 # Preserve the original condition so jamovi records the failure.
                 # The instructions retain the detailed guidance without a second
                 # ERROR notice duplicating jamovi's analysis-level message.

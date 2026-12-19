@@ -74,7 +74,7 @@ test_that("quantile lines do not paint an unstyled grey ridge over the figure", 
 
     # histogram ridges cannot draw them: say so rather than ignore the option
     h <- rr_run(rr_data(), plot_type = "histogram_ridges", add_quantiles = TRUE, show_stats = FALSE)
-    expect_match(h$results$notices$content, "Quantile lines not available")
+    expect_match(.native_notice_text(h$results), "Quantile lines not available")
 })
 
 
@@ -85,7 +85,7 @@ test_that("a non-finite X value is dropped with a named warning instead of poiso
     d <- rr_data(); d$v[3] <- Inf
     a <- rr_run(d, show_stats = TRUE)
 
-    notices <- a$results$notices$content
+    notices <- .native_notice_text(a$results)
     expect_match(notices, "Non-finite values removed")
     expect_false(grepl("Data Validation Error", notices, fixed = TRUE))
 
@@ -100,7 +100,7 @@ test_that("a non-finite X value is dropped with a named warning instead of poiso
     d10 <- data.frame(v = c(1, 2, 3, 4, Inf, 6, 7, 8, 9, 10),
                       g = factor(rep(c("A", "B"), each = 5)))
     a10 <- rr_run(d10, show_stats = TRUE)
-    expect_match(a10$results$notices$content, "Non-finite values removed")
+    expect_match(.native_notice_text(a10$results), "Non-finite values removed")
     expect_true(all(is.finite(a10$results$statistics$asDF$mean)))
     expect_false(grepl("Inf", a10$results$reportSummary$content, fixed = TRUE))
 })
@@ -126,7 +126,7 @@ test_that("a comparison that cannot be tested says so in the Method column and i
     tbl <- a$results$tests$asDF
     expect_true("not testable (n < 2)" %in% tbl$method)
     expect_false("parametric" %in% tbl$method)
-    expect_match(a$results$notices$content, "Insufficient observations")
+    expect_match(.native_notice_text(a$results), "Insufficient observations")
 })
 
 
@@ -139,7 +139,7 @@ test_that("reusing the Y variable as Fill or Facet still produces comparisons, w
         a <- do.call(rr_run, c(list(d), stats::setNames(list("g"), opt),
                                list(show_stats = TRUE)))
         expect_gt(a$results$tests$rowCount, 0)
-        expect_match(a$results$notices$content, "Grouping variable reused")
+        expect_match(.native_notice_text(a$results), "Grouping variable reused")
     }
 })
 
@@ -152,7 +152,8 @@ test_that("re-running the same analysis does not duplicate table rows", {
     # which .generateReportSummary swallows, degrading the copy-ready Method line
     # from the test actually used back to the option label. clearWith only lists
     # the variable options, so any visual change (scale, alpha, theme) hit this.
-    o <- ClinicoPath:::jjridgesOptions$new(x_var = "v", y_var = "g", show_stats = TRUE)
+    o <- ClinicoPath:::jjridgesOptions$new(x_var = "v", y_var = "g", show_stats = TRUE,
+                                          showReportSummary = TRUE)
     a <- ClinicoPath:::jjridgesClass$new(options = o, data = rr_data())
     a$init()
 
@@ -227,13 +228,13 @@ test_that("a factor level with no rows is not reported as an undersized group", 
     d <- data.frame(v = rnorm(40),
                     g = factor(rep(c("A", "B"), 20), levels = c("A", "B", "Z")))
     a <- rr_run(d, x_var = "v", y_var = "g")
-    expect_false(grepl("Z", a$results$notices$content))
-    expect_false(grepl("fewer than", a$results$notices$content))
+    expect_false(grepl("Z", .native_notice_text(a$results)))
+    expect_false(grepl("fewer than", .native_notice_text(a$results)))
     expect_equal(a$results$statistics$rowCount, 2L)
 
     # a genuinely small group is still reported
     d2 <- data.frame(v = c(rnorm(20), 1, 2), g = factor(c(rep("A", 20), "B", "B")))
-    expect_true(grepl("fewer than 3", rr_run(d2, x_var = "v", y_var = "g")$results$notices$content))
+    expect_true(grepl("fewer than 3", .native_notice_text(rr_run(d2, x_var = "v", y_var = "g")$results)))
 })
 
 
@@ -252,7 +253,7 @@ test_that("library chatter does not leak into the Analysis Notes panel", {
     quant <- rr_capture({
         b <- rr_run(rr_data(), x_var = "v", y_var = "g",
                     add_quantiles = TRUE, quantiles = "abc, 5")
-        expect_true(grepl("Invalid quantiles", b$results$notices$content))
+        expect_true(grepl("Invalid quantiles", .native_notice_text(b$results)))
     })
     expect_false(any(grepl("NAs introduced by coercion", quant$warnings)))
 })
@@ -281,7 +282,7 @@ test_that("the clinical preset tables in R and JavaScript do not drift apart", {
 
     # ---- R side: list("<option>", <value>, "<label>") rows inside .PRESETS ----
     b_start <- grep("^\\s*\\.PRESETS = list\\(", b_src)
-    b_end   <- grep("^\\s*\\.applyClinicalPreset = function\\(\\)", b_src)
+    b_end   <- grep("^\\s*\\.applyClinicalPreset = function\\(", b_src)
     expect_length(b_start, 1L); expect_length(b_end, 1L)
     b_block <- b_src[b_start:(b_end - 1L)]
 
@@ -339,9 +340,8 @@ test_that("the preset banner survives the options panel already carrying the val
     # and would simply disappear for every GUI user; it is now built from the preset table.
     d <- rr_data()
     a <- rr_run(d, x_var = "v", y_var = "g", clinicalPreset = "biomarker_distribution")
-    expect_true(a$results$warnings$visible)
-    expect_match(a$results$warnings$content, "Biomarker Distribution")
-    expect_match(a$results$warnings$content, "Cliff's delta effect size", fixed = TRUE)
+    expect_match(.native_notice_text(a$results), "Biomarker Distribution")
+    expect_match(.native_notice_text(a$results), "Cliff's delta effect size", fixed = TRUE)
 
     # simulate the GUI: the user's options already hold every preset value
     o <- ClinicoPath:::jjridgesOptions$new(
@@ -355,8 +355,7 @@ test_that("the preset banner survives the options panel already carrying the val
     b$init(); b$.__enclos_env__$private$.run()
 
     expect_length(b$.__enclos_env__$private$overrides, 0L)   # nothing left to override
-    expect_true(b$results$warnings$visible)                  # banner still shown
-    expect_match(b$results$warnings$content, "Biomarker Distribution")
+    expect_match(.native_notice_text(b$results), "Biomarker Distribution")
 
     # and both routes produce the same analysis
     expect_equal(b$results$tests$rowCount, a$results$tests$rowCount)

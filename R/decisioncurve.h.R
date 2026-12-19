@@ -420,7 +420,6 @@ decisioncurveResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
     active = list(
         instructions = function() private$.items[["instructions"]],
         procedureNotes = function() private$.items[["procedureNotes"]],
-        notices = function() private$.items[["notices"]],
         resultsTable = function() private$.items[["resultsTable"]],
         benefitRangeTable = function() private$.items[["benefitRangeTable"]],
         clinicalImpactTable = function() private$.items[["clinicalImpactTable"]],
@@ -470,24 +469,6 @@ decisioncurveResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "thresholdMin",
                     "thresholdMax",
                     "thresholdStep",
-                    "modelNames",
-                    "clinicalDecisionRule",
-                    "decisionRuleVar",
-                    "decisionRulePositive",
-                    "decisionRuleLabel")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "outcome",
-                    "outcomePositive",
-                    "models",
-                    "thresholdRange",
-                    "thresholdMin",
-                    "thresholdMax",
-                    "thresholdStep",
-                    "selectedThresholds",
                     "modelNames",
                     "clinicalDecisionRule",
                     "decisionRuleVar",
@@ -1252,7 +1233,6 @@ decisioncurveBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' \tabular{llllll}{
 #'   \code{results$instructions} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$procedureNotes} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$resultsTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$benefitRangeTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$clinicalImpactTable} \tab \tab \tab \tab \tab a table \cr

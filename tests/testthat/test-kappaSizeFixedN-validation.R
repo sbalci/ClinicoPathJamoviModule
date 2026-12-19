@@ -173,7 +173,7 @@ test_that("C14 RD2012 Table 4 footnote a: the row with 'extremely small' expecte
     for (k in seq_along(2:6)) {
         res <- vfn_run(outcome = "5", kappa0 = 0.66, props = "0.01, 0.12, 0.33, 0.36, 0.18",
                        raters = as.character((2:6)[k]), alpha = 0.025, n = c(161L, 97L, 76L, 65L, 58L)[k])
-        expect_match(res$notices$content, "Sparse categories.", fixed = TRUE)
+        expect_match(.kappa_warnings(res), "Sparse categories.", fixed = TRUE)
     }
 })
 
@@ -187,7 +187,7 @@ test_that("C14 3-5 categories: the sparse notice is Cochran's rule on the cells 
         rf <- vfn_root(d$K, d$R, d$p, d$k0, d$n, crit); rr <- vfn_rml_root(d$K, d$R, d$p, d$k0, d$n, crit)
         cells <- if (rr < rf) vfn_cells(d$K, d$R, vfn_rml_fit(d$K, d$R, d$p, d$k0, rr)$props, rr)
                  else vfn_cells(d$K, d$R, d$p, rf)
-        expect_identical(grepl("Sparse categories.", res$notices$content, fixed = TRUE), vfn_cochran(d$n * cells))
+        expect_identical(grepl("Sparse categories.", .kappa_warnings(res), fixed = TRUE), vfn_cochran(d$n * cells))
     }
 })
 
@@ -211,7 +211,7 @@ test_that("C16 kappaSize's walk out of the model is never shown; the in-model ro
         reest <- !(K == 2 && R == 2)
         expect_gte(b, vfn_floor(K, R, if (reest) rep(1 / K, K) else pv) - 0.0005)
         if (K > 2) expect_identical(vfn_bound_str(res), if (K == 5) "-0.037" else "-0.062")
-        expect_match(res$notices$content, "This sample size cannot demonstrate agreement.", fixed = TRUE)
+        expect_match(.kappa_warnings(res), "This sample size cannot demonstrate agreement.", fixed = TRUE)
         expect_match(vfn_flat(res$text_summary$content), "stepped past the lowest agreement the model allows", fixed = TRUE)
     }
 })
@@ -253,8 +253,8 @@ test_that("C13 with kappa0 <= 0.40 no design reaches 0.40; just above 0.40 one d
     # 0.40 (Codex: 0.40013 at n = 1e6); just above 0.40 that is not true of every design (IR-04, tested in
     # the release-review file), which is why the remedy is chosen by .liftable()
     expect_gte(best(0.4009), 0.40); expect_gte(best(0.41), 0.40)
-    expect_false(grepl("cannot support a reliability claim", vfn_run(kappa0 = 0.4009, props = "0.5",
-                       alpha = 0.2, n = 1000000L)$notices$content, fixed = TRUE))
+    expect_false(grepl("cannot support a reliability claim", .kappa_warnings(vfn_run(kappa0 = 0.4009, props = "0.5",
+                       alpha = 0.2, n = 1000000L)), fixed = TRUE))
 })
 
 test_that("C02/C03/C04/C19 the panes agree and echo the inputs", {
@@ -329,17 +329,17 @@ test_that("VAL-kappaSizeFixedN-01 verdicts use the solved bound, not kappaSize's
     expect_equal((0.2 - sqrt(t * (1 + t - 0.04))) / (1 + t), 0.000532, tolerance = 1e-3)
     r68 <- vfn_run(kappa0 = 0.2, props = "0.5", n = 68L)
     expect_identical(vfn_bound_str(r68), "0.00053")
-    expect_false(grepl("This sample size cannot demonstrate agreement.", r68$notices$content, fixed = TRUE))
+    expect_false(grepl("This sample size cannot demonstrate agreement.", .kappa_warnings(r68), fixed = TRUE))
     expect_false(grepl("at or below zero", r68$text2$content, fixed = TRUE))
     expect_false(grepl("e-16", paste(r68$text1$content, r68$text2$content, r68$text_summary$content), fixed = TRUE))
     # defaults at n = 83: exact limit 0.40012 - not "a bound under 0.40" (kappaSize walked to 0.3999999999999998)
     expect_gt(vfn_root(2, 2, 0.2, 0.6, 83, vfn_crit(0.05)), 0.40)
     r83 <- vfn_run(n = 83L)
     expect_identical(vfn_bound_str(r83), "0.400")
-    expect_false(grepl("This design cannot support a reliability claim.", r83$notices$content, fixed = TRUE))
+    expect_false(grepl("This design cannot support a reliability claim.", .kappa_warnings(r83), fixed = TRUE))
     # and on the other side of the threshold the amber block still fires (n = 82: exact limit below 0.40)
     expect_lt(vfn_root(2, 2, 0.2, 0.6, 82, vfn_crit(0.05)), 0.40)
-    expect_match(vfn_run(n = 82L)$notices$content, "This design cannot support a reliability claim.", fixed = TRUE)
+    expect_match(.kappa_warnings(vfn_run(n = 82L)), "This design cannot support a reliability claim.", fixed = TRUE)
 })
 
 test_that("VAL-kappaSizeFixedN-02 binary 3+ raters: the sparse notice judges the pooled cells of the 1-df test", {
@@ -350,7 +350,7 @@ test_that("VAL-kappaSizeFixedN-02 binary 3+ raters: the sparse notice judges the
         b <- vfn_bound(res)
         expect_false(vfn_cochran(d$n * vfn_binP(d$R, d$p, b)))
         expect_true(vfn_cochran(d$n * vfn_binU(d$R, d$p, b)))       # what the old rule judged
-        expect_false(grepl("Sparse categories.", res$notices$content, fixed = TRUE))
+        expect_false(grepl("Sparse categories.", .kappa_warnings(res), fixed = TRUE))
     }
 })
 
@@ -362,7 +362,7 @@ test_that("VAL-kappaSizeFixedN-03 3+ raters / 3-5 categories: the bound also hol
     expect_true(vfn_shown_ok(vfn_bound(res), vfn_gov(2, 6, c(.05, .95), 0.7, 50, 0.05)))
     expect_identical(vfn_fixed_shown(res), 0.405)
     expect_lt(vfn_bound(res), 0.40)                                  # crosses 0.40 once re-estimated
-    expect_match(res$notices$content, "This design cannot support a reliability claim.", fixed = TRUE)
+    expect_match(.kappa_warnings(res), "This design cannot support a reliability claim.", fixed = TRUE)
     for (r in list(vfn_run(props = "0.1", raters = "4"),
                    vfn_run(outcome = "3", kappa0 = 0.44, props = "0.11, 0.70, 0.19", raters = "3", n = 171L)))
         expect_match(r$methodology$content, "maximum likelihood", fixed = TRUE)
@@ -379,10 +379,10 @@ test_that("VAL-kappaSizeFixedN-04 the bound is within 0.001 of the exact root an
 
 test_that("VAL-kappaSizeFixedN-05 a study below the documented ~25 subjects carries the caveat", {
     res <- vfn_run(props = "0.5", n = 20L)     # dense cells (6.2 / 7.6 / 6.2), so no sparse box
-    expect_false(grepl("Sparse categories.", res$notices$content, fixed = TRUE))
-    expect_match(res$notices$content, "Small sample.", fixed = TRUE)
-    expect_match(res$notices$content, "below 25", fixed = TRUE)
-    expect_false(grepl("Small sample.", vfn_run(props = "0.5", n = 25L)$notices$content, fixed = TRUE))
+    expect_false(grepl("Sparse categories.", .kappa_warnings(res), fixed = TRUE))
+    expect_match(.kappa_warnings(res), "Small sample.", fixed = TRUE)
+    expect_match(.kappa_warnings(res), "below 25", fixed = TRUE)
+    expect_false(grepl("Small sample.", .kappa_warnings(vfn_run(props = "0.5", n = 25L)), fixed = TRUE))
 })
 
 test_that("VAL-kappaSizeFixedN-06 the models and the scale the output relies on are citable from it", {
@@ -399,8 +399,8 @@ test_that("VAL-kappaSizeFixedN-07 the sparse remedy does not offer a larger alph
     expect_true(vfn_cochran(100 * vfn_cells(2, 2, 0.05, vfn_bound(res))))
     res20 <- vfn_run(props = "0.05", n = 100L, alpha = 0.2)
     expect_true(vfn_cochran(100 * vfn_cells(2, 2, 0.05, vfn_bound(res20))))   # still sparse at alpha .20
-    expect_match(res$notices$content, "Sparse categories.", fixed = TRUE)
-    expect_false(grepl("relaxing the significance level", res$notices$content, fixed = TRUE))
+    expect_match(.kappa_warnings(res), "Sparse categories.", fixed = TRUE)
+    expect_false(grepl("relaxing the significance level", .kappa_warnings(res), fixed = TRUE))
 })
 
 # ---------------------------------------------------------------------------------------------

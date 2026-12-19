@@ -200,8 +200,7 @@ test_that("a continuous dependent variable is coerced, and the slice count is fl
   test_data_numeric$numeric_var <- rnorm(nrow(test_data_numeric))
 
   res <- jjpiestats(data = test_data_numeric, dep = "numeric_var")
-  n <- gsub("[[:space:]]+", " ", paste(as.character(res$notices$content), collapse = " "))
-  expect_match(n, "Too many slices to read")
+  expect_match(.native_notice_text(res), "Too many slices to read")
 })
 
 # ═══════════════════════════════════════════════════════════
@@ -231,9 +230,8 @@ test_that("jjpiestats handles invalid ratio specifications", {
   # The ratio guards ran inside .plot1/.plot2/.plot4 - during .plot(), where
   # jamovi discards notices - so nothing was signalled and nothing was displayed:
   # the proportion test silently used equal proportions. They now report in the
-  # notices panel, which is what these two cases must assert.
-  notices <- function(res)
-    gsub("[[:space:]]+", " ", paste(as.character(res$notices$content), collapse = " "))
+  # run notices, which is what these two cases must assert.
+  notices <- .native_notice_text
 
   # Wrong number of ratios
   n1 <- notices(jjpiestats(

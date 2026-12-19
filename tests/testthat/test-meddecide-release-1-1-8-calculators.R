@@ -28,7 +28,7 @@ test_that("F-1 kappaSizeCI never reports fewer than 11 subjects, and its panes a
                         showSummary = TRUE, showExplanations = TRUE)
     head1 <- r$text1$content
     expect_match(head1, "Required sample size: 11", fixed = TRUE)
-    expect_match(.r118calculators_text(r$notices$content), "Required sample size: 11 subjects", fixed = TRUE)
+    expect_match(.r118calculators_text(.kappa_notes(r)), "Required sample size: 11 subjects", fixed = TRUE)
     expect_match(r$text_summary$content, "A minimum of 11 subjects", fixed = TRUE)
     expect_false(grepl("the required\nsample size is 4", r$text_summary$content, fixed = TRUE))
     # The closed-form value stays visible, with the reason it is not reported.
@@ -44,7 +44,7 @@ test_that("F-2 kappaSizeCI states the plug-in coverage range found by simulation
     # Independent simulation (binary, 6 raters, p 0.05, kappa 0.6, n 600, 3000 reps): plug-in
     # coverage 0.864, so "0.91 to 0.93" understated the worst case.
     r <- ns$kappaSizeCI(props = "0.05, 0.95", raters = "6", showExplanations = TRUE)
-    txt <- .r118calculators_text(r$notices$content)
+    txt <- .r118calculators_text(.kappa_notes(r))
     expect_match(txt, "about 0.86 to 0.93 instead of 0.95", fixed = TRUE)
     expect_match(txt, "lowest with many raters and a rare category", fixed = TRUE)
 })

@@ -19,24 +19,28 @@
 #' @return List with NRI components and exploratory percentile intervals. The
 #'   compatibility field `p_value` is `NA`: refitted apparent bootstrap tail
 #'   fractions are not calibrated null-hypothesis tests.
+#' @param translate Function applied to each warning and error message; an analysis passes its
+#'   translator.
 #' @export
 bootstrapNRI <- function(new_values, ref_values, actual,
                          direction = ">=", thresholds = NULL,
-                         n_boot = 1000, conf_level = 0.95) {
+                         n_boot = 1000, conf_level = 0.95,
+                         translate = function(text) text) {
+    . <- translate
     # Validate inputs
     n <- length(actual)
     if (length(new_values) != n || length(ref_values) != n) {
-        stop("All input vectors must have the same length")
+        stop(.("All input vectors must have the same length"))
     }
 
     if (!all(actual %in% c(0, 1))) {
-        stop("Actual values must be binary (0 or 1)")
+        stop(.("Actual values must be binary (0 or 1)"))
     }
 
     # Validate and deduplicate thresholds if provided
     if (!is.null(thresholds)) {
         if (any(!is.finite(thresholds)) || any(thresholds <= 0) || any(thresholds >= 1)) {
-            stop("Thresholds must be between 0 and 1")
+            stop(.("Thresholds must be between 0 and 1"))
         }
         thresholds <- sort(unique(thresholds))
     }
@@ -104,7 +108,7 @@ bootstrapNRI <- function(new_values, ref_values, actual,
     boot_non_event_nri <- boot_non_event_nri[valid_idx]
 
     if (length(boot_nri) == 0L) {
-        warning("All bootstrap replicates failed; no confidence interval or p-value can be computed.",
+        warning(.("All bootstrap replicates failed; no confidence interval or p-value can be computed."),
                 call. = FALSE)
         return(list(
             nri = original_nri$nri,
@@ -120,15 +124,12 @@ bootstrapNRI <- function(new_values, ref_values, actual,
     }
 
     if (length(boot_nri) < n_boot * 0.5) {
-        warning("Many bootstrap samples failed - results may be unreliable")
+        warning(.("Many bootstrap samples failed - results may be unreliable"))
     }
     if (isTRUE(original_nri$fit_warning) || warning_boots > 0L) {
-        warning(sprintf(
-            paste0(
-                "Logistic calibration showed separation or non-convergence in the original ",
-                "fit or %d of %d bootstrap replicates; NRI and its interval may be unstable."
-            ),
-            warning_boots, n_boot
+        warning(.pasteT(
+            .("Logistic calibration showed separation or non-convergence in the original fit or {failed} of {total} bootstrap replicates; NRI and its interval may be unstable."),
+            failed = warning_boots, total = as.integer(n_boot)
         ), call. = FALSE)
     }
 
@@ -171,6 +172,8 @@ bootstrapNRI <- function(new_values, ref_values, actual,
 #' @return List containing NRI components
 computeNRI <- function(new_values, ref_values, actual,
                        direction = ">=", thresholds = NULL, warn = TRUE) {
+    # i18n-exempt: the warnings fire only with warn = TRUE, for a direct R caller; bootstrapNRI(),
+    #   the one caller inside an analysis, passes warn = FALSE and reports its own translated caution
     # Convert to probabilities
     new_probs <- raw_to_prob(new_values, actual, direction, warn = FALSE)
     ref_probs <- raw_to_prob(ref_values, actual, direction, warn = FALSE)
@@ -339,6 +342,8 @@ computeNRI <- function(new_values, ref_values, actual,
 #'   set this to `FALSE` and report one aggregate diagnostic instead.
 #' @export
 raw_to_prob <- function(values, actual, direction = ">=", warn = TRUE) {
+    # i18n-exempt: argument checks and a warn = TRUE diagnostic for direct R callers; the
+    #   bootstrap callers pass complete cases and warn = FALSE
     # Validate inputs
     if (length(values) != length(actual)) {
         stop("Values and actual must have the same length")
@@ -440,23 +445,27 @@ raw_to_prob <- function(values, actual, direction = ">=", warn = TRUE) {
 #' @keywords internal
 #' @return List with apparent IDI and exploratory percentile intervals. The
 #'   compatibility field `p_value` is `NA`; no null test is provided.
+#' @param translate Function applied to each warning and error message; an analysis passes its
+#'   translator.
 #' @export
 bootstrapIDI <- function(new_values, ref_values, actual,
                          direction = ">=", n_boot = 1000,
-                         conf_level = 0.95) {
+                         conf_level = 0.95,
+                         translate = function(text) text) {
+    . <- translate
     # Validate inputs
     n <- length(actual)
     if (length(new_values) != n || length(ref_values) != n) {
-        stop("All input vectors must have the same length")
+        stop(.("All input vectors must have the same length"))
     }
     
     if (n_boot < 100) {
-        warning("Low number of bootstrap iterations may produce unreliable results")
+        warning(.("Low number of bootstrap iterations may produce unreliable results"))
     }
     
     # Ensure actual is binary
     if (!all(actual %in% c(0, 1))) {
-        stop("Actual values must be binary (0 or 1)")
+        stop(.("Actual values must be binary (0 or 1)"))
     }
     
     # Original IDI calculation
@@ -471,7 +480,7 @@ bootstrapIDI <- function(new_values, ref_values, actual,
     
     # Check for events and non-events
     if (sum(events) == 0 || sum(non_events) == 0) {
-        warning("No events or non-events found in data")
+        warning(.("No events or non-events found in data"))
         return(list(idi = NA, ci_lower = NA, ci_upper = NA, p_value = NA))
     }
     
@@ -538,7 +547,7 @@ bootstrapIDI <- function(new_values, ref_values, actual,
         # Nothing to summarise. Returning quantile(numeric(0)) and
         # mean(logical(0)) would hand back ci = NA and p = NaN with no
         # indication that every replicate had failed.
-        warning("All bootstrap replicates failed; no confidence interval or p-value can be computed.",
+        warning(.("All bootstrap replicates failed; no confidence interval or p-value can be computed."),
                 call. = FALSE)
         return(list(idi = original_idi, ci_lower = NA_real_, ci_upper = NA_real_,
                     p_value = NA_real_, n_valid_boots = 0,
@@ -547,16 +556,13 @@ bootstrapIDI <- function(new_values, ref_values, actual,
     }
 
     if (length(boot_idi_valid) < n_boot * 0.5) {
-        warning(sprintf("Only %d of %d bootstrap replicates succeeded - results may be unreliable",
-                        length(boot_idi_valid), n_boot), call. = FALSE)
+        warning(.pasteT(.("Only {valid} of {total} bootstrap replicates succeeded - results may be unreliable"),
+                        valid = length(boot_idi_valid), total = as.integer(n_boot)), call. = FALSE)
     }
     if (original_fit_warning || warning_boots > 0L) {
-        warning(sprintf(
-            paste0(
-                "Logistic calibration showed separation or non-convergence in the original ",
-                "fit or %d of %d bootstrap replicates; IDI and its interval may be unstable."
-            ),
-            warning_boots, n_boot
+        warning(.pasteT(
+            .("Logistic calibration showed separation or non-convergence in the original fit or {failed} of {total} bootstrap replicates; IDI and its interval may be unstable."),
+            failed = warning_boots, total = as.integer(n_boot)
         ), call. = FALSE)
     }
     

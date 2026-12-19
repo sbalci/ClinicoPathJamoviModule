@@ -394,7 +394,7 @@ test_that("S3-3: decisioncombine heatmap colors exact-zero ratios at low pole an
 
     # Forest notice separates exact-zero rows from unestimable rows
     a_for <- .r117_dcomb(d, t2 = "t2", t3 = NULL, showForest = TRUE, filterStatistic = "all")
-    notices <- .r117_text(a_for$results$notices$content)
+    notices <- .r117_text(.native_notice_text(a_for$results))
     expect_match(notices, "ratio estimate of exactly 0", fixed = TRUE)
     expect_match(notices, "cannot be placed on a logarithmic axis", fixed = TRUE)
 
@@ -402,7 +402,7 @@ test_that("S3-3: decisioncombine heatmap colors exact-zero ratios at low pole an
     d_zero_only <- mk(c("+/+" = 0L, "+/-" = 0L, "-/+" = 6L, "-/-" = 4L),
                       c("+/+" = 1L, "+/-" = 1L, "-/+" = 10L, "-/-" = 88L))
     a_zo <- .r117_dcomb(d_zero_only, t2 = "t2", t3 = NULL, showForest = TRUE, filterStatistic = "lrPos")
-    notices_zo <- .r117_text(a_zo$results$notices$content)
+    notices_zo <- .r117_text(.native_notice_text(a_zo$results))
     expect_match(notices_zo, "ratio estimate of exactly 0", fixed = TRUE)
     expect_false(grepl("have no estimate with a confidence interval", notices_zo, fixed = TRUE))
 })
@@ -527,14 +527,14 @@ test_that("S4: decisioncalculator chance-diagonal Fagan keeps drawable=TRUE with
     ns <- .r117_ns()
     r <- ns$decisioncalculator(TP = 10, FP = 10, FN = 20, TN = 20, fagan = TRUE)
     expect_true(isTRUE(r$plot1$state$drawable))
-    expect_match(r$notices$content, "Uninformative test on Fagan nomogram", fixed = TRUE)
+    expect_match(.native_notice_text(r), "Uninformative test on Fagan nomogram", fixed = TRUE)
 })
 
 test_that("S4: decision qualifies Youden's Index interpretation when 95% CI includes 0", {
     # Small sample: TP=3, FP=1, FN=1, TN=3 -> J = 0.500 (Acceptable band), Agresti-Caffo 95% CI includes 0
     r_small <- .r117_dec(.r117_mk2x2(3L, 1L, 1L, 3L),
                          showClinicalInterpretation = TRUE, showNaturalLanguage = TRUE)
-    notices <- .r117_text(r_small$notices$content)
+    notices <- .r117_text(.native_notice_text(r_small))
     interp <- .r117_text(r_small$clinicalInterpretation$content)
     summary <- .r117_text(r_small$naturalLanguageSummary$content)
 
@@ -547,7 +547,7 @@ test_that("S4: decision qualifies Youden's Index interpretation when 95% CI incl
     # Larger sample: TP=35, FP=15, FN=15, TN=35 -> J = 0.400, 95% CI strictly above 0
     r_large <- .r117_dec(.r117_mk2x2(35L, 15L, 15L, 35L),
                          showClinicalInterpretation = TRUE, showNaturalLanguage = TRUE)
-    expect_false(grepl("Discrimination is not established", .r117_text(r_large$notices$content), fixed = TRUE))
+    expect_false(grepl("Discrimination is not established", .r117_text(.native_notice_text(r_large)), fixed = TRUE))
     expect_false(grepl("Point estimate only:", .r117_text(r_large$clinicalInterpretation$content), fixed = TRUE))
     expect_false(grepl("Precision Caveat:", .r117_text(r_large$naturalLanguageSummary$content), fixed = TRUE))
 })

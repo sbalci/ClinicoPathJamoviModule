@@ -1037,7 +1037,9 @@ test_that("severity messages all arrive in one panel", {
   # line and custom-reference notes to `validationReport`, and the data-quality
   # messages to `instructions` - three Html side-channels the notices panel never
   # mentioned. Both Html items are now retired; nothing writes a severity message
-  # outside .addNotice(), and no setVisible(FALSE) remains in the file.
+  # outside .addNotice(), and nothing but the empty-state guidance panel is ever
+  # hidden: a run that can proceed hides `instructions` (2026-12-18), which carries
+  # guidance and never a severity message.
   # the low-cell Fisher warning (was warningNotice) - sw_asym gives a 2-vs-8 split
   expect_match(sw_strip(sw_groups(sw_asym)$notices$content), "counts below 5")
 
@@ -1080,7 +1082,8 @@ test_that("severity messages all arrive in one panel", {
   # source, which is what a developer controls.)
   src <- readLines(testthat::test_path("..", "..", "R", "swimmerplot.b.R"), warn = FALSE)
   skip_if(length(src) == 0, "source not available from the installed package")
-  expect_equal(length(grep("setVisible\\(FALSE\\)", src)), 0)
+  hidden <- grep("setVisible\\(FALSE\\)", src, value = TRUE)
+  expect_true(all(grepl("results$instructions$setVisible(FALSE)", hidden, fixed = TRUE)))
   expect_equal(length(grep("warningNotice|validationReport", src)), 0)
   ryaml <- readLines(testthat::test_path("..", "..", "jamovi", "swimmerplot.r.yaml"), warn = FALSE)
   expect_equal(length(grep("name: (warningNotice|validationReport)", ryaml)), 0)

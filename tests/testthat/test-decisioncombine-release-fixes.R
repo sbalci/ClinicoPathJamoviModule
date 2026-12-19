@@ -5,7 +5,7 @@
 #               (shared rule .diagRatioRules(), R/utils-diagnostic-ratios.R)
 #   DC-01 (S3)  cells undefined by design are written as "" (an empty cell), not NA_real_,
 #               which jamovi prints as "NaN"
-#   M1          an empty notices panel is "<div></div>", not "" (the client skips "")
+#   M1          a run with no notices hides the banners of an earlier one (native since 2026-12-19)
 #   XA-04 (S3)  the proportions CI table names its interval method (Wilson)
 #   DC-02 (S4)  the About panel no longer says correlated tests make Parallel/Serial "worse"
 #
@@ -65,7 +65,7 @@ test_that("XA-01 an empty numerator gives LR+ and DOR of exactly 0, not the Hald
     expect_match(ratios$notes$zero_ratio_ci$note, "Test 1 alone", fixed = TRUE)
     expect_match(ratios$notes$zero_ratio_ci$note, "runs from 0 to the upper limit", fixed = TRUE)
     # No ratio in this fixture has an empty denominator with a non-empty numerator.
-    expect_false(grepl("Continuity Correction", res$notices$content, fixed = TRUE))
+    expect_false(grepl("Continuity Correction", .native_notice_text(res), fixed = TRUE))
 })
 
 test_that("XA-01 no displayed LR+ or DOR points the opposite way to the 2x2 it comes from", {
@@ -128,12 +128,15 @@ test_that("DC-01 undefined-by-design cells are empty strings, never a numeric NA
     expect_true(is.numeric(comb$asDF$lrPos))
 })
 
-test_that("M1 an empty notices panel is '<div></div>', which the client does not skip", {
+test_that("M1 a run with no notices hides the banners of an earlier one", {
     a <- .rf_xa01()
     priv <- a$.__enclos_env__$private
+    priv$.noticeList <- list(list(type = "WARNING", title = "Earlier", content = "left from the last run"))
+    priv$.renderNotices()
+    expect_match(.native_notice_text(a$results), "Earlier: left from the last run", fixed = TRUE)
     priv$.noticeList <- list()
     priv$.renderNotices()
-    expect_identical(a$results$notices$content, "<div></div>")
+    expect_identical(.native_notice_text(a$results), "")
 })
 
 test_that("XA-04 the proportions CI table names the Wilson method", {

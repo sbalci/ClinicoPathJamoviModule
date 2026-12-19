@@ -377,7 +377,7 @@ expect_multiclass_only <- function(result) {
   expect_gt(result$results$multiClassAUC$rowCount, 0)
   expect_gt(result$results$multiClassAverage$rowCount, 0)
   expect_equal(result$results$aucSummary$rowCount, 0)
-  expect_match(paste(result$results$notices$content, collapse = " "),
+  expect_match(paste(.native_notice_text(result$results), collapse = " "),
                "Binary ROC tables need a positive class", fixed = TRUE)
   expect_true(all(result$results$outcomeCoding$asDF$role == "Class in the multi-class analysis"))
 }
@@ -430,10 +430,10 @@ test_that("enhancedROC performs multi-class ROC with OVO + weighted", {
   # Hand-Till OVO averages over class PAIRS, so there is no prevalence-weighted
   # version of it. Ticking "weighted" must say so rather than quietly report the
   # unweighted value; rgba(202, 138, 4, 0.12) is .renderNotices()'s WARNING panel.
-  notices <- paste(result$results$notices$content, collapse = " ")
+  notices <- paste(.native_notice_text(result$results), collapse = " ")
   expect_match(notices, "Weighted Averaging Is Not Available with the One-vs-One Strategy",
                fixed = TRUE)
-  expect_match(notices, "rgba(202, 138, 4, 0.12)", fixed = TRUE)
+  expect_true(.native_notice_has(result$results, "WARNING", "Weighted Averaging Is Not Available"))
 })
 
 # ═══════════════════════════════════════════════════════════

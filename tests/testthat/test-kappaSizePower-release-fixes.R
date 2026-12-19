@@ -7,7 +7,7 @@ kpr_run <- function(...) {
         list(...))
     do.call(ClinicoPath::kappaSizePower, args)
 }
-kpr_cat <- function(r) grepl("Expected proportions treated as known.", r$notices$content, fixed = TRUE)
+kpr_cat <- function(r) grepl("Expected proportions treated as known.", .kappa_notes(r), fixed = TRUE)
 
 test_that("KSP-21-01: the 3-5 category note fires on the under-powered 3+ rater designs", {
     # Simulated power at the published N for a stated 0.80 (review block F-CAT/F-X, R = 2000): the old
@@ -24,7 +24,7 @@ test_that("KSP-21-01: the 3-5 category note fires on the under-powered 3+ rater 
     for (d in short) {
         r <- do.call(kpr_run, d)
         expect_true(kpr_cat(r), info = paste(d, collapse = " "))
-        expect_match(gsub("\\s+", " ", r$notices$content), "below 0.75 in 8 of 12 designs", fixed = TRUE)
+        expect_match(gsub("\\s+", " ", .kappa_notes(r)), "below 0.75 in 8 of 12 designs", fixed = TRUE)
     }
     # two raters reached the target (0.785, 0.805): no note
     expect_false(kpr_cat(kpr_run(raters = "2", props = "0.1, 0.3, 0.6")))
@@ -34,7 +34,7 @@ test_that("KSP-21-01: the 3-5 category note fires on the under-powered 3+ rater 
 })
 
 test_that("KSP-21-01: the Methodology no longer claims the note flags only large losses", {
-    m <- gsub("\\s+", " ", kpr_run()$notices$content)
+    m <- gsub("\\s+", " ", .kappa_notes(kpr_run()))
     expect_false(grepl("a note flags designs where the loss is likely to be large", m, fixed = TRUE))
     expect_match(m, "with three to five categories and three or more raters", fixed = TRUE)
     t2 <- gsub("\\s+", " ", kpr_run()$text2$content)

@@ -78,19 +78,10 @@
          fixed = TRUE)
 }
 
-# Notices as rendered: one row per notice, with the severity word shown to the user
-# ("Serious warning", "Warning", "Note"), the title and the body text.
-.ir_notices <- function(res) {
-    h <- res$notices$content
-    blocks <- if (is.null(h)) character() else
-        regmatches(h, gregexpr("<strong>[^<]*</strong><br><span[^>]*>[^<]*</span>", h))[[1]]
-    heads <- .ir_unescape(sub("^<strong>([^<]*)</strong>.*$", "\\1", blocks))
-    data.frame(
-        severity = sub("^[^ ]* ", "", sub(": .*$", "", heads)),  # drop the icon
-        title = sub("^[^:]*: ", "", heads),
-        content = .ir_unescape(sub("^.*<span[^>]*>([^<]*)</span>$", "\\1", blocks)),
-        stringsAsFactors = FALSE)
-}
+# Notices as rendered: one row per native jmvcore::Notice banner on screen, with a word for
+# its type ("Error", "Serious warning", "Warning", "Note"). A banner reads "title: content";
+# the title is recognised from the titles the analysis raised, the rest is the body text.
+.ir_notices <- function(res) .native_notice_table(res)
 
 .ir_notice <- function(res, title) {
     nt <- .ir_notices(res)
@@ -661,7 +652,7 @@ test_that("IR-07 the 0.5 correction is added to all four cells; Haldane-Anscombe
 
 # How many times a notice title occurs in the rendered notices HTML.
 .ir_count <- function(res, title) {
-    h <- res$notices$content
+    h <- .native_notice_text(res)
     if (is.null(h)) 0L else lengths(regmatches(h, gregexpr(title, h, fixed = TRUE)))
 }
 

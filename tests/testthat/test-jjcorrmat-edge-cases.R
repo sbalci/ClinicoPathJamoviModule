@@ -43,7 +43,7 @@ test_that("jjcorrmat handles data with high proportion of missing values", {
     dep = c("tumor_size", "ki67_index", "mitotic_count"),
     naHandling = "listwise"
   )
-  expect_match(res_listwise$warnings$content, "were excluded because they had a missing value")
+  expect_match(.native_notice_text(res_listwise), "were excluded because they had a missing value")
 
   # Pairwise should handle better
   result <- jjcorrmat(
@@ -98,8 +98,7 @@ test_that("jjcorrmat handles constant variables", {
     dep = c("tumor_size", "ki67_index", "constant_var")
   )
   expect_true(!is.null(res))
-  expect_true(res$warnings$visible)
-  expect_match(res$warnings$content, "constant_var")
+  expect_match(.native_notice_text(res), "constant_var")
 })
 
 test_that("jjcorrmat handles perfect correlations", {
@@ -407,7 +406,7 @@ test_that("jjcorrmat handles NaN values", {
     data = nan_data,
     dep = c("tumor_size", "ki67_index", "mitotic_count")
   )
-  expect_match(res$warnings$content, "were excluded because they had a missing value")
+  expect_match(.native_notice_text(res), "were excluded because they had a missing value")
   tab <- as.data.frame(res$table)
   expect_equal(nrow(tab), 3L)
   expect_false(any(is.na(tab$r)))

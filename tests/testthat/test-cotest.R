@@ -683,7 +683,7 @@ test_that("every worked example is labelled as a demonstration, in the UI and in
     for (nm in c("hpv_pap", "psa_dre", "troponin_ecg",
                  "mammogram_ultrasound", "covid_antigen_pcr", "tb_xray_sputum")) {
         res <- ClinicoPath::cotest(preset = nm)
-        txt <- gsub("<[^>]+>", " ", paste(res$notices$content, collapse = " "))
+        txt <- gsub("<[^>]+>", " ", paste(.native_notice_text(res), collapse = " "))
         expect_match(txt, "Worked example in use",
                      info = paste(nm, "did not disclose that a worked example was in use"))
         expect_match(txt, "not values to use for patient care", info = nm)

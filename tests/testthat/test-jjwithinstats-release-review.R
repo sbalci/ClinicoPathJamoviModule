@@ -203,13 +203,13 @@ test_that("the clinical presets offer guidance and survive the message reset", {
     # presets deliberately do not change any setting; they say so.
     d <- jw_data()
     for (p in c("biomarker", "treatment", "laboratory")) {
-        w <- jw_text(jw_run(d, clinicalpreset = p)$results$warnings$content)
+        w <- jw_text(.native_notice_text(jw_run(d, clinicalpreset = p)$results))
         expect_match(w, "preset", ignore.case = TRUE)
     }
-    expect_match(jw_text(jw_run(d, clinicalpreset = "biomarker")$results$warnings$content),
+    expect_match(jw_text(.native_notice_text(jw_run(d, clinicalpreset = "biomarker")$results)),
                  "guidance only", fixed = TRUE)
     # custom adds no preset guidance
-    expect_false(grepl("preset:", jw_text(jw_run(d, clinicalpreset = "custom")$results$warnings$content),
+    expect_false(grepl("preset:", jw_text(.native_notice_text(jw_run(d, clinicalpreset = "custom")$results)),
                        fixed = TRUE))
 })
 
@@ -218,9 +218,10 @@ test_that("no panel makes a causal claim", {
     # A within-subjects design over time is the likeliest place for "treatment
     # improved X" to appear. It must not.
     a <- jw_run(jw_data(), dep3 = "fup", showExplanations = TRUE)
-    all_text <- paste(vapply(c("todo", "warnings", "interpretation", "explanations", "summary"),
-                             function(p) jw_text(a$results[[p]]$content), character(1)),
-                      collapse = " ")
+    panels <- vapply(c("todo", "interpretation", "explanations", "summary"),
+                     function(p) jw_text(a$results[[p]]$content), character(1))
+    expect_true(nzchar(panels[["explanations"]]))
+    all_text <- paste(c(panels, .native_notice_text(a$results)), collapse = " ")
     for (w in c("caused", "causes", "proves", "demonstrates that"))
         expect_false(grepl(w, all_text, ignore.case = TRUE), info = w)
 })
@@ -261,15 +262,15 @@ test_that("infinite measurements are excluded rather than crashing or poisoning 
     }
     # Inf is disclosed as a data problem, distinct from ordinary missingness
     dd <- d; dd$post[1:3] <- Inf
-    expect_match(jw_text(jw_run(dd)$results$warnings$content),
+    expect_match(jw_text(.native_notice_text(jw_run(dd)$results)),
                  "infinite or undefined measurement", fixed = TRUE)
     # NaN alone is ordinary missingness and needs no such note
     dn <- d; dn$post[1:3] <- NaN
     expect_false(grepl("infinite or undefined measurement",
-                       jw_text(jw_run(dn)$results$warnings$content), fixed = TRUE))
+                       jw_text(.native_notice_text(jw_run(dn)$results)), fixed = TRUE))
     # clean data says nothing about non-finite values
     expect_false(grepl("infinite or undefined measurement",
-                       jw_text(jw_run(d)$results$warnings$content), fixed = TRUE))
+                       jw_text(.native_notice_text(jw_run(d)$results)), fixed = TRUE))
 })
 
 
@@ -328,11 +329,11 @@ test_that("the Bayes factor message survives the subtitle takeover", {
     expect_equal(cap(FALSE), "NULL")
     # and the user is told which options stood down with it
     a <- jw_run(d, typestatistics = "parametric", bfmessage = TRUE, resultssubtitle = TRUE)
-    expect_match(jw_text(a$results$warnings$content), "uses the package default", fixed = TRUE)
+    expect_match(jw_text(.native_notice_text(a$results)), "uses the package default", fixed = TRUE)
     # and stays silent when the takeover succeeds
     b <- jw_run(d, typestatistics = "parametric", bfmessage = FALSE, resultssubtitle = TRUE)
     expect_false(grepl("uses the package default",
-                       jw_text(b$results$warnings$content), fixed = TRUE))
+                       jw_text(.native_notice_text(b$results)), fixed = TRUE))
 })
 
 
@@ -418,8 +419,8 @@ test_that("data-quality warnings reach the panel and degenerate input is rejecte
     # >50% missing was written with a direct setContent() that the accumulator
     # overwrote moments later, so the user never saw it
     dm <- d; dm$post[1:25] <- NA
-    expect_match(jw_text(jw_run(dm)$results$warnings$content), "High Missing Data Rate")
-    expect_match(jw_text(jw_run(dm)$results$warnings$content), "62.5%", fixed = TRUE)
+    expect_match(jw_text(.native_notice_text(jw_run(dm)$results)), "High Missing Data Rate")
+    expect_match(jw_text(.native_notice_text(jw_run(dm)$results)), "62.5%", fixed = TRUE)
 
     # the same variable twice crashed inside pivot_longer with
     # "factor level [2] is duplicated", uncaught, straight from .init()
@@ -501,17 +502,16 @@ test_that("the ggpubr companion never annotates with a test the user did not pic
 test_that("the Messages panel is reserved for problems the user must act on", {
     d <- jw_data()
     ok <- jw_run(d)
-    # a clean run raises nothing, so the panel is not shown at all
-    expect_false(isTRUE(ok$results$warnings$visible))
+    # a clean run raises no warning
+    expect_false(any(c("ERROR", "STRONG_WARNING", "WARNING") %in% .native_notice_types(ok$results)))
     # ... while the retention count still reaches the user, under the summary
     expect_match(jw_text(ok$results$summary$content), "subjects retained")
 
     bad <- d; bad[[names(d)[2]]][1:round(nrow(d) * 0.6)] <- NA
     res <- jw_run(bad)
-    expect_true(isTRUE(res$results$warnings$visible))
-    expect_match(jw_text(res$results$warnings$content), "High Missing Data")
+    expect_true(.native_notice_has(res$results, c("STRONG_WARNING", "WARNING"), "High Missing Data"))
     # procedural chatter must not be mixed in with the actionable warning
-    expect_false(grepl("Processing", jw_text(res$results$warnings$content), fixed = TRUE))
+    expect_false(grepl("Processing", jw_text(.native_notice_text(res$results)), fixed = TRUE))
 })
 
 test_that("memoising the subtitle does not break sampling reproducibility", {
@@ -532,13 +532,13 @@ test_that("an ANOVA-only effect size is disclosed when coerced for a paired test
     # Cohen's d_z and 'omega' exactly Hedges' g_z. The user must be told.
     d <- jw_data()
     for (e in c("eta", "omega")) {
-        w <- jw_text(jw_run(d, effsizetype = e, resultssubtitle = TRUE)$results$warnings$content)
+        w <- jw_text(.native_notice_text(jw_run(d, effsizetype = e, resultssubtitle = TRUE)$results))
         expect_match(w, "not defined", fixed = TRUE)
         expect_match(w, if (e == "eta") "Cohen's d" else "Hedges' g", fixed = TRUE)
     }
     # ... and NOT claimed when the choice is honoured as selected
     expect_false(grepl("not defined",
-        jw_text(jw_run(d, effsizetype = "biased", resultssubtitle = TRUE)$results$warnings$content),
+        jw_text(.native_notice_text(jw_run(d, effsizetype = "biased", resultssubtitle = TRUE)$results)),
         fixed = TRUE))
 })
 

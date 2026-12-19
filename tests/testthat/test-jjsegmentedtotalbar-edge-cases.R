@@ -198,7 +198,7 @@ num_frame <- function() {
 # continuous variable there at all. Called from R, jmvcore coerces it to a factor
 # instead of erroring - one level per distinct value - so the guard that matters
 # is the "too many categories" warning, not an exception.
-stb_warn_text <- function(res) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(res$warnings$content)))
+stb_warn_text <- function(res) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", .native_notice_text(res)))
 
 test_that("a numeric x_var becomes one bar per distinct value, and is flagged", {
   res <- jjsegmentedtotalbar(data = num_frame(), x_var = "num1", y_var = "num2", fill_var = "seg")
@@ -211,21 +211,17 @@ test_that("a numeric fill_var becomes one segment per distinct value", {
   expect_gt(res$summary$asDF$segments, 10)
 })
 
-test_that("jjsegmentedtotalbar reports an empty dataset instead of crashing", {
+test_that("jjsegmentedtotalbar refuses an empty dataset with a reason", {
 
   empty_data <- jjsegmentedtotalbar_test[0, ]
 
-  # A jamovi analysis does not throw on empty input - it writes an explanation
-  # into a results panel. expect_error() therefore asserted the opposite of the
-  # desired behaviour and passed only on a crash.
-  res <- jjsegmentedtotalbar(
+  # Match the message, so that a crash cannot pass for the refusal.
+  expect_error(jjsegmentedtotalbar(
     data = empty_data,
     x_var = "timepoint",
     y_var = "tumor_response_score",
     fill_var = "response_category"
-  )
-  expect_match(as.character(res$instructions$content), "No data available")
-  expect_equal(nrow(res$composition_table$asDF), 0L)
+  ), "No data available for analysis")
 })
 
 # ═══════════════════════════════════════════════════════════

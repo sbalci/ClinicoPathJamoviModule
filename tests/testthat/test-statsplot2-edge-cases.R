@@ -13,7 +13,7 @@ sp_notices <- function(res) # NB: do NOT strip "<...>" here. The notices output 
   # e.g. "recommended for n<30 ... Required: >=2 valid values" collapses into
   # "recommended for n=2 valid values", merging two separate notices and hiding
   # the one being asserted.
-  gsub("[[:space:]]+", " ", paste(as.character(res$notices$content), collapse = " "))
+  gsub("[[:space:]]+", " ", .native_notice_text(res))
 
 test_that("statsplot2 errors on missing required arguments", {
 
@@ -56,10 +56,8 @@ test_that("statsplot2 handles all NA in dependent variable", {
   test_data_all_na <- statsplot2_test
   test_data_all_na$tumor_reduction <- NA_real_
 
-  # An all-missing outcome is rejected with an ERROR notice in the panel.
-  expect_match(sp_notices(statsplot2(data = test_data_all_na, dep = "tumor_reduction",
-                                     group = "treatment")),
-               "Insufficient Dependent Values")
+  expect_error(statsplot2(data = test_data_all_na, dep = "tumor_reduction", group = "treatment"),
+               "insufficient non-missing values")
 })
 
 test_that("statsplot2 handles missing grouping variable values", {
@@ -77,7 +75,8 @@ test_that("statsplot2 handles missing grouping variable values", {
 test_that("statsplot2 handles small sample sizes", {
 
   data(statsplot2_test)
-  small_data <- statsplot2_test[1:15, ]
+  # 5 per treatment; the rows are sorted by treatment
+  small_data <- statsplot2_test[c(1:5, 61:65, 121:125), ]
 
   result <- statsplot2(
     data = small_data,
@@ -92,7 +91,7 @@ test_that("statsplot2 handles small sample sizes", {
 test_that("statsplot2 handles very small sample sizes", {
 
   data(statsplot2_test)
-  tiny_data <- statsplot2_test[1:6, ]
+  tiny_data <- statsplot2_test[c(1:2, 61:62, 121:122), ]
 
   # n = 6 runs, with a small-sample caveat in the panel ("Very Small Sample"
   # below 10 observations, "Small Sample Size" below 30).
@@ -108,10 +107,8 @@ test_that("statsplot2 handles single group", {
 
   # One group means there is nothing to compare against. This used to run and
   # report "Analysis completed successfully".
-  n <- sp_notices(statsplot2(data = single_group, dep = "tumor_reduction",
-                             group = "treatment"))
-  expect_match(n, "Only one group to compare")
-  expect_false(grepl("completed successfully", n, fixed = TRUE))
+  expect_error(statsplot2(data = single_group, dep = "tumor_reduction", group = "treatment"),
+               "nothing to compare against")
 })
 
 test_that("statsplot2 handles constant dependent variable", {
@@ -121,12 +118,9 @@ test_that("statsplot2 handles constant dependent variable", {
   const_data$tumor_reduction <- 50
 
   # A constant numeric outcome has one unique value, so the automatic plot
-  # selection reads it as a FACTOR and silently switches the analysis type.
-  n <- sp_notices(statsplot2(data = const_data, dep = "tumor_reduction",
-                             group = "treatment"))
-  expect_match(n, "Outcome has no variation")
-  expect_match(n, "changes the analysis type")
-  expect_false(grepl("completed successfully", n, fixed = TRUE))
+  # selection would read it as a FACTOR and silently switch the analysis type.
+  expect_error(statsplot2(data = const_data, dep = "tumor_reduction", group = "treatment"),
+               "cannot be compared across groups")
 })
 
 test_that("statsplot2 handles constant grouping variable", {
@@ -135,9 +129,8 @@ test_that("statsplot2 handles constant grouping variable", {
   const_group <- statsplot2_test
   const_group$treatment <- "Placebo"
 
-  expect_match(sp_notices(statsplot2(data = const_group, dep = "tumor_reduction",
-                                     group = "treatment")),
-               "Only one group to compare")
+  expect_error(statsplot2(data = const_group, dep = "tumor_reduction", group = "treatment"),
+               "nothing to compare against")
 })
 
 test_that("statsplot2 handles variables with special characters", {

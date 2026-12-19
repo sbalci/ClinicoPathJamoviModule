@@ -2016,6 +2016,8 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # the pairwise rows were appended a second and third time, so a 3x3 table
             # grew from 6 rows to 12 to 18 as the user toggled unrelated checkboxes.
             .deleteTableRows(self$results$posthocTable)
+            # Set again below by whichever branch leaves the table without rows.
+            self$results$posthocTable$setNote("norows", NULL)
 
             # CRITICAL FIX: Check if user wants to disable post-hoc tests entirely
             # When posthoc = "none", skip all pairwise testing
@@ -2067,7 +2069,9 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # The table stays visible and empty, with the explanation above it.
                 # Hiding it here made visibility a function of the PREVIOUS run's
                 # data: the pane collapsed and re-expanded as the user nudged the
-                # significance level across the omnibus p-value.
+                # significance level across the omnibus p-value. The note says why
+                # it has no rows, so the header is not left standing unexplained.
+                self$results$posthocTable$setNote("norows", .("No pairwise comparisons were run because the overall test is not significant; see Multiple Testing Information above."))
                 return(invisible(NULL))
             }
 
@@ -2233,6 +2237,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("No valid pairwise comparisons could be performed. This may be due to insufficient data in subtables or table structure.")
                 self$results$multipleTestingInfo$setContent(
                     paste0("<div style='padding: 15px; background-color: rgba(255, 202, 33, 0.23); border: 1px solid #ffeaa7; color: inherit;'>", empty_message, "</div>"))
+                self$results$posthocTable$setNote("norows", .("No pairwise comparisons could be made for this table; see Multiple Testing Information above."))
                 if (isTRUE(self$options$showDetailedTables)) {
                     self$results$detailedComparisons$setContent(
                         paste0("<div style='padding: 12px; background-color: rgba(138, 155, 172, 0.06); border-left: 4px solid #6c757d; color: inherit;'>",
@@ -2458,6 +2463,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
             self$results$posthocTable$setNote("phici", NULL)
             self$results$posthocTable$setNote("twolevel", NULL)
+            self$results$posthocTable$setNote("norows", NULL)
             panels <- c("assumptionsCheck", "clinicalSummary", "educationalOverview",
                         "residualsGuidance", "residualsAnalysis", "multipleTestingInfo",
                         "detailedComparisons", "reportSentences", "glossaryPanel")

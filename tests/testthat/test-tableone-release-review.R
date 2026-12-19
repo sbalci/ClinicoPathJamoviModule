@@ -29,8 +29,7 @@ test_that("publication and comprehensive styles retain verified statistics", {
 
 t1 <- function(res) gsub("[[:space:]]+", " ",
                          as.character(res$tablestyle1$content))
-t4 <- function(res) gsub("[[:space:]]+", " ",
-                         gsub("<[^>]*>", " ", as.character(res$tablestyle4$content)))
+t4 <- function(res) gsub("[[:space:]]+", " ", tableone_freq_text(res))
 
 test_that("janitor style survives a single selected variable", {
   # data[rows, ] drops a one-column frame to a vector, so every janitor run with
@@ -100,10 +99,8 @@ test_that("small continuous samples are never inferred to be categories", {
   d <- data.frame(Age = c(seq(30, 40), NA_real_),
                   Sex = factor(rep(c("F", "M"), 6)))
   res <- tableone(data = d, vars = c("Age", "Sex"), sty = "t4")
-  out <- as.character(res$tablestyle4$content)
-  expect_match(out, "Age (not categorical", fixed = TRUE)
-  expect_false(grepl("Frequency Table for 'Age'", out, fixed = TRUE))
-  expect_match(out, "Frequency Table for 'Sex'", fixed = TRUE)
+  expect_match(tableone_freq_text(res), "Age (not categorical", fixed = TRUE)
+  expect_identical(names(tableone_freq(res)), "Sex")
 })
 
 test_that("omitted janitor measurements cannot exclude cases or enter report text", {
@@ -138,7 +135,8 @@ test_that("janitor retains categorical, logical and missing-value frequencies", 
   out <- t4(res)
   expect_match(out, "50.0%", fixed = TRUE)
   expect_match(out, "66.7%", fixed = TRUE)
-  expect_match(out, "Valid Percent", fixed = TRUE)
+  expect_identical(res$frequencyTable$getColumn("validPercent")$title, "Valid Percent")
+  expect_equal(tableone_freq(res)$Group$validPercent, c(2 / 3, 1 / 3, NA, 1))
   expect_match(out, "Flag", fixed = TRUE)
   expect_false(grepl("Not tabulated", out, fixed = TRUE))
 })

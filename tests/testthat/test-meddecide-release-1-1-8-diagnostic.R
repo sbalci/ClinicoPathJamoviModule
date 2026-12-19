@@ -137,7 +137,7 @@ test_that("D-5 decision: Fagan nomogram discloses the corrected LR and prints 62
     suppressWarnings(analysis$run())
     r <- analysis$results
     expect_equal(r$ratioTable$asDF$PPV, 1)
-    expect_match(.r118diagnostic_text(r$notices$content),
+    expect_match(.r118diagnostic_text(.native_notice_text(r)),
                  "post-test probabilities therefore need not equal the predictive values", fixed = TRUE)
     grDevices::pdf(NULL)
     on.exit(grDevices::dev.off(), add = TRUE)

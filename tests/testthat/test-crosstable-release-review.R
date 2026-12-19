@@ -5,10 +5,14 @@ library(testthat)
 
 # each style writes to its own result item
 ct_item <- c(nejm = "tablestyle4", lancet = "tablestyle4", hmisc = "tablestyle4",
-             arsenal = "tablestyle1", finalfit = "tablestyle2", gtsummary = "tablestyle3")
+             arsenal = "tablestyle1", gtsummary = "tablestyle3")
 
 ct_txt <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(x)))
-ct_tab <- function(res, sty) ct_txt(res[[ct_item[[sty]]]]$content)
+# finalfit fills a native Table; the other styles write HTML
+ct_tab <- function(res, sty) {
+  if (identical(sty, "finalfit")) return(ct_txt(crosstable_finalfit_text(res)))
+  ct_txt(res[[ct_item[[sty]]]]$content)
+}
 
 # a sparse 2x2 where chi-square and Fisher fall on opposite sides of 0.05
 sparse_2x2 <- function() {

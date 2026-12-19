@@ -301,9 +301,9 @@ test_that("[C11] Sparse Split By notice reports exact Fisher p-values per stratu
     n    = c(1, 9, 7, 3, 2, 8, 6, 4)
   )
   res <- suppressWarnings(ClinicoPath::jjpiestats(
-    data = d_b4, dep = "resp", group = "arm", grvar = "site", counts = "n"
+    data = d_b4, dep = "resp", group = "arm", grvar = "site", counts = "n", resultssubtitle = TRUE
   ))
-  notice_txt <- strip_html_tags(res$notices$content)
+  notice_txt <- .native_notice_text(res)
   expect_equal(
     extract_sub_num(notice_txt, "SiteAlpha: p = ([0-9]+\\.[0-9]+)"),
     stats::fisher.test(matrix(c(1, 9, 7, 3), 2, 2))$p.value,
@@ -322,7 +322,7 @@ test_that("[C11] Sparse Split By notice reports exact Fisher p-values per stratu
     typestatistics = "parametric", proportiontest = TRUE, resultssubtitle = TRUE,
     clinicalpreset = "treatment"
   ))
-  expect_match(strip_html_tags(res_preset$notices$content), "Split By panels: use these exact p-values", fixed = TRUE)
+  expect_match(.native_notice_text(res_preset), "Split By panels: use these exact p-values", fixed = TRUE)
 })
 
 test_that("[C12] ggpubr donutPlot (addGGPubrDonut = TRUE) renders accurate ring geometry and slice labels", {
@@ -400,7 +400,8 @@ test_that("[C15] ggpubrDonutPalette applies requested palette colors to donutPlo
 test_that("[C16] Clinical presets apply documented defaults without clobbering user conflevel", {
   # diagnostic preset populates About and Report panels with diagnostic context
   res_diag <- suppressWarnings(ClinicoPath::jjpiestats(
-    data = d_a4_val, dep = "dep", group = "grp", clinicalpreset = "diagnostic"
+    data = d_a4_val, dep = "dep", group = "grp", clinicalpreset = "diagnostic",
+    showReport = TRUE, showAbout = TRUE, showInterpretation = TRUE
   ))
   expect_true(res_diag$report$visible)
   expect_match(strip_html_tags(res_diag$about$content), "diagnostic test evaluation", fixed = TRUE)
@@ -460,7 +461,7 @@ test_that("[C19] Sample size guard rejects empty data and fewer than 3 complete 
   expect_error(ClinicoPath::jjpiestats(data = d_a1_val[0, , drop = FALSE], dep = "dep"))
   expect_error(
     ClinicoPath::jjpiestats(data = d_a1_val[1:2, , drop = FALSE], dep = "dep"),
-    "No complete data rows"
+    "Insufficient observations (2)", fixed = TRUE
   )
 })
 
@@ -513,11 +514,11 @@ test_that("[C22] Paired McNemar guards enforce 2x2 structure, N >= 10, discordan
   rm0 <- suppressWarnings(ClinicoPath::jjpiestats(data = mcn_df(10, 0, 0, 10), dep = "Pre", group = "Post", counts = "n", paired = TRUE))
   rm3 <- suppressWarnings(ClinicoPath::jjpiestats(data = mcn_df(10, 3, 0, 10), dep = "Pre", group = "Post", counts = "n", paired = TRUE))
   rm4 <- suppressWarnings(ClinicoPath::jjpiestats(data = mcn_df(10, 4, 0, 10), dep = "Pre", group = "Post", counts = "n", paired = TRUE))
-  expect_match(strip_html_tags(r9$notices$content), "fewer than 10 paired observations", fixed = TRUE)
-  expect_no_match(strip_html_tags(r10$notices$content), "fewer than 10 paired observations", fixed = TRUE)
-  expect_match(strip_html_tags(rm0$notices$content), "No discordant pairs", fixed = TRUE)
-  expect_match(strip_html_tags(rm3$notices$content), "cannot reach p < 0.05", fixed = TRUE)
-  expect_match(strip_html_tags(rm4$notices$content), "Few discordant pairs", fixed = TRUE)
+  expect_match(.native_notice_text(r9), "fewer than 10 paired observations", fixed = TRUE)
+  expect_no_match(.native_notice_text(r10), "fewer than 10 paired observations", fixed = TRUE)
+  expect_match(.native_notice_text(rm0), "No discordant pairs", fixed = TRUE)
+  expect_match(.native_notice_text(rm3), "cannot reach p < 0.05", fixed = TRUE)
+  expect_match(.native_notice_text(rm4), "Few discordant pairs", fixed = TRUE)
 
   d_long <- data.frame(
     Response  = factor(c("Neg", "Pos", "Neg", "Pos"), levels = c("Neg", "Pos")),
@@ -527,7 +528,7 @@ test_that("[C22] Paired McNemar guards enforce 2x2 structure, N >= 10, discordan
   r_long <- suppressWarnings(ClinicoPath::jjpiestats(
     data = d_long, dep = "Response", group = "Timepoint", counts = "n", paired = TRUE
   ))
-  expect_match(strip_html_tags(r_long$notices$content), "Paired analysis not shown", fixed = TRUE)
+  expect_match(.native_notice_text(r_long), "Paired analysis not shown", fixed = TRUE)
 
   # Weighted paired 2x2 with a 0-weight 3rd unused level is accepted as 2x2
   d_wp3 <- data.frame(
@@ -538,7 +539,7 @@ test_that("[C22] Paired McNemar guards enforce 2x2 structure, N >= 10, discordan
   r_wp3 <- suppressWarnings(ClinicoPath::jjpiestats(
     data = d_wp3, dep = "pre", group = "post", counts = "n", paired = TRUE
   ))
-  expect_no_match(strip_html_tags(r_wp3$notices$content), "3×3 levels", fixed = TRUE)
+  expect_no_match(.native_notice_text(r_wp3), "3×3 levels", fixed = TRUE)
 
   # Split By with paired = TRUE warns when a stratum has < 10 pairs or 0 discordant pairs
   d_pair_split <- data.frame(
@@ -549,16 +550,13 @@ test_that("[C22] Paired McNemar guards enforce 2x2 structure, N >= 10, discordan
   r_pair_split <- suppressWarnings(ClinicoPath::jjpiestats(
     data = d_pair_split, dep = "pre", group = "post", grvar = "site", paired = TRUE
   ))
-  expect_match(strip_html_tags(r_pair_split$notices$content), "SiteB", fixed = TRUE)
+  expect_match(.native_notice_text(r_pair_split), "SiteB", fixed = TRUE)
 })
 
-test_that("[C23] Duplicate variable selection (dep == group or grvar) warns and renders without crashing", {
-  # Notice warns when dep == group
+test_that("[C23] Duplicate variable selection (dep == group) is refused and nothing is drawn", {
   d_dup <- data.frame(a = factor(rep(c("X", "Y", "Z"), each = 20)))
-  res <- suppressWarnings(ClinicoPath::jjpiestats(data = d_dup, dep = "a", group = "a"))
-  expect_match(strip_html_tags(res$notices$content), "compared with itself", fixed = TRUE)
-
-  expect_no_error(capture_jjpie_plot(ClinicoPath:::jjpiestatsOptions$new(dep = "a", group = "a"), d_dup, ".plot2"))
+  expect_error(ClinicoPath::jjpiestats(data = d_dup, dep = "a", group = "a"),
+               "Select different outcome and grouping variables", fixed = TRUE)
 })
 
 test_that("[C24] Contingency table expected-count assumption checks agree with plot2 test selection", {
@@ -575,7 +573,7 @@ test_that("[C24] Contingency table expected-count assumption checks agree with p
   res_g4 <- suppressWarnings(ClinicoPath::jjpiestats(
     data = d_g4, dep = "dep", group = "grp", resultssubtitle = TRUE, showAssumptions = FALSE
   ))
-  expect_true(nzchar(strip_html_tags(res_g4$notices$content)))
+  expect_true(nzchar(.native_notice_text(res_g4)))
 
   # Split By per-stratum expected-count checks in assumptions and notices when pooled table has min E >= 5
   d_sp_split <- data.frame(
@@ -591,8 +589,8 @@ test_that("[C24] Contingency table expected-count assumption checks agree with p
   expect_match(strip_html_tags(res_sp_split$assumptions$content), "SmallSite", fixed = TRUE)
 })
 
-test_that("[C25] Analysis Summary panel (showSummary = TRUE) reports variable names, method, and input row count", {
-  # Summary panel reports dep, grp, Parametric method, and 80 input rows
+test_that("[C25] Analysis Summary panel (showSummary = TRUE) reports variable names, method, and sample size", {
+  # Summary panel reports dep, grp, the test that ran, and the 80 analysed observations
   res <- suppressWarnings(ClinicoPath::jjpiestats(
     data = d_a4_val, dep = "dep", group = "grp", conflevel = 0.99,
     resultssubtitle = TRUE, showSummary = TRUE
@@ -602,7 +600,7 @@ test_that("[C25] Analysis Summary panel (showSummary = TRUE) reports variable na
   expect_match(sum_txt, "Comparing across groups: grp", fixed = TRUE)
   # names the test that ran: every frequentist type is Pearson's chi-squared
   expect_match(sum_txt, "Statistical method: Pearson's chi-squared test of independence", fixed = TRUE)
-  expect_match(sum_txt, "80 input rows", fixed = TRUE)
+  expect_match(sum_txt, "Sample size: 80 complete observations", fixed = TRUE)
 })
 
 test_that("[C26] Statistical Interpretation panel (showInterpretation = TRUE) matches chart test and scale", {
@@ -647,7 +645,7 @@ test_that("[C28] Paired McNemar Assumptions panel states uncorrected McNemar and
 test_that("[C29] Copy-Ready Report template agrees with actual statistical test rendered on plot2", {
   # On sparse 2x2 d_a5_val without grvar NAs, Report panel names Fisher's exact test
   res_a5 <- suppressWarnings(ClinicoPath::jjpiestats(
-    data = d_a5_val, dep = "dep", group = "grp", resultssubtitle = TRUE
+    data = d_a5_val, dep = "dep", group = "grp", resultssubtitle = TRUE, showReport = TRUE
   ))
   expect_match(strip_html_tags(res_a5$report$content), "Fisher's exact test", fixed = TRUE)
 
@@ -662,7 +660,7 @@ test_that("[C29] Copy-Ready Report template agrees with actual statistical test 
   )
   res_g3 <- suppressWarnings(ClinicoPath::jjpiestats(
     data = d_g3, dep = "dep", group = "grp", grvar = "site", counts = "n",
-    resultssubtitle = TRUE, showAssumptions = TRUE
+    resultssubtitle = TRUE, showAssumptions = TRUE, showReport = TRUE
   ))
   expect_match(strip_html_tags(res_g3$report$content), "Fisher's exact test", fixed = TRUE)
   expect_match(strip_html_tags(res_g3$assumptions$content), "Fisher's exact test", fixed = TRUE)
@@ -670,7 +668,7 @@ test_that("[C29] Copy-Ready Report template agrees with actual statistical test 
 
 test_that("[C30] About and Todo panels populate clinical guidance and variable summary", {
   # About panel includes Pie Chart Analysis; Todo panel names dep and 80 observations
-  res <- suppressWarnings(ClinicoPath::jjpiestats(data = d_a4_val, dep = "dep", group = "grp"))
+  res <- suppressWarnings(ClinicoPath::jjpiestats(data = d_a4_val, dep = "dep", group = "grp", showAbout = TRUE))
   expect_match(strip_html_tags(res$about$content), "Pie Chart Analysis", fixed = TRUE)
   expect_match(strip_html_tags(res$todo$content), "80 observations", fixed = TRUE)
 })
@@ -715,7 +713,7 @@ test_that("[C32] Result item visibility rules match jamovi/jjpiestats.r.yaml and
   ))
   expect_false(r_paired$plot1$visible)
   expect_true(r_paired$plot2$visible)
-  expect_match(paste(as.character(r_paired$notices$content), collapse = " "),
+  expect_match(.native_notice_text(r_paired),
                "Single-variable pie chart not shown", fixed = TRUE)
 })
 
@@ -723,14 +721,14 @@ test_that("[C33] Rows dropped for missing values are reported in notices, not ov
   d_na <- d_a4_val
   d_na$dep[1:4] <- NA
   res <- suppressWarnings(ClinicoPath::jjpiestats(data = d_na, dep = "dep", group = "grp"))
-  n_txt <- paste(as.character(res$notices$content), collapse = " ")
+  n_txt <- .native_notice_text(res)
   expect_match(n_txt, "Missing values excluded", fixed = TRUE)
   expect_match(n_txt, "4 of 80 rows (5.0%)", fixed = TRUE)
   expect_match(strip_html_tags(res$todo$content), "76 observations", fixed = TRUE)
 
   res_clean <- suppressWarnings(ClinicoPath::jjpiestats(data = d_a4_val, dep = "dep", group = "grp"))
   expect_false(grepl("Missing values excluded",
-                     paste(as.character(res_clean$notices$content), collapse = " "), fixed = TRUE))
+                     .native_notice_text(res_clean), fixed = TRUE))
 })
 
 test_that("[C34] Aggregated counts path raises no tidyselect deprecation warning", {
@@ -798,7 +796,7 @@ test_that("[C36] Split By sparse-panel notice agrees with the Fisher subtitle on
   res <- suppressWarnings(ClinicoPath::jjpiestats(
     data = d, dep = "resp", group = "arm", grvar = "site", counts = "n", resultssubtitle = TRUE
   ))
-  n_txt <- strip_html_tags(res$notices$content)
+  n_txt <- .native_notice_text(res)
   expect_false(grepl("chi-square shown on that panel", n_txt, fixed = TRUE))
   expect_match(n_txt, "so a chi-square test is unreliable there", fixed = TRUE)
   ref <- stats::fisher.test(matrix(c(1, 9, 7, 3), 2, 2))$p.value

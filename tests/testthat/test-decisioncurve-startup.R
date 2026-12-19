@@ -26,7 +26,7 @@ test_that("empty and pending decisioncurve runs do not request analysis dependen
         expect_true(a$run())
         expect_null(a$results$dcaPlot$state)
         if (configured)
-            expect_match(a$results$notices$content, "Choose the Positive Outcome Level", fixed = TRUE)
+            expect_match(.native_notice_text(a$results), "Choose the Positive Outcome Level", fixed = TRUE)
         else
             expect_match(a$results$instructions$content, "To get started", fixed = TRUE)
     }

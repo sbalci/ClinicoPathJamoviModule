@@ -4,7 +4,10 @@ title: Confidence Interval Approach for the Number of Subjects Required
 jrs:   '1.1'
 
 items:
-    - name:  notices
+    # Warnings are native jmvcore::Notice banners, inserted at run time by .renderNativeNotices();
+    # they need no results item here (2026-12-19).
+    # This panel keeps the answer sentence and the method text.
+    - name:  methodology
       title: Notes
       type:  Html
       clearWith:

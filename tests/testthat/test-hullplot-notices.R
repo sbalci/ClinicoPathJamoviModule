@@ -1,9 +1,8 @@
 # ═══════════════════════════════════════════════════════════
 # Notice panel: routing, severity, accumulation, early returns
 #
-# hullplot surfaces errors and data-quality findings through the `notices`
-# result item, declared FIRST in hullplot.r.yaml so they render ABOVE the plot
-# they qualify. They used to live inside the interpretation guide, which sits
+# hullplot surfaces data-quality findings as native jmvcore::Notice items placed
+# ABOVE the plot they qualify. They used to live inside the interpretation guide, which sits
 # below the figure and below two optional tables.
 # ═══════════════════════════════════════════════════════════
 
@@ -23,8 +22,7 @@ test_that("a clean run produces no notices", {
   res <- hullplot(
     data = hullplot_notice_data(), x_var = "Biomarker", y_var = "Ki67",
     group_var = "Grade")
-  # blank markup, not "": the jamovi client skips an empty-string update
-  expect_equal(res$notices$content, "<div></div>")
+  expect_length(.native_notices(res), 0L)
 })
 
 test_that("excluded rows are reported as a notice, not buried in the guide", {
@@ -32,12 +30,14 @@ test_that("excluded rows are reported as a notice, not buried in the guide", {
   d$Ki67[1:20] <- NA
   d$Biomarker[21] <- Inf
   res <- hullplot(
-    data = d, x_var = "Biomarker", y_var = "Ki67", group_var = "Grade")
+    data = d, x_var = "Biomarker", y_var = "Ki67", group_var = "Grade",
+    show_interpretation = TRUE)
 
-  expect_match(res$notices$content, "Rows excluded from the plot")
-  expect_match(res$notices$content, "were excluded because a selected variable was missing")
-  expect_match(res$notices$content, "infinite/undefined value")
+  expect_match(.native_notice_text(res), "Rows excluded from the plot")
+  expect_match(.native_notice_text(res), "were excluded because a selected variable was missing")
+  expect_match(.native_notice_text(res), "infinite/undefined value")
   # and no longer duplicated into the interpretation guide
+  expect_match(res$interpretation$content, "Observations:")
   expect_false(grepl("were excluded because", res$interpretation$content, fixed = TRUE))
 })
 
@@ -47,7 +47,7 @@ test_that("a high-cardinality colour variable is flagged", {
   res <- hullplot(
     data = hullplot_notice_data(), x_var = "Biomarker", y_var = "Ki67",
     group_var = "Grade", color_var = "Age")
-  expect_match(res$notices$content, "Color variable has many distinct values")
+  expect_match(.native_notice_text(res), "Color variable has many distinct values")
 })
 
 test_that("groups too small for a hull are flagged", {
@@ -58,7 +58,7 @@ test_that("groups too small for a hull are flagged", {
   expect_lt(min(table(d$Grade)), 3)
   res <- hullplot(
     data = d, x_var = "Biomarker", y_var = "Ki67", group_var = "Grade")
-  expect_match(res$notices$content, "Groups too small for a meaningful hull")
+  expect_match(.native_notice_text(res), "Groups too small for a meaningful hull")
 })
 
 test_that("an empty dataset is refused with a reason, not a silent blank pane", {
@@ -74,7 +74,7 @@ test_that("notices render on every early return", {
   res2 <- hullplot(
     data = hullplot_notice_data(), x_var = "Biomarker", y_var = "Ki67")
   expect_match(res2$todo$content, "Welcome to Hull Plot")
-  expect_equal(res2$notices$content, "<div></div>")
+  expect_length(.native_notices(res2), 0L)
 })
 
 test_that("notices do not accumulate across repeated runs", {
@@ -91,24 +91,23 @@ test_that("notices do not accumulate across repeated runs", {
   analysis <- hullplotClass$new(options = opts, data = d)
 
   analysis$run()
-  once <- lengths(gregexpr("border-left", analysis$results$notices$content))
+  once <- length(.native_notices(analysis$results))
+  expect_gt(once, 0L)
   analysis$run(); analysis$run()
-  thrice <- lengths(gregexpr("border-left", analysis$results$notices$content))
+  thrice <- length(.native_notices(analysis$results))
 
   expect_equal(once, thrice)
 })
 
-test_that("the notice panel is readable in both jamovi themes", {
+test_that("notices carry plain text, so jamovi styles them for both themes", {
   d <- hullplot_notice_data()
   d$Ki67[1:20] <- NA
   res <- hullplot(
     data = d, x_var = "Biomarker", y_var = "Ki67", group_var = "Grade")
-  html <- res$notices$content
+  html <- .native_notice_text(res)
 
-  # translucent tints only; an opaque hex fill with no foreground is unreadable
-  # against jamovi's dark theme
-  expect_false(grepl("background-color: #", html, fixed = TRUE))
-  expect_match(html, "color: inherit")
+  expect_true(nzchar(html))
+  expect_false(grepl("<[a-zA-Z/][^>]*>", html))   # no markup, hence no colours of our own
   # only the five structural HTML entities are safe
   entities <- unique(unlist(regmatches(html, gregexpr("&[a-zA-Z]+;", html))))
   expect_true(all(entities %in% c("&lt;", "&gt;", "&amp;", "&quot;", "&apos;")))

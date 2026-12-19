@@ -111,7 +111,7 @@ test_that("jjbarstats handles very small sample sizes", {
   # sparse tables those helpers exist to DETECT and report properly. Assert the
   # analysis's own signal, which is more specific and actually reaches the user.
   res <- jjbarstats(data = tiny_data, dep = "response", group = "treatment")
-  n <- gsub("[[:space:]]+", " ", paste(as.character(res$notices$content), collapse = " "))
+  n <- gsub("[[:space:]]+", " ", .native_notice_text(res))
   expect_match(n, "Low Expected Counts")
   expect_match(n, "expected counts below 5")
 })
@@ -286,9 +286,11 @@ test_that("jjbarstats handles invalid expected proportions", {
   # .createBarPlot, i.e. during .plot(), where notices are discarded.
   res <- jjbarstats(data = jjbarstats_test, dep = "response", group = "treatment",
                     proportiontest = TRUE, ratio = "0.5,0.5,0.5")
-  n <- gsub("[[:space:]]+", " ", paste(as.character(res$notices$content), collapse = " "))
+  n <- gsub("[[:space:]]+", " ", .native_notice_text(res))
   expect_match(n, "rescaled")
-  expect_match(n, "0.333, 0.333, 0.333", fixed = TRUE)
+  # each proportion is paired with its category, so a mis-ordered entry shows
+  for (lv in levels(jjbarstats_test$response))
+    expect_match(n, paste(lv, "= 0.3333333"), fixed = TRUE)
 })
 
 test_that("jjbarstats handles wrong number of expected proportions", {
@@ -299,7 +301,7 @@ test_that("jjbarstats handles wrong number of expected proportions", {
   # so the test ran against proportions the user did not specify, silently.
   res <- jjbarstats(data = jjbarstats_test, dep = "response", group = "treatment",
                     proportiontest = TRUE, ratio = "0.5,0.5")
-  n <- gsub("[[:space:]]+", " ", paste(as.character(res$notices$content), collapse = " "))
+  n <- gsub("[[:space:]]+", " ", .native_notice_text(res))
   expect_match(n, "Expected proportions ignored")
   expect_match(n, "2 proportions given for 'response', which has 3 categories", fixed = TRUE)
 })

@@ -125,7 +125,7 @@ kappaSizeCIResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
     "kappaSizeCIResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
+        methodology = function() private$.items[["methodology"]],
         text1 = function() private$.items[["text1"]],
         text_summary = function() private$.items[["text_summary"]],
         text2 = function() private$.items[["text2"]]),
@@ -146,7 +146,7 @@ kappaSizeCIResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                     "Byrt1993"))
             self$add(jmvcore::Html$new(
                 options=options,
-                name="notices",
+                name="methodology",
                 title="Notes",
                 clearWith=list(
                     "outcome",
@@ -278,7 +278,7 @@ kappaSizeCIBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   output.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$methodology} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text1} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$text_summary} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr

@@ -12,6 +12,7 @@ import yaml
 # (the library-audit skill verifies a fix in the sibling repo the reviewer audits).
 ROOT = (os.path.abspath(sys.argv[sys.argv.index('--root') + 1]) if '--root' in sys.argv
         else os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+UMBRELLA = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 # with --root every list is printed in full, so it can be compared name by name with a report
 FULL = '--root' in sys.argv
@@ -162,13 +163,20 @@ def check_refs():
     refs = load('jamovi/00refs.yaml') or {}
     defined = set(refs.get('refs', refs).keys()) if isinstance(refs, dict) else set()
     used = set()
+
+    def walk(node):
+        # parsed, not matched: a regex over `refs:` lists never saw the scalar form (`refs: tableone`),
+        # so a dangling scalar key passed (2026-12-17; 30 shipped scalars, 0 dangling)
+        if isinstance(node, dict):
+            r = node.get('refs')
+            used.update([r] if isinstance(r, str) else map(str, r) if isinstance(r, list) else [])
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
     for p in glob.glob('jamovi/*.a.yaml') + glob.glob('jamovi/*.r.yaml'):
-        txt = open(p, encoding='utf-8').read()
-        # comment lines may sit inside the list; they used to end the match and hide every later key
-        for m in re.finditer(r'^\s*refs:\s*$\n((?:\s*(?:-\s*\w+|#[^\n]*)\s*\n)+)', txt, re.M):
-            used |= set(re.findall(r'^\s*-\s*(\w+)', m.group(1), re.M))
-        for m in re.finditer(r'^\s*refs:\s*\[([^\]]*)\]', txt, re.M):
-            used |= set(x.strip() for x in m.group(1).split(',') if x.strip())
+        walk(_safe_yaml(p))
     dangling = sorted(used - defined)
     if dangling:
         FAIL.append('refs: keys with no entry in 00refs.yaml: %s' % ', '.join(cap(dangling, 12)))
@@ -188,6 +196,14 @@ def check_refs():
     if incomplete:
         FAIL.append('%d citation entries are missing author, year or title in 00refs.yaml: %s'
                     % (len(incomplete), ', '.join(cap(incomplete))))
+    # jmvcore's Analysis$asProtoBuf() writes these fields to protobuf strings without paste(), so an
+    # unquoted `pages: 355` makes every analysis that cites the entry show nothing in jamovi.
+    unquoted = ['%s (%s)' % (k, f) for k, v in sorted(body.items()) if isinstance(v, dict)
+                for f in ('type', 'author', 'title', 'publisher', 'url', 'pages')
+                if f in v and not isinstance(v[f], str)]
+    if unquoted:
+        FAIL.append('%d citation fields in 00refs.yaml are not quoted strings; an analysis citing them cannot '
+                    'be displayed in jamovi: %s' % (len(unquoted), ', '.join(cap(unquoted))))
     print('  citations: %d defined, %d cited, %d dangling, %d incomplete'
           % (len(defined), len(used), len(dangling), len(incomplete)))
 
@@ -594,7 +610,11 @@ def check_i18n_padding():
     # newline) and a line-at-a-time scan never saw it. FAIL since 2026-12-06, at 0 shipped in all five.
     # 2026-12-17 follow-up: cover single-quoted .('...'), escaped \n/\t edge whitespace, and non-.h.R helpers.
     pad = re.compile(r'^(?:[\s,;:]|\.(?!\.\.))|\s$')            # a leading "..." ellipsis is fine
-    hits = []
+    # A sentence filled in right after a full stop ("...using {method}.{caveat}") is not part of the
+    # one it is attached to, and its space is hidden in the value (library-audit 2026-09-16
+    # ClinicoPathDescriptives [LOW]); FAIL since 2026-12-17, at 0 shipped in all five. {tagN} is an HTML tag pair and {major}.{minor} a version number.
+    glued = re.compile(r'(?:(?<!\d)\.|[!?])(?:</\w+>)?(?!\{(?:tag\d*|minor)\})(?:\{\w+\}|%s)(?!\w)')
+    hits, glue = [], []
     for p in sorted(glob.glob('R/*.R')):
         if os.path.basename(p).endswith('.h.R'):
             continue
@@ -602,14 +622,23 @@ def check_i18n_padding():
         src = ''.join('\n' if l.lstrip().startswith('#') else l for l in lines)
         for m in _DOT_ANY_LIT.finditer(src):
             raw = m.group(1) if m.group(1) is not None else m.group(2)
+            at = (p, '%s:%d' % (os.path.basename(p), src.count('\n', 0, m.start()) + 1))
             if pad.search(_unescape(raw)):
-                hits.append((p, '%s:%d' % (os.path.basename(p), src.count('\n', 0, m.start()) + 1)))
+                hits.append(at)
+            if glued.search(raw):
+                glue.append(at)
     ship = [x for p, x in hits if _file_shipped(p)]
     UNSHIPPED['i18n_padding'] = len(hits) - len(ship)
     if ship:
         FAIL.append('%d separator/padding sites inside .() in shipped analyses: %s'
                     % (len(ship), ', '.join(cap(ship))))
     print('  .() separator/padding: %d sites (%d shipped)' % (len(hits), len(ship)))
+    glue_ship = [x for p, x in glue if _file_shipped(p)]
+    UNSHIPPED['i18n_glued_sentence'] = len(glue) - len(glue_ship)
+    if glue_ship:
+        FAIL.append('%d shipped .() string(s) attach another sentence through a placeholder right after a full '
+                    'stop - translate each sentence alone and paste() them: %s'
+                    % (len(glue_ship), ', '.join(cap(glue_ship))))
 
 
 def check_todo_comments():
@@ -775,6 +804,26 @@ def check_i18n_catalog_scope():
                     'Rscript --vanilla tools/i18n_rebuild_json.R <module>: %s' % '; '.join(json_drift))
     print('  i18n catalog: %d msgids, %d not used by this module, %d shipped R .() missing, %d po/json drift'
           % (len(ids), len(foreign), len(missing), len(json_drift)))
+
+
+def check_i18n_umbrella_sync():
+    """_updateModules.R copies the umbrella's tr.po over the module's for every module with i18n_files,
+    so a translation written only in the module is lost at the next regeneration, with no error
+    (2026-10-26 meddecide: 220 entries; 2026-12-17: CPD 1, OncoPath 1). Section 9."""
+    po, upo = 'jamovi/i18n/tr.po', os.path.join(UMBRELLA, 'jamovi/i18n/tr.po')
+    if os.path.realpath(UMBRELLA) == os.path.realpath(ROOT) or not (os.path.exists(po) and os.path.exists(upo)):
+        return
+    pkg = re.search(r'^Package:\s*(\S+)', open('DESCRIPTION', encoding='utf-8').read(), re.M).group(1)
+    cfg = (_safe_yaml(os.path.join(UMBRELLA, '_updateModules_config.yaml')) or {}).get('modules', {})
+    if 'tr.po' not in ((cfg.get(pkg) or {}).get('i18n_files') or []):
+        return
+    theirs = _po_keyed_entries(upo)
+    lost = sorted(k for k, v in _po_keyed_entries(po).items() if theirs.get(k) != v)
+    if lost:
+        WARN.append('%d translations in jamovi/i18n/tr.po differ from or are missing in the umbrella tr.po, which '
+                    'the next _updateModules.R run copies over this file - add them there: %s'
+                    % (len(lost), ', '.join(repr(k[:60]) for k in cap(lost))))
+    print('  translations the next regeneration would lose: %d' % len(lost))
 
 
 _DOT_LIT = re.compile(r'(?<![\w.])\.\(\s*"((?:[^"\\\n]|\\.)*)"')
@@ -1409,18 +1458,32 @@ def check_init_row_structure():
                 # row_num <- row_num + 1`) with >= 3 literal-labelled rows - 2026-09-16 jjstatsplot [LOW]
                 # linechart::correlation had sequential addRow(rowKey = row_num) calls with literal
                 # measure = .("...") labels, unlike a loop over computed bins (categorize::freqTable).
+                # A row counts only when it is laid down UNCONDITIONALLY, at the brace depth where the
+                # counter starts. A row inside an if/for below that is a finding that appears only when
+                # the data produce it (checkdata::patterns, ihcheterogeneity::compartmentComparison:
+                # 13 rows, none unconditional - both flagged until 2026-12-18), which section 6 leaves
+                # in .run(). Two unconditional rows are enough when a third is conditional: the layout
+                # is still mostly fixed (enhancedtwowayfrequency::associationMeasuresTable, a phi row
+                # for 2x2 tables only). Blind to a block that tests an OPTION, not the data: as above.
                 counters = {k.strip() for k in keys if re.fullmatch(r'[A-Za-z_]\w*', k.strip())}
                 if len(counters) == 1:
                     c = next(iter(counters))
                     if re.search(r'\b%s\s*<-\s*%s\s*\+\s*1\b' % (re.escape(c), re.escape(c)), run_src):
                         pat_names = '|'.join(re.escape(x) for x in ({tn} | aliases))
+                        depth = lambda pos: run_src.count('{', 0, pos) - run_src.count('}', 0, pos)
+                        starts = [m.start() for m in re.finditer(r'\b%s\s*<-\s*1L?\b' % re.escape(c), run_src)]
+
+                        def unconditional(pos):
+                            before = [x for x in starts if x < pos]
+                            return not before or depth(pos) == depth(before[-1])
                         lit_rows = sum(
                             1 for m in re.finditer(
                                 r'\b(?:%s)\s*\$addRow\s*\(\s*rowKey\s*=\s*%s\b' % (pat_names, re.escape(c)),
                                 run_src)
                             if re.search(r'=\s*(?:\.\(\s*)?["\'][A-Za-z]', run_src[m.end(): m.end() + 220])
+                            and unconditional(m.start())
                         )
-                        if lit_rows >= 3:
+                        if lit_rows >= 2:
                             hits.append((name, '%s::%s (%d counter rows)' % (name, tn, lit_rows)))
     ship = sorted(x for n, x in hits if _shipped(n))
     UNSHIPPED['init_row_structure'] = len(hits) - len(ship)
@@ -1673,11 +1736,21 @@ def check_variables_first():
 def check_level_as_string():
     """A factor level typed as free text silently matches nothing on a typo; type: Level with a
     LevelSelector lists the levels (2026-10-23 meddecide [MEDIUM]: enhancedROC validationNegative,
-    agreement specificPositiveCategory). Keyed on the option NAME, which is what a level is called."""
-    hits = [(_shipped(n), '%s::%s' % (n, o['name']))
-            for n in sorted(os.path.basename(p)[:-7] for p in glob.glob('jamovi/*.a.yaml'))
-            for o in _options(n)
-            if o.get('type') == 'String' and re.search(r'(Positive|Negative|Level|Category|Class)$', o['name'])]
+    agreement specificPositiveCategory). Keyed on the option NAME, which is what a level is called.
+    A LevelSelector lists the levels of ONE Variable option, and a Level is always a required
+    argument of the R wrapper, so some labels cannot be a Level (one label shared by several
+    reader columns; a label of an optional variable on an analysis that already has R callers).
+    Such an option stays a String only if the backend rejects a label that matches nothing and
+    lists the levels; say so with `# level-as-string: <why>` on a line above its `- name:`."""
+    hits = []
+    for p in sorted(glob.glob('jamovi/*.a.yaml')):
+        name = os.path.basename(p)[:-7]
+        lines = open(p, encoding='utf-8').read().split('\n')
+        for o in _options(name):
+            if o.get('type') == 'String' and re.search(r'(Positive|Negative|Level|Category|Class)$', o['name']):
+                at = next((i for i, l in enumerate(lines) if re.match(r'\s*-\s*name:\s*%s\s*$' % re.escape(o['name']), l)), 0)
+                if not any('level-as-string:' in l for l in lines[max(0, at - 3): at]):
+                    hits.append((_shipped(name), '%s::%s' % (name, o['name'])))
     _report('level_as_string', 'factor levels typed as String', hits, 'String options name a factor level')
 
 
@@ -1771,16 +1844,17 @@ def check_uyaml_structure():
 def check_plot_theme_option():
     """jamovi passes the user's chosen theme to every render function as ggtheme; a module-level
     theme option makes these plots disagree with the rest of the document (2026-10-23 meddecide
-    [LOW]: enhancedROC plotTheme; section 23). A list whose DEFAULT is jamovi's own theme is the
-    section 23 pattern - named looks as explicit overrides - and is not a hit."""
+    [LOW]: enhancedROC plotTheme; section 23). Some plots have their own default look by design
+    (user, 2026-12-18), so the default is not judged: a hit is a list with no jamovi choice at all."""
     def follows_jamovi(o):
-        return o.get('default') == 'jamovi' and any(
-            isinstance(x, dict) and x.get('name') == o.get('default') for x in o.get('options', []))
+        return any(isinstance(x, dict) and (x.get('name') == 'jamovi' or
+                                            str(x.get('title', '')).startswith('jamovi (follow global)'))
+                   for x in o.get('options', []))
     hits = [(_shipped(n), '%s::%s' % (n, o['name']))
             for n in sorted(os.path.basename(p)[:-7] for p in glob.glob('jamovi/*.a.yaml'))
             for o in _options(n) if o.get('type') == 'List' and re.search(r'theme', o['name'], re.I)
             and not follows_jamovi(o)]
-    _report('plot_theme_option', 'module-level plot theme options', hits, 'List options replace jamovi\'s plot theme')
+    _report('plot_theme_option', 'module-level plot theme options', hits, 'plot theme List options without a "jamovi (follow global)" choice')
 
 
 _R_NOTATION = re.compile(
@@ -2414,7 +2488,7 @@ if __name__ == '__main__':
     for fn in (check_versions, check_news, check_license, check_refs, check_clearwith, check_renderfun,
                check_artifacts, check_tame, check_visible_bang, check_entities,
                check_requires_data, check_render_private_state, check_bare_set_seed, check_unused_imports, check_dead_remotes, check_collapsebox_titlecase, check_control_sentencecase, check_dotted_options, check_i18n_padding, check_todo_comments, check_i18n_splices,
-               check_i18n_catalog_scope, check_i18n_bracket, check_i18n_braced_escape,
+               check_i18n_catalog_scope, check_i18n_umbrella_sync, check_i18n_bracket, check_i18n_braced_escape,
                check_i18n_po_formats, check_notice_title_colour, check_notice_channels, check_menu_icons, check_min_app,
                check_column_formats, check_fabricated_stats, check_state_payload,
                check_description_newlines, check_issue_urls, check_dataset_descriptions,

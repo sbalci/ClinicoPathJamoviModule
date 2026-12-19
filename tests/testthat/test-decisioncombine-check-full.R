@@ -54,17 +54,7 @@
 }
 
 # Notices as rendered: severity word shown to the user, title, body.
-.cf_notices <- function(res) {
-    h <- res$notices$content
-    blocks <- if (is.null(h)) character() else
-        regmatches(h, gregexpr("<strong>[^<]*</strong><br><span[^>]*>[^<]*</span>", h))[[1]]
-    heads <- .cf_unescape(sub("^<strong>([^<]*)</strong>.*$", "\\1", blocks))
-    data.frame(
-        severity = sub("^[^ ]* ", "", sub(": .*$", "", heads)),
-        title = sub("^[^:]*: ", "", heads),
-        content = .cf_unescape(sub("^.*<span[^>]*>([^<]*)</span>$", "\\1", blocks)),
-        stringsAsFactors = FALSE)
-}
+.cf_notices <- function(res) .native_notice_table(res)
 
 # Agresti-Caffo 95% interval for p1 - p2 in closed form (one success and one failure added
 # per group, then Wald), clamped to [-1, 1] as DescTools::BinomDiffCI clamps it.
@@ -81,20 +71,24 @@
                   cN = c("+/+" = 10, "+/-" = 20, "-/+" = 20, "-/-" = 100))
 
 
-test_that("CF-01 the notices panel is the second results item, above every table", {
+test_that("CF-01 notices are banners above every table", {
+    # Native jmvcore::Notice banners since 2026-12-19: inserted first, most severe on top.
     res <- .cf_run(.cf_mk(.CF_WEAK2$cD, .CF_WEAK2$cN))
-    expect_identical(names(res$items)[1:3], c("welcome", "notices", "combinationTable"))
+    n <- length(.native_notices(res))
+    expect_gt(n, 0L)
+    expect_true(all(vapply(res$items[seq_len(n)], inherits, logical(1), "Notice")))
+    expect_identical(names(res$items)[n + 1:2], c("welcome", "combinationTable"))
 
     skip_if_not_installed("yaml")
     spec <- yaml::yaml.load_file(
         testthat::test_path("..", "..", "jamovi", "decisioncombine.r.yaml"))
     items <- stats::setNames(spec$items, vapply(spec$items, `[[`, "", "name"))
-    expect_identical(names(items)[1:3], c("welcome", "notices", "combinationTable"))
-    # The &analysisInputs anchor moved up with the panel (an alias must follow its anchor);
+    expect_identical(names(items)[1:2], c("welcome", "combinationTable"))
+    # The &analysisInputs anchor sits on the first table (an alias must follow its anchor);
     # every item that aliases it still clears on the eight inputs.
     inputs <- c("gold", "goldPositive", "test1", "test1Positive", "test2", "test2Positive",
                 "test3", "test3Positive")
-    for (nm in c("notices", "combinationTable", "combinationTableCI",
+    for (nm in c("combinationTable", "combinationTableCI",
                  "combinationTableCIRatios", "pairedComparisonTable")) {
         expect_identical(unlist(items[[nm]]$clearWith), inputs, info = nm)
     }
@@ -335,7 +329,7 @@ test_that("CF-14 the notice reference and the ranking-bound note appear only whe
     # Weak tests (CF-05): the discrimination notice cites Hosmer-Lemeshow-Sturdivant, and the
     # ranking quotes its Wilson-sum bound, so both appear.
     weak <- .cf_run(.cf_mk(.CF_WEAK2$cD, .CF_WEAK2$cN), showRecommendation = TRUE)
-    expect_true("HosmerLemeshow2013" %in% weak$notices$getRefs())
+    expect_true("HosmerLemeshow2013" %in% .native_notice_refs(weak))
     expect_match(weak$recommendationTable$asDF$rationale, "lower Wilson limits", fixed = TRUE)
     expect_match(weak$recommendationTable$notes$bound$note, "Agresti-Caffo interval", fixed = TRUE)
     # A strong Test 1 (J 0.850) clearly ahead of the next rule with a different table (0.575):
@@ -344,7 +338,7 @@ test_that("CF-14 the notice reference and the ranking-bound note appear only whe
                              c("+/+" = 5, "+/-" = 5, "-/+" = 60, "-/-" = 130)),
                       showRecommendation = TRUE)
     expect_false(any(grepl("Discrimination", .cf_notices(strong)$title, fixed = TRUE)))
-    expect_length(strong$notices$getRefs(), 0L)
+    expect_length(.native_notice_refs(strong), 0L)
     expect_false(grepl("Wilson", strong$recommendationTable$asDF$rationale, fixed = TRUE))
     expect_null(strong$recommendationTable$notes$bound)
     # The analysis-wide references no longer carry the notice-only source.

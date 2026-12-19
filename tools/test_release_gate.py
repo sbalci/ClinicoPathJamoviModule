@@ -66,6 +66,9 @@ menuGroup: fake
 options:
   - name: refNegative
     type: String
+  # level-as-string: one label shared by several reader columns; the backend lists the levels
+  - name: readersPositive
+    type: String
   - name: range
     type: String
     default: '0.8,1.0'
@@ -157,7 +160,7 @@ options:
     assert 'bad::.run on.exit hides' in warns and 'bad::.run blanks before reject()' in warns, warns
     assert '.normal' not in warns, warns                              # clearing before a normal return is right
     assert 'supplier(s) in a CollapseBox' in warns and 'CollapseBox before the variables' in warns, warns
-    assert 'bad::refNegative' in warns, warns
+    assert 'bad::refNegative' in warns and 'bad::readersPositive' not in warns, warns  # judged, with a reason
     assert 'bad::range' in warns and 'bad::cutoffs' not in warns, warns  # open-ended list waived by comment
     assert 'showGuidance default true' in warns and 'instructions always shown' in warns, warns
     assert 'bad::someHeading' in warns and 'bad::filled' not in warns, warns
@@ -376,6 +379,9 @@ options:
   - name: corr
     type: Table
     columns: []
+  - name: found
+    type: Table
+    columns: []
   - name: plot
     type: Image
     renderFun: .plot
@@ -402,6 +408,21 @@ refs:
         table$addRow(rowKey = row_num, values = list(measure = .("R-squared")))
         row_num <- row_num + 1
         table$addRow(rowKey = row_num, values = list(measure = .("Slope")))
+        # findings: each row exists only when the data produce it, so the set is not fixed
+        found <- self$results$found
+        k <- 1
+        if (any(is.na(x))) {
+            found$addRow(rowKey = k, values = list(pattern = .("Missing data")))
+            k <- k + 1
+        }
+        for (issue in issues) {
+            found$addRow(rowKey = k, values = list(pattern = .("Categorical issue")))
+            k <- k + 1
+        }
+        if (n_unique == 1) {
+            found$addRow(rowKey = k, values = list(pattern = .("Constant value")))
+            k <- k + 1
+        }
     }
     , .plot = function(image, ...) {
         TRUE
@@ -426,6 +447,7 @@ refs:
     assert 'bad::test.value' in fails and 'bad::testValue' not in fails, fails
     assert 'setState(plot)' in fails and 'setState(as.data.frame(data))' in fails and 'setState(state_df)' in fails, fails   # FAIL since 2026-12-06
     assert 'bad::corr (3 counter rows)' in warns, warns
+    assert 'bad::found' not in warns, warns                           # conditional rows are findings (2026-12-18)
     assert 'bad:plot2' not in warns + fails, warns + fails            # comma-first .plot2 reads self$data -> NOT surplus
 print('round-4 jjstatsplot checks: ok')
 
@@ -775,6 +797,14 @@ with tempfile.TemporaryDirectory() as m:
     assert '3 separator/padding sites' in fails, fails
     assert 'bad.b.R:1' in fails and 'bad.b.R:2' in fails and 'bad.b.R:8' in fails, fails   # b spans lines 2-4
     assert 'bad.b.R:5' not in fails and 'bad.b.R:6' not in fails and 'bad.b.R:7' not in fails, fails
+    # a sentence attached through a placeholder after a full stop; tag pairs, versions and values are fine
+    write(m, 'R/bad.b.R', 'a <- .("Found {n} using {method}.{caveat}")\nb <- .("<b>Sparse table.</b>%s")\n'
+          'c <- .("{tag1}Not a verdict.{tag2} Text.")\nd <- .("R version {major}.{minor}.")\n'
+          'e <- .("Found {n}. {total} rows were read.")\nf <- .("p = 0.%s")\n# g <- .("Commented.{x}")\n')
+    rg.FAIL.clear(); rg.WARN.clear()
+    rg.check_i18n_padding()
+    assert not rg.WARN, rg.WARN
+    assert len(rg.FAIL) == 1 and rg.FAIL[0].startswith('2 shipped') and rg.FAIL[0].endswith('bad.b.R:1, bad.b.R:2'), rg.FAIL
 print('multi-line .() padding check: ok')
 
 # Round 10's word-order forms must survive line wrapping without reading quoted code or comments.
@@ -923,3 +953,67 @@ msgstr "Temiz α kaçışı"
         sys.argv = orig_argv
 print('round-4 CPD follow-up i18n checks: ok')
 
+# 2026-12-17 ClinicoPathDescriptives learn pass: a scalar `refs: key` is a citation too (30 shipped ones were
+# never read, so a dangling scalar could not fail), and a module translation the umbrella tr.po lacks is
+# overwritten by the next regeneration (i18n_files).
+with tempfile.TemporaryDirectory() as m:
+    write(m, 'jamovi/00refs.yaml', '''refs:
+  good:
+    type: software
+    author: "A"
+    year: 2024
+    title: "good"
+    url: https://example.org
+    volume: 2
+    pages: "355"
+  numericPages:
+    type: article
+    author: "B"
+    year: 2017
+    title: "numeric"
+    url: https://example.org
+    pages: 355
+''')
+    write(m, 'jamovi/sc.r.yaml', '''items:
+  - name: a
+    type: Html
+    refs: good
+  - name: b
+    type: Html
+    refs: scalarDangling
+  - name: c
+    type: Html
+    refs:
+      # a comment inside the list
+      - listDangling
+''')
+    write(m, 'umb/_updateModules_config.yaml', '''modules:
+  fake:
+    i18n_files: ["tr.po"]
+  own:
+    directory: /x/own
+''')
+    head = 'msgid ""\nmsgstr ""\n\n'
+    write(m, 'umb/jamovi/i18n/tr.po', head + 'msgid "Same"\nmsgstr "Ayni"\n\nmsgid "Differs"\nmsgstr "Eski"\n\n'
+          'msgid "Empty upstream"\nmsgstr ""\n')
+    write(m, 'jamovi/i18n/tr.po', head + 'msgid "Same"\nmsgstr "Ayni"\n\nmsgid "Differs"\nmsgstr "Yeni"\n\n'
+          'msgid "Empty upstream"\nmsgstr "Dolu"\n\nmsgid "Untranslated here"\nmsgstr ""\n')
+    write(m, 'DESCRIPTION', 'Package: fake\n')
+    sys.argv = ['release_gate.py', '--root', m]
+    spec = importlib.util.spec_from_file_location('release_gate', GATE)
+    rg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rg)
+    rg.UMBRELLA = os.path.join(m, 'umb')
+    rg.check_refs()
+    rg.check_i18n_umbrella_sync()
+    fails, warns = '\n'.join(rg.FAIL), '\n'.join(rg.WARN)
+    assert 'listDangling, scalarDangling' in fails and 'good' not in fails, fails
+    # pages reaches protobuf uncoerced; year and volume are coerced, so they may be numbers
+    assert '1 citation fields' in fails and 'numericPages (pages)' in fails, fails
+    assert '2 translations in jamovi/i18n/tr.po' in warns, warns
+    assert "'Differs'" in warns and "'Empty upstream'" in warns and 'Same' not in warns, warns
+    write(m, 'DESCRIPTION', 'Package: own\n')       # the updater never copies a catalog here
+    rg.WARN.clear()
+    rg.check_i18n_umbrella_sync()
+    assert not rg.WARN, rg.WARN
+print('scalar refs and umbrella translation sync: ok')

@@ -18,7 +18,7 @@ val_ci <- function(r, key) {
   unlist(val_key(both, key)[, c("est", "lower", "upper")])
 }
 val_strip <- function(x) trimws(gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", paste(x, collapse = " "))))
-val_notices <- function(r) paste(r$notices$content, collapse = " ")
+val_notices <- function(r) paste(.native_notice_prefixed(r), collapse = " ")
 val_cp <- function(x, n) as.numeric(stats::binom.test(x, n)$conf.int)
 val_z <- stats::qnorm(0.975)
 

@@ -493,43 +493,10 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
 
             # Render collected notices as HTML
             .renderNotices = function() {
-                if (length(private$.noticeList) == 0) {
-                    return()
-                }
-
-                # Map notice types to tints and severity words
-                typeStyles <- list(
-                    # library-audit 2026-10-23 meddecide [LOW] DONE: the severity is a word in the title, not colour
-                    #   alone (the empty icon left an error and a note looking alike to a colour-blind reader).
-                    ERROR = list(bgcolor = "rgba(220, 38, 38, 0.10)", border = "#fca5a5", label = .("Error")),
-                    STRONG_WARNING = list(bgcolor = "rgba(234, 88, 12, 0.10)", border = "#fdba74", label = .("Important warning")),
-                    WARNING = list(bgcolor = "rgba(202, 138, 4, 0.12)", border = "#fde047", label = .("Warning")),
-                    INFO = list(bgcolor = "rgba(37, 99, 235, 0.08)", border = "#93c5fd", label = .("Note"))
-                )
-
-                html <- "<div style='margin: 10px 0;'>"
-
-                severity <- c("ERROR", "STRONG_WARNING", "WARNING", "INFO")
-                priority <- vapply(private$.noticeList, function(notice)
-                    match(notice$type, severity, nomatch = length(severity)), integer(1))
-                for (notice in private$.noticeList[order(priority)]) {
-                    style <- typeStyles[[notice$type]] %||% typeStyles$INFO
-
-                    html <- paste0(
-                        html,
-                        "<div style='background-color: ", style$bgcolor, "; ",
-                        "border-left: 4px solid ", style$border, "; ",
-                        "padding: 12px; margin: 8px 0; border-radius: 4px;'>",
-                        "<strong>",
-                        private$.safeHtmlOutput(style$label), ": ", private$.safeHtmlOutput(notice$title), "</strong><br>",
-                        "<span style='color: inherit;'>", private$.safeHtmlOutput(notice$content), "</span>",
-                        "</div>"
-                    )
-                }
-
-                html <- paste0(html, "</div>")
-
-                self$results$notices$setContent(html)
+                # Native jmvcore::Notice banners through the module's shared renderer: most severe
+                # first, one banner per notice ("title: content"), each carrying its own references,
+                # and a previous run's banners hidden when this run has nothing to say.
+                .renderNativeNotices(self, private$.noticeList)
             },
 
             # HTML sanitization for security
@@ -766,7 +733,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 for (plot_name in c("plot1", "plotRadar", "plotHeatmap"))
                     self$results[[plot_name]]$setState(NULL)
                 for (html_name in c("summaryReport", "reportSentence", "explanationsContent",
-                                    "clinicalReport", "aboutAnalysis", "notices")) {
+                                    "clinicalReport", "aboutAnalysis")) {
                     html <- tryCatch(self$results[[html_name]], error = function(e) NULL)
                     # "<div></div>", not "": the client skips an empty Html update, so a run
                     # that stops early (pending level box) would leave the old reports on screen.
@@ -2685,7 +2652,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                             "cochran_q_failed",
                             jmvcore::.("Cochran's Q test failed. Pairwise comparisons may still be valid but should be interpreted cautiously.")
                         )
-                        # The Summary and Report point to the Important Information panel for the reason.
+                        # The Summary and Report point to the notices above the results for the reason.
                         private$.addNotice(
                             type = "WARNING",
                             title = jmvcore::.("Global Test Not Computed"),
@@ -3404,7 +3371,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                         # is not asserted: a pair drops out when no case is determinate for
                         # both tests and the reference standard, but also if the test call
                         # itself fails, and the notice panel carries the actual reason.
-                        jmvcore::.("No statistical comparison between the tests could be computed for these data, so no McNemar's or Cochran's test result is available; the reason is given in the Important Information panel. These data therefore say nothing about whether the tests differ.")
+                        jmvcore::.("No statistical comparison between the tests could be computed for these data, so no McNemar's or Cochran's test result is available; the reason is given in the notices above the results. These data therefore say nothing about whether the tests differ.")
                     } else {
                         jmvcore::.("Statistical comparisons between tests are reported in the comparison tables above.")
                     }
@@ -3641,7 +3608,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     recommendations <- paste0(
                         recommendations,
                         '<p style="background-color: rgba(216, 33, 50, 0.18); padding: 10px; border-radius: 4px; color: inherit;">',
-                        sprintf(jmvcore::.("<strong>Caution:</strong> No statistical comparison between the tests could be computed for these data, so no test of one test against another was performed; the reason is given in the Important Information panel. %s is named here only because it had the highest observed balanced accuracy in this sample, and these data say nothing about whether the tests differ.</p>"),
+                        sprintf(jmvcore::.("<strong>Caution:</strong> No statistical comparison between the tests could be computed for these data, so no test of one test against another was performed; the reason is given in the notices above the results. %s is named here only because it had the highest observed balanced accuracy in this sample, and these data say nothing about whether the tests differ.</p>"),
                             best_test_safe)
                     )
                 }
@@ -4079,11 +4046,11 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                         # Scaffolded rows stay in mcnemarTable even when every pairwise test
                         # failed (e.g. 3 tests on disjoint case sets), so check whether any
                         # pairwise McNemar test actually produced a finite p-value.
-                        html <- paste0(html, "<p>", jmvcore::.("No statistical comparison between the tests could be computed for these data: neither the global Cochran's Q test nor any pairwise McNemar test produced a result. The reason is given in the Important Information panel, and these data say nothing about whether the tests differ."), "</p>")
+                        html <- paste0(html, "<p>", jmvcore::.("No statistical comparison between the tests could be computed for these data: neither the global Cochran's Q test nor any pairwise McNemar test produced a result. The reason is given in the notices above the results, and these data say nothing about whether the tests differ."), "</p>")
                     } else {
                         # Without this the whole 3-test branch was skipped and the box was
                         # emitted containing only its heading.
-                        html <- paste0(html, "<p>", jmvcore::.("The global Cochran's Q test could not be computed for these data; the reason is given in the Important Information panel. The pairwise comparisons and their confidence intervals in the tables above are unaffected."), "</p>")
+                        html <- paste0(html, "<p>", jmvcore::.("The global Cochran's Q test could not be computed for these data; the reason is given in the notices above the results. The pairwise comparisons and their confidence intervals in the tables above are unaffected."), "</p>")
                         findings <- private$.pairwiseFindingsText()
                         if (nzchar(findings))
                             html <- paste0(html, "<p><b>", jmvcore::.("Pairwise comparisons:"), "</b> ",
@@ -4166,7 +4133,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                         # No McNemar row means the pair was not computable at all. Without
                         # this the box was emitted containing only its heading -- the same
                         # failure the three-test branch above guards against.
-                        html <- paste0(html, "<p>", jmvcore::.("No McNemar result is available for these two tests; the reason is given in the Important Information panel. No statistical comparison was performed, so these data say nothing about whether the tests differ."), "</p>")
+                        html <- paste0(html, "<p>", jmvcore::.("No McNemar result is available for these two tests; the reason is given in the notices above the results. No statistical comparison was performed, so these data say nothing about whether the tests differ."), "</p>")
                     }
                 }
 
@@ -4265,10 +4232,10 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                                            function(pr) length(pr$p) == 1L && is.finite(pr$p), logical(1)))) {
                         # No pairwise McNemar test produced a finite p-value: do not tell the
                         # author to report pairwise comparisons that were never computed.
-                        html <- paste0(html, jmvcore::.("No statistical comparison between the tests could be computed for these data: neither the global Cochran's Q test nor any pairwise McNemar test produced a result; the reason is given in the Important Information panel. Report the per-test performance only."))
+                        html <- paste0(html, jmvcore::.("No statistical comparison between the tests could be computed for these data: neither the global Cochran's Q test nor any pairwise McNemar test produced a result; the reason is given in the notices above the results. Report the per-test performance only."))
                     } else {
                         # Same empty-box failure as in .generateSummary().
-                        html <- paste0(html, jmvcore::.("The global Cochran's Q test could not be computed for these data; the reason is given in the Important Information panel. Report the pairwise comparisons and their confidence intervals instead."))
+                        html <- paste0(html, jmvcore::.("The global Cochran's Q test could not be computed for these data; the reason is given in the notices above the results. Report the pairwise comparisons and their confidence intervals instead."))
                         findings <- private$.pairwiseFindingsText()
                         if (nzchar(findings))
                             html <- paste(html, findings)
@@ -4373,7 +4340,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                         # means the comparison was never computed, and this panel is
                         # offered as manuscript text, so it must say so rather than
                         # render blank.
-                        html <- paste0(html, jmvcore::.("No statistical comparison between these two tests could be computed; the reason is given in the Important Information panel. Report the per-test performance only."))
+                        html <- paste0(html, jmvcore::.("No statistical comparison between these two tests could be computed; the reason is given in the notices above the results. Report the per-test performance only."))
                     }
                 }
 

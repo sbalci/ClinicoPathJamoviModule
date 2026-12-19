@@ -253,7 +253,6 @@ decisioncombineResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
     inherit = jmvcore::Group,
     active = list(
         welcome = function() private$.items[["welcome"]],
-        notices = function() private$.items[["notices"]],
         combinationTable = function() private$.items[["combinationTable"]],
         combinationTableCI = function() private$.items[["combinationTableCI"]],
         combinationTableCIRatios = function() private$.items[["combinationTableCIRatios"]],
@@ -305,22 +304,6 @@ decisioncombineResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "goldPositive",
                     "test1",
                     "test1Positive")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Notices",
-                visible=TRUE,
-                refs=list(
-                    "HosmerLemeshow2013"),
-                clearWith=list(
-                    "gold",
-                    "goldPositive",
-                    "test1",
-                    "test1Positive",
-                    "test2",
-                    "test2Positive",
-                    "test3",
-                    "test3Positive")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="combinationTable",
@@ -1113,7 +1096,6 @@ decisioncombineBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$combinationTable} \tab \tab \tab \tab \tab Counts and diagnostic performance metrics for each test combination pattern, each test alone and each combination strategy, including prevalence, balanced accuracy, Youden's J with its Agresti-Caffo 95 percent confidence interval, likelihood ratios, and diagnostic odds ratios \cr
 #'   \code{results$combinationTableCI} \tab \tab \tab \tab \tab Wilson score 95 percent confidence intervals for sensitivity, specificity, PPV, NPV and accuracy, shown as percentages to match the combination table above. Likelihood ratios and the diagnostic odds ratio are unbounded ratios rather than proportions, so they appear in their own table below. \cr
 #'   \code{results$combinationTableCIRatios} \tab \tab \tab \tab \tab Log-scale 95 percent confidence intervals for LR+, LR- and the diagnostic odds ratio. These are ratios on an unbounded scale, so they are reported separately from the proportions above rather than sharing a column with them. \cr

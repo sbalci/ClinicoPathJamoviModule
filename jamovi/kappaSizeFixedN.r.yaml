@@ -4,16 +4,8 @@ title: Lowest Expected Kappa for a Fixed Sample Size
 jrs:   '1.1'
 
 items:
-    - name:  notices
-      title: Notes
-      type:  Html
-      clearWith:
-          - outcome
-          - kappa0
-          - props
-          - raters
-          - alpha
-          - 'n'
+    # Warnings are native jmvcore::Notice banners, inserted at run time by .renderNativeNotices();
+    # they need no results item here (2026-12-19).
 
     - name:  text1
       title: Analysis Result

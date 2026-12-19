@@ -199,25 +199,29 @@ safe_execute <- function(fn, function_name = "unknown", clinical_context = "", d
 #' @param required_vars Required variable names
 #' @param min_observations Minimum number of observations required
 #' @param clinical_checks Additional clinical validation checks
+#' @param translate Function applied to each message; an analysis passes its translator.
 #' @return A list with `valid` (logical), character vectors `errors` and `warnings`, and integer counts `n_observations` and `n_variables`.
 #' @export
-validate_clinical_data <- function(data, required_vars = NULL, min_observations = 1, clinical_checks = TRUE) {
+validate_clinical_data <- function(data, required_vars = NULL, min_observations = 1, clinical_checks = TRUE,
+                                   translate = function(text) text) {
+    . <- translate
     validation_errors <- c()
     validation_warnings <- c()
     
     # Basic data validation
     if (is.null(data)) {
-        validation_errors <- c(validation_errors, "Data is NULL")
+        validation_errors <- c(validation_errors, .("Data is NULL"))
     } else if (nrow(data) == 0) {
-        validation_errors <- c(validation_errors, "Data contains no observations")
+        validation_errors <- c(validation_errors, .("Data contains no observations"))
     } else if (ncol(data) == 0) {
-        validation_errors <- c(validation_errors, "Data contains no variables")
+        validation_errors <- c(validation_errors, .("Data contains no variables"))
     }
     
     # Check minimum observations
     if (!is.null(data) && nrow(data) < min_observations) {
         validation_errors <- c(validation_errors, 
-                              paste("Insufficient observations: found", nrow(data), "but need at least", min_observations))
+                              .pasteT(.("Insufficient observations: found {n} but need at least {min}"),
+                                      n = nrow(data), min = min_observations))
     }
     
     # Check required variables
@@ -225,7 +229,8 @@ validate_clinical_data <- function(data, required_vars = NULL, min_observations 
         missing_vars <- required_vars[!required_vars %in% names(data)]
         if (length(missing_vars) > 0) {
             validation_errors <- c(validation_errors, 
-                                  paste("Missing required variables:", paste(missing_vars, collapse = ", ")))
+                                  .pasteT(.("Missing required variables: {variables}"),
+                                          variables = paste(missing_vars, collapse = ", ")))
         }
     }
     
@@ -237,8 +242,8 @@ validate_clinical_data <- function(data, required_vars = NULL, min_observations 
         high_missing <- missing_proportions > 0.5
         if (any(high_missing)) {
             validation_warnings <- c(validation_warnings,
-                                   paste("Variables with >50% missing data:", 
-                                        paste(names(data)[high_missing], collapse = ", ")))
+                                   .pasteT(.("Variables with >50% missing data: {variables}"),
+                                           variables = paste(names(data)[high_missing], collapse = ", ")))
         }
         
         # Check for constant variables
@@ -252,8 +257,8 @@ validate_clinical_data <- function(data, required_vars = NULL, min_observations 
         
         if (any(constant_vars)) {
             validation_warnings <- c(validation_warnings,
-                                   paste("Constant variables detected:", 
-                                        paste(names(data)[constant_vars], collapse = ", ")))
+                                   .pasteT(.("Constant variables detected: {variables}"),
+                                           variables = paste(names(data)[constant_vars], collapse = ", ")))
         }
         
         # Check for extreme outliers in numeric variables
@@ -274,15 +279,15 @@ validate_clinical_data <- function(data, required_vars = NULL, min_observations 
             }
             if (length(outlier_vars) > 0) {
                 validation_warnings <- c(validation_warnings,
-                                       paste("Variables with potential outliers:", 
-                                            paste(outlier_vars, collapse = ", ")))
+                                       .pasteT(.("Variables with potential outliers: {variables}"),
+                                               variables = paste(outlier_vars, collapse = ", ")))
             }
         }
         
         # Check sample size recommendations for clinical research
         if (nrow(data) < 30) {
             validation_warnings <- c(validation_warnings,
-                                   "Small sample size (n < 30): Results may have limited statistical power")
+                                   .("Small sample size (n < 30): Results may have limited statistical power"))
         }
     }
     
@@ -302,6 +307,8 @@ validate_clinical_data <- function(data, required_vars = NULL, min_observations 
 #' @return A character string containing a user-friendly, clinically oriented error message.
 #' @export
 generate_user_friendly_error <- function(error_entry) {
+    # i18n-exempt: reached only through safe_execute() and the error handlers, which no
+    #   analysis calls; enhancedROC uses validate_clinical_data() alone
     error_msg <- error_entry$error_message
     function_name <- error_entry$function_name
     
@@ -337,6 +344,8 @@ generate_user_friendly_error <- function(error_entry) {
 #' @return A character string containing a user-friendly, clinically oriented warning message.
 #' @export
 generate_user_friendly_warning <- function(warning_entry) {
+    # i18n-exempt: reached only through safe_execute() and the error handlers, which no
+    #   analysis calls; enhancedROC uses validate_clinical_data() alone
     warning_msg <- warning_entry$warning_message
     function_name <- warning_entry$function_name
     
@@ -414,6 +423,7 @@ clinicopath_cleanup <- function(function_name) {
 #' @return A list with the clinical context `type`, `sample_size`, `effect_size`, and any context-specific `recommendations`.
 #' @export
 get_clinical_context <- function(context_type = "general", sample_size = NULL, effect_size = NULL) {
+    # i18n-exempt: not called by any analysis
     context_info <- list(
         type = context_type,
         sample_size = sample_size,

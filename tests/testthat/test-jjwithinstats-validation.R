@@ -446,7 +446,7 @@ test_that("C28 (VAL-jjwithinstats-06 / IR-06): Small Sample Size (<10) guard eva
   # Oracle: a paired test on 5 complete cases (out of 20 raw rows with 15 NAs) has n=5 < 10 and must trigger Small Sample Size
   d <- data.frame(Pre = 1:20, Post = c(2, 4, 5, 7, 9, rep(NA_real_, 15)))
   res <- suppressWarnings(ClinicoPath::jjwithinstats(data = d, dep1 = "Pre", dep2 = "Post", dep3 = NULL, dep4 = NULL))
-  expect_match(jw_val_strip_html(res$warnings$content), "Small Sample Size", fixed = TRUE)
+  expect_match(jw_val_strip_html(.native_notice_text(res)), "Small Sample Size", fixed = TRUE)
 })
 
 test_that("C29 (VAL-jjwithinstats-10 / IR-12): welcome guide accurately describes listwise deletion of missing values", {
@@ -492,7 +492,7 @@ test_that("IR-07, IR-08 & IR-10: preset guidance disclaimers, weightsSupport='no
   # IR-07: all non-custom presets explicitly state '(guidance only)' and name the active test
   for (pr in c("biomarker", "treatment", "laboratory")) {
     r_pr <- suppressWarnings(ClinicoPath::jjwithinstats(data = d8, dep1 = "Pre", dep2 = "Post", clinicalpreset = pr))
-    expect_match(jw_val_strip_html(r_pr$warnings$content), "guidance only", fixed = TRUE)
+    expect_match(jw_val_strip_html(.native_notice_text(r_pr)), "guidance only", fixed = TRUE)
   }
 
   # IR-08a: weightsSupport = 'none' prevents jmvcore:::expandWeights from dropping/cloning fractional weights
@@ -565,10 +565,10 @@ test_that("Security I5: .prepareData() invalidates cached skewness warning when 
   opts <- jjwithinstatsOptions$new(dep1 = "Pre", dep2 = "Post", typestatistics = "parametric")
   an <- jjwithinstatsClass$new(options = opts, data = d_skew)
   an$run()
-  expect_match(jw_val_strip_html(an$results$warnings$content), "Skewed Data Detected", fixed = TRUE)
+  expect_match(jw_val_strip_html(.native_notice_text(an$results)), "Skewed Data Detected", fixed = TRUE)
 
   # Switch typestatistics on the same R6 instance and re-run
   opts$.__enclos_env__$private$.options$typestatistics$.__enclos_env__$private$.value <- "nonparametric"
   an$run()
-  expect_false(grepl("Skewed Data Detected", jw_val_strip_html(an$results$warnings$content), fixed = TRUE))
+  expect_false(grepl("Skewed Data Detected", jw_val_strip_html(.native_notice_text(an$results)), fixed = TRUE))
 })

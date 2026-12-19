@@ -33,7 +33,7 @@ run_dcomb_error <- function(dat, ...) {
 }
 
 notices_of <- function(res)
-    gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(res$notices$content, collapse = " ")))
+    gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(.native_notice_text(res), collapse = " ")))
 
 # reference 2x2 for an arbitrary "call this positive" rule
 ref_2x2 <- function(flag, gold) {
@@ -507,7 +507,7 @@ test_that("no rendered notice contains an unsubstituted {placeholder}", {
     res <- run_dcomb(dcomb_fixture(), showIndividual = TRUE, showFrequency = TRUE,
                      showRecommendation = TRUE)
 
-    html <- res$notices$content
+    html <- .native_notice_text(res)
     expect_false(grepl("\\{[A-Za-z_][A-Za-z0-9_]*\\}", html))
 
     rationale <- as.data.frame(res$recommendationTable$asDF)$rationale
@@ -531,16 +531,14 @@ test_that("notices render most-severe first, regardless of emission order", {
     dat$gold[dat$gold == "pos"][1:130] <- "neg"   # push prevalence low -> STRONG_WARNING
     res <- run_dcomb(dat, showIndividual = TRUE, showRecommendation = TRUE)
 
-    html <- res$notices$content
-    colours <- regmatches(html, gregexpr("rgba\\([0-9]+, [0-9]+, [0-9]+", html))[[1]]
-    known <- c("rgba(220, 38, 38", "rgba(234, 88, 12",
-               "rgba(202, 138, 4", "rgba(37, 99, 235")
-    rank <- match(colours, known)
+    types <- .native_notice_types(res)
+    known <- c("ERROR", "STRONG_WARNING", "WARNING", "INFO")
+    rank <- match(types, known)
 
-    # An unrecognised colour would make rank NA, and expect_false(NA) ERRORS rather than
+    # An unrecognised type would make rank NA, and expect_false(NA) ERRORS rather than
     # failing informatively -- assert the mapping is total before relying on it.
-    expect_false(anyNA(rank), info = paste("unmapped notice colour:",
-                                           paste(setdiff(colours, known), collapse = ", ")))
+    expect_false(anyNA(rank), info = paste("unmapped notice type:",
+                                           paste(setdiff(types, known), collapse = ", ")))
     # Guard against the test going vacuous: it only proves anything if the run actually
     # produced a notice more severe than INFO for the sort to have lifted.
     expect_true(any(rank < 4L))
@@ -559,7 +557,7 @@ test_that("only one continuity-correction notice is emitted, listing every patte
                       stringsAsFactors = FALSE)
     res <- run_dcomb(dat)
 
-    hits <- gregexpr("Continuity Correction", res$notices$content)[[1]]
+    hits <- gregexpr("Continuity Correction", .native_notice_text(res))[[1]]
     expect_equal(sum(hits > 0), 1L)
 })
 
@@ -621,10 +619,10 @@ test_that("extreme prevalence raises a strong warning", {
     dat$gold <- "neg"
     dat$gold[1:8] <- "pos"                      # 2% prevalence
     res <- run_dcomb2(dat)
-    expect_match(res$notices$content, "Extreme Disease Prevalence", fixed = TRUE)
+    expect_match(.native_notice_text(res), "Extreme Disease Prevalence", fixed = TRUE)
 
     balanced <- run_dcomb2(dcomb_fixture())
-    expect_false(grepl("Extreme Disease Prevalence", balanced$notices$content, fixed = TRUE))
+    expect_false(grepl("Extreme Disease Prevalence", .native_notice_text(balanced), fixed = TRUE))
 })
 
 

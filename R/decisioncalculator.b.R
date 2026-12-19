@@ -43,40 +43,10 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                 private$.renderNotices()
             },
             .renderNotices = function() {
-                if (length(private$.noticeList) == 0) {
-                    self$results$notices$setContent("")
-                    return()
-                }
-
-                severity_order <- c(
-                    ERROR = 1L,
-                    STRONG_WARNING = 2L,
-                    WARNING = 3L,
-                    INFO = 4L
-                )
-                priorities <- unname(severity_order[vapply(
-                    private$.noticeList,
-                    `[[`,
-                    character(1),
-                    "type"
-                )])
-                priorities[is.na(priorities)] <- 5L
-                ordered_notices <- private$.noticeList[order(priorities)]
-
-                # Plain text only - notices avoid HTML by project convention; the Preformatted
-                # output item renders this literally (no markup, no injection surface).
-                blocks <- vapply(ordered_notices, function(notice) {
-                    prefix <- switch(notice$type,
-                        ERROR          = paste0(.("Error"), ": "),
-                        STRONG_WARNING = paste0(.("Strong warning"), ": "),
-                        WARNING        = paste0(.("Warning"), ": "),
-                        INFO           = paste0(.("Info"), ": "),
-                        ""
-                    )
-                    paste0(prefix, notice$title, "\n", notice$content)
-                }, character(1))
-
-                self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+                # Native jmvcore::Notice banners through the module's shared renderer: most severe
+                # first, one banner per notice ("title: content"), each carrying its own references,
+                # and a previous run's banners hidden when this run has nothing to say.
+                .renderNativeNotices(self, private$.noticeList)
             },
             # The epiR tables report a fixed statistic set - fixed per option, which .init() can
             # already see - so their rows are scaffolded here and .run() only fills values.
@@ -1651,6 +1621,13 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     "</p></div></div></div>"
                 )
             },
+            .aboutReferences = function() {
+                # i18n-exempt: citations are not translated
+                paste0(
+                    "<li>Altman DG, Bland JM. Diagnostic tests. 1: Sensitivity and specificity. BMJ. 1994;308:1552.</li>",
+                    "<li>Deeks JJ, Altman DG. Diagnostic tests 4: likelihood ratios. BMJ. 2004;329:168-169.</li>"
+                )
+            },
             .createAboutPanel = function() {
                 paste0(
                     "<div style='font-family: Arial, sans-serif; max-width: 800px; line-height: 1.4;'>",
@@ -1680,8 +1657,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     .("Youden's index and the advanced metrics are descriptive summaries, not clinical decision thresholds."),
                     "</li></ul><p><strong>", .("References:"),
                     "</strong></p><ul style='margin: 10px 0; padding-left: 25px; font-size: 13px;'>",
-                    "<li>Altman DG, Bland JM. Diagnostic tests. 1: Sensitivity and specificity. BMJ. 1994;308:1552.</li>",
-                    "<li>Deeks JJ, Altman DG. Diagnostic tests 4: likelihood ratios. BMJ. 2004;329:168-169.</li>",
+                    private$.aboutReferences(),
                     "<li><a href='https://cran.r-project.org/package=epiR' target='_blank'>epiR package documentation</a></li>",
                     "</ul><p><strong>", .("Scope:"), "</strong> ",
                     .("Presets and scenarios are illustrative examples, not clinical guides. A cut-off requires external validation and consideration of harms, benefits, workflow, and the intended population."),

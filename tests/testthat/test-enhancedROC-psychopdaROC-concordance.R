@@ -116,7 +116,7 @@ test_that("a below-chance AUC is reported as a direction problem, not 'limited p
                 positiveClass = "P", direction = "lower")
     auc <- as.numeric(as.data.frame(E$results$aucSummary)$auc[1])
     expect_lt(auc, 0.5)
-    txt <- cc_strip(E$results$notices$content)
+    txt <- cc_strip(.native_notice_text(E$results))
     expect_match(txt, "Marker Reads Backwards")
     expect_match(txt, "opposite direction")
     expect_match(txt, sprintf("%.3f", 1 - auc))     # states what flipping would give
@@ -130,7 +130,7 @@ test_that("a merely weak marker still gets the limited-performance wording", {
     E <- cc_run(ClinicoPath::enhancedROC, data = d, outcome = "y", predictors = "m", positiveClass = "P")
     auc <- as.numeric(as.data.frame(E$results$aucSummary)$auc[1])
     expect_true(auc > 0.5 && auc < 0.7)
-    txt <- cc_strip(E$results$notices$content)
+    txt <- cc_strip(.native_notice_text(E$results))
     expect_match(txt, "Limited Diagnostic Performance")
     expect_false(grepl("Marker Reads Backwards", txt, fixed = TRUE))
 })

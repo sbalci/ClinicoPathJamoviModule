@@ -28,24 +28,8 @@ items:
         - decisionRulePositive
         - decisionRuleLabel
 
-    # Notice outputs converted to HTML to avoid serialization errors
-    - name: notices
-      title: Important Information
-      type: Html
-      clearWith:
-        - outcome
-        - outcomePositive
-        - models
-        - thresholdRange
-        - thresholdMin
-        - thresholdMax
-        - thresholdStep
-        - selectedThresholds
-        - modelNames
-        - clinicalDecisionRule
-        - decisionRuleVar
-        - decisionRulePositive
-        - decisionRuleLabel
+    # Notices are native jmvcore::Notice banners, most severe first, inserted above the results
+    # at run time by .renderNativeNotices(); they need no results item here (2026-12-19).
 
     # Main results table
     - name: resultsTable

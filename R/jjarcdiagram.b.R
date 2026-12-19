@@ -1438,11 +1438,11 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             }
                         } else ""
                         if (top_deg$n_tied > 1L) {
-                            sprintf(.("<p><strong>Key Players:</strong> '%s' have the largest summed edge distance (%s). Because weights are read as distances here, a high sum can reflect either many connections or long distances rather than stronger hubs (and among nodes of equal degree marks the most peripheral entities).%s</p>"),
-                                    htmltools::htmlEscape(highest_degree_node), deg_val_fmt, unw_clause)
+                            paste0("<p>", sprintf(.("<strong>Key Players:</strong> '%s' have the largest summed edge distance (%s). Because weights are read as distances here, a high sum can reflect either many connections or long distances rather than stronger hubs (and among nodes of equal degree marks the most peripheral entities)."),
+                                    htmltools::htmlEscape(highest_degree_node), deg_val_fmt), unw_clause, "</p>")
                         } else {
-                            sprintf(.("<p><strong>Key Players:</strong> '%s' has the largest summed edge distance (%s). Because weights are read as distances here, a high sum can reflect either many connections or long distances rather than a stronger hub (and among nodes of equal degree marks the most peripheral entity).%s</p>"),
-                                    htmltools::htmlEscape(highest_degree_node), deg_val_fmt, unw_clause)
+                            paste0("<p>", sprintf(.("<strong>Key Players:</strong> '%s' has the largest summed edge distance (%s). Because weights are read as distances here, a high sum can reflect either many connections or long distances rather than a stronger hub (and among nodes of equal degree marks the most peripheral entity)."),
+                                    htmltools::htmlEscape(highest_degree_node), deg_val_fmt), unw_clause, "</p>")
                         }
                     } else {
                         if (top_deg$n_tied > 1L) {
@@ -1600,27 +1600,27 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         identical(self$options$weightMode, "distance")) {
                         top_unw <- private$.getTopNodes(network_data$degrees_unweighted, network_data)
                         if (top_unw$n_tied > 1L) {
-                            sprintf(.("<p><strong>Key Findings:</strong> The entities '%s' have the most connections (%.0f). Edge weights were interpreted as distances, so they describe path length rather than tie strength and do not rank hubs; see the network statistics panel for betweenness-based centrality.%s</p>"),
-                                    htmltools::htmlEscape(top_unw$display), top_unw$max_val, disconn_clause)
+                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entities '%s' have the most connections (%.0f). Edge weights were interpreted as distances, so they describe path length rather than tie strength and do not rank hubs; see the network statistics panel for betweenness-based centrality."),
+                                    htmltools::htmlEscape(top_unw$display), top_unw$max_val), disconn_clause, "</p>")
                         } else {
-                            sprintf(.("<p><strong>Key Findings:</strong> The entity '%s' has the most connections (%.0f). Edge weights were interpreted as distances, so they describe path length rather than tie strength and do not rank hubs; see the network statistics panel for betweenness-based centrality.%s</p>"),
-                                    htmltools::htmlEscape(top_unw$display), top_unw$max_val, disconn_clause)
+                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entity '%s' has the most connections (%.0f). Edge weights were interpreted as distances, so they describe path length rather than tie strength and do not rank hubs; see the network statistics panel for betweenness-based centrality."),
+                                    htmltools::htmlEscape(top_unw$display), top_unw$max_val), disconn_clause, "</p>")
                         }
                     } else if (isTRUE(network_data$has_weight_var)) {
                         if (top_deg$n_tied > 1L) {
-                            sprintf(.("<p><strong>Key Findings:</strong> The entities '%s' emerged as the most highly connected hubs with a weighted strength of %.4g, suggesting a central role in the network.%s</p>"),
-                                    htmltools::htmlEscape(top_deg$display), top_deg$max_val, disconn_clause)
+                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entities '%s' emerged as the most highly connected hubs with a weighted strength of %.4g, suggesting a central role in the network."),
+                                    htmltools::htmlEscape(top_deg$display), top_deg$max_val), disconn_clause, "</p>")
                         } else {
-                            sprintf(.("<p><strong>Key Findings:</strong> The entity '%s' emerged as the most highly connected hub with a weighted strength of %.4g, suggesting a central role in the network.%s</p>"),
-                                    htmltools::htmlEscape(top_deg$display), top_deg$max_val, disconn_clause)
+                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entity '%s' emerged as the most highly connected hub with a weighted strength of %.4g, suggesting a central role in the network."),
+                                    htmltools::htmlEscape(top_deg$display), top_deg$max_val), disconn_clause, "</p>")
                         }
                     } else {
                         if (top_deg$n_tied > 1L) {
-                            sprintf(.("<p><strong>Key Findings:</strong> The entities '%s' emerged as the most highly connected hubs with %.0f direct connections, suggesting a central role in the network.%s</p>"),
-                                    htmltools::htmlEscape(top_deg$display), top_deg$max_val, disconn_clause)
+                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entities '%s' emerged as the most highly connected hubs with %.0f direct connections, suggesting a central role in the network."),
+                                    htmltools::htmlEscape(top_deg$display), top_deg$max_val), disconn_clause, "</p>")
                         } else {
-                            sprintf(.("<p><strong>Key Findings:</strong> The entity '%s' emerged as the most highly connected hub with %.0f direct connections, suggesting a central role in the network.%s</p>"),
-                                    htmltools::htmlEscape(top_deg$display), top_deg$max_val, disconn_clause)
+                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entity '%s' emerged as the most highly connected hub with %.0f direct connections, suggesting a central role in the network."),
+                                    htmltools::htmlEscape(top_deg$display), top_deg$max_val), disconn_clause, "</p>")
                         }
                     }
                 } else {

@@ -917,6 +917,16 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # "Getting Started" panel that is trying to explain what to select.
         # This is option-driven visibility (variable chosen or not), set
         # explicitly on BOTH branches, not a failure signal.
+        # The three text outputs of a run that stopped. They stay in place
+        # (rule 5: a failure never hides an output) and say why they are empty,
+        # so a title is not left with nothing under it.
+        .markNotComputed = function() {
+            msg <- .("Not computed because the analysis stopped. The reason is given above.")
+            self$results$text$setContent(msg)
+            self$results$text2$setContent(msg)
+            self$results$reportSentence$setContent(paste0("<p><em>", msg, "</em></p>"))
+        },
+
         .setComputedVisible = function(visible) {
             r <- self$results
             for (item in list(r$summary, r$explanation, r$dataWarning, r$todo,
@@ -1092,9 +1102,10 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Validate inputs. Per jamovi Library Review Rule 5, setVisible(FALSE)
             # is strictly option-driven (var selected vs NULL) and never used as
             # an error mechanism; stale values were already blanked above, so the
-            # empty layout stays in place beside dataWarning and notices without
+            # layout stays in place beside dataWarning and notices without
             # collapsing the results pane during live edits.
             if (!private$.validate()) {
+                private$.markNotComputed()
                 return()
             }
 
@@ -1108,6 +1119,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 digits != floor(digits) || digits < 1 || digits > 3) {
                 private$.addNotice("ERROR", .("Analysis stopped: invalid number of digits"),
                     .("Number of digits must be a whole number between 1 and 3."))
+                private$.markNotComputed()
                 return()
             }
             digits <- as.integer(digits)
@@ -1182,9 +1194,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             private$.blankSummaryRows()
-            self$results$text$setContent("")
-            self$results$text2$setContent("")
-            self$results$reportSentence$setContent("")
+            private$.markNotComputed()
             self$results$plot$setState(NULL)
             error_msg_html <- htmltools::htmlEscape(as.character(error_msg), attribute = TRUE)
             error_html <- paste0(

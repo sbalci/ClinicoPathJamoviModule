@@ -85,7 +85,7 @@ test_that("jjwithinstats handles minimal sample size (n=3)", {
     dep3 = "week12"
   )
   expect_s3_class(res, "jjwithinstatsResults")
-  expect_match(res$warnings$content, "Small Sample Size")
+  expect_match(.native_notice_text(res), "Small Sample Size")
 })
 
 test_that("jjwithinstats handles no variance in a timepoint", {
@@ -106,7 +106,7 @@ test_that("jjwithinstats handles no variance in a timepoint", {
     dep3 = "week12"
   )
   expect_s3_class(res, "jjwithinstatsResults")
-  expect_match(res$warnings$content, "no variation")
+  expect_match(.native_notice_text(res), "no variation")
 })
 
 test_that("jjwithinstats handles extreme outliers", {
@@ -425,7 +425,7 @@ test_that("jjwithinstats handles Inf and -Inf values", {
     dep3 = "week12"
   )
   expect_s3_class(res, "jjwithinstatsResults")
-  expect_match(res$warnings$content, "infinite or undefined measurement")
+  expect_match(.native_notice_text(res), "infinite or undefined measurement")
   expect_match(res$summary$content, "incomplete cases removed")
 })
 

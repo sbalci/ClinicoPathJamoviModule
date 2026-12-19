@@ -2932,6 +2932,24 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
         # Zilenaite-Petrulaitiene et al. (2025) - a method (Haralick entropy from
         # hexagonal subsampling of DIA output) that is not implemented here - and
         # to call the reference a "gold standard" even when none was supplied.
+        # The reference list of the Methodology & Assumptions panel, for the methods this run used.
+        .assumptionsReferences = function(metrics) {
+            # i18n-exempt: bibliographic citations (authors, journal, year, pages) are not translated
+            c(
+                "<li>Koo TK, Li MY. J Chiropr Med 2016;15(2):155-163.</li>",
+                "<li>McGraw KO, Wong SP. Psychol Methods 1996;1(1):30-46.</li>",
+                "<li>Bland JM, Altman DG. Lancet 1986;1(8476):307-310.</li>",
+                "<li>Bland JM, Altman DG. Stat Methods Med Res 1999;8(2):135-160.</li>",
+                if (metrics$has_reference || length(metrics$pair_corr) > 0) "<li>Bonett DG, Wright TA. Psychometrika 2000;65(1):23-28.</li>",
+                "<li>Schuirmann DJ. J Pharmacokinet Biopharm 1987;15(6):657-680.</li>",
+                if (any(vapply(metrics$bias_rows, function(r) !is.null(r$prop), logical(1))))
+                    "<li>MacKinnon JG, White H. J Econometrics 1985;29(3):305-325.</li>",
+                if (any(vapply(metrics$bias_rows, function(r) !is.null(r$prop), logical(1))))
+                    "<li>Krouwer JS. Stat Med 2008;27(5):778-780.</li>",
+                if (isTRUE(private$.ss_done)) "<li>Bonett DG. Stat Med 2002;21(9):1331-1335.</li>"
+            )
+        },
+
         .generateAssumptionsContent = function(metrics) {
             li <- function(label, text) paste0("<li><strong>", label, "</strong> ", text, "</li>")
             section <- function(title, tint, items) paste0(
@@ -2980,19 +2998,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 li(.("Scope:"), sprintf(.("The quality thresholds (correlation %s, CV %s%%) are set in the analysis options; results describe the cases analyzed and are not an external validation."),
                                         self$options$correlation_threshold, self$options$cv_threshold))
             )
-            references <- c(
-                "<li>Koo TK, Li MY. J Chiropr Med 2016;15(2):155-163.</li>",
-                "<li>McGraw KO, Wong SP. Psychol Methods 1996;1(1):30-46.</li>",
-                "<li>Bland JM, Altman DG. Lancet 1986;1(8476):307-310.</li>",
-                "<li>Bland JM, Altman DG. Stat Methods Med Res 1999;8(2):135-160.</li>",
-                if (metrics$has_reference || length(metrics$pair_corr) > 0) "<li>Bonett DG, Wright TA. Psychometrika 2000;65(1):23-28.</li>",
-                "<li>Schuirmann DJ. J Pharmacokinet Biopharm 1987;15(6):657-680.</li>",
-                if (any(vapply(metrics$bias_rows, function(r) !is.null(r$prop), logical(1))))
-                    "<li>MacKinnon JG, White H. J Econometrics 1985;29(3):305-325.</li>",
-                if (any(vapply(metrics$bias_rows, function(r) !is.null(r$prop), logical(1))))
-                    "<li>Krouwer JS. Stat Med 2008;27(5):778-780.</li>",
-                if (isTRUE(private$.ss_done)) "<li>Bonett DG. Stat Med 2002;21(9):1331-1335.</li>"
-            )
+            references <- private$.assumptionsReferences(metrics)
             paste0(
                 "<h3>", .("Methodology & Assumptions"), "</h3>",
                 section(.("Methods used in this run"), "rgba(33, 152, 239, 0.13)", methods),

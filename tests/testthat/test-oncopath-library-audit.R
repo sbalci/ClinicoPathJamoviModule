@@ -1278,3 +1278,115 @@ test_that("pathagreement .readerRun leaves prior results intact on reject()", {
   expect_error(suppressWarnings(suppressMessages(a$.__enclos_env__$private$.readerRun())))
   expect_identical(as.character(a$results$readerRCode$content), prior_code)
 })
+
+# release gate 2026-12-18 (sentences that never reach the catalogue; String options that name a
+# level): the reader-study helpers are file-level functions, so their messages, settings labels and
+# interval statuses never passed through .() and a Turkish session read them in English. They now
+# take the caller's translator. The five label options stay String on purpose: a Level lists the
+# levels of one Variable, and these apply to a list of reader columns or to an optional reference
+# (a Level there adds two required arguments to every R call). So a label that matches nothing must
+# stop the analysis and list the levels. The nondiagnostic label did not: a typo left the real
+# nondiagnostic level in the ordinal scale.
+test_that("pathagreement reader text is translated and a mistyped label is rejected with the levels", {
+  skip_if_not(exists("pathagreementClass"))
+  mark <- function(text, n = 1) paste0("\u00ab", text, "\u00bb")
+  d <- data.frame(a = factor(c(rep("Yes", 9), "No", rep("No", 6), rep("Yes", 4))),
+                  b = factor(rep(c("Yes", "No"), each = 10)), gold = factor(rep(c("Yes", "No"), each = 10)))
+  run <- function(..., data = d) {
+    args <- utils::modifyList(list(vars = c("a", "b"), readerWorkflow = "binary", readerPositive = "Yes",
+      readerNegative = "No", referenceStandard = "gold", referencePositive = "Yes", referenceNegative = "No"),
+      list(...))
+    options <- do.call(pathagreementOptions$new, args)
+    assign(".translator", list(translate = mark), envir = options$.__enclos_env__$private)
+    a <- pathagreementClass$new(options = options, data = data)
+    message <- tryCatch({ suppressWarnings(suppressMessages(a$run())); "" }, error = conditionMessage)
+    list(results = a$results, message = message)
+  }
+  whole <- "^\u00ab[^\u00ab\u00bb{}]+\u00bb$"      # one translated string, placeholders filled, nothing nested
+
+  ok <- run()
+  expect_identical(ok$message, "")
+  settings <- ok$results$readerSettings$asDF
+  expect_equal(nrow(settings), 24)
+  expect_match(settings$setting, whole)
+  for (label in c("Status", "Rule", "Reference", "Sampling unit", "Pair selection", "Case identifier"))
+    expect_match(settings$value[settings$setting == mark(label)], whole, info = label)
+  expect_identical(settings$value[settings$setting == mark("Rule")], mark("Positive: Yes Negative: No"))
+  for (table in c("readerAccuracyTable", "cutoffAgreementTable")) {
+    status <- ok$results[[table]]$asDF$status
+    expect_gt(length(status), 0)
+    expect_match(status, whole, info = table)
+  }
+  expect_match(ok$results$cutoffAgreementTable$asDF$population, whole)
+
+  pending <- run(readerPositive = "", readerNegative = "")
+  expect_identical(pending$results$readerSettings$asDF$value,
+                   mark("Specify positive and negative reader labels. Available: No, Yes"))
+
+  expect_match(run(readerPositive = "Typo")$message,
+               mark("Reader labels must match available levels: No, Yes"), fixed = TRUE)
+  expect_match(run(referencePositive = "Typo")$message,
+               mark("Reference labels must match available levels: No, Yes"), fixed = TRUE)
+  lv <- c("I", "II", "III", "ND")
+  ordinal <- data.frame(a = factor(rep(lv, 4), lv, ordered = TRUE),
+                        b = factor(rep(c("I", "III", "III", "ND"), 4), lv, ordered = TRUE))
+  nd <- function(label) run(data = ordinal, readerWorkflow = "ordinal_cutoff", ordinalCutoff = "III",
+                            referenceStandard = NULL, readerNondiagnostic = TRUE, readerNondiagnosticLevel = label)
+  expect_match(nd("Nd")$message, "Available: I, II, III, ND", fixed = TRUE)
+  declared <- nd("ND")
+  expect_identical(declared$message, "")
+  s <- declared$results$readerSettings$asDF
+  expect_identical(s$value[s$setting == mark("Ordinal order")], "I, II, III")
+})
+
+# release gate 2026-12-18 (plot colour options offer jamovi's palette, guide section 23): the
+# heatmap gradient can follow the palette chosen in jamovi's settings. The named gradients stay,
+# and viridis stays the default.
+test_that("the pathagreement heatmap can take its colour from jamovi's palette", {
+  skip_if_not(exists("pathagreementClass"))
+  withr::local_seed(7)
+  lv <- c("Low", "High")
+  truth <- sample(lv, 40, TRUE)
+  d <- as.data.frame(lapply(1:3, function(i) factor(ifelse(stats::runif(40) < 0.2, sample(lv, 40, TRUE), truth), lv)))
+  names(d) <- paste0("R", 1:3)
+  top_colour <- function(choice) {
+    a <- pathagreementClass$new(options = pathagreementOptions$new(vars = names(d), heatmap = TRUE,
+                                                                   heatmapTheme = choice), data = d)
+    suppressWarnings(suppressMessages({ a$init(); a$run() }))
+    f <- tempfile(fileext = ".png")
+    grDevices::png(f, 600, 500)
+    on.exit({ grDevices::dev.off(); unlink(f) })
+    drawn <- suppressWarnings(a$.__enclos_env__$private$.heatmapPlot(a$results$heatmapPlot,
+                                                                     ggplot2::theme_grey(), list(palette = "jmv")))
+    expect_true(isTRUE(drawn), info = choice)
+    ggplot2::last_plot()$scales$get_scales("fill")$palette(1)
+  }
+  jamovi_top <- scales::seq_gradient_pal("white", jmvcore::colorPalette(1, "jmv", "color"))(1)
+  expect_identical(top_colour("jamovi"), jamovi_top)
+  expect_false(identical(top_colour("viridis"), jamovi_top))
+  expect_identical(pathagreementOptions$new(vars = names(d))$heatmapTheme, "viridis")
+})
+
+# release gate 2026-12-18 (help is not shown above results by default, guide section 12): the
+# swimmerplot welcome panel was blanked with an empty <div> on a normal run and so kept its place
+# above the plot. It is hidden while the analysis has results and shown when it has something to say.
+test_that("swimmerplot shows its instruction panel only when it has something to say", {
+  skip_if_not(exists("swimmerplotClass"))
+  build <- function(data, ...) {
+    a <- swimmerplotClass$new(options = swimmerplotOptions$new(...), data = data)
+    suppressWarnings(suppressMessages({ a$init(); a$run(noThrow = TRUE) }))
+    a$results$instructions
+  }
+  good <- data.frame(id = c("A", "B", "C"), start = 0, end = c(5, 8, 3))
+  drawn <- build(good, patientID = "id", startTime = "start", endTime = "end")
+  expect_false(drawn$visible)
+
+  empty <- build(data.frame())          # no variable chosen yet (jmvcore cannot subset `good` by none)
+  expect_true(empty$visible)
+  expect_true(nzchar(gsub("<[^>]*>|\\s", "", empty$content)))
+
+  failed <- build(data.frame(id = c("A", "B"), start = c(5, 5), end = c(1, 2)),
+                  patientID = "id", startTime = "start", endTime = "end")
+  expect_true(failed$visible)
+  expect_match(failed$content, "No valid data rows after validation")
+})

@@ -224,7 +224,7 @@ test_that("DC-5: addNA() explicit NA factor levels on outcome and decisionRuleVa
     decisionRulePositive = "treat"
   )
   expect_match(res$procedureNotes$content, "110 complete cases", fixed = TRUE)
-  expect_match(m117_plain(res$notices$content), "10 of 120 rows", fixed = TRUE)
+  expect_match(m117_plain(.native_notice_text(res)), "10 of 120 rows", fixed = TRUE)
 })
 
 test_that("DC-6: thinning preserves rightmost threshold, active rule appears in procedureNotes and completion notice, American spelling", {
@@ -257,9 +257,9 @@ test_that("DC-6: thinning preserves rightmost threshold, active rule appears in 
     thresholdRange = "custom", thresholdMin = 0.10, thresholdMax = 0.29, thresholdStep = 0.10
   )
   expect_match(res$procedureNotes$content, "Triage Rule", fixed = TRUE)
-  expect_match(m117_plain(res$notices$content), 'clinical decision rule "Triage Rule"', fixed = TRUE)
-  expect_match(m117_plain(res$notices$content), "are not analyzed", fixed = TRUE)
-  expect_false(grepl("not analysed", m117_plain(res$notices$content), fixed = TRUE))
+  expect_match(m117_plain(.native_notice_text(res)), 'clinical decision rule "Triage Rule"', fixed = TRUE)
+  expect_match(m117_plain(.native_notice_text(res)), "are not analyzed", fixed = TRUE)
+  expect_false(grepl("not analysed", m117_plain(.native_notice_text(res)), fixed = TRUE))
 })
 
 # ==============================================================================
@@ -479,7 +479,7 @@ test_that("NGS-1: bootstrap label-switching is detected and aligned in latent_cl
     expect_lt(tm$sens_ci_upper[1] - tm$sens_ci_lower[1], 0.30, label = paste(m, "t1 sens CI width"))
     expect_gt(tm$sens_ci_lower[1], 0.50, label = paste(m, "t1 sens CI lower"))
 
-    ntxt <- m117_plain(r$notices$content)
+    ntxt <- m117_plain(.native_notice_text(r))
     if (identical(m, "latent_class")) {
       expect_match(ntxt, "Bootstrap class labels aligned to full-sample profile", fixed = TRUE)
     } else {
@@ -508,7 +508,7 @@ test_that("NGS-2: bayesian with K = 4 and a constant 0/200 test leaves latent es
   expect_true(all(is.na(r$test_metrics$asDF$sensitivity)))
   expect_true(all(is.na(r$test_metrics$asDF$sens_ci_lower)))
   expect_true(all(is.na(r$test_metrics$asDF$sens_ci_upper)))
-  ntxt <- m117_plain(r$notices$content)
+  ntxt <- m117_plain(.native_notice_text(r))
   expect_match(ntxt, "Constant test in latent model", fixed = TRUE)
   expect_match(ntxt, "Latent parameters not estimable", fixed = TRUE)
 })

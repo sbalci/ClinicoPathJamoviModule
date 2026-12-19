@@ -43,7 +43,7 @@ test_that("C01/C02/C03/C04/C05/C07: hand-calculated tiny dataset matches exact a
     expect_match(sum_txt, "Ctrl: 5 observations (45.5% of total)", fixed = TRUE)
     expect_match(sum_txt, "Case: 6 observations (54.5% of total)", fixed = TRUE)
 
-    not_txt <- val_strip_html(res$notices$content)
+    not_txt <- val_strip_html(.native_notice_text(res))
     expect_match(not_txt, "1 of 12 rows (8.3%)", fixed = TRUE)
     expect_match(not_txt, "11 rows were plotted", fixed = TRUE)
 })
@@ -111,14 +111,14 @@ test_that("C08: guard thresholds fire at exact boundaries (n=2/3, 3/4, 4/5; k=10
     set.seed(42)
     mk <- function(nA) data.frame(x = c(rnorm(nA), rnorm(10, 5)), y = c(rnorm(nA), rnorm(10, 5)),
                                   g = factor(c(rep("A", nA), rep("B", 10))))
-    expect_match(val_strip_html(ClinicoPath::hullplot(mk(2), "x", "y", "g")$notices$content),
+    expect_match(val_strip_html(.native_notice_text(ClinicoPath::hullplot(mk(2), "x", "y", "g"))),
                  "Groups with fewer than 3 points", fixed = TRUE)
     expect_false(grepl("Groups with fewer than 3 points",
-                       val_strip_html(ClinicoPath::hullplot(mk(3), "x", "y", "g")$notices$content), fixed = TRUE))
-    expect_match(val_strip_html(ClinicoPath::hullplot(mk(3), "x", "y", "g", confidence_ellipses = TRUE)$notices$content),
+                       val_strip_html(.native_notice_text(ClinicoPath::hullplot(mk(3), "x", "y", "g"))), fixed = TRUE))
+    expect_match(val_strip_html(.native_notice_text(ClinicoPath::hullplot(mk(3), "x", "y", "g", confidence_ellipses = TRUE))),
                  "no data ellipse", fixed = TRUE)
     expect_false(grepl("no data ellipse",
-                       val_strip_html(ClinicoPath::hullplot(mk(4), "x", "y", "g", confidence_ellipses = TRUE)$notices$content), fixed = TRUE))
+                       val_strip_html(.native_notice_text(ClinicoPath::hullplot(mk(4), "x", "y", "g", confidence_ellipses = TRUE))), fixed = TRUE))
     expect_match(val_strip_html(ClinicoPath::hullplot(mk(4), "x", "y", "g", outlier_detection = TRUE)$outliers$content),
                  "A: n too small", fixed = TRUE)
     expect_false(grepl("A: n too small",
@@ -150,14 +150,14 @@ test_that("C13: cross-output N consistency with missing values on bundled hullpl
     d$tumor_volume[1:7] <- NA
     res <- ClinicoPath::hullplot(
         data = d, x_var = "tumor_volume", y_var = "ki67_index", group_var = "treatment_arm",
-        show_statistics = TRUE, show_summary = TRUE
+        show_statistics = TRUE, show_summary = TRUE, show_interpretation = TRUE
     )
     n_expected <- sum(stats::complete.cases(d[c("tumor_volume", "ki67_index", "treatment_arm")]))
     expect_true(isTRUE(res$plot$state$ready))
     expect_equal(sum(res$statistics$asDF$n), n_expected)
     expect_match(val_strip_html(res$interpretation$content), sprintf("Observations: %d data points", n_expected), fixed = TRUE)
     expect_match(val_strip_html(res$summary$content), sprintf("across %d observations", n_expected), fixed = TRUE)
-    expect_match(val_strip_html(res$notices$content), sprintf("%d rows were plotted", n_expected), fixed = TRUE)
+    expect_match(val_strip_html(.native_notice_text(res)), sprintf("%d rows were plotted", n_expected), fixed = TRUE)
 })
 
 # --- Live regression tests for fixed validation defects ---

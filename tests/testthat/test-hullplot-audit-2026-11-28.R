@@ -29,15 +29,17 @@ test_that("axis margins grow with the hull padding, more on y for a wide plot", 
 })
 
 test_that("the guide does not read hull overlap as similarity or separation as difference", {
-    res <- hullplot(data = hp_data(), x_var = "x", y_var = "y", group_var = "g")
+    res <- hullplot(data = hp_data(), x_var = "x", y_var = "y", group_var = "g",
+                    show_interpretation = TRUE)
     txt <- hp_txt(res$interpretation$content)
     expect_false(grepl("Overlapping hulls indicate similar characteristics", txt, fixed = TRUE))
     expect_false(grepl("Distinct hulls suggest clear group differences", txt, fixed = TRUE))
     expect_match(txt, "one outlying observation can create overlap", fixed = TRUE)
 })
 
-test_that("an empty notices panel is cleared with non-empty markup", {
+test_that("a clean run shows no notice, and the welcome panel is cleared with non-empty markup", {
     res <- hullplot(data = hp_data(), x_var = "x", y_var = "y", group_var = "g")
-    expect_true(nzchar(res$notices$content))
+    expect_length(.native_notices(res), 0L)
+    # the jamovi client skips an empty Html update, so "" would leave the old text on screen
     expect_true(nzchar(res$todo$content))
 })

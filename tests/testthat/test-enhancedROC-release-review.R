@@ -19,7 +19,7 @@ run_er <- function(...) {
 }
 
 notices_of <- function(res)
-    gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(res$results$notices$content, collapse = " ")))
+    gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(.native_notice_text(res$results), collapse = " ")))
 
 tnote_er <- function(res, key = "direction_used") {
     n <- res$results$aucSummary$.__enclos_env__$private$.notes
@@ -250,7 +250,8 @@ test_that("every declared option is read by the backend or controls visibility",
     # unimplemented -- it is implemented now, so splineKnots must be read like anything else.
     declared <- setdiff(declared, c("data", "nntCalculation", "decisionImpactTable"))
     result_yaml <- paste(readLines("../../jamovi/enhancedROC.r.yaml"), collapse = "\n")
-    expect_match(result_yaml, "visible: (clinicalImpact && decisionImpactTable && !validationPanel)", fixed = TRUE)
+    # the option gates its table (the rest of the expression has grown since; pin the gate only)
+    expect_match(result_yaml, "visible: (clinicalImpact && decisionImpactTable && ", fixed = TRUE)
     backend <- paste(c(readLines("../../R/enhancedROC.b.R", warn = FALSE),
                        readLines("../../R/enhancedROC-validation.R", warn = FALSE)), collapse = "\n")
     unread <- declared[!vapply(declared, function(o)
@@ -421,9 +422,9 @@ test_that("extreme prevalence is reported once for the sample, and a failed pred
         orig(roc_obj, data, predictor)
     }, envir = env)
     pr$p$.run()
-    html <- pr$a$results$results$notices$content
+    html <- .native_notice_text(pr$a$results$results)
     expect_equal(lengths(regmatches(html, gregexpr("Extreme Prevalence", html, fixed = TRUE))), 1)   # was: once per predictor
     expect_match(html, "ROC Analysis Failed: m2", fixed = TRUE)                                     # was: instructions panel only
-    expect_match(html, "ROC analysis failed for predictor &#x27;m2&#x27;: boom", fixed = TRUE)
+    expect_match(html, "ROC analysis failed for predictor 'm2': boom", fixed = TRUE)
     expect_setequal(names(pr$p$.rocResults), "m1")
 })

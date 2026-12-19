@@ -224,7 +224,7 @@ test_that("C03/C04/C06/C07 the confidence level and n agree across panes", {
         r <- vci_run(alpha = al)
         pct <- base::format(100 * (1 - al), trim = TRUE)
         expect_match(r$text2$content, paste0("Confidence level: ", pct, "%"), fixed = TRUE)
-        expect_match(r$notices$content, paste0("the ", pct, "% confidence interval (two-sided)"), fixed = TRUE)
+        expect_match(.kappa_notes(r), paste0("the ", pct, "% confidence interval (two-sided)"), fixed = TRUE)
     }
     # [.55, .65]: slope_L = .002365690, N* = 3.841459/.002365690 = 1623.82 -> 1624 (kappaSize: 1625)
     r <- vci_run(kappaL = 0.55, kappaU = 0.65)
@@ -232,7 +232,7 @@ test_that("C03/C04/C06/C07 the confidence level and n agree across panes", {
     expect_equal(vci_n(r), 1624)
     expect_match(r$text_summary$content, "A minimum of 1625 subjects", fixed = TRUE)
     expect_match(r$text_summary$content, "reports 1,625 subjects", fixed = TRUE)
-    expect_match(r$notices$content, "(1,624)", fixed = TRUE)
+    expect_match(.kappa_notes(r), "(1,624)", fixed = TRUE)
     # one-sided uses qchisq(1 - 2 alpha, 1) (RD2012 p.780: 2.71 at 5%)
     # slope_L = .032634, crit = qchisq(.80, 1) = 1.642374 -> N* = 50.33 -> 51
     expect_equal(vci_n(vci_run(citype = "one_sided", alpha = 0.10)), vci_N(2, 2, .2, .6, .4, NA, 0.10))
@@ -245,8 +245,8 @@ test_that("C10 the large-sample warning starts above 1,000 exactly", {
     r1000 <- vci_run(props = "0.5", kappaL = 0.54814855209)
     r1001 <- vci_run(props = "0.5", kappaL = 0.54817556852)
     expect_equal(c(vci_n(r1000), vci_n(r1001)), c(1000, 1001))
-    expect_false(grepl("very large", r1000$notices$content, fixed = TRUE))
-    expect_match(r1001$notices$content, "very large", fixed = TRUE)
+    expect_false(grepl("very large", .kappa_notes(r1000), fixed = TRUE))
+    expect_match(.kappa_notes(r1001), "very large", fixed = TRUE)
 })
 
 
@@ -274,12 +274,12 @@ test_that("C09 the sparse notice's numbers match the oracle where its cells are 
     per <- lapply(c(.4, .8), function(rho) n * vci_cells_cat(3, c(.2, .6, .2), rho))
     fired <- Filter(function(e) any(e < 1) || mean(e < 5) > 0.2, per)
     worst <- fired[[which.min(vapply(fired, min, 0))]]
-    expect_match(r$notices$content,
+    expect_match(.kappa_notes(r),
                  sprintf("smallest expected count is %s, and the number of cells below 5 is %d of %d",
                          base::format(signif(min(worst), 2), scientific = FALSE, trim = TRUE),
                          sum(worst < 5), length(worst)), fixed = TRUE)
     # binary, 6 raters, default prevalence: the POOLED cells are sparse too (1 of 3 below 5)
-    expect_match(vci_run(raters = "6")$notices$content, "Sparse categories", fixed = TRUE)
+    expect_match(.kappa_notes(vci_run(raters = "6")), "Sparse categories", fixed = TRUE)
 })
 
 
@@ -289,17 +289,20 @@ test_that("VAL-kappaSizeCI-02 binary 3+-rater sparse notice judges the pooled ce
     r <- vci_run(props = "0.05", raters = "3", kappaL = 0.5, kappaU = 0.7)
     expect_equal(vci_N(2, 3, .05, .6, .5, .7), 976)
     expect_equal(vci_n(r), vci_N_gov(2, 3, .05, .6, .5, .7))
-    expect_false(grepl("Sparse categories", r$notices$content, fixed = TRUE))
+    expect_false(grepl("Sparse categories", .kappa_notes(r), fixed = TRUE))
     # p = .5, 3 raters: n = 43, pooled counts at kappaL .4: 11.8, 19.4, 11.8
-    expect_false(grepl("Sparse categories", vci_run(props = "0.5", raters = "3")$notices$content,
+    expect_false(grepl("Sparse categories", .kappa_notes(vci_run(props = "0.5", raters = "3")),
                        fixed = TRUE))
 })
 
 
-test_that("VAL-kappaSizeCI-03 a design whose minimum is below 11 reports that minimum", {
+test_that("VAL-kappaSizeCI-03 a design whose minimum is below 11 reports 11 and still shows that minimum", {
     # one-sided, p = .5, kappa0 .9, kappaL .1: slope = 2(.2^2/.275) + .4^2/.45 = .6465,
-    # N* = 2.705543/.6465 = 4.19 -> 5
-    expect_equal(vci_n(vci_run(citype = "one_sided", props = "0.5", kappa0 = 0.9, kappaL = 0.1)), 5)
+    # N* = 2.705543/.6465 = 4.19 -> 5. Since 1.1.8 the answer never goes below 11, where kappaSize's
+    # own search starts; the closed-form 5 stays visible in the explanation.
+    r <- vci_run(citype = "one_sided", props = "0.5", kappa0 = 0.9, kappaL = 0.1)
+    expect_equal(vci_n(r), 11)
+    expect_match(r$text2$content, "= 5:", fixed = TRUE)
 })
 
 
@@ -335,7 +338,7 @@ test_that("C08 'roughly half' of studies of the planned size finish short of kap
     expect_gte(short, 0.40); expect_lte(short, 0.60)
     cover <- mean(res[, 1] <= 0.6 & res[, 2] >= 0.6)
     expect_lt(abs(cover - 0.95), 3 * sqrt(.95 * .05 / 1000))
-    expect_match(vci_run()$notices$content, "Roughly half of such studies observe less", fixed = TRUE)
+    expect_match(.kappa_notes(vci_run()), "Roughly half of such studies observe less", fixed = TRUE)
 })
 
 
@@ -344,20 +347,20 @@ test_that("VAL-kappaSizeCI-04 the text does not say the method reaches a request
     expect_equal(vci_n(vci_run(kappaL = .55, kappaU = .80)), vci_n(vci_run(kappaL = .55, kappaU = .95)))
     r <- vci_run()
     expect_false(grepl("requested width", r$text2$content, fixed = TRUE))
-    expect_false(grepl("width approach", r$notices$content, fixed = TRUE))
+    expect_false(grepl("width approach", .kappa_notes(r), fixed = TRUE))
 })
 
 
 test_that("VAL-kappaSizeCI-05 the estimand sentence does not say more raters break the Cohen equivalence", {
     expect_false(grepl("with more raters, or unequal marginals, it does not",
-                       vci_run(raters = "3")$notices$content, fixed = TRUE))
+                       .kappa_notes(vci_run(raters = "3")), fixed = TRUE))
 })
 
 
 test_that("VAL-kappaSizeCI-06 a planned n below 25 carries the documented validity caveat", {
     r <- vci_run(citype = "one_sided", props = "0.5", kappaL = 0.2)
     expect_equal(vci_n(r), 17)
-    expect_match(r$notices$content, "25 subjects", fixed = TRUE)
+    expect_match(.kappa_notes(r), "25 subjects", fixed = TRUE)
 })
 
 
@@ -395,20 +398,20 @@ test_that("IR-kappaSizeCI-01 with 3+ raters the n also reaches the limits when t
     expect_match(r$text2$content, "drives the sample size is 0.54,", fixed = TRUE)
     expect_match(r$text_summary$content, "A minimum of 171 subjects", fixed = TRUE)
     expect_match(r$text_summary$content, "holding the\ncategory proportions", fixed = TRUE)
-    expect_match(r$notices$content, "re-estimates them by maximum likelihood", fixed = TRUE)
+    expect_match(.kappa_notes(r), "re-estimates them by maximum likelihood", fixed = TRUE)
     # two raters keep the published fixed-proportion n (the plug-in interval is calibrated there)
     expect_equal(vci_n(vci_run(kappaL = .55, kappaU = .65)), 1624)
-    expect_false(grepl("re-estimates them", vci_run()$notices$content, fixed = TRUE))
+    expect_false(grepl("re-estimates them", .kappa_notes(vci_run()), fixed = TRUE))
     # equal prevalences: the two analyses agree, so n is the fixed-proportion one
     expect_equal(vci_n(vci_run(props = "0.5", raters = "4")), vci_N(2, 4, .5, .6, .4, .8))
 })
 
 
 test_that("IR-kappaSizeCI-02 binary 3+-rater designs disclose that the multi-rater model sets n", {
-    expect_match(vci_run(raters = "4")$notices$content, "beta-binomial", fixed = TRUE)
-    expect_false(grepl("beta-binomial", vci_run()$notices$content, fixed = TRUE))
-    expect_false(grepl("beta-binomial", vci_run(outcome = "3", props = "0.2, 0.3, 0.5",
-                                                raters = "4")$notices$content, fixed = TRUE))
+    expect_match(.kappa_notes(vci_run(raters = "4")), "beta-binomial", fixed = TRUE)
+    expect_false(grepl("beta-binomial", .kappa_notes(vci_run()), fixed = TRUE))
+    expect_false(grepl("beta-binomial", .kappa_notes(vci_run(outcome = "3", props = "0.2, 0.3, 0.5",
+                                                raters = "4")), fixed = TRUE))
     # what it claims: the 3-category (Dirichlet-multinomial) model at K -> 2 needs fewer subjects here
     expect_lt(vci_n(vci_run(outcome = "3", props = "0.2, 0.7999, 0.0001", raters = "6")),
               vci_n(vci_run(raters = "6")))
@@ -423,7 +426,7 @@ test_that("IR-kappaSizeCI-03 the one-sided objective does not promise the limit"
 
 
 test_that("IR-kappaSizeCI-04 the small-sample caveat keeps its sources' qualifiers", {
-    txt <- vci_run(citype = "one_sided", props = "0.5", kappaL = 0.2)$notices$content
+    txt <- .kappa_notes(vci_run(citype = "one_sided", props = "0.5", kappaL = 0.2))
     expect_match(txt, "For a binary outcome", fixed = TRUE)
     expect_match(txt, "about a fifth of the ratings", fixed = TRUE)
     expect_match(txt, "for three to five categories no such figure was given", fixed = TRUE)
@@ -432,6 +435,7 @@ test_that("IR-kappaSizeCI-04 the small-sample caveat keeps its sources' qualifie
 
 
 test_that("IR-kappaSizeCI-05 the quoted plug-in coverage matches the simulations", {
-    expect_match(vci_run(raters = "3")$notices$content, "about 0.91 to 0.93 instead of 0.95", fixed = TRUE)
-    expect_false(grepl("0.91 to 0.93", vci_run()$notices$content, fixed = TRUE))
+    # 0.86, not 0.91, since 1.1.8: six raters and a 5% finding covered 0.864 in 3000 replicates
+    expect_match(.kappa_notes(vci_run(raters = "3")), "about 0.86 to 0.93 instead of 0.95", fixed = TRUE)
+    expect_false(grepl("0.86 to 0.93", .kappa_notes(vci_run()), fixed = TRUE))
 })

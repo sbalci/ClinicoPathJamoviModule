@@ -27,7 +27,7 @@ run_ngs <- function(dat, ...) {
 }
 
 notices_of <- function(res)
-    gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(res$notices$content, collapse = " ")))
+    gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(.native_notice_text(res), collapse = " ")))
 
 
 test_that("latent_class recovers the true sensitivity and specificity, not their transpose", {
@@ -427,7 +427,7 @@ test_that("removing configured tests restores instructions and hides stale summa
     # .run() empties .noticeList and renders on exit, so the previous run's "Important
     # Information" text cannot survive an early return. This guards the R results object;
     # in the jamovi client the item's own clearWith would also clear it.
-    expect_identical(analysis$results$notices$content, "")
+    expect_identical(.native_notice_text(analysis$results), "")
 })
 
 

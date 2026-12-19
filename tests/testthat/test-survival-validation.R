@@ -157,7 +157,7 @@ test_that("survival keeps a selected row_names column separate from its position
   actual <- .sv_validation_run(d,explanatory="row_names")
   expect_equal(actual$medianTable$asDF$median,expected$medianTable$asDF$median)
   expect_identical(.sv_validation_clean(actual)$source_row_index,seq_len(nrow(d)))
-  expect_identical(.sv_validation_clean(actual)$row_names,rownames(d))
+  expect_identical(.sv_validation_clean(actual)$row_names,seq_len(nrow(d)))
 })
 
 test_that("survival aligns age and spline covariates after exclusions with text row labels", {
@@ -170,7 +170,9 @@ test_that("survival aligns age and spline covariates after exclusions with text 
     rcs_analysis=TRUE,rcs_variable="age")
   expect_equal(actual$ageTimeScaleTable$asDF$hr,unname(exp(coef(expected_age))),tolerance=1e-6)
   expect_equal(actual$rcsTestTable$asDF$loglik[2],tail(expected_spline$loglik,1),tolerance=1e-8)
-  expect_identical(.sv_validation_clean(actual)$row_names,rownames(d)[!is.na(d$time)])
+  # The key is an integer, because Output$setRowNums() takes integers: text row labels
+  # fall back to the row position (d93207897).
+  expect_identical(.sv_validation_clean(actual)$row_names,which(!is.na(d$time)))
 })
 
 test_that("survival Cox sentences identify aliased references and ordered contrasts", {

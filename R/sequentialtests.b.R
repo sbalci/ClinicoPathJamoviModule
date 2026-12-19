@@ -1857,27 +1857,10 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
             },
 
             .renderNotices = function() {
-                if (length(private$.noticeList) == 0) {
-                    self$results$notices$setContent("")
-                    return()
-                }
-
-                # Plain text only - notices avoid HTML by project convention; the Preformatted
-                # output item renders this literally (no markup, no injection surface).
-                blocks <- vapply(private$.noticeList, function(notice) {
-                    # The ": " separator lives here, not inside the msgid: a translator
-                    # cannot see trailing whitespace, and a catalog that drops it silently
-                    # runs the label into the title.
-                    label <- switch(notice$type,
-                        ERROR          = .("Error"),
-                        STRONG_WARNING = .("Strong warning"),
-                        WARNING        = .("Warning"),
-                        "")
-                    prefix <- if (nzchar(label)) paste0(label, ": ") else ""
-                    paste0(prefix, notice$title, "\n", notice$content)
-                }, character(1))
-
-                self$results$notices$setContent(paste(blocks, collapse = "\n\n"))
+                # Native jmvcore::Notice banners through the module's shared renderer: most severe
+                # first, one banner per notice ("title: content"), each carrying its own references,
+                # and a previous run's banners hidden when this run has nothing to say.
+                .renderNativeNotices(self, private$.noticeList)
             },
 
             # .fmt() takes named replacements through `...`; passing a single list

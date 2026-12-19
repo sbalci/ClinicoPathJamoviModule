@@ -2499,6 +2499,16 @@ analyses:
       Bonferroni-adjusted CI lies entirely beyond it, and inconclusive
       otherwise. Optional variance components, sample-size planning for ICC
       precision (Bonett 2002) and comparisons between spatial compartments.
+  - title: IHC Immunoreactive Score (IRS)
+    name: ihcirs
+    ns: ClinicoPath
+    category: analyses
+    menuGroup: OncoPathD
+    menuSubgroup: IHC Analysis
+    menuTitle: IHC Immunoreactive Score (IRS)
+    description: >
+      Calculates the published AQP1 0-12 IRS and optionally saves it as a data column.
+      Does not apply a diagnostic cut-off.
   - title: Digital Pathology Validation
     name: digitalvalidation
     ns: ClinicoPath

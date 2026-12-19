@@ -21,12 +21,9 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
             },
 
             # ==================================================================
-            # Notice collection (HTML-based)
-            # Notices are collected here and rendered into one Html item because
-            # jmvcore::Notice content renders as escaped single-line text and these
-            # panels need richer text. (jmvcore::Notice itself serializes fine; the
-            # old "attempt to apply non-function" came from Group$insert() past the
-            # end of the results list - see CLAUDE.md, corrected 2026-09-22.)
+            # Notice collection
+            # Notices are collected here and shown as native jmvcore::Notice banners
+            # by the module's shared renderer (2026-12-19), one banner per notice.
             # ==================================================================
             .noticeList = list(),
             .addNotice = function(type, title, content) {
@@ -35,50 +32,10 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 )
             },
             .renderNotices = function() {
-                if (length(private$.noticeList) == 0) {
-                    return()
-                }
-
-                # Severity must not be carried by the border colour ALONE. The
-                # rgba tints are theme-safe, but the previous restyling also dropped
-                # the coloured title, leaving a pale 4px stripe as the only cue - so
-                # a fatal ERROR and the routine "Analysis Complete" INFO read as two
-                # identical grey boxes, and identically so for a red-green colour
-                # deficient reader. The severity word is spelled out instead: it
-                # survives any theme and any form of colour blindness.
-                typeStyles <- list(
-                    ERROR          = list(bgcolor = "rgba(220, 38, 38, 0.10)", border = "#fca5a5", label = .("Error")),
-                    STRONG_WARNING = list(bgcolor = "rgba(234, 88, 12, 0.10)", border = "#fdba74", label = .("Serious warning")),
-                    WARNING        = list(bgcolor = "rgba(202, 138, 4, 0.12)", border = "#fde047", label = .("Warning")),
-                    INFO           = list(bgcolor = "rgba(37, 99, 235, 0.08)", border = "#93c5fd", label = .("Information"))
-                )
-
-                # Most severe first. Notices are collected in the order the checks run, so
-                # the "Analysis unit" INFO raised during data cleaning sat above every
-                # warning. order() is stable: one severity keeps the order it was raised in.
-                severity <- c("ERROR", "STRONG_WARNING", "WARNING", "INFO")
-                notices <- private$.noticeList[order(match(
-                    vapply(private$.noticeList, `[[`, character(1), "type"), severity))]
-
-                html <- "<div style='margin: 10px 0;'>"
-                for (notice in notices) {
-                    style <- typeStyles[[notice$type]]
-                    if (is.null(style)) style <- typeStyles$INFO
-                    html <- paste0(
-                        html,
-                        "<div style='background-color: ", style$bgcolor, "; ",
-                        "border-left: 4px solid ", style$border, "; ",
-                        "padding: 12px; margin: 8px 0; border-radius: 4px;'>",
-                        "<strong>",
-                        jmvcore::htmlEscape(style$label), ": ",
-                        jmvcore::htmlEscape(notice$title), "</strong><br>",
-                        "<span style='color: inherit;'>",
-                        jmvcore::htmlEscape(notice$content), "</span>",
-                        "</div>"
-                    )
-                }
-                html <- paste0(html, "</div>")
-                self$results$notices$setContent(html)
+                # Native jmvcore::Notice banners through the module's shared renderer: most severe
+                # first, one banner per notice ("title: content"), each carrying its own references,
+                # and a previous run's banners hidden when this run has nothing to say.
+                .renderNativeNotices(self, private$.noticeList)
             },
             # library-audit 2026-09-16 meddecide [LOW] DONE (same class): performance, scoringPerformance,
             # validationTable and methodComparison have a fixed row set, so .init() scaffolds the rows and
@@ -197,18 +154,17 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 }
             },
             .run = function() {
-                # Reset accumulated notices at the top of every run: jamovi reuses
-                # the R6 instance across re-runs and .renderNotices uses setContent,
-                # so without this the same notice re-renders N times. Matches the
-                # documented reset pattern used to fix the accumulation bug in
-                # survival.b.R.
+                # Reset accumulated notices at the top of every run: a re-run on the
+                # same R6 instance would otherwise render the earlier run's notices
+                # again beside the new ones.
                 private$.noticeList <- list()
                 private$.cutFellback <- character(0)
                 private$.cutAdjusted <- character(0)
                 private$.cutManualUsed <- character(0)
                 # A saved result can be restored before an incomplete selection is run.
                 # Clear dependent content before every early-return path.
-                for (nm in c("notices", "summaryText", "lassoExplanation",
+                .renderNativeNotices(self, list())   # hide an earlier run's notice banners
+                for (nm in c("summaryText", "lassoExplanation",
                              "methodologyNotes", "clinicalGuidance"))
                     self$results[[nm]]$setContent("")
                 for (nm in c("cv_plot", "coef_plot", "roc_plot"))

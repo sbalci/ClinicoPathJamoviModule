@@ -15,7 +15,7 @@ test_that("identical measurements draw no NA or spurious subtitle and say why", 
         sub <- jw_subtitle(res)
         expect_false(grepl("NA", sub, fixed = TRUE), info = ty)
         expect_false(grepl("1.00, CI", sub, fixed = TRUE), info = ty)
-        msgs <- paste(jw_txt(res$todo$content), jw_txt(res$warnings$content))
+        msgs <- paste(jw_txt(res$todo$content), jw_txt(.native_notice_text(res)))
         expect_match(msgs, "No within-subject change", fixed = TRUE)
     }
 })
@@ -27,7 +27,7 @@ test_that("real paired change still gets its subtitle", {
     res <- jjwithinstats(data = d, dep1 = "pre", dep2 = "post", resultssubtitle = TRUE)
     expect_match(jw_subtitle(res), "italic(\"t\")", fixed = TRUE)
     expect_false(grepl("No within-subject change",
-                       paste(jw_txt(res$todo$content), jw_txt(res$warnings$content)), fixed = TRUE))
+                       paste(jw_txt(res$todo$content), jw_txt(.native_notice_text(res))), fixed = TRUE))
 })
 
 test_that("fewer than 3 complete subjects is refused once, with the counts", {

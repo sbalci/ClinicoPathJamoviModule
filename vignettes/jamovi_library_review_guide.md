@@ -153,7 +153,10 @@ Plus the cheap metadata gates the reviewer checks first:
   `tools/release_gate.py` `check_refs` **FAIL**s on missing/empty `author`, `year`, `title`,
   or `url` (missing `url` promoted to FAIL on 2026-12-06 after `dichotomizing` and
   `AltmanRoyston2006`; `bulmer1979` still regressed into `ClinicoPathDescriptives` `6fc77a2`
-  on 2026-12-16 when the gate was not run before the commit).
+  on 2026-12-16 when the gate was not run before the commit; closed 2026-12-17). It reads both
+  `refs: key` and `refs:` lists since 2026-12-17; before that a dangling scalar key passed. It also
+  **FAIL**s on an unquoted number in `type`, `author`, `title`, `publisher`, `url` or `pages`
+  (`pages: 355`): jmvcore cannot serialize it, so every analysis citing that entry shows nothing in jamovi.
 - Every `Remotes:` entry in the **sibling's** `DESCRIPTION` belongs to a declared dependency
   (`Imports`/`Suggests`/`Depends`) and is pinned to a full commit SHA (`check_dead_remotes` WARN);
   pin a minimum version in `Imports:` whenever code relies on a version-specific API
@@ -303,7 +306,7 @@ problems, not one-off bugs** — when one function does it, the whole module doe
 | 32 | Inert `Remotes:` entry left in a sibling `DESCRIPTION` after vendoring/dropping | Audited JJ 1 (`arcdiagram`, rounds 2 & 4); current five-sibling count 0 on 2026-11-28; `check_dead_remotes` WARN | LOW–INFO |
 | 33 | Finished `ggplot` object or bare/wrapped raw data frame passed to `setState()` | Audited JJ 5 sites; current detector catches 4/5, helper-return hullplot needs runtime size measurement; current JJ count 0 | LOW |
 | 34 | Ribbon icon (`jamovi/icon.svg`) undeclared in `0000.yaml` `menuIcons:` + duplicate `inst/jamovi/icon.svg` | 5 of 5 siblings + umbrella (round 10 sweep, 2026-12-05); JJ 0 post-implement, 4 siblings open; `check_menu_icons` WARN | LOW |
-| 35 | Multiple notice systems / dual-channel notices in one module, plus bare English severity prefixes | JJ 3 presentations, 3 dual-channel, 21 bare prefixes → 0 post-implement (all 18 on native `jmvcore::Notice` via `.renderNativeNotices()`); MD 3 presentations; CPD 2 presentations, 6 bare prefixes; `check_notice_channels` WARN | MEDIUM |
+| 35 | Multiple notice systems / dual-channel notices in one module, plus bare English severity prefixes | JJ 3 presentations, 3 dual-channel, 21 bare prefixes → 0 post-implement (all 18 on native `jmvcore::Notice` via `.renderNativeNotices()`); MD 3 presentations; CPD 2 presentations, 6 bare prefixes → native 13, 0 bare (2026-12-17); `check_notice_channels` WARN | MEDIUM |
 | 36 | Title Case individual controls (inherited from `.a.yaml` `title:`), R package names in labels (`ggpubr`, `easyalluvial`, `RColorBrewer`, `theme_minimal`), and unaccented `Cramér's V` | JJ 10 analyses (90 controls) + 34 package/theme + 3 `Cramer's V` → 0 post-implement; JS 6 analyses (40 controls) + 2 hits; CPD 26 hits (incl. `easyalluvial`); OP 1 hit; `check_control_sentencecase` + `check_label_notation` WARN | LOW |
 | 37 | `paste()` / single-word `ifelse()` splicing `.()` fragments without interior padding | JJ 7 sites → 0 post-implement, CPD 2, OP/MD/JS 0; `check_i18n_splices` WARN | LOW |
 | 38 | R-formatted numbers pushed into `type: text` table columns | R2 JJ, R8 MD, R10 JJ (`linechart`, `lollipop`, plus indirect `list()` in `jjsegmentedtotalbar::detailed_stats`) → 0 shipped across all five siblings since 2026-12-05 (2 unshipped debt); `check_text_number_cells` **FAIL** | LOW |
@@ -699,6 +702,18 @@ on every run anyway.
 - nothing reachable from `.init()` (following `private$.helper()` calls transitively) scaffolds rows on it (`$addRow()`/`$setRows()` — a bare `$setVisible(FALSE)` in `.init()` does not count; `linechart::correlation` in 2026-09-16 jjstatsplot hid behind `setVisible(FALSE)` until 2026-11-26),
 - **every** `addRow()` it receives uses a literal string `rowKey` — **or** it receives ≥ 3 sequential `addRow(rowKey = <counter>)` calls (with `<counter> <- <counter> + 1`) carrying literal row labels (`linechart::correlation`, 2026-09-16 jjstatsplot [LOW]).
 
+A counter row counts only when it is added **unconditionally**, at the brace depth where the
+counter starts, and a table is flagged when at least two of its three or more counter rows are
+unconditional (`enhancedtwowayfrequency::associationMeasuresTable`: two fixed rows and a phi row
+for 2x2 tables only). Until 2026-12-18 the counter rule also flagged `checkdata::patterns` (8 rows) and
+`ihcheterogeneity::compartmentComparison` (5 rows), where every `addRow()` sits inside an `if` or
+`for` on a computed result: a pattern row exists only when the data show that pattern, a
+compartment row only for a compartment found in the data. Those are the last line of the table
+above, correct in `.run()`. The class test "checkdata pattern rows follow the data, not the
+options" runs two variables under the same options and requires different row sets. The depth
+rule cannot tell a block that tests the data from one that tests an option, so it shares the blind
+spot below.
+
 The third condition is the proof: a literal key means the row set was known when the code was
 written. A table that has an `.init()` skeleton and gains one extra *conditional* row in `.run()`
 — `waterfall`'s `recist_Unknown`, `checkdata`'s `rare_categories` — does not blink and is not
@@ -989,10 +1004,12 @@ sentences"). `jmvcore::Options$new()$translate(s)` has no catalog, so
 | Check | Level | Shipped count (dated) |
 |---|---|---|
 | `check_i18n_padding` — separator inside `.()`, whole literals across lines, single/double quotes, escaped `\n`/`\t`, and `R/*.R` helpers | **FAIL** since 2026-12-06 (hardened 2026-12-17) | round 4: OP 0; CPD 3 (`checkdata` ×2, `crosstable` multi-line), JJ 3, MD 6. 2026-12-17: 0 in all five siblings; umbrella 8 promotion debt |
+| same check, second part — another sentence attached through a placeholder after a full stop (`….{caveat}`, `….%s`) | **FAIL** since 2026-12-17 | 2026-12-17: JJ 10 (`84c8375`: `jjarcdiagram` 8, `jjpiestats` 2), JS 5 (`2b32cee`: `survival` 3, `outcomeorganizer`, `timeinterval`), CPD 1 (`1a27eb2`) → **0** in all five siblings |
 | `check_i18n_bracket` — `" [..]"` inside `.()` | **FAIL** | 0 in all five siblings; umbrella 1 debt |
 | `check_i18n_braced_escape` — `\u{…}` inside `.()` (single/double quotes, multi-line) | **FAIL** since 2026-12-17 | round 4: OP 21, CPD 32, MD 51, JS 6. 2026-12-17: **0** in all five siblings; umbrella 17 promotion debt |
 | `check_i18n_po_formats` — translation drops or reorders a conversion | **FAIL** since 2026-12-06 | round 4: CPD 25 (`f42da2c`) / 8 reordered (`19ee212`, crashed `sprintf()` in Turkish). 2026-12-17: 0 across all six trees |
-| `check_i18n_catalog_scope` — unused `catalog.pot` msgids, missing shipped `R/*.R` `.()` strings, and `.po` vs `inst/i18n/*.json` drift | WARN (extended 2026-12-17) | round 4: CPD 29,334 unused (`f42da2c`), 14 unused / 14 missing (`19ee212`). 2026-12-17: **0** unused, **0** missing, **0** `.po`/`.json` drift in all four catalog-shipping siblings (`OP`, `CPD`, `MD`, `JS`); umbrella 1 unused / 2 shipped missing |
+| `check_i18n_catalog_scope` — unused `catalog.pot` msgids, missing shipped `R/*.R` `.()` strings, and `.po` vs `inst/i18n/*.json` drift | WARN (extended 2026-12-17) | round 4: CPD 29,334 unused (`f42da2c`), 14 unused / 14 missing (`19ee212`). 2026-12-17: **0** unused, **0** missing, **0** `.po`/`.json` drift in all four catalog-shipping siblings (`OP`, `CPD`, `MD`, `JS`); umbrella 113 unused / 274 shipped missing at `f7c03f99b` (its catalog is the translation source, not a shipped file) |
+| `check_i18n_umbrella_sync` — a module translation the umbrella `tr.po` lacks or words differently; regeneration overwrites it | WARN (added 2026-12-17; modules with `i18n_files` only) | 2026-12-17: CPD 1 → 0 (added to the umbrella), OP 1 → 0 (module wording matched to the umbrella), MD 0 |
 
 Splices and translated-word comparisons have no static detector (a lowercase `.()` word is
 usually a legitimate label: 46 hits in OncoPath, 19 of them fine); the pseudo-translation test
@@ -1036,6 +1053,28 @@ A file-level helper called from analysis methods cannot use jmvcore's `.()`, whi
     ...
     category = .("Event level")
 ```
+
+`.callerTranslator()` ships only where `utils-eventindicator.R` does. A module without survival
+analyses does not have it, so a helper used there takes the translator as an argument with an
+identity default, and the analysis passes `self$options$translate` (meddecide, 2026-12-18:
+`bootstrapNRI()`, `bootstrapIDI()`, `validate_clinical_data()`). A direct R caller still gets
+English:
+
+```r
+bootstrapIDI <- function(new_values, ref_values, actual, ..., translate = function(text) text) {
+    . <- translate
+    ...
+    warning(.("Low number of bootstrap iterations may produce unreliable results"))
+```
+
+Two things the untranslated-sentence check counts are not defects, and each has one answer. A
+**citation list** goes in a small method of its own that carries
+`# i18n-exempt: citations are not translated`; the marker exempts the whole function it sits in,
+so on the panel builder it would hide the prose around the citations as well. A **lookup of
+English keys** (`known[[message]]`, each value in `.()`) is exempt only after comparing it with
+every message its helper can raise: enhancedROC's `.frozenError()` lacked three, which reached the
+user in English. And when a `.()` call is followed by a bare literal that ends the same sentence,
+merge them into one msgid: agreement had 24 such sentences, and no half had ever been translated.
 
 **How the static panels were closed (2026-11-22).** `tools/i18n_wrap_html_literals.py` rewrites a
 static HTML literal inside an R6 method into `paste0(markup, .("text"), ...)`: block tags outside
@@ -1377,6 +1416,17 @@ lists, which take a `# number-list: open-ended` comment above `- name:` once jud
 `check_uyaml_structure` (`options:` on a ComboBox; childless Title Case Labels). All WARN.
 Presets, free text and grouping by the user's question have no detector.
 
+**When a label cannot be a `Level` (2026-12-18, OncoPath `pathagreement`).** A `LevelSelector` lists the
+levels of one `Variable` option. A label that applies to a `Variables` list (`readerPositive` over
+every reader column) has no selector to bind to. A label of an optional variable (`referencePositive`)
+could be a `Level`, but a `Level` takes no default, so it becomes a required argument of the R wrapper
+and breaks every existing call. Such an option stays a `String` and takes a
+`# level-as-string: <why>` comment within three lines above its `- name:`; the check then skips it. The
+comment is a promise about the backend: a typed label that matches no level stops the analysis with
+the available levels listed, never a silent "no cases". `pathagreement` kept that promise for the
+reader and reference labels and broke it for `readerNondiagnosticLevel`, where a typo left the real
+nondiagnostic level in the ordinal scale; the marker was added together with the missing check.
+
 ---
 
 ## 13. Notices: the native element, and the `insert()` trap
@@ -1619,13 +1669,15 @@ still unfiled as of 2026-12-05) at <https://github.com/jamovi/jamovi/issues>.
 writing notices to two outputs, (2) bare English severity prefixes in notice renderers not wrapped
 in `.()`, and (3) on single-module trees (`--root`), mixing ≥2 notice presentations across shipped
 analyses (recognises shared `.renderNativeNotices()` as native). Post-implement 2026-12-05:
-jjstatsplot **native 18, 0 dual, 0 bare** (consolidated via `R/utils-ggstatsplot.R::.renderNativeNotices()`);
-meddecide 3 presentations, 0 dual, 0 bare; ClinicoPathDescriptives 2 presentations, 0 dual, 6 bare;
-OncoPath and jsurvival clean (1 presentation each, 0 dual, 0 bare).
+jjstatsplot **native 18, 0 dual, 0 bare** (consolidated via `.renderNativeNotices()`, in `R/utils-native-notices.R` since 2026-12-17);
+meddecide 3 presentations, 0 dual, 0 bare; ClinicoPathDescriptives 2 presentations, 0 dual, 6 bare
+(**native 13, 0, 0** at `1a27eb2`, 2026-12-17); OncoPath and jsurvival clean (1 presentation each,
+0 dual, 0 bare). `test-zzz-jmvcore-notice-run-cycle.R` runs the shared renderer over a warning,
+clean, warning cycle restored from ProtoBuf.
 
 **Empirical `jmvcore::Group` hazards when updating native notices across reruns (2026-12-05):**
 - `jmvcore::Group$remove(name)` has an off-by-one bug (`after <- private$.items[index:length(private$.items)]` retains the target item instead of removing it). Do **not** call `$remove()` to clear stale `.notice*` slots on rerun; instead update existing slots in place via `Notice$set()` / `$setContent()` / `$setVisible(TRUE)` and hide unused slots via `$setVisible(FALSE)`.
-- `jmvcore::Group$insert(i, item)` duplicates items when `i > length(items)` (`i:length(items)` counts backwards). Always branch `if (i <= length(items)) insert(i, item) else add(item)`. See `R/utils-ggstatsplot.R::.renderNativeNotices()`.
+- `jmvcore::Group$insert(i, item)` duplicates items when `i > length(items)` (`i:length(items)` counts backwards). Always branch `if (i <= length(items)) insert(i, item) else add(item)`. See `R/utils-native-notices.R::.renderNativeNotices()`.
 
 ---
 
@@ -2295,14 +2347,14 @@ sibling checkouts plus the umbrella:
 |---|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|
 | CPD `f42da2c` (1.0.81 audited) | 2 | 5 | 6 | 5 | 3 | 32 | 25 | 29,334 / 0 / 0 | 4 | 1 | 9 / 21 (with braced `\u{}` FAIL) |
 | CPD `19ee212` (2026-12-06 pre-trim) | 0 | 0 | 0 | 1 | 3 | 32 | 8 | 12 / 14 / 0 | 4 | 1 | 4 / — (subset replay) |
-| **CPD `6fc77a2` (1.2.0 current)** | **1** (`bulmer1979`) | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 (3,577 msgids) | 0 | 1 (`checkdata::patterns`, data-driven) | **1 / 9** |
+| **CPD `6fc77a2` (2026-12-16; superseded, see the refresh below)** | **1** (`bulmer1979`) | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 (3,577 msgids) | 0 | 1 (`checkdata::patterns`, data-driven) | **1 / 9** |
 | OncoPath `af13e3e` (1.2.0) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 (3,416 msgids) | 0 | 1 (`ihcheterogeneity`, data-driven) | 0 / 10 |
 | jjstatsplot `0256236` (1.2.0) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | none | 0 | 0 | 0 / 1 |
 | meddecide `8e54653` (1.2.0) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 (8,011 msgids) | 0 | 0 | 0 / 5 |
 | jsurvival `b277f72` (1.2.0) | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 / 0 / 0 (4,356 msgids) | 0 | 0 | 0 / 4 |
 | Umbrella `dccf99e2c` (1.1.6; shipped / debt) | **1** (`bulmer1979`) | 0 / 206 | 0 / 18 | 0 / 3 | 0 / 8 | 0 / 17 | 0 | 1 / 2 / — | 0 / 294 | 2 / 68 | **1 / 17** |
 
-| Finding (2026-09-16 CPD) | Classification | Audited `f42da2c` → `63bfdcb` → Current `6fc77a2` (1.2.0) evidence |
+| Finding (2026-09-16 CPD) | Classification | Audited `f42da2c` → `63bfdcb` → `6fc77a2` evidence (closures: refresh below) |
 |---|---|---|
 | 1. `venn::summary` `.run()` `addRow` + `deleteRows` (MEDIUM) | RECURRED / REVERTED (`e3696ba86`), NO-CHECK | `check_init_row_structure` still misses the audited loop-index `venn::summary` shape on `f42da2c` (known blind spot). At `6fc77a2`: `.init()` scaffolds `var1`/`var2`/`var4`, no `deleteRows()`, and an R-side `asProtoBuf` → `fromProtoBuf(oChanges = "show_ggvenn")` → `run()` probe keeps keys `var1,var2,var4` and counts `2,1,2`. |
 | 2. `dataquality` dataset in `image$state` ×3 (LOW) | RECURRED / NO-CHECK (wrapped `as.data.frame`) | `check_state_payload` indirect (FAIL): `6` (`f42da2c`, 3 `dataquality` + 1 `outlierdetection` + 2 `venn`; misses `venn`'s `mydata2`) → `0` (`6fc77a2`). Existing audit test reuses the same instance after `.run()`; a fresh-instance `fromProtoBuf` → `.createImage()` probe today passed all 3 plots (`reads = 3`, `private$.data` re-nulled). |
@@ -2310,7 +2362,7 @@ sibling checkouts plus the umbrella:
 | 4. `chisqposttest` heatmap recomputes (LOW) | RECURRED / INSTANCE (no static check) | No static detector distinguishes recomputation from a legitimate data route. At `6fc77a2`: `requiresData: false`, state keys `critical,stdres`; fresh-instance `fromProtoBuf` → `.createImage()` passed with `0` dataset reads (existing audit test also verifies `stdres` against `stats::chisq.test(..., correct = FALSE)` at `1e-12`). |
 | 5. `.run()` length (LOW) | Standing DEFERRED | Matched R parse (`utils::getParseData`, `FUNCTION` > 120 physical lines across 14 `.b.R`): `40/511` (`f42da2c`, `checkdata::.run` 1,187) → `42/539` (`63bfdcb`, 1,392) → `60/708` (`6fc77a2`: `agepyramid` 690 → 289, `benford` 360 → 108, `categorize` 702 → 612, `crosstable` 470 → 422, `reportcat` 310 → 272; `checkdata` 1,392, `vartree` 697 → 947, `dataquality` 491 → 607, `outlierdetection` 519 → 576, `summarydata` 382 → 516). Standing deferral still applies. |
 | 6. Leading-space `.()` fragments (LOW) | RECURRED / INSTANCE, NO-CHECK (line regex) | `check_i18n_padding` (FAIL, hardened 2026-12-17 for single quotes, escaped `\n`/`\t`, and `R/*.R` helpers): `3` (`f42da2c`) → `0` (`6fc77a2`; 8 umbrella debt). **Pseudo-translator (`«…»`) probe on `6fc77a2`** surfaced two non-mechanical splices invisible to static checks: `checkdata.b.R:2209,:2252` nests a `.()` variable inside `.("Not assessed - {reason}")` (`«Not assessed - «…»»`), and `dataquality.b.R:2123` splits a bullet via `li(.("…"), .("- may represent…"))`. `checkdata::.run` also retains 165 `check_untranslated_prose` hits (the only remaining analysis in CPD). |
-| 7. Citations without `url` (LOW) | **REGRESSED at `6fc77a2`** (was RECURRED / WARN-SKIMMED, closed `63bfdcb`) | `check_refs` missing `url` (FAIL): `2` (`f42da2c`) → `0` (`63bfdcb`) → **`1` (`6fc77a2` & umbrella `dccf99e2c`: `bulmer1979`, cited by `crosstable.r.yaml:215`)**. Fails both `release_gate.py --root` and `test-clinicopath-descriptives-audit.R:107`. Proves a promoted FAIL gate still regresses when not run before committing a version bump. |
+| 7. Citations without `url` (LOW) | **REGRESSED at `6fc77a2`, closed at `1a27eb2`** (was RECURRED / WARN-SKIMMED, closed `63bfdcb`) | `check_refs` missing `url` (FAIL): `2` (`f42da2c`) → `0` (`63bfdcb`) → **`1` (`6fc77a2` & umbrella `dccf99e2c`: `bulmer1979`, cited by `crosstable.r.yaml:215`)**. Fails both `release_gate.py --root` and `test-clinicopath-descriptives-audit.R:107`. Proves a promoted FAIL gate still regresses when not run before committing a version bump. |
 | 8. Inherited / out-of-sync i18n catalog (LOW) | RECURRED / OUR-FIX + WARN-SKIMMED (`po_formats`) | `check_i18n_catalog_scope` (extended 2026-12-17 for reverse missing `.()` and `.po`/`.json` drift): `29,334` unused (`f42da2c`) → `12` unused / `14` missing (`19ee212`) → **`0` unused / `0` missing / `0` `.po`/`.json` drift** (`6fc77a2`, 3,577 msgids). `check_i18n_po_formats` (FAIL): `25` (`f42da2c`) → `8` (`19ee212`) → **`0`** (`6fc77a2`); `check_i18n_braced_escape` (promoted to **FAIL** 2026-12-17): `32` (`f42da2c`) → **`0`** across all five siblings (17 umbrella debt). `msgfmt -c` passes (`tr.po`: 2,565 translated, 1,012 untranslated = 71.7%; `tr.json` matches 2,565/2,565; `i18n_carry_translations.py --base 63bfdcb`: `0 to carry, 765 to review, 0 obsolete duplicates`). Live Turkish runs (`crosstable`, `chisqposttest`, `venn`, `checkdata`) complete with 0 errors. Note: `jamovi-compiler` extracts `.()` without stripping `#` comments (`R/benford.b.R:485`), so avoid `.("...")` examples inside comments. |
 | 9. Four `TODO` comments (INFO) | RECURRED / NO-CHANNEL | `check_todo_comments` (FAIL): `4/4` (`f42da2c`) → `0` across all five siblings (`6fc77a2`; 294 umbrella debt). |
 
@@ -2318,7 +2370,54 @@ sibling checkouts plus the umbrella:
 
 - `submodule_smoke.R`: `RESULT ClinicoPathDescriptives PASS (0 findings, 919 functions scanned)`. `check_test_namespaces.R`: `3 R test files; 0 foreign umbrella resolutions`. `check_state_guards.py` (0), `theme_safe_html.py` (0), `check_uyaml_duplicate_names.py` (OK).
 - Sibling test suite (`Rscript --vanilla`, installed `ClinicoPath` refused, `ClinicoPath loaded at the end: FALSE`): `test-zzz-dependency-declaration.R` `5 pass, 0 fail`; `test-clinicopath-descriptives-audit.R` **`318 pass, 7 fail, 0 err, 0 skip`** — 1 real regression (`bulmer1979` missing `url`), 4 stale state-key/size assertions (`outlierdetection` added `row_id`/`row_id_is_orig`), and 2 stale option assertions (`vartree::text2` now requires `pattern = TRUE` matching `.u.yaml`/`r.yaml`; passes `nrow = 3, sum(n) = 5` with `pattern = TRUE`).
-- **Release blockers / hazards before pushing `1.2.0`:** (1) `bulmer1979` missing `url` (gate FAIL); (2) `NEWS.md` has no `1.2.0` heading (newest `1.1.6`; `.github/workflows/release.yaml`'s `awk` extraction outputs **0 lines** and would tag `v1.2.0` with `"Release 1.2.0."` — same on OncoPath, meddecide, jsurvival 1.2.0); (3) `build/R4.6.0-arm64-macos` ships `RhpcBLASctl` with an unresolved AGPL declaration (`check_license` WARN); (4) desktop `.omv` save/reopen, resize, clipboard/SVG export, and interactive jamovi UI rendering remain outside R-side ProtoBuf verification.
+- **Release blockers / hazards at `6fc77a2` (1-3 closed at `1a27eb2`):** (1) `bulmer1979` missing `url` (gate FAIL); (2) `NEWS.md` has no `1.2.0` heading (newest `1.1.6`; `.github/workflows/release.yaml`'s `awk` extraction outputs **0 lines** and would tag `v1.2.0` with `"Release 1.2.0."` — same on OncoPath, meddecide, jsurvival 1.2.0); (3) `build/R4.6.0-arm64-macos` ships `RhpcBLASctl` with an unresolved AGPL declaration (`check_license` WARN); (4) desktop `.omv` save/reopen, resize, clipboard/SVG export, and interactive jamovi UI rendering remain outside R-side ProtoBuf verification.
+
+#### Refresh at `1a27eb2` (2026-12-17, later the same day)
+
+The tables above describe `6fc77a2`. An implement pass followed and was committed the same evening
+(`ClinicoPathDescriptives` `1a27eb2`, umbrella `f7c03f99b`). Everything below was re-run on
+`1a27eb2`, clean tree, `Rscript --vanilla`, `ClinicoPath` and `bigutilsr` refused in the suite.
+
+| Open at `6fc77a2` | At `1a27eb2` |
+|---|---|
+| Gate 1 blocking / 9 advisory | **0 / 2** (`checkdata::patterns`, data-driven; two third-party HTML tables), plus the new translation-sync WARN below |
+| `bulmer1979` without `url` | closed; 79 defined, 79 cited, 0 dangling |
+| Audit suite 318 pass, 7 fail | **387 pass, 0 fail, 0 skip** (audit 382, dependency guard 5) |
+| `NEWS.md` without a 1.2.0 heading | the `release.yaml` extraction returns 39 lines; non-empty in all five siblings |
+| `RhpcBLASctl` AGPL in `build/` | gone with `bigutilsr`; the base-R OGK distance equals `bigutilsr::dist_ogk()` (difference 0) on 40 simulated datasets with planted outliers and on tied, collinear and n = 6 data, and stops with the same error on a half-zero column |
+| Notices: 2 presentations, 6 bare prefixes | **native 13**, 0 dual, 0 bare, through `R/utils-native-notices.R` (moved out of `utils-ggstatsplot.R`) |
+| Nested "Not assessed" reason, dash-split bullet | closed; `checkdata` shows no nested marker under the pseudo-translator |
+| Methods over 120 lines 60/708 | 60/704; `checkdata::.run` 1,392 → 1,518 (its prose is now wrapped). Standing DEFERRED |
+| Turkish 2,565 of 3,577 | 2,801 of 3,796 (73.8%); `i18n_carry_translations.py` reads 0 to review from `6fc77a2` and **760 from `63bfdcb`**, so quote the base with the count |
+
+Notice lifecycle: each of the 13 analyses ran a warning input, a clean input and the warning input
+again, each restored from the previous ProtoBuf into a fresh instance. Every restored run showed
+exactly the notices of a fresh run. Desktop save and reopen was not exercised.
+
+**What this refresh adds:**
+
+1. **A regex over YAML had a blind half.** `check_refs` read `refs:` lists only, so the scalar form
+   (`refs: tableone`) was never counted: 30 shipped scalars (CPD 10, meddecide 3, jsurvival 17), and a
+   dangling one would have passed a FAIL gate. The clue was its own output, "79 defined, 75 cited",
+   printed beside a clean verdict. It walks the parsed YAML now; 0 dangling in all six trees.
+   When a gate prints two numbers that should agree, explain the difference.
+2. **A translation written only in the sibling is lost at the next regeneration**, without an error.
+   The rule was prose (220 entries in round 8) and it happened again: CPD `Total Observations: {n}`,
+   OncoPath `Group Variable`. `check_i18n_umbrella_sync` (WARN) names them.
+3. **An empty probe is not a pass.** `crosstable` and `summarydata` first "passed" the notice cycle
+   with no notice in either state; both were repeated with an input that warns.
+4. **The pseudo-translator still finds fragments inside sentences** that no static check sees:
+   `dataquality.b.R` puts a translated "numeric" and "proportion" into the middle of a sentence, and
+   `outlierdetection.b.R` a translated "your dataset of %d observations". A static prototype missed all
+   three and returned about 100 mixed hits in the other modules, so none was added. A label or a
+   `{title}: {detail}` pair filling a placeholder is fine; a word that needs a case ending is not.
+   *Closed the same day, uncommitted:* tracing translated values through the R parse tree (a variable
+   assigned from `.()` that reaches another `.()` template) listed 73 fills in CPD and two sites the
+   pseudo-translator run had not reached: "no" in `dataquality`'s constant-variable advice (Turkish
+   showed "yok" inside an English sentence) and `{methodDesc}.{samplingCaveat}` in `outlierdetection`.
+   A run only shows the branches it enters. The sentence-after-a-full-stop shape is a check now.
+5. **A learning table ages within hours.** Name the commit in each "current" claim, and re-run before
+   repeating it.
 
 ### Round 5 (2026-09-22 OncoPath)
 
@@ -2561,7 +2660,7 @@ Five lessons discovered while implementing the fixes:
 8. **Unquoted `minApp: 28.0` crashes `jamovi-compiler`; CRAN-snapshot floors also require `minApp` bumps.**
    jamovi 2.7 builders failed lazy-loading `jjstatsplot 1.1.9` (`ggforce 0.4.2 is being loaded, but >= 0.5.0 is required`), and the maintainer suggested `minApp: 28.0`. Empirically, `js-yaml` parses unquoted `minApp: 28.0` as numeric `28`, crashing `jamovi-compiler/index.js:323` (`packageInfo.minApp.split is not a function`). Always write 3-part semver `minApp: 28.0.0`. Now enforced by `check_min_app` (**FAIL** on non-string or non-`x.y.z` `minApp`, and **FAIL** on shipped modules requiring `ggforce >= 0.5.0` under `minApp < 28.0.0`; 0 hits across all 6 trees).
 9. **`jmvcore::Group$remove()` has an off-by-one bug, and `Group$insert()` duplicates past length.**
-   Updating native notices in place via `Notice$set()` and hiding surplus slots via `$setVisible(FALSE)` (with `if (i <= length(items)) insert(i, item) else add(item)`) avoids both bugs (`R/utils-ggstatsplot.R::.renderNativeNotices()`, recognised by `check_notice_channels`).
+   Updating native notices in place via `Notice$set()` and hiding surplus slots via `$setVisible(FALSE)` (with `if (i <= length(items)) insert(i, item) else add(item)`) avoids both bugs (`R/utils-native-notices.R::.renderNativeNotices()`, recognised by `check_notice_channels`).
 10. **Writing `NA_real_` into inapplicable `type: number` table cells renders literal `NaN` in jamovi.**
     When splitting a key-value summary table into typed columns (`count: integer`, `value: number`, `percentage: number`/`format: pc`, `details: text`), write `""` to inapplicable cells (`s: ""` in ProtoBuf → blank in UI, `NA` in `$asDF`). Also: `Table$new(rows = 1)` does not populate rows until `addRow()`, `Table$addFootnote()` is cell-only (`setNote()` for table-wide), and `Table$rowCount` returns `double`.
 11. **A reconciled regex detector still misses indirect `list()` packing and unlisted R packages.**
@@ -3025,11 +3124,16 @@ CPD 1, JJ 5, JS 0 on 2026-10-24.
 
 The author kept `enhancedROC`'s option (2026-10-25) by giving it a first choice `jamovi` ("jamovi
 (follow global)") that is also the default and adds nothing to `ggtheme`. Classic, Modern and Clinical
-stay as explicit overrides. That is this section's palette pattern applied to themes, and the check
-now accepts it: a theme list whose `default` is `jamovi` is not a hit. A default named `default` is
-still a hit, because in several modules it means ggplot's own theme, not jamovi's. The umbrella still
-has 4 shipped hits: hullplot, jjridges, raincloud, and swimmerplot, whose list has the jamovi choice
-but not as its default.
+stay as explicit overrides. That is this section's palette pattern applied to themes.
+
+**Decision (author, 2026-12-18): some plots have a look of their own by design, and jamovi's theme is
+offered as a choice.** Do not replace a plot's default theme with `ggtheme`, and do not report the
+default as a defect. Every theme list offers `jamovi (follow global)`; hullplot and swimmerplot already did,
+jjridges and raincloud gained it, and lollipop's `default` key, which always followed `ggtheme`, now says so in its
+title. The check follows the decision: a hit is a theme list with no such choice. (`pathagreement::heatmapTheme`
+picks a colour gradient, not a plot theme. It gained the choice too, 2026-12-18: jamovi's palette is a set of
+category colours and not an ordered scale, so the gradient runs from white to the palette's first colour.) For the jamovi choice, add only the
+`theme` elements of `ggtheme`: it also carries colour scales, which would replace the plot's palette.
 
 ---
 
@@ -3289,6 +3393,36 @@ audited commit `cfe895f`, `check_html_tables` flagged all three methods (`raincl
 spot remained. On 2026-12-05, three modules are at 0 (`OncoPath`, `meddecide`, `jsurvival`),
 leaving `jjstatsplot` (3) and `ClinicoPathDescriptives` (11). Treat any shipped `check_html_tables`
 WARN as release-blocking: the reviewer has rated this class HIGH in three consecutive modules.
+
+### ClinicoPathDescriptives, 2026-12-18: the last two shipped hits
+
+`crosstable::.tableFinalfit` and `tableone::.renderTable` printed a data frame with
+`kableExtra::kable(format = "html")`. Both are native tables now (`finalfitTable`,
+`frequencyTable`), under new result names so a saved `.omv` never restores an Html element into a
+Table (`Group$fromProtoBuf` skips a name it does not know). What the conversion taught:
+
+1. **A composite cell stays text; the statistic beside it becomes a number.** finalfit's
+   `"48 (52.2)"` cells are text. Its p-value was a 3-decimal string; the column is `number` with
+   `format: zto,pvalue`, filled from the unrounded value the analysis already recomputed.
+2. **Proportions go in a `pc` column.** janitor's `adorn_pct_formatting()` turned 0.667 into the
+   string `"66.7%"`. The table stores 0.667 and jamovi formats it, so the user's decimal setting
+   applies and the formatting step, with its own failure path and test, is gone.
+3. **Columns that follow from the data header are laid down in `.init()`.** The finalfit table has
+   one column per level of the grouping variable: `addColumn(index = ...)` from
+   `levels(self$data[[group]])` in `.init()`; `.run()` hides the column of a level that has no
+   rows left and adds any it did not foresee.
+4. **Prose that sat around the grid becomes `setNote()`.** The "Not tabulated" box and the legend
+   of the two percentage columns are table notes.
+5. **About 35 assertions in 14 test files parsed the markup.** They read `asDF` through
+   `tests/testthat/helper-descriptives-tables.R` now.
+
+**Still HTML in these two analyses, and not seen by the detector:** the gtsummary, arsenal and
+tangram styles of `crosstable`, and the gtsummary and arsenal styles and the printed `tableone`
+style of `tableone`. They call the package's own HTML writer (`as_kable_extra()`,
+`summary(text = "html")`, `tangram::html5()`), so no `<table` or `kable(format = "html")` literal
+appears in our source. A 0 from `check_html_tables` for this module means the two `kable()` sites
+are gone, not that every grid is a Table. Whether a style whose point is a package's own layout
+should become a Table is a design decision that has not been taken.
 
 ---
 

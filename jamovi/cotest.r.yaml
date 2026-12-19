@@ -11,11 +11,6 @@ items:
       # re-scrolling the same guidance; 56 other analyses in this module already do this.
       visible: (showGuidance)
 
-    - name: notices
-      title: 'Validation Notices'
-      type: Html
-      visible: true
-
     - name:  testParamsTable
       title: 'Test Parameters'
       type: Table

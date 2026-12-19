@@ -262,7 +262,6 @@ decisioncalculatorResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
     "decisioncalculatorResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
         welcome = function() private$.items[["welcome"]],
         summary = function() private$.items[["summary"]],
         about = function() private$.items[["about"]],
@@ -295,31 +294,6 @@ decisioncalculatorResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::
                     "Buderer1996",
                     "HuiWalter1980",
                     "epiR"))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "TP",
-                    "FP",
-                    "TN",
-                    "FN",
-                    "pp",
-                    "pprob",
-                    "ci",
-                    "fnote",
-                    "multiplecuts",
-                    "cutoff1",
-                    "cutoff2",
-                    "tp1",
-                    "fp1",
-                    "tn1",
-                    "fn1",
-                    "tp2",
-                    "fp2",
-                    "tn2",
-                    "fn2",
-                    "fagan")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="welcome",
@@ -895,7 +869,6 @@ decisioncalculatorBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
 #'   workload table.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$about} \tab \tab \tab \tab \tab a html \cr

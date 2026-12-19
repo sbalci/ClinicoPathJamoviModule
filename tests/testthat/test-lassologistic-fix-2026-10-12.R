@@ -11,7 +11,7 @@ fx_pannen <- function(...) {
   suppressWarnings(do.call(ClinicoPath::lassologistic, utils::modifyList(args, list(...))))
 }
 fx_note <- function(tbl, key) tbl$.__enclos_env__$private$.notes[[key]]$note
-fx_text <- function(res) gsub("\\s+", " ", gsub("<[^>]+>", " ", res$notices$content))
+fx_text <- function(res) gsub("\\s+", " ", gsub("<[^>]+>", " ", .native_notice_text(res)))
 
 test_that("M1 the default score is Max-scaled and stays inside its 20-point ceiling", {
   expect_identical(formals(ClinicoPath::lassologistic)$scoringMethod, "maxscaled")
@@ -47,13 +47,11 @@ test_that("M2 notices render most severe first", {
     explanatory = c("p53_aberrant", "rb1_loss", "sstr2a_3plus", "ki67_pct", "daxx_atrx_loss", "organoid_pattern",
                     "plasmacytoid_cells", "interstitial_reaction", "coexist_carcinoma", "mitotic_count",
                     "age_years", "tumor_size_cm")))
-  txt <- fx_text(res)
-  sw <- regexpr("Serious warning:", txt, fixed = TRUE)
-  info <- regexpr("Information:", txt, fixed = TRUE)
-  expect_true(sw > 0 && info > 0)
-  expect_lt(sw, info)        # "Analysis unit" INFO used to come first
-  sev <- regmatches(txt, gregexpr("(Error|Serious warning|Warning|Information):", txt))[[1]]
-  rank <- match(sub(":$", "", sev), c("Error", "Serious warning", "Warning", "Information"))
+  # native banners since 2026-12-19: the severity is each banner's type
+  types <- .native_notice_types(res)
+  expect_true(all(c("STRONG_WARNING", "INFO") %in% types))
+  expect_lt(match("STRONG_WARNING", types), match("INFO", types))   # "Analysis unit" INFO used to come first
+  rank <- match(types, c("ERROR", "STRONG_WARNING", "WARNING", "INFO"))
   expect_false(is.unsorted(rank))
 })
 
@@ -137,12 +135,12 @@ test_that("FF-2 small folds raise one notice, not a warning per cv.glmnet call",
   d <- withr::with_seed(5, ClinicoPath::lassologistic_pannen[sample(200, 30), ])   # 27 complete cases
   expect_no_warning(res <- ff_run(data = d, outcome = "diagnosis",
     outcomeLevel = "PanNEC", explanatory = ff_preds, bootstrapValidation = TRUE, bootstrapN = 50))
-  expect_match(res$notices$content, "Cross-validation error computed per case", fixed = TRUE)
+  expect_match(.native_notice_text(res), "Cross-validation error computed per case", fixed = TRUE)
   pn <- ClinicoPath::lassologistic_pannen
   few <- rbind(pn[pn$diagnosis == "PanNEC", ][1:6, ], pn[pn$diagnosis == "PanNET_G3", ][1:60, ])
   few <- few[complete.cases(few[c("diagnosis", ff_preds)]), ]
   expect_no_warning(res <- ff_run(data = few, outcome = "diagnosis",
     outcomeLevel = "PanNEC", explanatory = ff_preds))
-  n_hits <- lengths(gregexpr("Few cases of one class per fold", res$notices$content, fixed = TRUE))
+  n_hits <- lengths(gregexpr("Few cases of one class per fold", .native_notice_text(res), fixed = TRUE))
   expect_equal(n_hits, 1L)
 })

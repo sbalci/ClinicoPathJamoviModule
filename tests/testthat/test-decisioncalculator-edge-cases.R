@@ -21,7 +21,7 @@ data(decisioncalculator_raredisease, package = "ClinicoPath")
 # Fatal input is inspected through diagnostic_error_results(), which asserts
 # jamovi's error status as well as preserving the notice for these checks.
 dcalc_notices <- function(result) {
-  gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(result$notices$content, collapse = " ")))
+  gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(.native_notice_text(result), collapse = " ")))
 }
 
 test_that("perfect test with 100% sensitivity and specificity", {

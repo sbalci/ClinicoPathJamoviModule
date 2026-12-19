@@ -4,11 +4,15 @@
 
 lol_txt <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(x)))
 lol_todo <- function(res) lol_txt(res$todo$content)
-lol_notices <- function(res) lol_txt(paste(as.character(res$notices$content), collapse = " "))
+lol_notices <- function(res) lol_txt(.native_notice_text(res))
 lol_stat <- function(res, name) {
-    df <- res$summary$asDF
-    v <- df$value[df$statistic == name]
-    if (!length(v)) NA_character_ else v[1]
+    # Counts, numbers and text have a column each; the other two are blank in any row.
+    row <- res$summary$asDF
+    row <- row[row$statistic == name, , drop = FALSE]
+    if (nrow(row) != 1L) return(NA_character_)
+    v <- Filter(function(x) !is.na(x) && nzchar(x), row[c("count", "value", "details")])
+    expect_length(v, 1L)
+    as.character(v[[1]])
 }
 
 
@@ -132,12 +136,12 @@ test_that("aggregated summary does not call group summaries observations", {
     raw <- lollipop(data = d, dep = "v", group = "g", highlight = NULL,
                     aggregation = "none")
     expect_equal(raw$summary$asDF$statistic[1], "Number of Observations")
-    expect_equal(raw$summary$asDF$value[1], "20")
+    expect_equal(raw$summary$asDF$count[1], 20)
 
     agg <- lollipop(data = d, dep = "v", group = "g", highlight = NULL,
                     aggregation = "mean")
     expect_equal(agg$summary$asDF$statistic[1], "Number of Plotted Points")
-    expect_equal(agg$summary$asDF$value[1], "4")
+    expect_equal(agg$summary$asDF$count[1], 4)
 })
 
 test_that("the mean reference line discloses that it averages group summaries", {
@@ -245,7 +249,7 @@ test_that("highest/lowest name the groups the chart actually draws", {
     res <- lollipop(data = d, dep = "v", group = "g", highlight = NULL,
                     aggregation = "none")
     expect_equal(lol_stat(res, "Highest Value Group"), "A")
-    expect_equal(lol_stat(res, "Value Range"), "1 - 100")
+    expect_equal(lol_stat(res, "Value Range"), "1 to 100")
 
     # ties name every tied group instead of silently taking the first
     tied <- data.frame(g = factor(c("A", "B", "C")), v = c(5, 5, 1))

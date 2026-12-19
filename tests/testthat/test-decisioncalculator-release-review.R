@@ -15,7 +15,7 @@ epir_ref <- function(TP, FP, FN, TN) {
 }
 
 notices_of <- function(res)
-    gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(res$notices$content, collapse = " ")))
+    gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(.native_notice_prefixed(res), collapse = " ")))
 
 
 test_that("point estimates match epiR::epi.tests and the 2x2 is not transposed", {
@@ -256,9 +256,11 @@ test_that("epiR outcome and error proportions have their correct labels", {
 })
 
 
-test_that("undefined F1 and MCC are missing rather than reported as zero", {
+test_that("with no positive call F1 is exactly 0 and the undefined MCC is missing", {
+    # F1 = 2TP / (2TP + FP + FN) = 0 / 20 is defined although PPV (0/0) is not; this used to expect
+    # a missing F1, from the harmonic-mean form. MCC has a zero denominator and stays missing.
     x <- decisioncalculator(TP = 0, FP = 0, TN = 80, FN = 20)$advancedMetricsTable$asDF
-    expect_true(is.na(x$f1Score[1]))
+    expect_equal(x$f1Score[1], 0)
     expect_true(is.na(x$mcc[1]))
 })
 
@@ -289,7 +291,7 @@ test_that("UI dependencies, references, and theme behavior match the repaired co
     expect_true("ci" %in% items$epirTable_ratio$clearWith)
     expect_true(all(c("TP", "FP", "TN", "FN", "pp", "pprob") %in%
                         items$multipleCutoffTable$clearWith))
-    expect_true("fagan" %in% items$notices$clearWith)
+    expect_null(items$notices)   # notices are native banners since 2026-12-19, not a results item
     expect_true("fagan" %in% items$faganSummary$clearWith)
     expect_identical(
         items$ratioTable$columns[[which(vapply(

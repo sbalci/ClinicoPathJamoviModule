@@ -1886,8 +1886,10 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Clear messages, notices, explanation, and cached validity at start of new run
             private$.messages <- NULL
             private$.clearNotices()
+            # Cleared before any refusal, and with markup: the jamovi client skips "" updates.
+            self$results$todo$setContent("<div></div>")
             if (!is.null(self$results$explanation))
-                self$results$explanation$setContent("")
+                self$results$explanation$setContent("<div></div>")
             private$.inputsValid <- FALSE
             private$.splitValid <- TRUE
             private$.subtitleFallback <- NULL

@@ -33,7 +33,7 @@ dp_render <- function(res, item = "plot", width = 10, height = 6) {
          txt = paste(gsub("^>|</text>$", "",
                           regmatches(x, regexpr(">[^<]*</text>", x))), collapse = ""))
 }
-dp_notices <- function(res) gsub("<[^>]*>", "", res$notices$content %||% "")
+dp_notices <- function(res) gsub("<[^>]*>", "", .native_notice_text(res))
 `%||%` <- function(a, b) if (is.null(a)) b else a
 
 # Loading ClinicoPath pulls in formula.tools (via logistf), which breaks
@@ -161,11 +161,9 @@ test_that("an infinite value is excluded and disclosed rather than blanking the 
     expect_match(r$txt, "(n = 39)", fixed = TRUE)    # the Inf row is gone
 })
 
-test_that("a constant dependent variable is rejected in .run(), where notices render", {
+test_that("a constant dependent variable is refused", {
     d <- data.frame(v = rep(5, 60), g = factor(rep(c("A", "B", "C"), each = 20)))
-    res <- jjdotplotstats(data = d, dep = "v", group = "g")
-    expect_match(dp_notices(res), "no variation to compare")
-    expect_false(grepl("completed successfully", dp_notices(res), fixed = TRUE))
+    expect_error(jjdotplotstats(data = d, dep = "v", group = "g"), "no variation to compare")
 })
 
 test_that("nothing claims success before the figure exists", {
@@ -320,15 +318,20 @@ test_that("seeding the figure does not disturb the caller's random stream", {
     expect_identical(before, after)
 })
 
-test_that("an ERROR is never buried under lesser notices", {
-    # A constant variable in a small sample raised two STRONG_WARNINGs before
-    # the ERROR that says the analysis did not run at all.
-    d <- data.frame(v = rep(5, 12), g = factor(rep(c("A", "B"), 6)))
-    res <- jjdotplotstats(data = d, dep = "v", group = "g")
-    raw  <- res$notices$content %||% ""
-    seen <- gsub(".*'", "", regmatches(raw, gregexpr("data-severity='[A-Z_]+", raw))[[1]])
-    expect_identical(seen[1], "ERROR")
+test_that("the most severe notice comes first, and a refusal leaves no lesser notices", {
+    set.seed(5)
+    d <- data.frame(v = rnorm(12), g = factor(rep(c("A", "B"), 6)))
+    seen <- .native_notice_types(jjdotplotstats(data = d, dep = "v", group = "g"))
+    expect_gt(length(unique(seen)), 1L)
     expect_false(is.unsorted(match(seen, c("ERROR", "STRONG_WARNING", "WARNING", "INFO"))))
+
+    # A constant variable in a small sample used to raise two STRONG_WARNINGs before the
+    # ERROR that said the analysis did not run at all. It is now refused outright.
+    d$v <- 5
+    opts <- ClinicoPath:::jjdotplotstatsOptions$new(dep = "v", group = "g")
+    a <- ClinicoPath:::jjdotplotstatsClass$new(options = opts, data = d)
+    expect_error(a$run(), "no variation to compare")
+    expect_length(.native_notices(a$results), 0L)
 })
 
 test_that("post-hoc pairwise comparisons are under the user's control", {
@@ -425,8 +428,9 @@ test_that("the explanation panel names the effect size the figure actually repor
 
 test_that("the explanation panel is opt-in and theme-safe", {
     d <- dp_data3()
+    # blank markup, not "": the jamovi client skips an empty Html update
     expect_identical(as.character(jjdotplotstats(data = d, dep = "v",
-                                                 group = "g")$explanation$content), "")
+                                                 group = "g")$explanation$content), "<div></div>")
     h <- as.character(jjdotplotstats(data = d, dep = "v", group = "g",
                                      showexplanation = TRUE)$explanation$content)
     expect_gt(nchar(h), 500)
@@ -508,8 +512,7 @@ test_that("axis labels follow the flipped orientation", {
 
 test_that("a single group is rejected with an actionable message", {
     d <- data.frame(v = rnorm(30), g = factor(rep("A", 30)))
-    expect_match(dp_notices(jjdotplotstats(data = d, dep = "v", group = "g")),
-                 "At least two groups")
+    expect_error(jjdotplotstats(data = d, dep = "v", group = "g"), "At least two groups")
 })
 
 test_that("an out-of-range confidence level is rejected", {

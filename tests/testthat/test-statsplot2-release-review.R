@@ -10,7 +10,7 @@ sp_notices <- function(res)
   # a tag-stripping regex eats everything between a "<" and the next ">" - e.g.
   # "recommended for n<30 ... Required: >=2 valid values" collapses into
   # "recommended for n=2 valid values", merging two notices.
-  gsub("[[:space:]]+", " ", paste(as.character(res$notices$content), collapse = " "))
+  gsub("[[:space:]]+", " ", .native_notice_text(res))
 
 sp_fixture <- function(name = "statsplot2_test") {
   env <- new.env(parent = emptyenv())
@@ -97,22 +97,24 @@ test_that("a one-group comparison is rejected, not called successful", {
   statsplot2_test <- sp_fixture()
   d <- statsplot2_test
   d$treatment <- "Placebo"
-  n <- sp_notices(statsplot2(data = d, dep = "tumor_reduction", group = "treatment"))
-  expect_match(n, "Only one group to compare")
-  expect_false(grepl("completed successfully", n, fixed = TRUE))
+  msg <- tryCatch({ statsplot2(data = d, dep = "tumor_reduction", group = "treatment"); "" },
+                  error = conditionMessage)
+  expect_match(msg, "nothing to compare against")
+  # nothing is drawn, so the refusal must not describe a test or a plot
+  expect_false(grepl("Any test|plot below", msg))
 })
 
-test_that("a constant outcome is flagged, including the analysis-type switch", {
+test_that("a constant outcome is refused before the analysis type can switch", {
   # A constant numeric has one unique value, so the automatic plot selection
-  # reads it as a FACTOR: the analysis silently changes from
+  # would read it as a FACTOR and silently change the analysis from
   # independent_factor_continuous to independent_factor_factor.
   statsplot2_test <- sp_fixture()
   d <- statsplot2_test
   d$tumor_reduction <- 50
-  n <- sp_notices(statsplot2(data = d, dep = "tumor_reduction", group = "treatment"))
-  expect_match(n, "Outcome has no variation")
-  expect_match(n, "changes the analysis type")
-  expect_false(grepl("completed successfully", n, fixed = TRUE))
+  msg <- tryCatch({ statsplot2(data = d, dep = "tumor_reduction", group = "treatment"); "" },
+                  error = conditionMessage)
+  expect_match(msg, "cannot be compared across groups")
+  expect_false(grepl("Any test|plot below", msg))
 })
 
 test_that("an ordinary analysis still reports success", {

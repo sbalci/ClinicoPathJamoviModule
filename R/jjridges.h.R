@@ -253,6 +253,7 @@ jjridgesOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 theme_style,
                 options=list(
                     "theme_ridges",
+                    "jamovi",
                     "theme_minimal",
                     "theme_classic",
                     "theme_dark",

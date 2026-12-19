@@ -1,0 +1,30 @@
+---
+name: ihcirs
+title: IHC Immunoreactive Score (IRS)
+jus: '3.0'
+stage: 0
+compilerMode: tame
+children:
+  - type: VariableSupplier
+    persistentItems: false
+    stretchFactor: 1
+    children:
+      - type: TargetLayoutBox
+        label: Membranous tumour intensity (0-3)
+        children:
+          - type: VariablesListBox
+            name: intensity
+            maxItemCount: 1
+            isTarget: true
+      - type: TargetLayoutBox
+        label: Positive tumour cells (whole %, 0-100)
+        children:
+          - type: VariablesListBox
+            name: percent
+            maxItemCount: 1
+            isTarget: true
+  - type: LayoutBox
+    margin: large
+    children:
+      - type: Output
+        name: scoreOV

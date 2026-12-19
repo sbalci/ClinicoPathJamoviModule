@@ -70,7 +70,7 @@ sp2_run <- function(data, dep = NULL, group = NULL, grvar = NULL, subjectID = NU
     plot     = priv$.cached_plot,
     stats    = st,
     sd       = if (length(st) >= 1L) st[[1]]$sd else NULL,
-    notices  = paste(as.character(a$results$notices$content), collapse = "\n"),
+    notices  = .native_notice_text(a$results),
     summary  = paste(as.character(a$results$summary$content), collapse = "\n"),
     explain  = paste(as.character(a$results$ExplanationMessage$content), collapse = "\n"),
     todo     = paste(as.character(a$results$todo$content), collapse = "\n")

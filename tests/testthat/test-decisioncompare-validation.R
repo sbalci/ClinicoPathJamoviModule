@@ -346,7 +346,7 @@ test_that("VAL-decisioncompare-02: LR+ is not estimable when the test is never p
     expect_equal(val_row(ct, "t1")$LRN, 1, tolerance = 1e-12)    # (10/10) / (80/80)
     expect_false(grepl("positive evidence", ct$test[2], fixed = TRUE))
     expect_match(val_foot(never_pos$comparisonTable, "test_1", "LRP"), "never positive", fixed = TRUE)
-    expect_match(never_pos$notices$content, "Likelihood Ratio Not Estimable", fixed = TRUE)
+    expect_match(.native_notice_text(never_pos), "Likelihood Ratio Not Estimable", fixed = TRUE)
     never_neg <- val_dc(val_2x2(40, 5, 0, 0))$comparisonTable$asDF
     expect_true(is.na(val_row(never_neg, "t1")$LRN))
     expect_false(grepl("negative evidence", never_neg$test[2], fixed = TRUE))
@@ -508,7 +508,7 @@ test_that("VAL-decisioncompare-12: an unused factor level does not raise the mul
     d <- val_d1()
     d$gold <- factor(as.character(d$gold), levels = c("D", "N", "Unused"))
     res <- val_dc(d)
-    expect_false(grepl("Multi-Level Results Combined", res$notices$content, fixed = TRUE))
+    expect_false(grepl("Multi-Level Results Combined", .native_notice_text(res), fixed = TRUE))
     # An observed extra level now stops analysis unless exclusion is requested.
     d$gold[14] <- "Unused"
     expect_error(val_dc(d), "outside the selected positive/negative pair")
@@ -799,8 +799,8 @@ test_that("Recommended McNemar variants (Fagerland 2013): a last pair never obse
         raw <- if (m == "midp") c(46, 10) / 256 else c(dc_mcnemar_asymptotic(2, 6)[["p"]], dc_mcnemar_asymptotic(7, 1)[["p"]])
         expect_equal(df$p[2:3], stats::p.adjust(raw, "holm"), tolerance = 1e-12, info = m)
         if (m == "midp") expect_equal(df$p[2:3], c(46, 20) / 256, tolerance = 1e-12)
-        nt <- val_text(res$notices$content)
-        expect_match(nt, "Pairwise Comparison Not Computed t2 vs t3 could not be tested: no case has a determinate result for both tests and the reference standard",
+        nt <- val_text(.native_notice_text(res))
+        expect_match(nt, "Pairwise Comparison Not Computed: t2 vs t3 could not be tested: no case has a determinate result for both tests and the reference standard",
                      fixed = TRUE)
         for (bad in c("McNemar Test Unavailable", "subscript out of bounds", "Could not perform McNemar's test"))
             expect_false(grepl(bad, nt, fixed = TRUE), info = paste(m, bad))
@@ -1102,11 +1102,11 @@ test_that("Recommended McNemar variants (Fagerland 2013): a test named 'Cochrane
         expect_equal(df$p[2:4], stats::p.adjust(raw, "holm"), tolerance = 1e-12)
         sm <- val_text(res$summaryReport$content)
         rp <- val_text(res$reportSentence$content)
-        expect_match(sm, "The global Cochran's Q test could not be computed for these data; the reason is given in the Important Information panel. The pairwise comparisons and their confidence intervals in the tables above are unaffected.",
+        expect_match(sm, "The global Cochran's Q test could not be computed for these data; the reason is given in the notices above the results. The pairwise comparisons and their confidence intervals in the tables above are unaffected.",
                      fixed = TRUE)
-        expect_match(rp, "The global Cochran's Q test could not be computed for these data; the reason is given in the Important Information panel. Report the pairwise comparisons and their confidence intervals instead.",
+        expect_match(rp, "The global Cochran's Q test could not be computed for these data; the reason is given in the notices above the results. Report the pairwise comparisons and their confidence intervals instead.",
                      fixed = TRUE)
-        expect_match(val_text(res$notices$content), "Cochran's Q was not computed: no case has a determinate result for all three tests and the reference standard.",
+        expect_match(val_text(.native_notice_text(res)), "Cochran's Q was not computed: no case has a determinate result for all three tests and the reference standard.",
                      fixed = TRUE)
         for (bad in c("Overall comparison", "Cochran's Q test (", "Cochran's Q test revealed", "Cochran's Q test did not detect",
                       "cases with all three results", "highest observed balanced accuracy", val_chisq))
@@ -1123,7 +1123,7 @@ test_that("Recommended McNemar variants (Fagerland 2013): no displayed text desc
         })))
         notes <- vapply(c(as.list(tb$notes), as.list(res$diffTable$notes)), function(n) n$note, character(1))
         val_text(c(cells, notes, res$summaryReport$content, res$reportSentence$content, res$clinicalReport$content,
-                   res$explanationsContent$content, res$aboutAnalysis$content, res$notices$content))
+                   res$explanationsContent$content, res$aboutAnalysis$content, .native_notice_text(res)))
     }
     panels <- list(statComp = TRUE, showSummary = TRUE, showReportSentence = TRUE, showDescriptiveReport = TRUE,
                    showExplanations = TRUE)
@@ -1372,8 +1372,8 @@ test_that("IR-06: a missing reference value carried as an NA level (addNA) is ha
     expect_true(anyNA(levels(dn$gold)))
     r0 <- val_dc(d); r1 <- val_dc(dn)
     expect_equal(r1$comparisonTable$asDF, r0$comparisonTable$asDF)
-    expect_identical(val_text(r1$notices$content), val_text(r0$notices$content))
-    expect_false(grepl("Multi-Level Results Combined", val_text(r1$notices$content), fixed = TRUE))
+    expect_identical(val_text(.native_notice_text(r1)), val_text(.native_notice_text(r0)))
+    expect_false(grepl("Multi-Level Results Combined", val_text(.native_notice_text(r1)), fixed = TRUE))
     # rows 1-12 (row 13 lacks t1, row 14 the reference): Spec 4/6 (hand)
     ct <- r1$comparisonTable$asDF
     expect_equal(c(ct$n[ct$test == "t1"], ct$Spec[ct$test == "t1"]), c(12, 4 / 6), tolerance = 1e-12)

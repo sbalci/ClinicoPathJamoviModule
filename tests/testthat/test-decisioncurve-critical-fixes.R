@@ -101,7 +101,7 @@ test_that("apparent net benefit is flagged as apparent", {
     skip_if_not_installed("ClinicoPath")
 
     res <- run_dca(testdata_dca())
-    notices <- as.character(res$notices$content)
+    notices <- as.character(.native_notice_text(res))
 
     # The analysis cannot know whether the supplied risks were fitted on these rows,
     # so it must say so unconditionally rather than presenting the curves as validated.
@@ -114,7 +114,7 @@ test_that("notices do not accumulate across run cycles", {
     skip_if_not_installed("ClinicoPath")
 
     df <- testdata_dca()
-    once  <- as.character(run_dca(df)$notices$content)
+    once  <- as.character(.native_notice_text(run_dca(df)))
 
     count_of <- function(html, needle) {
         length(gregexpr(needle, html, fixed = TRUE)[[1]][gregexpr(needle, html, fixed = TRUE)[[1]] > 0])
@@ -303,9 +303,9 @@ test_that("few outcome events raises a warning; an adequate event count does not
         data.frame(outcome = factor(ifelse(y == 1, "Yes", "No"), levels = c("No", "Yes")),
                    m1 = stats::plogis(stats::rnorm(n_total) + y * 1.5))
     }
-    run <- function(d) ClinicoPath::decisioncurve(
+    run <- function(d) .native_notice_text(ClinicoPath::decisioncurve(
         data = d, outcome = "outcome", outcomePositive = "Yes", models = "m1",
-        decisionRuleVar = NULL, decisionRulePositive = NULL, showTable = TRUE)$notices$content
+        decisionRuleVar = NULL, decisionRulePositive = NULL, showTable = TRUE))
 
     expect_match(run(mk(6, 110)),   "Few Outcome Events")
     expect_match(run(mk(6, 110)),   "Only 6 events")

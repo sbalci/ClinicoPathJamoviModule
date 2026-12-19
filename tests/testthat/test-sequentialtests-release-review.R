@@ -117,14 +117,14 @@ test_that("the independence assumption is stated for every strategy, in matching
                      label = paste(st, "note is not parallel-specific"))
     }
     # and it is also an unconditional notice
-    expect_match(run_st()$notices$content, "Independence Assumption")
+    expect_match(.native_notice_prefixed(run_st()), "Independence Assumption")
 
-    serial_positive <- run_st(strategy = "serial_positive")$notices$content
+    serial_positive <- .native_notice_prefixed(run_st(strategy = "serial_positive"))
     expect_match(serial_positive, "specificity above is too high")
     expect_match(serial_positive, "sensitivity too low")
 
     for (st in c("serial_negative", "parallel")) {
-        notice <- run_st(strategy = st)$notices$content
+        notice <- .native_notice_prefixed(run_st(strategy = st))
         expect_match(notice, "sensitivity above is too high", info = st)
         expect_match(notice, "specificity too low", info = st)
     }
@@ -229,7 +229,7 @@ test_that("teaching examples are labelled as examples, not clinical guidance", {
                  "prostate_screening_exclusion", "hiv_screening_confirmation",
                  "stroke_emergency_parallel")
     for (ps in presets) {
-        n <- ClinicoPath::sequentialtests(preset = ps)$notices$content
+        n <- .native_notice_prefixed(ClinicoPath::sequentialtests(preset = ps))
         expect_match(n, "Teaching Example Values Are Not Clinical Guidance", info = ps)
         expect_match(n, "NOT validated clinical parameters", info = ps)
         expect_match(n, "Strong warning: Teaching Example Values Are Not Clinical Guidance",
@@ -237,7 +237,7 @@ test_that("teaching examples are labelled as examples, not clinical guidance", {
         expect_match(n, "not clinical guidance", ignore.case = TRUE, info = ps)
     }
     # but it does not nag when the user supplied their own numbers
-    expect_false(grepl("Teaching Example Values", run_st()$notices$content))
+    expect_false(grepl("Teaching Example Values", .native_notice_prefixed(run_st())))
 
     # The same caveat is carried in the option panel and result guidance.
     js <- paste(readLines("../../jamovi/js/sequentialtests.events.js", warn = FALSE), collapse = " ")
@@ -307,8 +307,8 @@ test_that("cost table reports and charges for the same expected test count", {
 
 
 test_that("boundary warnings are reachable and severity is preserved", {
-    low <- run_st(prevalence = 0.001)$notices$content
-    high_accuracy <- run_st(test1_sens = 0.99, test2_spec = 0.99)$notices$content
+    low <- .native_notice_prefixed(run_st(prevalence = 0.001))
+    high_accuracy <- .native_notice_prefixed(run_st(test1_sens = 0.99, test2_spec = 0.99))
 
     expect_match(low, "Strong warning: Prevalence Very Low", fixed = TRUE)
     expect_match(high_accuracy, "Warning: Test 1 Sensitivity High", fixed = TRUE)
@@ -555,7 +555,7 @@ test_that("translated templates interpolate dynamic values without ellipses", {
         population_size = 1234
     )
     rendered <- paste(
-        res$notices$content,
+        .native_notice_prefixed(res),
         res$plain_summary$content,
         res$explanation_text$content,
         res$formulas_text$content,
@@ -651,7 +651,7 @@ test_that("a test name with markup characters survives every table cell", {
 # ---- /check-function-full 2026-10-08 ---------------------------------------------------------
 
 test_that("the teaching-example notice names the example, not its option key", {
-    hiv <- run_st(preset = "hiv_screening_confirmation")$notices$content
+    hiv <- .native_notice_prefixed(run_st(preset = "hiv_screening_confirmation"))
     expect_match(hiv, '"HIV Ag/Ab + Differentiation Assay (Illustrative)" teaching example', fixed = TRUE)
     expect_false(grepl("hiv_screening_confirmation", hiv, fixed = TRUE))
 })
@@ -667,12 +667,12 @@ test_that("an imperfect combined value is never printed as 100.0% or 0.0%", {
     expect_identical(p$.formatPercent(1e-7), "<0.01%")
     # HIV example: serial-positive specificity 0.95 + 0.05 x 0.99 = 0.9995
     res <- run_st(preset = "hiv_screening_confirmation", show_explanation = TRUE)
-    expect_false(grepl("100.0%", res$notices$content, fixed = TRUE))
+    expect_false(grepl("100.0%", .native_notice_prefixed(res), fixed = TRUE))
     expect_false(grepl("100.0% specificity", res$plain_summary$content, fixed = TRUE))
 })
 
 test_that("name similarity is a WARNING, not a STRONG WARNING", {
-    n <- run_st(test1_name = "PCR", test2_name = "RT-PCR")$notices$content
+    n <- .native_notice_prefixed(run_st(test1_name = "PCR", test2_name = "RT-PCR"))
     expect_match(n, "(^|\n)Warning: Test Correlation Risk")
     expect_false(grepl("Strong warning: Test Correlation Risk", n, fixed = TRUE))
 })
@@ -683,7 +683,7 @@ test_that("an empty test name falls back to a label instead of blocking the anal
     expect_false(is.na(st$combined_sens))
     # the two fallback labels are one edit apart and must not trip the similarity notice
     expect_false(grepl("Test Correlation Risk",
-                       run_st(test1_name = "", test2_name = "")$notices$content, fixed = TRUE))
+                       .native_notice_prefixed(run_st(test1_name = "", test2_name = "")), fixed = TRUE))
 })
 
 test_that("the cost table explains an all-zero cost column", {
@@ -762,21 +762,21 @@ test_that("test order changes no combined figure, and the notice says so (IR-01)
         cols <- c("combined_sens", "combined_spec", "combined_ppv", "combined_npv")
         expect_equal(unlist(summary_of(a)[cols]), unlist(summary_of(b)[cols]), tolerance = 1e-12, label = s)
         for (r in list(a, b))
-            expect_false(grepl("Assumption Check", r$notices$content, fixed = TRUE), label = s)
+            expect_false(grepl("Assumption Check", .native_notice_prefixed(r), fixed = TRUE), label = s)
         # The notice appears only in the order whose swap would need fewer second tests, and its
         # counts are the cost table's second-test count and the swapped one.
         n2 <- c(a = a$cost_analysis_table$asDF$number_tests[2], b = b$cost_analysis_table$asDF$number_tests[2])
-        has <- c(a = grepl("Test Order", a$notices$content, fixed = TRUE),
-                 b = grepl("Test Order", b$notices$content, fixed = TRUE))
+        has <- c(a = grepl("Test Order", .native_notice_prefixed(a), fixed = TRUE),
+                 b = grepl("Test Order", .native_notice_prefixed(b), fixed = TRUE))
         expect_identical(unname(has), unname(n2 > rev(n2)), label = s)
         noisy <- if (has[["a"]]) a else b
-        expect_match(noisy$notices$content,
+        expect_match(.native_notice_prefixed(noisy),
                      sprintf("about %s per 1,000 people in this order, about %s if the two tests were swapped",
                              round(max(n2)), round(min(n2))), fixed = TRUE, label = s)
-        expect_false(grepl("Warning: Test Order", noisy$notices$content, fixed = TRUE))
+        expect_false(grepl("Warning: Test Order", .native_notice_prefixed(noisy), fixed = TRUE))
     }
     # Parallel testing gives everyone both tests: order means nothing, so no notice.
-    expect_false(grepl("Test Order", run_st(strategy = "parallel")$notices$content, fixed = TRUE))
+    expect_false(grepl("Test Order", .native_notice_prefixed(run_st(strategy = "parallel")), fixed = TRUE))
 })
 
 test_that("no 'N of every 100' sentence claims 0 or 100 for an interior value (IR-02)", {
@@ -849,7 +849,7 @@ test_that("the probability axis stops at 100% (IR-07)", {
 })
 
 test_that("the 5% low-prevalence edge is presented as a convention (IR-08)", {
-    n <- run_st(prevalence = .02)$notices$content
+    n <- .native_notice_prefixed(run_st(prevalence = .02))
     expect_match(n, "This analysis flags pre-test probabilities below 5%", fixed = TRUE)
     expect_false(grepl("PPV is dominated by specificity", n, fixed = TRUE))
 })

@@ -98,7 +98,7 @@ kappaSizePowerResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
     "kappaSizePowerResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
+        methodology = function() private$.items[["methodology"]],
         text1 = function() private$.items[["text1"]],
         text_summary = function() private$.items[["text_summary"]],
         text2 = function() private$.items[["text2"]]),
@@ -118,7 +118,7 @@ kappaSizePowerResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     "altayeDonnerEliasziwKappaGOF"))
             self$add(jmvcore::Html$new(
                 options=options,
-                name="notices",
+                name="methodology",
                 title="Notes",
                 clearWith=list(
                     "outcome",
@@ -230,7 +230,7 @@ kappaSizePowerBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   exceed alpha.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$methodology} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text1} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$text_summary} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr

@@ -270,13 +270,13 @@ test_that("C15 & C16: centrality coordinates, boxplot medians, flipped axes, and
 test_that("C17: sample-size and degeneracy guards fire at exact thresholds in severity order", {
   d29 <- data.frame(y = seq_len(29), g = factor(c(rep("A", 14), rep("B", 15))))
   d30 <- data.frame(y = seq_len(30), g = factor(rep(c("A", "B"), each = 15)))
-  expect_match(val_jdp_strip_html(ClinicoPath::jjdotplotstats(d29, "y", "g")$notices$content), "Small total sample size")
-  expect_no_match(val_jdp_strip_html(ClinicoPath::jjdotplotstats(d30, "y", "g")$notices$content), "Small total sample size")
+  expect_match(val_jdp_strip_html(.native_notice_text(ClinicoPath::jjdotplotstats(d29, "y", "g"))), "Small total sample size")
+  expect_no_match(val_jdp_strip_html(.native_notice_text(ClinicoPath::jjdotplotstats(d30, "y", "g"))), "Small total sample size")
 
   d_const <- data.frame(y = rep(7, 12), g = factor(rep(c("A", "B"), each = 6)))
-  raw_c <- ClinicoPath::jjdotplotstats(d_const, "y", "g")$notices$content
-  sevs <- gsub(".*'", "", regmatches(raw_c, gregexpr("data-severity='[A-Z_]+", raw_c))[[1]])
-  expect_identical(sevs[1], "ERROR")
+  expect_error(ClinicoPath::jjdotplotstats(d_const, "y", "g"), "no variation to compare")
+  sevs <- .native_notice_types(ClinicoPath::jjdotplotstats(d29, "y", "g"))
+  expect_false(is.unsorted(match(sevs, c("ERROR", "STRONG_WARNING", "WARNING", "INFO"))))
 })
 
 # Oracle: algebraic invariances (row permutation, selective NA omission, level reversal, monotone & affine transforms, CI nesting)
@@ -391,7 +391,7 @@ test_that("C12 (VAL-jjdotplotstats-03): explicit <NA> factor levels via addNA() 
   d_na <- rbind(d2, data.frame(y = c(50, 55), g = NA))
   d_na$g <- addNA(d_na$g)
   res <- ClinicoPath::jjdotplotstats(d_na, "y", "g", resultssubtitle = TRUE, k = 5)
-  expect_match(val_jdp_strip_html(res$notices$content), "Comparing 2 groups with N = 12")
+  expect_match(val_jdp_strip_html(.native_notice_text(res)), "Comparing 2 groups with N = 12")
 })
 
 # Oracle: Inf exclusion must precede input validation & missing-value counting so 1-group Inf datasets fail cleanly and Inf != NA
@@ -401,9 +401,7 @@ test_that("C13 (VAL-jjdotplotstats-04): Inf values do not double-count as missin
   expect_no_match(todo_txt, "Rows excluded for missing values")
 
   d_1g <- data.frame(y = c(stats::rnorm(20, 10, 1), rep(Inf, 20)), g = factor(rep(c("A", "B"), each = 20)))
-  res_1g <- ClinicoPath::jjdotplotstats(d_1g, "y", "g")
-  expect_false(isTRUE(res_1g$plot$state$valid))
-  expect_match(val_jdp_strip_html(res_1g$notices$content), "At least two groups")
+  expect_error(ClinicoPath::jjdotplotstats(d_1g, "y", "g"), "At least two groups")
 })
 
 # Oracle: Games & Howell (1976, J Educ Stat 1:113-125) studentized-range ptukey already controls FWER across all pairs
@@ -452,7 +450,7 @@ test_that("C08 (VAL-jjdotplotstats-06): robust 3-group Wilcox-Tian xi and its 95
 test_that("C10 & C19 (VAL-jjdotplotstats-07): 2-group runs do not claim pairwise brackets in explanation or warn on padjustmethod='none'", {
   d2 <- val_jdp_ka2()
   res <- ClinicoPath::jjdotplotstats(d2, "y", "g", padjustmethod = "none", showexplanation = TRUE)
-  expect_no_match(val_jdp_strip_html(res$notices$content), "without any adjustment for multiple testing")
+  expect_no_match(val_jdp_strip_html(.native_notice_text(res)), "without any adjustment for multiple testing")
   expect_no_match(val_jdp_strip_html(res$explanation$content), "shown as brackets")
 })
 
@@ -461,7 +459,7 @@ test_that("C17 (VAL-jjdotplotstats-08): singleton group n_B=1 does not falsely c
   set.seed(42)
   d_n1 <- data.frame(y = c(stats::rnorm(20, 10, 2), 15), g = factor(c(rep("A", 20), "B")))
   res <- ClinicoPath::jjdotplotstats(d_n1, "y", "g", resultssubtitle = TRUE)
-  not_txt <- val_jdp_strip_html(res$notices$content)
+  not_txt <- val_jdp_strip_html(.native_notice_text(res))
   expect_no_match(not_txt, "shows the statistics package default instead")
   expect_match(not_txt, "Statistical test results could not be computed")
 })
@@ -474,7 +472,7 @@ test_that("C14 (VAL-jjdotplotstats-09): Split By warns when an individual grvar 
     s = factor(rep(c("ValidSplit", "OneGroupConstSplit"), each = 12), levels = c("ValidSplit", "OneGroupConstSplit"))
   )
   res <- ClinicoPath::jjdotplotstats(d, "y", "g", grvar = "s", resultssubtitle = TRUE)
-  expect_match(val_jdp_strip_html(res$notices$content), "OneGroupConstSplit")
+  expect_match(val_jdp_strip_html(.native_notice_text(res)), "OneGroupConstSplit")
 })
 
 # Oracle: Tukey (1977) 1.5*IQR outlier rule in a between-groups comparison applies within groups, not on pooled marginal data
@@ -512,10 +510,10 @@ test_that("C14 (VAL-jjdotplotstats-13): Split By + nonparametric + omega does no
     g = factor(rep(rep(c("Ctrl", "Trt"), each = 6), 2), levels = c("Ctrl", "Trt")),
     s = factor(rep(c("S1", "S2"), each = 12))
   )
-  not_txt <- val_jdp_strip_html(ClinicoPath::jjdotplotstats(
+  not_txt <- val_jdp_strip_html(.native_notice_text(ClinicoPath::jjdotplotstats(
     data = d, dep = "y", group = "g", grvar = "s",
     typestatistics = "nonparametric", effsizetype = "omega", resultssubtitle = TRUE
-  )$notices$content)
+  )))
   expect_false(grepl("your selection was not used", not_txt, fixed = TRUE) &&
                  grepl("honours your selection", not_txt, fixed = TRUE))
 })
@@ -572,9 +570,8 @@ test_that("IND-jjdotplotstats-01: stateful R6 equal-dimension cell updates inval
 
   d_const <- data.frame(y = rep(99, 12), g = d1$g)
   ana$.__enclos_env__$private$.data <- d_const
-  suppressWarnings(ana$run())
+  expect_error(suppressWarnings(ana$run()), "no variation to compare")
   expect_false(isTRUE(ana$results$plot$state$valid))
-  expect_match(val_jdp_strip_html(ana$results$notices$content), "no variation to compare")
   expect_identical(val_jdp_strip_html(ana$results$explanation$content), "")
 })
 
@@ -589,7 +586,7 @@ test_that("IND-jjdotplotstats-02: zero-variance floor, binary separation, and Va
     resultssubtitle = TRUE, showexplanation = TRUE, pairwisedisplay = "significant", k = 4
   ))
   exp_fl <- val_jdp_strip_html(res_fl$explanation$content)
-  not_fl <- val_jdp_strip_html(res_fl$notices$content)
+  not_fl <- val_jdp_strip_html(.native_notice_text(res_fl))
   expect_no_match(exp_fl, "was performed using Welch's one-way analysis of variance, with partial eta-squared reported", fixed = TRUE)
   expect_no_match(exp_fl, "shown as brackets", fixed = TRUE)
   expect_no_match(not_fl, "parametric pairwise brackets use the Games-Howell", fixed = TRUE)
@@ -600,7 +597,7 @@ test_that("IND-jjdotplotstats-02: zero-variance floor, binary separation, and Va
     data = d_sep01, dep = "y", group = "g", typestatistics = "bayes",
     resultssubtitle = TRUE, bfmessage = TRUE
   ))
-  not_sep <- val_jdp_strip_html(res_sep_b$notices$content)
+  not_sep <- val_jdp_strip_html(.native_notice_text(res_sep_b))
   expect_false(grepl("no test subtitle is shown", not_sep, fixed = TRUE) &&
                  grepl("the subtitle itself reports the Bayes factor", not_sep, fixed = TRUE))
 })
@@ -647,7 +644,7 @@ test_that("IND-jjdotplotstats-05: mixed 2/3-group Split By with bfmessage=TRUE d
     resultssubtitle = TRUE, bfmessage = TRUE, k = 4
   ))
   p_mix <- val_jdp_render_png(res_mix$plot2)$plot
-  not_mix <- val_jdp_strip_html(res_mix$notices$content)
+  not_mix <- val_jdp_strip_html(.native_notice_text(res_mix))
   expect_no_match(not_mix, "No Bayes factor caption is shown", fixed = TRUE)
   # release review 2026-12-06 [LOW]: the unsplit 3-group figure now has its own caption, so nothing is omitted
   expect_no_match(not_mix, "shown on two-group Split By panels", fixed = TRUE)
@@ -693,20 +690,28 @@ test_that("IND-jjdotplotstats-07: showexplanation reports SAMPL per-group summar
   exp_txt <- val_jdp_strip_html(res$explanation$content)
   expect_match(exp_txt, "Ctrl \\(n = 6, mean = 6\\.00")
   expect_match(exp_txt, "t = -2\\.65")
-  expect_match(exp_txt, "p = 0\\.03")
+  # k = 2 governs the estimates; the p-value keeps three decimals (Welch t on the fixture)
+  expect_match(exp_txt, sprintf("p = %.3f", stats::t.test(y ~ g, data = d2)$p.value), fixed = TRUE)
   expect_match(exp_txt, "Cohen's d = -1\\.53")
 })
 
-# Oracle: release-gate rule (CLAUDE.md:198) - no jmvcore::reject() inside tryCatch, and non-numeric dep gets explicit ERROR notice
-test_that("CHK-REL-01: all-NA / non-numeric dep emits explicit ERROR notice and backend contains zero reject() calls inside tryCatch", {
+# Oracle: release-gate rule (CLAUDE.md) - no jmvcore::reject() inside a tryCatch that would swallow it
+test_that("CHK-REL-01: an all-NA dep is refused and no reject() call sits inside a tryCatch", {
   d_bad <- data.frame(y = rep(NA_real_, 12), g = factor(rep(c("Ctrl", "Trt"), each = 6)))
-  res_bad <- ClinicoPath::jjdotplotstats(d_bad, "y", "g")
-  expect_false(isTRUE(res_bad$plot$state$valid))
-  expect_match(val_jdp_strip_html(res_bad$notices$content), "contains no finite numeric measurements")
+  expect_error(ClinicoPath::jjdotplotstats(d_bad, "y", "g"), "contains no finite numeric measurements")
 
   b_path <- testthat::test_path("..", "..", "R", "jjdotplotstats.b.R")
   if (file.exists(b_path)) {
-    expect_false(any(grepl("reject\\(", readLines(b_path, warn = FALSE))))
+    calls <- function(e, fun) {
+      if (!is.call(e) && !is.expression(e) && !is.pairlist(e)) return(list())
+      kids <- unlist(lapply(as.list(e), function(x) if (missing(x)) list() else calls(x, fun)), recursive = FALSE)
+      if (is.call(e) && deparse(e[[1]])[1] %in% fun) c(list(e), kids) else kids
+    }
+    src <- parse(b_path, keep.source = FALSE)
+    rejects <- c("jmvcore::reject", "reject")
+    expect_gt(length(calls(src, rejects)), 0L)        # the walker sees the calls at all
+    inside <- unlist(lapply(calls(src, c("tryCatch", "try")), calls, fun = rejects), recursive = FALSE)
+    expect_length(inside, 0L)
   }
 })
 
@@ -763,11 +768,11 @@ test_that("REV-jjdotplotstats-03: option-inactivity INFO notice fires when confl
     resultssubtitle = TRUE, showexplanation = FALSE
   ))
   expect_match(
-    val_jdp_strip_html(r_inactive$notices$content),
+    val_jdp_strip_html(.native_notice_text(r_inactive)),
     "Enable 'Statistical results in plot' or 'Assumptions and interpretation'"
   )
   expect_no_match(
-    val_jdp_strip_html(r_active$notices$content),
+    val_jdp_strip_html(.native_notice_text(r_active)),
     "Enable 'Statistical results in plot' or 'Assumptions and interpretation'"
   )
 })
@@ -785,11 +790,11 @@ test_that("REV-jjdotplotstats-04: high-cardinality K>8 pairwise crowding WARNING
     data = d9, dep = "y", group = "g", pairwisedisplay = "significant"
   ))
   expect_match(
-    val_jdp_strip_html(r_all$notices$content),
+    val_jdp_strip_html(.native_notice_text(r_all)),
     "Displaying all 36 pairwise brackets across 9 groups"
   )
   expect_no_match(
-    val_jdp_strip_html(r_sig$notices$content),
+    val_jdp_strip_html(.native_notice_text(r_sig)),
     "Displaying all 36 pairwise brackets across 9 groups"
   )
 })
@@ -821,7 +826,7 @@ test_that("RR-jjdotplotstats-01: renderers do not duplicate todo HTML, mutate si
   ana_ro$results$plot$setState(res$plot$state)
   invisible(val_jdp_render_png(ana_ro$results$plot))
   expect_identical(nchar(ana_ro$results$todo$content), 0L)
-  expect_identical(nchar(ana_ro$results$notices$content), 0L)
+  expect_identical(nchar(.native_notice_text(ana_ro$results)), 0L)
 
   # Reverse render order (plot2 before plot) produces identical PNG MD5s
   res_rev <- suppressWarnings(ClinicoPath::jjdotplotstats(
@@ -843,9 +848,9 @@ test_that("RR-jjdotplotstats-02: live R6 re-runs retain centrality-disagreement 
   )
   ana_live <- ClinicoPath:::jjdotplotstatsClass$new(options = opts_live, data = d2)
   ana_live$run()
-  expect_match(val_jdp_strip_html(ana_live$results$notices$content), "two central-tendency settings disagree")
+  expect_match(val_jdp_strip_html(.native_notice_text(ana_live$results)), "two central-tendency settings disagree")
   ana_live$run()
-  expect_match(val_jdp_strip_html(ana_live$results$notices$content), "two central-tendency settings disagree")
+  expect_match(val_jdp_strip_html(.native_notice_text(ana_live$results)), "two central-tendency settings disagree")
 })
 
 test_that("RR-jjdotplotstats-03 & 04: 0-row filter resets render state/todo and non-finite testvalue renders safely", {
@@ -859,7 +864,7 @@ test_that("RR-jjdotplotstats-03 & 04: 0-row filter resets render state/todo and 
   ana_empty <- ClinicoPath:::jjdotplotstatsClass$new(options = opts, data = d2[0, , drop = FALSE])
   ana_empty$results$plot$setState(list(valid = TRUE))
   ana_empty$results$todo$setContent("stale")
-  ana_empty$run()
+  expect_error(ana_empty$run(), "no complete rows")
   expect_false(isTRUE(ana_empty$results$plot$state$valid))
   # cleared with blank markup, not "" (the jamovi client skips an empty Html update; module audit 2026-12-07)
   expect_identical(ana_empty$results$todo$content, "<div></div>")
@@ -921,7 +926,7 @@ test_that("SEC-jjdotplotstats-02: adversarial column names and factor levels nei
   an <- ClinicoPath:::jjdotplotstatsClass$new(options = opts, data = d_sec)
   an$run()
   expect_false(file.exists(canary_file))
-  all_html <- paste(an$results$todo$content, an$results$notices$content, an$results$explanation$content)
+  all_html <- paste(an$results$todo$content, .native_notice_text(an$results), an$results$explanation$content)
   expect_false(grepl("<img src=x", all_html, fixed = TRUE))
   expect_false(grepl("<script>alert", all_html, fixed = TRUE))
 })
@@ -974,5 +979,5 @@ test_that("FIX-jjdotplotstats-03: centralityk is marked hidden in .a.yaml and ab
   }
   d2 <- val_jdp_ka2()
   r_ck <- suppressWarnings(ClinicoPath::jjdotplotstats(d2, "y", "g", centralityk = 4))
-  expect_match(val_jdp_strip_html(r_ck$notices$content), "no longer has any effect")
+  expect_match(val_jdp_strip_html(.native_notice_text(r_ck)), "no longer has any effect")
 })

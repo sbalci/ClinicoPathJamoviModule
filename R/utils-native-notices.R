@@ -27,6 +27,8 @@
 # Single shared native jmvcore::Notice renderer; sorts by severity (ERROR ->
 # STRONG_WARNING -> WARNING -> INFO), deduplicates, strips legacy HTML
 # markup/entities to plain text, and hides stale notices on reruns (guide section 13).
+# A list entry may carry `refs` (keys of 00refs.yaml): they are set on that banner, so the
+# analysis lists a source only while the notice citing it is shown.
 .renderNativeNotices <- function(self, notices, default_type = "INFO", prefix = ".notice") {
     if (is.null(self) || is.null(self$results) || is.null(self$results$insert)) {
         return(invisible(NULL))
@@ -56,6 +58,7 @@
             type_key <- default_type
             title_txt <- ""
             body_txt <- clean_text(item)
+            refs <- character(0)
         } else if (is.list(item)) {
             type_key <- if (!is.null(item$type) && length(item$type) > 0L && nzchar(as.character(item$type[1L]))) {
                 toupper(as.character(item$type[1L]))
@@ -65,6 +68,7 @@
             title_txt <- if (!is.null(item$title)) clean_text(item$title) else ""
             raw_body <- if (!is.null(item$content)) item$content else item$message
             body_txt <- clean_text(raw_body)
+            refs <- as.character(unlist(item$refs))
         } else {
             next
         }
@@ -81,7 +85,7 @@
             title_txt
         }
         if (!nzchar(text)) next
-        entries[[length(entries) + 1L]] <- list(type = type_key, text = text)
+        entries[[length(entries) + 1L]] <- list(type = type_key, text = text, refs = refs)
     }
 
     if (length(entries) == 0L) {
@@ -114,10 +118,12 @@
         existing <- self$results$items[[nm]]
         if (!is.null(existing) && inherits(existing, "Notice")) {
             existing$set(ntype, msg)
+            existing$setRefs(entries[[i]]$refs)
             existing$setVisible(TRUE)
         } else {
             notice <- jmvcore::Notice$new(options = self$options, name = nm, type = ntype)
             notice$setContent(msg)
+            notice$setRefs(entries[[i]]$refs)
             if (i <= length(self$results$items)) {
                 self$results$insert(i, notice)
             } else {

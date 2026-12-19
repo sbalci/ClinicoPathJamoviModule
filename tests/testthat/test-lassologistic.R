@@ -515,7 +515,7 @@ test_that("complete-case exclusions are disclosed", {
   # full cohort while listwise deletion had silently removed rows
   expect_false(any(grepl("^Total observations$", ms[[1]])))
 
-  txt <- gsub("<[^>]+>", " ", res$notices$content)
+  txt <- gsub("<[^>]+>", " ", .native_notice_text(res))
   expect_match(txt, "80 of 400")
   # the CAUSE must be named: here it really is predictor missingness
   expect_match(txt, "predictor missing")
@@ -549,7 +549,7 @@ test_that("constant predictors are reported, not silently dropped", {
   res <- ClinicoPath::lassologistic(
     data = d, outcome = "dx", outcomeLevel = "NEC",
     explanatory = c("p53", "Rb1", "ki67", "age", "flat"))
-  txt <- gsub("<[^>]+>", " ", res$notices$content)
+  txt <- gsub("<[^>]+>", " ", .native_notice_text(res))
   expect_match(txt, "Constant predictors removed")
   expect_match(txt, "flat")
 })
@@ -561,7 +561,7 @@ test_that("a single predictor gives guidance instead of a blank result", {
   res <- ClinicoPath::lassologistic(
     data = lasso_fixture(), outcome = "dx", outcomeLevel = "NEC",
     explanatory = c("p53"))
-  expect_match(gsub("<[^>]+>", " ", res$notices$content), "At least two predictors")
+  expect_match(gsub("<[^>]+>", " ", .native_notice_text(res)), "At least two predictors")
 })
 
 test_that("Brier score is graded against outcome prevalence", {
@@ -792,7 +792,7 @@ test_that("an empty scoring system explains itself", {
   for (tb in list(res$scoringPerformance, res$methodComparison)) {
     expect_match(note(tb), "selected zero predictors")
   }
-  expect_match(gsub("<[^>]+>", " ", res$notices$content), "Scoring System Not Generated")
+  expect_match(gsub("<[^>]+>", " ", .native_notice_text(res)), "Scoring System Not Generated")
 })
 
 test_that("a non-discriminating model is not presented as perfectly sensitive", {
@@ -809,7 +809,7 @@ test_that("a non-discriminating model is not presented as perfectly sensitive", 
               "fixture no longer produces a degenerate fit")
   note <- res$performance$.__enclos_env__$private$.notes[["degenerate_note"]]$note
   expect_match(note, "does not discriminate")
-  expect_match(gsub("<[^>]+>", " ", res$notices$content), "Model Does Not Discriminate")
+  expect_match(gsub("<[^>]+>", " ", .native_notice_text(res)), "Model Does Not Discriminate")
 })
 
 test_that("cross-validation folds are capped by the minority class", {
@@ -826,7 +826,7 @@ test_that("cross-validation folds are capped by the minority class", {
 
   ms <- res$modelSummary$asDF
   expect_equal(as.integer(ms[[2]][ms[[1]] == "CV folds"]), 6L)
-  expect_match(gsub("<[^>]+>", " ", res$notices$content), "folds were requested")
+  expect_match(gsub("<[^>]+>", " ", .native_notice_text(res)), "folds were requested")
 })
 
 test_that("reject() placeholders are filled, not printed literally", {
@@ -882,7 +882,7 @@ test_that("the degenerate notice names the metric that actually hit 1.000", {
   res <- ClinicoPath::lassologistic(
     data = d, outcome = "site", outcomeLevel = "A",
     explanatory = c("p53", "Rb1", "ki67", "age"))
-  txt <- gsub("<[^>]+>", " ", res$notices$content)
+  txt <- gsub("<[^>]+>", " ", .native_notice_text(res))
   skip_if_not(grepl("Model Does Not Discriminate", txt), "fit was not degenerate")
 
   pf <- res$performance$asDF
@@ -999,7 +999,7 @@ test_that("display labels, not raw option codes, reach every prose surface", {
   # The Model Summary mapped them; the copy-ready Results Summary and the
   # completion notice printed "lambda.1se" and "lasso" verbatim.
   res <- run_lasso(showSummary = TRUE)
-  for (txt in list(plain(res$summaryText$content), plain(res$notices$content))) {
+  for (txt in list(plain(res$summaryText$content), plain(.native_notice_text(res)))) {
     expect_false(grepl("lambda.1se", txt, fixed = TRUE))
     expect_false(grepl("lambda.min", txt, fixed = TRUE))
     expect_false(grepl("using lasso penalty", txt, fixed = TRUE))
@@ -1027,7 +1027,7 @@ test_that("perfect apparent separation is caveated, not called Excellent", {
   expect_match(auc_cell, "CI not estimable")
   expect_false(identical(pf$interpretation[1], "Excellent"))
   expect_match(note_of(res$performance, "perfect_note"), "separate the two classes completely")
-  expect_match(plain(res$notices$content), "Perfect Apparent Separation")
+  expect_match(plain(.native_notice_text(res)), "Perfect Apparent Separation")
 })
 
 test_that("the constant-predictor notice counts variables, not matrix columns", {
@@ -1041,7 +1041,7 @@ test_that("the constant-predictor notice counts variables, not matrix columns", 
     data = d, outcome = "dx", outcomeLevel = "NEC",
     explanatory = c("p53", "Rb1", "site", "flat"))
 
-  txt <- plain(res$notices$content)
+  txt <- plain(.native_notice_text(res))
   expect_match(txt, "Constant predictors removed")
   # 4 selected, 1 constant dropped -> 3 variables remain (but 7 design columns)
   expect_match(txt, "3 variables remain")
@@ -1116,7 +1116,7 @@ test_that("a degenerate point scale is flagged, not silently emitted", {
   # and a scale beyond Max-scaled's 20-point ceiling must say so rather than pass as a score
   if (max(abs(st$points)) > 20) {
     expect_match(note_of(res$scoringTable, "wide_scale"), "more than the 20 the Max-scaled method allows")
-    expect_match(gsub("<[^>]+>", " ", res$notices$content), "Wide Scoring Scale")
+    expect_match(gsub("<[^>]+>", " ", .native_notice_text(res)), "Wide Scoring Scale")
   }
 })
 

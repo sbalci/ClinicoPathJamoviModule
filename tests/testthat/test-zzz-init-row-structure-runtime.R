@@ -291,14 +291,16 @@ test_that("decisioncombine paired-comparison table fills its .init() rows withou
   expect_false(anyNA(two$asDF$sensChange))
   expect_equal(run(3, showPairedComparison = TRUE)$pairedComparisonTable$rowCount, 21L)
   expect_equal(run(2)$pairedComparisonTable$rowCount, 0L)
-  # An early return leaves the pre-built rows blank rather than throwing.
-  bad <- decisioncombine(data = d, gold = "gold", goldPositive = "D", test1 = "t1",
-                         test1Positive = "pos", test2 = "t2", test2Positive = "NotALevel",
-                         test3 = NULL, test3Positive = NULL, showPairedComparison = TRUE)
+  # A failed validation is an analysis error now (the notice says why, jamovi shows the error
+  # state), so the table is not hidden by hand any more; its pre-built rows stay blank and the
+  # refusal itself raises no rowKey error.
+  bad <- diagnostic_error_results("decisioncombine", data = d, gold = "gold", goldPositive = "D",
+                                  test1 = "t1", test1Positive = "pos", test2 = "t2",
+                                  test2Positive = "NotALevel", test3 = NULL, test3Positive = NULL,
+                                  showPairedComparison = TRUE)
+  expect_true(.native_notice_has(bad, "ERROR", "Missing Level"))
   expect_equal(bad$pairedComparisonTable$rowCount, 4L)
   expect_true(all(is.na(bad$pairedComparisonTable$asDF$sensChange)))
-  # ... and hidden, like the ranking table, instead of labelled rows of blanks.
-  expect_false(bad$pairedComparisonTable$visible)
 })
 
 

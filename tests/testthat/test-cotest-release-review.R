@@ -18,8 +18,7 @@ post_of <- function(res) {
     stats::setNames(d$postProb, as.character(d$scenario))
 }
 
-notices_of <- function(res)
-    gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(res$notices$content, collapse = " ")))
+notices_of <- function(res) gsub("[[:space:]]+", " ", .native_notice_text(res))
 
 # Post-test probability from Bayes' theorem, given P(result | D+) and P(result | D-).
 bayes <- function(p_D, p_nD, prev) (prev * p_D) / (prev * p_D + (1 - prev) * p_nD)
@@ -74,10 +73,12 @@ test_that("an unattainable dependence parameter is truncated and says so as a wa
     # P(T1+,T2+ | D-) is bounded above by min(1-sp1, 1-sp2) (a Frechet bound). With spec .90/.95
     # that bound binds from rho = 0.688 upward. The truncation used to be reported at "info"
     # severity with no statement of the consequence.
-    n <- notices_of(run_ct(indep = FALSE, cond_dep_pos = 0.90, cond_dep_neg = 0.90))
+    clamped <- run_ct(indep = FALSE, cond_dep_pos = 0.90, cond_dep_neg = 0.90)
+    n <- notices_of(clamped)
     expect_match(n, "not attainable")
-    # rendered as a Warning, not a Note
-    expect_match(n, "Warning:[^.]*dependence parameter")
+    # rendered as a WARNING banner, not an INFO one
+    expect_true(.native_notice_has(clamped, "WARNING", "dependence parameter"))
+    expect_false(.native_notice_has(clamped, "INFO", "dependence parameter"))
     # quantifies the truncation instead of asserting a direction
     expect_match(n, "truncated from [0-9.]+ to its bound [0-9.]+")
     expect_match(n, "not the one you specified")
@@ -201,7 +202,7 @@ test_that("the Fagan nomogram explains itself instead of erroring when it cannot
 
     expect_false(isTRUE(a$results$plot1$state$drawable))
     expect_match(gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ",
-                      paste(a$results$notices$content, collapse = " "))),
+                      paste(.native_notice_text(a$results), collapse = " "))),
                  "Fagan nomogram was not drawn")
 
     grDevices::pdf(NULL); on.exit(grDevices::dev.off(), add = TRUE)
@@ -238,13 +239,16 @@ test_that("repeated runs do not duplicate rows, footnotes or notices", {
 })
 
 
-test_that("notice text does not inject raw angle brackets into the notices HTML", {
-    # The notices panel is assembled by string concatenation and written with setContent(), so a
-    # bare "<" in a message lands in the markup. Messages interpolate context labels such as
-    # "P(Test1+, Test2- | Disease-)", so .escapeHtml() now runs over every message.
+test_that("notice text cannot open a tag in the client", {
+    # jamovi 28.x inserts Notice content as HTML, so a "<" followed by a letter would swallow the
+    # rest of the banner. Messages interpolate context labels such as "P(Test1+, Test2- |
+    # Disease-)" and user-typed test names; the shared renderer breaks every tag-opening "<".
     res <- run_ct(indep = TRUE, test1_spec = 0.01, test2_spec = 0.01, prevalence = 0.6)
-    inner <- gsub("<(/?)(div|h4|ul|li|strong|p|br|em)[^>]*>", "", paste(res$notices$content, collapse = " "))
-    expect_false(grepl("[<>]", inner))
+    expect_true(nzchar(.native_notice_text(res)))
+    expect_false(grepl("<[A-Za-z/!?]", .native_notice_text(res)))
+    named <- run_ct(test1_name = "HPV <LOD", test1_sens = 0.50, test1_spec = 0.55)
+    expect_match(.native_notice_text(named), "HPV < LOD", fixed = TRUE)
+    expect_false(grepl("<[A-Za-z/!?]", .native_notice_text(named)))
 })
 
 
@@ -558,16 +562,14 @@ test_that("a worked example marks both tables, and a preset cannot swap the mode
     # indep is a Bool defaulting FALSE, so the schema-default test could never see a
     # deliberate indep = FALSE; psa_dre forces TRUE and used to swap the model silently
     swap <- ClinicoPath::cotest(preset = "psa_dre", indep = FALSE, cond_dep_pos = 0.30)
-    expect_match(gsub("<[^>]+>", " ", swap$notices$content), "selects which model is fitted")
+    expect_match(.native_notice_text(swap), "selects which model is fitted")
 })
 
-test_that("one clamp raises one notice, and the notices panel has no duplicate heading", {
+test_that("one clamp raises one notice, and no banner repeats a panel heading", {
     n <- notices_of(run_ct(indep = FALSE, cond_dep_pos = 0.90, cond_dep_neg = 0.90))
     expect_false(grepl("adjusted from", n))            # the info-severity duplicate is gone
     expect_match(n, "not attainable")                  # the informative one survives
-    raw <- ClinicoPath::cotest(indep = FALSE, cond_dep_pos = 0.90,
-                               cond_dep_neg = 0.90)$notices$content
-    expect_false(grepl("<h4[^>]*>Validation Notices", raw))
+    expect_false(grepl("Validation Notices", n))
 })
 
 test_that("the two tests can be named, and the defaults are byte-identical to the old labels", {

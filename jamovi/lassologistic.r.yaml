@@ -13,22 +13,8 @@ items:
           - outcomeLevel
           - explanatory
 
-    - name: notices
-      title: Important Information
-      type: Html
-      clearWith:
-          - outcome
-          - patientID
-          - outcomeLevel
-          - explanatory
-          - lambda
-          - penalty
-          - alpha
-          - nfolds
-          - standardize
-          - random_seed
-          - suitabilityCheck
-          - bootstrapValidation
+    # Notices are native jmvcore::Notice banners, most severe first, inserted above the results
+    # at run time by .renderNativeNotices(); they need no results item here (2026-12-19).
 
     # library-audit 2026-10-23 meddecide [HIGH] DONE: a Table with the verdict in words, never colour
     - name: suitabilityReport

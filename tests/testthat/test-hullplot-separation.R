@@ -92,9 +92,9 @@ test_that("a group too small for an ellipse is explained, not left to ggplot2", 
   res <- hullplot(data = d, x_var = "x", y_var = "y", group_var = "g",
                   confidence_ellipses = TRUE)
 
-  expect_match(res$notices$content, "Some groups have no data ellipse")
-  expect_match(strip_html(res$notices$content), "no ellipse is drawn for: B")
-  expect_match(strip_html(res$notices$content), "at least 4 points")
+  expect_match(.native_notice_text(res), "Some groups have no data ellipse")
+  expect_match(strip_html(.native_notice_text(res)), "no ellipse is drawn for: B")
+  expect_match(strip_html(.native_notice_text(res)), "at least 4 points")
 })
 
 test_that("no ellipse notice when every group is large enough", {
@@ -103,7 +103,7 @@ test_that("no ellipse notice when every group is large enough", {
                   g = factor(rep(c("A", "B"), each = 30)))
   res <- hullplot(data = d, x_var = "x", y_var = "y", group_var = "g",
                   confidence_ellipses = TRUE)
-  expect_false(grepl("no data ellipse", res$notices$content, fixed = TRUE))
+  expect_false(grepl("no data ellipse", .native_notice_text(res), fixed = TRUE))
 })
 
 test_that("a one-point group reports that SD is not estimable", {

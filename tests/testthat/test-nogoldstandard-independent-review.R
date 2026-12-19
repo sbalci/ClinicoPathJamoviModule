@@ -32,8 +32,8 @@ test_that("equal class means do not acquire seed-dependent labels", {
   for (r in fits) {
     expect_true(all(is.na(unlist(r$prevalence$asDF))))
     expect_true(all(is.na(unlist(r$test_metrics$asDF[-1]))))
-    expect_match(r$notices$content, "Class orientation is ambiguous")
-    expect_match(r$notices$content, "bootstrap refitting was skipped")
+    expect_match(.native_notice_text(r), "Class orientation is ambiguous")
+    expect_match(.native_notice_text(r), "bootstrap refitting was skipped")
     expect_equal(nrow(r$agreement_stats$asDF), 3L)
     expect_equal(nrow(r$conditional_dependence$asDF), 3L)
     fit <- r$model_fit$asDF
@@ -61,17 +61,17 @@ test_that("third observed categories are disclosed without changing the selected
   v[which(v == "neg")[1:10]] <- "equivocal"
   d$T1 <- factor(v)
   pooled <- ngsi_run(d)
-  expect_match(pooled$notices$content, "Test categories collapsed")
-  expect_match(pooled$notices$content, "Test 'T1'")
-  expect_match(pooled$notices$content, "Only 'pos' is treated as positive")
-  expect_match(pooled$notices$content, "equivocal")
+  expect_match(.native_notice_text(pooled), "Test categories collapsed")
+  expect_match(.native_notice_text(pooled), "Test 'T1'")
+  expect_match(.native_notice_text(pooled), "Only 'pos' is treated as positive")
+  expect_match(.native_notice_text(pooled), "equivocal")
   expect_equal(pooled$test_metrics$asDF, original$test_metrics$asDF)
   expect_equal(pooled$agreement_stats$asDF, original$agreement_stats$asDF)
 
   d$T2[v == "equivocal"] <- NA
   filtered <- ngsi_run(d)
-  expect_false(grepl("Test categories collapsed", filtered$notices$content, fixed = TRUE))
-  expect_match(filtered$notices$content, "Excluded 10 case")
+  expect_false(grepl("Test categories collapsed", .native_notice_text(filtered), fixed = TRUE))
+  expect_match(.native_notice_text(filtered), "Excluded 10 case")
 })
 
 test_that("pair keys remain unique when test names contain separators", {

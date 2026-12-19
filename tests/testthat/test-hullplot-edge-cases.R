@@ -21,7 +21,7 @@ test_that("hullplot handles missing data in x variable", {
     y_var = "y",
     group_var = "group"
   )
-  expect_match(res$notices$content, "were excluded because a selected variable was missing")
+  expect_match(.native_notice_text(res), "were excluded because a selected variable was missing")
 })
 
 test_that("hullplot handles missing data in y variable", {
@@ -41,7 +41,7 @@ test_that("hullplot handles missing data in y variable", {
     y_var = "y",
     group_var = "group"
   )
-  expect_match(res$notices$content, "were excluded because a selected variable was missing")
+  expect_match(.native_notice_text(res), "were excluded because a selected variable was missing")
 })
 
 test_that("hullplot handles missing data in group variable", {
@@ -61,7 +61,7 @@ test_that("hullplot handles missing data in group variable", {
     y_var = "y",
     group_var = "group"
   )
-  expect_match(res$notices$content, "were excluded because a selected variable was missing")
+  expect_match(.native_notice_text(res), "were excluded because a selected variable was missing")
 })
 
 test_that("hullplot handles missing data in size variable", {
@@ -105,7 +105,7 @@ test_that("hullplot handles single point per group", {
     group_var = "group"
   )
   expect_s3_class(res, "hullplotResults")
-  expect_match(res$notices$content, "Hull boundaries may not be meaningful")
+  expect_match(.native_notice_text(res), "Hull boundaries may not be meaningful")
 })
 
 test_that("hullplot handles two points per group", {
@@ -210,7 +210,7 @@ test_that("hullplot handles Inf values in x", {
     y_var = "y",
     group_var = "group"
   )
-  expect_match(res$notices$content, "infinite/undefined value")
+  expect_match(.native_notice_text(res), "infinite/undefined value")
 })
 
 test_that("hullplot handles Inf values in y", {
@@ -232,7 +232,7 @@ test_that("hullplot handles Inf values in y", {
     y_var = "y",
     group_var = "group"
   )
-  expect_match(res$notices$content, "infinite/undefined value")
+  expect_match(.native_notice_text(res), "infinite/undefined value")
 })
 
 test_that("hullplot handles -Inf values", {
@@ -255,7 +255,7 @@ test_that("hullplot handles -Inf values", {
     y_var = "y",
     group_var = "group"
   )
-  expect_match(res$notices$content, "infinite/undefined value")
+  expect_match(.native_notice_text(res), "infinite/undefined value")
 })
 
 test_that("hullplot handles NaN values", {
@@ -275,7 +275,7 @@ test_that("hullplot handles NaN values", {
     y_var = "y",
     group_var = "group"
   )
-  expect_match(res$notices$content, "were excluded because a selected variable was missing")
+  expect_match(.native_notice_text(res), "were excluded because a selected variable was missing")
 })
 
 test_that("hullplot handles very small sample size", {
@@ -602,19 +602,17 @@ test_that("hullplot handles empty groups after removing missing data", {
   empty_group_data <- hullplot_test
   empty_group_data$x[empty_group_data$group == "Group A"] <- NA
 
-  # This module reports data-quality problems in the `notices` HTML panel, which is
-  # declared first in the .r.yaml so they render above the plot they qualify
-  # rather than raising R conditions (jmvcore::Notice objects are not
-  # serialisable, so notices are rendered as HTML throughout this package).
+  # This module reports data-quality problems as notices above the plot they qualify.
   # The emptied level is dropped, so it is neither counted as a group nor listed
   # in the outlier panel.
   res <- hullplot(
     data = empty_group_data,
     x_var = "x",
     y_var = "y",
-    group_var = "group"
+    group_var = "group",
+    show_interpretation = TRUE
   )
-  expect_match(res$notices$content, "were excluded because a selected variable was missing")
+  expect_match(.native_notice_text(res), "were excluded because a selected variable was missing")
   kept <- nlevels(droplevels(empty_group_data$group[!is.na(empty_group_data$x)]))
   # The group count lives in the interpretation guide, not the notice panel.
   expect_match(res$interpretation$content, paste0("Groups:</strong> ", kept, " group"))

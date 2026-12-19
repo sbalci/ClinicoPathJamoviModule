@@ -48,7 +48,7 @@ vkp_num <- function(txt, pattern) {
     if (length(m) < 2) NA_real_ else as.numeric(gsub(",", "", m[2]))
 }
 vkp_n <- function(res) vkp_num(res$text1$content, "A minimum of (\\S+) subjects")
-vkp_has <- function(res, title) grepl(title, res$notices$content, fixed = TRUE)
+vkp_has <- function(res, title) grepl(title, .kappa_notes(res), fixed = TRUE)
 
 
 test_that("VAL C01: hand-calculated sample sizes (A1-A3)", {
@@ -114,7 +114,7 @@ test_that("VAL C02: the four panes report the same N", {
         n <- vkp_n(res)
         expect_equal(vkp_num(res$text_summary$content, "A minimum of (\\S+) subjects"), n)
         expect_equal(vkp_num(gsub("\\s+", " ", res$text2$content), "The required sample size is ([0-9,]+) subject"), n)
-        expect_equal(vkp_num(res$notices$content, "Required sample size: <b>([0-9,]+)</b>"), n)
+        expect_equal(vkp_num(.kappa_notes(res), "Required sample size: <b>([0-9,]+)</b>"), n)
     }
 })
 
@@ -171,7 +171,7 @@ test_that("VAL C15: sparse-cell notice reports the oracle's expected counts on t
     # counts at the N shown (ceiling), as the notice says "at the required sample size"
     e <- pooled(6, 0.05, 0.2) * ceiling(vkp_N(2, 6, 0.05, 0.2, 0.5))
     expect_true(vkp_has(res, "Sparse categories."))
-    expect_match(res$notices$content, sprintf("smallest expected count is %s and %d of %d cells",
+    expect_match(.kappa_notes(res), sprintf("smallest expected count is %s and %d of %d cells",
                  base::format(signif(min(e), 2), scientific = FALSE), sum(e < 5), length(e)), fixed = TRUE)
     # 6 raters, 5% finding, kappa 0.4 -> 0.6: unpooled cells reach 0.0003, pooled cells are all >= 5
     e6 <- pooled(6, 0.05, 0.4) * ceiling(vkp_N(2, 6, 0.05, 0.4, 0.6))
@@ -223,16 +223,16 @@ test_that("VAL C17: the Methodology names the test the N is valid for when there
     # The N is for the papers' own 1-df goodness-of-fit test (all-agree cells plus ONE pooled
     # disagreement cell; Altaye, Donner & Klar 2001 p.586, Altaye, Donner & Eliasziw 2001 p.2482).
     res <- vkp_run(props = "0.3", raters = "4")
-    expect_match(res$notices$content, "plus one pooled cell for any disagreement", fixed = TRUE)
-    expect_match(res$notices$content, "likelihood[- ]ratio", ignore.case = TRUE)
+    expect_match(.kappa_notes(res), "plus one pooled cell for any disagreement", fixed = TRUE)
+    expect_match(.kappa_notes(res), "likelihood[- ]ratio", ignore.case = TRUE)
     # binary 3+ raters: the all-counts chi-square has raters - 1 df (ADK p.586)
-    expect_match(res$notices$content, "every count of raters calling the finding present", fixed = TRUE)
+    expect_match(.kappa_notes(res), "every count of raters calling the finding present", fixed = TRUE)
     # 3+ categories with 3+ raters: prevalences re-estimated by ML at kappa0 (ADE p.2483)
-    cat3 <- vkp_run(outcome = "3", props = "0.3, 0.6, 0.1", raters = "4")$notices$content
+    cat3 <- .kappa_notes(vkp_run(outcome = "3", props = "0.3, 0.6, 0.1", raters = "4"))
     expect_match(cat3, "maximum likelihood with kappa held at \u03ba\u2080", fixed = TRUE)
     expect_false(grepl("every count of raters", cat3, fixed = TRUE))
     # two raters: the published test is already 1 df on three cells, so neither warning shows
-    two <- vkp_run(props = "0.3")$notices$content
+    two <- .kappa_notes(vkp_run(props = "0.3"))
     expect_false(grepl("With three or more raters", two, fixed = TRUE))
 })
 
@@ -272,7 +272,7 @@ test_that("VAL C21: the small-N notice does not call an over-estimate a lower bo
     res <- vkp_run(props = "0.5", kappa0 = 0.02, kappa1 = k1)
     expect_equal(vkp_n(res), 9)
     expect_true(vkp_has(res, "Very small sample size."))
-    expect_false(grepl("lower bound", res$notices$content, fixed = TRUE))
+    expect_false(grepl("lower bound", .kappa_notes(res), fixed = TRUE))
 })
 
 
@@ -280,7 +280,7 @@ test_that("VAL C17: the power approach is attributed to its sources and they are
     # Rotondi & Donner 2012 is the confidence-interval paper that introduced kappaSize; the power
     # approach is Donner & Eliasziw 1992 (PMID 1410963) and Altaye et al. 2001 (PMIDs 11414588,
     # 11512137), verified on PubMed 2026-10-09.
-    notes <- vkp_run()$notices$content
+    notes <- .kappa_notes(vkp_run())
     expect_match(notes, "approach of Donner and Eliasziw (two raters, binary outcome), Altaye, Donner and Klar (binary outcome, more raters) and Altaye, Donner and Eliasziw (three to five categories)", fixed = TRUE)
     # the estimand all four papers share: intraclass kappa, no rater bias (DE1992 p.1512, p.1518)
     expect_match(notes, "unweighted intraclass kappa", fixed = TRUE)
@@ -315,9 +315,9 @@ test_that("VAL C06: binary designs with 3+ raters disclose the rater-dependence 
     lam_k <- function(k, p, r) p^k + r * (1 - p) * sum(p^(k - seq_len(k - 1)))
     expect_equal(lam_k(4, 0.3, 0.4), (1 - 0.4) * 0.3^4 + 0.4 * 0.3, tolerance = 1e-14)
     msg <- "uses the rater-dependence model of Altaye, Donner and Klar"
-    expect_match(vkp_run(props = "0.1", raters = "6")$notices$content, msg, fixed = TRUE)
-    expect_false(grepl(msg, vkp_run(props = "0.1", raters = "2")$notices$content, fixed = TRUE))
-    expect_false(grepl(msg, vkp_run(outcome = "3", props = "0.3, 0.6, 0.1", raters = "4")$notices$content, fixed = TRUE))
+    expect_match(.kappa_notes(vkp_run(props = "0.1", raters = "6")), msg, fixed = TRUE)
+    expect_false(grepl(msg, .kappa_notes(vkp_run(props = "0.1", raters = "2")), fixed = TRUE))
+    expect_false(grepl(msg, .kappa_notes(vkp_run(outcome = "3", props = "0.3, 0.6, 0.1", raters = "4")), fixed = TRUE))
 })
 
 
@@ -401,7 +401,7 @@ test_that("VAL C39: with 3+ raters and 3-5 categories, plugged-in proportions ov
     skip_on_cran()
     props <- c(0.1, 0.2, 0.2, 0.2, 0.3); n <- 3; k0 <- 0.4
     res <- vkp_run(outcome = "5", props = "0.1, 0.2, 0.2, 0.2, 0.3", raters = "3")
-    expect_match(res$notices$content, "maximum likelihood with kappa held at \u03ba\u2080", fixed = TRUE)
+    expect_match(.kappa_notes(res), "maximum likelihood with kappa held at \u03ba\u2080", fixed = TRUE)
     N <- vkp_n(res); expect_equal(N, 45)
     m <- vkp_pmf_dm(n, props, k0)
     set.seed(20261014); R <- 1000
@@ -426,7 +426,7 @@ test_that("VAL C39: with 3+ raters and 3-5 categories, plugged-in proportions ov
 
 
 vkp_sim <- function(res) {
-    no <- gsub("<[^>]+>", "", res$notices$content)
+    no <- gsub("<[^>]+>", "", .kappa_notes(res))
     list(power = vkp_num(no, "kappa equals \u03ba\u2081 was about ([0-9.]+), short"),
          n = vkp_num(no, "About ([0-9,]+) subjects gave a simulated power"),
          power_n = vkp_num(no, "gave a simulated power of about ([0-9.]+)"))
@@ -446,17 +446,17 @@ test_that("VAL C36 / KSP-IR-01: binary - the shortfall note reports the simulate
     expect_equal(sim$power, 0.590, tolerance = 0.03 / 0.590)  # 2 decimals + Monte Carlo error (R = 4000 vs 20000)
     expect_gte(sim$power_n, 0.785)                            # the N it reports reaches the target
     expect_gt(sim$n, 316)
-    expect_match(gsub("<[^>]+>", "", res$notices$content), "In 4,000 simulated studies of 316 subjects", fixed = TRUE)
-    expect_match(res$notices$content, "random seed 20261015", fixed = TRUE)
+    expect_match(gsub("<[^>]+>", "", .kappa_notes(res)), "In 4,000 simulated studies of 316 subjects", fixed = TRUE)
+    expect_match(.kappa_notes(res), "random seed 20261015", fixed = TRUE)
     t2 <- gsub("\\s+", " ", res$text2$content)
     expect_match(t2, "A simulation of the recommended goodness-of-fit test gives a power of about", fixed = TRUE)
     # same inputs, same output; the caller's random stream is left alone
-    expect_identical(vkp_run(props = "0.05", raters = "6")$notices$content, res$notices$content)
+    expect_identical(.kappa_notes(vkp_run(props = "0.05", raters = "6")), .kappa_notes(res))
     set.seed(99); x1 <- runif(1); set.seed(99); invisible(vkp_run(props = "0.05", raters = "6")); x2 <- runif(1)
     expect_identical(x1, x2)
     # the assumption itself is stated on every design
     for (r in list(res, vkp_run(props = "0.5", raters = "6"), vkp_run(outcome = "3", props = "0.3, 0.3, 0.4")))
-        expect_match(r$notices$content, "treats the expected proportions as known", fixed = TRUE)
+        expect_match(.kappa_notes(r), "treats the expected proportions as known", fixed = TRUE)
     # below 10 subjects nothing is simulated
     tiny <- vkp_run(props = "0.5", kappa0 = 0.02, kappa1 = 0.98)
     expect_lt(vkp_n(tiny), 10)
@@ -485,15 +485,15 @@ test_that("KSP-IR-01: the note follows the simulated power, not a projection (in
     # 3-5 categories: qualitative note only (it fires only with the Sparse notice in the reviewed grids)
     cat3 <- vkp_run(outcome = "3", props = "0.05, 0.05, 0.9", raters = "4")
     expect_true(vkp_has(cat3, "Expected proportions treated as known."))
-    expect_match(cat3$notices$content, "How far short cannot be computed reliably here", fixed = TRUE)
-    expect_false(grepl("subjects gave a simulated power", cat3$notices$content, fixed = TRUE))
+    expect_match(.kappa_notes(cat3), "How far short cannot be computed reliably here", fixed = TRUE)
+    expect_false(grepl("subjects gave a simulated power", .kappa_notes(cat3), fixed = TRUE))
 })
 
 
 test_that("KSP-IR-01: the Methodology states the approximation in both directions", {
     for (r in list(vkp_run(), vkp_run(props = "0.05", raters = "6"),
                    vkp_run(outcome = "4", props = "0.1, 0.2, 0.3, 0.4", raters = "3"))) {
-        notes <- r$notices$content
+        notes <- .kappa_notes(r)
         expect_match(notes, "can differ from the stated power in either direction", fixed = TRUE)
         expect_match(notes, "For a binary outcome the analysis therefore simulates the recommended test", fixed = TRUE)
         expect_false(grepl("whenever the loss exceeds 0.02", notes, fixed = TRUE))
@@ -505,12 +505,12 @@ test_that("KSP-IR-02: two raters, binary - the Notes recommend ML for the preval
     # Simulated, R = 20000, p .01-.05, kappa0 .2-.6, nominal 0.05: the published plug-in (overall proportion of
     # positive ratings, DE 1992 p.1513) rejected a true kappa0 at 0.057-0.066, ML with kappa at kappa0 at 0.043-0.051.
     # The release review's second run (R = 20000, kappa1 = kappa0 + 0.2) gave 0.055-0.066 and 0.046-0.052: the union.
-    notes <- vkp_run(props = "0.05")$notices$content
+    notes <- .kappa_notes(vkp_run(props = "0.05"))
     expect_match(notes, "With two raters, estimate the prevalence for the test by maximum likelihood with kappa held at \u03ba\u2080", fixed = TRUE)
     expect_match(notes, "rate of 0.055-0.066 and the maximum-likelihood version at 0.043-0.052.", fixed = TRUE)
     expect_false(grepl("from the same pooled cells", notes, fixed = TRUE))
     for (r in list(vkp_run(props = "0.05", raters = "3"), vkp_run(outcome = "3", props = "0.2, 0.3, 0.5")))
-        expect_false(grepl("With two raters, estimate the prevalence", r$notices$content, fixed = TRUE))
+        expect_false(grepl("With two raters, estimate the prevalence", .kappa_notes(r), fixed = TRUE))
 })
 
 
@@ -519,13 +519,13 @@ test_that("VAL C36: binary 3+ raters - the Notes say how to estimate the prevale
     # ADK 2001 p.585): simulated size 0.096-0.164 at 4-6 raters and a 1-10% finding; the pooled-cell
     # ML estimate at kappa0 gave 0.046-0.050. Under beta-binomial ratings at the same kappa the
     # mixture-model GOF test rejected a true kappa0 in 9-81% of studies (validation N5, N6).
-    notes <- vkp_run(props = "0.05", raters = "6")$notices$content
+    notes <- .kappa_notes(vkp_run(props = "0.05", raters = "6"))
     expect_match(notes, "maximum likelihood from the same pooled cells, with kappa held at \u03ba\u2080", fixed = TRUE)
     expect_match(notes, "The goodness-of-fit test also tests that model", fixed = TRUE)
     expect_match(notes, "resamples subjects", fixed = TRUE)
     for (r in list(vkp_run(props = "0.05"), vkp_run(outcome = "3", props = "0.3, 0.6, 0.1", raters = "4"))) {
-        expect_false(grepl("from the same pooled cells", r$notices$content, fixed = TRUE))
-        expect_false(grepl("also tests that model", r$notices$content, fixed = TRUE))
+        expect_false(grepl("from the same pooled cells", .kappa_notes(r), fixed = TRUE))
+        expect_false(grepl("also tests that model", .kappa_notes(r), fixed = TRUE))
     }
 })
 
@@ -536,12 +536,12 @@ test_that("VAL C43 C16: a count printed in the Notes agrees with its own 'below 
     Ne <- 33
     pe <- uniroot(function(p) min(vkp_cells_bin(2, p, 0.3)) * Ne - 4.97, c(0.28, 0.32), tol = 1e-13)$root
     expect_equal(ceiling(vkp_N(2, 2, pe, 0.3, 0.8)), Ne)
-    notes <- vkp_run(props = sprintf("%.12f", pe), kappa0 = 0.3, kappa1 = 0.8)$notices$content
+    notes <- .kappa_notes(vkp_run(props = sprintf("%.12f", pe), kappa0 = 0.3, kappa1 = 0.8))
     expect_equal(vkp_num(notes, "the smallest expected count is ([0-9.]+) and"), 4.97)
     Nm <- 18
     pm <- 4.97 / Nm
     expect_equal(ceiling(vkp_N(2, 2, pm, 0.2, 0.9)), Nm)
-    notes <- vkp_run(props = sprintf("%.12f", pm), kappa0 = 0.2, kappa1 = 0.9)$notices$content
+    notes <- .kappa_notes(vkp_run(props = sprintf("%.12f", pm), kappa0 = 0.2, kappa1 = 0.9))
     expect_equal(vkp_num(notes, "rarest outcome category is expected in only ([0-9.]+) subjects"), 4.97)
 })
 
@@ -550,12 +550,12 @@ test_that("VAL C44: the Notes count at the N shown and print the stated power to
     # 4 categories, 6 raters: N = 25.09 unrounded, 26 shown; the rarest category is 0.1 x 26 = 2.6, not 2.5
     res <- vkp_run(outcome = "4", props = "0.1, 0.2, 0.3, 0.4", raters = "6", kappa0 = 0.3, kappa1 = 0.5)
     expect_equal(vkp_n(res), 26)
-    expect_equal(vkp_num(res$notices$content, "rarest outcome category is expected in only ([0-9.]+) subjects"), 2.6)
+    expect_equal(vkp_num(.kappa_notes(res), "rarest outcome category is expected in only ([0-9.]+) subjects"), 2.6)
     # "about 0.59, short of the stated 0.80", never "0.8" beside two decimals; a typed 0.825 is not rounded
     res <- vkp_run(props = "0.05", raters = "6")
-    for (txt in c(res$notices$content, res$text2$content))
+    for (txt in c(.kappa_notes(res), res$text2$content))
         expect_match(gsub("\\s+", " ", txt), "short of the stated 0.80", fixed = TRUE)
-    expect_match(vkp_run(props = "0.05", raters = "6", power = 0.825)$notices$content,
+    expect_match(.kappa_notes(vkp_run(props = "0.05", raters = "6", power = 0.825)),
                  "short of the stated 0.825", fixed = TRUE)
 })
 
@@ -565,7 +565,7 @@ test_that("VAL C42: the 'Very large sample size' note claims 'always' only for a
     up   <- vkp_n(vkp_run(outcome = "5", props = "0.1, 0.1, 0.2, 0.3, 0.3", raters = "6", kappa0 = 0.2, kappa1 = 0.3))
     down <- vkp_n(vkp_run(outcome = "5", props = "0.1, 0.1, 0.2, 0.3, 0.3", raters = "6", kappa0 = 0.2, kappa1 = 0.05))
     expect_lt(up, down)
-    notes <- vkp_run(props = "0.01")$notices$content
+    notes <- .kappa_notes(vkp_run(props = "0.01"))
     expect_false(grepl("and a high power target always inflate the sample size", notes, fixed = TRUE))
     expect_match(notes, "Moving \u03ba\u2081 closer to \u03ba\u2080 from the same side, or raising the power target, always inflates", fixed = TRUE)
 })
@@ -591,7 +591,7 @@ test_that("review 2026-10-15: the bold sample size, the stated seed and the >1e9
     # protocol, so it must carry the simulated N too, not 316 alone.
     res  <- vkp_run(props = "0.05", raters = "6")
     sim  <- vkp_sim(res)
-    bold <- regmatches(res$notices$content, regexpr("Required sample size: .*?raters\\.", res$notices$content))
+    bold <- regmatches(.kappa_notes(res), regexpr("Required sample size: .*?raters\\.", .kappa_notes(res)))
     expect_match(bold, "<b>316</b> subjects by the published formula and about <b>", fixed = TRUE)
     expect_equal(vkp_num(bold, "about <b>([0-9,]+)</b> by simulating"), sim$n)
     # "random seed 20261015" must reproduce every simulated figure the notes report, the simulated N's power
@@ -604,10 +604,10 @@ test_that("review 2026-10-15: the bold sample size, the stated seed and the >1e9
     big <- vkp_run(props = "0.005", raters = "6", kappa0 = 0.7, kappa1 = 0.6996, alpha = 0.01)
     expect_equal(vkp_n(big), 685287131)
     expect_true(vkp_has(big, "Simulated power below the stated power."))
-    expect_match(big$notices$content, "too large to simulate (random seed 20261015)", fixed = TRUE)
-    expect_false(grepl("subjects gave a simulated power", big$notices$content, fixed = TRUE))
-    expect_match(big$notices$content, "Required sample size: <b>685,287,131</b> subjects, each rated by all 6 raters.", fixed = TRUE)
+    expect_match(.kappa_notes(big), "too large to simulate (random seed 20261015)", fixed = TRUE)
+    expect_false(grepl("subjects gave a simulated power", .kappa_notes(big), fixed = TRUE))
+    expect_match(.kappa_notes(big), "Required sample size: <b>685,287,131</b> subjects, each rated by all 6 raters.", fixed = TRUE)
     expect_match(gsub("\\s+", " ", big$text2$content), "the sample size that reaches it is too large to simulate", fixed = TRUE)
     # no simulation, no change: the default design keeps the plain line
-    expect_match(vkp_run()$notices$content, "Required sample size: <b>241</b> subjects, each rated by both raters.", fixed = TRUE)
+    expect_match(.kappa_notes(vkp_run()), "Required sample size: <b>241</b> subjects, each rated by both raters.", fixed = TRUE)
 })

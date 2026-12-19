@@ -2392,7 +2392,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "<div style='background-color: rgba(33, 144, 255, 0.11); padding: 15px; border-radius: 8px; margin: 10px 0; color: inherit;'>",
                     "<b> ", .("Copy-Ready Report Text:"), "</b><br><br>",
                     sprintf(
-                        .("The outcome variable '<b>%s</b>' was recoded for <b>%s</b> analysis. Code 1 represents %s. Code 0 represents %s. The recoded variable contains <b>%d %s (%.1f%%)</b> and <b>%d coded 0 (%.1f%%)</b> out of %d coded records.%s"),
+                        .("The outcome variable '<b>%s</b>' was recoded for <b>%s</b> analysis. Code 1 represents %s. Code 0 represents %s. The recoded variable contains <b>%d %s (%.1f%%)</b> and <b>%d coded 0 (%.1f%%)</b> out of %d coded records."),
                         htmltools::htmlEscape(
                             if (identical(analysistype, "ttp") && !is.null(self$options$recurrence))
                                 self$options$recurrence else self$options$outcome),
@@ -2401,9 +2401,9 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         censor_desc,
                         n_events, count_noun, event_pct,
                         n_censored, censor_pct,
-                        total_n,
-                        state_breakdown
+                        total_n
                     ),
+                    state_breakdown,
                     if (isTRUE(applied$hierarchy)) paste0(" ", .fmt(
                         .("An event hierarchy with priority code {code} was applied to repeated patient records."),
                         code = self$options$eventPriority)) else "",

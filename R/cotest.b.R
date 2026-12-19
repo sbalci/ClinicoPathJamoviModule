@@ -800,7 +800,7 @@ cotestClass <- if (requireNamespace("jmvcore"))
 
                 # Calculate likelihood ratios with stability checks
                 # Named as the results table names its rows, so a notice points at a row the user
-                # can find (raw names: .displayNotices() escapes every message).
+                # can find (raw names: the notice renderer sanitises every message).
                 lr_t1_only <- private$.calculateLikelihoodRatio(p_t1_only_D, p_t1_only_nD, sprintf(.("%s Positive Only LR"), t1_name))
                 lr_t2_only <- private$.calculateLikelihoodRatio(p_t2_only_D, p_t2_only_nD, sprintf(.("%s Positive Only LR"), t2_name))
                 lr_both_pos <- private$.calculateLikelihoodRatio(p_both_pos_D, p_both_pos_nD, .("Both Positive LR"))
@@ -1339,9 +1339,8 @@ cotestClass <- if (requireNamespace("jmvcore"))
                 return(presets[[preset]])
             },
 
-            # Notice text is concatenated into the notices markup, and some messages interpolate
-            # user-entered numbers and context labels containing "<" / ">" (e.g. "P(Test1+, Test2- |
-            # Disease-)"). Escape the five structural characters so a message can never open a tag.
+            # Test names are user-entered and go into Html panels; escape the five structural
+            # characters there. (Notices are plain text: .renderNativeNotices() sanitises them.)
             # For table cells and footnotes: break only a "<" that would open a tag in the
             # client's sanitiser ("HPV <LOD" -> "HPV < LOD"); "Ki-67 <10%" is left alone.
             .cellText = function(x) gsub("<(?=[A-Za-z/!?])", "< ", x, perl = TRUE),
@@ -1362,57 +1361,12 @@ cotestClass <- if (requireNamespace("jmvcore"))
                                       list(list(level = level, message = message)))
             },
 
-            # Display collected notices to the user, styled per severity level
+            # Collected notices go out as native jmvcore::Notice banners through the module's
+            # shared renderer, one banner per message in severity order. It also hides the
+            # previous run's banners, so a run with nothing to say leaves none on screen.
             .displayNotices = function() {
-                if (length(private$.notices) == 0) {
-                    # Empty content rather than setVisible(FALSE): jamovi greys a programmatically
-                    # hidden pane, and a hide/restore pair drifts out of step with the declarative
-                    # `visible:` in the .r.yaml. Nothing to say renders as nothing: "<div></div>",
-                    # not "" - the jamovi client skips an empty Html update, which left the
-                    # previous run's notices (e.g. the worked-example disclosure) on screen.
-                    self$results$notices$setContent("<div></div>")
-                    return()
-                }
-
-                # Per-level presentation. The severity is carried by a translucent rgba tint plus
-                # a left rule, NOT by a hard-coded dark foreground: #842029 / #664d03 / #055160 on
-                # text alone measured 1.50 / 1.77 / 1.59 : 1 against jamovi's dark theme, so the
-                # error and warning text was effectively invisible exactly where it mattered most.
-                # rgba tints composite over either theme and `color: inherit` follows the pane.
-                # (tools/theme_safe_html.py only scans background declarations, so it read clean.)
-                styleFor <- function(level) {
-                    switch(level,
-                        "error"   = list(label = .("Error"),
-                                         tint = "rgba(220, 53, 69, 0.14)",  rule = "rgba(220, 53, 69, 0.85)"),
-                        "warning" = list(label = .("Warning"),
-                                         tint = "rgba(255, 193, 7, 0.16)",  rule = "rgba(217, 164, 6, 0.90)"),
-                        "info"    = list(label = .("Note"),
-                                         tint = "rgba(13, 202, 240, 0.12)", rule = "rgba(13, 140, 180, 0.85)"),
-                        list(label = .("Note"),
-                             tint = "rgba(255, 193, 7, 0.16)", rule = "rgba(217, 164, 6, 0.90)")
-                    )
-                }
-
-                items_html <- ""
-                for (notice in private$.notices) {
-                    sty <- styleFor(notice$level)
-                    items_html <- paste0(
-                        items_html,
-                        '<li style="margin: 6px 0; padding: 6px 10px; list-style: none; ',
-                        'background-color: ', sty$tint, '; border-left: 3px solid ', sty$rule, '; ',
-                        'border-radius: 3px; color: inherit;"><strong>',
-                        sty$label, ':</strong> ', private$.escapeHtml(notice$message), '</li>'
-                    )
-                }
-
-                notices_html <- paste0(
-                    '<div style="background-color: rgba(138, 155, 172, 0.06); border: 1px solid rgba(138, 155, 172, 0.35); border-radius: 5px; padding: 15px; margin: 10px 0; color: inherit;">',
-                    '<ul style="margin-bottom: 0; padding-left: 0; list-style: none;">',
-                    items_html,
-                    '</ul></div>'
-                )
-
-                self$results$notices$setContent(notices_html)
+                .renderNativeNotices(self, lapply(private$.notices, function(notice)
+                    list(type = toupper(notice$level), content = notice$message)))
             },
 
             # Helper method to build dependence explanation content

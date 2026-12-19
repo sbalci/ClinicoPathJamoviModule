@@ -29,7 +29,7 @@ test_that("XA-01 TP = 0: LR+ and DOR are exactly 0, uncorrected, with [0, U] int
   expect_match(r$ratioTable$notes$zero_ratio$note, "exactly 0", fixed = TRUE)
   # Nothing is corrected, so no correction note or notice.
   expect_null(r$ratioTable$notes[["continuity"]])
-  notices <- rf_text(r$notices$content)
+  notices <- rf_text(.native_notice_text(r))
   expect_no_match(notices, "Continuity correction applied", fixed = TRUE)
   expect_match(notices, "cannot be placed on the nomogram", fixed = TRUE)
   expect_false(isTRUE(r$plot1$state$drawable))
@@ -55,7 +55,7 @@ test_that("XA-01 FP = 0: LR+ (zero denominator) is corrected, LR- stays observed
   expect_equal(r$ratioTable$asDF$LRN, 0.2, tolerance = 1e-12)
   expect_match(r$ratioTable$notes$continuity$note, "denominator count is zero", fixed = TRUE)
   expect_null(r$ratioTable$notes[["zero_ratio"]])
-  expect_match(rf_text(r$notices$content), "Continuity correction applied", fixed = TRUE)
+  expect_match(rf_text(.native_notice_text(r)), "Continuity correction applied", fixed = TRUE)
 })
 
 test_that("XA-01 a zero-denominator ratio whose correction would not stay above 1 is blank, not estimable", {
@@ -70,7 +70,7 @@ test_that("XA-01 a zero-denominator ratio whose correction would not stay above 
   expect_true(rf_blank(rf_key(num, "diag.or")$est) && rf_blank(rf_key(num, "diag.or")$upper))
   expect_match(r$ratioTable$notes$undefined_ratio$note, "not estimable", fixed = TRUE)
   expect_match(r$epirTable_number$notes$undefined_ratio$note, "not estimable", fixed = TRUE)
-  expect_match(rf_text(r$notices$content), "cannot be placed on the nomogram", fixed = TRUE)
+  expect_match(rf_text(.native_notice_text(r)), "cannot be placed on the nomogram", fixed = TRUE)
   expect_false(isTRUE(r$plot1$state$drawable))
 })
 
@@ -91,7 +91,7 @@ test_that("D1 three levels with no negative chosen wait (INFO, nothing computed)
   # An empty negative box is a selection in progress (allowNone starts it empty), so it is a
   # pending INFO like an unset positive level, never a red error before setup is finished.
   r <- rf_run(d)
-  expect_match(rf_text(r$notices$content), "cannot be inferred", fixed = TRUE)
+  expect_match(rf_text(.native_notice_text(r)), "cannot be inferred", fixed = TRUE)
   expect_true(all(is.na(r$ratioTable$asDF[, c("Sens", "Spec", "LRP", "LRN")])))
   expect_error(rf_run(rf_mk(30, 5, 10, 55), gn = "dis"),
                "Disease-present and disease-absent levels cannot be the same", fixed = TRUE)
@@ -115,23 +115,26 @@ test_that("XA-03 a rare prior is printed with two significant figures, not 0.0%"
   expect_match(r3$ratioTable$notes$prior_ppv$note, "population prior of 25.0%", fixed = TRUE)
 })
 
-test_that("M1 an empty notices panel is cleared with <div></div>, never \"\"", {
+test_that("M1 a run with no notices hides the banners of an earlier one", {
   ns <- environment(decision)
   opts <- ns$decisionOptions$new(gold = "ref", goldPositive = "dis", newtest = "test",
                                  testPositive = "pos", goldNegative = NULL, testNegative = NULL)
   a <- ns$decisionClass$new(data = rf_mk(30, 5, 10, 55), options = opts)
   a$init()
   priv <- a$.__enclos_env__$private
+  priv$.noticeList <- list(list(type = "WARNING", title = "Earlier", content = "left from the last run"))
+  priv$.renderNotices()
+  expect_match(.native_notice_text(a$results), "Earlier: left from the last run", fixed = TRUE)
   priv$.noticeList <- list()
   priv$.renderNotices()
-  expect_identical(a$results$notices$content, "<div></div>")
+  expect_identical(.native_notice_text(a$results), "")
 })
 
 test_that("D3/D4 comparator mode: no prior-adjusted CI warning and no disease wording", {
   d <- rf_mk(30, 5, 10, 55)
   d$test[1] <- NA
   r <- rf_run(d, referenceType = "method", pp = TRUE, pprob = 0.1, ci = TRUE)
-  notices <- rf_text(r$notices$content)
+  notices <- rf_text(.native_notice_text(r))
   expect_no_match(notices, "Confidence Intervals Interpretation", fixed = TRUE)
   expect_match(notices, "have both a test and a reference value", fixed = TRUE)
   expect_no_match(notices, "gold-standard value", fixed = TRUE)

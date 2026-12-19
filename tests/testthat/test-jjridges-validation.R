@@ -320,13 +320,13 @@ test_that("VAL-jjridges-02 (C27/C28/C30): faceted plot overlays and copy-ready r
   )
   run <- val_ridges_run_plot(
     data = d, x_var = "val", y_var = "grp", facet_var = "fac",
-    add_mean = TRUE, add_sample_size = TRUE, add_density_values = TRUE
+    add_mean = TRUE, add_sample_size = TRUE, add_density_values = TRUE, showReportSummary = TRUE
   )
   res <- run$res
   bld <- quiet_run(ggplot2::ggplot_build(run$plot))
-  vl_idx <- which(vapply(run$plot$layers, function(l) inherits(l$geom, "GeomVline"), logical(1)))[1]
+  seg_idx <- which(vapply(run$plot$layers, function(l) inherits(l$geom, "GeomSegment"), logical(1)))[1]
   txt_idx <- which(vapply(run$plot$layers, function(l) inherits(l$geom, "GeomText"), logical(1)))
-  expect_equal(sort(bld$data[[vl_idx]]$xintercept[bld$data[[vl_idx]]$PANEL == 1]), c(6.0, 16.0), tolerance = 1e-8)
+  expect_equal(sort(bld$data[[seg_idx]]$x[bld$data[[seg_idx]]$PANEL == 1]), c(6.0, 16.0), tolerance = 1e-8)
   expect_equal(sort(as.character(bld$data[[txt_idx[1]]]$label[bld$data[[txt_idx[1]]]$PANEL == 1])), c("n=5", "n=5"))
   expect_true(grepl("S1", res$reportSummary$content, fixed = TRUE) && grepl("S2", res$reportSummary$content, fixed = TRUE))
 })
@@ -346,7 +346,7 @@ test_that("VAL-jjridges-04 (C25/C31): survival_time_distribution preset warns ab
     data = ClinicoPath::jjridges_survival, x_var = "survival_months", y_var = "treatment",
     clinicalPreset = "survival_time_distribution"
   ))
-  expect_match(paste(res$notices$content, res$warnings$content), "censor", ignore.case = TRUE)
+  expect_match(paste(.native_notice_text(res), .native_notice_text(res)), "censor", ignore.case = TRUE)
 })
 
 test_that("VAL-jjridges-05 (C13/C34): Cohen's d CI duality or pooled_sd disclosure under unequal variances", {
@@ -381,12 +381,12 @@ test_that("VAL-jjridges-07 (C20): degenerate constant/trimmed-constant/extreme-B
   d2 <- data.frame(val = c(0, 5, 5, 5, 5, 10, 0, 7, 7, 7, 7, 10), grp = factor(rep(c("A", "B"), each = 6)))
   r2 <- quiet_run(ClinicoPath::jjridges(data = d2, x_var = "val", y_var = "grp", show_stats = TRUE, test_type = "robust"))
   expect_true(is.na(r2$tests$asDF$statistic[1]) || is.finite(r2$tests$asDF$statistic[1]))
-  expect_match(r2$notices$content, "WARNING", fixed = TRUE)
+  expect_true(.native_notice_has(r2, c("WARNING", "STRONG_WARNING")))
 
   d3 <- data.frame(val = c(seq(0, 1, length.out = 100), seq(500, 501, length.out = 100)), grp = factor(rep(c("A", "B"), each = 100)))
   r3 <- quiet_run(ClinicoPath::jjridges(data = d3, x_var = "val", y_var = "grp", show_stats = TRUE, test_type = "bayes"))
   expect_true(is.na(r3$tests$asDF$statistic[1]) || is.finite(r3$tests$asDF$statistic[1]))
-  expect_match(r3$notices$content, "overflow|infinite|exceeds", ignore.case = TRUE)
+  expect_match(.native_notice_text(r3), "overflow|infinite|exceeds", ignore.case = TRUE)
 })
 
 test_that("VAL-jjridges-08 (C26): zero-IQR data with bandwidth='nrd' falls back to positive finite bandwidth", {
@@ -408,11 +408,11 @@ test_that("VAL-jjridges-10 (C24): cross-sectional pathology counts and case-cont
   set.seed(101)
   d_ln <- data.frame(lymph_nodes = c(stats::rpois(30, 1.5), stats::rpois(30, 3.5)), stage = factor(rep(c("I", "III"), each = 30)))
   r_ln <- quiet_run(ClinicoPath::jjridges(data = d_ln, x_var = "lymph_nodes", y_var = "stage", show_stats = TRUE))
-  expect_false(grepl("Independence Assumption Violation", r_ln$notices$content, fixed = TRUE))
+  expect_false(grepl("Independence Assumption Violation", .native_notice_text(r_ln), fixed = TRUE))
 
   d_cc <- data.frame(biomarker = c(stats::rnorm(30, 10, 2), stats::rnorm(30, 12, 2)), case = factor(rep(c("Control", "Tumor"), each = 30)))
   r_cc <- quiet_run(ClinicoPath::jjridges(data = d_cc, x_var = "biomarker", y_var = "case", show_stats = TRUE))
-  expect_false(grepl("Independence Assumption Violation", r_cc$notices$content, fixed = TRUE))
+  expect_false(grepl("Independence Assumption Violation", .native_notice_text(r_cc), fixed = TRUE))
 })
 
 test_that("VAL-jjridges-11 (C22): Unadjusted p-values notice does not fire for Bayesian tests", {
@@ -421,14 +421,17 @@ test_that("VAL-jjridges-11 (C22): Unadjusted p-values notice does not fire for B
     data = datasets::iris, x_var = "Sepal.Length", y_var = "Species",
     show_stats = TRUE, test_type = "bayes", p_adjust_method = "none"
   ))
-  expect_false(grepl("Unadjusted p-values", res$notices$content, fixed = TRUE))
+  expect_false(grepl("Unadjusted p-values", .native_notice_text(res), fixed = TRUE))
 })
 
 test_that("VAL-jjridges-12 (C26/C27/C28/C31): boxplot outlier disclosure, density_values bandwidth fidelity, and violin fill_ridges=FALSE", {
   d <- make_tiny_fixture()
   r_bw <- val_ridges_run_plot(data = d, x_var = "val", y_var = "grp", bandwidth = "custom", bandwidth_value = 5.0, add_density_values = TRUE)
   bld_bw <- quiet_run(ggplot2::ggplot_build(r_bw$plot))
-  expect_equal(sort(as.numeric(as.character(bld_bw$data[[2]]$label))), c(4.8, 13.0), tolerance = 1e-6)
+  # Oracle: mode of stats::density() per group at the same bandwidth, shown to 3 digits
+  mode_x <- function(v) { k <- stats::density(v, bw = 5); signif(k$x[which.max(k$y)], 3) }
+  expect_equal(sort(as.numeric(as.character(bld_bw$data[[2]]$label))),
+               c(mode_x(c(2, 4, 4, 6, 9)), mode_x(c(8, 10, 12, 14, 16, 18))), tolerance = 1e-6)
 
   r_v <- val_ridges_run_plot(data = d, x_var = "val", y_var = "grp", plot_type = "violin_ridges", fill_ridges = FALSE)
   expect_true(all(is.na(quiet_run(ggplot2::ggplot_build(r_v$plot))$data[[1]]$fill)))
@@ -450,7 +453,7 @@ test_that("VAL-jjridges-13 (C34): Cliff's delta 95% CI achieves nominal coverage
 test_that("VAL-jjridges-14 (C23/C29): post-NA sample size warning fires and validation failure hides empty outputs", {
   d_na <- data.frame(val = c(1:7, rep(NA_real_, 8)), grp = factor(c("A", "A", "A", "B", "B", "B", "B", rep("A", 8))))
   r_na <- quiet_run(ClinicoPath::jjridges(data = d_na, x_var = "val", y_var = "grp"))
-  expect_match(r_na$notices$content, "below recommended minimum of 10", fixed = TRUE)
+  expect_match(.native_notice_text(r_na), "below recommended minimum of 10", fixed = TRUE)
 
   # check-module 2026-11-27: the empty-data reject() now reaches jamovi's error state instead
   # of being turned into a notice on a completed analysis with its outputs hidden.
@@ -475,7 +478,7 @@ test_that("VAL-jjridges-17 (C21/C31): diagnostic notices format p<0.001 and BF10
   set.seed(202)
   d <- data.frame(val = c(stats::rexp(80, 1), stats::rnorm(80, 10, 0.2)), grp = factor(rep(c("Skew", "Norm"), each = 80)))
   r1 <- quiet_run(ClinicoPath::jjridges(data = d, x_var = "val", y_var = "grp", show_stats = TRUE, test_type = "parametric"))
-  expect_false(grepl("p=0[),]", r1$notices$content))
+  expect_false(grepl("p=0[),]", .native_notice_text(r1)))
 
   r2 <- quiet_run(ClinicoPath::jjridges(data = d, x_var = "val", y_var = "grp", show_stats = TRUE, test_type = "bayes", showAssumptions = TRUE))
   expect_match(r2$assumptionsPanel$content, "Jeffreys|Wagenmakers|Rouder", ignore.case = TRUE)
@@ -496,7 +499,7 @@ test_that("VAL-jjridges-18 (C32): ggridges author accuracy and primary method ci
 
 test_that("IR-jjridges-01 & 11: R6 lifecycle recovers visibility after error and hides stale preset warnings", {
   d <- make_tiny_fixture()
-  o <- ClinicoPath:::jjridgesOptions$new(x_var = "val", y_var = "grp", show_stats = TRUE)
+  o <- ClinicoPath:::jjridgesOptions$new(x_var = "val", y_var = "grp", show_stats = TRUE, showInterpretation = TRUE)
   a <- ClinicoPath:::jjridgesClass$new(options = o, data = d)
   a$init()
   quiet_run(a$.__enclos_env__$private$.run())
@@ -512,15 +515,15 @@ test_that("IR-jjridges-01 & 11: R6 lifecycle recovers visibility after error and
   expect_true(a$results$tests$visible)
   expect_true(a$results$interpretation$visible)
 
-  # Preset -> custom hides warnings banner
+  # Preset -> custom hides the preset banner
   o2 <- ClinicoPath:::jjridgesOptions$new(x_var = "val", y_var = "grp", clinicalPreset = "biomarker_distribution")
   a2 <- ClinicoPath:::jjridgesClass$new(options = o2, data = d)
   a2$init(); quiet_run(a2$.__enclos_env__$private$.run())
-  expect_true(a2$results$warnings$visible)
+  expect_true(.native_notice_has(a2, NULL, "Biomarker Distribution"))
   opt_cp <- a2$.__enclos_env__$private$.options$option("clinicalPreset")
   opt_cp$.__enclos_env__$private$.value <- "custom"
   quiet_run(a2$.__enclos_env__$private$.run())
-  expect_false(a2$results$warnings$visible)
+  expect_false(.native_notice_has(a2, NULL, "Biomarker Distribution"))
 })
 
 test_that("IR-jjridges-02: presentation option reverse_order preserves statistical contrasts and signs", {
@@ -558,7 +561,7 @@ test_that("IR-jjridges-04: complete-separation Cliff's delta uses Newcombe Metho
   expect_equal(tb$ci_lower[1], -1, tolerance = 1e-12)
   expect_gt(tb$ci_upper[1], -1)
   expect_lt(tb$ci_upper[1], 0)
-  expect_match(r_disj$notices$content, "Complete separation|Newcombe", ignore.case = TRUE)
+  expect_match(.native_notice_text(r_disj), "Complete separation|Newcombe", ignore.case = TRUE)
 })
 
 test_that("IR-jjridges-06 & 10: per-group bandwidth avoids smearing and within-group diagnostics avoid false skewness warnings", {
@@ -572,26 +575,29 @@ test_that("IR-jjridges-06 & 10: per-group bandwidth avoids smearing and within-g
   set.seed(405)
   d_csep <- data.frame(val = c(stats::rnorm(45, 0, 1), stats::rnorm(45, 2, 1), stats::rnorm(10, 30, 1)), grp = factor(c(rep("G1", 45), rep("G2", 45), rep("G3", 10))))
   r_csep <- quiet_run(ClinicoPath::jjridges(data = d_csep, x_var = "val", y_var = "grp"))
-  expect_false(grepl("extreme outliers|high skewness", r_csep$notices$content, ignore.case = TRUE))
+  expect_false(grepl("extreme outliers|high skewness", .native_notice_text(r_csep), ignore.case = TRUE))
 })
 
 test_that("IR-jjridges-07 & 12: gradient warns on fill_var, add_mean stratifies by fill_var, and custom_annotations parses group names/commas & warns on malformed", {
   set.seed(501)
   d_g <- data.frame(val = stats::rnorm(80, 10, 2), grp = factor(rep(c("A", "B"), each = 40)), sub = factor(rep(rep(c("M", "F"), each = 20), 2)))
   r_grad <- val_ridges_run_plot(data = d_g, x_var = "val", y_var = "grp", fill_var = "sub", plot_type = "density_ridges_gradient", alpha = 0.35, fill_ridges = FALSE)
-  expect_match(r_grad$res$notices$content, "Gradient mode overrides categorical fill", fixed = TRUE)
+  expect_match(.native_notice_text(r_grad$res), "Gradient mode overrides categorical fill", fixed = TRUE)
   expect_equal(unique(suppressMessages(ggplot2::ggplot_build(r_grad$plot))$data[[1]]$alpha), 0.35, tolerance = 1e-8)
 
   r_ov <- val_ridges_run_plot(data = d_g, x_var = "val", y_var = "grp", fill_var = "sub", add_mean = TRUE, add_sample_size = TRUE, add_boxplot = TRUE)
   bld <- suppressMessages(ggplot2::ggplot_build(r_ov$plot))
-  vl_idx <- which(vapply(r_ov$plot$layers, function(l) inherits(l$geom, "GeomVline"), logical(1)))[1]
-  expect_equal(nrow(bld$data[[vl_idx]]), nrow(r_ov$res$statistics$asDF))
+  # the mean lines are the first red segments, one per group x fill cell
+  seg <- Filter(function(x) all(c("xend", "colour") %in% names(x)) && all(x$colour == "red"), bld$data)
+  expect_length(seg, 1L)
+  expect_equal(sort(seg[[1]]$x), sort(as.numeric(tapply(d_g$val, list(d_g$grp, d_g$sub), mean))), tolerance = 1e-10)
+  expect_equal(nrow(seg[[1]]), nrow(r_ov$res$statistics$asDF))
 
   d <- make_tiny_fixture()
   r_ann <- val_ridges_run_plot(data = d, x_var = "val", y_var = "grp", custom_annotations = "5,Low,Peak, A;13,2,High Mean;bad_entry")
   n_txt <- sum(vapply(r_ann$plot$layers, function(l) inherits(l$geom, "GeomText"), logical(1)))
   expect_equal(n_txt, 2L)
-  expect_match(r_ann$res$notices$content, "Invalid custom annotations", fixed = TRUE)
+  expect_match(.native_notice_text(r_ann$res), "Invalid custom annotations", fixed = TRUE)
 })
 
 test_that("IR-jjridges-08, 09, 13: clearWith completeness, accurate Welch/Bayes copy, and clinical ID clustering detection", {
@@ -599,7 +605,8 @@ test_that("IR-jjridges-08, 09, 13: clearWith completeness, accurate Welch/Bayes 
   ry <- yaml::read_yaml(file.path(root, "jamovi", "jjridges.r.yaml"))
   cw <- function(nm) unlist(Filter(function(x) identical(x$name, nm), ry$items)[[1]]$clearWith)
   expect_true(all(c("fill_var", "facet_var") %in% cw("reportSummary")))
-  expect_true(all(c("p_adjust_method", "bandwidth", "add_quantiles", "quantiles", "fill_var", "facet_var", "plot_type") %in% cw("notices")))
+  # notices are rebuilt by every .run(), so no declared panel (and no clearWith) holds them
+  expect_false(any(c("notices", "warnings") %in% vapply(ry$items, `[[`, "", "name")))
   expect_true("clinicalPreset" %in% cw("assumptionsPanel"))
   expect_true(all(c("add_boxplot", "show_stats", "test_type") %in% cw("interpretation")))
 
@@ -614,7 +621,7 @@ test_that("IR-jjridges-08, 09, 13: clearWith completeness, accurate Welch/Bayes 
 
   d_mrn <- data.frame(mrn = rep(paste0("M", 1:5), each = 4), val = stats::rnorm(20, 10, 2), grp = factor(rep(c("Core", "Margin"), 10)))
   r_mrn <- quiet_run(ClinicoPath::jjridges(data = d_mrn, x_var = "val", y_var = "grp", show_stats = TRUE))
-  expect_match(r_mrn$notices$content, "Independence Assumption Violation", fixed = TRUE)
+  expect_match(.native_notice_text(r_mrn), "Independence Assumption Violation", fixed = TRUE)
 })
 
 test_that("Release-review regression: A->B option mutation matches fresh B and large-N Hodges-Lehmann avoids O(n1*n2) blowup", {
@@ -642,7 +649,7 @@ test_that("Release-review regression: A->B option mutation matches fresh B and l
   expect_identical(aA$results$tests$asDF, rB$tests$asDF)
   expect_identical(aA$results$statistics$asDF, rB$statistics$asDF)
   expect_identical(aA$results$reportSummary$content, rB$reportSummary$content)
-  expect_identical(aA$results$notices$content, rB$notices$content)
+  expect_identical(.native_notice_text(aA$results), .native_notice_text(rB))
 
   # Large-N Hodges-Lehmann (> 1e5 pairs: 400 x 400 = 160,000) matches wilcox.test$estimate cleanly
   set.seed(888)

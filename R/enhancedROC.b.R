@@ -114,53 +114,12 @@ enhancedROCClass <- R6::R6Class(
             )
         },
 
-        # Render collected notices as HTML
+        # Render collected notices
         .renderNotices = function() {
-            # An empty list must CLEAR the panel, not leave it alone: the Html item keeps
-            # whatever the PREVIOUS run wrote until something overwrites it, and jamovi's Html
-            # view skips "", so it is cleared with "<div></div>" (no imperative hide). Reached
-            # by a clean Frozen-model validation report and by a throw before the first
-            # .addNotice() - where the last run's ERROR panel would otherwise stand above tables
-            # computed from new options.
-            notices <- self$results$results$notices
-            if (length(private$.noticeList) == 0) {
-                notices$setContent("<div></div>")
-                return()
-            }
-
-            # Severity is said in words as well as colour (a grey-scale print or a colour-blind
-            # reader cannot tell the fills apart), and notices are shown most severe first: they
-            # used to appear in the order the code raised them, so an INFO could head the panel
-            # above an ERROR. order() is stable, so each band keeps that order.
-            typeStyles <- list(
-                ERROR = list(bgcolor = "rgba(220, 38, 38, 0.10)", border = "#fca5a5", label = .("Error")),
-                STRONG_WARNING = list(bgcolor = "rgba(234, 88, 12, 0.10)", border = "#fdba74", label = .("Important")),
-                WARNING = list(bgcolor = "rgba(202, 138, 4, 0.12)", border = "#fde047", label = .("Warning")),
-                INFO = list(bgcolor = "rgba(37, 99, 235, 0.08)", border = "#93c5fd", label = .("Note"))
-            )
-            types <- vapply(private$.noticeList, function(n) n$type, character(1))
-            ranked <- private$.noticeList[order(match(types, names(typeStyles), nomatch = 4L))]
-
-            html <- "<div style='margin: 10px 0;'>"
-
-            for (notice in ranked) {
-                style <- typeStyles[[notice$type]] %||% typeStyles$INFO
-
-                html <- paste0(
-                    html,
-                    "<div style='background-color: ", style$bgcolor, "; ",
-                    "border-left: 4px solid ", style$border, "; ",
-                    "padding: 12px; margin: 8px 0; border-radius: 4px;'>",
-                    "<strong>",
-                    private$.safeHtmlOutput(paste0(style$label, ": ", notice$title)), "</strong><br>",
-                    "<span style='color: inherit;'>", private$.safeHtmlOutput(notice$content), "</span>",
-                    "</div>"
-                )
-            }
-
-            html <- paste0(html, "</div>")
-
-            self$results$results$notices$setContent(html)
+            # Native jmvcore::Notice banners through the module's shared renderer: most severe
+            # first, one banner per notice ("title: content"), each carrying its own references,
+            # and a previous run's banners hidden when this run has nothing to say.
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         # Draw an explanatory message on the plot canvas.
@@ -912,7 +871,8 @@ enhancedROCClass <- R6::R6Class(
                     required_vars = c(private$.outcome, private$.predictors),
                     # Enforce the analysis minimum on complete cases below, not raw rows.
                     min_observations = 1,
-                    clinical_checks = TRUE
+                    clinical_checks = TRUE,
+                    translate = self$options$translate
                 )
 
                 if (!validation_result$valid) {
@@ -1479,6 +1439,8 @@ enhancedROCClass <- R6::R6Class(
         # Same idea for the helpers' stop() messages: each fixed English message, matched exactly, to
         # its translation; anything else (an unexpected error) is shown as it is.
         .frozenError = function(message) {
+            # i18n-exempt: a lookup; each name is the English message being matched and each value
+            #   is its translation
             prefix <- "Unmapped reference levels; explicitly recode before evaluation: "
             if (startsWith(message, prefix))
                 return(.fmt(.("Unmapped reference levels; explicitly recode before evaluation: {levels}"),
@@ -1508,12 +1470,19 @@ enhancedROCClass <- R6::R6Class(
                 "Patient overlap across partitions detected. Resolve leakage before evaluation." =
                     .("Patient overlap across partitions detected. Resolve leakage before evaluation."),
                 "No complete reference and score rows remain." = .("No complete reference and score rows remain."),
+                "Scores must be numeric." = .("Scores must be numeric."),
+                "Cluster IDs must be complete." = .("Cluster IDs must be complete."),
+                "Invalid bootstrap settings." = .("Invalid bootstrap settings."),
+                "Invalid prevalence, population size or utility threshold." =
+                    .("Invalid prevalence, population size or utility threshold."),
                 "Probability inputs must be in [0,1] for the selected positive class; direction must be higher." =
                     # no " [" inside .(): the translator reads it as a context suffix and drops the rest
                     .("Probability inputs must lie between 0 and 1 for the selected positive class, and the direction must be higher."))
             known[[message]] %||% message
         },
         .frozenRow = function(table, values) {
+            # i18n-exempt: a lookup; each name is the English label or key being matched and each
+            #   value is its translation
             o <- self$options
             unit <- if (length(o$analysisUnit) && nzchar(trimws(o$analysisUnit))) o$analysisUnit else "row"
             preds <- o$predictors
@@ -3642,6 +3611,30 @@ enhancedROCClass <- R6::R6Class(
         # Methods text built from what actually ran, with a reference list that matches it (VAL-10).
         # It used to be one static paragraph: "maximizing the Youden Index" with Youden
         # optimisation off, and Youden 1950 cited for choosing the cut-point (VAL-25a).
+        .methodsReferences = function() {
+            # i18n-exempt: citations are not translated
+            c(
+                robin = "Robin X, Turck N, Hainard A, et al. (2011). pROC: an open-source package for R and S+ to analyze and compare ROC curves. BMC Bioinformatics, 12:77.",
+                hanley = "Hanley JA, McNeil BJ (1982). The meaning and use of the area under a receiver operating characteristic (ROC) curve. Radiology, 143(1):29-36.",
+                mannwhitney = "Mann HB, Whitney DR (1947). On a test of whether one of two random variables is stochastically larger than the other. Annals of Mathematical Statistics, 18(1):50-60.",
+                delong = "DeLong ER, DeLong DM, Clarke-Pearson DL (1988). Comparing the areas under two or more correlated receiver operating characteristic curves: a nonparametric approach. Biometrics, 44(3):837-845.",
+                obuchowski = "Obuchowski NA, Lieber ML (1998). Confidence intervals for the receiver operating characteristic area in studies with small samples. Academic Radiology, 5(8):561-571.",
+                feng = "Feng D, Cortese G, Baumgartner R (2017). A comparison of confidence/credible interval methods for the area under the ROC curve for continuous diagnostic tests with small sample size. Statistical Methods in Medical Research, 26(6):2603-2621.",
+                davison = "Davison AC, Hinkley DV (1997). Bootstrap Methods and their Application. Cambridge University Press.",
+                youden = "Youden WJ (1950). Index for rating diagnostic tests. Cancer, 3(1):32-35.",
+                fluss = "Fluss R, Faraggi D, Reiser B (2005). Estimation of the Youden Index and its associated cutoff point. Biometrical Journal, 47(4):458-472.",
+                perkins = "Perkins NJ, Schisterman EF (2006). The inconsistency of 'optimal' cutpoints obtained using two criteria based on the receiver operating characteristic curve. American Journal of Epidemiology, 163(7):670-675.",
+                clopper = "Clopper CJ, Pearson ES (1934). The use of confidence or fiducial limits illustrated in the case of the binomial. Biometrika, 26(4):404-413.",
+                mcclish = "McClish DK (1989). Analyzing a portion of the ROC curve. Medical Decision Making, 9(3):190-195.",
+                hosmer = "Hosmer DW, Lemeshow S, Sturdivant RX (2013). Applied Logistic Regression. 3rd ed. Wiley.",
+                vancalster = "Van Calster B, McLernon DJ, van Smeden M, Wynants L, Steyerberg EW (2019). Calibration: the Achilles heel of predictive analytics. BMC Medicine, 17:230.",
+                austin = "Austin PC, Steyerberg EW (2019). The Integrated Calibration Index (ICI) and related metrics for quantifying the calibration of logistic regression models. Statistics in Medicine, 38(21):4051-4065.",
+                harrell = "Harrell FE (2015). Regression Modeling Strategies. 2nd ed. Springer.",
+                noma = "Noma H, Shinozaki T, Iba K, Teramukai S, Furukawa TA (2021). Confidence intervals of prediction accuracy measures for multivariable prediction models based on the bootstrap-based optimism correction methods. Statistics in Medicine, 40(26):5691-5701.",
+                jaeschke = "Jaeschke R, Guyatt GH, Sackett DL (1994). Users' guides to the medical literature. III. How to use an article about a diagnostic test. B. What are the results and will they help me in caring for my patients? JAMA, 271(9):703-707.",
+                prentice = "Prentice RL, Pyke R (1979). Logistic disease incidence models and case-control studies. Biometrika, 66(3):403-411."
+            )
+        },
         .populateMethodsExplanation = function() {
             o <- self$options
             cuts <- lapply(private$.rocResults, function(r) r$optimal_cutoff)
@@ -3758,27 +3751,7 @@ enhancedROCClass <- R6::R6Class(
             # cited by the decision / clinical impact curve subtitle (see .curveSubtitle())
             if (isTRUE(private$.decisionCurves$shifted)) cited <- c(cited, "prentice")
 
-            refs <- c(
-                robin = "Robin X, Turck N, Hainard A, et al. (2011). pROC: an open-source package for R and S+ to analyze and compare ROC curves. BMC Bioinformatics, 12:77.",
-                hanley = "Hanley JA, McNeil BJ (1982). The meaning and use of the area under a receiver operating characteristic (ROC) curve. Radiology, 143(1):29-36.",
-                mannwhitney = "Mann HB, Whitney DR (1947). On a test of whether one of two random variables is stochastically larger than the other. Annals of Mathematical Statistics, 18(1):50-60.",
-                delong = "DeLong ER, DeLong DM, Clarke-Pearson DL (1988). Comparing the areas under two or more correlated receiver operating characteristic curves: a nonparametric approach. Biometrics, 44(3):837-845.",
-                obuchowski = "Obuchowski NA, Lieber ML (1998). Confidence intervals for the receiver operating characteristic area in studies with small samples. Academic Radiology, 5(8):561-571.",
-                feng = "Feng D, Cortese G, Baumgartner R (2017). A comparison of confidence/credible interval methods for the area under the ROC curve for continuous diagnostic tests with small sample size. Statistical Methods in Medical Research, 26(6):2603-2621.",
-                davison = "Davison AC, Hinkley DV (1997). Bootstrap Methods and their Application. Cambridge University Press.",
-                youden = "Youden WJ (1950). Index for rating diagnostic tests. Cancer, 3(1):32-35.",
-                fluss = "Fluss R, Faraggi D, Reiser B (2005). Estimation of the Youden Index and its associated cutoff point. Biometrical Journal, 47(4):458-472.",
-                perkins = "Perkins NJ, Schisterman EF (2006). The inconsistency of 'optimal' cutpoints obtained using two criteria based on the receiver operating characteristic curve. American Journal of Epidemiology, 163(7):670-675.",
-                clopper = "Clopper CJ, Pearson ES (1934). The use of confidence or fiducial limits illustrated in the case of the binomial. Biometrika, 26(4):404-413.",
-                mcclish = "McClish DK (1989). Analyzing a portion of the ROC curve. Medical Decision Making, 9(3):190-195.",
-                hosmer = "Hosmer DW, Lemeshow S, Sturdivant RX (2013). Applied Logistic Regression. 3rd ed. Wiley.",
-                vancalster = "Van Calster B, McLernon DJ, van Smeden M, Wynants L, Steyerberg EW (2019). Calibration: the Achilles heel of predictive analytics. BMC Medicine, 17:230.",
-                austin = "Austin PC, Steyerberg EW (2019). The Integrated Calibration Index (ICI) and related metrics for quantifying the calibration of logistic regression models. Statistics in Medicine, 38(21):4051-4065.",
-                harrell = "Harrell FE (2015). Regression Modeling Strategies. 2nd ed. Springer.",
-                noma = "Noma H, Shinozaki T, Iba K, Teramukai S, Furukawa TA (2021). Confidence intervals of prediction accuracy measures for multivariable prediction models based on the bootstrap-based optimism correction methods. Statistics in Medicine, 40(26):5691-5701.",
-                jaeschke = "Jaeschke R, Guyatt GH, Sackett DL (1994). Users' guides to the medical literature. III. How to use an article about a diagnostic test. B. What are the results and will they help me in caring for my patients? JAMA, 271(9):703-707.",
-                prentice = "Prentice RL, Pyke R (1979). Logistic disease incidence models and case-control studies. Biometrika, 66(3):403-411."
-            )
+            refs <- private$.methodsReferences()
             out <- c(out, paste0("<h4>", .("References"), "</h4>"), "<ul>", paste0("<li>", refs[unique(cited)], "</li>"), "</ul>")
             self$results$results$methodsExplanation$setContent(paste(out, collapse = ""))
         },

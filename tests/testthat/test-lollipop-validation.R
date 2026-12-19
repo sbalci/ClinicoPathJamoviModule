@@ -10,7 +10,8 @@ lol_val_row <- function(res, key) {
 }
 
 lol_val_num <- function(res, key) {
-  suppressWarnings(as.numeric(trimws(as.character(lol_val_row(res, key)$value))))
+  row <- lol_val_row(res, key)
+  if (is.na(row$count)) row$value else row$count   # counts have their own column
 }
 
 lol_val_capture_plot <- function(res) {
@@ -43,11 +44,11 @@ test_that("C01-C10: known-answer hand arithmetic under mean, sum, median, and no
   expect_equal(lol_val_num(r_mean, "mean"), 27.5)
   expect_equal(lol_val_num(r_mean, "median"), 30)
   expect_equal(lol_val_num(r_mean, "sd"), 15)
-  expect_equal(lol_val_row(r_mean, "range")$value, "10 - 40")
-  expect_equal(lol_val_row(r_mean, "highest")$value, "Gamma, Delta")
-  expect_equal(lol_val_row(r_mean, "lowest")$value, "Alpha")
+  expect_equal(lol_val_row(r_mean, "range")$details, "10 to 40")
+  expect_equal(lol_val_row(r_mean, "highest")$details, "Gamma, Delta")
+  expect_equal(lol_val_row(r_mean, "lowest")$details, "Alpha")
   expect_match(r_mean$summary$notes$aggregation$note,
-               "4 plotted per-group mean values aggregated from 9 observations", fixed = TRUE)
+               "4 plotted per-group means aggregated from 9 observations", fixed = TRUE)
 
   # Sum aggregation: Beta=60, Alpha=20, Gamma=120, Delta=40 -> mean=60, med=50, sd=sqrt(5600/3)
   r_sum <- suppressWarnings(ClinicoPath::lollipop(
@@ -59,7 +60,7 @@ test_that("C01-C10: known-answer hand arithmetic under mean, sum, median, and no
     c(60, 20, 120, 40), tolerance = 1e-12
   )
   expect_equal(sd(st_sum$dependent), sqrt(5600 / 3), tolerance = 1e-12)
-  expect_equal(lol_val_row(r_sum, "highest")$value, "Gamma")
+  expect_equal(lol_val_row(r_sum, "highest")$details, "Gamma")
 
   # Median aggregation: A=2, B=20, C=5 -> mean=9, med=5, sd=sqrt(93)
   d_med <- data.frame(
@@ -80,7 +81,7 @@ test_that("C01-C10: known-answer hand arithmetic under mean, sum, median, and no
   expect_equal(lol_val_num(r_none, "n_obs"), 9)
   expect_equal(mean(r_none$plot$state$data$dependent), 240 / 9, tolerance = 1e-12)
   expect_equal(sd(r_none$plot$state$data$dependent), sqrt(300), tolerance = 1e-12)
-  expect_equal(lol_val_row(r_none, "lowest")$value, "Beta, Alpha")
+  expect_equal(lol_val_row(r_none, "lowest")$details, "Beta, Alpha")
   expect_null(r_none$summary$notes[["aggregation"]])
 })
 
@@ -152,7 +153,7 @@ test_that("C13-C19: plot layer coordinates, showMean, conditionalColor, highligh
     useHighlight = TRUE, conditionalColor = TRUE, colorThreshold = 20,
     baseline = 5, showMean = TRUE
   ))
-  expect_match(r_cc$notices$content, "Highlighting Ignored", fixed = TRUE)
+  expect_match(.native_notice_text(r_cc), "Highlighting Ignored", fixed = TRUE)
   gb <- ggplot2::ggplot_build(lol_val_capture_plot(r_cc))
   expect_equal(unique(gb$data[[1]]$y), 5)
   expect_equal(gb$data[[1]]$yend, c(10, 20, 30))
@@ -181,28 +182,28 @@ test_that("C21-C28: guard thresholds fire at exact boundaries", {
   # Small sample (< 10)
   d9  <- data.frame(y = 1:9,  g = factor(rep(c("A", "B", "C"), each = 3)))
   d10 <- data.frame(y = 1:10, g = factor(c(rep("A", 4), rep("B", 3), rep("C", 3))))
-  expect_match(ClinicoPath::lollipop(data = d9, dep = "y", group = "g", highlight = NULL)$notices$content,
+  expect_match(.native_notice_text(ClinicoPath::lollipop(data = d9, dep = "y", group = "g", highlight = NULL)),
                "Small Sample Size", fixed = TRUE)
   expect_false(grepl("Small Sample Size",
-                     ClinicoPath::lollipop(data = d10, dep = "y", group = "g", highlight = NULL)$notices$content,
+                     .native_notice_text(ClinicoPath::lollipop(data = d10, dep = "y", group = "g", highlight = NULL)),
                      fixed = TRUE))
 
   # Tukey 3*IQR far-out boundary (Q1=12, Q3=16, IQR=4 -> Q3+3*IQR=28)
   d_eq <- data.frame(y = c(10:17, 28.0), g = factor(paste0("G", 1:9)))
   d_hi <- data.frame(y = c(10:17, 28.1), g = factor(paste0("G", 1:9)))
   expect_false(grepl("Extreme Values Present",
-                     ClinicoPath::lollipop(data = d_eq, dep = "y", group = "g", highlight = NULL)$notices$content,
+                     .native_notice_text(ClinicoPath::lollipop(data = d_eq, dep = "y", group = "g", highlight = NULL)),
                      fixed = TRUE))
-  expect_match(ClinicoPath::lollipop(data = d_hi, dep = "y", group = "g", highlight = NULL)$notices$content,
+  expect_match(.native_notice_text(ClinicoPath::lollipop(data = d_hi, dep = "y", group = "g", highlight = NULL)),
                "Extreme Values Present", fixed = TRUE)
 
   # Baseline far from data (< 0.25)
   d_bf_lo <- data.frame(y = c(76, 100), g = factor(c("A", "B")))
   d_bf_eq <- data.frame(y = c(75, 100), g = factor(c("A", "B")))
-  expect_match(ClinicoPath::lollipop(data = d_bf_lo, dep = "y", group = "g", highlight = NULL, baseline = 0)$notices$content,
+  expect_match(.native_notice_text(ClinicoPath::lollipop(data = d_bf_lo, dep = "y", group = "g", highlight = NULL, baseline = 0)),
                "Baseline Far From the Data", fixed = TRUE)
   expect_false(grepl("Baseline Far From the Data",
-                     ClinicoPath::lollipop(data = d_bf_eq, dep = "y", group = "g", highlight = NULL, baseline = 0)$notices$content,
+                     .native_notice_text(ClinicoPath::lollipop(data = d_bf_eq, dep = "y", group = "g", highlight = NULL, baseline = 0)),
                      fixed = TRUE))
 })
 
@@ -223,15 +224,15 @@ test_that("C30: asSource() emits highlight = NULL when unset so syntax executes 
 test_that("C25: 2-group extreme imbalance triggers Unbalanced and Mean Line warnings", {
   d <- data.frame(y = c(rep(10, 100), rep(50, 2)), g = factor(c(rep("A", 100), rep("B", 2))))
   res <- ClinicoPath::lollipop(data = d, dep = "y", group = "g", highlight = NULL, showMean = TRUE)
-  expect_match(res$notices$content, "Unbalanced Group Sizes", fixed = TRUE)
-  expect_match(res$notices$content, "Mean Line Averages the Group Summaries", fixed = TRUE)
+  expect_match(.native_notice_text(res), "Unbalanced Group Sizes", fixed = TRUE)
+  expect_match(.native_notice_text(res), "Mean Line Averages the Group Summaries", fixed = TRUE)
 })
 
 test_that("C07/C15: floating-point derived sum(0.1, 0.2) matches 0.3 for ties and colorThreshold", {
   d <- data.frame(y = c(0.1, 0.2, 0.3), g = factor(c("A", "A", "B"), levels = c("A", "B")))
   res <- ClinicoPath::lollipop(data = d, dep = "y", group = "g", highlight = NULL,
                                aggregation = "sum", conditionalColor = TRUE, colorThreshold = 0.3)
-  expect_equal(lol_val_row(res, "highest")$value, "A, B")
+  expect_equal(lol_val_row(res, "highest")$details, "A, B")
   gb <- ggplot2::ggplot_build(lol_val_capture_plot(res))
   expect_true(all(gb$data[[2]]$colour == "#56B4E9"))
 })
@@ -285,13 +286,13 @@ test_that("C12: horizontal orientation with sortBy = 'original' places first lev
 test_that("C21: Many Group Levels warning counts complete-case groups, not raw groups with all-NA dep", {
   d <- data.frame(y = c(1:49, NA, NA), g = factor(paste0("G", 1:51)))
   res <- ClinicoPath::lollipop(data = d, dep = "y", group = "g", highlight = NULL)
-  expect_false(grepl("Many Group Levels", res$notices$content, fixed = TRUE))
+  expect_false(grepl("Many Group Levels", .native_notice_text(res), fixed = TRUE))
 })
 
 test_that("C27: constant dependent variable does not emit misleading Baseline Far From the Data notice", {
   d <- data.frame(y = rep(5, 6), g = factor(c("A", "A", "B", "B", "C", "C")))
   res <- ClinicoPath::lollipop(data = d, dep = "y", group = "g", highlight = NULL)
-  expect_false(grepl("Baseline Far From the Data", res$notices$content, fixed = TRUE))
+  expect_false(grepl("Baseline Far From the Data", .native_notice_text(res), fixed = TRUE))
 })
 
 test_that("AUD-01: plot showValues and showMean preserve small-scale values (3 sig figs)", {
@@ -309,7 +310,7 @@ test_that("AUD-03: mixed Inf + NA uses original dataset N for missing-data perce
     g = factor(c("A", "A", "A", "B", "A", "A", "A", "B", "B", "B"))
   )
   res <- ClinicoPath::lollipop(data = d, dep = "y", group = "g", highlight = NULL)
-  expect_match(res$notices$content, "2 row\\(s\\) \\(20%\\) had a missing value")
+  expect_match(.native_notice_text(res), "2 row\\(s\\) \\(20%\\) had a missing value")
 })
 
 test_that("UX: sign-aware vjust/hjust keeps diverging value labels off stems", {

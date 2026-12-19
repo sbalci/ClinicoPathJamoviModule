@@ -22,6 +22,7 @@
 
 .paReaderPrepare <- function(data, options) {
   o <- utils::modifyList(.paReaderDefaults(), options, keep.null = TRUE)
+  . <- .callerTranslator(parent.frame())   # jmvcore's .() needs `self`; a file-level helper has none
   # NA factor levels carry integer codes; restore missing codes before cutoff
   # comparisons and status counts. Keep declared order and variable metadata.
   selected <- unique(c(o[["vars"]], o[["readerScores"]], o[["referenceStandard"]], o[["caseID"]],
@@ -42,15 +43,15 @@
   pending <- function(message) list(ready = FALSE, message = message)
   numeric_mode <- identical(o$readerWorkflow, "numeric_cutoff")
   vars <- if (numeric_mode) o$readerScores else o$vars
-  if (length(vars) < 2L) return(pending("Select at least two independent reader columns."))
-  if (anyDuplicated(vars)) stop("Select distinct reader columns.")
+  if (length(vars) < 2L) return(pending(.("Select at least two independent reader columns.")))
+  if (anyDuplicated(vars)) stop(.("Select distinct reader columns."))
   if (o$referenceAccuracy && any(o$referenceStandard %in% vars)) {
-    stop("The reference must be a separate column from the reader ratings.")
+    stop(.("The reference must be a separate column from the reader ratings."))
   }
   selected <- c(vars, o$referenceStandard, o$caseID, o$readerCluster)
-  if (!all(selected %in% names(data))) stop("A selected column is not in the data.")
+  if (!all(selected %in% names(data))) stop(.("A selected column is not in the data."))
   if (!o$readerWorkflow %in% c("binary", "numeric_cutoff", "ordinal_cutoff")) {
-    stop("Choose a reader workflow.")
+    stop(.("Choose a reader workflow."))
   }
   rows <- seq_len(nrow(data))
   meta <- rep(FALSE, length(rows))
@@ -78,10 +79,18 @@
     hit
   }
   if (isTRUE(o[["readerNondiagnostic"]])) {
-    if (!nzchar(o$readerNondiagnosticLevel)) return(pending("Enter the exact nondiagnostic label."))
+    if (!nzchar(o$readerNondiagnosticLevel)) return(pending(.("Enter the exact nondiagnostic label.")))
+    # One label is shared by every reader column, which a LevelSelector cannot list, so the
+    # typed label is checked here: with factor readers it must be one of their levels. A
+    # mistyped label would otherwise leave the real nondiagnostic level in the severity scale.
+    nd_levels <- unique(unlist(lapply(raw, function(x) if (is.factor(x)) levels(x)), use.names = FALSE))
+    if (all(vapply(raw, is.factor, logical(1))) && !o$readerNondiagnosticLevel %in% nd_levels) {
+      stop(.pasteT(.("The nondiagnostic label must match a level of the reader columns. Available: {levels}"),
+                   levels = paste(nd_levels, collapse = ", ")))
+    }
     if (o$readerWorkflow == "binary" &&
         o$readerNondiagnosticLevel %in% c(o$readerPositive, o$readerNegative)) {
-      stop("Nondiagnostic and positive/negative reader labels must differ.")
+      stop(.("Nondiagnostic and positive/negative reader labels must differ."))
     }
     for (v in vars) {
       nd <- nd_match(raw[[v]])
@@ -104,17 +113,22 @@
                         ordered = is.ordered(raw[[v]]))
     }
   }
-  if (!length(rows)) return(pending("No case rows remain after removing metadata."))
+  if (!length(rows)) return(pending(.("No case rows remain after removing metadata.")))
   levels_for <- function(x) if (is.factor(x)) levels(x) else unique(as.character(x[!is.na(x)]))
-  labels <- function(positive, negative, available, what) {
-    if (identical(positive, negative)) stop(paste(what, "positive and negative labels must differ."))
+  labels <- function(positive, negative, available, reader) {
+    if (identical(positive, negative)) {
+      stop(if (reader) .("Reader positive and negative labels must differ.")
+           else .("Reference positive and negative labels must differ."))
+    }
     if (!all(c(positive, negative) %in% available)) {
-      stop(paste0(what, " labels must match available levels: ", paste(available, collapse = ", ")))
+      stop(.pasteT(if (reader) .("Reader labels must match available levels: {levels}")
+                   else .("Reference labels must match available levels: {levels}"),
+                   levels = paste(available, collapse = ", ")))
     }
   }
-  number <- function(x, what) {
+  number <- function(x, message) {
     value <- suppressWarnings(as.numeric(x))
-    if (length(value) != 1L || !is.finite(value)) stop(paste(what, "must be one finite number."))
+    if (length(value) != 1L || !is.finite(value)) stop(message)
     value
   }
   available <- unique(unlist(lapply(raw, levels_for), use.names = FALSE))
@@ -124,8 +138,8 @@
   scale <- NULL
   if (o$readerWorkflow == "binary") {
     if (!nzchar(o$readerPositive) || !nzchar(o$readerNegative)) {
-      return(pending(paste0("Specify positive and negative reader labels. Available: ",
-                            paste(available, collapse = ", "))))
+      return(pending(.pasteT(.("Specify positive and negative reader labels. Available: {levels}"),
+                             levels = paste(available, collapse = ", "))))
     }
     # When nondiagnostic is active and non-factor readings are all ND/single-class,
     # an unobserved label is allowed; declared factor levels still reject typos.
@@ -135,39 +149,41 @@
     } else {
       available
     }
-    labels(o$readerPositive, o$readerNegative, allowed, "Reader")
+    labels(o$readerPositive, o$readerNegative, allowed, reader = TRUE)
     for (j in seq_along(vars)) {
       x <- as.character(raw[[j]])
       calls[, j] <- ifelse(x %in% c(o$readerPositive, o$readerNegative),
                           x == o$readerPositive, NA)
     }
-    rule <- paste("Positive:", o$readerPositive, "Negative:", o$readerNegative)
+    rule <- .pasteT(.("Positive: {positive} Negative: {negative}"),
+                    positive = o$readerPositive, negative = o$readerNegative)
   } else {
     if (numeric_mode) {
-      if (!all(vapply(raw, is.numeric, logical(1)))) stop("Numeric cutoff mode requires numeric scores.")
+      if (!all(vapply(raw, is.numeric, logical(1)))) stop(.("Numeric cutoff mode requires numeric scores."))
       if (any(vapply(raw, function(x) any(!is.finite(x) & !is.na(x)), logical(1)))) {
-        stop("Reader scores contain infinite values. Correct them or mark them missing.")
+        stop(.("Reader scores contain infinite values. Correct them or mark them missing."))
       }
-      if (!nzchar(o$clinicalCutoff)) return(pending("Enter the prespecified clinical cutoff."))
-      boundary <- number(o$clinicalCutoff, "Clinical cutoff")
+      if (!nzchar(o$clinicalCutoff)) return(pending(.("Enter the prespecified clinical cutoff.")))
+      boundary <- number(o$clinicalCutoff, .("Clinical cutoff must be one finite number."))
       scores <- as.matrix(raw)
       if (nzchar(o$nearCutoffWidth)) {
-        width <- number(o$nearCutoffWidth, "Near-cutoff width")
-        if (width < 0) stop("Near-cutoff width must be nonnegative.")
+        width <- number(o$nearCutoffWidth, .("Near-cutoff width must be one finite number."))
+        if (width < 0) stop(.("Near-cutoff width must be nonnegative."))
         near <- abs(scores - boundary) <= width + 1e-12 * pmax(1, abs(boundary), abs(scores))
         has_band <- TRUE
       }
     } else {
       if (!all(vapply(raw, is.ordered, logical(1)))) {
-        stop("Ordinal cutoff mode requires ordered factors with a common declared level order.")
+        stop(.("Ordinal cutoff mode requires ordered factors with a common declared level order."))
       }
       scale <- levels(raw[[1]])
       if (length(scale) < 2L || !all(vapply(raw, function(x) identical(levels(x), scale), logical(1)))) {
-        stop("All ordinal readers must use the same declared level order.")
+        stop(.("All ordinal readers must use the same declared level order."))
       }
-      if (!nzchar(o$ordinalCutoff)) return(pending("Enter the ordinal boundary category."))
+      if (!nzchar(o$ordinalCutoff)) return(pending(.("Enter the ordinal boundary category.")))
       boundary <- match(o$ordinalCutoff, scale)
-      if (is.na(boundary)) stop(paste("Unknown ordinal boundary. Available:", paste(scale, collapse = ", ")))
+      if (is.na(boundary)) stop(.pasteT(.("Unknown ordinal boundary. Available: {levels}"),
+                                        levels = paste(scale, collapse = ", ")))
       scores <- matrix(vapply(raw, as.integer, integer(nrow(raw))), nrow = nrow(raw))
       if (nzchar(o$nearCutoffLevels)) {
         # The jamovi TextBox is single-line; R callers may also supply newlines.
@@ -175,24 +191,24 @@
           if (grepl("\n", o$nearCutoffLevels, fixed = TRUE))
             strsplit(o$nearCutoffLevels, "\n", fixed = TRUE)[[1]] else
               trimws(strsplit(o$nearCutoffLevels, ";", fixed = TRUE)[[1]])
-        if (!all(band %in% scale)) stop("Every near-cutoff category must match a declared ordinal level.")
+        if (!all(band %in% scale)) stop(.("Every near-cutoff category must match a declared ordinal level."))
         near <- matrix(scores %in% match(band, scale), nrow(raw), length(vars))
         has_band <- TRUE
       }
     }
     calls <- switch(o$positiveRule, ge = scores >= boundary, gt = scores > boundary,
                     le = scores <= boundary, lt = scores < boundary,
-                    stop("Unknown cutoff inequality."))
+                    stop(.("Unknown cutoff inequality.")))
     colnames(calls) <- vars
     signs <- c(ge = ">=", gt = ">", le = "<=", lt = "<")
-    rule <- paste("Positive when score", signs[[o$positiveRule]],
-                  if (numeric_mode) o$clinicalCutoff else o$ordinalCutoff)
+    rule <- .pasteT(.("Positive when score {sign} {cutoff}"), sign = signs[[o$positiveRule]],
+                    cutoff = if (numeric_mode) o$clinicalCutoff else o$ordinalCutoff)
   }
   near[is.na(near)] <- FALSE
   ref <- rep(NA, nrow(raw))
   ref_raw <- rep(NA_character_, nrow(raw))
   ref_ready <- FALSE
-  ref_message <- "Reference accuracy is off or no reference was selected."
+  ref_message <- .("Reference accuracy is off or no reference was selected.")
   if (o$referenceAccuracy && length(o$referenceStandard)) {
     ref_col <- data[[o$referenceStandard]]
     ref_raw <- as.character(ref_col[rows])
@@ -202,14 +218,15 @@
       ref_levels <- setdiff(ref_levels, only_meta_ref)
     }
     if (!nzchar(o$referencePositive) || !nzchar(o$referenceNegative)) {
-      ref_message <- paste("Specify both reference labels. Available:", paste(ref_levels, collapse = ", "))
+      ref_message <- .pasteT(.("Specify both reference labels. Available: {levels}"),
+                             levels = paste(ref_levels, collapse = ", "))
     } else {
-      labels(o$referencePositive, o$referenceNegative, ref_levels, "Reference")
+      labels(o$referencePositive, o$referenceNegative, ref_levels, reader = FALSE)
       ref <- ifelse(ref_raw %in% c(o$referencePositive, o$referenceNegative),
                     ref_raw == o$referencePositive, NA)
       ref_ready <- TRUE
-      ref_message <- paste("Column:", o$referenceStandard, "positive:", o$referencePositive,
-                           "negative:", o$referenceNegative)
+      ref_message <- .pasteT(.("Column: {column} positive: {positive} negative: {negative}"),
+        column = o$referenceStandard, positive = o$referencePositive, negative = o$referenceNegative)
     }
   }
   ids <- as.character(rows)
@@ -221,13 +238,13 @@
   clusters <- NULL
   if (length(o$readerCluster)) {
     clusters <- as.character(data[[o$readerCluster]][rows])
-    if (anyNA(clusters) || any(!nzchar(clusters))) stop("Every case row must have a patient/cluster ID.")
+    if (anyNA(clusters) || any(!nzchar(clusters))) stop(.("Every case row must have a patient/cluster ID."))
   }
   pairs <- utils::combn(seq_along(vars), 2, simplify = FALSE)
   if (o$readerPairs == "selected") {
-    if (!nzchar(o$readerPair1) || !nzchar(o$readerPair2)) return(pending("Enter both selected reader column names."))
+    if (!nzchar(o$readerPair1) || !nzchar(o$readerPair2)) return(pending(.("Enter both selected reader column names.")))
     idx <- match(c(o$readerPair1, o$readerPair2), vars)
-    if (anyNA(idx) || idx[1] == idx[2]) stop("The selected pair must name two distinct selected reader columns.")
+    if (anyNA(idx) || idx[1] == idx[2]) stop(.("The selected pair must name two distinct selected reader columns."))
     pairs <- list(idx)
   }
   status <- matrix("determinate", nrow(raw), ncol(raw), dimnames = dimnames(calls))
@@ -242,8 +259,8 @@
   if (isTRUE(o[["readerNondiagnostic"]]) && any(status == "unmapped")) {
     bad <- unique(unlist(lapply(seq_along(vars), function(j)
       as.character(original_raw[[j]][status[, j] == "unmapped"]))))
-    stop(paste("Unmapped reader labels:", paste(bad, collapse = ", "),
-               "Map them explicitly; they are not nondiagnostic."))
+    stop(.pasteT(.("Unmapped reader labels: {labels} Map them explicitly; they are not nondiagnostic."),
+                 labels = paste(bad, collapse = ", ")))
   }
   reference_state <- if (!ref_ready) {
     rep("missing", nrow(raw))

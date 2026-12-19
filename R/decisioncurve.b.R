@@ -408,43 +408,10 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         # Render collected notices as HTML
         .renderNotices = function() {
-          if (length(private$.noticeList) == 0) {
-            return()
-          }
-
-          # Map notice types to tints and severity words
-          typeStyles <- list(
-            # library-audit 2026-10-23 meddecide [LOW] DONE: the severity is a word in the title, not colour
-            #   alone (the empty icon left an error and a note looking alike to a colour-blind reader).
-            ERROR = list(bgcolor = "rgba(220, 38, 38, 0.10)", border = "#fca5a5", label = .("Error")),
-            STRONG_WARNING = list(bgcolor = "rgba(234, 88, 12, 0.10)", border = "#fdba74", label = .("Important warning")),
-            WARNING = list(bgcolor = "rgba(202, 138, 4, 0.12)", border = "#fde047", label = .("Warning")),
-            INFO = list(bgcolor = "rgba(37, 99, 235, 0.08)", border = "#93c5fd", label = .("Note"))
-          )
-
-          html <- "<div style='margin: 10px 0;'>"
-
-          # Most severe first, insertion order within a severity (order() is stable). Insertion
-          # order alone put e.g. the Complete-Case WARNING above the small-sample STRONG_WARNING.
-          severity <- match(vapply(private$.noticeList, function(n) n$type, character(1)),
-                            c("ERROR", "STRONG_WARNING", "WARNING", "INFO"))
-          for (notice in private$.noticeList[order(severity)]) {
-            style <- typeStyles[[notice$type]] %||% typeStyles$INFO
-
-            html <- paste0(html,
-              "<div style='background-color: ", style$bgcolor, "; ",
-              "border-left: 4px solid ", style$border, "; ",
-              "padding: 12px; margin: 8px 0; border-radius: 4px;'>",
-              "<strong>",
-              private$.safeHtmlOutput(style$label), ": ", private$.safeHtmlOutput(notice$title), "</strong><br>",
-              "<span style='color: inherit;'>", private$.safeHtmlOutput(notice$content), "</span>",
-              "</div>"
-            )
-          }
-
-          html <- paste0(html, "</div>")
-
-          self$results$notices$setContent(html)
+            # Native jmvcore::Notice banners through the module's shared renderer: most severe
+            # first, one banner per notice ("title: content"), each carrying its own references,
+            # and a previous run's banners hidden when this run has nothing to say.
+            .renderNativeNotices(self, private$.noticeList)
         },
 
         # Constants for default values and thresholds
@@ -1334,7 +1301,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # R/survival.b.R:280-286.
             self$results$procedureNotes$setContent("<div></div>")
             self$results$summaryText$setContent("<div></div>")
-            self$results$notices$setContent("<div></div>")  # Html: the client skips ""
+            .renderNativeNotices(self, list())  # hide an earlier run's notice banners
 
             # Clear the previous run's analysis state. The five .plot* renderers read these
             # private fields directly, so without this an early return - a bad variable, a

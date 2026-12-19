@@ -110,14 +110,14 @@ test_that("VAL-cotest-03 no worked example is called 'the strongest dependence'"
     # Fixed 2026-10-05 by rewording: mammogram_ultrasound (rho+ .25) is not the strongest -
     # covid_antigen_pcr carries .30 - but it is the one dependent in both groups.
     mam <- q(cotest(preset = "mammogram_ultrasound", showGuidance = TRUE))
-    expect_false(grepl("strongest dependence", mam$notices$content, fixed = TRUE))
+    expect_false(grepl("strongest dependence", .native_notice_text(mam), fixed = TRUE))
     expect_false(grepl("strongest dependence", mam$instructions$content, fixed = TRUE))
 })
 
 test_that("VAL-cotest-04 the low-prevalence guard is reachable", {
     # Fixed by 2026-10-05 (re-validated depth=exhaustive): the guard is now prevalence < 0.05.
     r <- cot(prevalence = 0.001)
-    expect_match(r$notices$content, "prevalence", ignore.case = TRUE)
+    expect_match(.native_notice_text(r), "prevalence", ignore.case = TRUE)
 })
 
 # =============================================================================================
@@ -227,7 +227,7 @@ test_that("I01 the Fagan nomogram plots the parallel-rule LRs shown in the table
 })
 
 test_that("V01-V04 guard thresholds fire on the stated side of the boundary", {
-    has <- function(r, s) grepl(s, txt_of(r$notices$content), fixed = TRUE)
+    has <- function(r, s) grepl(s, txt_of(.native_notice_text(r)), fixed = TRUE)
     yd <- "Test 1 has low discriminatory power"
     expect_true(has(cot(test1_sens = .50, test1_spec = .59), yd))
     expect_false(has(cot(test1_sens = .50, test1_spec = .61), yd))
@@ -240,7 +240,7 @@ test_that("V01-V04 guard thresholds fire on the stated side of the boundary", {
 
 test_that("D05 the Frechet truncation warning fires just above the attainable rho+, not below", {
     cap <- (min(.80, .75) - .80 * .75) / sqrt(.80 * .20 * .75 * .25)   # 0.8660254
-    has <- function(r) grepl("for the diseased group", txt_of(r$notices$content), fixed = TRUE)
+    has <- function(r) grepl("for the diseased group", txt_of(.native_notice_text(r)), fixed = TRUE)
     expect_false(has(cot(indep = FALSE, cond_dep_pos = cap - 1e-4)))
     expect_true(has(cot(indep = FALSE, cond_dep_pos = cap + 1e-4)))
 })
@@ -276,7 +276,7 @@ test_that("VAL-cotest-08 a NEGATIVE rho truncated at the floor is not called 'th
     r <- cot(test1_sens = .80, test1_spec = .90, test2_sens = .70, test2_spec = .95,
              prevalence = .20, indep = FALSE, cond_dep_pos = -.50, cond_dep_neg = .10)
     expect_false(grepl("truncated to the largest value", txt_of(r$explanation$content), fixed = TRUE))
-    expect_false(grepl("Lower the conditional dependence", txt_of(r$notices$content), fixed = TRUE))
+    expect_false(grepl("Lower the conditional dependence", txt_of(.native_notice_text(r)), fixed = TRUE))
     expect_match(txt_of(r$explanation$content), "truncated to the nearest value", fixed = TRUE)
     expect_match(txt_of(r$explanation$content), "is not an estimate", fixed = TRUE)
 })
@@ -314,7 +314,7 @@ test_that("VAL-cotest-11 the copy-ready summary reports the parallel rule's posi
 # Added after /independent-reviewer cotest (2026-10-05) and the fix pass that followed. IR-NN are
 # the review's finding numbers (development-ideas/cotest-independent-review-2026-10-05.md).
 # =============================================================================================
-notes_of <- function(r) txt_of(r$notices$content)
+notes_of <- function(r) txt_of(.native_notice_text(r))
 
 test_that("IR-02 the dependence boxes name their scale and explain covariance conversion", {
     # the option title reaches the user in the worked-example override notice

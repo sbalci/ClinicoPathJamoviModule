@@ -1224,6 +1224,8 @@ options:
     #   LevelSelector lists one variable's levels and this category is chosen across all raters;
     #   revisit when jamovi offers a level selector over a set of variables (feature request drafted
     #   2026-10-24). Matched ignoring spaces and case.
+    # level-as-string: one category shared by every rater column, which a LevelSelector cannot
+    #   list; the backend rejects a label that matches no category and names those available
     - name: specificPositiveCategory
       title: "Positive category (binary analysis)"
       type: String

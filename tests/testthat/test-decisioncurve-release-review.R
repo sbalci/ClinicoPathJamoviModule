@@ -214,9 +214,9 @@ test_that("RR-01 an unchosen positive outcome level is a pending state, never le
 
   d <- dca_fixture()
   res <- rr_run(d, outcomePositive = NULL)          # used to be an ERROR banner
-  expect_match(res$notices$content, "Choose the Positive Outcome Level", fixed = TRUE)
-  expect_match(res$notices$content, "Cancer (n = 105)", fixed = TRUE)
-  expect_no_match(res$notices$content, "rgba(220, 38, 38", fixed = TRUE)   # no ERROR styling
+  expect_match(.native_notice_text(res), "Choose the Positive Outcome Level", fixed = TRUE)
+  expect_match(.native_notice_text(res), "Cancer (n = 105)", fixed = TRUE)
+  expect_false(.native_notice_has(res, "ERROR"))   # no ERROR banner
   expect_equal(nrow(res$resultsTable$asDF), 0)
   expect_null(res$dcaPlot$state)
 })
@@ -226,12 +226,12 @@ test_that("RR-01 a half-configured clinical rule is left out with an INFO, not a
   no_var <- rr_run(d, clinicalDecisionRule = TRUE)
   no_lvl <- rr_run(d, clinicalDecisionRule = TRUE, decisionRuleVar = "rule")
   for (res in list(no_var, no_lvl)) {
-    expect_match(res$notices$content, "Clinical Decision Rule Not Included Yet", fixed = TRUE)
+    expect_match(.native_notice_text(res), "Clinical Decision Rule Not Included Yet", fixed = TRUE)
     expect_setequal(unique(res$dcaPlot$state$plotData$model),
                     c("cancerpredmarker", "famhistory", "Treat All", "Treat None"))
     expect_false(any(grepl("Clinical Rule", names(res$resultsTable$asDF), fixed = TRUE)))
   }
-  expect_match(no_lvl$notices$content, "positive level has not been chosen", fixed = TRUE)
+  expect_match(.native_notice_text(no_lvl), "positive level has not been chosen", fixed = TRUE)
 })
 
 test_that("RR-02 fatal input problems raise jamovi's error state, not a banner (guide 25)", {
@@ -251,12 +251,12 @@ test_that("RR-02 fatal input problems raise jamovi's error state, not a banner (
 test_that("RR-03 a step that does not divide the range says where the grid stops", {
   d <- dca_fixture()
   cut <- rr_run(d, thresholdRange = "custom", thresholdMin = 0.10, thresholdMax = 0.29, thresholdStep = 0.10)
-  expect_match(cut$notices$content, "Threshold Range Shortened", fixed = TRUE)
-  expect_match(cut$notices$content, "stops at 20.0%", fixed = TRUE)
-  expect_match(cut$notices$content, "maximum of 29.0%", fixed = TRUE)
+  expect_match(.native_notice_text(cut), "Threshold Range Shortened", fixed = TRUE)
+  expect_match(.native_notice_text(cut), "stops at 20.0%", fixed = TRUE)
+  expect_match(.native_notice_text(cut), "maximum of 29.0%", fixed = TRUE)
   expect_equal(range(cut$dcaPlot$state$plotData$threshold), c(0.10, 0.20))   # the grid itself is kept
-  expect_no_match(rr_run(d)$notices$content, "Threshold Range Shortened", fixed = TRUE)
-  expect_match(rr_run(d, thresholdStep = 0.02)$notices$content, "stops at 49.0%", fixed = TRUE)
+  expect_no_match(.native_notice_text(rr_run(d)), "Threshold Range Shortened", fixed = TRUE)
+  expect_match(.native_notice_text(rr_run(d, thresholdStep = 0.02)), "stops at 49.0%", fixed = TRUE)
 })
 
 test_that("RR-04 a rule constant in the analysed rows is the treat-all (or treat-none) strategy", {
@@ -266,12 +266,12 @@ test_that("RR-04 a rule constant in the analysed rows is the treat-all (or treat
                 decisionRulePositive = "Yes", decisionRuleLabel = "Rule")
   pd <- res$dcaPlot$state$plotData
   expect_equal(pd$net_benefit[pd$model == "Rule"], pd$net_benefit[pd$model == "Treat All"], tolerance = 1e-12)
-  expect_match(res$notices$content, "intervention for every patient", fixed = TRUE)
+  expect_match(.native_notice_text(res), "intervention for every patient", fixed = TRUE)
   none <- rr_run(d, clinicalDecisionRule = TRUE, decisionRuleVar = "all_yes",
                  decisionRulePositive = "No", decisionRuleLabel = "Rule")
   pd <- none$dcaPlot$state$plotData
   expect_equal(pd$net_benefit[pd$model == "Rule"], rep(0, sum(pd$model == "Rule")))
-  expect_match(none$notices$content, "intervention for no patient", fixed = TRUE)
+  expect_match(.native_notice_text(none), "intervention for no patient", fixed = TRUE)
 })
 
 test_that("RR-05 a strategy that classifies nobody positive keeps a (collapsed) simultaneous band", {

@@ -8,19 +8,8 @@ items:
       name: results
       type: Group
       items:
-          # Notices render as one HTML panel for multi-line, severity-ordered content (jmvcore::Notice
-          # serializes fine; the earlier serialization rationale was wrong - CLAUDE.md, review guide 13).
-          - name: notices
-            title: Important Information
-            type: Html
-            clearWith:
-               - outcome
-               - predictors
-               - detectImbalance
-               - analysisType
-               - imbalanceThreshold
-               - recommendPRC
-               - showImbalanceWarning
+          # Notices are native jmvcore::Notice banners, most severe first, inserted above the
+          # results at run time by .renderNativeNotices(); they need no results item (2026-12-19).
 
           # library-audit 2026-10-23 meddecide [LOW] DONE: help belongs to the empty state; shown only until
           #   an outcome and a predictor are chosen (decisioncurve's model).

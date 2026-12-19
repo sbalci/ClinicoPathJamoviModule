@@ -66,7 +66,7 @@ test_that("real protobuf style restoration cannot retain obsolete reports", {
     restored$run()
     expect_identical(restored$results$tablestyle1$content, "")
     if (style == "t4") {
-      expect_match(restored$results$tablestyle4$content, "Not tabulated")
+      expect_match(tableone_freq_text(restored$results), "Not tabulated")
       for (name in c("summary", "reportSentence")) {
         expect_identical(restored$results[[name]]$content, "", info = name)
       }
@@ -173,19 +173,24 @@ test_that("guidance and report wording respect statistics and row units", {
   expect_match(result$reportSentence$content, "not deduplicated", fixed = TRUE)
 })
 
-test_that("formatting failure never labels unformatted fractions as Percent", {
+test_that("a failed frequency table shows no rows for its variable and withholds the reports", {
+  # The percentages are proportions in a `pc` column, which jamovi itself renders as percent, so
+  # there is no formatting step left to fail. A failure of the tabulation is still reported.
   skip_if_not_installed("janitor")
+  ok <- tableone(data.frame(Group = factor(c("A", "A", "B"))), "Group", sty = "t4")
+  expect_identical(ok$frequencyTable$getColumn("percent")$format, "pc")
+  expect_equal(ok$frequencyTable$asDF$percent, c(2 / 3, 1 / 3, 1))
   testthat::local_mocked_bindings(
-    adorn_pct_formatting = function(...) stop("percentage formatter unavailable"),
+    adorn_totals = function(...) stop("totals unavailable"),
     .package = "janitor"
   )
   result <- tableone(data.frame(Group = factor(c("A", "A", "B"))), "Group",
                      sty = "t4", showSummary = TRUE, showReportSentence = TRUE)
-  expect_match(result$tablestyle4$content, "percentage formatter unavailable")
+  expect_match(tableone_freq_text(result), "totals unavailable")
+  expect_equal(result$frequencyTable$rowCount, 0)
   expect_match(result$todo$content, "output is incomplete")
   expect_identical(result$summary$content, "")
   expect_identical(result$reportSentence$content, "")
-  expect_false(grepl("66.7|0.666", result$tablestyle4$content))
 })
 
 test_that("table statistics and recorded denominators agree with base R", {
@@ -204,8 +209,9 @@ test_that("table statistics and recorded denominators agree with base R", {
   expect_match(complete$tablestyle1$content,
                sprintf("%.2f (%.2f)", mean(d$x[1:18]), sd(d$x[1:18])), fixed = TRUE)
   frequency <- tableone(d, "g", sty = "t4")
-  plain <- gsub("<[^>]*>", " ", frequency$tablestyle4$content)
-  expect_match(plain, "B\\s+8\\s+40.0%\\s+44.4%")
+  g <- tableone_freq(frequency)$g
+  expect_equal(unlist(g[g$level == "B", c("n", "percent", "validPercent")], use.names = FALSE),
+               c(8, 8 / 20, 8 / 18))
 })
 
 test_that("installed analysis serializes full responses and reruns exported syntax", {
@@ -221,8 +227,7 @@ test_that("installed analysis serializes full responses and reruns exported synt
     expect_gt(length(RProtoBuf::serialize(response, NULL)), 0L)
     code <- analysis$asSource()
     restored <- eval(parse(text = code), envir = list(data = d))
-    item <- paste0("tablestyle", substring(style, 2))
-    expect_identical(as.character(restored[[item]]$content),
-                      as.character(analysis$results[[item]]$content))
+    expect_identical(tableone_main_text(restored, style),
+                     tableone_main_text(analysis$results, style))
   }
 })

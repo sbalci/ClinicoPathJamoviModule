@@ -13,6 +13,8 @@
 # Every user-visible string of these helpers. File-level code cannot call .(), so an
 # analysis that wants translated output passes utils::modifyList(.diagText, <translated>)
 # as `text`; callers that pass nothing get this English.
+# i18n-exempt: English fallback list; decision and decisioncompare, the analyses that show this
+#   text, translate every key in their own private$.diagText()
 .diagText <- list(
   ref_interpretation = "Reference interpretation", ref_description = "Comparator description",
   ref_target = "Target definition", ref_rules = "Positive and negative rules",

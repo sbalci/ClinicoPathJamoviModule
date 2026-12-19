@@ -16,7 +16,7 @@ test_that("decision: a Youden interval that includes 0 is not called poor or wor
   summary <- rv_text(r$naturalLanguageSummary$content)
   interp <- rv_text(r$clinicalInterpretation$content)
   expect_true(nzchar(summary) && nzchar(interp))
-  expect_match(rv_text(r$notices$content), "No evidence that this test discriminates", fixed = TRUE)
+  expect_match(rv_text(.native_notice_text(r)), "No evidence that this test discriminates", fixed = TRUE)
   expect_no_match(summary, "worse-than-chance", fixed = TRUE)
   expect_match(summary, "no statistically detectable discrimination", fixed = TRUE)
   expect_no_match(interp, "Worse than chance", fixed = TRUE)

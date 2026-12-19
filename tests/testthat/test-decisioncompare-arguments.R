@@ -316,11 +316,9 @@ test_that("decisioncompare respects od parameter", {
 })
 
 test_that("decisioncompare handles all options combined", {
-  # `pp` and `ci` are mutually exclusive by design: with a user-supplied prior the
-  # comparison table reports Bayes-adjusted PPV/NPV, while the epiR CI table reports
-  # them at the observed sample prevalence, so the two panes would disagree. The UI
-  # enforces this with `enable: (!pp)` on the ci checkbox; a programmatic caller gets
-  # an explicit error. Exercise each branch separately rather than the invalid pair.
+  # `pp` with `ci` used to be refused. It is accepted now, as in decision and
+  # decisioncalculator: the comparison table reports PPV/NPV at the supplied prior, the
+  # per-test CI tables stay at the sample prevalence, and a notice and a table note say so.
   common <- list(
     data = decisioncompare_threetest,
     gold = "GoldStandard", goldPositive = "Positive", goldNegative = "Negative",
@@ -343,8 +341,12 @@ test_that("decisioncompare handles all options combined", {
   expect_s3_class(with_prior, "decisioncompareResults")
   expect_gt(with_prior$comparisonTable$rowCount, 0L)
 
-  # and the invalid pair is refused with an actionable message, not a cryptic one
-  expect_error(
-    do.call(call_decisioncompare, utils::modifyList(common, list(ci = TRUE, pp = TRUE))),
-    "Validation failed")
+  # both together: the two prevalences are disclosed where each is used
+  with_both <- do.call(call_decisioncompare,
+                       utils::modifyList(common, list(ci = TRUE, pp = TRUE, pprob = 0.25)))
+  expect_gt(with_both$epirTable1$rowCount, 0L)
+  expect_true(.native_notice_has(with_both, "INFO",
+                                 "The per-test confidence-interval tables are computed from the study sample"))
+  expect_match(with_both$epirTable1$notes$pv_prevalence$note,
+               "computed at the prevalence observed in this sample", fixed = TRUE)
 })

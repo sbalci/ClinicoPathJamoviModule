@@ -125,7 +125,7 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         todo = function() private$.items[["todo"]],
         todo2 = function() private$.items[["todo2"]],
         tablestyle1 = function() private$.items[["tablestyle1"]],
-        tablestyle2 = function() private$.items[["tablestyle2"]],
+        finalfitTable = function() private$.items[["finalfitTable"]],
         tablestyle3 = function() private$.items[["tablestyle3"]],
         tablestyle4 = function() private$.items[["tablestyle4"]],
         summary = function() private$.items[["summary"]],
@@ -224,10 +224,11 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "excl"),
                 visible="(sty:arsenal)",
                 refs="arsenal"))
-            self$add(jmvcore::Html$new(
+            self$add(jmvcore::Table$new(
                 options=options,
-                name="tablestyle2",
+                name="finalfitTable",
                 title="`Cross Table - ${group}`",
+                rows=0,
                 clearWith=list(
                     "vars",
                     "group",
@@ -236,7 +237,25 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "sty",
                     "excl"),
                 visible="(sty:finalfit)",
-                refs="finalfit"))
+                refs="finalfit",
+                columns=list(
+                    list(
+                        `name`="label", 
+                        `title`="Variable", 
+                        `type`="text"),
+                    list(
+                        `name`="levels", 
+                        `title`="", 
+                        `type`="text"),
+                    list(
+                        `name`="total", 
+                        `title`="Total", 
+                        `type`="text"),
+                    list(
+                        `name`="p", 
+                        `title`="p", 
+                        `type`="number", 
+                        `format`="zto,pvalue"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="tablestyle3",
@@ -430,7 +449,7 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$todo2} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$tablestyle1} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$tablestyle2} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$finalfitTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$tablestyle3} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$tablestyle4} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
@@ -442,9 +461,9 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'
 #' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
 #'
-#' \code{results$smdTable$asDF}
+#' \code{results$finalfitTable$asDF}
 #'
-#' \code{as.data.frame(results$smdTable)}
+#' \code{as.data.frame(results$finalfitTable)}
 #'
 #' @export
 crosstable <- function(

@@ -50,10 +50,9 @@ test_that("nogoldstandard enforces constraints and handles warnings", {
         method = "bayesian"
     )
     
-    # There is no `warnings` item on this analysis. Notices render into the plain-text
-    # `notices` item.
-    expect_true(results_tiny$notices$visible)
-    expect_match(results_tiny$notices$content,
+    # There is no `warnings` item on this analysis. Notices are native banners (2026-12-19).
+    expect_gt(length(.native_notices(results_tiny)), 0L)
+    expect_match(.native_notice_text(results_tiny),
                  "penalized-EM analysis has N = 20.*N < 50")
     
     # Test 3: Bootstrap Execution and CIs

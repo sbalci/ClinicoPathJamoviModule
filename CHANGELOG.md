@@ -5,6 +5,143 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-19 — 13 meddecide-area tests that had been red since before the notice conversion
+
+### Every one pinned behaviour a later, deliberate change had replaced
+
+- **Failure mode:** 13 tests in 11 umbrella files failed on correct code. Each asserted an earlier design: a missing F1 where `2TP / (2TP + FP + FN)` is exactly 0; `decisioncompare` refusing a prior together with confidence intervals (accepted since, with a notice and a table note); nine enhancedROC notes expected to vanish with table notes off where fifteen are now kept; a calibration slope computed with logits clamped at ±10 where the code clamps probabilities at 1e-6; a kappaSizeCI answer of 5 below the floor of 11 and a coverage range of "0.91 to 0.93" (now "0.86 to 0.93"); "Enrol" and "BELOW" after the wording changed; patient-level vectors in a psychopdaROC plot state that the state-payload fix removed; and a `decisioncombine` table expected to be hidden after a validation failure that is now an analysis error.
+- **Detection signal:** they showed as "pre-existing" in a baseline comparison and were carried, unread, through a whole task.
+- **Prevention rule:** when a change replaces a behaviour on purpose, grep the tests for the old value, sentence or state field in the same change (`git log -S'<old text>' -- tests/` finds the pin). A newer test that asserts the new behaviour does not retire the older one that asserts the old.
+
+### The triage line named a warning, not the failure
+
+- **Failure mode:** the per-file runner printed the first non-success result of a failing test. For the psychopdaROC test that was a pROC warning ("var() of a ROC curve with AUC == 1"), which read as the cause; the real failures were two expectations further down.
+- **Prevention rule:** a triage runner filters on `expectation_failure` / `expectation_error` and prints all of them, never "the first thing that is not a success".
+
+---
+
+## 2026-12-19 — meddecide: all 15 analyses moved to native notice banners
+
+### A results item removed from `.r.yaml` was still reached by name
+
+- **Failure mode:** after `notices` left `lassologistic.r.yaml`, every test errored with `attempt to apply non-function`: a reset loop cleared `self$results[["notices"]]` by name. The conversion script searched for `results$notices` and missed the quoted name.
+- **Detection signal:** the per-analysis run against the pre-conversion baseline; all files of one analysis red at once.
+- **Prevention rule:** before removing a results item, grep the backend for `$<name>` **and** `"<name>"`. A method call on a missing item reads as `attempt to apply non-function`, which looks like a serialization fault and is not.
+
+### Sentences elsewhere on the page still pointed at the removed panel
+
+- **Failure mode:** eight `decisioncompare` summary and report sentences said "the reason is given in the Important Information panel" after the panel was gone. No test failed: two tests pinned the old sentence.
+- **Detection signal:** a grep of user-facing strings for the removed panel's title, done only at the end.
+- **Prevention rule:** when a results item is removed or renamed, grep every `.()` string in the analysis for its title, and re-key the translations in the same change.
+
+### The test-file map missed callers that go through `do.call` or a wrapper
+
+- **Failure mode:** test files were assigned to analyses by matching `name(` and `nameClass$new`; 27 files that call through `do.call` or a local helper had no baseline, so their failures could not be classified.
+- **Prevention rule:** build the map from the file-name prefix plus content, and take the baseline before the first edit for the whole set.
+
+### A title that is a sentence does not merge as "title: detail"
+
+- **Failure mode:** the kappa calculators' warning titles end in a period ("Sparse categories."); passed as `title`, the banner read "Sparse categories.: At the ...".
+- **Prevention rule:** for sentence-style titles pass one `content` string (title sentence, then body) and no `title`.
+
+- **Also:** removing the renderers orphaned 11 severity labels and panel titles in meddecide's catalogs; the gate reported them only after the mirror (`catalog.pot msgids used by no source`). Removed from the sibling's three catalogs; the umbrella catalog keeps them for other modules. The kappa calculators keep their answer sentence and method text in an Html panel (`methodology`), as `kappaSizeFixedN` already did: only warnings became banners.
+
+---
+
+## 2026-12-18 — 42 umbrella test files that still read the removed notices panels
+
+### Three small defects were hidden among 314 stale failures and errors
+
+- **Failure mode:** (1) `jjdotchart` showed a rank-biserial interval and a Wilcoxon p-value that led to opposite decisions, without comment; the two formulas disagreed in 861 of 4,000 simulated small samples. (2) `statsplot2` refusals described a plot and a test that are never drawn, because the text was written as a notice and later became a `jmvcore::reject()` message. (3) `jjdotplotstats` refused an input before it cleared its guidance panel, so the old text stayed on screen.
+- **Detection signal:** `test-jjdotchart-validation.R`, `test-statsplot2-*.R` and `test-jjdotplotstats-validation.R`, once their notice reads worked again.
+- **Prevention rule:** when a notice becomes a refusal, reread its text: nothing below it exists any more. Clear panels before the first `reject()`. When two approximations can disagree on screen, say so when they do.
+
+### A regression test that passes without the fix proves nothing
+
+- **Failure mode:** a new test for (3) failed for an unrelated reason (its fixture still had missing values), which looked like confirmation. With the fixture corrected it passed on the unfixed code, so it was removed; an existing test covers the real path.
+- **Prevention rule:** run a new regression test against the unfixed code with its final fixture, not the first draft.
+
+### jjdotchart: notices described a test that had been refused
+
+- **Failure mode:** when the test was refused (every group summary equal to the Reference Value, identical summaries, two groups) or statistics were switched off, the refusal notice sat beside six other notices and one table note that still said the test "runs", has a p-value to treat with caution, or weights the groups. Each notice was written on its own and none asked whether a test result exists. The 2026-12-07 fix handled only the two-group case of one notice.
+- **Detection signal:** reading the notices of one refused run side by side. No test compared them; every existing test read one notice at a time.
+- **Prevention rule:** a notice that describes a result is gated on that result existing, through one shared condition (`.hasMainTest()`), not on the option that requested it. Test the refused case by listing the phrases that must be absent, for every test type.
+- **Also:** 11 `jjdotchart` strings had no Turkish translation and failed the catalog test. Translated, then checked with a run under the real `tr.po` that logs every lookup returned unchanged (0 left).
+
+### advancedraincloud: a state test pinned the old shape and never computed what it guarded
+
+- **Failure mode:** `test-zzz-export-path-render-state.R` required `st$data` in the plot state. The 2026-11-26 audit fix removed the rows from state on purpose (`list(ready=, comparison=)`, redrawn from `self$data`), so the test failed on correct code. It was also empty on its own subject: it ran with `show_statistics = TRUE`, the comparison is computed only under `show_comparisons`, and `"comparison" %in% names(st)` is TRUE for a `NULL` entry.
+- **Detection signal:** the file was not in any set run after the state change; it surfaced when every test mentioning `jjdotchart` was run.
+- **Prevention rule:** assert the value, not the name (`is.finite(st$comparison$p_value)`), and confirm the test fails when the field is dropped (it does: 1 failure with `comparison = NULL`). After changing what a state holds, grep all tests for `$state` reads of that analysis, including `test-zzz-*`.
+
+### benford, chisqposttest: titled outputs left blank, and a proposed fix that broke rule 5
+
+- **Failure mode:** when `benford` stopped, three titled outputs stayed on screen with empty content; when `chisqposttest` ran no pairwise tests, its table was a header with no rows and no note. Both were found by `/check-module`. My first proposal was to hide benford's outputs, which is the thing review guide rule 5 forbids (a failure never hides an output) and which the code's own comment at the stop path says.
+- **Detection signal:** reading the comment above `.validate()` in `.run()` before editing. No test would have failed: the audit test only checks that `.r.yaml` does not declare `visible: false`.
+- **Prevention rule:** an output that an analysis declines to fill stays in place and carries the reason (`.markNotComputed()` in benford, a `norows` table note in chisqposttest). Before proposing a fix for an "empty output" finding, read the comments at the site; they may record why the simple fix was already rejected. Guarded by "outputs left unfilled by a stopped or gated analysis say why" in `test-clinicopath-descriptives-audit.R` (5 failures before, 0 after).
+
+### Two gate advisories: one was the detector, one was the module, and fixing it uncovered a third
+
+- **Failure mode:** (1) `check_init_row_structure` flagged `checkdata::patterns` (and OncoPath's `ihcheterogeneity::compartmentComparison`) as a fixed row set built in `.run()`. Every `addRow()` in both sits inside an `if`/`for` on a computed result, which rule 6 leaves in `.run()`; the detector counted counter-keyed rows without asking whether they were conditional. (2) `tableone`'s janitor style and `crosstable`'s finalfit style drew data grids as HTML (rule 26). (3) Converting (2) removed the last direct `kableExtra::` call, so the gate reported `kableExtra` as an unused Import, while `gtsummary::as_kable_extra()` still needs it at run time and gtsummary only Suggests it. Acting on that advisory (pruning the Import) would have broken the gtsummary styles in jamovi, which installs Imports only. (4) My first detector fix required three unconditional rows and silently dropped a third table, `enhancedtwowayfrequency::associationMeasuresTable` (two fixed rows, one conditional), which nobody had judged.
+- **Detection signal:** (1) reading the flagged code, then a runtime test: two variables under the same options give different row sets. (3) the gate run after the mirror; `deparse(gtsummary::as_kable_extra)` shows `check_pkg_installed(c("kableExtra", "knitr"))`. (4) diffing the old and new detector's hit lists by name over all six trees, not comparing counts.
+- **Prevention rule:** before changing code to satisfy an advisory, read the flagged site against the rule the advisory cites; a false positive is fixed in the detector, with a fixture that fails under the old detector. After changing a detector, diff its hit list by name over every tree and give each dropped hit a verdict. When a change removes the last direct call to a package, check whether another package still reaches it through Suggests before trusting an "unused Import" line; declare it with a literal `requireNamespace()` at the use site. A table whose rows are added in `.run()` is not restored by `Table$fromProtoBuf()` (it fills existing rows only), so a save/load test of such a table compares after `.run()`.
+
+### crosstable2: the NEJM, Lancet and hmisc styles failed with `object 'NAgroup' not found`
+
+- **Failure mode:** `crosstable2` passed a formula object to `tangram::tangram()`. tangram splits it with `as.character()`; once `formula.tools` is loaded (here through `logistf`), that method returns one string, so tangram built `NA` + the group name and looked it up. The shipped `crosstable` already passes a string; the draft never got the same fix.
+- **Detection signal:** `test-crosstable2.R` failed. The call works in a fresh R session and fails after `load_all()`, which points at a method registered by another package, not at the data.
+- **Prevention rule:** pass tangram its formula as a string (`paste(deparse(formula), collapse = " ")`). When a third-party call fails only inside the loaded package, compare `as.character(y ~ x)` in both sessions before reading the analysis code.
+
+### Four OncoPath gate advisories: two were real, one hid a silent typo, one was the rule meeting its limit
+
+- **Failure mode:** (1) The `pathagreement` reader-study helpers are file-level functions with no `self`, so about 100 messages, settings labels and interval statuses never passed through `.()`; a Turkish session read them in English. (2) The same advisory also listed things that must stay English: mada warning fragments matched with `grepl()`, nine citations, an English fallback list that `decision` overrides, and status identifiers compared in code. (3) Five label options are `String` where the rule asks for `Level`. A `LevelSelector` binds to one `Variable`; three of the five apply to a `Variables` list, and the two reference labels would become required R arguments. Reading the backend for the rule's reason found that `readerNondiagnosticLevel` was never checked: a typo left the real nondiagnostic level in the ordinal scale, with no message. (4) `swimmerplot` blanked its welcome panel with an empty `<div>` on a normal run and never hid it.
+- **Detection signal:** the gate's advisory lines, read one site at a time. The typo: `nd("Nd")` returned no error on the unfixed tree. A run under a pseudo-translator showed which strings were display text and which were identifiers.
+- **Prevention rule:** a file-level helper that writes display text starts with `. <- .callerTranslator(parent.frame())`; inside a closure, pass the translator as an argument, because `parent.frame()` there is the closure's caller. Text that is matched, cited or compared stays out of `.()` and takes `# i18n-exempt: <why>` inside the owning function. A label option that cannot be a `Level` takes `# level-as-string: <why>` in the `.a.yaml`, and the marker is a promise that the backend rejects an unmatched label and lists the levels: check that promise before adding the marker. Guidance panels use `setVisible()`, not blank content.
+
+### Two meddecide gate advisories: half-sentences in the catalogue, helpers with no translator, and citations counted as prose
+
+- **Failure mode:** (1) Three `agreement` explanation panels held the first half of 24 sentences in `.()` and the rest as a bare literal, so a Turkish reader would get half a sentence and no translator could reorder one; none of the 25 half-strings had ever been translated. (2) `bootstrapNRI()`, `bootstrapIDI()` and `validate_clinical_data()` are file-level functions with no `self`, so the cautions psychopdaROC writes into its IDI/NRI table notes and enhancedROC's data-check error were English in every language. (3) `.frozenError()` translates the frozen-evaluation helper's messages by lookup, and the lookup lacked three messages the helper raises. (4) About a third of the flagged text was not prose at all: citation lists, and English identifiers that a lookup turns into display text.
+- **Detection signal:** the gate's `untranslated_prose` list, read one function at a time (30 functions, 3 different defects and 14 non-defects). The wording fixes surfaced only after the text entered `.()`: the gate then failed on British "Colour" and on a `...{n}` template, both in strings it could not see before.
+- **Prevention rule:** a sentence is one msgid; when a `.()` call is followed by a literal that ends the sentence, merge them. A file-level helper that an analysis calls takes `translate = function(text) text` and the analysis passes `self$options$translate`; `.callerTranslator()` lives in `utils-eventindicator.R`, which a module without survival analyses does not ship. Citations go in a small method of their own with `# i18n-exempt: citations are not translated`, so the marker does not hide the prose of the panel around them. A lookup map of English keys is exempt only after checking it against every message its helper can raise.
+- **Verification:** old and new sources run over 27 configurations and every Html, Preformatted, notice, table title, note, cell and plot label compared: 2,877 items identical, 4 differ, all intended (Colour to Color, favours to favors, one leading space removed from a table cell). The same run under a marking translator showed which of the new strings reach the screen. `psychopdaROC` needs `run = TRUE` before it computes IDI/NRI; the first comparison passed without ever reaching that code.
+- **Also:** the level advisory needed only its marker: `specificPositiveCategory` already rejects an unmatched label and lists the categories, and a test covered it. meddecide's `catalog.pot` carried two obsolete entries that duplicated live ones and failed `msgfmt -c`; removed. The Turkish run with the rebuilt `tr.json` then found one new string still in English: `Approximate Wilson (legacy)` was already an option title in the sibling `tr.po` with an empty translation, so the batch that added entries skipped it. When adding translations to a sibling catalogue, also fill entries that exist there with an empty `msgstr`, and count "new strings returned in English" from a real-catalogue run before calling it done.
+
+---
+
+## 2026-12-17 — library audit round 4 refresh (ClinicoPathDescriptives): the gate's own numbers disagreed
+
+### A failing umbrella test was a release blocker, hidden among 72 stale ones
+
+- **Failure mode:** `pages: 355` (unquoted) under `visdat` in `00refs.yaml` compiled to a number, and jmvcore writes `pages` to a protobuf string without converting it. `dataquality` could not be serialized ("cannot convert to string"), so jamovi would have shown nothing; ClinicoPathDescriptives 1.2.0 (not released) carried it. `test-jjstatsplot-release-1-1-7-D.R` had been reporting it, next to 72 failures from tests that still read the removed `notices` item or expected old option defaults.
+- **Detection signal:** the D-REFS test; confirmed by calling `Analysis$asProtoBuf()` with RProtoBuf. Ordinary tests and the module's own suite pass, because they never serialize the references.
+- **Prevention rule:** `tools/release_gate.py::check_refs` FAILs on any citation field jmvcore writes uncoerced (type, author, title, publisher, url, pages) that is not a string. When a migration changes how messages reach the user, update the umbrella tests that read them in the same change: a suite that is always red hides the one failure that matters.
+
+### A dangling citation could pass a blocking check
+
+- **Failure mode:** `check_refs` matched `refs:` lists with a regex and never read the scalar form (`refs: tableone`). 30 shipped citations (ClinicoPathDescriptives 10, meddecide 3, jsurvival 17) were unchecked. None dangles today.
+- **Detection signal:** the gate printed "79 defined, 75 cited" beside 0 blocking; an independent count of the parsed YAML gave 79. Nobody had asked about the difference.
+- **Prevention rule:** parse YAML, do not match it. When a check prints two numbers that should agree, explain the gap before trusting the verdict. Enforced by `tools/release_gate.py::check_refs` and its fixture in `tools/test_release_gate.py`.
+
+### A Turkish translation written only in a submodule disappears at the next regeneration
+
+- **Failure mode:** `_updateModules.R` copies the umbrella `tr.po` over the module's for every module with `i18n_files`. ClinicoPathDescriptives `Total Observations: {n}` was missing from the umbrella and OncoPath `Group Variable` was worded differently there (both settled 2026-12-17). The same rule was broken by 220 meddecide entries on 2026-10-26, when it existed as prose only.
+- **Detection signal:** comparing each sibling's `tr.po` with the umbrella's, while checking the claim that all translations had been synced.
+- **Prevention rule:** `check_i18n_umbrella_sync` (WARN) names each entry; add it to the umbrella `tr.po` before regenerating. Guide §9.
+
+### A pseudo-translated run lists only the fragments on the branches it enters
+
+- **Failure mode:** the learn pass reported three spliced fragments in ClinicoPathDescriptives. There were five: "no" in `dataquality`'s constant-variable advice and the sampling caveat in `outlierdetection` sit on branches the run never entered. A Turkish user with a constant column read "only variables with *yok* variation".
+- **Detection signal:** following translated values through the R parse tree before fixing the named sites.
+- **Prevention rule:** pair the run with a static trace before quoting a count. `check_i18n_padding` now also fails when a sentence is attached through a placeholder after a full stop (15 more, in jjstatsplot and jsurvival, fixed the same day with English and Turkish output unchanged). Test: "dataquality and outlierdetection translate whole sentences, not words filled into them".
+
+### A probe that shows nothing passed
+
+- **Failure mode:** the first notice-cycle probe reported `crosstable` and `summarydata` as correct although neither had emitted a notice in any run, and five more as correct although their ProtoBuf restore had failed in the harness.
+- **Detection signal:** reading the counts (0 and 0) and the `asProtoBuf` errors instead of the TRUE flags.
+- **Prevention rule:** a lifecycle probe must first show the state it claims to clear. `test-zzz-jmvcore-notice-run-cycle.R` asserts the warning text before it asserts its absence, and fails when the renderer's hide step is removed. Guide §18, "Refresh at `1a27eb2`".
+
+---
+
 ## 2026-12-17 — library audit round 4 follow-up (ClinicoPathDescriptives)
 
 ### A promoted FAIL citation gate regressed on a 1.2.0 candidate, and two i18n checks had directional gaps

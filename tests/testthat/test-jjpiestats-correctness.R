@@ -384,7 +384,7 @@ test_that("jjpiestats handles case with no complete data gracefully", {
       dep = "var1",
       typestatistics = "parametric"
     ),
-    regexp = "No complete data rows available"
+    regexp = "Insufficient observations (2)", fixed = TRUE
   )
 })
 

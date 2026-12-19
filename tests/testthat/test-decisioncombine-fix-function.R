@@ -35,19 +35,7 @@
 }
 
 # Notices as rendered: severity word, title, body.
-.fx_notices <- function(res) {
-    h <- res$notices$content
-    blocks <- regmatches(h, gregexpr("<strong>[^<]*</strong><br><span[^>]*>[^<]*</span>", h))[[1]]
-    unescape <- function(x) {
-        x <- gsub("&lt;", "<", x, fixed = TRUE)
-        gsub("&amp;", "&", gsub("&gt;", ">", x, fixed = TRUE), fixed = TRUE)
-    }
-    heads <- unescape(sub("^<strong>([^<]*)</strong>.*$", "\\1", blocks))
-    data.frame(severity = sub("^[^ ]* ", "", sub(": .*$", "", heads)),
-               title = sub("^[^:]*: ", "", heads),
-               content = unescape(sub("^.*<span[^>]*>([^<]*)</span>$", "\\1", blocks)),
-               stringsAsFactors = FALSE)
-}
+.fx_notices <- function(res) .native_notice_table(res)
 
 DISCRIMINATION <- c("Poor Discrimination", "Discrimination Not Established",
                     "Discrimination May Be Poor")

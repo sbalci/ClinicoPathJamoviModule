@@ -888,7 +888,6 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
             self$add(R6::R6Class(
                 inherit = jmvcore::Group,
                 active = list(
-                    notices = function() private$.items[["notices"]],
                     instructions = function() private$.items[["instructions"]],
                     outcomeCoding = function() private$.items[["outcomeCoding"]],
                     imbalanceMetrics = function() private$.items[["imbalanceMetrics"]],
@@ -938,18 +937,6 @@ enhancedROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
                             options=options,
                             name="results",
                             title="Analysis Results")
-                        self$add(jmvcore::Html$new(
-                            options=options,
-                            name="notices",
-                            title="Important Information",
-                            clearWith=list(
-                                "outcome",
-                                "predictors",
-                                "detectImbalance",
-                                "analysisType",
-                                "imbalanceThreshold",
-                                "recommendPRC",
-                                "showImbalanceWarning")))
                         self$add(jmvcore::Html$new(
                             options=options,
                             name="instructions",
@@ -2949,7 +2936,6 @@ enhancedROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   other panels.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$results$instructions} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$results$outcomeCoding} \tab \tab \tab \tab \tab Outcome levels with their counts and the role each plays in the analysis \cr
 #'   \code{results$results$imbalanceMetrics} \tab \tab \tab \tab \tab a table \cr

@@ -9,10 +9,9 @@ fc_mk <- function(TP, FP, FN, TN) data.frame(
   t = factor(rep(c("P", "P", "N", "N"), c(TP, FP, FN, TN)), levels = c("P", "N")),
   g = factor(rep(c("P", "N", "P", "N"), c(TP, FP, FN, TN)), levels = c("P", "N")))
 # Severity words of the rendered notices, in display order
-fc_severities <- function(html) {
-  heads <- regmatches(html, gregexpr("<strong>[^<:]*:", html))[[1]]
-  sub(":$", "", sub("^<strong>", "", heads))
-}
+fc_severities <- function(res)
+  unname(c(ERROR = "Error", STRONG_WARNING = "Important warning", WARNING = "Warning",
+           INFO = "Note")[.native_notice_types(res)])
 
 test_that("an ERROR raised late in .run() is rendered above earlier warnings and notes", {
   # sens 3/21, spec 12/40: Youden -0.557 raises the worse-than-chance ERROR in
@@ -20,7 +19,7 @@ test_that("an ERROR raised late in .run() is rendered above earlier warnings and
   # small-cell WARNING were raised.
   d <- fc_mk(6, 28, 18, 12)
   d$t[1:3] <- NA
-  sev <- fc_severities(fc_run(d)$notices$content)
+  sev <- fc_severities(fc_run(d))
   expect_true(nzchar(paste(sev, collapse = "")))
   expect_true(length(sev) >= 3)
   expect_identical(sev[1], "Error")
@@ -46,13 +45,13 @@ test_that("a margin emptied by the other variable's excluded level stops with th
     r <- diagnostic_error_results("decision", data = cases[[nm]], gold = "g",
       goldPositive = "P", goldNegative = "N", newtest = "t", testPositive = "P",
       testNegative = "N", pp = TRUE)
-    expect_match(r$notices$content, "No analyzed cases at one of the positive or negative levels",
+    expect_match(.native_notice_text(r), "No analyzed cases at one of the positive or negative levels",
                  fixed = TRUE, info = nm)
-    expect_identical(fc_severities(r$notices$content)[1], "Error", info = nm)
+    expect_identical(fc_severities(r)[1], "Error", info = nm)
     # the ERROR now renders above the exclusion warnings it refers to, so its text must not
     # point "above" (review of this fix, 2026-09-27)
-    expect_no_match(r$notices$content, "reported above", fixed = TRUE)
-    expect_match(r$notices$content, "any exclusions reported in the warnings", fixed = TRUE, info = nm)
+    expect_no_match(.native_notice_text(r), "reported above", fixed = TRUE)
+    expect_match(.native_notice_text(r), "any exclusions reported in the warnings", fixed = TRUE, info = nm)
     rt <- r$ratioTable$asDF
     expect_true(all(is.na(unlist(rt[, c("Sens", "Spec", "PPV", "NPV", "LRP", "LRN")]))), info = nm)
     expect_false(any(is.nan(unlist(rt[, -1]))), info = nm)
@@ -99,16 +98,16 @@ test_that("notice severity follows the Youden interval, not the sign of the poin
   # TP 50, FP 51, FN 50, TN 50: Youden -0.005, Agresti-Caffo interval -0.142 to 0.132.
   # TP 50, FP 50, FN 50, TN 51: Youden +0.005. A coin flip either way: same warning, no ERROR.
   for (d in list(fc_mk(50, 51, 50, 50), fc_mk(50, 50, 50, 51))) {
-    h <- fc_run(d)$notices$content
-    expect_match(h, "No evidence that this test discriminates in this sample", fixed = TRUE)
-    expect_false("Error" %in% fc_severities(h))
+    r <- fc_run(d)
+    expect_match(.native_notice_text(r), "No evidence that this test discriminates in this sample", fixed = TRUE)
+    expect_false("Error" %in% fc_severities(r))
   }
-  expect_match(fc_run(fc_mk(50, 51, 50, 50))$notices$content, "95% CI -0.142 to 0.132", fixed = TRUE)
+  expect_match(.native_notice_text(fc_run(fc_mk(50, 51, 50, 50))), "95% CI -0.142 to 0.132", fixed = TRUE)
   # sens 3/21, spec 12/40: Youden -0.557, interval wholly below 0 -> the inverted-levels ERROR
   d <- fc_mk(6, 28, 18, 12); d$t[1:3] <- NA
-  h <- fc_run(d)$notices$content
-  expect_identical(fc_severities(h)[1], "Error")
-  expect_match(h, "lies entirely below 0, so this is not sampling noise", fixed = TRUE)
+  r <- fc_run(d)
+  expect_identical(fc_severities(r)[1], "Error")
+  expect_match(.native_notice_text(r), "lies entirely below 0, so this is not sampling noise", fixed = TRUE)
 })
 
 test_that("the copy-ready paragraph accounts for every excluded case (STARD 2015)", {

@@ -45,7 +45,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
     # HTML assembly for the translated report. Tags and styles stay outside
     # .(); a translated sentence is escaped BEFORE its {placeholders} are
     # filled, so a placeholder may carry trusted inline markup (<em>, <code>)
-    # while any data value inside it is escaped by the caller.
+    # while any data value inside it is escaped by the caller. The exception is
+    # an emphasised word of the sentence itself: its <em> stays in the string.
     .h = function(text, ...) {
         text <- htmltools::htmlEscape(text)
         if (...length() == 0)
@@ -1777,8 +1778,9 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 li(.("Investigate:"), .("Is lack of variation a data quality issue or a true population characteristic?")),
                 li(.("Consider:"), .("May still be useful for descriptive statistics or subgroup identification")),
                 "<li><strong>", h(.("Wider screen:")), "</strong> ",
-                h(.("This flag catches only variables with {noEm} variation. For the broader near-zero-variance case (very low but non-zero variation, which can destabilize models just as badly), use {code}"),
-                  noEm = paste0("<em>", h(.("no")), "</em>"), code = "<code>caret::nearZeroVar()</code>"), "</li>",
+                # library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: the emphasised word stays in its sentence
+                .fmt(.("This flag catches only variables with <em>no</em> variation. For the broader near-zero-variance case (very low but non-zero variation, which can destabilize models just as badly), use {code}"),
+                  code = "<code>caret::nearZeroVar()</code>"), "</li>",
                 "</ul>",
                 "</div>"
             )
@@ -1988,8 +1990,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             "<ul style='line-height: 1.8;'>",
             li(.("What it tests:"), .("Whether missing data are consistent with Missing Completely at Random (MCAR) vs. systematic missingness (MAR/MNAR)")),
             "<li><strong>", h(.("Scope:")), "</strong> ",
-            h(.("Computed on the selected varying {numEm} variables only (all-missing and constant numeric columns are excluded); missingness in factor, text, logical, and date variables is reported in the table above but is not part of the test"),
-              numEm = paste0("<em>", h(.("numeric")), "</em>")), "</li>",
+            # library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: the emphasised word stays in its sentence
+            .("Computed on the selected varying <em>numeric</em> variables only (all-missing and constant numeric columns are excluded); missingness in factor, text, logical, and date variables is reported in the table above but is not part of the test"), "</li>",
             "<li><strong>", h(.("Assumptions & implementation:")), "</strong> ",
             h(.("Assumes multivariate normality within each missing-data pattern and has low power when patterns contain few cases. {code} uses the MLE covariance (denominator n), so test statistics differ by factor n/(n-1) from SPSS MVA in small samples"),
               code = "<code>naniar::mcar_test()</code>"), "</li>",
@@ -2090,8 +2092,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             "</ul>",
 
             "<p><strong>", h(.("Heuristic interpretation:")), "</strong> ",
-            h(.("judge the {propEm} (%Outliers column), not the raw count. Under this rule, the asymptotic (large-sample) outside rate for a normal distribution is 0.698%, but in finite normal samples the expected outside rate is higher (roughly 2% at n=30 and 3.5% at n=11; Hoaglin, Iglewicz & Tukey, 1986). Thus about 7 flagged values in n=1000 is expected for a clean normal variable, whereas 1 flagged value in n=15 (6.7%) occurs frequently by chance alone; therefore the summary >5% warning requires at least 2 flagged values and a non-zero IQR."),
-              propEm = paste0("<em>", h(.("proportion")), "</em>")), "</p>",
+            .("judge the <em>proportion</em> (%Outliers column), not the raw count. Under this rule, the asymptotic (large-sample) outside rate for a normal distribution is 0.698%, but in finite normal samples the expected outside rate is higher (roughly 2% at n=30 and 3.5% at n=11; Hoaglin, Iglewicz & Tukey, 1986). Thus about 7 flagged values in n=1000 is expected for a clean normal variable, whereas 1 flagged value in n=15 (6.7%) occurs frequently by chance alone; therefore the summary >5% warning requires at least 2 flagged values and a non-zero IQR."), "</p>",
             "<ul style='line-height: 1.8;'>",
             li(.("\u22641%:"), .("typical for a large approximately normal distribution")),
             li(.(">1% to \u22645%:"), .("common in small normal samples or mild skew / heavier tails")),

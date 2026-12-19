@@ -66,7 +66,8 @@ test_that("change response excludes undefined percentages and preserves threshol
     expect_equal(z$summary$n_evaluable, 2L)
     expect_equal(z$summary$n_responders, 1L)
     expect_match(z$html, "<=-20", fixed = TRUE)
-    expect_match(z$html, "1 / 2 evaluable (50%)", fixed = TRUE)
+    r <- a$results$responseTable$asDF   # native table since 2026-11-29; first row = responders
+    expect_equal(c(r$n[1], r$denominator[1], r$percent[1]), c(1, 2, 50))
     expect_null(p$.generate_change_analysis(rbind(d, d[1, ]), "y", "g", "id", "Pre", -20)$summary)
     expect_null(p$.generate_comparisons(d, "y", "g", NULL)$stats)
     expect_match(p$.generate_effect_sizes(d, "y", "g", "cohens_d"), "paired effect-size")
@@ -120,9 +121,9 @@ test_that("segmented counts cannot become valid by summing fractional records", 
     d <- data.frame(x = factor(c("A", "A", "B", "B")),
         g = factor(c("C", "C", "D", "D")), y = rep(.5, 4))
     a <- mr_backend("jjsegmentedtotalbar", d, x_var = "x", y_var = "y", fill_var = "g", y_is_count = TRUE)
-    p <- mr_private(a); p$.processData(d, "x", "y", "g", NULL)
+    p <- mr_private(a)
+    expect_error(p$.processData(d, "x", "y", "g", NULL), "whole numbers")
     expect_null(p$.processed_data)
-    expect_match(paste(vapply(p$.noticeList, function(x) x$content, character(1)), collapse = " "), "whole numbers")
 })
 
 test_that("histograms and correlation matrices treat infinity as unavailable", {
@@ -178,14 +179,16 @@ test_that("bar reports name the sparse-table test", {
     expect_error(mr_private(b)$.validateVariables(), "whole numbers")
 })
 
-test_that("pie narrative follows paired and preset methods", {
+test_that("pie narrative follows the paired and Bayesian methods, whatever the preset", {
     d <- data.frame(y = factor(rep(c("Yes", "No"), each = 10)),
         g = factor(rep(c("Yes", "No"), 10)))
-    a <- mr_backend("jjpiestats", d, dep = "y", group = "g", paired = TRUE)
+    a <- mr_backend("jjpiestats", d, dep = "y", group = "g", paired = TRUE, resultssubtitle = TRUE)
     expect_match(mr_private(a)$.generateAssumptionsContent(), "Pairs must be independent")
     expect_match(mr_private(a)$.generateReportContent(), "McNemar")
-    b <- mr_backend("jjpiestats", d, dep = "y", group = "g", clinicalpreset = "treatment", typestatistics = "bayes")
-    expect_false(grepl("Bayesian", mr_private(b)$.generateReportContent()))
+    b <- mr_backend("jjpiestats", d, dep = "y", group = "g", clinicalpreset = "treatment", typestatistics = "bayes",
+        resultssubtitle = TRUE)
+    # A preset fills the controls in the GUI; it no longer overrides a chosen Bayes run.
+    expect_match(mr_private(b)$.generateReportContent(), "Bayesian")
 })
 
 test_that("hull separation does not depend on the units chosen for one axis", {

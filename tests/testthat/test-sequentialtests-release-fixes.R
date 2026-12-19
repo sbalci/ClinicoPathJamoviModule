@@ -16,8 +16,8 @@ test_that("SEQ-21-F1: formulas panel conditions on disease status and names inde
 })
 
 test_that("SEQ-21-F4: a preset that replaces values typed in an R call says so", {
-    n <- ClinicoPath::sequentialtests(preset = "covid_screening_confirmation",
-                                      test1_sens = 0.5, strategy = "parallel")$notices$content
+    n <- .native_notice_text(ClinicoPath::sequentialtests(preset = "covid_screening_confirmation",
+                                      test1_sens = 0.5, strategy = "parallel"))
     expect_match(n, "Teaching Example Replaced Values Given in the Call", fixed = TRUE)
     expect_match(n, "Test 1 sensitivity: 0.5 -> 0.75", fixed = TRUE)
     expect_match(n, "Testing strategy: parallel -> serial_positive", fixed = TRUE)
@@ -25,12 +25,12 @@ test_that("SEQ-21-F4: a preset that replaces values typed in an R call says so",
     # (test1_spec etc. defaulted and used to be reported as "entered").
     expect_false(grepl("Test 1 specificity", n, fixed = TRUE))
     # values that agree with the preset (as the GUI's JavaScript writes them) are not listed
-    agree <- ClinicoPath::sequentialtests(preset = "covid_screening_confirmation",
+    agree <- .native_notice_text(ClinicoPath::sequentialtests(preset = "covid_screening_confirmation",
                                           test1_sens = 0.75, test1_spec = 0.95,
                                           test2_sens = 0.95, test2_spec = 0.99,
-                                          prevalence = 0.08, strategy = "serial_positive")$notices$content
+                                          prevalence = 0.08, strategy = "serial_positive"))
     expect_false(grepl("Replaced Entered Values", agree, fixed = TRUE))
     # and no note without a preset
     expect_false(grepl("Replaced Entered Values",
-                       ClinicoPath::sequentialtests()$notices$content, fixed = TRUE))
+                       .native_notice_text(ClinicoPath::sequentialtests()), fixed = TRUE))
 })

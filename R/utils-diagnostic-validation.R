@@ -154,6 +154,8 @@
 
 .dvBootstrap <- function(y, scores, cluster, cutoff, higher = TRUE, probability = FALSE,
                          draws = 999L, seed = 1L, confidence = .95, site = NULL) {
+  # i18n-exempt: no analysis calls this yet; its statuses are the identifiers that
+  #   enhancedROC private$.frozenRow() translates, and its stop() texts are argument checks
   if (anyNA(cluster) || any(!nzchar(as.character(cluster)))) stop("Cluster IDs must be complete.")
   if (draws < 100 || confidence <= 0 || confidence >= 1) stop("Invalid bootstrap settings.")
   scores <- as.matrix(scores)

@@ -672,9 +672,9 @@ test_that("release-review: reused instance clears stale outputs on invalid edit 
   ana$run()
   sdf_inv <- ana$results$summary$asDF
   expect_null(ana$results$plot$state)
-  expect_identical(ana$results$text$content, "")
-  expect_identical(ana$results$text2$content, "")
-  expect_identical(ana$results$reportSentence$content, "")
+  # the stale text is replaced by the reason it is empty, not by a blank under a title
+  for (item in c("text", "text2", "reportSentence"))
+    expect_match(ana$results[[item]]$content, "^(<p><em>)?Not computed because the analysis stopped", info = item)
   expect_true(all(is.na(sdf_inv$value) | sdf_inv$value == ""))
   expect_true(all(is.na(sdf_inv$interpretation) | sdf_inv$interpretation == ""))
   expect_true(isTRUE(ana$results$summary$visible))

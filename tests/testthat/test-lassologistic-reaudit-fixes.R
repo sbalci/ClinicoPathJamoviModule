@@ -88,8 +88,8 @@ test_that("IR-04 the observation unit is explicit and repeated or missing IDs ar
   d <- ll84_data(); d$id <- seq_len(nrow(d))
   r <- ll84_run(d, patientID = "id", showSummary = TRUE)
   expect_match(r$summaryText$content, "240 independent observations", fixed = TRUE)
-  expect_match(r$notices$content, "Patient IDs are unique", fixed = TRUE)
-  expect_match(ll84_run(d)$notices$content, "Each analyzed row", fixed = TRUE)
+  expect_match(.native_notice_text(r), "Patient IDs are unique", fixed = TRUE)
+  expect_match(.native_notice_text(ll84_run(d)), "Each analyzed row", fixed = TRUE)
   d$id[2] <- d$id[1]
   expect_error(ll84_run(d, patientID = "id"), "Repeated patient IDs")
   d$id[2] <- NA
@@ -164,7 +164,7 @@ test_that("exact null optimum yields the event rate and a count-defined F1 of ze
     expect_equal(ll84_p(r), rep(1 / 3, nrow(d)), tolerance = 1e-12)
     expect_equal(ll84_key(r$performance, "f1")$value, "0.000")
     expect_true(is.na(ll84_key(r$performance, "precision")$value))
-    expect_match(r$notices$content, "Intercept-only optimum", fixed = TRUE)
+    expect_match(.native_notice_text(r), "Intercept-only optimum", fixed = TRUE)
     expect_equal(nrow(r$scoringTable$asDF), 0L)
     expect_false(any(is.nan(r$coefficients$asDF$importance)))
   }

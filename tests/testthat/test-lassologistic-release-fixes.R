@@ -38,10 +38,10 @@ test_that("LR-01 the corrected AUC is always described as internal validation th
 
 test_that("LR-02 with no term retained the notices explain the empty Coefficient Plot", {
   r <- rf_run(rf_null(), outcome = "y", outcomeLevel = NULL, explanatory = paste0("n", 1:5), coef_plot = TRUE)
-  expect_match(r$notices$content, "No Variables Selected", fixed = TRUE)
-  expect_match(r$notices$content, "The Coefficient Plot is empty because no term was retained.", fixed = TRUE)
+  expect_match(.native_notice_text(r), "No Variables Selected", fixed = TRUE)
+  expect_match(.native_notice_text(r), "The Coefficient Plot is empty because no term was retained.", fixed = TRUE)
   off <- rf_run(rf_null(), outcome = "y", outcomeLevel = NULL, explanatory = paste0("n", 1:5), coef_plot = FALSE)
-  expect_false(grepl("Coefficient Plot is empty", off$notices$content, fixed = TRUE))
+  expect_false(grepl("Coefficient Plot is empty", .native_notice_text(off), fixed = TRUE))
 })
 
 test_that("LR-03 the 0.500 fallback threshold is not labelled Youden index", {

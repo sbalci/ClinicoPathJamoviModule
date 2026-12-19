@@ -249,7 +249,7 @@ test_that("excludeIndeterminate stops when no negative level is named", {
         test2 = "t2", test2Positive = "Pos", test2Negative = "Neg",
         test3 = NULL, test3Positive = NULL, test3Negative = NULL,
         excludeIndeterminate = TRUE))
-    expect_match(res$notices$content, "Reference negative", fixed = TRUE)
+    expect_match(.native_notice_text(res), "Reference negative", fixed = TRUE)
     # library-audit 2026-10-23 meddecide [MEDIUM] DONE: rows come from .init(); nothing is computed
     expect_true(all(is.na(res$comparisonTable$asDF$Sens)))
 })
@@ -315,7 +315,7 @@ test_that("a tie for best test is disclosed rather than broken silently", {
     ct <- res$comparisonTable$asDF
     expect_equal(ct$Sens[ct$test == "t1"][1], ct$Sens[ct$test == "t2"][1])
 
-    notices <- strip_html(res$notices$content)
+    notices <- strip_html(.native_notice_text(res))
     expect_match(notices, "Tied Descriptive Ranking")
     expect_match(notices, "not a clinical recommendation")
 })

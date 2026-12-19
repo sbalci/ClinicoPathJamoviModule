@@ -27,18 +27,9 @@ run_ir <- function(d, ...) {
   suppressWarnings(do.call(ClinicoPath::decisioncurve, args))
 }
 
-ir_notices <- function(res) {
-  h <- res$notices$content
-  if (is.null(h) || !nzchar(h)) return(data.frame(type = character(), title = character()))
-  chunks <- strsplit(h, "<div style='background-color: ", fixed = TRUE)[[1]][-1]
-  map <- c("rgba(220, 38, 38, 0.10)" = "ERROR", "rgba(234, 88, 12, 0.10)" = "STRONG_WARNING",
-           "rgba(202, 138, 4, 0.12)" = "WARNING", "rgba(37, 99, 235, 0.08)" = "INFO")
-  data.frame(type = unname(map[sub(";.*$", "", chunks)]),
-             # library-audit 2026-10-23 meddecide [LOW]: titles now start with the severity in words
-             title = sub("^(Error|Important warning|Warning|Note): ", "",
-                         trimws(sub("^.*?<strong> ?(.*?)</strong>.*$", "\\1", chunks, perl = TRUE))),
+ir_notices <- function(res)
+  data.frame(type = .native_notice_types(res), title = .native_notice_titles(res),
              stringsAsFactors = FALSE)
-}
 
 ir_has_notice <- function(res, title, type) {
   nd <- ir_notices(res)
@@ -136,7 +127,7 @@ test_that("IR-decisioncurve-03 a clinical rule that recommends treatment mostly 
   res <- run_ir(d, clinicalDecisionRule = TRUE, decisionRuleVar = "rule",
                 decisionRulePositive = "treat", decisionRuleLabel = "Low-risk rule")
   expect_true(ir_has_notice(res, "Possible Inversion: Low-risk rule", "STRONG_WARNING"))
-  expect_match(res$notices$content, "recommended intervention less often", fixed = TRUE)
+  expect_match(.native_notice_text(res), "recommended intervention less often", fixed = TRUE)
   expect_false(ir_has_notice(res, "Possible Inversion: good", "STRONG_WARNING"))
 })
 
@@ -150,8 +141,8 @@ test_that("IR-decisioncurve-03 two events among heavily tied predictions are not
 
 test_that("IR-decisioncurve-03 the inversion notice is reproducible and names its seed", {
   d <- ir_fixture()
-  a <- run_ir(d, outcomePositive = "none")$notices$content
-  b <- run_ir(d, outcomePositive = "none")$notices$content
+  a <- .native_notice_text(run_ir(d, outcomePositive = "none"))
+  b <- .native_notice_text(run_ir(d, outcomePositive = "none"))
   expect_identical(a, b)
   expect_match(a, "one-sided permutation p = ", fixed = TRUE)
   expect_match(a, "seed 42", fixed = TRUE)
@@ -417,7 +408,7 @@ test_that("CF-decisioncurve-07 the always-on optimism disclosure is a WARNING ab
   res <- run_ir(ir_fixture())
   expect_true(ir_has_notice(res, "Net Benefit Is Not Optimism-Corrected", "WARNING"))
   # it must not assert the predictions are unvalidated: external-validation risks are legitimate
-  expect_false(grepl("not validated", res$notices$content, fixed = TRUE))
+  expect_false(grepl("not validated", .native_notice_text(res), fixed = TRUE))
 })
 
 test_that("CF-decisioncurve-08 a reversed highlight range warns and is not drawn", {
@@ -569,7 +560,7 @@ test_that("RF-decisioncurve-05 unticking the decision curve plot hides it and st
   expect_false(isTRUE(off$dcaPlot$visible))
   expect_null(off$dcaPlot$state)
   expect_no_match(off$summaryText$content, "Unit of Resampling", fixed = TRUE)
-  expect_no_match(off$notices$content, "Few Positive Classifications", fixed = TRUE)
+  expect_no_match(.native_notice_text(off), "Few Positive Classifications", fixed = TRUE)
   on <- run_ir(ir_fixture(n = 300), confidenceIntervals = TRUE, bootReps = 100,
                showInterpretation = TRUE)
   expect_true("ci_lower" %in% names(on$dcaPlot$state$plotData))

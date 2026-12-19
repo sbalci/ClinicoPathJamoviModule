@@ -99,7 +99,7 @@ test_that("kappaSize's walk past the model floor is never shown as the bound", {
     res <- fn_run(kappa0 = 0.01, n = 11, props = "0.02, 0.98", alpha = 0.001)
     # two raters: floor -p / (1 - p) = -0.020408; root -0.020387 (independent bisection), shown -0.020
     expect_equal(bound_of(res), -0.020)
-    expect_match(res$notices$content, "cannot demonstrate agreement")
+    expect_match(.kappa_warnings(res), "cannot demonstrate agreement")
     expect_match(flat(res$text_summary$content), "stepped past the lowest agreement the model allows")
     raw3 <- kappaSize::FixedNBinary(kappa0 = 0.01, n = 100, props = 0.02,
                                     alpha = 0.2, raters = 3)$kappaL
@@ -117,8 +117,8 @@ test_that("kappaSize's walk past the model floor is never shown as the bound", {
     res <- fn_run(kappa0 = 0.20, n = 20, props = "0.30, 0.70", alpha = 0.001)
     expect_match(flat(res$text2$content), "-0.292", fixed = TRUE)
     expect_match(flat(res$text2$content), "no better than chance")
-    expect_match(res$notices$content, "cannot demonstrate agreement")
-    expect_false(grepl("less extreme category distribution", res$notices$content))
+    expect_match(.kappa_warnings(res), "cannot demonstrate agreement")
+    expect_false(grepl("less extreme category distribution", .kappa_warnings(res)))
 })
 
 
@@ -218,7 +218,7 @@ test_that("the Notes panel states the method and the kappa0 hazard", {
             outcome = "2", kappa0 = 0.60, props = "0.30, 0.70",
             raters = "2", alpha = 0.05, n = 100),
         data = data.frame(x = 1))
-    build <- a$.__enclos_env__$private$.buildNotices
+    build <- function(...) .kappa_built(a$.__enclos_env__$private$.buildNotices(...))
 
     # the method statement is its own panel at the foot of the results (2026-10-17)
     plain <- a$.__enclos_env__$private$.buildMethodology(outcome = 2, raters = 2, alpha = 0.05)
@@ -255,35 +255,35 @@ test_that("sparse agreement-pattern cells at the lower bound are flagged, not ju
     # include an all-positive cell below 1.
     six <- run(props = "0.05", raters = "6")
     expect_false(grepl("expected cell count", six$text_summary$content, fixed = TRUE))
-    expect_match(six$notices$content, "Sparse categories")
-    expect_match(six$notices$content, "goodness-of-fit cells")
-    expect_match(six$notices$content, "enriching the case series")
-    expect_match(six$notices$content, "the number of cells below 5 is 1 of 3")
+    expect_match(.kappa_warnings(six), "Sparse categories")
+    expect_match(.kappa_warnings(six), "goodness-of-fit cells")
+    expect_match(.kappa_warnings(six), "enriching the case series")
+    expect_match(.kappa_warnings(six), "the number of cells below 5 is 1 of 3")
     # Cochran's rule on the POOLED cells (all negative / any disagreement / all positive), the
     # cells of the published test, as kappaSizeCI and kappaSizePower judge them (VAL-02, 2026-10-16).
     # With four raters at the default prevalence the all-positive cell is about 4 of 3 cells, so
     # it is flagged now; the unpooled rule had passed it on one cell of 1.85 out of five.
-    expect_match(run(kappa0 = 0.4, props = "0.20, 0.80", raters = "4")$notices$content,
+    expect_match(.kappa_warnings(run(kappa0 = 0.4, props = "0.20, 0.80", raters = "4")),
                  "Sparse categories")
     # and a dense multi-rater design is not flagged: the unpooled rule fired here on an interior
     # "exactly 5 of 6" cell of 0.51 while the pooled cells are 622 / 244 / 134
-    expect_false(grepl("Sparse categories", run(kappa0 = 0.7, props = "0.2", raters = "6",
-                                                  n = 1000)$notices$content))
-    expect_match(run(kappa0 = 0.4, props = "0.20, 0.80", raters = "5")$notices$content,
+    expect_false(grepl("Sparse categories", .kappa_warnings(run(kappa0 = 0.7, props = "0.2", raters = "6",
+                                                  n = 1000))))
+    expect_match(.kappa_warnings(run(kappa0 = 0.4, props = "0.20, 0.80", raters = "5")),
                  "Sparse categories")
     # n >= 1e5 is printed as a number, not 1e+05 (grouped by thousands since F4)
     expect_match(run(n = 100000)$text1$content, "100,000 subjects", fixed = TRUE)
     # multi-category with several raters: all-agree cells from the Dirichlet-multinomial product
     four <- run(outcome = "4", raters = "5", kappa0 = 0.3, props = "0.40, 0.30, 0.06, 0.24",
                 n = 120)
-    expect_match(four$notices$content, "Sparse categories")
-    expect_match(four$notices$content, "collapsing rare categories")
+    expect_match(.kappa_warnings(four), "Sparse categories")
+    expect_match(.kappa_warnings(four), "collapsing rare categories")
     # the engine's repeated per-category warning is kept once in the raw panes
     five <- run(outcome = "5", kappa0 = 0.6, props = "0.01, 0.04, 0.15, 0.30, 0.50", n = 20)
     expect_equal(sum(grepl("expected cell count",
                            strsplit(five$text_summary$content, "\n")[[1]])), 1L)
     # a dense design stays clean
-    expect_false(grepl("Sparse categories", run(n = 500)$notices$content))
+    expect_false(grepl("Sparse categories", .kappa_warnings(run(n = 500))))
 })
 
 
@@ -301,17 +301,15 @@ test_that("the sparse-cell caveat is detected from kappaSize's own summary text"
 })
 
 
-test_that("the notices item is declared in .r.yaml with the same clearWith as the rest", {
-    # Adding it requires jmvtools::prepare(); until that runs the analysis errors with
-    # "'notices' does not exist in this results element", so this pins the yaml side.
-    # The bool handlers matter: this analysis has an option literally named `n`, which is a
+test_that("warnings need no results item and the panels share one clearWith", {
+    # Warnings are native banners inserted at run time (2026-12-19), so .r.yaml declares no
+    # `notices` item. The bool handlers matter: this analysis has an option literally named `n`, which is a
     # YAML 1.1 boolean, so R's yaml package (libyaml, 1.1) hands back FALSE where jamovi's
     # js-yaml (1.2) hands back the string "n". Without them this test compares against FALSE.
     y <- yaml::read_yaml("../../jamovi/kappaSizeFixedN.r.yaml",
                          handlers = list("bool#yes" = function(x) x, "bool#no" = function(x) x))
     items <- setNames(y$items, vapply(y$items, function(i) i$name, character(1)))
-    expect_true("notices" %in% names(items))
-    expect_equal(items$notices$type, "Html")
+    expect_false("notices" %in% names(items))
     opts <- c("outcome", "kappa0", "props", "raters", "alpha", "n")
     # plus the toggle that decides what each optional pane holds (F2, as kappaSizeCI)
     extra <- list(text_summary = "showSummary", text2 = "showExplanations",
@@ -489,7 +487,7 @@ test_that("expected counts never reach the reader in scientific notation", {
     expect_equal(fmt(NA_real_), "unavailable")
 
     # and the notice it feeds renders the same way
-    build <- an$.__enclos_env__$private$.buildNotices
+    build <- function(...) .kappa_built(an$.__enclos_env__$private$.buildNotices(...))
     sparse <- build(0.44, sparse_cells = TRUE, sparse_min = 2.4e-06, sparse_below5 = 6L,
                     sparse_total = 7L)
     expect_match(sparse, "smallest expected count is below 0.0001", fixed = TRUE)
@@ -558,11 +556,11 @@ test_that("IR-03 the re-estimated statistic does not depend on what was fitted b
 })
 
 test_that("IR-04 the amber remedy is offered only when a design within the option limits reaches 0.40", {
-    amber <- function(...) fn_run(...)$notices$content
+    amber <- function(...) .kappa_warnings(fn_run(...))
     # kappa0 0.4001: 0.399 even at n 1e6, 6 raters, alpha 0.20 - "enrol more" cannot be followed
     hi <- amber(kappa0 = 0.4001, props = "0.5", raters = "6", alpha = 0.2, n = 1000000)
     expect_match(hi, "This design cannot support a reliability claim.", fixed = TRUE)
-    expect_false(grepl("Enrol more subjects", hi, fixed = TRUE))
+    expect_false(grepl("Enroll more subjects", hi, fixed = TRUE))
     expect_match(hi, "the largest this analysis allows", fixed = TRUE)
     # the reported bound is the lower of two: the fixed one reaches 0.40 (0.40005) but the re-estimated
     # one does not (0.39999), so this is not reachable either (Codex counterexample)
@@ -572,7 +570,7 @@ test_that("IR-04 the amber remedy is offered only when a design within the optio
     # reachable: kappa0 0.41, 30 subjects
     ok <- amber(kappa0 = 0.41, props = "0.5", n = 30)
     expect_match(ok, "This design cannot support a reliability claim.", fixed = TRUE)
-    expect_match(ok, "Enrol more subjects, add raters, or relax the significance level.", fixed = TRUE)
+    expect_match(ok, "Enroll more subjects, add raters, or relax the significance level.", fixed = TRUE)
     # kappa0 at or below 0.40 keeps its own explanation
     expect_match(amber(kappa0 = 0.40, props = "0.5", n = 200), "is what binds here", fixed = TRUE)
 })
@@ -591,20 +589,17 @@ test_that("IR-04 .liftable() tests the limits the options actually have", {
     expect_match(backend, "for (r in raters:6)", fixed = TRUE)
 })
 
-test_that("the Methodology panel sits at the foot and the Notes panel carries warnings only", {
+test_that("the Methodology panel sits at the foot and warnings are banners above the results", {
     y <- yaml::read_yaml("../../jamovi/kappaSizeFixedN.r.yaml",
                          handlers = list("bool#yes" = function(x) x, "bool#no" = function(x) x))
     items <- vapply(y$items, function(i) i$name, "")
-    expect_identical(items[1], "notices")
     expect_identical(items[length(items)], "methodology")
     res <- fn_run()   # no warning at these settings
-    # never "" after a run: the jamovi client skips an empty Html update and keeps the old warnings
-    expect_identical(res$notices$content, "<div></div>")
-    expect_false(grepl("Methodology", res$notices$content, fixed = TRUE))
+    expect_length(.native_notices(res), 0L)
     expect_match(res$methodology$content, "Methodology", fixed = TRUE)
     warned <- fn_run(kappa0 = 0.2, props = "0.5", n = 30)
-    expect_match(warned$notices$content, "This sample size cannot demonstrate agreement.", fixed = TRUE)
-    expect_false(grepl("Methodology", warned$notices$content, fixed = TRUE))
+    expect_match(.kappa_warnings(warned), "This sample size cannot demonstrate agreement.", fixed = TRUE)
+    expect_false(grepl("Methodology", .kappa_warnings(warned), fixed = TRUE))
 })
 
 test_that("the Summary-panel cross-reference appears only when kappaSize printed its cell-count line", {
@@ -622,9 +617,9 @@ test_that("the notice builder follows its arguments, not self$options", {
     # the analysis object carries kappa0 = 0.60; the remedy must follow the kappa0 passed in
     an <- ClinicoPath:::kappaSizeFixedNClass$new(
         options = ClinicoPath:::kappaSizeFixedNOptions$new(kappa0 = 0.60), data = data.frame())
-    build <- an$.__enclos_env__$private$.buildNotices
+    build <- function(...) .kappa_built(an$.__enclos_env__$private$.buildNotices(...))
     expect_match(build(0.30, kappa0 = 0.35), "is what binds here", fixed = TRUE)
-    expect_match(build(0.30, kappa0 = 0.50), "Enrol more subjects", fixed = TRUE)
+    expect_match(build(0.30, kappa0 = 0.50), "Enroll more subjects", fixed = TRUE)
     expect_match(build(0.30, kappa0 = 0.4001, liftable = FALSE), "the largest this analysis allows", fixed = TRUE)
     meth <- an$.__enclos_env__$private$.buildMethodology
     expect_false(grepl("lower of two", meth(outcome = 2, raters = 2, alpha = 0.05), fixed = TRUE))
@@ -643,7 +638,7 @@ test_that("F1 a sparse design no longer claims that agreement exceeds chance", {
     # review repro: a 5% finding, 3 raters, 30 subjects = 1.5 expected positives per rater
     res <- fn_run(props = "0.05", raters = "3", n = 30)
     expect_gt(fn_bound(res), 0)
-    notes <- res$notices$content
+    notes <- .kappa_warnings(res)
     expect_match(notes, "This design cannot support a reliability claim.", fixed = TRUE)
     expect_match(notes, "Sparse categories.", fixed = TRUE)
     expect_false(grepl("can therefore show that agreement exceeds chance", notes, fixed = TRUE))
@@ -652,12 +647,12 @@ test_that("F1 a sparse design no longer claims that agreement exceeds chance", {
     # 5% is not "under 5%" (kappaSizeCI's strict rule), so no Rare category block here
     expect_false(grepl("Rare category", notes, fixed = TRUE))
     # F1c: a category under 5% gets kappaSizeCI's block, with the counts of THIS design
-    rare <- flat(fn_run(props = "0.04", raters = "3", n = 30)$notices$content)
+    rare <- flat(.kappa_warnings(fn_run(props = "0.04", raters = "3", n = 30)))
     expect_match(rare, "Rare category.", fixed = TRUE)
     expect_match(rare, "expected in 4% of ratings, so each rater is expected to place only about 1.2 of the 30 subjects",
                  fixed = TRUE)
     # a design with healthy cells keeps the claim and gets no Rare category block
-    ok <- fn_run(kappa0 = 0.45, props = "0.30, 0.70", raters = "2", n = 100)$notices$content
+    ok <- .kappa_warnings(fn_run(kappa0 = 0.45, props = "0.30, 0.70", raters = "2", n = 100))
     expect_match(ok, "can therefore show that agreement exceeds chance", fixed = TRUE)
     expect_false(grepl("Sparse categories", ok, fixed = TRUE))
     expect_false(grepl("Rare category", ok, fixed = TRUE))
@@ -668,7 +663,7 @@ test_that("F1 fewer than one expected subject per rater in the rarest category i
     # binary, 2%, 3 raters, 11 subjects: n p = 0.22; the bound is positive (the model floor is -0.0004)
     res <- fn_run(props = "0.02", raters = "3", n = 11)
     expect_gt(fn_bound(res), 0)
-    notes <- flat(res$notices$content)
+    notes <- flat(.kappa_warnings(res))
     expect_match(notes, "Too few expected subjects in the rarest category.", fixed = TRUE)
     expect_match(notes, "only about 0.22 of the 11 subjects in it, fewer than one", fixed = TRUE)
     expect_match(notes, "cannot support a dependable conclusion", fixed = TRUE)
@@ -676,16 +671,16 @@ test_that("F1 fewer than one expected subject per rater in the rarest category i
     expect_false(grepl("can therefore show", notes, fixed = TRUE))
     expect_false(grepl("Rare category.", notes, fixed = TRUE))                        # not said twice
     # 3-5 categories too, with the same wording
-    m <- flat(fn_run(outcome = "3", props = "0.05, 0.45, 0.50", raters = "3", n = 15)$notices$content)
+    m <- flat(.kappa_warnings(fn_run(outcome = "3", props = "0.05, 0.45, 0.50", raters = "3", n = 15)))
     expect_match(m, "about 0.75 of the 15 subjects in it, fewer than one", fixed = TRUE)
     # exactly one expected subject is not "fewer than one": the Rare category block speaks instead
-    one <- flat(fn_run(props = "0.04", raters = "3", n = 25)$notices$content)
+    one <- flat(.kappa_warnings(fn_run(props = "0.04", raters = "3", n = 25)))
     expect_false(grepl("Too few expected subjects", one, fixed = TRUE))
     expect_match(one, "only about 1 of the 25 subjects in it.", fixed = TRUE)
     # the builder is unchanged when no proportion is passed (direct callers, older tests)
     an <- ClinicoPath:::kappaSizeFixedNClass$new(options = ClinicoPath:::kappaSizeFixedNOptions$new(),
                                                  data = data.frame())
-    expect_false(grepl("Too few", an$.__enclos_env__$private$.buildNotices(0.30, n = 11, kappa0 = 0.6),
+    expect_false(grepl("Too few", .kappa_built(an$.__enclos_env__$private$.buildNotices(0.30, n = 11, kappa0 = 0.6)),
                        fixed = TRUE))
 })
 

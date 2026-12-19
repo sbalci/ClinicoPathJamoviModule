@@ -122,13 +122,8 @@ dc_error <- function(d, k = 2, ...) {
         list(...)))
 }
 
-dc_notices <- function(res) {
-    html <- gsub("<br>", " || ", res$notices$content)
-    blocks <- regmatches(html, gregexpr("<div style='background-color[^>]*>.*?</div>", html,
-                                        perl = TRUE))[[1]]
-    vapply(blocks, function(b) gsub("[[:space:]]+", " ", gsub("<[^>]+>", "", b)), "",
-           USE.NAMES = FALSE)
-}
+dc_notices <- function(res)
+    vapply(.native_notices(res), function(n) as.character(n$content), character(1), USE.NAMES = FALSE)
 
 # Three tests with known accuracy, 600 patients, prevalence 0.3.
 dc_three <- function(seed = 7, n = 600) {
@@ -188,7 +183,7 @@ test_that("RF-01c partial verification names the reference standard and cites Be
     expect_length(strong, 1L)
     expect_match(strong, "The reference standard was recorded for", fixed = TRUE)
     expect_match(strong, "These data cannot tell the two apart", fixed = TRUE)
-    expect_true("Begg1983" %in% res$notices$getRefs())
+    expect_true("Begg1983" %in% .native_notice_refs(res))
 })
 
 test_that("RF-01d a reflex on an equivocal level names the level, though it is folded into 'negative'", {
@@ -226,7 +221,7 @@ test_that("RF-01f a moderate imbalance is a plain warning, and a partition is ex
     d$t2[!recorded] <- NA
     text <- dc_notices(dc_run(d))
     expect_true(any(grepl(WEAK_TITLE, text, fixed = TRUE)))
-    expect_false(any(grepl(paste0(STRONG_TITLE, " ||"), text, fixed = TRUE)))
+    expect_false(any(startsWith(text, paste0(STRONG_TITLE, ":"))))
     # Test 2 only after a negative and Test 3 only after a positive Test 1: no case has every
     # result, and the exit now says why.
     p <- dc_three()

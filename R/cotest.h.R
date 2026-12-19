@@ -169,7 +169,6 @@ cotestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     inherit = jmvcore::Group,
     active = list(
         instructions = function() private$.items[["instructions"]],
-        notices = function() private$.items[["notices"]],
         testParamsTable = function() private$.items[["testParamsTable"]],
         cotestResultsTable = function() private$.items[["cotestResultsTable"]],
         dependenceInfo = function() private$.items[["dependenceInfo"]],
@@ -195,11 +194,6 @@ cotestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 name="instructions",
                 title="Instructions",
                 visible="(showGuidance)"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Validation Notices",
-                visible=TRUE))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="testParamsTable",
@@ -444,7 +438,6 @@ cotestBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$instructions} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$testParamsTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$cotestResultsTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$dependenceInfo} \tab \tab \tab \tab \tab a html \cr

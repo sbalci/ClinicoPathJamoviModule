@@ -1101,6 +1101,11 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       },
 
       # Generate explanatory content for fixed sensitivity/specificity analysis
+      .fixedSensSpecReferences = function() {
+        # i18n-exempt: citations are not translated
+        paste0("Youden WJ (1950). Index for rating diagnostic tests. Cancer 3:32-35. ",
+               "Zweig MH, Campbell G (1993). Receiver-operating characteristic plots. Clin Chem 39:561-577.")
+      },
       .generateFixedSensSpecExplanation = function() {
         if (!self$options$fixedSensSpecAnalysis || !self$options$showFixedExplanation) {
           return()
@@ -1130,8 +1135,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           "</li><li>", .("Youden's J equals sensitivity plus specificity minus one. Use the actual trade-off and clinical consequences when assessing a cutpoint."),
           "</li></ul><p>", .("Validate the cutpoint and its uncertainty in the intended population before clinical use."),
           "</p><h5>", .("Further reading"), "</h5><p>",
-          "Youden WJ (1950). Index for rating diagnostic tests. Cancer 3:32-35. ",
-          "Zweig MH, Campbell G (1993). Receiver-operating characteristic plots. Clin Chem 39:561-577.",
+          private$.fixedSensSpecReferences(),
           "</p></div>"
         )
 
@@ -2371,22 +2375,22 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                                             "maximize_boot_metric", "minimize_boot_metric")) {
           metric <- tryCatch(self$options$metric, error = function(e) NULL)
           metric_titles <- c(
-            youden = "Youden Index (Sens + Spec - 1)",
-            sum_sens_spec = "Sum of sensitivity and specificity",
-            accuracy = "Overall accuracy",
-            sum_ppv_npv = "Sum of PPV and NPV",
-            prod_sens_spec = "Product of sensitivity and specificity",
-            prod_ppv_npv = "Product of PPV and NPV",
-            cohens_kappa = "Cohen's Kappa",
-            abs_d_sens_spec = "Minimize |Sens - Spec|",
-            abs_d_ppv_npv = "Minimize |PPV - NPV|",
-            F1_score = "F1 Score",
-            odds_ratio = "Diagnostic odds ratio",
-            risk_ratio = "Risk ratio",
-            misclassification_cost = "Misclassification cost",
-            total_utility = "Total utility",
-            roc01 = "Distance to (0,1) in ROC space",
-            p_chisquared = "Chi-squared statistic"
+            youden = .("Youden Index (Sens + Spec - 1)"),
+            sum_sens_spec = .("Sum of sensitivity and specificity"),
+            accuracy = .("Overall accuracy"),
+            sum_ppv_npv = .("Sum of PPV and NPV"),
+            prod_sens_spec = .("Product of sensitivity and specificity"),
+            prod_ppv_npv = .("Product of PPV and NPV"),
+            cohens_kappa = .("Cohen's Kappa"),
+            abs_d_sens_spec = .("Minimize |Sens - Spec|"),
+            abs_d_ppv_npv = .("Minimize |PPV - NPV|"),
+            F1_score = .("F1 Score"),
+            odds_ratio = .("Diagnostic odds ratio"),
+            risk_ratio = .("Risk ratio"),
+            misclassification_cost = .("Misclassification cost"),
+            total_utility = .("Total utility"),
+            roc01 = .("Distance to (0,1) in ROC space"),
+            p_chisquared = .("Chi-squared statistic")
           )
           if (!is.null(metric) && nzchar(metric) && metric %in% names(metric_titles)) {
             sprintf(.("the metric you chose under Optimization Metric (%s)"), metric_titles[[metric]])
@@ -2805,8 +2809,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           if (self$options$specifyCutScore == "") {
             private$.throwError(
               "invalid_cutpoint",
-              "Cut score is required when using manual cutpoint method.",
-              "Enter a numeric value in the 'Manual Cut Score' field"
+              .("Cut score is required when using manual cutpoint method."),
+              .("Enter a numeric value in the 'Manual Cut Score' field")
             )
           } else {
             score <- as.numeric(self$options$specifyCutScore)
@@ -3224,7 +3228,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             # Set states for additional plots if enabled
             if (self$options$showCriterionPlot) {
               criterionImage <- self$results$criterionPlot$get(key = var)
-              criterionImage$setTitle(paste("Sensitivity and Specificity vs. Threshold:", var))
+              criterionImage$setTitle(.pasteT(.("Sensitivity and Specificity vs. Threshold: {variable}"), variable = var))
               # Drop the "rawData" attribute (one row per patient, attached for the ROC
               # confidence bands and read only in .run()). The criterion renderer never
               # touches it, so leaving it on serialises a full copy of the marker column
@@ -3236,7 +3240,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
             if (self$options$showPrevalencePlot) {
               prevImage <- self$results$prevalencePlot$get(key = var)
-              prevImage$setTitle(paste("Predictive Values vs. Prevalence:", var))
+              prevImage$setTitle(.pasteT(.("Predictive Values vs. Prevalence: {variable}"), variable = var))
               prevImage$setState(list(
                 optimal = private$.optimalCriteriaList[[var]],
                 prevalence = private$.prevalenceList[[var]]
@@ -3321,14 +3325,14 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             if (!1 %in% self$results$prevalencePlot$itemKeys)
               self$results$prevalencePlot$addItem(key = 1)
             prevImage <- self$results$prevalencePlot$get(key = 1)
-            prevImage$setTitle("Predictive Values vs. Prevalence")
+            prevImage$setTitle(.("Predictive Values vs. Prevalence"))
 
             # Only the first test variable is plotted here, so name it in the title rather
             # than labelling the panel "Combined" - the label named a different quantity
             # from the one actually plotted.
             if (length(private$.optimalCriteriaList) > 0 && length(private$.prevalenceList) > 0) {
               firstVar <- names(private$.optimalCriteriaList)[1]
-              prevImage$setTitle(paste0("Predictive Values vs. Prevalence: ", firstVar))
+              prevImage$setTitle(.pasteT(.("Predictive Values vs. Prevalence: {variable}"), variable = firstVar))
               prevImage$setState(list(
                 optimal = private$.optimalCriteriaList[[firstVar]],
                 prevalence = private$.prevalenceList[[firstVar]]
@@ -3350,8 +3354,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           if (length(self$options$dependentVars) < 2) {
             private$.throwError(
               "insufficient_variables",
-              "DeLong's test requires at least 2 test variables.",
-              "Select multiple test variables for comparison"
+              .("DeLong's test requires at least 2 test variables."),
+              .("Select multiple test variables for comparison")
             )
           }
 
@@ -4156,7 +4160,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                     ref_values = ref_values[cc],
                     actual = actual_binary[cc],
                     direction = direction,
-                    n_boot = boot_runs
+                    n_boot = boot_runs,
+                    translate = self$options$translate
                   ),
                   warning = function(w) {
                     idi_warnings <<- c(idi_warnings, conditionMessage(w))
@@ -4266,7 +4271,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                     actual = actual_binary[cc],
                     direction = direction,
                     thresholds = thresholds,
-                    n_boot = boot_runs
+                    n_boot = boot_runs,
+                    translate = self$options$translate
                   ),
                   warning = function(w) {
                     nri_warnings <<- c(nri_warnings, conditionMessage(w))
@@ -5472,25 +5478,25 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       .enhancedDelongTest = function(data, classVar, pos_class, ref = NULL, conf.level = 0.95) {
         # Check pROC availability
         if (!requireNamespace("pROC", quietly = TRUE)) {
-          jmvcore::reject("pROC package is required for DeLong's test", code = "delong_validation")
+          jmvcore::reject(.("pROC package is required for DeLong's test"), code = "delong_validation")
         }
 
         # Validate inputs
         if (length(classVar) != nrow(data)) {
-          jmvcore::reject("The number of rows in data must match the length of classVar", code = "delong_validation")
+          jmvcore::reject(.("The number of rows in data must match the length of classVar"), code = "delong_validation")
         }
 
         # Check for NA values in classification variable
         if (any(is.na(classVar))) {
-          jmvcore::reject("Classification variable contains missing values (NA). Please remove or handle missing values before performing ROC analysis.", code = "delong_validation")
+          jmvcore::reject(.("Classification variable contains missing values (NA). Please remove or handle missing values before performing ROC analysis."), code = "delong_validation")
         }
 
         id.pos <- classVar == pos_class
         if (sum(id.pos, na.rm = TRUE) < 1) {
-          jmvcore::reject("Wrong positive class level specified.", code = "delong_validation")
+          jmvcore::reject(.("Wrong positive class level specified."), code = "delong_validation")
         }
         if (ncol(data) < 2) {
-          jmvcore::reject("Data must contain at least two columns.", code = "delong_validation")
+          jmvcore::reject(.("Data must contain at least two columns."), code = "delong_validation")
         }
 
         nauc <- ncol(data)
@@ -5528,7 +5534,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         }
 
         if (!is.null(ref) && ref > nauc)
-          jmvcore::reject(paste("Reference ref must be one of the markers (1...", nauc, ")", sep = ""), code = "delong_validation")
+          jmvcore::reject(.pasteT(.("Reference ref must be one of the markers (1 to {n})"), n = nauc), code = "delong_validation")
 
         # Avoid the quartic-size covariance of redundant pairwise contrasts.
         G <- cbind(1, -diag(nauc - 1L))

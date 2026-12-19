@@ -193,13 +193,13 @@ test_that("a fatal validation error leaves the instructions panel intact", {
     res <- diagnostic_error_results("enhancedROC", data = er_data(), outcome = "gold",
         predictors = c("m1", "m2"), positiveClass = "Nope", showTableNotes = TRUE)
     expect_gt(nchar(res$results$instructions$content), 3000)
-    expect_match(res$results$notices$content, "Invalid Positive Class Selection")
+    expect_match(.native_notice_text(res$results), "Invalid Positive Class Selection")
 })
 
 test_that("multi-class ROC on a binary outcome explains itself instead of going blank", {
     res <- run_er(multiClassROC = TRUE)
     # the notice fires from .run(), where notices actually render
-    expect_match(res$results$notices$content, "3 or More Outcome Levels")
+    expect_match(.native_notice_text(res$results), "3 or More Outcome Levels")
     # and the visible panel carries a drawn explanation rather than nothing
     f <- tempfile(fileext = ".png")
     grDevices::png(f, width = 600, height = 600)

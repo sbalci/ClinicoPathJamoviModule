@@ -41,6 +41,8 @@ test_that("plot, statistics and interpretation follow their declarative visibili
     res <- jjridges(data = jr_data(), x_var = "v", y_var = "g")
     expect_true(res$plot$visible)
     expect_true(res$statistics$visible)
-    expect_true(res$interpretation$visible)
+    expect_false(res$interpretation$visible)   # opt-in
+    expect_true(jjridges(data = jr_data(), x_var = "v", y_var = "g",
+                         showInterpretation = TRUE)$interpretation$visible)
     expect_false(res$tests$visible)
 })

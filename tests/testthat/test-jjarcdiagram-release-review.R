@@ -7,7 +7,10 @@
 # which node is called the hub.
 
 arc_txt <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(x %||% "")))
-arc_notices <- function(res) arc_txt(paste(as.character(res$notices$content), collapse = " "))
+# Notices are native jmvcore::Notice items (helper-notices.R). Unusable input is refused with
+# jmvcore::reject(); arc_refusal() returns that message, or "" when the analysis ran.
+arc_notices <- function(res) gsub("[[:space:]]+", " ", .native_notice_text(res))
+arc_refusal <- function(expr) tryCatch({ force(expr); "" }, error = conditionMessage)
 arc_stats <- function(res) arc_txt(res$networkStats$content)
 
 # A 7-node network with a deliberate spread of weights.
@@ -27,12 +30,9 @@ test_that("negative edge weights are rejected with an actionable message", {
     # and fold-changes, both routinely negative.
     d <- arc_net(c(0.9, 0.8, -0.7, 0.6, 0.5, -0.4, 0.3, 0.2, 0.1, 0.35))
     for (mode in c("strength", "distance")) {
-        expect_no_error(jjarcdiagram(data = d, source = "from", target = "to",
-                                     weight = "w", showStats = TRUE, weightMode = mode))
-        n <- arc_notices(jjarcdiagram(data = d, source = "from", target = "to",
+        n <- arc_refusal(jjarcdiagram(data = d, source = "from", target = "to",
                                       weight = "w", showStats = TRUE, weightMode = mode))
-        expect_match(n, "Negative Edge Weights", info = mode)
-        expect_match(n, "2 of 10", info = mode)     # counts the user's rows, pre-aggregation
+        expect_match(n, "2 of 10 edge weights in 'w' are negative", fixed = TRUE, info = mode)     # counts the user's rows, pre-aggregation
         expect_match(n, "non-negative on every row", info = mode)
         # tells the user what to do, rather than only that the input was refused
         expect_match(n, "(1 + r) / 2", fixed = TRUE, info = mode)
@@ -47,27 +47,26 @@ test_that("a zero minimum weight no longer breaks Strength mode", {
                                  weight = "w", showStats = TRUE, weightMode = "strength"))
     res <- jjarcdiagram(data = d, source = "from", target = "to",
                         weight = "w", showStats = TRUE, weightMode = "strength")
-    expect_false(grepl("Negative Edge Weights", arc_notices(res), fixed = TRUE))
+    expect_true(.native_notice_has(res, "INFO", "Zero Strength Edges"))
     expect_match(arc_stats(res), "Number of Nodes")
 })
 
 test_that("a zero weight in Distance mode is rejected, not silently run", {
     # A zero-length edge means two nodes occupy the same point, which is undefined.
     d <- arc_net(c(0, 5, 10, 3, 2, 4, 6, 8, 7, 1))
-    n <- arc_notices(jjarcdiagram(data = d, source = "from", target = "to",
+    n <- arc_refusal(jjarcdiagram(data = d, source = "from", target = "to",
                                   weight = "w", showStats = TRUE, weightMode = "distance"))
-    expect_match(n, "Zero Edge Distances")
-    expect_match(n, "1 of 10")
+    expect_match(n, "1 of 10 edge weights in 'w' are zero", fixed = TRUE)
     expect_match(n, "switch Edge Weight Interpretation to Strength")
 })
 
 test_that("ordinary positive weights run in both modes", {
     d <- arc_net()
     for (mode in c("strength", "distance")) {
-        n <- arc_notices(jjarcdiagram(data = d, source = "from", target = "to",
-                                      weight = "w", showStats = TRUE, weightMode = mode))
-        expect_false(grepl("Negative Edge Weights", n, fixed = TRUE), info = mode)
-        expect_false(grepl("Zero Edge Distances", n, fixed = TRUE), info = mode)
+        expect_identical(arc_refusal(res <- jjarcdiagram(data = d, source = "from", target = "to",
+                                                         weight = "w", showStats = TRUE, weightMode = mode)),
+                         "", info = mode)
+        expect_match(arc_stats(res), "Number of Edges:\\s*10", info = mode)
     }
 })
 

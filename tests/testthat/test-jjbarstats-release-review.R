@@ -71,9 +71,9 @@ test_that("a sparse table larger than 2x2 says an exact test is not offered", {
     set.seed(11)
     d <- data.frame(resp = factor(rep(c("I", "II", "III"), times = c(3, 12, 12))),
                     arm  = factor(rep(c("A", "B", "C"), times = c(9, 9, 9))))
-    t <- jbs_assump(jjbarstats(data = d, dep = "resp", group = "arm"))
+    t <- jbs_assump(jjbarstats(data = d, dep = "resp", group = "arm", resultssubtitle = TRUE))
     expect_match(t, "Assumption Violated")
-    expect_match(t, "only available for 2")     # "...for 2x2 tables"
+    expect_match(t, "automatically only for 2")     # "...for 2x2 tables"
     expect_false(grepl("Automatically switched", t, fixed = TRUE))
 })
 
@@ -157,8 +157,8 @@ test_that("the assumptions panel agrees with whatever the chart shows", {
     set.seed(11)
     d3 <- data.frame(resp = factor(rep(c("I", "II", "III"), times = c(3, 12, 12))),
                      arm  = factor(rep(c("A", "B", "C"), times = c(9, 9, 9))))
-    not_swapped <- jbs_assump(jjbarstats(data = d3, dep = "resp", group = "arm"))
-    expect_match(not_swapped, "only available for 2")
+    not_swapped <- jbs_assump(jjbarstats(data = d3, dep = "resp", group = "arm", resultssubtitle = TRUE))
+    expect_match(not_swapped, "automatically only for 2")
     expect_false(grepl("Exact test used", not_swapped, fixed = TRUE))
 })
 
@@ -247,7 +247,7 @@ bar_mcn <- function(v, ...) {
 }
 
 test_that("McNemar notices follow the discordant pairs without the retired cut-off", {
-    notes <- function(v, ...) jbs_txt(paste(as.character(bar_mcn(v, ...)$notices$content), collapse = " "))
+    notes <- function(v, ...) jbs_txt(.native_notice_text(bar_mcn(v, ...)))
     n8 <- notes(c(40, 5, 3, 40))                                         # b = 5, c = 3
     expect_match(n8, "Only 8 discordant pairs (5 vs 3) for 'a', so McNemar's test has little power", fixed = TRUE)
     for (r in bar_mcn_retired) expect_false(grepl(r, n8, fixed = TRUE), info = r)
@@ -257,7 +257,8 @@ test_that("McNemar notices follow the discordant pairs without the retired cut-o
     expect_match(notes(c(20, 1, 0, 20)), "Only 1 discordant pair (1 vs 0)", fixed = TRUE)
     expect_false(grepl("discordant pair", notes(c(20, 15, 15, 20)), fixed = TRUE))   # m = 30
     # statsExpressions runs mcnemar.test(correct = FALSE); the narrative must say which
-    expect_match(as.character(bar_mcn(c(40, 5, 3, 40))$summary$content),
+    # (it names a test only when the chart shows one)
+    expect_match(as.character(bar_mcn(c(40, 5, 3, 40), resultssubtitle = TRUE, showSummary = TRUE)$summary$content),
                  "without continuity correction", fixed = TRUE)
 })
 
@@ -289,13 +290,14 @@ test_that("fewer than 10 pairs are refused without exact-test advice", {
 })
 
 test_that("a Bayesian paired run is not labelled McNemar", {
-    r <- bar_mcn(c(20, 2, 8, 20), typestatistics = "bayes", showSummary = TRUE, showAssumptions = TRUE)
+    r <- bar_mcn(c(20, 2, 8, 20), typestatistics = "bayes", resultssubtitle = TRUE,
+                 showSummary = TRUE, showAssumptions = TRUE)
     s <- jbs_txt(r$summary$content)
     expect_match(s, "Bayesian contingency table analysis", fixed = TRUE)
     expect_false(grepl("McNemar", s, fixed = TRUE))
     expect_false(grepl("McNemar", jbs_assump(r), fixed = TRUE))
     expect_false(grepl("McNemar", jbs_txt(r$todo$content), fixed = TRUE))
-    n <- jbs_txt(paste(as.character(r$notices$content), collapse = " "))
+    n <- jbs_txt(.native_notice_text(r))
     expect_match(n, "Pairing not used by the Bayesian analysis", fixed = TRUE)
     expect_false(grepl("compatible with McNemar", n, fixed = TRUE))
 })

@@ -53,7 +53,7 @@ test_that("pairwise deletion reports per-pair N and warns", {
     # nrow(d) is 60; no correlation was computed on 60 rows.
     expect_false(grepl("60 observations<", summary_txt, fixed = TRUE))
 
-    expect_match(a$results$warnings$content, "Pairwise deletion")
+    expect_match(.native_notice_text(a$results), "Pairwise deletion")
 
     tbl_n <- as.data.frame(a$results$table)$n
     expect_true(min(tbl_n) < nrow(d))
@@ -64,7 +64,7 @@ test_that("listwise deletion still reports a single N", {
     d$b[1:30] <- NA
     a <- cmr_run(d, naHandling = "listwise", showexplanations = TRUE)
     expect_match(a$results$summary$content, "30 observations")
-    expect_false(grepl("Pairwise deletion", a$results$warnings$content, fixed = TRUE))
+    expect_false(grepl("Pairwise deletion", .native_notice_text(a$results), fixed = TRUE))
 })
 
 # --- C9: a constant variable must be called out ------------------------------
@@ -72,11 +72,11 @@ test_that("a zero-variance variable produces a warning naming it", {
     d <- cmr_data()
     d$flat <- 1
     a <- cmr_run(d, dep = c("a", "b", "flat"), showexplanations = TRUE)
-    expect_match(a$results$warnings$content, "flat")
-    expect_match(a$results$warnings$content, "no variation")
+    expect_match(.native_notice_text(a$results), "flat")
+    expect_match(.native_notice_text(a$results), "no variation")
     # The completion notice must count coefficients actually produced (1),
     # not table rows (3, two of which are all-NA).
-    expect_match(a$results$warnings$content, "Computed 1 ")
+    expect_match(.native_notice_text(a$results), "Computed 1 ")
 })
 
 # --- C9: the same variable selected twice ------------------------------------
@@ -146,7 +146,7 @@ test_that("a group that yields no correlations is dropped and named in the notic
     d[d$g == "Y", c("a", "b", "c")] <- NA_real_
     a <- cmr_run(d, grvar = "g", naHandling = "pairwise")
 
-    expect_match(a$results$warnings$content, "Y", fixed = TRUE)
+    expect_match(.native_notice_text(a$results), "Y", fixed = TRUE)
     # only the three usable pairs from group X survive
     expect_equal(a$results$table$rowCount, 3L)
     groups <- vapply(a$results$table$asDF$group, as.character, character(1))
@@ -163,26 +163,25 @@ test_that("running many uncorrected tests raises a strong warning", {
     d <- as.data.frame(matrix(rnorm(40 * 15), 40))
     names(d) <- paste0("v", seq_len(15))
     a <- cmr_run(d, dep = names(d), padjustmethod = "none")
-    txt <- gsub("<[^>]+>", "", a$results$warnings$content)
+    txt <- gsub("<[^>]+>", "", .native_notice_text(a$results))
 
-    expect_match(txt, "STRONG WARNING")
-    expect_match(txt, "105 correlation tests", fixed = TRUE)
+    expect_true(.native_notice_has(a$results, "STRONG_WARNING", "105 correlation tests"))
     expect_match(txt, "5.2", fixed = TRUE)          # 105 * 0.05 expected by chance
 
     # an applied correction, and the Bayesian branch, must stay quiet
     expect_false(grepl("expected to reach significance",
-                       cmr_run(d, dep = names(d), padjustmethod = "holm")$results$warnings$content))
+                       .native_notice_text(cmr_run(d, dep = names(d), padjustmethod = "holm")$results)))
     # a single pair has no multiplicity to warn about
     expect_false(grepl("expected to reach significance",
-                       cmr_run(dep = c("a", "b"), padjustmethod = "none")$results$warnings$content))
+                       .native_notice_text(cmr_run(dep = c("a", "b"), padjustmethod = "none")$results)))
 })
 
 # --- C16: the notices panel is not left as an empty heading ------------------
 # The <2-variable branch returned before .displayWarnings(), so the welcome
 # message sat beside an empty "Warnings and Notices" heading.
-test_that("the notices panel is hidden while the welcome message shows", {
+test_that("no notice is shown beside the welcome message", {
     a <- cmr_run(dep = "a")
-    expect_false(a$results$warnings$visible)
+    expect_length(.native_notices(a$results), 0L)
 })
 
 # --- C17: a Bayesian interval is a CREDIBLE interval -------------------------

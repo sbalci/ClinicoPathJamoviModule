@@ -49,3 +49,36 @@ test_that("run-time Notice does not accumulate across cycles; appended Html cont
   r <- cycles("html")
   expect_identical(lengths(regmatches(r$get("html")$content, gregexpr("hello", r$get("html")$content))), 3L)
 })
+
+# The shared renderer behind every native-notice analysis (19 in jjstatsplot, 13 in ClinicoPathDescriptives)
+# over the cycle a user produces: an input that warns, one that does not, then the first again. Restored
+# results must show exactly what a fresh run shows, and the saved document must hold no NULL item.
+test_that(".renderNativeNotices() shows the same notices on a restored run as on a fresh one", {
+  local_jamovi_protobuf()
+  complete <- RProtoBuf::P("jamovi.coms.AnalysisStatus")$ANALYSIS_COMPLETE
+
+  run <- function(..., restored = NULL) {
+    options <- jmvcore::Options$new()
+    results <- jmvcore::Group$new(options = options, name = "", title = "T")
+    results$add(jmvcore::Html$new(options, name = "html"))
+    self <- list(options = options, results = results)
+    if (!is.null(restored)) results$fromProtoBuf(restored, list(), list())
+    for (notices in list(...)) .renderNativeNotices(self, notices)
+    shown <- Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), results$items)
+    list(text = unname(vapply(shown, function(n) n$content, "")),
+         nulls = sum(vapply(results$items, is.null, TRUE)),
+         pb = results$asProtoBuf(incAsText = FALSE, status = complete, includeState = TRUE))
+  }
+
+  warns <- list(list(type = "WARNING", title = "Few rows {detail}", content = "n <b>is</b> 7, Ki<67 {title}"),
+                list(type = "ERROR", content = "stopped"), list(type = "ERROR", content = "stopped"))
+  a <- run(warns)
+  expect_identical(a$text, c("stopped", "Few rows {detail}: n is 7, Ki<67 {title}"))
+  b <- run(list(), restored = a$pb)
+  expect_identical(b$text, character(0))
+  expect_identical(run(warns, restored = b$pb)$text, a$text)
+  # within one run an analysis may render more than once, and a later, shorter list must win
+  expect_identical(run(warns, warns)$text, a$text)
+  expect_identical(run(warns, list())$text, character(0))
+  expect_identical(a$nulls + b$nulls, 0L)
+})

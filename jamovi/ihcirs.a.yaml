@@ -1,0 +1,44 @@
+---
+name: ihcirs
+title: IHC Immunoreactive Score (IRS)
+menuGroup: OncoPathD
+menuSubgroup: IHC Analysis
+version: '1.0.0'
+jas: '1.2'
+
+description:
+    main: >
+        Computes the 0-12 AQP1 immunoreactive score described by Leoncini et al.
+        (doi:10.1111/his.70108) from one grade and a whole percentage per specimen.
+        This is not a diagnostic classifier or an H-score.
+    R:
+        dontrun: false
+        usage: |
+            d <- data.frame(grade = c(0, 2, 3), positive = c(0, 40, 51))
+            res <- ihcirs(d, intensity = 'grade', percent = 'positive')
+            res$scores$asDF
+
+options:
+    - name: data
+      type: Data
+      requiresMissings: true
+      description:
+          R: the data as a data frame
+    - name: intensity
+      title: Membranous tumour intensity (0-3)
+      type: Variable
+      suggested: [continuous]
+      permitted: [numeric]
+      description:
+          R: numeric column containing grade 0, 1, 2, or 3
+    - name: percent
+      title: Positive tumour cells (whole %, 0-100)
+      type: Variable
+      suggested: [continuous]
+      permitted: [numeric]
+      description:
+          R: numeric column containing whole percentages of positive tumour cells
+    - name: scoreOV
+      title: Save IRS to data
+      type: Output
+...

@@ -80,7 +80,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     "independent_continuous_factor"     = "horizontal group-comparison plot",
                     "repeated_factor_continuous"        = "within-subjects violin plot",
                     "repeated_factor_factor"            = "alluvial diagram",
-                    plot_type
+                    # a variable with no usable values has no detectable type, hence no plot
+                    if (grepl("unknown", plot_type, fixed = TRUE)) "this analysis" else plot_type
                 )
             },
 
@@ -1232,7 +1233,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         .n_grp <- length(unique(prepared_data$data[[.gv]][.cc_dg]))
                         if (.n_grp < 2) {
                             jmvcore::reject(.fmt(
-                                .("'{var}' has a single level with complete observations, so there is nothing to compare against. Any test or effect size shown describes one group on its own. Choose a grouping variable with at least two levels."),
+                                .("'{var}' has a single level with complete observations, so there is nothing to compare against. Choose a grouping variable with at least two levels."),
                                 var = .gv
                             ))
                         }
@@ -1281,8 +1282,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         .vals <- prepared_data$data[[.dv]][.cc_dg]
                         if (length(.vals) > 0 && length(unique(.vals)) < 2) {
                             jmvcore::reject(.fmt(
-                                .("'{var}' takes a single value, so it cannot be compared across groups. Note that a constant numeric variable is also read as categorical by the automatic plot selection, which changes the analysis type - the plot below is '{plotType}'. Choose an outcome that varies."),
-                                var = .dv, plotType = private$.plotTypeLabel(analysis_info$plot_type)
+                                .("'{var}' takes a single value, so it cannot be compared across groups. Choose an outcome that varies."),
+                                var = .dv
                             ))
                         }
                     }

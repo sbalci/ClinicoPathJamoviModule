@@ -43,8 +43,13 @@ val_parse_stats <- function(res) {
   )
 }
 
-val_notices <- function(res) {
-  paste(as.character(res$notices$content), collapse = "\n")
+# Notices are native jmvcore::Notice items (helper-notices.R); unusable input is refused with
+# jmvcore::reject(). val_error() reads that message from a run made as jamovi makes it.
+val_notices <- function(res) .native_notice_text(res)
+val_error <- function(analysis) {
+  analysis$run(noThrow = TRUE)
+  err <- analysis$results$.__enclos_env__$private$.error
+  if (is.null(err)) "" else err
 }
 
 # ==============================================================================
@@ -182,15 +187,16 @@ test_that("C14: selective NA omission ignores unused NA column and discloses use
   expect_match(val_notices(res), "1 of 4 rows")
 })
 
-test_that("C15: invalid weights (Inf, negative, zero in distance) are refused with actionable notices", {
+test_that("C15: invalid weights (Inf, negative, zero in distance) are refused with an actionable message", {
   # Oracle: domain limits of shortest-path edge lengths
   d_inf <- data.frame(from = factor(c("A","B")), to = factor(c("B","C")), w = c(1, Inf))
   d_neg <- data.frame(from = factor(c("A","B")), to = factor(c("B","C")), w = c(1, -2))
   d_z   <- data.frame(from = factor(c("A","B")), to = factor(c("B","C")), w = c(1, 0))
 
-  expect_match(val_notices(jjarcdiagram(data = d_inf, source = "from", target = "to", weight = "w")), "Invalid edge weights")
-  expect_match(val_notices(jjarcdiagram(data = d_neg, source = "from", target = "to", weight = "w")), "Negative Edge Weights")
-  expect_match(val_notices(jjarcdiagram(data = d_z,   source = "from", target = "to", weight = "w", weightMode = "distance")), "Zero Edge Distances")
+  expect_error(jjarcdiagram(data = d_inf, source = "from", target = "to", weight = "w"), "must be finite numeric values")
+  expect_error(jjarcdiagram(data = d_neg, source = "from", target = "to", weight = "w"), "1 of 2 edge weights in 'w' are negative")
+  expect_error(jjarcdiagram(data = d_z,   source = "from", target = "to", weight = "w", weightMode = "distance"),
+               "1 of 2 edge weights in 'w' are zero")
 })
 
 test_that("C17/C18: density interpretation and size/density guard thresholds fire at exact boundaries", {
@@ -301,10 +307,10 @@ test_that("C09/C10 [VAL-jjarcdiagram-03]: extreme weight scales (1e12 strength, 
 test_that("C13 [VAL-jjarcdiagram-04]: all-self-loop data refuses cleanly without crashing", {
   # Oracle: explicit refusal contract for degenerate 0-edge input
   d <- data.frame(from = factor(c("A", "B")), to = factor(c("A", "B")), w = c(1, 2))
-  expect_no_error(res_t <- jjarcdiagram(data = d, source = "from", target = "to", weight = "w", aggregateEdges = TRUE, showStats = TRUE))
-  expect_match(val_notices(res_t), "ERROR")
-  expect_no_error(res_f <- jjarcdiagram(data = d, source = "from", target = "to", weight = "w", aggregateEdges = FALSE, showStats = TRUE))
-  expect_match(val_notices(res_f), "ERROR")
+  for (agg in c(TRUE, FALSE))
+    expect_error(jjarcdiagram(data = d, source = "from", target = "to", weight = "w",
+                              aggregateEdges = agg, showStats = TRUE),
+                 "All 2 edge(s) were self-loops", fixed = TRUE, info = agg)
 })
 
 test_that("C14 [VAL-jjarcdiagram-05]: explicit NA factor levels via addNA() are excluded rather than crashing", {
@@ -435,8 +441,7 @@ test_that("AUD-jjarcdiagram-01: Valid -> Invalid -> Valid R6 lifecycle clears st
 
   a$.__enclos_env__$private$.options <- Opts$new(source = "from", target = "to", weight = "w",
                                                  weightMode = "distance", showStats = TRUE, showSummary = TRUE)
-  a$run()
-  expect_match(val_notices(a$results), "Zero Edge Distances")
+  expect_match(val_error(a), "1 of 3 edge weights in 'w' are zero", fixed = TRUE)
   expect_identical(val_strip_html(a$results$todo$content), "")
   expect_identical(val_strip_html(a$results$networkStats$content), "")
   expect_identical(val_strip_html(a$results$reportSentence$content), "")
@@ -503,30 +508,27 @@ test_that("REV-jjarcdiagram-01: directed = TRUE renders subtitle visibly inside 
   expect_false(identical(render_md5(FALSE), render_md5(TRUE)))
 })
 
-test_that("REV-jjarcdiagram-02: notices sort by severity priority (ERROR above INFO)", {
-  # Oracle: ERROR must precede INFO even when analysisPreset emits an INFO notice first.
-  d <- data.frame(from = factor(c("A", "B")), to = factor(c("B", "C")), w = c(-1, 2))
+test_that("REV-jjarcdiagram-02: notices sort by severity priority (strong warning above INFO)", {
+  # Oracle: the preset's INFO notice is raised before the small-network strong warning,
+  # and must still be shown below it.
+  d <- data.frame(from = factor(c("A", "B")), to = factor(c("B", "C")), w = c(1, 2))
   res <- jjarcdiagram(data = d, source = "from", target = "to", weight = "w",
                       analysisPreset = "patient_network")
-  txt <- as.character(res$notices$content)
-  err_pos  <- regexpr("ERROR: Negative Edge Weights", txt, fixed = TRUE)
-  info_pos <- regexpr("Analysis Preset Active", txt, fixed = TRUE)
-  expect_gt(err_pos, 0L)
-  expect_gt(info_pos, 0L)
-  expect_lt(err_pos, info_pos)
+  expect_true(.native_notice_has(res, "STRONG_WARNING", "Very Small Network"))
+  expect_true(.native_notice_has(res, "INFO", "Analysis Preset Active"))
+  expect_identical(.native_notice_types(res), c("STRONG_WARNING", "INFO"))
 })
 
-test_that("REV-jjarcdiagram-03: 0-row dataset emits No Data Available ERROR notice and .plot() returns FALSE", {
+test_that("REV-jjarcdiagram-03: 0-row dataset is refused as No data available and .plot() returns FALSE", {
   Class <- getFromNamespace("jjarcdiagramClass", "ClinicoPath")
   Opts  <- getFromNamespace("jjarcdiagramOptions", "ClinicoPath")
   d0 <- data.frame(from = factor(character(0)), to = factor(character(0)))
   a <- Class$new(Opts$new(source = "from", target = "to"), d0)
-  a$run()
-  expect_match(val_notices(a$results), "ERROR: No Data Available")
+  expect_match(val_error(a), "No data available", fixed = TRUE)
   expect_false(isTRUE(a$.__enclos_env__$private$.plot(a$results$plot, NULL, NULL)))
 })
 
-test_that("REV-jjarcdiagram-04: pure data-route plot does not bloat state and returns FALSE on invalid data", {
+test_that("REV-jjarcdiagram-04: pure data-route plot does not bloat state and draws nothing on invalid data", {
   Class <- getFromNamespace("jjarcdiagramClass", "ClinicoPath")
   Opts  <- getFromNamespace("jjarcdiagramOptions", "ClinicoPath")
   d_ok <- data.frame(from = factor(c("A", "B")), to = factor(c("B", "C")), w = c(1, 2))
@@ -537,8 +539,9 @@ test_that("REV-jjarcdiagram-04: pure data-route plot does not bloat state and re
 
   d_bad <- data.frame(from = factor(c("A", "B")), to = factor(c("B", "C")), w = c(-1, 2))
   a_bad <- Class$new(Opts$new(source = "from", target = "to", weight = "w"), d_bad)
-  a_bad$run()
-  expect_false(isTRUE(a_bad$.__enclos_env__$private$.plot(a_bad$results$plot, NULL, NULL)))
+  expect_match(val_error(a_bad), "1 of 2 edge weights in 'w' are negative", fixed = TRUE)
+  expect_error(a_bad$.__enclos_env__$private$.plot(a_bad$results$plot, NULL, NULL),
+               "1 of 2 edge weights in 'w' are negative", fixed = TRUE)
 })
 
 test_that("SEC-jjarcdiagram-01: .sourcifyOption() blocks syntax-pane argument injection across all shapes", {
@@ -602,7 +605,7 @@ test_that("SEC-jjarcdiagram-01: .sourcifyOption() blocks syntax-pane argument in
   check_no_injection(an_cvec)
 })
 
-test_that("SEC-jjarcdiagram-02: .validateOptions() blocks out-of-range numeric and invalid enum values", {
+test_that("SEC-jjarcdiagram-02: out-of-range numeric and invalid enum values are refused", {
   Class <- getFromNamespace("jjarcdiagramClass", "ClinicoPath")
   Opts  <- getFromNamespace("jjarcdiagramOptions", "ClinicoPath")
   d <- data.frame(src = factor(c("A", "B")), tgt = factor(c("B", "C")), w = c(1, 2))
@@ -610,15 +613,19 @@ test_that("SEC-jjarcdiagram-02: .validateOptions() blocks out-of-range numeric a
   an_alpha <- Class$new(Opts$new(source = "src", target = "tgt", weight = "w"), d)
   o_a <- an_alpha$options$option("arcTransparency")
   o_a$value <- 2.5
-  an_alpha$run(noThrow = TRUE)
-  expect_match(val_notices(an_alpha$results), "ERROR: Invalid Option Value")
-  expect_false(isTRUE(an_alpha$.__enclos_env__$private$.plot(an_alpha$results$plot, NULL, NULL)))
+  # jmvcore refuses the value in init(); .validateOptions() refuses it again in .run() and .plot().
+  guard <- "outside their permitted range"
+  an_alpha$init(noThrow = TRUE)
+  expect_match(an_alpha$results$.__enclos_env__$private$.error,
+               "arcTransparency must be between 0 and 1", fixed = TRUE)
+  expect_match(val_error(an_alpha), guard, fixed = TRUE)
+  expect_error(an_alpha$.__enclos_env__$private$.plot(an_alpha$results$plot, NULL, NULL), guard, fixed = TRUE)
 
   an_mode <- Class$new(Opts$new(source = "src", target = "tgt", weight = "w"), d)
   o_m <- an_mode$options$option("weightMode")
   o_m$value <- "bogus"
-  an_mode$run(noThrow = TRUE)
-  expect_match(val_notices(an_mode$results), "ERROR: Invalid Option Value")
+  an_mode$init(noThrow = TRUE)
+  expect_match(val_error(an_mode), guard, fixed = TRUE)
 })
 
 test_that("FIX-jjarcdiagram-01: .r.yaml clearWith covers all option-dependent result panels", {
@@ -627,7 +634,8 @@ test_that("FIX-jjarcdiagram-01: .r.yaml clearWith covers all option-dependent re
   ry <- yaml::read_yaml(ry_path)
   by_name <- stats::setNames(ry$items, vapply(ry$items, `[[`, character(1), "name"))
 
-  expect_true(all(c("plotTitle", "sortNodes", "weightMode", "analysisPreset") %in% by_name$notices$clearWith))
+  # Notices are not declared here: they are native items that every run builds again.
+  expect_false("notices" %in% names(by_name))
   expect_true(all(c("source", "target", "analysisPreset") %in% by_name$instructions$clearWith))
   expect_true("colorByGroup" %in% by_name$reportSentence$clearWith)
 })

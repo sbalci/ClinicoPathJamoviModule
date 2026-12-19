@@ -1787,18 +1787,11 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             # on 12000 rows with 4 planted gross outliers - only the 1 that was
             # sampled could be found.
             subsampled <- !is.null(original_n) && original_n != n_total
-            scope_text <- if (subsampled) {
-                sprintf(.("a random subsample of %d observations drawn from the %d-observation dataset"),
-                        n_total, original_n)
-            } else {
-                sprintf(.("your dataset of %d observations"), n_total)
-            }
             sampling_caveat <- if (subsampled) {
-                sprintf(paste0(
-                    " ",
-                    .("<strong>Because only %d of %d observations were analyzed, this count is a lower bound:</strong> outliers among the %d rows that were not sampled cannot be detected. Analyze the full dataset, or fewer variables at a time, if you need a complete list.")),
+                sprintf(
+                    .("<strong>Because only %d of %d observations were analyzed, this count is a lower bound:</strong> outliers among the %d rows that were not sampled cannot be detected. Analyze the full dataset, or fewer variables at a time, if you need a complete list."),
                     n_total, original_n, original_n - n_total)
-            } else ""
+            }
 
             # Composite outlier score via shared helper (per-method proportion)
             proportion_outlier <- private$.compute_outlier_proportion(outlier_results)
@@ -1949,6 +1942,13 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             )
 
             # Create the summary HTML
+            # library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: one whole sentence per case; the
+            #   caveat is its own sentence, joined in code
+            found_text <- if (subsampled) {
+                .pasteT(.("<strong>What we found:</strong> In a random subsample of {nTotal} observations drawn from the {originalN}-observation dataset across {nVars} variable(s), we identified {nOutliers} potential outlier(s) ({pctSummary}) using {methodDesc}."), nTotal = n_total, originalN = original_n, nVars = n_vars, nOutliers = n_outliers, pctSummary = pct_summary, methodDesc = method_desc)
+            } else {
+                .pasteT(.("<strong>What we found:</strong> In your dataset of {nTotal} observations across {nVars} variable(s), we identified {nOutliers} potential outlier(s) ({pctSummary}) using {methodDesc}."), nTotal = n_total, nVars = n_vars, nOutliers = n_outliers, pctSummary = pct_summary, methodDesc = method_desc)
+            }
             action_para <- if (n_outliers == 0) {
                 paste0("<p>", .pasteT(.("<strong>What this means:</strong> {actionText}"), actionText = action_text), "</p>")
             } else {
@@ -1958,7 +1958,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 .("Plain Language Summary"),
                 paste0(
                     "<p>",
-                    .pasteT(.("<strong>What we found:</strong> In {scopeText} across {nVars} variable(s), we identified {nOutliers} potential outlier(s) ({pctSummary}) using {methodDesc}.{samplingCaveat}"), scopeText = scope_text, nVars = n_vars, nOutliers = n_outliers, pctSummary = pct_summary, methodDesc = method_desc, samplingCaveat = sampling_caveat),
+                    paste(c(found_text, sampling_caveat), collapse = " "),
                     "</p><p>",
                     .pasteT(.("<strong>Clinical interpretation:</strong> {clinicalContext}"), clinicalContext = clinical_context),
                     "</p>",

@@ -153,15 +153,15 @@ test_that("S2-1: kappaSizeFixedN normalizes/sorts engine props, restores binary 
 
     # American spelling: enroll (not enrol) in kappaSizeCI and kappaSizeFixedN notices
     r_ci <- suppressWarnings(fn_ci())
-    expect_match(r_ci$notices$content, "enroll above", fixed = TRUE)
-    expect_false(grepl("\\benrol\\b", r_ci$notices$content, ignore.case = TRUE))
+    expect_match(.kappa_notes(r_ci), "enroll above", fixed = TRUE)
+    expect_false(grepl("\\benrol\\b", .kappa_notes(r_ci), ignore.case = TRUE))
 
     r_low <- suppressWarnings(fn_fixed(
         outcome = "2", kappa0 = 0.20, props = "0.20, 0.80", raters = "2",
         alpha = 0.05, n = 15L
     ))
-    expect_match(r_low$notices$content, "Enroll more subjects", fixed = TRUE)
-    expect_false(grepl("\\benrol\\b", r_low$notices$content, ignore.case = TRUE))
+    expect_match(.kappa_notes(r_low), "Enroll more subjects", fixed = TRUE)
+    expect_false(grepl("\\benrol\\b", .kappa_notes(r_low), ignore.case = TRUE))
 })
 
 test_that("S2-2: Bhapkar does not blow up to ~1e16 under 100% one-way discordance", {

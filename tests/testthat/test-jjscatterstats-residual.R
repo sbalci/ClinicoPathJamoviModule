@@ -13,7 +13,7 @@ rs_run <- function(dat, ...) {
     a
 }
 rs_warn <- function(a) {
-    v <- tryCatch(a$results$warnings$content, error = function(e) "")
+    v <- tryCatch(.native_notice_text(a$results), error = function(e) "")
     if (is.null(v)) "" else v
 }
 # Render on a real device AND keep the object that was printed: R6 methods resolve
@@ -62,7 +62,6 @@ test_that("an infinite value is removed and reported instead of silently voiding
 
     a <- rs_run(d, resultssubtitle = TRUE)
     expect_match(rs_warn(a), "Non-finite values removed")
-    expect_true(a$results$warnings$visible)
 
     cp <- rs_capture(a, ".plot", a$results$plot)
     expect_null(cp$err)
@@ -95,13 +94,17 @@ test_that(".plot3 no longer wipes the Warnings panel written by .run()", {
     d <- rs_xy(); d$const <- 5
     a <- rs_run(d, dep = "const", grvar = "g", colorvar = "g",
                 typestatistics = "robust", resultssubtitle = TRUE)
-    expect_match(rs_warn(a), "One test per group")
     expect_match(rs_warn(a), "'const'", fixed = TRUE)
-
+    # no group has a test here, so there is no multiplicity to report
+    expect_false(grepl("One test per group", rs_warn(a), fixed = TRUE))
     rs_capture(a, ".plot3", a$results$plot3)
-    after <- rs_warn(a)
-    expect_match(after, "One test per group")     # multiplicity note survived the render
-    expect_match(after, "'const'", fixed = TRUE)  # and the note NAMING the constant column
+    expect_match(rs_warn(a), "'const'", fixed = TRUE)   # the note NAMING the constant column
+
+    b <- rs_run(d, dep = "x", grvar = "g", colorvar = "g",
+                typestatistics = "robust", resultssubtitle = TRUE)
+    expect_match(rs_warn(b), "One test per group")
+    rs_capture(b, ".plot3", b$results$plot3)
+    expect_match(rs_warn(b), "One test per group")      # multiplicity note survived the render
 })
 
 
@@ -112,7 +115,7 @@ test_that("the ggpubr panel labels its coefficient with the symbol of the method
         rs_labels(rs_capture(a, ".plotGGPubr", a$results$ggpubrPlot)$plot)
     }
     expect_match(label_of(ggpubrCorrMethod = "spearman", typestatistics = "nonparametric"),
-                 "italic(rho)", fixed = TRUE)
+                 "rho == ", fixed = TRUE)
     expect_match(label_of(ggpubrCorrMethod = "pearson", typestatistics = "parametric"),
                  "italic(R)", fixed = TRUE)
 })

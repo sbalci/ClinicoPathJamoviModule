@@ -821,7 +821,10 @@ When a translated fragment is assigned to a variable and interpolated into anoth
 later (e.g. `checkdata.b.R:2209,:2252` nesting a `.()` reason inside `.("Not assessed - {reason}")`,
 producing `«Not assessed - «…»»`), or split across two arguments of an HTML helper
 (`dataquality.b.R:2123`, `li(.("…"), .("- may represent…"))`), only exercising the final text
-under a pseudo-translator exposes it.
+under a pseudo-translator exposes it (both fixed 2026-12-17). Read each nested marker: an option
+label or a `{title}: {detail}` pair is a legitimate fill; a word or phrase that takes a case ending in
+its sentence ("Computed on the selected varying *numeric* variables") belongs in the template, with
+its tags inside.
 
 ---
 
@@ -1700,7 +1703,11 @@ msgfmt -c -o /dev/null <module>/jamovi/i18n/tr.po
 Run it on the **umbrella** catalog as well as the module's. For meddecide, ClinicoPathDescriptives
 and OncoPath, `_updateModules.R` copies the umbrella's `jamovi/i18n/tr.po` over the module's
 (`i18n_files` in `_updateModules_config.yaml`). A translation written only in the module is
-overwritten at the next regeneration.
+overwritten at the next regeneration. `python3 tools/release_gate.py --root ../<Module>` names each
+one (`check_i18n_umbrella_sync`, WARN); add it to the umbrella `tr.po` before regenerating.
+
+REVIEW counts everything reworded since `--base`, so state the base: on 2026-12-17
+ClinicoPathDescriptives read 0 from `6fc77a2` and 760 from `63bfdcb`.
 
 Match on the catalog's text, not on the R source. An R literal holds `—` where the `.po` holds
 "—", so a script that reads old strings out of `.b.R` misses those entries. That is how four

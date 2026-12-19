@@ -25,7 +25,7 @@ test_that("jwaffle handles warnings, captions, and todo text correctly", {
         groups = "Category"
     )
     
-    html_content <- results$warnings$content
+    html_content <- .native_notice_text(results)
     expect_match(html_content, "Small Sample")
     
     # Test 2: Rare Category Warning (N >= 30)
@@ -39,7 +39,7 @@ test_that("jwaffle handles warnings, captions, and todo text correctly", {
         groups = "Category"
     )
     
-    html_content_large <- results_large$warnings$content
+    html_content_large <- .native_notice_text(results_large)
     expect_match(html_content_large, "Rare Categories")
     expect_match(html_content_large, "C") # Should mention category C
     

@@ -46,7 +46,7 @@ test_that("jjwithinstats handles presets, N reporting, and ggpubr correctly", {
         clinicalpreset = "biomarker"
     )
     
-    html_preset <- results_preset$warnings$content
+    html_preset <- .native_notice_text(results_preset)
     expect_match(html_preset, "Biomarker tracking \\(guidance only\\)")
     
     # Test 3: ggpubr execution (Paired)

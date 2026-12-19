@@ -272,6 +272,8 @@ options:
       options:
         - title: "Clinical"
           name: clinical
+        - title: "jamovi (follow global)"
+          name: jamovi
         - title: "Minimal"
           name: minimal
         - title: "Classic"

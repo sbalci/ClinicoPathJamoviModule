@@ -17,9 +17,8 @@ test_that("lollipop handles warnings and validation correctly", {
         highlight = NULL
     )
     
-    # Check if warnings panel is visible and contains expected message
-    expect_true(results$notices$visible)
-    html_content <- results$notices$content
+    # The user is shown the expected message
+    html_content <- .native_notice_text(results)
     expect_match(html_content, "Small Sample Size")
     
     # Test 2: Duplicate Observations Warning (Aggregation = None)
@@ -37,7 +36,7 @@ test_that("lollipop handles warnings and validation correctly", {
         aggregation = "none"
     )
     
-    html_content_dups <- results_dups$notices$content
+    html_content_dups <- .native_notice_text(results_dups)
     expect_match(html_content_dups, "Duplicate Groups Detected")
     expect_match(html_content_dups, "Data aggregation")
     
@@ -51,7 +50,7 @@ test_that("lollipop handles warnings and validation correctly", {
         aggregation = "mean"
     )
     
-    html_content_agg <- results_agg$notices$content
+    html_content_agg <- .native_notice_text(results_agg)
     # Depending on implementation, it might be NULL or just missing the specific warning
     if (!is.null(html_content_agg)) {
         expect_no_match(html_content_agg, "Multiple observations per group detected")
@@ -76,7 +75,7 @@ test_that("lollipop handles warnings and validation correctly", {
         colorThreshold = 0
     )
     
-    html_content_color <- results_color$notices$content
+    html_content_color <- .native_notice_text(results_color)
     expect_match(html_content_color, "Conditional Coloring")
     expect_match(html_content_color, "drawn in orange")
     

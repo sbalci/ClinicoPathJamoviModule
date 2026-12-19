@@ -110,6 +110,8 @@ options:
       title: Heatmap Color Theme
       type: List
       options:
+        - title: jamovi (follow global)
+          name: jamovi
         - title: Color-blind safe (viridis)
           name: viridis
         - title: Color-blind safe (plasma)
@@ -681,12 +683,16 @@ options:
       - numeric
       description:
         R: One numeric column per independent reader, on the same score scale.
+    # level-as-string: one label shared by every reader column, which a LevelSelector cannot list;
+    #   .paReaderPrepare() rejects a label that matches no level and lists the levels
     - name: readerPositive
       title: Reader positive label
       type: String
       default: ''
       description:
         R: Exact positive label shared by binary reader columns. Other labels are excluded as indeterminate.
+    # level-as-string: one label shared by every reader column, which a LevelSelector cannot list;
+    #   .paReaderPrepare() rejects a label that matches no level and lists the levels
     - name: readerNegative
       title: Reader negative label
       type: String
@@ -699,12 +705,18 @@ options:
       default: true
       description:
         R: Compute each reader against the optional reference; agreement remains available without a reference.
+    # level-as-string: referenceStandard is optional and a Level is always a required R argument,
+    #   so a Level here would break every existing call; .paReaderPrepare() rejects a label
+    #   that matches no level of the reference and lists the levels
     - name: referencePositive
       title: Reference positive label
       type: String
       default: ''
       description:
         R: Exact positive reference classification.
+    # level-as-string: referenceStandard is optional and a Level is always a required R argument,
+    #   so a Level here would break every existing call; .paReaderPrepare() rejects a label
+    #   that matches no level of the reference and lists the levels
     - name: referenceNegative
       title: Reference negative label
       type: String
@@ -873,6 +885,9 @@ options:
       title: Account for nondiagnostic readings
       type: Bool
       default: false
+    # level-as-string: one label shared by every reader column (a numeric code in the numeric
+    #   workflow), which a LevelSelector cannot list; with factor readers .paReaderPrepare()
+    #   rejects a label that is not one of their levels and lists the levels
     - name: readerNondiagnosticLevel
       title: Exact nondiagnostic label
       type: String

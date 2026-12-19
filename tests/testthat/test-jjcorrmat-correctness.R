@@ -280,7 +280,7 @@ test_that("jjcorrmat partial correlations require 3+ variables", {
     dep = c("var1", "var2"),
     partial = TRUE
   )
-  expect_match(res$warnings$content, "Partial correlations require at least 3 variables")
+  expect_match(.native_notice_text(res), "Partial correlations require at least 3 variables")
 })
 
 test_that("jjcorrmat partial correlations work with 3+ variables", {
@@ -514,7 +514,7 @@ test_that("jjcorrmat validates minimum sample size", {
     data = small_data,
     dep = c("var1", "var2", "var3")
   )
-  expect_match(res$warnings$content, "Small sample size")
+  expect_match(.native_notice_text(res), "Small sample size")
 })
 
 test_that("jjcorrmat warns about too many variables", {
@@ -528,7 +528,7 @@ test_that("jjcorrmat warns about too many variables", {
     data = test_data,
     dep = names(test_data)
   )
-  expect_match(res$warnings$content, "may be complex to interpret")
+  expect_match(.native_notice_text(res), "may be complex to interpret")
 })
 
 test_that("jjcorrmat handles constant variables", {

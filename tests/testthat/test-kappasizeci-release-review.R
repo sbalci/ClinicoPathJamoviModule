@@ -155,8 +155,8 @@ test_that("the notices panel never gives opposite rater advice in one run", {
     skip_if_not_installed("kappaSize")
     # Needs a design that is sparse on the POOLED cells and above 1,000. No binary design is (its
     # pooled cells hold about rho * p * n subjects), so a rare category of three: n = 1494.
-    txt <- ci_run(outcome = "3", props = "0.01, 0.01, 0.98", raters = "4",
-                  kappa0 = 0.60, kappaL = 0.50, kappaU = 0.70)$notices$content
+    txt <- .kappa_notes(ci_run(outcome = "3", props = "0.01, 0.01, 0.98", raters = "4",
+                  kappa0 = 0.60, kappaL = 0.50, kappaU = 0.70))
     expect_match(txt, "Sparse categories")
     expect_match(txt, "very large and may be")
     expect_match(txt, "using fewer raters", fixed = TRUE)
@@ -167,9 +167,9 @@ test_that("the notices panel never gives opposite rater advice in one run", {
 
 test_that("a binary outcome is not told to collapse categories it does not have", {
     skip_if_not_installed("kappaSize")
-    bin <- ci_run(outcome = "2", props = "0.05, 0.95", raters = "6")$notices$content
-    cat5 <- ci_run(outcome = "5", props = "0.02,0.02,0.02,0.02,0.92",
-                   raters = "6")$notices$content
+    bin <- .kappa_notes(ci_run(outcome = "2", props = "0.05, 0.95", raters = "6"))
+    cat5 <- .kappa_notes(ci_run(outcome = "5", props = "0.02,0.02,0.02,0.02,0.92",
+                   raters = "6"))
     expect_match(bin, "Sparse categories")
     expect_false(grepl("collapsing rare", bin, fixed = TRUE))
     expect_match(cat5, "collapsing rare", fixed = TRUE)
@@ -336,13 +336,13 @@ test_that("kappaSize's sparse-cell caveat reaches the notices panel", {
     res <- ci_run(outcome = "5", props = "0.01, 0.04, 0.15, 0.30, 0.50")
     expect_equal(ci_n(res), 53L)
     expect_match(res$text_summary$content, "less than five")
-    expect_match(res$notices$content, "Sparse categories")
+    expect_match(.kappa_notes(res), "Sparse categories")
     # wording tightened when the rule moved from kappaSize's marginal check to Cochran's rule
     # on the agreement-pattern cells: the approximation being leaned on is the chi-square one
-    expect_match(res$notices$content, "large-sample chi-square approximation")
+    expect_match(.kappa_notes(res), "large-sample chi-square approximation")
 
     # and it is not raised when every category is well populated
-    expect_false(grepl("Sparse categories", ci_run()$notices$content))
+    expect_false(grepl("Sparse categories", .kappa_notes(ci_run())))
 })
 
 
@@ -387,24 +387,24 @@ test_that("sparseness is judged on the test's goodness-of-fit cells, not the out
     # kappaSize prints nothing. (Before VAL-kappaSizeCI-02 the notice judged the 7 unpooled cells.)
     res <- ci_run(raters = "6")
     expect_false(grepl("less than five", res$text_summary$content))   # engine stays silent
-    expect_match(res$notices$content, "Sparse categories")
-    expect_match(res$notices$content, "goodness-of-fit cells")
-    expect_match(res$notices$content, "the number of cells below 5 is 1 of 3", fixed = TRUE)
+    expect_match(.kappa_notes(res), "Sparse categories")
+    expect_match(.kappa_notes(res), "goodness-of-fit cells")
+    expect_match(.kappa_notes(res), "the number of cells below 5 is 1 of 3", fixed = TRUE)
 
     for (design in list(list(props = "0.10, 0.90", raters = "6"),
                         list(outcome = "3", props = "0.20, 0.60, 0.20", raters = "3")))
-        expect_match(do.call(ci_run, design)$notices$content, "Sparse categories",
+        expect_match(.kappa_notes(do.call(ci_run, design)), "Sparse categories",
                      info = paste(unlist(design), collapse = "/"))
     # p = .05 with 4 raters was sparse at the fixed-proportion n (211). At the reported n, which
     # now also covers re-estimating the proportions (251, IR-kappaSizeCI-01), its pooled cells hold
     # 218 / 28 / 5.0 and 232 / 9.3 / 10.0 at the two limits: Cochran's rule is met, so it is quiet.
     expect_false(grepl("Sparse categories",
-                       ci_run(props = "0.05, 0.95", raters = "4")$notices$content, fixed = TRUE))
+                       .kappa_notes(ci_run(props = "0.05, 0.95", raters = "4")), fixed = TRUE))
 
     # well-populated designs stay quiet
-    expect_false(grepl("Sparse categories", ci_run()$notices$content))
+    expect_false(grepl("Sparse categories", .kappa_notes(ci_run())))
     expect_false(grepl("Sparse categories",
-                       ci_run(outcome = "4", props = "0.25, 0.25, 0.25, 0.25")$notices$content))
+                       .kappa_notes(ci_run(outcome = "4", props = "0.25, 0.25, 0.25, 0.25"))))
 })
 
 
@@ -412,11 +412,12 @@ test_that("the large-n warning no longer deletes the sparse-cell warning", {
     # `.buildNotices` built the large-n block with paste0(...) instead of paste0(warn, ...),
     # so whenever both conditions held only the large-n block survived.
     an <- ClinicoPath:::kappaSizeCIClass$new(options = ClinicoPath:::kappaSizeCIOptions$new())
-    build <- an$.__enclos_env__$private$.buildNotices
+    raw   <- an$.__enclos_env__$private$.buildNotices
+    build <- function(...) .kappa_built(raw(...))
     both <- build(5000, TRUE, sparse_min = 0.013, sparse_below5 = 6L, sparse_total = 7L)
     expect_match(both, "Sparse categories")
     expect_match(both, "very large and may be")
-    expect_equal(lengths(regmatches(both, gregexpr("<div", both))), 3L)  # sparse + large-n + info
+    expect_length(raw(5000, TRUE, sparse_min = 0.013, sparse_below5 = 6L, sparse_total = 7L)$notices, 2L)  # sparse + large-n
 
     only_sparse <- build(500, TRUE, sparse_min = 0.013, sparse_below5 = 6L, sparse_total = 7L)
     expect_match(only_sparse, "Sparse categories")
@@ -461,11 +462,11 @@ test_that("the sparse notice quotes one coherent confidence limit, not a mix of 
     })
     # each limit alone has exactly one cell below 5 -- so must the notice
     expect_equal(vapply(per, function(x) x$below5, integer(1)), c(1L, 1L))
-    expect_match(res$notices$content, "the number of cells below 5 is 1 of 3", fixed = TRUE)
-    expect_false(grepl("the number of cells below 5 is 2 of 3", res$notices$content, fixed = TRUE))
+    expect_match(.kappa_notes(res), "the number of cells below 5 is 1 of 3", fixed = TRUE)
+    expect_false(grepl("the number of cells below 5 is 2 of 3", .kappa_notes(res), fixed = TRUE))
 
     # and the count quoted is the smallest across the limits, from that same limit
-    expect_match(res$notices$content,
+    expect_match(.kappa_notes(res),
                  paste0("smallest expected count is ",
                         format(signif(min(vapply(per, function(x) x$min, numeric(1))), 2),
                                scientific = FALSE, trim = TRUE)),
@@ -480,12 +481,12 @@ test_that("a confidence limit with a negative expected cell is skipped, never pr
     skip_if_not_installed("kappaSize")
     res <- ci_run(outcome = "3", kappa0 = 0.60, kappaL = 0.40, kappaU = 0.99,
                   props = "0.99945, 0.0003, 0.0003", raters = "2")
-    expect_false(grepl("count is -", res$notices$content, fixed = TRUE))
+    expect_false(grepl("count is -", .kappa_notes(res), fixed = TRUE))
     expect_false(grepl("-", sub(".*smallest expected count is ([^ ]+).*", "\\1",
-                                res$notices$content), fixed = TRUE))
+                                .kappa_notes(res)), fixed = TRUE))
     # the rest of the notice panel still renders
-    expect_match(res$notices$content, "very large and may be")
-    expect_match(res$notices$content, "Methodology")
+    expect_match(.kappa_notes(res), "very large and may be")
+    expect_match(.kappa_notes(res), "Methodology")
 })
 
 
@@ -514,9 +515,9 @@ test_that("expected counts never reach the reader in scientific notation", {
         for (ra in c("2", "4", "6")) {
             r <- ci_run(outcome = if (lengths(strsplit(pr, ",")) == 3) "3" else "2",
                         props = pr, raters = ra, kappaL = 0.45)
-            if (grepl("Sparse categories", r$notices$content)) {
+            if (grepl("Sparse categories", .kappa_notes(r))) {
                 fired <- fired + 1L
-                if (grepl("count is [0-9.]+e[-+]", r$notices$content)) sci <- sci + 1L
+                if (grepl("count is [0-9.]+e[-+]", .kappa_notes(r))) sci <- sci + 1L
             }
         }
     expect_gt(fired, 0L)
@@ -569,13 +570,13 @@ test_that("the Notes state the answer before the Methodology (check-function-ful
     # `notices` is the first result item, so the n sat below ~410 words of method text.
     skip_if_not_installed("kappaSize")
     res <- ci_run(kappaL = 0.10, kappaU = 0.95)   # n = 19: sparse and small-sample panels fire
-    nt <- res$notices$content
+    nt <- .kappa_notes(res)
     expect_match(nt, "Required sample size: <b>19</b> subjects, each rated by both raters.", fixed = TRUE)
     pos <- vapply(c("Sparse categories.", "Required sample size: <b>", "Methodology."),
                   function(s) regexpr(s, nt, fixed = TRUE)[[1]], numeric(1))
     expect_true(all(pos > 0))
     expect_true(pos[1] < pos[2] && pos[2] < pos[3])
-    expect_match(ci_run()$notices$content, "Required sample size: <b>118</b> subjects", fixed = TRUE)
+    expect_match(.kappa_notes(ci_run()), "Required sample size: <b>118</b> subjects", fixed = TRUE)
 })
 
 
@@ -585,23 +586,23 @@ test_that("an extreme prevalence gets its own warning (check-function-full 2026-
     skip_if_not_installed("kappaSize")
     res <- ci_run(props = "0.02")
     expect_equal(ci_n(res), 855L)
-    expect_match(res$notices$content, "Rare category.", fixed = TRUE)
-    expect_match(res$notices$content, "expected in 2% of ratings", fixed = TRUE)
-    expect_match(res$notices$content, "about 17 of the 855 subjects", fixed = TRUE)
+    expect_match(.kappa_notes(res), "Rare category.", fixed = TRUE)
+    expect_match(.kappa_notes(res), "expected in 2% of ratings", fixed = TRUE)
+    expect_match(.kappa_notes(res), "about 17 of the 855 subjects", fixed = TRUE)
     # the same design written from the common side, and a rare category among five
-    expect_match(ci_run(props = "0.98")$notices$content, "Rare category.", fixed = TRUE)
-    expect_match(ci_run(outcome = "5", props = "0.01, 0.29, 0.30, 0.20, 0.20",
-                        kappaL = 0.5, kappaU = 0.7)$notices$content, "Rare category.", fixed = TRUE)
+    expect_match(.kappa_notes(ci_run(props = "0.98")), "Rare category.", fixed = TRUE)
+    expect_match(.kappa_notes(ci_run(outcome = "5", props = "0.01, 0.29, 0.30, 0.20, 0.20",
+                        kappaL = 0.5, kappaU = 0.7)), "Rare category.", fixed = TRUE)
     # at and above the 5% cut-off it stays quiet
-    expect_false(grepl("Rare category.", ci_run()$notices$content, fixed = TRUE))
-    expect_false(grepl("Rare category.", ci_run(props = "0.05")$notices$content, fixed = TRUE))
+    expect_false(grepl("Rare category.", .kappa_notes(ci_run()), fixed = TRUE))
+    expect_false(grepl("Rare category.", .kappa_notes(ci_run(props = "0.05")), fixed = TRUE))
     expect_true("Byrt1993" %in% yaml::yaml.load_file("../../jamovi/kappaSizeCI.r.yaml")$refs)
 })
 
 
 test_that("the Methodology says which interval the n is planned for (check-function-full 2026-10-16)", {
     skip_if_not_installed("kappaSize")
-    expect_match(ci_run()$notices$content,
+    expect_match(.kappa_notes(ci_run()),
                  "does not establish the requested precision for the Wald, Fisher-z or bootstrap intervals",
                  fixed = TRUE)
 })
@@ -668,7 +669,7 @@ test_that("a smallest expected count just under 5 is not printed as 5 (review-fu
     # signif(x, 2) turned 4.95-4.99 into "5", so ten binary designs read "the smallest expected count is 5,
     # and the number of cells below 5 is 1 of 3". Same guard as R/kappaSizePower.b.R .fmtCount (VAL-11).
     res <- ci_run(raters = "3", props = "0.24, 0.76", kappa0 = 0.50, kappaL = 0.30, kappaU = 0.70)
-    txt <- res$notices$content
+    txt <- .kappa_notes(res)
     expect_match(txt, "number of cells below 5 is 1 of 3", fixed = TRUE)
     m <- regmatches(txt, regexpr("smallest expected count is [0-9.]+", txt))
     expect_length(m, 1L)
@@ -702,7 +703,7 @@ test_that("method detail and the kappaSize summary are off by default; the cavea
     filled <- function(x) !is.null(x) && nzchar(x)
     expect_false(filled(off$text2$content))
     expect_false(filled(off$text_summary$content))
-    notes <- off$notices$content
+    notes <- .kappa_notes(off)
     expect_match(notes, "Required sample size: <b>62</b>", fixed = TRUE)
     expect_match(notes, "This is a planning expectation, not a guarantee.", fixed = TRUE)
     expect_match(notes, "model-based goodness-of-fit interval", fixed = TRUE)
@@ -715,15 +716,15 @@ test_that("method detail and the kappaSize summary are off by default; the cavea
     det <- run(showExplanations = TRUE)
     expect_true(det$text2$visible)
     expect_match(det$text2$content, "Required n = ", fixed = TRUE)
-    expect_match(det$notices$content, "Methodology.", fixed = TRUE)
+    expect_match(.kappa_notes(det), "Methodology.", fixed = TRUE)
     expect_false(det$text_summary$visible)
-    expect_false(grepl("reproduces the kappaSize package", det$notices$content, fixed = TRUE))
+    expect_false(grepl("reproduces the kappaSize package", .kappa_notes(det), fixed = TRUE))
 
     sm <- run(showSummary = TRUE)
     expect_true(sm$text_summary$visible)
     expect_match(sm$text_summary$content, "kappaSize's own search, above, reports 56", fixed = TRUE)
-    expect_match(sm$notices$content, "reproduces the kappaSize package", fixed = TRUE)
-    expect_false(grepl("Methodology.", sm$notices$content, fixed = TRUE))
+    expect_match(.kappa_notes(sm), "reproduces the kappaSize package", fixed = TRUE)
+    expect_false(grepl("Methodology.", .kappa_notes(sm), fixed = TRUE))
 
     # the checkboxes change what is shown, never the number
     both <- run(showExplanations = TRUE, showSummary = TRUE)
@@ -734,7 +735,8 @@ test_that("method detail and the kappaSize summary are off by default; the cavea
 
 test_that("the Methodology does not claim re-estimation when the restricted fit failed (review-function 2026-10-16)", {
     an    <- ClinicoPath:::kappaSizeCIClass$new(options = ClinicoPath:::kappaSizeCIOptions$new())
-    build <- an$.__enclos_env__$private$.buildNotices
+    raw   <- an$.__enclos_env__$private$.buildNotices
+    build <- function(...) .kappa_built(raw(...))
     failed <- build(190, alpha = 0.05, outcome = 3, raters = 3, rml_checked = FALSE,
                     props = c(0.11, 0.70, 0.19), show_details = TRUE)
     expect_match(failed, "could not be re-estimated", fixed = TRUE)
@@ -776,7 +778,7 @@ test_that("code strings are ASCII (R CMD check portability); the rendered caveat
     toks <- pd$text[pd$terminal & pd$token != "COMMENT"]
     expect_identical(toks[vapply(toks, function(s) any(utf8ToInt(s) > 127L), logical(1))],
                      character(0))
-    notes <- ci_run(showSummary = TRUE)$notices$content
+    notes <- .kappa_notes(ci_run(showSummary = TRUE))
     for (s in c("Cohen's or Fleiss' κ.", "this κ equals Cohen's κ",
                 "will “ensure” the limits — read it"))
         expect_match(notes, s, fixed = TRUE)
@@ -809,8 +811,8 @@ test_that("decimal-comma advice only when the comma reading parses in full (secu
 
 
 test_that("two raters read 'both raters'; three or more keep 'all N raters' (2026-10-16)", {
-    expect_match(ci_run()$notices$content, "each rated by both raters.", fixed = TRUE)
-    expect_match(ci_run(raters = "3")$notices$content, "each rated by all 3 raters.", fixed = TRUE)
+    expect_match(.kappa_notes(ci_run()), "each rated by both raters.", fixed = TRUE)
+    expect_match(.kappa_notes(ci_run(raters = "3")), "each rated by all 3 raters.", fixed = TRUE)
 })
 
 

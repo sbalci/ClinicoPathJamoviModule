@@ -626,12 +626,97 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         tab$addRow(rowKey = key, values = list(variable = key))
                     }
                 }
+                private$.initFinalfitColumns()
+            },
+
+            # A user's level label reaches a table cell or column title as HTML:
+            # break a "<" that would open a tag instead of escaping it.
+            .cellText = function(x) gsub("<(?=[A-Za-z/!?])", "< ", as.character(x), perl = TRUE),
+
+            # The finalfit table has one column per level of the grouping variable,
+            # between the two label columns and Total. The levels are known from the
+            # data header, so the columns are laid down here and the table does not
+            # restructure when the run finishes. .fillFinalfitTable() hides the column
+            # of a level that has no rows left (empty group levels are dropped in .run()).
+            .initFinalfitColumns = function() {
+                group <- self$options$group
+                if (is.null(group) || !identical(self$options$sty, "finalfit") ||
+                    !group %in% names(self$data))
+                    return()
+                private$.finalfitGroupColumns(levels(self$data[[group]]))
+            },
+
+            # Returns the column name of each level, adding the columns that are missing.
+            .finalfitGroupColumns = function(level_names) {
+                table <- self$results$finalfitTable
+                titles <- private$.cellText(level_names)
+                is_group <- grepl("^g[0-9]+$", names(table$columns))
+                existing <- vapply(table$columns[is_group], function(col) col$title, character(1))
+                out <- character(length(titles))
+                for (i in seq_along(titles)) {
+                    free <- setdiff(names(existing)[existing == titles[i]], out)
+                    if (length(free) > 0) {
+                        out[i] <- free[1]
+                    } else {
+                        out[i] <- paste0("g", length(existing) + 1L)
+                        table$addColumn(name = out[i], index = 2L + length(existing) + 1L,
+                                        title = titles[i], type = "text",
+                                        superTitle = private$.cellText(self$options$group))
+                        existing[out[i]] <- titles[i]
+                    }
+                }
+                out
+            },
+
+            # summary_factorlist() returns the finished grid as character columns:
+            # variable label, level (or "Mean (SD)"), one column per group level,
+            # Total, p. Until 2026-12-18 that frame was printed with
+            # kableExtra::kable(format = "html"); an HTML grid ignores the results
+            # theme and copies as markup (review guide section 26). The composite
+            # "n (%)" cells stay text. The p-value is a number column filled from
+            # the unrounded values .pvaluesFromFinalfit() computes with finalfit's
+            # own test choices, on the row where finalfit prints its 3-decimal p.
+            .fillFinalfitTable = function(df, pvalues) {
+                table <- self$results$finalfitTable
+                .deleteTableRows(table)
+                level_idx <- setdiff(seq_len(ncol(df)), c(1L, 2L, ncol(df) - 1L, ncol(df)))
+                group_cols <- private$.finalfitGroupColumns(names(df)[level_idx])
+                for (name in grep("^g[0-9]+$", names(table$columns), value = TRUE))
+                    table$getColumn(name)$setVisible(name %in% group_cols)
+
+                p_text <- trimws(as.character(df[[ncol(df)]]))
+                p_text[is.na(p_text)] <- ""
+                # one label row per variable, after the "Total N (%)" row, in myvars order
+                var_rows <- setdiff(which(nzchar(df[[1]])), 1L)
+                p_num <- if (!is.null(pvalues) && nrow(pvalues) == length(var_rows)) pvalues$p else NULL
+                for (i in seq_len(nrow(df))) {
+                    values <- list(label = private$.cellText(df[[1]][i]),
+                                   levels = private$.cellText(df[[2]][i]),
+                                   total = df[[ncol(df) - 1L]][i],
+                                   p = "")
+                    for (j in seq_along(level_idx))
+                        values[[group_cols[j]]] <- df[[level_idx[j]]][i]
+                    bound <- FALSE
+                    if (nzchar(p_text[i])) {
+                        p <- if (is.null(p_num)) NA_real_ else p_num[match(i, var_rows)]
+                        if (!is.finite(p)) {
+                            # No unrounded value: show finalfit's own figure.
+                            bound <- startsWith(p_text[i], "<")
+                            p <- suppressWarnings(as.numeric(sub("^<", "", p_text[i])))
+                        }
+                        if (is.finite(p)) values$p <- p
+                    }
+                    table$addRow(rowKey = i, values = values)
+                    if (bound && is.numeric(values$p))
+                        table$addFootnote(rowKey = i, col = "p", .("The p-value is below the value shown."))
+                }
             },
 
             .clearComputedResults = function(clear_method_note = TRUE) {
-                for (name in c("tablestyle1", "tablestyle2", "tablestyle3", "tablestyle4",
+                for (name in c("tablestyle1", "tablestyle3", "tablestyle4",
                                "summary", "qvalueExplanation", "testInformation"))
                     self$results$get(name)$setContent(" ")
+                .deleteTableRows(self$results$finalfitTable)
                 if (clear_method_note) {
                     self$results$todo2$setContent(" ")
                     self$results$todo2$setVisible(FALSE)
@@ -1025,7 +1110,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
 
                 # Generate table based on selected style. Each engine lives in its
                 # own method and returns the rendered HTML plus the per-variable
-                # p-values it displayed, or NULL after reporting its error.
+                # p-values it displayed, or NULL after reporting its error. The
+                # finalfit engine fills its native Table itself and returns no HTML.
                 private$.clearComputedResults(clear_method_note = FALSE)
                 built <- switch(sty,
                     arsenal   = private$.tableArsenal(mydata, myvars, mygroup, original_names_mapping),
@@ -1034,9 +1120,11 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     private$.tableTangram(mydata, formula, myvars, mygroup, original_names_mapping)
                 )
                 if (is.null(built)) return()
-                table_item <- switch(sty, arsenal = "tablestyle1", finalfit = "tablestyle2",
-                                     gtsummary = "tablestyle3", "tablestyle4")
-                self$results$get(table_item)$setContent(built$html)
+                if (!identical(sty, "finalfit")) {
+                    table_item <- switch(sty, arsenal = "tablestyle1",
+                                         gtsummary = "tablestyle3", "tablestyle4")
+                    self$results$get(table_item)$setContent(built$html)
+                }
 
                 # Completion note (INFO, rendered below the tables with the other notes)
                 n_vars <- length(myvars)
@@ -1394,13 +1482,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     ), error = function(e) { private$.reportTableError(e); NULL })
                 if (is.null(tablefinalfit)) return(NULL)
                 pvalues <- private$.pvaluesFromFinalfit(tablefinalfit, mydata, myvars, mygroup, name_mapping)
-                tablefinalfit <- kableExtra::kable(
-                    tablefinalfit,
-                    format = "html",
-                    digits = 1,
-                    escape = TRUE
-                )
-                list(html = tablefinalfit, pvalues = pvalues)
+                private$.fillFinalfitTable(tablefinalfit, pvalues)
+                list(html = NULL, pvalues = pvalues)
             },
 
             .tableGtsummary = function(mydata, myvars, mygroup, name_mapping) {
@@ -1613,6 +1696,10 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                         }
                     }
                 }
+                # gtsummary only Suggests kableExtra and jamovi installs Imports alone,
+                # so the dependency is declared here, where it is used. If the package
+                # is missing, as_kable_extra() stops with gtsummary's own message.
+                requireNamespace("kableExtra", quietly = TRUE)
                 tablegtsummary <-
                     gtsummary::as_kable_extra(tablegtsummary)
 

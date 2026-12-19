@@ -93,17 +93,17 @@ test_that("unadjusted multiple comparisons are flagged where the user can see it
     # The only mention of correction lived in the Statistical Assumptions panel, which is
     # showAssumptions: false by default, so ten unadjusted p-values came with no visible caveat.
     d <- five_groups()
-    n <- rg_run(d, show_stats = TRUE, p_adjust_method = "none")$results$notices$content
+    n <- .native_notice_text(rg_run(d, show_stats = TRUE, p_adjust_method = "none")$results)
     expect_match(n, "Unadjusted p-values")
     expect_match(n, "10 pairwise comparisons", fixed = TRUE)
     expect_match(n, "40%", fixed = TRUE)               # 1 - 0.95^10 = 0.401
 
     # silent once a correction is chosen, and silent when there is only one comparison
-    adj <- rg_run(d, show_stats = TRUE, p_adjust_method = "holm")$results$notices$content
+    adj <- .native_notice_text(rg_run(d, show_stats = TRUE, p_adjust_method = "holm")$results)
     expect_false(grepl("Unadjusted p-values", adj, fixed = TRUE))
     set.seed(3)
     two <- data.frame(v = rnorm(60, 10, 2), g = factor(rep(c("A", "B"), each = 30)))
-    one_cmp <- rg_run(two, show_stats = TRUE, p_adjust_method = "none")$results$notices$content
+    one_cmp <- .native_notice_text(rg_run(two, show_stats = TRUE, p_adjust_method = "none")$results)
     expect_false(grepl("Unadjusted p-values", one_cmp, fixed = TRUE))
 })
 
@@ -111,7 +111,7 @@ test_that("unadjusted multiple comparisons are flagged where the user can see it
 test_that("the copy-ready report names the tests actually run, not the one requested", {
     # Chance rejections in normality diagnostics must not change a prespecified
     # mean-comparison estimand. The report and table should retain Welch throughout.
-    a <- rg_run(five_groups(), show_stats = TRUE)
+    a <- rg_run(five_groups(), show_stats = TRUE, showReportSummary = TRUE)
     methods <- a$results$tests$asDF$method
     expect_equal(unique(methods), "Welch t-test")         # preserve the selected estimand
 
@@ -123,7 +123,7 @@ test_that("the copy-ready report names the tests actually run, not the one reque
     expect_match(rep_txt, "t-test")
 
     # the completion notice says so too
-    expect_match(a$results$notices$content, "Welch retained")
+    expect_match(.native_notice_text(a$results), "Welch retained")
 
     # when no switch occurs the wording stays simple
     set.seed(5)
@@ -168,8 +168,8 @@ test_that("unequal variance keeps Welch and does not switch to Wilcoxon", {
     expect_equal(tab$p_value[1], t.test(v ~ g, data = d)$p.value, tolerance = 1e-10)
 
     # but the user is still told the variances differ
-    expect_match(a$results$notices$content, "Unequal variances")
-    expect_match(a$results$notices$content, "Welch")
+    expect_match(.native_notice_text(a$results), "Unequal variances")
+    expect_match(.native_notice_text(a$results), "Welch")
 })
 
 
@@ -228,6 +228,6 @@ test_that("ordinary independent data does not raise an independence violation", 
     set.seed(6)
     d <- data.frame(v = rnorm(200, 10, 2),
                     g = factor(rep(c("G1", "G2", "G3", "G4"), each = 50)))
-    n <- rg_run(d, show_stats = TRUE)$results$notices$content
+    n <- .native_notice_text(rg_run(d, show_stats = TRUE)$results)
     expect_false(grepl("Independence Assumption Violation", n, fixed = TRUE))
 })

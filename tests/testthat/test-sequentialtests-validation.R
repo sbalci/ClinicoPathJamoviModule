@@ -190,7 +190,7 @@ test_that("VAL C51-C52: probability paths, caption and PPV/NPV curves are the ri
 
 
 test_that("VAL C39-C45: guard thresholds fire on the side the code states", {
-    fires <- function(title, ...) grepl(title, val_run(...)$notices$content, fixed = TRUE)
+    fires <- function(title, ...) grepl(title, .native_notice_prefixed(val_run(...)), fixed = TRUE)
     expect_equal(c(fires("Prevalence Very Low", prevalence = .009), fires("Prevalence Very Low", prevalence = .01),
                    fires("Prevalence Very Low", prevalence = .011)), c(TRUE, TRUE, FALSE))
     expect_equal(c(fires("Strong warning: Prevalence Low", prevalence = .049),
@@ -221,7 +221,7 @@ test_that("VAL-sequentialtests-02: NNS is the exact ceiling at integer boundarie
 })
 
 test_that("VAL-sequentialtests-03: low-prevalence notice does not overstate the PPV sensitivity to specificity", {
-    n <- val_run(prevalence = .02)$notices$content
+    n <- .native_notice_prefixed(val_run(prevalence = .02))
     expect_false(grepl("tens of points", n, fixed = TRUE))
     # the bound it now states must be reachable: 1 point of specificity at P = .0141, Se .99
     claimed <- as.numeric(sub(".*by more than ([0-9]+) percentage points.*", "\\1", n))
@@ -231,7 +231,7 @@ test_that("VAL-sequentialtests-03: low-prevalence notice does not overstate the 
 
 test_that("VAL-sequentialtests-04: dependence direction is qualified to dependence in both disease groups", {
     expect_match(val_notes(val_run()$summary_table)[["independence_warning"]], "in both disease-status groups", fixed = TRUE)
-    expect_match(val_run()$notices$content, "in both disease-status groups", fixed = TRUE)
+    expect_match(.native_notice_prefixed(val_run()), "in both disease-status groups", fixed = TRUE)
     expect_match(val_run(show_explanation = TRUE)$plain_summary$content, "in both disease-status groups", fixed = TRUE)
 })
 
@@ -244,10 +244,10 @@ test_that("VAL-sequentialtests-05: parallel plain summary does not describe a se
 })
 
 test_that("VAL-sequentialtests-06: one-letter test names are not reported as similar", {
-    expect_false(grepl("Test Correlation Risk", val_run(test1_name = "A", test2_name = "B")$notices$content, fixed = TRUE))
+    expect_false(grepl("Test Correlation Risk", .native_notice_prefixed(val_run(test1_name = "A", test2_name = "B")), fixed = TRUE))
     # still fires on identical names, on containment and on a one-character variant of a longer name
     for (pr in list(c("PCR", "PCR"), c("PCR", "RT-PCR"), c("CA-125", "CA 125")))
-        expect_match(val_run(test1_name = pr[1], test2_name = pr[2])$notices$content, "Test Correlation Risk",
+        expect_match(.native_notice_prefixed(val_run(test1_name = pr[1], test2_name = pr[2])), "Test Correlation Risk",
                      fixed = TRUE, info = paste(pr, collapse = " / "))
 })
 

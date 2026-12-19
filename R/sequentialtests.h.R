@@ -178,7 +178,6 @@ sequentialtestsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
     "sequentialtestsResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
         plain_summary = function() private$.items[["plain_summary"]],
         summary_table = function() private$.items[["summary_table"]],
         individual_tests_table = function() private$.items[["individual_tests_table"]],
@@ -203,21 +202,6 @@ sequentialtestsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "ClinicoPathJamoviModule",
                     "ConditionalDependenceDiagnosticTests",
                     "CDC_HIV_Testing_2023"))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "preset",
-                    "strategy",
-                    "prevalence",
-                    "test1_sens",
-                    "test1_spec",
-                    "test2_sens",
-                    "test2_spec",
-                    "test1_name",
-                    "test2_name",
-                    "population_size")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="plain_summary",
@@ -658,7 +642,6 @@ sequentialtestsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
 #'   plots.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$plain_summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary_table} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$individual_tests_table} \tab \tab \tab \tab \tab a table \cr

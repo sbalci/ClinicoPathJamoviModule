@@ -783,10 +783,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # Create HTML guide for weighted kappa interpretation
 
                 if (weight_type == "equal") {
-                    weight_name <- "Linear (Equal) Weights"
-                    weight_desc <- "Disagreements are weighted proportionally to their distance on the ordinal scale."
+                    weight_name <- .("Linear (Equal) Weights")
+                    weight_desc <- .("Disagreements are weighted proportionally to their distance on the ordinal scale.")
                     formula <- "Weight = 1 - |i - j| / (k - 1)"
-                    formula_desc <- "where i and j are category positions, k is number of categories"
+                    formula_desc <- .("where i and j are category positions, k is number of categories")
 
                     example_table <- paste0(
                     "\n                <table style='margin: 15px auto; border-collapse: collapse; font-size: 12px;'>\n                <tr style='background-color: rgba(33, 33, 33, 0.07); color: inherit;'>\n                    <th style='padding: 6px 12px; border: 1px solid #ddd;'>",
@@ -824,7 +824,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</td>\n                </tr>\n                </table>"
                 )
 
-                    use_case <- "Use linear weights when each step on your ordinal scale represents equal incremental difference (e.g., Likert scales with equal intervals)."
+                    use_case <- .("Use linear weights when each step on your ordinal scale represents equal incremental difference (e.g., Likert scales with equal intervals).")
 
                     interpretation <- paste0(
                     "\n                <ul style='font-size: 13px; line-height: 1.8; margin: 10px 0;'>\n                <li>",
@@ -838,10 +838,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>\n                </ul>"
                 )
                 } else if (weight_type == "squared") {
-                    weight_name <- "Squared (Quadratic) Weights"
-                    weight_desc <- "Disagreements are weighted by the squared distance, penalizing larger disagreements more heavily."
+                    weight_name <- .("Squared (Quadratic) Weights")
+                    weight_desc <- .("Disagreements are weighted by the squared distance, penalizing larger disagreements more heavily.")
                     formula <- "Weight = 1 - [(i - j) / (k - 1)]\u{00B2}"
-                    formula_desc <- "where i and j are category positions, k is number of categories"
+                    formula_desc <- .("where i and j are category positions, k is number of categories")
 
                     example_table <- paste0(
                     "\n                <table style='margin: 15px auto; border-collapse: collapse; font-size: 12px;'>\n                <tr style='background-color: rgba(33, 33, 33, 0.07); color: inherit;'>\n                    <th style='padding: 6px 12px; border: 1px solid #ddd;'>",
@@ -879,7 +879,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</td>\n                </tr>\n                </table>"
                 )
 
-                    use_case <- "Use squared weights when larger disagreements are disproportionately more serious than small ones (e.g., clinical severity scales, diagnostic accuracy)."
+                    use_case <- .("Use squared weights when larger disagreements are disproportionately more serious than small ones (e.g., clinical severity scales, diagnostic accuracy).")
 
                     interpretation <- paste0(
                     "\n                <ul style='font-size: 13px; line-height: 1.8; margin: 10px 0;'>\n                <li>",
@@ -3641,6 +3641,48 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     }
                 )
             },
+            .explanationReferences = function(panel) {
+                # i18n-exempt: citations are not translated
+                html <- ""
+                if (panel == "tdi") {
+                    html <- paste0(
+                        html, "Lin L, Hedayat AS, Sinha B, Yang M. Statistical methods in assessing agreement: ",
+                        "Models, issues, and tools. <em>J Am Stat Assoc.</em> 2002;97(457):257-270.<br>"
+                    )
+                    html <- paste0(
+                        html, "Barnhart HX, Haber M, Song J. Overall concordance correlation coefficient for evaluating ",
+                        "agreement among multiple observers. <em>Biometrics.</em> 2002;58(4):1020-1027.<br>"
+                    )
+                    html <- paste0(
+                        html, "Carstensen B. Comparing and predicting between several methods of measurement. ",
+                        "<em>Biostatistics.</em> 2004;5(3):399-413."
+                    )
+                } else if (panel == "specific") {
+                    html <- paste0(
+                        html, "Cicchetti DV, Feinstein AR. High agreement but low kappa: II. Resolving the paradoxes. ",
+                        "<em>J Clin Epidemiol.</em> 1990;43(6):551-558.<br>"
+                    )
+                    html <- paste0(
+                        html, "de Vet HC, Mokkink LB, Terwee CB, Hoekstra OS, Knol DL. Clinicians are right not to like ",
+                        "Cohen's \u{03BA}. <em>BMJ.</em> 2013;346:f2125.<br>"
+                    )
+                    html <- paste0(
+                        html, "Graham P, Jackson R. The analysis of ordinal agreement data: beyond weighted kappa. ",
+                        "<em>J Clin Epidemiol.</em> 1993;46(9):1055-1062."
+                    )
+                } else if (panel == "heatmap") {
+                    html <- paste0(html, "Friendly M. Visualizing Categorical Data. <em>SAS Institute.</em> 2000.<br>")
+                    html <- paste0(
+                        html, "Warrens MJ. Understanding the Cohen-Fleiss paradox in the context of ",
+                        "disagreement. <em>J Classif.</em> 2020;37:648-661.<br>"
+                    )
+                    html <- paste0(
+                        html, "Wilkinson L, Friendly M. The history of the cluster heat map. ",
+                        "<em>Am Stat.</em> 2009;63(2):179-184."
+                    )
+                }
+                html
+            },
             .populateTDIExplanation = function() {
                 # Provide educational content about Total Deviation Index
 
@@ -3652,15 +3694,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     .("What is Total Deviation Index (TDI)?"),
                     "</h3>"
                 ))
-                html <- paste0(
-                    html, paste0(
+                html <- paste0(html, paste0(
                     "<p>",
-                    paste0(jmvcore::format(.("This analysis reports an {tag1}empirical Total Deviation Index (TDI){tag2}: the selected"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "quantile (for example, the 90th percentile) of the observed absolute differences between two methods. ",
-                    "It is an unconditional summary of the sampled case mix in the original measurement units. It does not ",
-                    "model how variability changes with magnitude and is not, by itself, an equivalence or regulatory test.</p>"
-                )
+                    jmvcore::format(.("This analysis reports an {tag1}empirical Total Deviation Index (TDI){tag2}: the selected quantile (for example, the 90th percentile) of the observed absolute differences between two methods. It is an unconditional summary of the sampled case mix in the original measurement units. It does not model how variability changes with magnitude and is not, by itself, an equivalence or regulatory test."), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</p>"
+                ))
 
                 # Key Features
                 html <- paste0(html, paste0(
@@ -3669,27 +3707,21 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</h3>"
                 ))
                 html <- paste0(html, "<ul>")
-                html <- paste0(
-                    html, paste0(
+                html <- paste0(html, paste0(
                     "<li>",
-                    paste0(jmvcore::format(.("{tag1}Empirical coverage target:{tag2} Selects which quantile of the observed absolute"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "differences is reported (typically 90% or 95%)</li>"
-                )
-                html <- paste0(
-                    html, paste0(
+                    jmvcore::format(.("{tag1}Empirical coverage target:{tag2} Selects which quantile of the observed absolute differences is reported (typically 90% or 95%)"), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</li>"
+                ))
+                html <- paste0(html, paste0(
                     "<li>",
-                    paste0(jmvcore::format(.("{tag1}Acceptable Limit:{tag2} User-defined threshold for maximum allowable difference"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "in original measurement units</li>"
-                )
-                html <- paste0(
-                    html, paste0(
+                    jmvcore::format(.("{tag1}Acceptable Limit:{tag2} User-defined threshold for maximum allowable difference in original measurement units"), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</li>"
+                ))
+                html <- paste0(html, paste0(
                     "<li>",
-                    paste0(jmvcore::format(.("{tag1}Scope:{tag2} A descriptive comparison with a prespecified limit; formal validation"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "requires a study design, estimand and decision rule appropriate to the intended use</li>"
-                )
+                    jmvcore::format(.("{tag1}Scope:{tag2} A descriptive comparison with a prespecified limit; formal validation requires a study design, estimand and decision rule appropriate to the intended use"), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</li>"
+                ))
                 html <- paste0(html, paste0(
                     "<li>",
                     jmvcore::format(.("{tag1}Interpretability:{tag2} Direct comparison to clinical acceptability criteria"), tag1 = "<strong>", tag2 = "</strong>"),
@@ -3709,21 +3741,16 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</p>"
                 ))
                 html <- paste0(html, "<ul>")
-                html <- paste0(
-                    html, paste0(
+                html <- paste0(html, paste0(
                     "<li>",
-                    paste0(jmvcore::format(.("If the {tag1}upper confidence bound of the empirical TDI <= Acceptable Limit{tag2}:"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "the observed criterion is met for this sample and case mix. This is descriptive evidence, not proof ",
-                    "that the methods are interchangeable</li>"
-                )
-                html <- paste0(
-                    html, paste0(
+                    jmvcore::format(.("If the {tag1}upper confidence bound of the empirical TDI <= Acceptable Limit{tag2}: the observed criterion is met for this sample and case mix. This is descriptive evidence, not proof that the methods are interchangeable"), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</li>"
+                ))
+                html <- paste0(html, paste0(
                     "<li>",
-                    jmvcore::format(.("If {tag1}TDI > Acceptable Limit{tag2}: the {tag3}"), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<span style=\"color: red;\">")
-                ),
-                    "<strong>observed criterion is not met</strong></span> at the selected empirical coverage target</li>"
-                )
+                    jmvcore::format(.("If {tag1}TDI > Acceptable Limit{tag2}: the {tag3}observed criterion is not met{tag4} at the selected empirical coverage target"), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<span style=\"color: red;\"><strong>", tag4 = "</strong></span>"),
+                    "</li>"
+                ))
                 html <- paste0(html, "</ul>")
 
                 # When to Use
@@ -3956,16 +3983,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     .("Statistical Details"),
                     "</h3>"
                 ))
-                html <- paste0(
-                    html, paste0(
+                html <- paste0(html, paste0(
                     "<p>",
-                    paste0(jmvcore::format(.("{tag1}Calculation:{tag2} The estimate is the requested empirical quantile of the absolute"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "paired differences. Its interval is distribution-free: its limits are order statistics of the absolute ",
-                    "differences, chosen from the binomial distribution so the interval covers the true quantile with at least ",
-                    "the requested confidence, without assuming any distribution or resampling. Neither calculation ",
-                    "adjusts for case mix or models heteroscedasticity.</p>"
-                )
+                    jmvcore::format(.("{tag1}Calculation:{tag2} The estimate is the requested empirical quantile of the absolute paired differences. Its interval is distribution-free: its limits are order statistics of the absolute differences, chosen from the binomial distribution so the interval covers the true quantile with at least the requested confidence, without assuming any distribution or resampling. Neither calculation adjusts for case mix or models heteroscedasticity."), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</p>"
+                ))
                 html <- paste0(html, paste0(
                     "<p>",
                     jmvcore::format(.("{tag1}Requirements:{tag2}"), tag1 = "<strong>", tag2 = "</strong>"),
@@ -3996,18 +4018,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</h3>"
                 ))
                 html <- paste0(html, '<p style="font-size: 0.9em;">')
-                html <- paste0(
-                    html, "Lin L, Hedayat AS, Sinha B, Yang M. Statistical methods in assessing agreement: ",
-                    "Models, issues, and tools. <em>J Am Stat Assoc.</em> 2002;97(457):257-270.<br>"
-                )
-                html <- paste0(
-                    html, "Barnhart HX, Haber M, Song J. Overall concordance correlation coefficient for evaluating ",
-                    "agreement among multiple observers. <em>Biometrics.</em> 2002;58(4):1020-1027.<br>"
-                )
-                html <- paste0(
-                    html, "Carstensen B. Comparing and predicting between several methods of measurement. ",
-                    "<em>Biostatistics.</em> 2004;5(3):399-413."
-                )
+                html <- paste0(html, private$.explanationReferences("tdi"))
                 html <- paste0(html, "</p>")
 
                 html <- paste0(html, "</div>")
@@ -4250,28 +4261,22 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     .("What are Specific Agreement Indices?"),
                     "</h3>"
                 ))
-                html <- paste0(
-                    html, paste0(
+                html <- paste0(html, paste0(
                     "<p>",
-                    paste0(jmvcore::format(.("{tag1}Specific Agreement Indices{tag2} measure agreement for individual categories"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "rather than overall agreement across all categories. For binary data, this includes:</p>"
-                )
+                    jmvcore::format(.("{tag1}Specific Agreement Indices{tag2} measure agreement for individual categories rather than overall agreement across all categories. For binary data, this includes:"), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</p>"
+                ))
                 html <- paste0(html, "<ul>")
-                html <- paste0(
-                    html, paste0(
+                html <- paste0(html, paste0(
                     "<li>",
-                    paste0(jmvcore::format(.("{tag1}Positive Specific Agreement (PSA):{tag2} Agreement on positive cases -"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "proportion of cases rated positive by one rater that are also rated positive by another</li>"
-                )
-                html <- paste0(
-                    html, paste0(
+                    jmvcore::format(.("{tag1}Positive Specific Agreement (PSA):{tag2} Agreement on positive cases - proportion of cases rated positive by one rater that are also rated positive by another"), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</li>"
+                ))
+                html <- paste0(html, paste0(
                     "<li>",
-                    paste0(jmvcore::format(.("{tag1}Negative Specific Agreement (NSA):{tag2} Agreement on negative cases -"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "proportion of cases rated negative by one rater that are also rated negative by another</li>"
-                )
+                    jmvcore::format(.("{tag1}Negative Specific Agreement (NSA):{tag2} Agreement on negative cases - proportion of cases rated negative by one rater that are also rated negative by another"), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</li>"
+                ))
                 html <- paste0(html, "</ul>")
                 html <- paste0(html, paste0(
                     "<p>",
@@ -4353,34 +4358,26 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</p>"
                 ))
                 html <- paste0(html, "<ul>")
-                html <- paste0(
-                    html, paste0(
+                html <- paste0(html, paste0(
                     "<li>",
-                    paste0(jmvcore::format(.("{tag1}0.90 to 1.00:{tag2} {tag3}Excellent{tag4} -"), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<span style=\"color: green;\">", tag4 = "</span>"), " ")
-                ),
-                    "category has strong agreement between raters</li>"
-                )
-                html <- paste0(
-                    html, paste0(
+                    jmvcore::format(.("{tag1}0.90 to 1.00:{tag2} {tag3}Excellent{tag4} - category has strong agreement between raters"), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<span style=\"color: green;\">", tag4 = "</span>"),
+                    "</li>"
+                ))
+                html <- paste0(html, paste0(
                     "<li>",
-                    paste0(jmvcore::format(.("{tag1}0.75 to {tag2}0.90:{tag3} {tag4}Good{tag5} -"), tag1 = "<strong>", tag2 = "&lt;", tag3 = "</strong>", tag4 = "<span style=\"color: orange;\">", tag5 = "</span>"), " ")
-                ),
-                    "acceptable agreement, monitor for improvement</li>"
-                )
-                html <- paste0(
-                    html, paste0(
+                    jmvcore::format(.("{tag1}0.75 to {tag2}0.90:{tag3} {tag4}Good{tag5} - acceptable agreement, monitor for improvement"), tag1 = "<strong>", tag2 = "&lt;", tag3 = "</strong>", tag4 = "<span style=\"color: orange;\">", tag5 = "</span>"),
+                    "</li>"
+                ))
+                html <- paste0(html, paste0(
                     "<li>",
-                    paste0(jmvcore::format(.("{tag1}0.60 to {tag2}0.75:{tag3} {tag4}Fair{tag5} -"), tag1 = "<strong>", tag2 = "&lt;", tag3 = "</strong>", tag4 = "<span style=\"color: orange;\">", tag5 = "</span>"), " ")
-                ),
-                    "category needs attention, consider additional training</li>"
-                )
-                html <- paste0(
-                    html, paste0(
+                    jmvcore::format(.("{tag1}0.60 to {tag2}0.75:{tag3} {tag4}Fair{tag5} - category needs attention, consider additional training"), tag1 = "<strong>", tag2 = "&lt;", tag3 = "</strong>", tag4 = "<span style=\"color: orange;\">", tag5 = "</span>"),
+                    "</li>"
+                ))
+                html <- paste0(html, paste0(
                     "<li>",
-                    paste0(jmvcore::format(.("{tag1}{tag2}0.60:{tag3} {tag4}Poor{tag5} -"), tag1 = "<strong>", tag2 = "&lt;", tag3 = "</strong>", tag4 = "<span style=\"color: red;\">", tag5 = "</span>"), " ")
-                ),
-                    "unreliable for this category, requires intervention</li>"
-                )
+                    jmvcore::format(.("{tag1}{tag2}0.60:{tag3} {tag4}Poor{tag5} - unreliable for this category, requires intervention"), tag1 = "<strong>", tag2 = "&lt;", tag3 = "</strong>", tag4 = "<span style=\"color: red;\">", tag5 = "</span>"),
+                    "</li>"
+                ))
                 html <- paste0(html, "</ul>")
 
                 # A PSA/NSA gap was read here as over- or under-diagnosis. Both share
@@ -4389,15 +4386,14 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # says so - and rater bias is b versus c, not PSA versus NSA.
                 html <- paste0(html, paste0(
                     "<p>",
-                    paste0(jmvcore::format(.("{tag1}When PSA \u2260 NSA:{tag2} the gap mainly reflects prevalence, not rater bias."), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "PSA = 2a/(2a+b+c) and NSA = 2d/(2d+b+c) share the same disagreements (b and c), ",
-                    "so when positives are rare NSA is high and PSA low even if neither rater favours either call.</p>")
+                    jmvcore::format(.("{tag1}When PSA \u2260 NSA:{tag2} the gap mainly reflects prevalence, not rater bias. PSA = 2a/(2a+b+c) and NSA = 2d/(2d+b+c) share the same disagreements (b and c), so when positives are rare NSA is high and PSA low even if neither rater favors either call."), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</p>"
+                ))
                 html <- paste0(html, paste0(
                     "<p>",
-                    paste0(.("To test whether one rater calls positive more often than the other, compare b with c:"), " ")
-                ),
-                    "use the bias index of PABAK or McNemar's test (Bhapkar's test for more than two categories).</p>")
+                    .("To test whether one rater calls positive more often than the other, compare b with c: use the bias index of PABAK or McNemar's test (Bhapkar's test for more than two categories)."),
+                    "</p>"
+                ))
 
                 # Clinical Examples
                 html <- paste0(html, paste0(
@@ -4433,13 +4429,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     jmvcore::format(.("{tag1}NSA (Benign):{tag2} 0.78 (good but lower agreement on benign cases)"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>"
                 ))
-                html <- paste0(
-                    html, paste0(
+                html <- paste0(html, paste0(
                     "<li>",
-                    paste0(jmvcore::format(.("{tag1}Interpretation:{tag2} Pathologists are very reliable at identifying cancer but"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "have some inconsistency in benign diagnoses. May benefit from training on benign mimics.</li>"
-                )
+                    jmvcore::format(.("{tag1}Interpretation:{tag2} Pathologists are very reliable at identifying cancer but have some inconsistency in benign diagnoses. May benefit from training on benign mimics."), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</li>"
+                ))
                 html <- paste0(html, paste0(
                     "<li>",
                     jmvcore::format(.("{tag1}Clinical Impact:{tag2} Low PSA would be concerning (missed cancers), but here PSA is excellent."), tag1 = "<strong>", tag2 = "</strong>"),
@@ -4478,13 +4472,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     jmvcore::format(.("{tag1}G3 Specific Agreement:{tag2} 0.88 (good)"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>"
                 ))
-                html <- paste0(
-                    html, paste0(
+                html <- paste0(html, paste0(
                     "<li>",
-                    paste0(jmvcore::format(.("{tag1}Action:{tag2} The low G2 agreement indicates intermediate grade is ambiguous."), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "Consider collapsing into G1+G2 vs. G3, or developing clearer G2 criteria.</li>"
-                )
+                    jmvcore::format(.("{tag1}Action:{tag2} The low G2 agreement indicates intermediate grade is ambiguous. Consider collapsing into G1+G2 vs. G3, or developing clearer G2 criteria."), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</li>"
+                ))
                 html <- paste0(html, "</ul>")
 
                 html <- paste0(html, paste0(
@@ -4693,18 +4685,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</h3>"
                 ))
                 html <- paste0(html, '<p style="font-size: 0.9em;">')
-                html <- paste0(
-                    html, "Cicchetti DV, Feinstein AR. High agreement but low kappa: II. Resolving the paradoxes. ",
-                    "<em>J Clin Epidemiol.</em> 1990;43(6):551-558.<br>"
-                )
-                html <- paste0(
-                    html, "de Vet HC, Mokkink LB, Terwee CB, Hoekstra OS, Knol DL. Clinicians are right not to like ",
-                    "Cohen's \u{03BA}. <em>BMJ.</em> 2013;346:f2125.<br>"
-                )
-                html <- paste0(
-                    html, "Graham P, Jackson R. The analysis of ordinal agreement data: beyond weighted kappa. ",
-                    "<em>J Clin Epidemiol.</em> 1993;46(9):1055-1062."
-                )
+                html <- paste0(html, private$.explanationReferences("specific"))
                 html <- paste0(html, "</p>")
 
                 html <- paste0(html, "</div>")
@@ -4740,12 +4721,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         cluster_var <- self$options$specificCluster
                         if (!is.null(cluster_var)) {
                             if (nrow(ratings) != nrow(self$data) || !cluster_var %in% names(self$data))
-                                stop("Cluster IDs cannot be aligned to reader rows.")
+                                stop(.("Cluster IDs cannot be aligned to reader rows."))
                             all_clusters <- as.character(self$data[[cluster_var]])
                             if (anyNA(all_clusters) || any(!nzchar(all_clusters)))
-                                stop("Every row must have a patient/cluster ID.")
+                                stop(.("Every row must have a patient/cluster ID."))
                             if (include_ci && self$options$specificCIMethod != "bootstrap")
-                                stop("Select bootstrap intervals when a patient/cluster ID is supplied.")
+                                stop(.("Select bootstrap intervals when a patient/cluster ID is supplied."))
                         }
 
                         pair_counts <- integer(0)
@@ -4881,7 +4862,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     # Approximate CI with Wilson interval on specific agreement scale
                                     # Use Dice denominator 2*a + b + c (total_positive) to match numerator 2*a
                                     attempted <- valid <- undefined <- 0L
-                                    ci_method <- "Not requested"
+                                    ci_method <- .("Not requested")
                                     units <- if (is.null(cluster_values)) n_cases else length(unique(cluster_values))
                                     if (include_ci && self$options$specificCIMethod == "bootstrap") {
                                         pair_data <- data.frame(x = rater1 == category, y = rater2 == category)
@@ -4898,9 +4879,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                         attempted <- boot_ci$attempted
                                         valid <- boot_ci$valid
                                         undefined <- boot_ci$undefined
-                                        ci_method <- boot_ci$status
+                                        ci_method <- .readerResampleStatusText(boot_ci$status, self$options$translate)
                                     } else if (include_ci) {
-                                        ci_method <- "Approximate Wilson (legacy)"
+                                        ci_method <- .("Approximate Wilson (legacy)")
                                         n_total <- 2 * both_positive + (rater1_positive - both_positive) + (rater2_positive - both_positive)
                                         if (n_total < 1) {
                                             ci_lower <- NA
@@ -5018,15 +4999,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     .("What is an Agreement Heatmap?"),
                     "</h3>"
                 ))
-                html <- paste0(
-                    html, paste0(
+                html <- paste0(html, paste0(
                     "<p>",
-                    paste0(jmvcore::format(.("An {tag1}Agreement Heatmap{tag2} is a visual confusion matrix that displays how two raters'"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "classifications correspond using color-coded cells. The diagonal cells show perfect agreement ",
-                    "(both raters assigned the same category), while off-diagonal cells reveal disagreements and show ",
-                    "which specific category confusions occur most frequently.</p>"
-                )
+                    jmvcore::format(.("An {tag1}Agreement Heatmap{tag2} is a visual confusion matrix that displays how two raters' classifications correspond using color-coded cells. The diagonal cells show perfect agreement (both raters assigned the same category), while off-diagonal cells reveal disagreements and show which specific category confusions occur most frequently."), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</p>"
+                ))
 
                 # Key Features
                 html <- paste0(html, paste0(
@@ -5053,9 +5030,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # "many"/"few cases" for the same reason.
                 html <- paste0(html, paste0(
                     "<li>",
-                    paste0(jmvcore::format(.("{tag1}Cell Color:{tag2} The share of all cases that fall in the cell, on a fixed 0-100% scale shared by every panel."), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "Colour encodes frequency, on or off the diagonal, not agreement; what few and many cases look like depends on the scheme (see Choosing Color Schemes below)</li>")
+                    jmvcore::format(.("{tag1}Cell Color:{tag2} The share of all cases that fall in the cell, on a fixed 0-100% scale shared by every panel. Color encodes frequency, on or off the diagonal, not agreement; what few and many cases look like depends on the scheme (see Choosing Color Schemes below)"), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</li>"
+                ))
                 html <- paste0(html, paste0(
                     "<li>",
                     jmvcore::format(.("{tag1}Cell Annotations:{tag2} Shows counts and/or percentages for each cell"), tag1 = "<strong>", tag2 = "</strong>"),
@@ -5170,13 +5147,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>"
                 ))
                 html <- paste0(html, "</ul>")
-                html <- paste0(
-                    html, paste0(
+                html <- paste0(html, paste0(
                     "<p>",
-                    paste0(jmvcore::format(.("{tag1}Interpretation:{tag2} Raters agree on extreme grades but have difficulty"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "with intermediate grade 2. The G2 category is ambiguous and problematic.</p>"
-                )
+                    jmvcore::format(.("{tag1}Interpretation:{tag2} Raters agree on extreme grades but have difficulty with intermediate grade 2. The G2 category is ambiguous and problematic."), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</p>"
+                ))
                 html <- paste0(html, paste0(
                     "<p>",
                     jmvcore::format(.("{tag1}Action:{tag2} Consider collapsing G1+G2 vs. G3, or develop clearer G2 criteria."), tag1 = "<strong>", tag2 = "</strong>"),
@@ -5215,20 +5190,16 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>"
                 ))
                 html <- paste0(html, "</ul>")
-                html <- paste0(
-                    html, paste0(
+                html <- paste0(html, paste0(
                     "<p>",
-                    paste0(jmvcore::format(.("{tag1}Interpretation:{tag2} Rater 2 is systematically more aggressive,"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "calling low-grade dysplasia when Rater 1 calls negative. Classic over-diagnosis pattern.</p>"
-                )
-                html <- paste0(
-                    html, paste0(
+                    jmvcore::format(.("{tag1}Interpretation:{tag2} Rater 2 is systematically more aggressive, calling low-grade dysplasia when Rater 1 calls negative. Classic over-diagnosis pattern."), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</p>"
+                ))
+                html <- paste0(html, paste0(
                     "<p>",
-                    paste0(jmvcore::format(.("{tag1}Action:{tag2} Review criteria for negative vs. low-grade with Rater 2,"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "focus training on borderline cases.</p>"
-                )
+                    jmvcore::format(.("{tag1}Action:{tag2} Review criteria for negative vs. low-grade with Rater 2, focus training on borderline cases."), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</p>"
+                ))
 
                 html <- paste0(html, paste0(
                     "<p>",
@@ -5267,20 +5238,16 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>"
                 ))
                 html <- paste0(html, "</ul>")
-                html <- paste0(
-                    html, paste0(
+                html <- paste0(html, paste0(
                     "<p>",
-                    paste0(jmvcore::format(.("{tag1}Interpretation:{tag2} Excellent agreement on clinically critical categories"), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "(0 = no treatment, 3+ = treatment), but poor agreement on equivocal 2+ which requires FISH testing.</p>"
-                )
-                html <- paste0(
-                    html, paste0(
+                    jmvcore::format(.("{tag1}Interpretation:{tag2} Excellent agreement on clinically critical categories (0 = no treatment, 3+ = treatment), but poor agreement on equivocal 2+ which requires FISH testing."), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</p>"
+                ))
+                html <- paste0(html, paste0(
                     "<p>",
-                    paste0(jmvcore::format(.("{tag1}Clinical Impact:{tag2} This is acceptable since 2+ cases undergo reflex FISH anyway."), tag1 = "<strong>", tag2 = "</strong>"), " ")
-                ),
-                    "The important reliability is distinguishing clear negative (0) from clear positive (3+).</p>"
-                )
+                    jmvcore::format(.("{tag1}Clinical Impact:{tag2} This is acceptable since 2+ cases undergo reflex FISH anyway. The important reliability is distinguishing clear negative (0) from clear positive (3+)."), tag1 = "<strong>", tag2 = "</strong>"),
+                    "</p>"
+                ))
 
                 html <- paste0(html, "</div>")
 
@@ -5511,15 +5478,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</h3>"
                 ))
                 html <- paste0(html, '<p style="font-size: 0.9em;">')
-                html <- paste0(html, "Friendly M. Visualizing Categorical Data. <em>SAS Institute.</em> 2000.<br>")
-                html <- paste0(
-                    html, "Warrens MJ. Understanding the Cohen-Fleiss paradox in the context of ",
-                    "disagreement. <em>J Classif.</em> 2020;37:648-661.<br>"
-                )
-                html <- paste0(
-                    html, "Wilkinson L, Friendly M. The history of the cluster heat map. ",
-                    "<em>Am Stat.</em> 2009;63(2):179-184."
-                )
+                html <- paste0(html, private$.explanationReferences("heatmap"))
                 html <- paste0(html, "</p>")
 
                 html <- paste0(html, "</div>")
@@ -5802,8 +5761,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         ggplot2::geom_col(position = "fill") +
                         ggplot2::scale_y_continuous(labels = scales::percent) +
                         ggplot2::labs(
-                            title = "Rater Profile: Category Distribution",
-                            subtitle = "Proportion of each category assigned by each rater",
+                            title = .("Rater Profile: Category Distribution"),
+                            subtitle = .("Proportion of each category assigned by each rater"),
                             x = "Rater",
                             y = "Percentage",
                             fill = "Category"
@@ -5820,8 +5779,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         ggplot2::geom_violin(fill = "#2196F3", alpha = 0.6) +
                         ggplot2::geom_boxplot(width = 0.1, outlier.shape = NA) +
                         ggplot2::labs(
-                            title = "Rater Profile: Rating Distribution",
-                            subtitle = "Violin plots showing full distribution shape for each rater",
+                            title = .("Rater Profile: Rating Distribution"),
+                            subtitle = .("Violin plots showing full distribution shape for each rater"),
                             x = "Rater",
                             y = "Rating"
                         ) +
@@ -5840,8 +5799,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     p <- ggplot2::ggplot(plot_data, ggplot2::aes(x = Rater, y = Rating)) +
                         ggplot2::geom_boxplot(fill = "#2196F3", alpha = 0.6) +
                         ggplot2::labs(
-                            title = "Rater Profile: Rating Distribution",
-                            subtitle = "Box plots showing median, IQR, and outliers for each rater",
+                            title = .("Rater Profile: Rating Distribution"),
+                            subtitle = .("Box plots showing median, IQR, and outliers for each rater"),
                             x = "Rater",
                             y = "Rating"
                         ) +
@@ -11733,11 +11692,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         levels_str <- paste(levels_list, collapse = " \u{2192} ")
 
                         if (is_ordered) {
-                            data_type <- "Ordinal (ordered factor)"
-                            note <- " Suitable for weighted kappa"
+                            data_type <- .("Ordinal (ordered factor)")
+                            note <- .("Suitable for weighted kappa")
                         } else {
-                            data_type <- "Nominal (unordered factor)"
-                            note <- "Use unweighted kappa or convert to ordinal"
+                            data_type <- .("Nominal (unordered factor)")
+                            note <- .("Use unweighted kappa or convert to ordinal")
                         }
                     } else {
                         # Numeric or other types
@@ -11747,7 +11706,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         if (n_levels <= 20) {
                             levels_str <- paste(unique_vals, collapse = " \u{2192} ")
                         } else {
-                            levels_str <- paste("Range:", min(unique_vals), "to", max(unique_vals))
+                            levels_str <- .pasteT(.("Range: {min} to {max}"), min = min(unique_vals), max = max(unique_vals))
                         }
 
                         if (is.numeric(var_data)) {
@@ -11756,15 +11715,15 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             # the reader to avoid kappa for histopathology's 0/1 raters
                             # two panes above a Cohen's kappa of 0.8206.
                             if (private$.ratingsAreContinuous(list(var_data))) {
-                                data_type <- "Numeric (continuous)"
-                                note <- "Consider Bland-Altman instead of kappa"
+                                data_type <- .("Numeric (continuous)")
+                                note <- .("Consider Bland-Altman instead of kappa")
                             } else {
-                                data_type <- "Numeric (category codes)"
-                                note <- "Treated as categories; set the variable to Nominal/Ordinal, or wrap it in factor(), to make that explicit"
+                                data_type <- .("Numeric (category codes)")
+                                note <- .("Treated as categories; set the variable to Nominal/Ordinal, or wrap it in factor(), to make that explicit")
                             }
                         } else {
-                            data_type <- "Character/Other"
-                            note <- "Convert to factor for kappa analysis"
+                            data_type <- .("Character/Other")
+                            note <- .("Convert to factor for kappa analysis")
                         }
                     }
 

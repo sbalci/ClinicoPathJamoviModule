@@ -383,9 +383,10 @@ msgstr ""
 #: R/statsplot2.b.R
 msgid ""
 "'{var}' has a single level with complete observations, so there is nothing "
-"to compare against. Any test or effect size shown describes one group on its "
-"own. Choose a grouping variable with at least two levels."
+"to compare against. Choose a grouping variable with at least two levels."
 msgstr ""
+"'{var}' tam gözlemlerde tek bir düzeye sahip, bu nedenle karşılaştırılacak bir "
+"şey yok. En az iki düzeyi olan bir gruplama değişkeni seçin."
 
 #: R/jjhistostats.b.R
 msgid ""
@@ -401,11 +402,11 @@ msgstr ""
 
 #: R/statsplot2.b.R
 msgid ""
-"'{var}' takes a single value, so it cannot be compared across groups. Note "
-"that a constant numeric variable is also read as categorical by the "
-"automatic plot selection, which changes the analysis type - the plot below "
-"is '{plotType}'. Choose an outcome that varies."
+"'{var}' takes a single value, so it cannot be compared across groups. Choose "
+"an outcome that varies."
 msgstr ""
+"'{var}' tek bir değer alıyor, bu nedenle gruplar arasında karşılaştırılamaz. "
+"Değişkenlik gösteren bir sonuç değişkeni seçin."
 
 #: R/jjscatterstats.b.R
 msgid "'{var}' takes the same value in every row"
@@ -1298,13 +1299,13 @@ msgid ""
 "{comparison}: hazard ratio {hr} (95% CI {lower} to {upper}, {stats}) - "
 "{direction} in the compared group relative to the reference. The hazard "
 "ratio is a relative rate, not a cumulative risk difference; the absolute "
-"benefit or harm depends on the baseline risk, the endpoint and the length of "
-"follow-up.{cinote}"
+"benefit or harm depends on the baseline risk, the endpoint and the length of"
+" follow-up."
 msgstr ""
 "{comparison}: hazard oranı {hr} (%95 GA {lower} ila {upper}, {stats}) - "
 "referansa kıyasla karşılaştırılan grupta {direction}. Hazard oranı bir "
 "kümülatif risk farkı değil, göreceli bir hızdır; mutlak fayda veya zarar "
-"başlangıç riskine, sonlanım noktasına ve takip süresine bağlıdır.{cinote}"
+"başlangıç riskine, sonlanım noktasına ve takip süresine bağlıdır."
 
 #: R/jjridges.b.R
 msgid ""
@@ -3435,9 +3436,31 @@ msgstr ""
 
 #: R/jjdotchart.b.R
 msgid ""
-"{nsmall} group(s) have fewer than 3 observations. Their {stat} is unstable, "
-"and each group still counts equally in the {test}."
+"{nsmall} group(s) have fewer than 3 observations, so their {stat} is "
+"unstable."
 msgstr ""
+"{nsmall} grupta 3'ten az gözlem var; bu nedenle bu grupların {stat} değeri "
+"kararsızdır."
+
+#: R/jjdotchart.b.R
+msgid "Each group still counts equally in the {test}."
+msgstr "Yine de {test} her grubu eşit ağırlıkla sayar."
+
+#: R/jjdotchart.b.R
+msgid ""
+"Each of the {k} groups is reduced to one point (its {stat}), so the chart "
+"shows {k} group summaries, NOT the {nobs} observations."
+msgstr ""
+"{k} grubun her biri tek bir noktaya (kendi {stat} değerine) indirgenir; bu "
+"nedenle grafik {nobs} gözlemi DEĞİL, {k} grup özetini gösterir."
+
+#: R/jjdotchart.b.R
+msgid ""
+"Bayesian mode plots each group's 1024-grid Sheather-Jones kernel mode (MAP "
+"estimate) with a percentile bootstrap interval (B = {bmap})."
+msgstr ""
+"Bayesyen mod, her grubun 1024 ızgaralı Sheather-Jones çekirdek modunu (MAP "
+"tahmini) yüzdelik bootstrap aralığıyla (B = {bmap}) çizer."
 
 #: R/agepyramid.b.R
 msgid ""
@@ -4096,10 +4119,6 @@ msgid "{tag1}{tag2} 0.80 to 1.00{tag3}"
 msgstr ""
 
 #: R/agreement.b.R
-msgid "{tag1}{tag2}0.60:{tag3} {tag4}Poor{tag5} -"
-msgstr ""
-
-#: R/agreement.b.R
 msgid "{tag1}0.00 to {tag2} 0.20{tag3}"
 msgstr ""
 
@@ -4120,10 +4139,6 @@ msgid "{tag1}0.60 to {tag2} 0.80{tag3}"
 msgstr ""
 
 #: R/agreement.b.R
-msgid "{tag1}0.60 to {tag2}0.75:{tag3} {tag4}Fair{tag5} -"
-msgstr ""
-
-#: R/agreement.b.R
 msgid "{tag1}0.667 ≤ α {tag2} 0.80{tag3}"
 msgstr ""
 
@@ -4132,15 +4147,7 @@ msgid "{tag1}0.70 to {tag2} 0.90{tag3}"
 msgstr ""
 
 #: R/agreement.b.R
-msgid "{tag1}0.75 to {tag2}0.90:{tag3} {tag4}Good{tag5} -"
-msgstr ""
-
-#: R/agreement.b.R
 msgid "{tag1}0.90 to {tag2} 0.95{tag3}"
-msgstr ""
-
-#: R/agreement.b.R
-msgid "{tag1}0.90 to 1.00:{tag2} {tag3}Excellent{tag4} -"
 msgstr ""
 
 #: R/agreement.b.R
@@ -4257,12 +4264,6 @@ msgstr ""
 
 #: R/agreement.b.R
 msgid ""
-"{tag1}Acceptable Limit:{tag2} User-defined threshold for maximum allowable "
-"difference"
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
 "{tag1}Accuracy{tag2} - How close measurements are to perfect agreement (bias "
 "correction factor C{tag3}b{tag4})"
 msgstr ""
@@ -4274,19 +4275,9 @@ msgid ""
 msgstr ""
 
 #: R/agreement.b.R
-msgid "{tag1}Action:{tag2} Review criteria for negative vs. low-grade with Rater 2,"
-msgstr ""
-
-#: R/agreement.b.R
 msgid ""
 "{tag1}Action:{tag2} Review diagnostic criteria, consider reference set "
 "recalibration"
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"{tag1}Action:{tag2} The low G2 agreement indicates intermediate grade is "
-"ambiguous."
 msgstr ""
 
 #: R/agreement.b.R
@@ -4612,12 +4603,6 @@ msgstr ""
 
 #: R/agreement.b.R
 msgid ""
-"{tag1}Calculation:{tag2} The estimate is the requested empirical quantile of "
-"the absolute"
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
 "{tag1}Case selection:{tag2} High-correlation difficult cases become core "
 "teaching material"
 msgstr ""
@@ -4709,12 +4694,6 @@ msgid "{tag1}Cell Annotations:{tag2} Shows counts and/or percentages for each ce
 msgstr ""
 
 #: R/agreement.b.R
-msgid ""
-"{tag1}Cell Color:{tag2} The share of all cases that fall in the cell, on a "
-"fixed 0-100% scale shared by every panel."
-msgstr ""
-
-#: R/agreement.b.R
 msgid "{tag1}Cell counts{tag2} - Mitotic figures per 10 HPF"
 msgstr ""
 
@@ -4783,12 +4762,6 @@ msgstr ""
 msgid ""
 "{tag1}Clinical Impact:{tag2} Low PSA would be concerning (missed cancers), "
 "but here PSA is excellent."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"{tag1}Clinical Impact:{tag2} This is acceptable since 2+ cases undergo "
-"reflex FISH anyway."
 msgstr ""
 
 #: R/agreement.b.R
@@ -5358,12 +5331,6 @@ msgid ""
 msgstr ""
 
 #: R/agreement.b.R
-msgid ""
-"{tag1}Empirical coverage target:{tag2} Selects which quantile of the "
-"observed absolute"
-msgstr ""
-
-#: R/agreement.b.R
 msgid "{tag1}Essential for method comparison and validation:{tag2}"
 msgstr ""
 
@@ -5777,12 +5744,6 @@ msgstr ""
 
 #: R/agreement.b.R
 msgid ""
-"{tag1}Interpretation:{tag2} Excellent agreement on clinically critical "
-"categories"
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
 "{tag1}Interpretation:{tag2} Low intra-rater reliability suggests measurement "
 "unreliability; low inter-rater\n"
 "                            reliability suggests raters disagree on criteria"
@@ -5803,22 +5764,6 @@ msgid ""
 "                        methodology (perhaps using different field sizes or "
 "magnifications for different cases).\n"
 "                        Requires investigation and retraining."
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"{tag1}Interpretation:{tag2} Pathologists are very reliable at identifying "
-"cancer but"
-msgstr ""
-
-#: R/agreement.b.R
-msgid "{tag1}Interpretation:{tag2} Rater 2 is systematically more aggressive,"
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"{tag1}Interpretation:{tag2} Raters agree on extreme grades but have "
-"difficulty"
 msgstr ""
 
 #: R/agreement.b.R
@@ -6263,10 +6208,6 @@ msgid ""
 msgstr ""
 
 #: R/agreement.b.R
-msgid "{tag1}Negative Specific Agreement (NSA):{tag2} Agreement on negative cases -"
-msgstr ""
-
-#: R/agreement.b.R
 msgid "{tag1}Negative Specific Agreement:{tag2} 0.95 (excellent)"
 msgstr ""
 
@@ -6637,10 +6578,6 @@ msgstr ""
 
 #: R/agreement.b.R
 msgid "{tag1}Pilot studies:{tag2} 20 cases minimum, but interpret cautiously"
-msgstr ""
-
-#: R/agreement.b.R
-msgid "{tag1}Positive Specific Agreement (PSA):{tag2} Agreement on positive cases -"
 msgstr ""
 
 #: R/agreement.b.R
@@ -7491,12 +7428,6 @@ msgstr ""
 
 #: R/agreement.b.R
 msgid ""
-"{tag1}Scope:{tag2} A descriptive comparison with a prespecified limit; "
-"formal validation"
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
 "{tag1}Scope:{tag2} Correlation describes shared ordering only; a "
 "proportional or constant offset leaves it high, so it does not address "
 "absolute agreement or calibration and does not on its own answer whether the "
@@ -7579,12 +7510,6 @@ msgstr ""
 msgid ""
 "{tag1}Special property:{tag2} Squared weights equal the intraclass "
 "correlation coefficient under certain conditions"
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"{tag1}Specific Agreement Indices{tag2} measure agreement for individual "
-"categories"
 msgstr ""
 
 #: R/agreement.b.R
@@ -8162,12 +8087,6 @@ msgstr ""
 msgid ""
 "{tag1}When kappa is low{tag2} - the contingency table reveals "
 "{tag3}where{tag4} disagreements occur"
-msgstr ""
-
-#: R/agreement.b.R
-msgid ""
-"{tag1}When PSA ≠ NSA:{tag2} the gap mainly reflects prevalence, not rater "
-"bias."
 msgstr ""
 
 #: R/agreement.b.R
@@ -10566,13 +10485,13 @@ msgstr "%d/%d olay işareti gösterilmiyor."
 #: R/jjpiestats.b.R
 msgid ""
 "%d of %d expected cell counts are below 5 in the %d×%d contingency table "
-"(statistical subtitles are disabled).%s"
+"(statistical subtitles are disabled)."
 msgstr ""
 
 #: R/jjpiestats.b.R
 msgid ""
-"%d of %d expected cell counts are below 5 in the %d×%d contingency table, so "
-"the Pearson chi-square shown on the chart subtitle may be unreliable.%s"
+"%d of %d expected cell counts are below 5 in the %d×%d contingency table, so"
+" the Pearson chi-square shown on the chart subtitle may be unreliable."
 msgstr ""
 
 #: R/swimmerplot.b.R
@@ -12793,7 +12712,7 @@ msgstr "`Cox Tablosu - ${explanatory}`"
 
 #: crosstable/results/subtitle.title
 #: crosstable/results/tablestyle1.title
-#: crosstable/results/tablestyle2.title
+#: crosstable/results/finalfitTable.title
 #: crosstable/results/tablestyle3.title
 #: crosstable/results/tablestyle4.title
 #: crosstable2/results/subtitle.title
@@ -17739,54 +17658,54 @@ msgstr ""
 
 #: R/jjarcdiagram.b.R
 msgid ""
-"<p><strong>Key Findings:</strong> The entities '%s' emerged as the most "
-"highly connected hubs with %.0f direct connections, suggesting a central "
-"role in the network.%s</p>"
+"<strong>Key Findings:</strong> The entities '%s' emerged as the most highly "
+"connected hubs with %.0f direct connections, suggesting a central role in "
+"the network."
 msgstr ""
 
 #: R/jjarcdiagram.b.R
 msgid ""
-"<p><strong>Key Findings:</strong> The entities '%s' emerged as the most "
-"highly connected hubs with a weighted strength of %.4g, suggesting a central "
-"role in the network.%s</p>"
+"<strong>Key Findings:</strong> The entities '%s' emerged as the most highly "
+"connected hubs with a weighted strength of %.4g, suggesting a central role "
+"in the network."
 msgstr ""
 
 #: R/jjarcdiagram.b.R
 msgid ""
-"<p><strong>Key Findings:</strong> The entities '%s' have the most "
-"connections (%.0f). Edge weights were interpreted as distances, so they "
-"describe path length rather than tie strength and do not rank hubs; see the "
-"network statistics panel for betweenness-based centrality.%s</p>"
-msgstr ""
-
-#: R/jjarcdiagram.b.R
-msgid ""
-"<p><strong>Key Findings:</strong> The entity '%s' emerged as the most highly "
-"connected hub with %.0f direct connections, suggesting a central role in the "
-"network.%s</p>"
-msgstr ""
-
-#: R/jjarcdiagram.b.R
-msgid ""
-"<p><strong>Key Findings:</strong> The entity '%s' emerged as the most highly "
-"connected hub with a weighted strength of %.4g, suggesting a central role in "
-"the network.%s</p>"
-msgstr ""
-
-#: R/jjarcdiagram.b.R
-msgid ""
-"<p><strong>Key Findings:</strong> The entity '%s' has the most connections "
+"<strong>Key Findings:</strong> The entities '%s' have the most connections "
 "(%.0f). Edge weights were interpreted as distances, so they describe path "
 "length rather than tie strength and do not rank hubs; see the network "
-"statistics panel for betweenness-based centrality.%s</p>"
+"statistics panel for betweenness-based centrality."
 msgstr ""
 
 #: R/jjarcdiagram.b.R
 msgid ""
-"<p><strong>Key Players:</strong> '%s' has the largest summed edge distance "
+"<strong>Key Findings:</strong> The entity '%s' emerged as the most highly "
+"connected hub with %.0f direct connections, suggesting a central role in the"
+" network."
+msgstr ""
+
+#: R/jjarcdiagram.b.R
+msgid ""
+"<strong>Key Findings:</strong> The entity '%s' emerged as the most highly "
+"connected hub with a weighted strength of %.4g, suggesting a central role in"
+" the network."
+msgstr ""
+
+#: R/jjarcdiagram.b.R
+msgid ""
+"<strong>Key Findings:</strong> The entity '%s' has the most connections "
+"(%.0f). Edge weights were interpreted as distances, so they describe path "
+"length rather than tie strength and do not rank hubs; see the network "
+"statistics panel for betweenness-based centrality."
+msgstr ""
+
+#: R/jjarcdiagram.b.R
+msgid ""
+"<strong>Key Players:</strong> '%s' has the largest summed edge distance "
 "(%s). Because weights are read as distances here, a high sum can reflect "
 "either many connections or long distances rather than a stronger hub (and "
-"among nodes of equal degree marks the most peripheral entity).%s</p>"
+"among nodes of equal degree marks the most peripheral entity)."
 msgstr ""
 
 #: R/jjarcdiagram.b.R
@@ -17797,10 +17716,10 @@ msgstr ""
 
 #: R/jjarcdiagram.b.R
 msgid ""
-"<p><strong>Key Players:</strong> '%s' have the largest summed edge distance "
+"<strong>Key Players:</strong> '%s' have the largest summed edge distance "
 "(%s). Because weights are read as distances here, a high sum can reflect "
 "either many connections or long distances rather than stronger hubs (and "
-"among nodes of equal degree marks the most peripheral entities).%s</p>"
+"among nodes of equal degree marks the most peripheral entities)."
 msgstr ""
 
 #: R/jjarcdiagram.b.R
@@ -19306,19 +19225,8 @@ msgstr ""
 "de uyumsuz çift sayısına bağlıdır."
 
 #: R/decisioncompare.b.R
-msgid ""
-"<strong>Caution:</strong> No statistical comparison between the tests could "
-"be computed for these data, so no test of one test against another was "
-"performed; the reason is given in the Important Information panel. %s is "
-"named here only because it had the highest observed balanced accuracy in "
-"this sample, and these data say nothing about whether the tests differ.</p>"
-msgstr ""
-"<strong>Dikkat:</strong> Bu veriler için testler arasında hiçbir "
-"istatistiksel karşılaştırma hesaplanamadı, bu nedenle bir testin diğeriyle "
-"karşılaştırıldığı bir test yapılmadı; nedeni Önemli Bilgi panelinde "
-"verilmiştir. %s burada yalnızca bu örneklemde en yüksek gözlenen dengeli "
-"doğruluğa sahip olduğu için anılmaktadır ve bu veriler testlerin farklı olup "
-"olmadığı hakkında hiçbir şey söylemez.</p>"
+msgid "<strong>Caution:</strong> No statistical comparison between the tests could be computed for these data, so no test of one test against another was performed; the reason is given in the notices above the results. %s is named here only because it had the highest observed balanced accuracy in this sample, and these data say nothing about whether the tests differ.</p>"
+msgstr "<strong>Dikkat:</strong> Bu veriler için testler arasında hiçbir istatistiksel karşılaştırma hesaplanamadı, bu nedenle bir testin diğeriyle karşılaştırıldığı bir test yapılmadı; nedeni sonuçların üzerindeki bildirimlerde verilmiştir. %s burada yalnızca bu örneklemde en yüksek gözlenen dengeli doğruluğa sahip olduğu için anılmaktadır ve bu veriler testlerin farklı olup olmadığı hakkında hiçbir şey söylemez.</p>"
 
 #: R/decisioncompare.b.R
 msgid ""
@@ -22427,11 +22335,19 @@ msgstr ""
 #: R/timeinterval.b.R
 msgid ""
 "<strong>Time interval analysis</strong> was performed on <strong>{nObs} "
-"{v1}</strong>{landmarkText}.{lmClause} The {lmFuPhrase} was "
-"<strong>{meanTime} {unit}</strong> (median: {medianTime} {unit}), "
-"contributing a total of <strong>{totalPt} {v2}person-{unit}</strong> of "
-"observation.{qualityText}"
+"{v1}</strong>{landmarkText}."
 msgstr ""
+"<strong>Zaman aralığı analizi</strong>, <strong>{nObs} {v1}</strong> "
+"üzerinde yapıldı{landmarkText}."
+
+#: R/timeinterval.b.R
+msgid ""
+"The {lmFuPhrase} was <strong>{meanTime} {unit}</strong> (median: "
+"{medianTime} {unit}), contributing a total of <strong>{totalPt} "
+"{v2}person-{unit}</strong> of observation."
+msgstr ""
+"{lmFuPhrase}: <strong>{meanTime} {unit}</strong> (medyan: {medianTime} "
+"{unit}); toplam <strong>{totalPt} {v2}kişi-{unit}</strong> gözlem sağlandı."
 
 #: R/survivalcont.b.R
 msgid ""
@@ -22794,13 +22710,25 @@ msgstr ""
 
 #: R/outlierdetection.b.R
 msgid ""
-"<strong>What we found:</strong> In {scopeText} across {nVars} variable(s), "
-"we identified {nOutliers} potential outlier(s) ({pctSummary}) using "
-"{methodDesc}.{samplingCaveat}"
+"<strong>What we found:</strong> In a random subsample of {nTotal} "
+"observations drawn from the {originalN}-observation dataset across {nVars} "
+"variable(s), we identified {nOutliers} potential outlier(s) ({pctSummary}) "
+"using {methodDesc}."
 msgstr ""
-"<strong>Bulgularımız:</strong> {nVars} değişkende {scopeText} kapsamında, "
+"<strong>Bulgularımız:</strong> {originalN} gözlemlik veri setinden çekilen "
+"{nTotal} gözlemlik rastgele bir alt örneklemde, {nVars} değişkende "
 "{methodDesc} kullanılarak {nOutliers} olası aykırı değer ({pctSummary}) "
-"saptandı.{samplingCaveat}"
+"saptandı."
+
+#: R/outlierdetection.b.R
+msgid ""
+"<strong>What we found:</strong> In your dataset of {nTotal} observations "
+"across {nVars} variable(s), we identified {nOutliers} potential outlier(s) "
+"({pctSummary}) using {methodDesc}."
+msgstr ""
+"<strong>Bulgularımız:</strong> {nTotal} gözlemlik veri setinizde, {nVars} "
+"değişkende {methodDesc} kullanılarak {nOutliers} olası aykırı değer "
+"({pctSummary}) saptandı."
 
 #: R/statsplot2.b.R
 msgid ""
@@ -26734,10 +26662,6 @@ msgstr ""
 "Rastgele bir olgunun değerinin rastgele bir olgu olmayanınkinden düşük olma "
 "olasılığı: %.0f%% (eşitlikler yarım sayılır)"
 
-#: R/outlierdetection.b.R
-msgid "a random subsample of %d observations drawn from the %d-observation dataset"
-msgstr "%d gözlemlik rastgele bir alt örneklem (%d gözlemlik veri setinden çekilen)"
-
 #: R/decisioncombine.b.R
 msgid ""
 "A ratio is corrected only when the cell in its denominator is zero and its "
@@ -26859,6 +26783,8 @@ msgid ""
 "A selected variable was not found in the data. Check the Measurement, "
 "Groups, and Split By selections."
 msgstr ""
+"Seçilen bir değişken veride bulunamadı. Ölçüm, Gruplar ve Alt Gruba Göre Böl"
+" seçimlerini kontrol edin."
 
 #: R/cotest.b.R
 msgid ""
@@ -26943,6 +26869,8 @@ msgid ""
 "A single-observation group is shown without an interval, and its SD and CI "
 "are left blank."
 msgstr ""
+"Tek gözlemli bir grup aralıksız gösterilir; SS ve GA hücreleri boş "
+"bırakılır."
 
 #: R/decisioncombine.b.R
 msgid ""
@@ -34529,12 +34457,6 @@ msgstr ""
 msgid "Amputation Test"
 msgstr ""
 
-#: R/agreement.b.R
-msgid ""
-"An {tag1}Agreement Heatmap{tag2} is a visual confusion matrix that displays "
-"how two raters'"
-msgstr ""
-
 #: R/multisurvival.b.R
 msgid ""
 "An <b>AIC if dropped</b> below the full-model AIC ({aic}) indicates the "
@@ -36965,7 +36887,7 @@ msgstr ""
 
 #: agreement/options/specificCIMethod/legacy.title
 msgid "Approximate Wilson (legacy)"
-msgstr ""
+msgstr "Yaklaşık Wilson (eski)"
 
 #: R/checkdata.b.R
 msgid "Approximately symmetric"
@@ -62657,11 +62579,15 @@ msgstr ""
 
 #: R/dataquality.b.R
 msgid ""
-"Computed on the selected varying {numEm} variables only (all-missing and "
-"constant numeric columns are excluded); missingness in factor, text, "
-"logical, and date variables is reported in the table above but is not part "
-"of the test"
+"Computed on the selected varying <em>numeric</em> variables only (all-"
+"missing and constant numeric columns are excluded); missingness in factor, "
+"text, logical, and date variables is reported in the table above but is not "
+"part of the test"
 msgstr ""
+"Yalnızca seçilen ve değişkenlik gösteren <em>sayısal</em> değişkenler "
+"üzerinde hesaplanır (tümüyle eksik ve sabit sayısal sütunlar hariç tutulur);"
+" faktör, metin, mantıksal ve tarih değişkenlerindeki eksiklik yukarıdaki "
+"tabloda bildirilir ancak teste dahil değildir"
 
 #: agreement/ui[8].label
 msgid "Computed Variables"
@@ -75600,7 +75526,6 @@ msgstr ""
 #: jvisr/options/color_palette/default.title
 #: linechart/options/colorPalette/default.title
 #: lollipop/options/colorScheme/default.title
-#: lollipop/options/theme/default.title
 #: multiclassdiagnostics/options/plotTheme/default.title
 #: parallelplot/options/colorPalette/default.title
 #: raincloud/options/color_palette/default.title
@@ -77264,6 +77189,22 @@ msgid ""
 msgstr ""
 "Genel test istatistiksel olarak anlamlı olmadığından ayrıntılı ikili alt "
 "tablolar gösterilmemektedir."
+
+#: R/chisqposttest.b.R
+msgid ""
+"No pairwise comparisons were run because the overall test is not "
+"significant; see Multiple Testing Information above."
+msgstr ""
+"Genel test anlamlı olmadığından ikili karşılaştırma yapılmadı; yukarıdaki "
+"Çoklu Test Bilgisi bölümüne bakın."
+
+#: R/chisqposttest.b.R
+msgid ""
+"No pairwise comparisons could be made for this table; see Multiple Testing "
+"Information above."
+msgstr ""
+"Bu tablo için ikili karşılaştırma yapılamadı; yukarıdaki Çoklu Test Bilgisi "
+"bölümüne bakın."
 
 #: missingdataexplorer/options/detailed_patterns.title
 msgid "Detailed Pattern Output"
@@ -90907,7 +90848,7 @@ msgstr "Meslektaşlarla birebir uyum %"
 
 #: likelihoodratio/options/ciMethod/exact.title
 msgid "Exact binomial"
-msgstr ""
+msgstr "Kesin binom"
 
 #: R/decision.b.R
 #: R/decisioncompare.b.R
@@ -95609,7 +95550,7 @@ msgstr ""
 
 #: R/wsiaccuracy.b.R
 msgid "Fewer than two sampling units"
-msgstr ""
+msgstr "İkiden az örnekleme birimi"
 
 #: R/agreement.b.R
 msgid "Fewer, more flexible"
@@ -99775,7 +99716,7 @@ msgstr "Frekans tabloları"
 msgid "Frequency Tables (freq)"
 msgstr ""
 
-#: tableone/results/tablestyle4.title
+#: tableone/results/frequencyTable.title
 msgid "Frequency Tables (janitor)"
 msgstr "Frekans Tabloları (janitor)"
 
@@ -103380,15 +103321,16 @@ msgstr ""
 msgid ""
 "Group sizes are highly unequal ({nmin} to {nmax} observations), but every "
 "group contributes one equally weighted point (1/{k}), so smaller groups "
-"influence the test as much as high-volume groups. Enable 'Weighted "
-"sensitivity table' under Output to compare unweighted, caseload-weighted, "
-"and random-effects precision-weighted estimates."
+"count as much as high-volume groups. Enable 'Weighted sensitivity table' "
+"under Output to compare unweighted, caseload-weighted, and random-effects "
+"precision-weighted estimates."
 msgstr ""
 "Grup büyüklükleri oldukça dengesizdir ({nmin} ile {nmax} gözlem arası), "
 "ancak her grup eşit ağırlıklı tek bir nokta (1/{k}) ile katıldığından küçük "
-"gruplar testi yüksek hacimli gruplar kadar etkiler. Ağırlıksız, olgu yükü "
+"gruplar yüksek hacimli gruplar kadar ağırlık taşır. Ağırlıksız, olgu yükü "
 "ağırlıklı ve rastgele etkili kesinlik ağırlıklı tahminleri karşılaştırmak "
-"için Çıktı altındaki 'Ağırlıklı duyarlılık tablosu' seçeneğini etkinleştirin."
+"için Çıktı altındaki 'Ağırlıklı duyarlılık tablosu' seçeneğini "
+"etkinleştirin."
 
 #: R/lollipop.b.R
 msgid ""
@@ -108979,10 +108921,6 @@ msgstr ""
 "buraya bir test ve IDI/NRI için Referans Test alanına farklı bir test "
 "ekleyin."
 
-#: R/agreement.b.R
-msgid "If {tag1}TDI > Acceptable Limit{tag2}: the {tag3}"
-msgstr ""
-
 #: R/multisurvival.b.R
 msgid ""
 "If 10 people are followed for 5 years each (50 person-years) and 2 events "
@@ -109223,12 +109161,6 @@ msgstr ""
 "kontrol edin: %s, durumun var olduğunu gösteren düzey mi? Yalnızca öyleyse "
 "Yön ayarını değiştirin: AUC, 1 eksi gösterilen değer olur ve kesme noktası, "
 "duyarlılık ve özgüllük yeniden tahmin edilir."
-
-#: R/agreement.b.R
-msgid ""
-"If the {tag1}upper confidence bound of the empirical TDI <= Acceptable "
-"Limit{tag2}:"
-msgstr ""
 
 #: R/chisqposttest.b.R
 msgid "If the cell 'Grade 3 × Positive' has a residual of +3.2 (with cutoff ±%.2f):"
@@ -116773,9 +116705,11 @@ msgstr ""
 
 #: R/jjdotchart.b.R
 msgid ""
-"Its p-value can therefore differ from the {test} in the plot subtitle, which "
-"tests the same summaries."
+"Its p-value can therefore differ from the {test} in the plot subtitle, which"
+" tests the same summaries."
 msgstr ""
+"Bu nedenle p-değeri, aynı özetleri test eden grafik alt başlığındaki {test} "
+"sonucundan farklı olabilir."
 
 #: irecist/results/pseudoprogressionTable.columns.title
 msgid "iUPD Time"
@@ -116880,7 +116814,10 @@ msgstr ""
 #: hullplot/options/plot_theme/jamovi.title
 #: jjbetweenstats/options/ggpubrPalette/jamovi.title
 #: jjdotplotstats/options/colorpalette/jamovi.title
+#: jjridges/options/theme_style/jamovi.title
 #: lollipop/options/colorScheme/jamovi.title
+#: lollipop/options/theme/default.title
+#: raincloud/options/plot_theme/jamovi.title
 #: swimmerplot/options/plotTheme/jamovi.title
 #: swimmerplot/options/colorPalette/jamovi.title
 #: waterfall/options/colorScheme/jamovi.title
@@ -117270,15 +117207,23 @@ msgstr ""
 
 #: R/dataquality.b.R
 msgid ""
-"judge the {propEm} (%Outliers column), not the raw count. Under this rule, "
-"the asymptotic (large-sample) outside rate for a normal distribution is "
-"0.698%, but in finite normal samples the expected outside rate is higher "
-"(roughly 2% at n=30 and 3.5% at n=11; Hoaglin, Iglewicz & Tukey, 1986). Thus "
-"about 7 flagged values in n=1000 is expected for a clean normal variable, "
-"whereas 1 flagged value in n=15 (6.7%) occurs frequently by chance alone; "
-"therefore the summary >5% warning requires at least 2 flagged values and a "
-"non-zero IQR."
+"judge the <em>proportion</em> (%Outliers column), not the raw count. Under "
+"this rule, the asymptotic (large-sample) outside rate for a normal "
+"distribution is 0.698%, but in finite normal samples the expected outside "
+"rate is higher (roughly 2% at n=30 and 3.5% at n=11; Hoaglin, Iglewicz & "
+"Tukey, 1986). Thus about 7 flagged values in n=1000 is expected for a clean "
+"normal variable, whereas 1 flagged value in n=15 (6.7%) occurs frequently by"
+" chance alone; therefore the summary >5% warning requires at least 2 flagged"
+" values and a non-zero IQR."
 msgstr ""
+"ham sayıyı değil, <em>oranı</em> (%Outliers sütunu) değerlendirin. Bu "
+"kuralla, normal dağılım için asimptotik (büyük örneklem) dışarıda kalma "
+"oranı %0.698'dir; ancak sonlu normal örneklemlerde beklenen oran daha "
+"yüksektir (n=30 için yaklaşık %2, n=11 için %3.5; Hoaglin, Iglewicz & Tukey,"
+" 1986). Dolayısıyla temiz bir normal değişkende n=1000 için yaklaşık 7 "
+"işaretlenen değer beklenir; n=15 için 1 işaretlenen değer (%6.7) ise "
+"yalnızca şans eseri sıkça görülür. Bu nedenle özetteki >%5 uyarısı en az 2 "
+"işaretlenen değer ve sıfır olmayan bir IQR gerektirir."
 
 #: R/waterfall.b.R
 msgid ""
@@ -137307,6 +137252,16 @@ msgstr ""
 
 #: R/tableone.b.R
 msgid ""
+"N and Percent count all cases, including the missing (NA) row. Valid Percent"
+" counts only the cases with a recorded value, so it equals Percent for a "
+"variable with no missing values."
+msgstr ""
+"N ve Yüzde, eksik (NA) satırı dahil tüm olguları sayar. Geçerli Yüzde "
+"yalnızca değeri kaydedilmiş olguları sayar; bu nedenle eksik değeri olmayan "
+"bir değişkende Yüzde ile aynıdır."
+
+#: R/tableone.b.R
+msgid ""
 "N and Percent count all cases, including the missing (NA) row. Valid "
 "Percent, present only for variables that have missing values, counts only "
 "the cases with a recorded value."
@@ -139584,7 +139539,7 @@ msgstr ""
 
 #: R/pathagreement.b.R
 msgid "Next step"
-msgstr ""
+msgstr "Sonraki adım"
 
 #: R/jjbetweenstats.b.R
 msgid "Next step:"
@@ -139686,7 +139641,6 @@ msgstr ""
 msgid "No"
 msgstr "Hayır"
 
-#: R/dataquality.b.R
 #: R/jjdotplotstats.b.R
 msgid "no"
 msgstr "yok"
@@ -141419,14 +141373,8 @@ msgstr ""
 "(tahmin edilen en büyük fark %%%s)."
 
 #: R/decisioncompare.b.R
-msgid ""
-"No McNemar result is available for these two tests; the reason is given in "
-"the Important Information panel. No statistical comparison was performed, so "
-"these data say nothing about whether the tests differ."
-msgstr ""
-"Bu iki test için McNemar sonucu yok; nedeni Önemli Bilgi panelinde "
-"verilmiştir. İstatistiksel karşılaştırma yapılmadığından bu veriler "
-"testlerin farklı olup olmadığı hakkında hiçbir şey söylemez."
+msgid "No McNemar result is available for these two tests; the reason is given in the notices above the results. No statistical comparison was performed, so these data say nothing about whether the tests differ."
+msgstr "Bu iki test için McNemar sonucu yok; nedeni sonuçların üzerindeki bildirimlerde verilmiştir. İstatistiksel karşılaştırma yapılmadığından bu veriler testlerin farklı olup olmadığı hakkında hiçbir şey söylemez."
 
 #: R/swimmerplot.b.R
 msgid ""
@@ -142448,50 +142396,20 @@ msgstr ""
 "bölgesi gösterilmektedir. Eğri için REML seçin."
 
 #: R/decisioncompare.b.R
-msgid ""
-"No statistical comparison between the tests could be computed for these "
-"data, so no McNemar's or Cochran's test result is available; the reason is "
-"given in the Important Information panel. These data therefore say nothing "
-"about whether the tests differ."
-msgstr ""
-"Bu veriler için testler arasında hiçbir istatistiksel karşılaştırma "
-"hesaplanamadı, bu nedenle McNemar ya da Cochran testi sonucu yok; nedeni "
-"Önemli Bilgi panelinde verilmiştir. Dolayısıyla bu veriler testlerin farklı "
-"olup olmadığı hakkında hiçbir şey söylemez."
+msgid "No statistical comparison between the tests could be computed for these data, so no McNemar's or Cochran's test result is available; the reason is given in the notices above the results. These data therefore say nothing about whether the tests differ."
+msgstr "Bu veriler için testler arasında hiçbir istatistiksel karşılaştırma hesaplanamadı, bu nedenle McNemar ya da Cochran testi sonucu yok; nedeni sonuçların üzerindeki bildirimlerde verilmiştir. Dolayısıyla bu veriler testlerin farklı olup olmadığı hakkında hiçbir şey söylemez."
 
 #: R/decisioncompare.b.R
-msgid ""
-"No statistical comparison between the tests could be computed for these "
-"data: neither the global Cochran's Q test nor any pairwise McNemar test "
-"produced a result; the reason is given in the Important Information panel. "
-"Report the per-test performance only."
-msgstr ""
-"Bu veriler için testler arasında hiçbir istatistiksel karşılaştırma "
-"hesaplanamadı: ne genel Cochran Q testi ne de herhangi bir ikili McNemar "
-"testi sonuç verdi; nedeni Önemli Bilgi panelinde verilmiştir. Yalnızca test "
-"başına performansı raporlayın."
+msgid "No statistical comparison between the tests could be computed for these data: neither the global Cochran's Q test nor any pairwise McNemar test produced a result; the reason is given in the notices above the results. Report the per-test performance only."
+msgstr "Bu veriler için testler arasında hiçbir istatistiksel karşılaştırma hesaplanamadı: ne genel Cochran Q testi ne de herhangi bir ikili McNemar testi sonuç verdi; nedeni sonuçların üzerindeki bildirimlerde verilmiştir. Yalnızca test başına performansı raporlayın."
 
 #: R/decisioncompare.b.R
-msgid ""
-"No statistical comparison between the tests could be computed for these "
-"data: neither the global Cochran's Q test nor any pairwise McNemar test "
-"produced a result. The reason is given in the Important Information panel, "
-"and these data say nothing about whether the tests differ."
-msgstr ""
-"Bu veriler için testler arasında hiçbir istatistiksel karşılaştırma "
-"hesaplanamadı: ne genel Cochran Q testi ne de herhangi bir ikili McNemar "
-"testi sonuç verdi. Nedeni Önemli Bilgi panelinde verilmiştir ve bu veriler "
-"testlerin farklı olup olmadığı hakkında hiçbir şey söylemez."
+msgid "No statistical comparison between the tests could be computed for these data: neither the global Cochran's Q test nor any pairwise McNemar test produced a result. The reason is given in the notices above the results, and these data say nothing about whether the tests differ."
+msgstr "Bu veriler için testler arasında hiçbir istatistiksel karşılaştırma hesaplanamadı: ne genel Cochran Q testi ne de herhangi bir ikili McNemar testi sonuç verdi. Nedeni sonuçların üzerindeki bildirimlerde verilmiştir ve bu veriler testlerin farklı olup olmadığı hakkında hiçbir şey söylemez."
 
 #: R/decisioncompare.b.R
-msgid ""
-"No statistical comparison between these two tests could be computed; the "
-"reason is given in the Important Information panel. Report the per-test "
-"performance only."
-msgstr ""
-"Bu iki test arasında istatistiksel karşılaştırma hesaplanamadı; nedeni "
-"Önemli Bilgi panelinde verilmiştir. Yalnızca test başına performansı "
-"raporlayın."
+msgid "No statistical comparison between these two tests could be computed; the reason is given in the notices above the results. Report the per-test performance only."
+msgstr "Bu iki test arasında istatistiksel karşılaştırma hesaplanamadı; nedeni sonuçların üzerindeki bildirimlerde verilmiştir. Yalnızca test başına performansı raporlayın."
 
 #: R/statsplot2.b.R
 msgid "No statistical test is available for this combination"
@@ -144881,6 +144799,8 @@ msgid ""
 "Not computed: the weighting comparison, like the main test, needs at least "
 "three groups."
 msgstr ""
+"Hesaplanmadı: ağırlıklandırma karşılaştırması, ana test gibi, en az üç grup "
+"gerektirir."
 
 #: R/sequentialtests.b.R
 msgid "not defined"
@@ -145185,6 +145105,8 @@ msgid ""
 "Not estimable: the group has fewer than two observations, or too few remain "
 "after trimming."
 msgstr ""
+"Tahmin edilemez: grupta ikiden az gözlem var veya budamadan sonra çok az "
+"gözlem kalıyor."
 
 #: R/enhancedROC.b.R
 msgid ""
@@ -145438,7 +145360,7 @@ msgstr "Yanıt açısından değerlendirilemez"
 
 #: R/pathagreement.b.R
 msgid "Not selected"
-msgstr ""
+msgstr "Seçilmedi"
 
 #: R/singlearm.b.R
 msgid "not separable from the pooled rate - %d event(s) support only %d interval(s)"
@@ -147074,6 +146996,10 @@ msgstr "Basamak sayısı"
 msgid "Number of digits must be a whole number between 1 and 3."
 msgstr "Basamak sayısı 1 ile 3 arasında bir tam sayı olmalıdır."
 
+#: R/benford.b.R
+msgid "Not computed because the analysis stopped. The reason is given above."
+msgstr "Analiz durduğu için hesaplanmadı. Nedeni yukarıda belirtilmiştir."
+
 #: patientsimilarity/options/dimensions.title
 #: patientsimilarity/ui[1][1].label
 msgid "Number of Dimensions"
@@ -148071,7 +147997,6 @@ msgstr ""
 msgid "Numeric"
 msgstr "Sayısal"
 
-#: R/dataquality.b.R
 #: R/summarydata.b.R
 msgid "numeric"
 msgstr ""
@@ -151147,6 +151072,7 @@ msgid ""
 "only two group summaries are available; the one-sample test needs at least "
 "three"
 msgstr ""
+"yalnızca iki grup özeti mevcut; tek örneklem testi en az üç özet gerektirir"
 
 #: outbreakanalysis/options/date_onset.title
 #: outbreakanalysis/ui[0][2].label
@@ -155758,6 +155684,14 @@ msgstr "p-değeri"
 #: vusanalysis/results/hypothesisTest.columns.title
 msgid "P-value"
 msgstr "p-değeri"
+
+#: R/crosstable.b.R
+msgid "The p-value is below the value shown."
+msgstr "p-değeri gösterilen değerin altındadır."
+
+#: crosstable/results/finalfitTable.columns.title
+msgid "p"
+msgstr "p"
 
 #: comparingSurvival/results/compsurvTable2.columns.title
 #: stagemigration/results/crossValidationResults.columns.title
@@ -160792,7 +160726,7 @@ msgstr "yüzdelik"
 
 #: R/wsiaccuracy.b.R
 msgid "Percentile bootstrap"
-msgstr ""
+msgstr "Yüzdelik bootstrap"
 
 #: R/jjdotchart.b.R
 msgid "percentile bootstrap interval (B = {b})"
@@ -164767,7 +164701,7 @@ msgstr ""
 
 #: R/wsiaccuracy.b.R
 msgid "Point estimate is undefined"
-msgstr ""
+msgstr "Nokta kestirimi tanımsız"
 
 #: R/decision.b.R
 msgid ""
@@ -171200,7 +171134,6 @@ msgstr ""
 msgid "Proportion"
 msgstr "Oran"
 
-#: R/dataquality.b.R
 #: competingRisksPower/ui[3][0]/eventRate1.suffix
 #: competingRisksPower/ui[3][0]/competingRate1.suffix
 #: competingRisksPower/ui[4][0]/eventRate2.suffix
@@ -174637,7 +174570,7 @@ msgstr "Aralık:"
 
 #: R/timeinterval.b.R
 msgid "Range: {min} to {max}"
-msgstr ""
+msgstr "Aralık: {min} - {max}"
 
 #: R/nonparametric.b.R
 #: agreement/results/pairwiseKappaTable.columns.title
@@ -175846,7 +175779,7 @@ msgstr ""
 
 #: R/pathagreement.b.R
 msgid "Reader analysis: {message}"
-msgstr ""
+msgstr "Değerlendirici analizi: {message}"
 
 #: pathagreement/options/readerIntervals.title
 msgid "Reader confidence intervals"
@@ -175862,7 +175795,7 @@ msgstr ""
 
 #: R/pathagreement.b.R
 msgid "Reader data: {message}"
-msgstr ""
+msgstr "Değerlendirici verisi: {message}"
 
 #: agreementintro/options/purpose/cutoff.title
 msgid "Reader disagreement at a clinical cutoff"
@@ -175911,7 +175844,7 @@ msgstr ""
 #: pathagreement/results/readerModalitySummary.columns.title
 #: pathagreement/results/readerModalityContrast.columns.title
 msgid "Readers"
-msgstr ""
+msgstr "Değerlendiriciler"
 
 #: R/enhancedROC.b.R
 msgid ""
@@ -176968,7 +176901,7 @@ msgstr ""
 
 #: pathagreement/options/referenceDescription.title
 msgid "Reference description"
-msgstr ""
+msgstr "Referans açıklaması"
 
 #: R/jjbetweenstats.b.R
 msgid "Reference Effect Size Benchmarks (Cohen, 1988):"
@@ -214720,24 +214653,12 @@ msgid "the ggswim package is not installed"
 msgstr "ggswim paketi yüklü değil"
 
 #: R/decisioncompare.b.R
-msgid ""
-"The global Cochran's Q test could not be computed for these data; the reason "
-"is given in the Important Information panel. Report the pairwise comparisons "
-"and their confidence intervals instead."
-msgstr ""
-"Bu veriler için genel Cochran Q testi hesaplanamadı; nedeni Önemli Bilgi "
-"panelinde verilmiştir. Bunun yerine ikili karşılaştırmaları ve güven "
-"aralıklarını raporlayın."
+msgid "The global Cochran's Q test could not be computed for these data; the reason is given in the notices above the results. Report the pairwise comparisons and their confidence intervals instead."
+msgstr "Bu veriler için genel Cochran Q testi hesaplanamadı; nedeni sonuçların üzerindeki bildirimlerde verilmiştir. Bunun yerine ikili karşılaştırmaları ve güven aralıklarını raporlayın."
 
 #: R/decisioncompare.b.R
-msgid ""
-"The global Cochran's Q test could not be computed for these data; the reason "
-"is given in the Important Information panel. The pairwise comparisons and "
-"their confidence intervals in the tables above are unaffected."
-msgstr ""
-"Bu veriler için genel Cochran Q testi hesaplanamadı; nedeni Önemli Bilgi "
-"panelinde verilmiştir. Yukarıdaki tablolardaki ikili karşılaştırmalar ve "
-"güven aralıkları bundan etkilenmez."
+msgid "The global Cochran's Q test could not be computed for these data; the reason is given in the notices above the results. The pairwise comparisons and their confidence intervals in the tables above are unaffected."
+msgstr "Bu veriler için genel Cochran Q testi hesaplanamadı; nedeni sonuçların üzerindeki bildirimlerde verilmiştir. Yukarıdaki tablolardaki ikili karşılaştırmalar ve güven aralıkları bundan etkilenmez."
 
 #: R/psychopdaROC.b.R
 msgid ""
@@ -217518,12 +217439,12 @@ msgstr ""
 msgid ""
 "The outcome variable '<b>%s</b>' was recoded for <b>%s</b> analysis. Code 1 "
 "represents %s. Code 0 represents %s. The recoded variable contains <b>%d %s "
-"(%.1f%%)</b> and <b>%d coded 0 (%.1f%%)</b> out of %d coded records.%s"
+"(%.1f%%)</b> and <b>%d coded 0 (%.1f%%)</b> out of %d coded records."
 msgstr ""
 "'<b>%s</b>' sonuç değişkeni <b>%s</b> analizi için yeniden kodlandı. Kod 1 "
 "şunu temsil eder: %s. Kod 0 şunu temsil eder: %s. Yeniden kodlanan değişken "
 "<b>%d %s (%.1f%%)</b> ve <b>%d adet 0 kodlu (%.1f%%)</b> olmak üzere toplam "
-"%d kodlanmış kayıttan oluşmaktadır.%s"
+"%d kodlanmış kayıttan oluşmaktadır."
 
 #: R/lassologistic.b.R
 msgid "The outcome variable cannot also be an explanatory variable."
@@ -220534,6 +220455,8 @@ msgid ""
 "The statistics could not be computed for this data ({reason}), so the chart "
 "carries NO test result - only the points."
 msgstr ""
+"Bu veri için istatistikler hesaplanamadı ({reason}); bu nedenle grafikte "
+"test sonucu YOKTUR - yalnızca noktalar gösterilir."
 
 #: R/jjdotplotstats.b.R
 msgid "the statistics engine returned no Bayes factor"
@@ -221315,18 +221238,26 @@ msgstr ""
 
 #: R/jjdotchart.b.R
 msgid ""
-"The unweighted mean of the {k} group {stats} ({unw}) and the "
-"caseload-weighted average of the {k} group {stats} ({wt}, weighted by n_g / "
-"{ntot}) lie on OPPOSITE sides of the Reference Value ({tv}). Equal-weight "
-"cluster testing answers a different question than caseload-weighted "
-"compliance; inspect 'Weighted sensitivity table' under Output."
+"The unweighted mean of the {k} group {stats} ({unw}) and the caseload-"
+"weighted average of the {k} group {stats} ({wt}, weighted by n_g / {ntot}) "
+"lie on OPPOSITE sides of the Reference Value ({tv}). Equal-weight cluster "
+"testing answers a different question than caseload-weighted compliance; "
+"inspect 'Weighted sensitivity table' under Output."
 msgstr ""
+"{k} grup {stats} değerinin ağırlıksız ortalaması ({unw}) ile {k} grup "
+"{stats} değerinin olgu yükü ağırlıklı ortalaması ({wt}, n_g / {ntot} ile "
+"ağırlıklandırılmış) Referans Değerinin ({tv}) KARŞIT taraflarında yer "
+"almaktadır. Eşit ağırlıklı küme testi, olgu yükü ağırlıklı uyumdan farklı "
+"bir soruyu yanıtlar; Çıktı altındaki 'Ağırlıklı duyarlılık tablosu' "
+"seçeneğini inceleyin."
 
 #: R/jjdotchart.b.R
 msgid ""
 "The unweighted row is a one-sample t-test on the {k} group {stats} (df = "
 "{dfk})."
 msgstr ""
+"Ağırlıksız satır, {k} grup {stats} değeri üzerinde tek örneklem t-testidir "
+"(sd = {dfk})."
 
 #: R/categorize.b.R
 msgid "the upper boundary (mean + {k} SD)"
@@ -223069,12 +223000,6 @@ msgid ""
 "completeness reporting, and visual data quality plots."
 msgstr ""
 
-#: R/agreement.b.R
-msgid ""
-"This analysis reports an {tag1}empirical Total Deviation Index (TDI){tag2}: "
-"the selected"
-msgstr ""
-
 #: R/psychopdaROC.b.R
 msgid ""
 "This analysis resamples the data by the bootstrap and shrinks the result "
@@ -223594,10 +223519,14 @@ msgstr ""
 
 #: R/dataquality.b.R
 msgid ""
-"This flag catches only variables with {noEm} variation. For the broader "
-"near-zero-variance case (very low but non-zero variation, which can "
+"This flag catches only variables with <em>no</em> variation. For the broader"
+" near-zero-variance case (very low but non-zero variation, which can "
 "destabilize models just as badly), use {code}"
 msgstr ""
+"Bu işaret yalnızca <em>hiç</em> değişkenlik göstermeyen değişkenleri "
+"yakalar. Daha geniş olan sıfıra yakın varyans durumu (çok düşük ama sıfır "
+"olmayan değişkenlik; modelleri aynı ölçüde kararsızlaştırabilir) için {code}"
+" kullanın"
 
 #: R/linechart.b.R
 msgid ""
@@ -224450,22 +224379,15 @@ msgid ""
 "quantifying relative evidence for and against the null hypothesis."
 msgstr ""
 
-#: R/multisurvival.b.R
+#: R/multisurvival.b.R R/survival.b.R
 msgid ""
 "This represents the rate at which events occurred in your study population. "
 "The incidence rate is calculated as the number of events divided by the "
 "total person-time at risk."
 msgstr ""
 "Bu, çalışma popülasyonunuzda olayların gerçekleşme hızını temsil eder. "
-"İnsidans hızı, olay sayısının risk altındaki toplam kişi-zamana bölünmesiyle "
-"hesaplanır."
-
-#: R/survival.b.R
-msgid ""
-"This represents the rate at which events occurred in your study population. "
-"The incidence rate is calculated as the number of events divided by the "
-"total person-time at risk.{landmarkSuffix}"
-msgstr ""
+"İnsidans hızı, olay sayısının risk altındaki toplam kişi-zamana bölünmesiyle"
+" hesaplanır."
 
 #: R/agreement.b.R
 msgid ""
@@ -228122,12 +228044,6 @@ msgstr ""
 #: R/pathsampling.b.R
 msgid "To test for heterogeneity, please specify a 'Sample Type' variable."
 msgstr "Heterojenlik testi için bir örnek türü değişkeni belirtin."
-
-#: R/agreement.b.R
-msgid ""
-"To test whether one rater calls positive more often than the other, compare "
-"b with c:"
-msgstr ""
 
 #: R/swimmerplot.b.R
 msgid "To use them elsewhere, right-click a table and choose Copy."
@@ -242680,8 +242596,13 @@ msgid ""
 "the {strata} group, the estimated probability of surviving beyond {time} "
 "{timeUnitLabel}s was {surv} {lb}{ciText}]. At this time point, {nRisk} "
 "subjects were still at risk; {nEvent} events occurred since the previous "
-"time point, {cumEvent} in total by this time.{landmarkSuffix}"
+"time point, {cumEvent} in total by this time."
 msgstr ""
+"{strata} olduğunda {time} {timeUnitLabel} sağkalım {surv} {lb}{ciText}]. "
+"{strata} grubu için {time} {timeUnitLabel} süresinden daha uzun yaşamanın "
+"tahmini olasılığı {surv} {lb}{ciText}] idi. Bu zaman noktasında {nRisk} kişi"
+" hâlâ risk altındaydı; önceki zaman noktasından bu yana {nEvent} olay "
+"gerçekleşti, bu zamana kadar toplam {cumEvent}."
 
 #: R/agreement.b.R
 msgid ""
@@ -244102,6 +244023,9 @@ msgid ""
 "observations; their within-group Winsorized-t confidence intervals are left "
 "blank rather than reporting zero-width bounds."
 msgstr ""
+"%{pct} budama ile {m} grupta ({grps}) 2'den az budanmamış gözlem "
+"kalmaktadır; bu grupların grup içi Winsorize-t güven aralıkları sıfır "
+"genişlikli sınırlar bildirmek yerine boş bırakılır."
 
 #: R/lassologistic.b.R
 msgid ""
@@ -246568,10 +246492,6 @@ msgstr "Veri aralığınız: {min} ila {max} ({decades} büyüklük derecesi)"
 msgid "Your Data Type"
 msgstr ""
 
-#: R/outlierdetection.b.R
-msgid "your dataset of %d observations"
-msgstr "%d gözlemlik veri setiniz"
-
 #: sigmametrics/results/benchmarkComparison.columns.title
 msgid "Your Performance"
 msgstr ""
@@ -248751,3 +248671,1009 @@ msgstr "işaretlenen değerlerin klinik makullüğünü doğrulayın"
 
 msgid "Descriptive analysis and data quality functions from the ClinicoPath jamovi module for clinicopathological research. Helps researchers generate natural language summaries, Table One summaries, cross tables with statistical tests, data-quality and outlier diagnostics, continuous-variable categorizations, and descriptive plots (age pyramids, alluvial diagrams, variable trees, and Venn/UpSet diagrams). For comments, suggestions, feature requests or reporting bugs, please open an issue at <https://github.com/sbalci/ClinicoPathJamoviModule/issues/>."
 msgstr "Klinikopatolojik araştırmalar için ClinicoPath jamovi modülünden tanımlayıcı analiz ve veri kalitesi işlevleri. Araştırmacıların doğal dil özetleri, Tablo Bir özetleri, istatistiksel testlerle çapraz tablolar, veri kalitesi ve aykırı değer tanılamaları, sürekli değişken kategorileştirmeleri ve tanımlayıcı grafikler (yaş piramitleri, alüvyon diyagramları, değişken ağaçları ve Venn/UpSet diyagramları) oluşturmasına yardımcı olur. Yorumlar, öneriler, özellik istekleri veya hata bildirimleri için lütfen <https://github.com/sbalci/ClinicoPathJamoviModule/issues/> adresinde bir kayıt açın."
+
+#: R/jjdotchart.b.R
+msgid ""
+"The {cp}% interval for the rank-biserial correlation and the Wilcoxon p-value "
+"use different approximations, and here they disagree about whether the group "
+"summaries differ from the Reference Value. Base the test decision on the p-"
+"value and read the interval as approximate."
+msgstr ""
+"Rank-biserial korelasyonun %{cp} aralığı ile Wilcoxon p-değeri farklı "
+"yaklaşıklıklar kullanır ve burada grup özetlerinin Referans Değerden farklı "
+"olup olmadığı konusunda çelişiyor. Test kararını p-değerine dayandırın, "
+"aralığı yaklaşık olarak yorumlayın."
+
+#: R/checkdata.b.R
+msgid "Total Observations: {n}"
+msgstr "Toplam gözlem: {n}"
+
+#: R/pathagreement-reader-data.R
+msgid "Select at least two independent reader columns."
+msgstr "En az iki bağımsız değerlendirici sütunu seçin."
+
+#: R/pathagreement-reader-data.R
+msgid "Select distinct reader columns."
+msgstr "Birbirinden farklı değerlendirici sütunları seçin."
+
+#: R/pathagreement-reader-data.R
+msgid "A selected column is not in the data."
+msgstr "Seçilen sütunlardan biri veride yok."
+
+#: R/pathagreement-reader-data.R
+msgid "Choose a reader workflow."
+msgstr "Bir değerlendirici iş akışı seçin."
+
+#: R/pathagreement-reader-data.R
+msgid "Enter the exact nondiagnostic label."
+msgstr "Tanısal olmayan sonucun etiketini tam olarak girin."
+
+#: R/pathagreement-reader-data.R
+msgid ""
+"The nondiagnostic label must match a level of the reader columns. Available:"
+" {levels}"
+msgstr ""
+"Tanısal olmayan etiket, değerlendirici sütunlarının bir düzeyiyle "
+"eşleşmelidir. Mevcut düzeyler: {levels}"
+
+#: R/pathagreement-reader-data.R
+msgid "Nondiagnostic and positive/negative reader labels must differ."
+msgstr ""
+"Tanısal olmayan etiket ile pozitif/negatif değerlendirici etiketleri farklı "
+"olmalıdır."
+
+#: R/pathagreement-reader-data.R
+msgid "No case rows remain after removing metadata."
+msgstr "Üstveri çıkarıldıktan sonra olgu satırı kalmadı."
+
+#: R/pathagreement-reader-data.R
+msgid "Reader positive and negative labels must differ."
+msgstr "Pozitif ve negatif değerlendirici etiketleri farklı olmalıdır."
+
+#: R/pathagreement-reader-data.R
+msgid "Reference positive and negative labels must differ."
+msgstr "Pozitif ve negatif referans etiketleri farklı olmalıdır."
+
+#: R/pathagreement-reader-data.R
+msgid "Reader labels must match available levels: {levels}"
+msgstr "Değerlendirici etiketleri mevcut düzeylerle eşleşmelidir: {levels}"
+
+#: R/pathagreement-reader-data.R
+msgid "Reference labels must match available levels: {levels}"
+msgstr "Referans etiketleri mevcut düzeylerle eşleşmelidir: {levels}"
+
+#: R/pathagreement-reader-data.R
+msgid "Specify positive and negative reader labels. Available: {levels}"
+msgstr ""
+"Pozitif ve negatif değerlendirici etiketlerini belirtin. Mevcut düzeyler: "
+"{levels}"
+
+#: R/pathagreement-reader-data.R
+msgid "Positive: {positive} Negative: {negative}"
+msgstr "Pozitif: {positive} Negatif: {negative}"
+
+#: R/pathagreement-reader-data.R
+msgid "Numeric cutoff mode requires numeric scores."
+msgstr "Sayısal eşik modu sayısal puanlar gerektirir."
+
+#: R/pathagreement-reader-data.R
+msgid ""
+"Reader scores contain infinite values. Correct them or mark them missing."
+msgstr ""
+"Değerlendirici puanları sonsuz değerler içeriyor. Bunları düzeltin veya "
+"eksik olarak işaretleyin."
+
+#: R/pathagreement-reader-data.R
+msgid "Enter the prespecified clinical cutoff."
+msgstr "Önceden belirlenmiş klinik eşiği girin."
+
+#: R/pathagreement-reader-data.R
+msgid "Clinical cutoff must be one finite number."
+msgstr "Klinik eşik tek bir sonlu sayı olmalıdır."
+
+#: R/pathagreement-reader-data.R
+msgid "Near-cutoff width must be one finite number."
+msgstr "Eşiğe yakınlık genişliği tek bir sonlu sayı olmalıdır."
+
+#: R/pathagreement-reader-data.R
+msgid "Near-cutoff width must be nonnegative."
+msgstr "Eşiğe yakınlık genişliği negatif olamaz."
+
+#: R/pathagreement-reader-data.R
+msgid ""
+"Ordinal cutoff mode requires ordered factors with a common declared level "
+"order."
+msgstr ""
+"Sıralı eşik modu, ortak ve tanımlı bir düzey sırasına sahip sıralı faktörler"
+" gerektirir."
+
+#: R/pathagreement-reader-data.R
+msgid "All ordinal readers must use the same declared level order."
+msgstr ""
+"Tüm sıralı değerlendiriciler aynı tanımlı düzey sırasını kullanmalıdır."
+
+#: R/pathagreement-reader-data.R
+msgid "Enter the ordinal boundary category."
+msgstr "Sıralı sınır kategorisini girin."
+
+#: R/pathagreement-reader-data.R
+msgid "Unknown ordinal boundary. Available: {levels}"
+msgstr "Bilinmeyen sıralı sınır. Mevcut düzeyler: {levels}"
+
+#: R/pathagreement-reader-data.R
+msgid "Every near-cutoff category must match a declared ordinal level."
+msgstr "Eşiğe yakın her kategori tanımlı bir sıralı düzeyle eşleşmelidir."
+
+#: R/pathagreement-reader-data.R
+msgid "Unknown cutoff inequality."
+msgstr "Bilinmeyen eşik eşitsizliği."
+
+#: R/pathagreement-reader-data.R
+msgid "Positive when score {sign} {cutoff}"
+msgstr "Puan {sign} {cutoff} olduğunda pozitif"
+
+#: R/pathagreement-reader-data.R
+msgid "Reference accuracy is off or no reference was selected."
+msgstr "Referans doğruluğu kapalı veya referans seçilmedi."
+
+#: R/pathagreement-reader-data.R
+msgid "Specify both reference labels. Available: {levels}"
+msgstr "Her iki referans etiketini de belirtin. Mevcut düzeyler: {levels}"
+
+#: R/pathagreement-reader-data.R
+msgid "Column: {column} positive: {positive} negative: {negative}"
+msgstr "Sütun: {column} pozitif: {positive} negatif: {negative}"
+
+#: R/pathagreement-reader-data.R
+msgid "Every case row must have a patient/cluster ID."
+msgstr "Her olgu satırında bir hasta/küme kimliği bulunmalıdır."
+
+#: R/pathagreement-reader-data.R
+msgid "Enter both selected reader column names."
+msgstr "Seçilen iki değerlendirici sütununun adını da girin."
+
+#: R/pathagreement-reader-data.R
+msgid "The selected pair must name two distinct selected reader columns."
+msgstr ""
+"Seçilen çift, seçili değerlendirici sütunlarından birbirinden farklı ikisini"
+" adlandırmalıdır."
+
+#: R/pathagreement-reader-data.R
+msgid ""
+"Unmapped reader labels: {labels} Map them explicitly; they are not "
+"nondiagnostic."
+msgstr ""
+"Eşlenmemiş değerlendirici etiketleri: {labels} Bunları açıkça eşleyin; "
+"tanısal olmayan sonuç sayılmazlar."
+
+#: R/pathagreement-reader-long.R
+msgid "Select case ID, reader ID, modality and rating for long input."
+msgstr ""
+"Uzun veri için olgu kimliği, değerlendirici kimliği, modalite ve puan seçin."
+
+#: R/pathagreement-reader-long.R
+msgid "Select distinct columns for case ID, reader ID, modality and rating."
+msgstr ""
+"Olgu kimliği, değerlendirici kimliği, modalite ve puan için birbirinden "
+"farklı sütunlar seçin."
+
+#: R/pathagreement-reader-long.R
+msgid "A selected long-input column is not in the data."
+msgstr "Seçilen uzun veri sütunlarından biri veride yok."
+
+#: R/pathagreement-reader-long.R
+msgid "Case, reader and modality IDs must be nonempty on every row."
+msgstr ""
+"Olgu, değerlendirici ve modalite kimlikleri her satırda dolu olmalıdır."
+
+#: R/pathagreement-reader-long.R
+msgid ""
+"Duplicate case x reader x modality records; resolve them before analysis."
+msgstr ""
+"Yinelenen olgu x değerlendirici x modalite kayıtları var; analizden önce "
+"bunları giderin."
+
+#: R/pathagreement-reader-long.R
+msgid "Enter baseline and comparison modalities. Available: {modalities}"
+msgstr ""
+"Başlangıç ve karşılaştırma modalitelerini girin. Mevcut modaliteler: "
+"{modalities}"
+
+#: R/pathagreement-reader-long.R
+msgid "Select two distinct observed modality labels."
+msgstr "Gözlenen modalite etiketlerinden birbirinden farklı ikisini seçin."
+
+#: R/pathagreement-reader-long.R
+msgid "Long input uses explicit IDs, not metadata rows."
+msgstr "Uzun veri üstveri satırlarını değil, açık kimlikleri kullanır."
+
+#: R/pathagreement-reader-long.R
+msgid "Reference must be consistent within each case, including missingness."
+msgstr "Referans, eksiklik durumu dahil, her olgu içinde tutarlı olmalıdır."
+
+#: R/pathagreement-reader-long.R
+msgid ""
+"Patient/cluster ID must be consistent within each case, including "
+"missingness."
+msgstr ""
+"Hasta/küme kimliği, eksiklik durumu dahil, her olgu içinde tutarlı "
+"olmalıdır."
+
+#: R/pathagreement-reader-long.R
+msgid ""
+"Unmapped long-input ratings. Map positive/negative labels or explicitly "
+"declare nondiagnostic results."
+msgstr ""
+"Uzun veride eşlenmemiş puanlar var. Pozitif/negatif etiketleri eşleyin veya "
+"tanısal olmayan sonuçları açıkça tanımlayın."
+
+#: R/pathagreement-reader-long.R
+msgid "Bootstrap not requested"
+msgstr "Bootstrap istenmedi"
+
+#: R/pathagreement-reader-long.R
+msgid "No complete eligible cases"
+msgstr "Tam ve uygun olgu yok"
+
+#: R/pathagreement-reader-report.R
+msgid "Ready"
+msgstr "Hazır"
+
+#: R/pathagreement-reader-report.R
+msgid "Workflow"
+msgstr "İş akışı"
+
+#: R/pathagreement-reader-report.R
+msgid "Ordinal order"
+msgstr "Sıralı düzey sırası"
+
+#: R/pathagreement-reader-report.R
+msgid "Near-cutoff definition"
+msgstr "Eşiğe yakınlık tanımı"
+
+#: R/pathagreement-reader-report.R
+msgid "Either reader within {width} of cutoff (inclusive)"
+msgstr ""
+"Değerlendiricilerden herhangi biri eşiğe {width} uzaklık içinde (sınır "
+"dahil)"
+
+#: R/pathagreement-reader-report.R
+msgid "Either reader in: {levels}"
+msgstr "Değerlendiricilerden herhangi biri şu düzeylerde: {levels}"
+
+#: R/pathagreement-reader-report.R
+msgid "Independent case"
+msgstr "Bağımsız olgu"
+
+#: R/pathagreement-reader-report.R
+msgid "Cluster: {column}"
+msgstr "Küme: {column}"
+
+#: R/pathagreement-reader-report.R
+msgid "Bootstrap requested"
+msgstr "Bootstrap istendi"
+
+#: R/pathagreement-reader-report.R
+msgid "Bootstrap draws"
+msgstr "Bootstrap çekimleri"
+
+#: R/pathagreement-reader-report.R
+msgid "Case rows"
+msgstr "Olgu satırları"
+
+#: R/pathagreement-reader-report.R
+msgid "Metadata rows removed"
+msgstr "Çıkarılan üstveri satırları"
+
+#: R/pathagreement-reader-report.R
+msgid "Readers and weighting"
+msgstr "Değerlendiriciler ve ağırlıklandırma"
+
+#: R/pathagreement-reader-report.R
+msgid "Fixed selected readers; specimen-weighted estimates"
+msgstr "Sabit seçili değerlendiriciler; örnek ağırlıklı kestirimler"
+
+#: R/pathagreement-reader-report.R
+msgid "Pair selection"
+msgstr "Çift seçimi"
+
+#: R/pathagreement-reader-report.R
+msgid "Display limit"
+msgstr "Görüntüleme sınırı"
+
+#: R/pathagreement-reader-report.R
+msgid "Case identifier"
+msgstr "Olgu tanımlayıcısı"
+
+#: R/pathagreement-reader-report.R
+msgid "Original row number"
+msgstr "Özgün satır numarası"
+
+#: R/pathagreement-reader-report.R
+msgid "Not specified; interpretation must be declared"
+msgstr "Belirtilmedi; yorum tanımlanmalıdır"
+
+#: R/pathagreement-reader-report.R
+msgid "Nondiagnostic label"
+msgstr "Tanısal olmayan etiket"
+
+#: R/pathagreement-reader-report.R
+msgid "Not declared"
+msgstr "Tanımlanmadı"
+
+#: R/pathagreement-reader-report.R
+msgid "Input format"
+msgstr "Girdi biçimi"
+
+#: R/pathagreement-reader-report.R
+msgid "Intervals not requested"
+msgstr "Aralıklar istenmedi"
+
+#: R/pathagreement-reader-report.R
+msgid "No eligible cases"
+msgstr "Uygun olgu yok"
+
+#: R/pathagreement-reader-report.R
+msgid "Cluster intervals require bootstrap"
+msgstr "Küme aralıkları bootstrap gerektirir"
+
+#: R/pathagreement-reader-report.R
+msgid "Mean PPA and NPA"
+msgstr "PPA ve NPA ortalaması"
+
+#: R/pathagreement-reader-report.R
+msgid "Near cutoff"
+msgstr "Eşiğe yakın"
+
+#: R/pathagreement-reader-report.R
+msgid "All paired cases"
+msgstr "Tüm eşleştirilmiş olgular"
+
+#: R/pathagreement-reader-report.R
+msgid "Select one reader pair, its accuracy reader, and reference labels."
+msgstr ""
+"Bir değerlendirici çifti, doğruluğu değerlendirilecek değerlendiriciyi ve "
+"referans etiketlerini seçin."
+
+#: R/pathagreement-reader-status.R
+msgid "Positive-call agreement"
+msgstr "Pozitif çağrı uyumu"
+
+#: R/pathagreement-reader-status.R
+msgid "Negative-call agreement"
+msgstr "Negatif çağrı uyumu"
+
+#: R/pathagreement-reader-status.R
+msgid "Definitive agreement"
+msgstr "Kesin sonuç uyumu"
+
+#: R/pathagreement-reader-status.R
+msgid "Determinate-result yield"
+msgstr "Belirli sonuç verimi"
+
+#: R/pathagreement-reader-status.R
+msgid "Unavailable"
+msgstr "Kullanılamıyor"
+
+#: R/pathagreement-reader-status.R
+msgid "Observed readings with eligible reference"
+msgstr "Uygun referansı olan gözlenmiş okumalar"
+
+#: R/pathagreement-reader-status.R
+msgid "Exact binomial; independent cases"
+msgstr "Kesin binom; bağımsız olgular"
+
+#: R/pathagreement-reader-status.R
+msgid "No eligible readings"
+msgstr "Uygun okuma yok"
+
+#: R/pathagreement-reader-transitions.R
+msgid ""
+"Select distinct baseline and comparison reader column names for transitions."
+msgstr ""
+"Geçişler için birbirinden farklı başlangıç ve karşılaştırma değerlendirici "
+"sütunu adları seçin."
+
+#: R/pathagreement-reader-transitions.R
+msgid "Unchanged category"
+msgstr "Değişmeyen kategori"
+
+#: R/pathagreement-reader-transitions.R
+msgid "Higher category"
+msgstr "Daha yüksek kategori"
+
+#: R/pathagreement-reader-transitions.R
+msgid "Lower category"
+msgstr "Daha düşük kategori"
+
+#: R/pathagreement-reader-transitions.R
+msgid "Negative to positive"
+msgstr "Negatiften pozitife"
+
+#: R/pathagreement-reader-transitions.R
+msgid "Positive to negative"
+msgstr "Pozitiften negatife"
+
+#: R/pathagreement-reader-transitions.R
+msgid "Became determinate"
+msgstr "Belirli hale geldi"
+
+#: R/pathagreement-reader-transitions.R
+msgid "Became nondiagnostic"
+msgstr "Tanısal olmayan hale geldi"
+
+#: R/pathagreement-reader-transitions.R
+msgid "Nondiagnostic in both"
+msgstr "Her ikisinde de tanısal olmayan"
+
+#: R/pathagreement-reader-transitions.R
+msgid "Missing/unmapped pair"
+msgstr "Eksik/eşlenmemiş çift"
+
+#: R/pathagreement-reader-transitions.R
+msgid "Both determinate"
+msgstr "Her ikisi de belirli"
+
+#: R/pathagreement-reader-transitions.R
+msgid "Both observed"
+msgstr "Her ikisi de gözlendi"
+
+#: R/pathagreement-reader-transitions.R
+msgid "All case pairs"
+msgstr "Tüm olgu çiftleri"
+
+#: R/utils-reader-resampling.R
+msgid "Undefined bootstrap draws; CI unavailable"
+msgstr "Tanımsız bootstrap çekimleri; GA kullanılamıyor"
+
+#: R/utils-reader-resampling.R
+msgid "Constant bootstrap distribution; CI unavailable"
+msgstr "Sabit bootstrap dağılımı; GA kullanılamıyor"
+
+#: R/agreement.b.R
+msgid "Linear (Equal) Weights"
+msgstr "Doğrusal (Eşit) Ağırlıklar"
+
+#: R/agreement.b.R
+msgid ""
+"Disagreements are weighted proportionally to their distance on the ordinal "
+"scale."
+msgstr ""
+"Uyumsuzluklar, sıralı ölçekteki uzaklıklarıyla orantılı olarak "
+"ağırlıklandırılır."
+
+#: R/agreement.b.R
+msgid "where i and j are category positions, k is number of categories"
+msgstr "burada i ve j kategori konumları, k ise kategori sayısıdır"
+
+#: R/agreement.b.R
+msgid ""
+"Use linear weights when each step on your ordinal scale represents equal "
+"incremental difference (e.g., Likert scales with equal intervals)."
+msgstr ""
+"Sıralı ölçeğinizdeki her adım eşit bir artışı temsil ediyorsa doğrusal "
+"ağırlıkları kullanın (ör. eşit aralıklı Likert ölçekleri)."
+
+#: R/agreement.b.R
+msgid "Squared (Quadratic) Weights"
+msgstr "Karesel (Kuadratik) Ağırlıklar"
+
+#: R/agreement.b.R
+msgid ""
+"Disagreements are weighted by the squared distance, penalizing larger "
+"disagreements more heavily."
+msgstr ""
+"Uyumsuzluklar uzaklığın karesiyle ağırlıklandırılır; büyük uyumsuzluklar "
+"daha ağır cezalandırılır."
+
+#: R/agreement.b.R
+msgid ""
+"Use squared weights when larger disagreements are disproportionately more "
+"serious than small ones (e.g., clinical severity scales, diagnostic "
+"accuracy)."
+msgstr ""
+"Büyük uyumsuzluklar küçüklere göre orantısız biçimde daha ciddiyse karesel "
+"ağırlıkları kullanın (ör. klinik şiddet ölçekleri, tanısal doğruluk)."
+
+#: R/agreement.b.R
+msgid ""
+"This analysis reports an {tag1}empirical Total Deviation Index (TDI){tag2}: "
+"the selected quantile (for example, the 90th percentile) of the observed "
+"absolute differences between two methods. It is an unconditional summary of "
+"the sampled case mix in the original measurement units. It does not model "
+"how variability changes with magnitude and is not, by itself, an equivalence"
+" or regulatory test."
+msgstr ""
+"Bu analiz {tag1}ampirik Toplam Sapma İndeksi (TDI){tag2} bildirir: iki "
+"yöntem arasında gözlenen mutlak farkların seçilen kantili (örneğin 90. "
+"persentil). Örneklenen olgu bileşiminin özgün ölçüm birimlerinde koşulsuz "
+"bir özetidir. Değişkenliğin büyüklükle nasıl değiştiğini modellemez ve tek "
+"başına bir eşdeğerlik ya da düzenleyici test değildir."
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Empirical coverage target:{tag2} Selects which quantile of the "
+"observed absolute differences is reported (typically 90% or 95%)"
+msgstr ""
+"{tag1}Ampirik kapsama hedefi:{tag2} Gözlenen mutlak farkların hangi "
+"kantilinin bildirileceğini belirler (genellikle %90 veya %95)"
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Acceptable Limit:{tag2} User-defined threshold for maximum allowable "
+"difference in original measurement units"
+msgstr ""
+"{tag1}Kabul Edilebilir Sınır:{tag2} İzin verilen en büyük fark için, özgün "
+"ölçüm birimlerinde kullanıcının belirlediği eşik"
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Scope:{tag2} A descriptive comparison with a prespecified limit; "
+"formal validation requires a study design, estimand and decision rule "
+"appropriate to the intended use"
+msgstr ""
+"{tag1}Kapsam:{tag2} Önceden belirlenmiş bir sınırla betimsel bir "
+"karşılaştırma; resmi geçerleme, kullanım amacına uygun bir çalışma tasarımı,"
+" tahmin hedefi ve karar kuralı gerektirir"
+
+#: R/agreement.b.R
+msgid ""
+"If the {tag1}upper confidence bound of the empirical TDI <= Acceptable "
+"Limit{tag2}: the observed criterion is met for this sample and case mix. "
+"This is descriptive evidence, not proof that the methods are interchangeable"
+msgstr ""
+"{tag1}Ampirik TDI'nin üst güven sınırı <= Kabul Edilebilir Sınır{tag2} ise: "
+"gözlenen ölçüt bu örneklem ve olgu bileşimi için karşılanmıştır. Bu betimsel"
+" bir kanıttır, yöntemlerin birbirinin yerine kullanılabileceğinin kanıtı "
+"değildir"
+
+#: R/agreement.b.R
+msgid ""
+"If {tag1}TDI > Acceptable Limit{tag2}: the {tag3}observed criterion is not "
+"met{tag4} at the selected empirical coverage target"
+msgstr ""
+"{tag1}TDI > Kabul Edilebilir Sınır{tag2} ise: seçilen ampirik kapsama "
+"hedefinde {tag3}gözlenen ölçüt karşılanmamıştır{tag4}"
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Calculation:{tag2} The estimate is the requested empirical quantile of"
+" the absolute paired differences. Its interval is distribution-free: its "
+"limits are order statistics of the absolute differences, chosen from the "
+"binomial distribution so the interval covers the true quantile with at least"
+" the requested confidence, without assuming any distribution or resampling. "
+"Neither calculation adjusts for case mix or models heteroscedasticity."
+msgstr ""
+"{tag1}Hesaplama:{tag2} Tahmin, eşleştirilmiş mutlak farkların istenen "
+"ampirik kantilidir. Aralığı dağılımdan bağımsızdır: sınırları mutlak "
+"farkların sıra istatistikleridir ve aralık gerçek kantili en az istenen "
+"güvenle kapsayacak biçimde binom dağılımından seçilir; herhangi bir dağılım "
+"varsayılmaz ve yeniden örnekleme yapılmaz. Hesaplamaların hiçbiri olgu "
+"bileşimine göre düzeltme yapmaz veya değişen varyansı modellemez."
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Specific Agreement Indices{tag2} measure agreement for individual "
+"categories rather than overall agreement across all categories. For binary "
+"data, this includes:"
+msgstr ""
+"{tag1}Özgül Uyum İndeksleri{tag2}, tüm kategorilerdeki genel uyum yerine tek"
+" tek kategoriler için uyumu ölçer. İkili veride bunlar şunlardır:"
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Positive Specific Agreement (PSA):{tag2} Agreement on positive cases -"
+" proportion of cases rated positive by one rater that are also rated "
+"positive by another"
+msgstr ""
+"{tag1}Pozitif Özgül Uyum (PSA):{tag2} Pozitif olgulardaki uyum - bir "
+"değerlendiricinin pozitif dediği olgulardan diğerinin de pozitif "
+"dediklerinin oranı"
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Negative Specific Agreement (NSA):{tag2} Agreement on negative cases -"
+" proportion of cases rated negative by one rater that are also rated "
+"negative by another"
+msgstr ""
+"{tag1}Negatif Özgül Uyum (NSA):{tag2} Negatif olgulardaki uyum - bir "
+"değerlendiricinin negatif dediği olgulardan diğerinin de negatif "
+"dediklerinin oranı"
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}0.90 to 1.00:{tag2} {tag3}Excellent{tag4} - category has strong "
+"agreement between raters"
+msgstr ""
+"{tag1}0.90 - 1.00:{tag2} {tag3}Mükemmel{tag4} - kategoride değerlendiriciler"
+" arasında güçlü uyum var"
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}0.75 to {tag2}0.90:{tag3} {tag4}Good{tag5} - acceptable agreement, "
+"monitor for improvement"
+msgstr ""
+"{tag1}0.75 - {tag2}0.90:{tag3} {tag4}İyi{tag5} - kabul edilebilir uyum, "
+"iyileşme için izleyin"
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}0.60 to {tag2}0.75:{tag3} {tag4}Fair{tag5} - category needs attention,"
+" consider additional training"
+msgstr ""
+"{tag1}0.60 - {tag2}0.75:{tag3} {tag4}Orta{tag5} - kategori dikkat "
+"gerektiriyor, ek eğitim düşünün"
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}{tag2}0.60:{tag3} {tag4}Poor{tag5} - unreliable for this category, "
+"requires intervention"
+msgstr ""
+"{tag1}{tag2}0.60:{tag3} {tag4}Zayıf{tag5} - bu kategori için güvenilir "
+"değil, müdahale gerektirir"
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}When PSA ≠ NSA:{tag2} the gap mainly reflects prevalence, not rater "
+"bias. PSA = 2a/(2a+b+c) and NSA = 2d/(2d+b+c) share the same disagreements "
+"(b and c), so when positives are rare NSA is high and PSA low even if "
+"neither rater favors either call."
+msgstr ""
+"{tag1}PSA ≠ NSA olduğunda:{tag2} fark, değerlendirici yanlılığını değil esas"
+" olarak prevalansı yansıtır. PSA = 2a/(2a+b+c) ve NSA = 2d/(2d+b+c) aynı "
+"uyumsuzlukları (b ve c) paylaşır; bu nedenle pozitifler seyrekse, hiçbir "
+"değerlendirici bir kararı diğerine yeğlemese bile NSA yüksek, PSA düşük "
+"olur."
+
+#: R/agreement.b.R
+msgid ""
+"To test whether one rater calls positive more often than the other, compare "
+"b with c: use the bias index of PABAK or McNemar's test (Bhapkar's test for "
+"more than two categories)."
+msgstr ""
+"Bir değerlendiricinin diğerinden daha sık pozitif deyip demediğini sınamak "
+"için b ile c'yi karşılaştırın: PABAK'ın yanlılık indeksini veya McNemar "
+"testini (ikiden fazla kategori için Bhapkar testini) kullanın."
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Interpretation:{tag2} Pathologists are very reliable at identifying "
+"cancer but have some inconsistency in benign diagnoses. May benefit from "
+"training on benign mimics."
+msgstr ""
+"{tag1}Yorum:{tag2} Patologlar kanseri tanımada çok güvenilir, ancak benign "
+"tanılarda bir miktar tutarsızlık var. Benign taklitçiler konusunda eğitim "
+"yararlı olabilir."
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Action:{tag2} The low G2 agreement indicates intermediate grade is "
+"ambiguous. Consider collapsing into G1+G2 vs. G3, or developing clearer G2 "
+"criteria."
+msgstr ""
+"{tag1}Eylem:{tag2} Düşük G2 uyumu ara derecenin belirsiz olduğunu gösterir. "
+"G1+G2 ve G3 olarak birleştirmeyi veya daha açık G2 ölçütleri geliştirmeyi "
+"düşünün."
+
+#: R/agreement.b.R
+msgid "Cluster IDs cannot be aligned to reader rows."
+msgstr "Küme kimlikleri değerlendirici satırlarıyla eşleştirilemiyor."
+
+#: R/agreement.b.R
+msgid "Every row must have a patient/cluster ID."
+msgstr "Her satırda bir hasta/küme kimliği bulunmalıdır."
+
+#: R/agreement.b.R
+msgid "Select bootstrap intervals when a patient/cluster ID is supplied."
+msgstr "Hasta/küme kimliği verildiğinde bootstrap aralıklarını seçin."
+
+#: R/agreement.b.R
+msgid ""
+"An {tag1}Agreement Heatmap{tag2} is a visual confusion matrix that displays "
+"how two raters' classifications correspond using color-coded cells. The "
+"diagonal cells show perfect agreement (both raters assigned the same "
+"category), while off-diagonal cells reveal disagreements and show which "
+"specific category confusions occur most frequently."
+msgstr ""
+"{tag1}Uyum Isı Haritası{tag2}, iki değerlendiricinin sınıflandırmalarının "
+"nasıl örtüştüğünü renk kodlu hücrelerle gösteren görsel bir karışıklık "
+"matrisidir. Köşegen hücreler tam uyumu gösterir (iki değerlendirici de aynı "
+"kategoriyi atamıştır); köşegen dışı hücreler ise uyumsuzlukları ortaya koyar"
+" ve hangi kategori karışıklıklarının en sık görüldüğünü gösterir."
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Cell Color:{tag2} The share of all cases that fall in the cell, on a "
+"fixed 0-100% scale shared by every panel. Color encodes frequency, on or off"
+" the diagonal, not agreement; what few and many cases look like depends on "
+"the scheme (see Choosing Color Schemes below)"
+msgstr ""
+"{tag1}Hücre Rengi:{tag2} Tüm olgulardan hücreye düşenlerin payı; her panelde"
+" ortak, sabit bir %0-100 ölçeğinde. Renk, köşegende ya da dışında, uyumu "
+"değil sıklığı kodlar; az ve çok olgunun nasıl göründüğü şemaya bağlıdır "
+"(aşağıda Renk Şeması Seçimi bölümüne bakın)"
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Interpretation:{tag2} Raters agree on extreme grades but have "
+"difficulty with intermediate grade 2. The G2 category is ambiguous and "
+"problematic."
+msgstr ""
+"{tag1}Yorum:{tag2} Değerlendiriciler uç derecelerde uyuşuyor, ancak ara "
+"derece 2'de zorlanıyor. G2 kategorisi belirsiz ve sorunlu."
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Interpretation:{tag2} Rater 2 is systematically more aggressive, "
+"calling low-grade dysplasia when Rater 1 calls negative. Classic over-"
+"diagnosis pattern."
+msgstr ""
+"{tag1}Yorum:{tag2} Değerlendirici 2 sistematik olarak daha agresif; "
+"Değerlendirici 1 negatif dediğinde düşük dereceli displazi diyor. Klasik "
+"aşırı tanı örüntüsü."
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Action:{tag2} Review criteria for negative vs. low-grade with Rater 2,"
+" focus training on borderline cases."
+msgstr ""
+"{tag1}Eylem:{tag2} Negatif ile düşük derece ayrımının ölçütlerini "
+"Değerlendirici 2 ile gözden geçirin, eğitimi sınırda olgulara odaklayın."
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Interpretation:{tag2} Excellent agreement on clinically critical "
+"categories (0 = no treatment, 3+ = treatment), but poor agreement on "
+"equivocal 2+ which requires FISH testing."
+msgstr ""
+"{tag1}Yorum:{tag2} Klinik açıdan kritik kategorilerde (0 = tedavi yok, 3+ = "
+"tedavi) mükemmel uyum, ancak FISH testi gerektiren şüpheli 2+ için zayıf "
+"uyum."
+
+#: R/agreement.b.R
+msgid ""
+"{tag1}Clinical Impact:{tag2} This is acceptable since 2+ cases undergo "
+"reflex FISH anyway. The important reliability is distinguishing clear "
+"negative (0) from clear positive (3+)."
+msgstr ""
+"{tag1}Klinik Etki:{tag2} 2+ olgulara zaten refleks FISH yapıldığı için bu "
+"kabul edilebilir. Önemli olan güvenilirlik, açık negatifi (0) açık "
+"pozitiften (3+) ayırmaktır."
+
+#: R/agreement.b.R
+msgid "Rater Profile: Category Distribution"
+msgstr "Değerlendirici Profili: Kategori Dağılımı"
+
+#: R/agreement.b.R
+msgid "Proportion of each category assigned by each rater"
+msgstr "Her değerlendiricinin atadığı her kategorinin oranı"
+
+#: R/agreement.b.R
+msgid "Rater Profile: Rating Distribution"
+msgstr "Değerlendirici Profili: Puan Dağılımı"
+
+#: R/agreement.b.R
+msgid "Violin plots showing full distribution shape for each rater"
+msgstr ""
+"Her değerlendirici için dağılımın tüm biçimini gösteren keman grafikleri"
+
+#: R/agreement.b.R
+msgid "Box plots showing median, IQR, and outliers for each rater"
+msgstr ""
+"Her değerlendirici için ortanca, IQR ve aykırı değerleri gösteren kutu "
+"grafikleri"
+
+#: R/agreement.b.R
+msgid "Ordinal (ordered factor)"
+msgstr "Sıralı (sıralı faktör)"
+
+#: R/agreement.b.R
+msgid "Suitable for weighted kappa"
+msgstr "Ağırlıklı kappa için uygun"
+
+#: R/agreement.b.R
+msgid "Nominal (unordered factor)"
+msgstr "Nominal (sırasız faktör)"
+
+#: R/agreement.b.R
+msgid "Use unweighted kappa or convert to ordinal"
+msgstr "Ağırlıksız kappa kullanın veya sıralıya dönüştürün"
+
+#: R/agreement.b.R
+msgid "Numeric (continuous)"
+msgstr "Sayısal (sürekli)"
+
+#: R/agreement.b.R
+msgid "Consider Bland-Altman instead of kappa"
+msgstr "Kappa yerine Bland-Altman düşünün"
+
+#: R/agreement.b.R
+msgid "Numeric (category codes)"
+msgstr "Sayısal (kategori kodları)"
+
+#: R/agreement.b.R
+msgid ""
+"Treated as categories; set the variable to Nominal/Ordinal, or wrap it in "
+"factor(), to make that explicit"
+msgstr ""
+"Kategori olarak ele alındı; bunu açıkça belirtmek için değişkeni "
+"Nominal/Ordinal yapın veya factor() içine alın"
+
+#: R/agreement.b.R
+msgid "Character/Other"
+msgstr "Karakter/Diğer"
+
+#: R/agreement.b.R
+msgid "Convert to factor for kappa analysis"
+msgstr "Kappa analizi için faktöre dönüştürün"
+
+#: R/enhancedROC-errors.R
+msgid "Data is NULL"
+msgstr "Veri NULL"
+
+#: R/enhancedROC-errors.R
+msgid "Data contains no observations"
+msgstr "Veride gözlem yok"
+
+#: R/enhancedROC-errors.R
+msgid "Data contains no variables"
+msgstr "Veride değişken yok"
+
+#: R/enhancedROC-errors.R
+msgid "Insufficient observations: found {n} but need at least {min}"
+msgstr "Yetersiz gözlem: {n} bulundu, en az {min} gerekli"
+
+#: R/enhancedROC-errors.R
+msgid "Missing required variables: {variables}"
+msgstr "Gerekli değişkenler eksik: {variables}"
+
+#: R/enhancedROC-errors.R
+msgid "Variables with >50% missing data: {variables}"
+msgstr "Verisinin %50'den fazlası eksik olan değişkenler: {variables}"
+
+#: R/enhancedROC-errors.R
+msgid "Constant variables detected: {variables}"
+msgstr "Sabit değişkenler saptandı: {variables}"
+
+#: R/enhancedROC-errors.R
+msgid "Variables with potential outliers: {variables}"
+msgstr "Olası aykırı değer içeren değişkenler: {variables}"
+
+#: R/enhancedROC-errors.R
+msgid "Small sample size (n < 30): Results may have limited statistical power"
+msgstr ""
+"Küçük örneklem (n < 30): Sonuçların istatistiksel gücü sınırlı olabilir"
+
+#: R/enhancedROC.b.R
+msgid "Scores must be numeric."
+msgstr "Puanlar sayısal olmalıdır."
+
+#: R/enhancedROC.b.R
+msgid "Cluster IDs must be complete."
+msgstr "Küme kimlikleri eksiksiz olmalıdır."
+
+#: R/enhancedROC.b.R
+msgid "Invalid bootstrap settings."
+msgstr "Geçersiz bootstrap ayarları."
+
+#: R/enhancedROC.b.R
+msgid "Invalid prevalence, population size or utility threshold."
+msgstr "Geçersiz prevalans, popülasyon büyüklüğü veya yararlılık eşiği."
+
+#: R/nogoldstandard.b.R
+msgid ""
+"{used} random start(s) used of {allowed} allowed; {failed} failed; "
+"{nonconverged} did not converge; best log-likelihood {loglik}"
+msgstr ""
+"izin verilen {allowed} rastgele başlangıçtan {used} tanesi kullanıldı; "
+"{failed} başarısız; {nonconverged} yakınsamadı; en iyi log-olabilirlik "
+"{loglik}"
+
+#: R/nogoldstandard.b.R
+msgid "automatic numerical restart occurred"
+msgstr "otomatik sayısal yeniden başlatma gerçekleşti"
+
+#: R/psychopdaROC-nri-idi.R
+msgid "All input vectors must have the same length"
+msgstr "Tüm girdi vektörleri aynı uzunlukta olmalıdır"
+
+#: R/psychopdaROC-nri-idi.R
+msgid "Actual values must be binary (0 or 1)"
+msgstr "Gerçek değerler ikili olmalıdır (0 veya 1)"
+
+#: R/psychopdaROC-nri-idi.R
+msgid "Thresholds must be between 0 and 1"
+msgstr "Eşikler 0 ile 1 arasında olmalıdır"
+
+#: R/psychopdaROC-nri-idi.R
+msgid ""
+"All bootstrap replicates failed; no confidence interval or p-value can be "
+"computed."
+msgstr ""
+"Tüm bootstrap tekrarları başarısız oldu; güven aralığı veya p-değeri "
+"hesaplanamıyor."
+
+#: R/psychopdaROC-nri-idi.R
+msgid "Many bootstrap samples failed - results may be unreliable"
+msgstr ""
+"Birçok bootstrap örneği başarısız oldu - sonuçlar güvenilir olmayabilir"
+
+#: R/psychopdaROC-nri-idi.R
+msgid ""
+"Logistic calibration showed separation or non-convergence in the original "
+"fit or {failed} of {total} bootstrap replicates; NRI and its interval may be"
+" unstable."
+msgstr ""
+"Lojistik kalibrasyon, özgün uyumda veya {total} bootstrap tekrarının "
+"{failed} tanesinde ayrışma ya da yakınsamama gösterdi; NRI ve aralığı "
+"kararsız olabilir."
+
+#: R/psychopdaROC-nri-idi.R
+msgid "Low number of bootstrap iterations may produce unreliable results"
+msgstr "Az sayıda bootstrap yinelemesi güvenilir olmayan sonuçlar verebilir"
+
+#: R/psychopdaROC-nri-idi.R
+msgid "No events or non-events found in data"
+msgstr "Veride olay veya olay dışı gözlem bulunamadı"
+
+#: R/psychopdaROC-nri-idi.R
+msgid ""
+"Only {valid} of {total} bootstrap replicates succeeded - results may be "
+"unreliable"
+msgstr ""
+"{total} bootstrap tekrarından yalnızca {valid} tanesi başarılı oldu - "
+"sonuçlar güvenilir olmayabilir"
+
+#: R/psychopdaROC-nri-idi.R
+msgid ""
+"Logistic calibration showed separation or non-convergence in the original "
+"fit or {failed} of {total} bootstrap replicates; IDI and its interval may be"
+" unstable."
+msgstr ""
+"Lojistik kalibrasyon, özgün uyumda veya {total} bootstrap tekrarının "
+"{failed} tanesinde ayrışma ya da yakınsamama gösterdi; IDI ve aralığı "
+"kararsız olabilir."
+
+#: R/psychopdaROC.b.R
+msgid "Cut score is required when using manual cutpoint method."
+msgstr "Elle kesim noktası yöntemi kullanılırken kesim puanı gereklidir."
+
+#: R/psychopdaROC.b.R
+msgid "Enter a numeric value in the 'Manual Cut Score' field"
+msgstr "'Elle girilen kesim puanı' alanına sayısal bir değer girin"
+
+#: R/psychopdaROC.b.R
+msgid "Sensitivity and Specificity vs. Threshold: {variable}"
+msgstr "Eşiğe Göre Duyarlılık ve Özgüllük: {variable}"
+
+#: R/psychopdaROC.b.R
+msgid "Predictive Values vs. Prevalence: {variable}"
+msgstr "Öngörü Değerleri ve Prevalans: {variable}"
+
+#: R/psychopdaROC.b.R
+msgid "DeLong's test requires at least 2 test variables."
+msgstr "DeLong testi en az 2 test değişkeni gerektirir."
+
+#: R/psychopdaROC.b.R
+msgid "Select multiple test variables for comparison"
+msgstr "Karşılaştırma için birden çok test değişkeni seçin"
+
+#: R/psychopdaROC.b.R
+msgid "pROC package is required for DeLong's test"
+msgstr "DeLong testi için pROC paketi gereklidir"
+
+#: R/psychopdaROC.b.R
+msgid "The number of rows in data must match the length of classVar"
+msgstr "Verideki satır sayısı classVar uzunluğuyla eşleşmelidir"
+
+#: R/psychopdaROC.b.R
+msgid "Wrong positive class level specified."
+msgstr "Yanlış pozitif sınıf düzeyi belirtildi."
+
+#: R/psychopdaROC.b.R
+msgid "Data must contain at least two columns."
+msgstr "Veri en az iki sütun içermelidir."
+
+#: R/psychopdaROC.b.R
+msgid "Reference ref must be one of the markers (1 to {n})"
+msgstr "Referans ref, belirteçlerden biri olmalıdır (1 - {n})"

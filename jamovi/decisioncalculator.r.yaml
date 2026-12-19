@@ -4,31 +4,10 @@ title: Medical Decision Calculator
 jrs:   '1.1'
 
 items:
+    # Notices are native jmvcore::Notice banners, most severe first, inserted above the results
+    # at run time by .renderNativeNotices(); they need no results item here (2026-12-19).
 
-    - name: notices
-      title: Important Information
-      type: Preformatted
-      clearWith:
-        - TP
-        - FP
-        - TN
-        - FN
-        - pp
-        - pprob
-        - ci
-        - fnote
-        - multiplecuts
-        - cutoff1
-        - cutoff2
-        - tp1
-        - fp1
-        - tn1
-        - fn1
-        - tp2
-        - fp2
-        - tn2
-        - fn2
-        - fagan
+
 
     - name: welcome
       title: ""

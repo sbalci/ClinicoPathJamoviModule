@@ -34,6 +34,13 @@ read_definition <- function(analysis, kind) {
   yaml::read_yaml(file.path(audit_root, "jamovi", paste0(analysis, ".", kind, ".yaml")))
 }
 
+# Options whose translator wraps every .() string in \u00ab...\u00bb, so a string inside a string shows
+audit_with_pseudo <- function(opts) {
+  unlockBinding("translate", opts)
+  opts$translate <- function(text, n = 1) paste0("\u00ab", text, "\u00bb")
+  opts
+}
+
 audit_native_notice_text <- function(res) {
   items <- if (inherits(res, "Analysis")) {
     res$results$items
@@ -280,13 +287,17 @@ test_that("HTML table backends escape data-derived labels", {
     sty = "finalfit"
   )
   arsenal_html <- paste(as.character(arsenal$tablestyle1$content), collapse = "\n")
-  finalfit_html <- paste(as.character(finalfit$tablestyle2$content), collapse = "\n")
-  for (html in c(arsenal_html, finalfit_html)) {
-    expect_false(grepl(payload, html, fixed = TRUE))
-    expect_match(html, "&lt;img", fixed = TRUE)
-    expect_match(html, "<table", fixed = TRUE)
-  }
+  expect_false(grepl(payload, arsenal_html, fixed = TRUE))
+  expect_match(arsenal_html, "&lt;img", fixed = TRUE)
+  expect_match(arsenal_html, "<table", fixed = TRUE)
   expect_match(arsenal_html, "Pearson", fixed = TRUE)
+  # finalfit fills a native Table. Its cells and column titles are parsed as HTML by the client,
+  # so a "<" that would open a tag is broken apart instead of escaped.
+  table_text <- function(table) unlist(lapply(table$columns, function(col)
+    c(col$title, vapply(col$cells, function(cell) paste(as.character(cell$value), collapse = ""), ""))))
+  finalfit_text <- table_text(finalfit$finalfitTable)
+  expect_false(any(grepl("<[A-Za-z/!?]", finalfit_text)))
+  expect_true(any(grepl("< img src=x", finalfit_text, fixed = TRUE)))
 
   named_data <- data
   attr(named_data$feature, "label") <- NULL
@@ -303,13 +314,12 @@ test_that("HTML table backends escape data-derived labels", {
     group = "group",
     sty = "finalfit"
   ))
-  for (html in c(
-    paste(as.character(named_arsenal$tablestyle1$content), collapse = "\n"),
-    paste(as.character(named_finalfit$tablestyle2$content), collapse = "\n")
-  )) {
-    expect_false(grepl(payload, html, fixed = TRUE))
-    expect_match(html, "&lt;img", fixed = TRUE)
-  }
+  named_html <- paste(as.character(named_arsenal$tablestyle1$content), collapse = "\n")
+  expect_false(grepl(payload, named_html, fixed = TRUE))
+  expect_match(named_html, "&lt;img", fixed = TRUE)
+  named_text <- table_text(named_finalfit$finalfitTable)
+  expect_false(any(grepl("<[A-Za-z/!?]", named_text)))
+  expect_true(any(grepl("< img src=x", named_text, fixed = TRUE)))
 
   caption_data <- data
   attr(caption_data$feature, "label") <- NULL
@@ -1071,12 +1081,7 @@ test_that("ClinicoPathDescriptives tabular results are native Tables, not HTML o
 test_that("checkdata and dataquality avoid nested .() clauses and leading-dash translations under pseudo-translation", {
   skip_if_not(audit_has("checkdataClass") && audit_has("dataqualityClass"))
   quiet <- function(expr) suppressWarnings(suppressMessages(expr))
-  wrap <- function(text, n = 1) paste0("\u00ab", text, "\u00bb")
-  with_pseudo <- function(opts) {
-    unlockBinding("translate", opts)
-    opts$translate <- wrap
-    opts
-  }
+  with_pseudo <- audit_with_pseudo
 
   run_cd <- function(d, ...) {
     a <- audit_get("checkdataClass")$new(options = with_pseudo(audit_get("checkdataOptions")$new(...)), data = d)
@@ -1115,6 +1120,42 @@ test_that("checkdata and dataquality avoid nested .() clauses and leading-dash t
   dq_exp <- as.character(dq$results$explanations$content)
   expect_gt(nchar(dq_exp), 1000L)
   expect_false(grepl("\u00ab- ", dq_exp, fixed = TRUE))
+})
+
+# library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: no word, phrase or second sentence
+#   is translated on its own and filled into another sentence (names and labels may be)
+test_that("dataquality and outlierdetection translate whole sentences, not words filled into them", {
+  skip_if_not(audit_has("dataqualityClass") && audit_has("outlierdetectionClass"))
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  run <- function(fn, data, ...) {
+    a <- audit_get(paste0(fn, "Class"))$new(
+      options = audit_with_pseudo(audit_get(paste0(fn, "Options"))$new(...)), data = data)
+    quiet({ a$init(); a$run() })
+    a
+  }
+  html <- function(a) paste(vapply(
+    Filter(function(i) inherits(i, "Html"), a$results$items),
+    function(i) paste(as.character(i$content), collapse = ""), character(1)), collapse = "\n")
+
+  dq <- html(run("dataquality", data.frame(x = c(1:15, 100), k = rep(3, 16)),
+                 vars = c("x", "k"), showExplanations = TRUE, showRecommendations = TRUE))
+  for (phrase in c("selected varying <em>numeric</em> variables only",
+                   "judge the <em>proportion</em> (%Outliers column)",
+                   "only variables with <em>no</em> variation"))
+    expect_true(grepl(phrase, dq, fixed = TRUE), info = phrase)
+
+  set.seed(1)
+  od <- function(n) html(run("outlierdetection", data.frame(lab = c(stats::rnorm(n - 2, 5), 40, 41)),
+                             vars = "lab", method_category = "univariate", univariate_methods = "zscore_robust"))
+  full <- od(200)
+  sub <- od(12000)
+  expect_true(grepl("\u00ab<strong>What we found:</strong> In your dataset of 200 observations across 1 variable(s)",
+                    full, fixed = TRUE))
+  expect_true(grepl(paste("\u00ab<strong>What we found:</strong> In a random subsample of 5000 observations",
+                          "drawn from the 12000-observation dataset across 1 variable(s)"), sub, fixed = TRUE))
+  # the caveat is its own sentence: the one before it has closed
+  expect_true(grepl(".\u00bb \u00ab<strong>Because only 5000 of 12000", sub, fixed = TRUE))
+  expect_false(grepl("Because only", full, fixed = TRUE))
 })
 
 test_that("outlierdetection mahalanobis_robust and all-methods run without bigutilsr and match Maronna-Zamar OGK", {
@@ -1156,4 +1197,145 @@ test_that("outlierdetection mahalanobis_robust and all-methods run without bigut
   expect_true("Outlier_Mahalanobis_robust" %in% mc$method)
   expect_true(all(c(61L, 62L) %in% as.integer(a_all$results$outlier_table$asDF$Row)))
   if (!before_loaded) expect_false("bigutilsr" %in% loadedNamespaces())
+})
+
+# /check-module ClinicoPathDescriptives, 2026-12-18. A titled output that its analysis declines to
+# fill must say why: a heading with nothing under it reads as a broken analysis. The outputs stay
+# in place (hiding them on a failure is review guide rule 5) and carry the reason instead.
+test_that("outputs left unfilled by a stopped or gated analysis say why", {
+  skip_if_not(audit_has("benfordClass") && audit_has("chisqposttestClass"))
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  notes <- function(table) unname(vapply(table$notes, function(n) n$note, ""))
+  run <- function(name, data, ...) {
+    a <- audit_get(paste0(name, "Class"))$new(options = audit_get(paste0(name, "Options"))$new(...), data = data)
+    quiet(a$init())
+    quiet(a$run())
+    a$results
+  }
+  panels <- c("text", "text2", "reportSentence")
+
+  # benford stops on zero and negative values
+  set.seed(3)
+  positive <- stats::rlnorm(400, 5, 2)
+  stopped <- run("benford", data.frame(v = c(positive, 0, -1)), var = "v")
+  for (item in panels) {
+    expect_true(isTRUE(stopped[[item]]$visible), info = item)
+    expect_match(as.character(stopped[[item]]$content), "Not computed", fixed = TRUE, info = item)
+  }
+  completed <- run("benford", data.frame(v = positive), var = "v")
+  for (item in panels) {
+    expect_true(nzchar(as.character(completed[[item]]$content)), info = item)
+    expect_false(grepl("Not computed", as.character(completed[[item]]$content), fixed = TRUE), info = item)
+  }
+
+  # chisqposttest runs no pairwise tests after a non-significant overall test
+  flat <- data.frame(r = factor(rep(c("A", "B", "C"), each = 40)), c = factor(rep(c("X", "Y"), 60)))
+  gated <- run("chisqposttest", flat, rows = "r", cols = "c", posthoc = "bonferroni")$posthocTable
+  expect_equal(nrow(gated$asDF), 0L)
+  expect_true(any(grepl("overall test is not significant", notes(gated), fixed = TRUE)))
+  # a 2x2 table has no pairs to compare
+  two <- data.frame(r = factor(rep(c("A", "B"), each = 60)), c = factor(rep(c("X", "Y", "X", "Y"), c(50, 10, 15, 45))))
+  none <- run("chisqposttest", two, rows = "r", cols = "c", posthoc = "bonferroni")$posthocTable
+  expect_equal(nrow(none$asDF), 0L)
+  expect_true(any(grepl("could be made", notes(none), fixed = TRUE)))
+  # a table that does have pairwise rows carries neither note
+  steep <- data.frame(r = factor(rep(c("A", "B", "C"), each = 60)),
+                      c = factor(rep(c("X", "Y", "X", "Y", "X", "Y"), c(50, 10, 30, 30, 10, 50))))
+  filled <- run("chisqposttest", steep, rows = "r", cols = "c", posthoc = "bonferroni")$posthocTable
+  expect_gt(nrow(filled$asDF), 0L)
+  expect_false(any(grepl("No pairwise comparisons", notes(filled), fixed = TRUE)))
+})
+
+# Release gate, 2026-12-18 (review guide section 26). The janitor frequency tables of tableone and
+# the finalfit table of crosstable were kableExtra HTML grids. A grid of computed values is a Table
+# result: typed cells, the results theme, the user's number format, Copy as a grid.
+test_that("frequency and finalfit grids are Table results with typed cells", {
+  skip_if_not(audit_has("tableoneClass") && audit_has("crosstableClass"))
+  skip_if_not_installed("janitor")
+  skip_if_not_installed("finalfit")
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  make <- function(name, data, ...)
+    audit_get(paste0(name, "Class"))$new(options = audit_get(paste0(name, "Options"))$new(...), data = data)
+  notes <- function(table) paste(vapply(table$notes, function(n) n$note, ""), collapse = " ")
+  # jmvcore's protobuf aliases are filled in by the jamovi engine; bind them for this test
+  has_pb <- requireNamespace("RProtoBuf", quietly = TRUE)
+  if (has_pb) {
+    if (is.null(getFromNamespace("RProtoBuf_new", "jmvcore")))
+      testthat::local_mocked_bindings(RProtoBuf_new = RProtoBuf::new, RProtoBuf_serialize = RProtoBuf::serialize,
+                                      RProtoBuf_read = RProtoBuf::read, .package = "jmvcore")
+    getFromNamespace("initProtoBuf", "jmvcore")()
+  }
+
+  # tableone, janitor style
+  d <- data.frame(g = factor(c(rep("A", 10), rep("B", 8), NA, NA)), full = factor(rep(c("x", "y"), 10)),
+                  age = 21:40)
+  a <- make("tableone", d, vars = c("g", "full", "age"), sty = "t4")
+  quiet({ a$init(); a$run() })
+  freq <- a$results$frequencyTable
+  expect_s3_class(freq, "Table")
+  df <- freq$asDF
+  expect_identical(df$variable, rep(c("g", "full"), c(4L, 3L)))
+  expect_identical(df$level, c("A", "B", "NA", "Total", "x", "y", "Total"))
+  expect_equal(df$n, c(10, 8, 2, 20, 10, 10, 20))
+  expect_equal(df$percent, c(10, 8, 2, 20, 10, 10, 20) / 20)
+  expect_equal(df$validPercent, c(10 / 18, 8 / 18, NA, 1, 0.5, 0.5, 1))
+  expect_identical(unname(vapply(freq$columns[c("n", "percent", "validPercent")], function(col) col$type, "")),
+                   c("integer", "number", "number"))
+  expect_identical(freq$getColumn("percent")$format, "pc")
+  # the missing row has no valid percent: an empty cell, never a NaN on screen
+  expect_identical(freq$getCell(rowNo = 3, col = "validPercent")$value, "")
+  if (has_pb) expect_false(grepl("d: nan", as.character(freq$asProtoBuf()), fixed = TRUE))
+  expect_match(notes(freq), "age (not categorical", fixed = TRUE)
+  expect_match(notes(freq), "Valid Percent counts only the cases with a recorded value", fixed = TRUE)
+  # a second run on the same object does not append the rows again
+  quiet(a$run())
+  expect_equal(freq$rowCount, 7)
+
+  # crosstable, finalfit style
+  set.seed(11)
+  grp <- factor(rep(c("low", "mid", "high"), each = 30), levels = c("low", "mid", "high", "ghost"))
+  cd <- data.frame(grp, sex = factor(sample(c("F", "M"), 90, TRUE)), age = round(stats::rnorm(90, 60, 9)))
+  ct <- make("crosstable", cd, vars = c("sex", "age"), group = "grp", sty = "finalfit")
+  quiet(ct$init())
+  ff <- ct$results$finalfitTable
+  expect_s3_class(ff, "Table")
+  # the group columns follow from the data header, so they exist before the run (section 6)
+  titles <- function() vapply(ff$columns, function(col) col$title, "")
+  expect_identical(unname(titles()), c("Variable", "", "low", "mid", "high", "ghost", "Total", "p"))
+  quiet(ct$run())
+  expect_identical(unname(titles()), c("Variable", "", "low", "mid", "high", "ghost", "Total", "p"))
+  shown <- vapply(ff$columns, function(col) isTRUE(col$visible), NA)
+  expect_identical(unname(titles()[!shown]), "ghost")          # a level with no rows is not a column
+  cells <- ff$asDF
+  expect_identical(cells$label[1], "Total N (%)")
+  expect_identical(cells$g1[1], "30 (33.3)")
+  expect_identical(cells$total[1], "90")
+  # p is a number, unrounded, on the first row of each variable only
+  expect_type(cells$p, "double")
+  expect_equal(cells$p[cells$label %in% "sex"], stats::chisq.test(table(cd$sex, droplevels(cd$grp)))$p.value)
+  expect_equal(cells$p[cells$label %in% "age"], stats::anova(stats::lm(age ~ droplevels(grp), cd))[["Pr(>F)"]][1])
+  expect_equal(sum(!is.na(cells$p)), 2L)
+  if (has_pb) expect_false(grepl("d: nan", as.character(ff$asProtoBuf()), fixed = TRUE))
+})
+
+# Release gate, 2026-12-18 (review guide section 6). checkdata's Data Patterns table is a list of
+# findings: a row exists only when the data produce it, so its rows cannot be laid down in .init().
+# The gate counted its sequential addRow() calls as a fixed row set until its detector learned to
+# skip rows added inside a condition. This is the property that makes that reading correct.
+test_that("checkdata pattern rows follow the data, not the options", {
+  skip_if_not(audit_has("checkdataClass"))
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  rows <- function(values) {
+    a <- audit_get("checkdataClass")$new(options = audit_get("checkdataOptions")$new(var = "v", showPatterns = TRUE),
+                                         data = data.frame(v = values))
+    quiet({ a$init(); a$run() })
+    a$results$patterns$asDF$pattern
+  }
+  set.seed(5)
+  clean <- rows(stats::rnorm(200, 50, 10))
+  holed <- rows(c(rep(7, 150), rep(NA, 50)))
+  expect_gt(length(clean), 0L)
+  expect_gt(length(holed), 0L)
+  expect_false(setequal(clean, holed))
+  expect_true(any(grepl("^Missing Data", holed)))
 })

@@ -1,4 +1,7 @@
 .enhancedROCValidation <- function(data, options) {
+  # i18n-exempt: the stop() messages and table labels below are fixed English identifiers;
+  #   enhancedROC shows each one through private$.frozenError() / private$.frozenRow(), which
+  #   look it up and return its translation
   positive <- options$positiveClass
   negative <- options$validationNegative
   if (is.null(positive) || !nzchar(positive) || is.null(negative) || !nzchar(negative) || positive == negative) {

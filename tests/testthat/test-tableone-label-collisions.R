@@ -4,6 +4,13 @@ tableone_collision_rows <- function(content) {
   lapply(rows, function(row) trimws(gsub("\u00a0", " ",
     xml2::xml_text(xml2::xml_find_all(row, "./td")), fixed = TRUE)))
 }
+# janitor style: the rows of the single tabulated variable, percentages to one decimal
+tableone_frequency_rows <- function(results) {
+  df <- tableone_freq(results)[[1]]
+  pc <- function(x) ifelse(is.na(x), NA_character_, sprintf("%.1f%%", 100 * x))
+  lapply(seq_len(nrow(df)), function(i)
+    c(df$level[i], as.character(df$n[i]), pc(df$percent[i]), pc(df$validPercent[i])))
+}
 
 test_that("janitor preserves real categories when summary labels collide", {
   labels <- c("Total", "Total (all cases)", "NA", "Missing (NA)", "Unknown", NA)
@@ -13,7 +20,7 @@ test_that("janitor preserves real categories when summary labels collide", {
     d <- data.frame(g = value)
     before <- d
     result <- tableone(d, "g", sty = "t4", showReportSentence = TRUE)
-    rows <- tableone_collision_rows(result$tablestyle4$content)
+    rows <- tableone_frequency_rows(result)
     names <- vapply(rows, `[`, "", 1)
     expect_length(rows, 7L)
     expect_false(anyDuplicated(names) > 0L)
@@ -21,7 +28,7 @@ test_that("janitor preserves real categories when summary labels collide", {
       expect_identical(rows[[match(label, names)]][2:4], c("4", "16.7%", "20.0%"))
     }
     expect_identical(rows[[match("Missing (NA) (1)", names)]][2:4],
-                     c("4", "16.7%", "-"))
+                     c("4", "16.7%", NA))
     expect_identical(rows[[match("Total (all cases) (1)", names)]][2:4],
                      c("24", "100.0%", "100.0%"))
     expect_match(result$reportSentence$content, "24 cases")
@@ -33,9 +40,9 @@ test_that("janitor preserves real categories when summary labels collide", {
 test_that("unused Total levels and exclusion cannot corrupt frequency totals", {
   d <- data.frame(g = factor(c("A", "B", NA), levels = c("A", "B", "Total")))
   result <- tableone(d, "g", sty = "t4", excl = TRUE, showReportSentence = TRUE)
-  rows <- tableone_collision_rows(result$tablestyle4$content)
+  rows <- tableone_frequency_rows(result)
   expect_length(rows, 3L)
-  expect_identical(rows[[3]], c("Total", "2", "100.0%"))
+  expect_identical(rows[[3]], c("Total", "2", "100.0%", "100.0%"))
   expect_match(result$reportSentence$content, "2 cases with complete data")
 })
 
@@ -78,7 +85,7 @@ test_that("collision labels use the compiled Turkish translations", {
       options = get("tableoneOptions", ns)$new(vars = "g", sty = style))
     analysis$options$.__enclos_env__$private$.translator <- translator
     analysis$run()
-    analysis$results[[paste0("tablestyle", substring(style, 2))]]$content
+    tableone_main_text(analysis$results, style)
   }
   for (style in c("t2", "t3", "t4")) {
     content <- run(c(engine_labels, "NA"), style)
@@ -113,9 +120,14 @@ test_that("reserved-label repairs survive actual framework save and load", {
     restored$init()
     restored$postInit()
     restored$.load()
-    item <- paste0("tablestyle", substring(style, 2))
-    expect_identical(as.character(restored$results[[item]]$content),
-                     as.character(original$results[[item]]$content))
+    # jmvcore::Table$fromProtoBuf() restores cells only into rows that already
+    # exist, so the frequency table's run-built rows come back with .run().
+    if (style == "t4") {
+      expect_identical(restored$results$frequencyTable$rowCount, 0)
+      restored$run()
+    }
+    expect_identical(tableone_main_text(restored$results, style),
+                     tableone_main_text(original$results, style))
     # A filtered/edited cohort must replace saved counts, not retain N=40.
     edited <- make(d[1:12, , drop = FALSE], style)
     edited$.setStatePathSource(function() path)

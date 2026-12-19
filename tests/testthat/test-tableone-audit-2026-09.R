@@ -45,7 +45,7 @@ test_that("assumptions panel is never a visible empty heading", {
 test_that("a failed janitor table withholds the data quality check with a reason", {
   skip_if_not_installed("janitor")
   testthat::local_mocked_bindings(
-    adorn_pct_formatting = function(...) stop("percentage formatter unavailable"),
+    adorn_totals = function(...) stop("totals unavailable"),
     .package = "janitor"
   )
   result <- tableone(data.frame(Group = factor(c("A", "A", "B"))), "Group", sty = "t4")
@@ -59,7 +59,7 @@ test_that("engine row labels are still the English defaults in the default local
                "Unknown")
   expect_match(gsub("<[^>]*>", " ", tableone(d, "g", sty = "t3")$tablestyle3$content),
                "N-Miss")
-  plain <- gsub("<[^>]*>", " ", tableone(d, "g", sty = "t4")$tablestyle4$content)
-  expect_match(plain, "Total")
-  expect_match(plain, "\\bN\\b")
+  frequency <- tableone(d, "g", sty = "t4")$frequencyTable
+  expect_true("Total" %in% frequency$asDF$level)
+  expect_identical(frequency$getColumn("n")$title, "N")
 })

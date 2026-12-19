@@ -395,7 +395,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
     "decisioncompareResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
         levelMapping = function() private$.items[["levelMapping"]],
         goldFrequency = function() private$.items[["goldFrequency"]],
         originalCrossTab = function() private$.items[["originalCrossTab"]],
@@ -455,41 +454,6 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "anscombe1956",
                     "STARD2015",
                     "jaeschke1994"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
-                    "gold",
-                    "goldPositive",
-                    "goldNegative",
-                    "test1",
-                    "test1Positive",
-                    "test1Negative",
-                    "test2",
-                    "test2Positive",
-                    "test2Negative",
-                    "test3",
-                    "test3Positive",
-                    "test3Negative",
-                    "pp",
-                    "pprob",
-                    "ci",
-                    "od",
-                    "excludeIndeterminate",
-                    "statComp",
-                    "mcnemarMethod",
-                    "opa",
-                    "useOpaCriterion",
-                    "niMargin",
-                    "ciMethod",
-                    "stratify",
-                    "showSummary",
-                    "showReportSentence",
-                    "showDescriptiveReport")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="levelMapping",
@@ -2021,7 +1985,6 @@ decisioncompareBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
 #'   rows.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$levelMapping} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$goldFrequency} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$originalCrossTab} \tab \tab \tab \tab \tab a table \cr

@@ -143,6 +143,6 @@ test_that("ambiguous comparator levels request an explicit binary mapping", {
     goldNegative = NULL, newtest = "test", testPositive = "+", testNegative = "-",
     referenceType = "consensus")
   expect_equal(r$comparatorMetrics$rowCount, 0)
-  expect_match(r$notices$content, "reference-negative level", ignore.case = TRUE)
-  expect_false(grepl("disease-absent|estimate specificity", r$notices$content))
+  expect_match(.native_notice_text(r), "reference-negative level", ignore.case = TRUE)
+  expect_false(grepl("disease-absent|estimate specificity", .native_notice_text(r)))
 })

@@ -182,7 +182,7 @@ test_that("lollipop detects over-plotting scenario", {
   test_data <- setup_aggregation_test_data()
   res <- lollipop(data = test_data, dep = "value", group = "group",
                   aggregation = "none", highlight = NULL)
-  expect_match(.lol_txt(res$notices$content), "Duplicate Groups Detected")
+  expect_match(.lol_txt(.native_notice_text(res)), "Duplicate Groups Detected")
 })
 
 # ==============================================================================
@@ -334,7 +334,7 @@ test_that("lollipop handles invalid highlight level gracefully", {
   test_data <- setup_treatment_response_data()
   res <- lollipop(data = test_data, dep = "response_score", group = "treatment",
                   aggregation = "mean", useHighlight = TRUE, highlight = "NonExistentLevel")
-  expect_match(.lol_txt(res$notices$content), "does not occur in the grouping variable")
+  expect_match(.lol_txt(.native_notice_text(res)), "does not occur in the grouping variable")
   # and it must still produce a chart rather than failing
   expect_gt(nrow(res$summary$asDF), 0)
 })
@@ -582,15 +582,13 @@ test_that("lollipop handles all missing values", {
   test_data <- setup_clinical_biomarker_data()
   test_data$biomarker_level[] <- NA
 
-  # Should handle gracefully (not crash)
-  result <- lollipop(
+  # Refused with a reason, not a crash
+  expect_error(lollipop(
     data = test_data,
     dep = "biomarker_level",
     group = "patient_id",
     highlight = NULL
-  )
-
-  expect_s3_class(result, "Group")
+  ), "has no observed values")
 })
 
 test_that("lollipop handles identical values", {

@@ -89,7 +89,7 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         tablestyle1 = function() private$.items[["tablestyle1"]],
         tablestyle2 = function() private$.items[["tablestyle2"]],
         tablestyle3 = function() private$.items[["tablestyle3"]],
-        tablestyle4 = function() private$.items[["tablestyle4"]],
+        frequencyTable = function() private$.items[["frequencyTable"]],
         reportSentence = function() private$.items[["reportSentence"]],
         summary = function() private$.items[["summary"]],
         about = function() private$.items[["about"]]),
@@ -154,15 +154,40 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "excl"),
                 visible="(length(vars) > 0 && sty:t3)",
                 refs="arsenal"))
-            self$add(jmvcore::Html$new(
+            self$add(jmvcore::Table$new(
                 options=options,
-                name="tablestyle4",
+                name="frequencyTable",
                 title="Frequency Tables",
+                rows=0,
                 clearWith=list(
                     "vars",
                     "excl"),
                 visible="(length(vars) > 0 && sty:t4)",
-                refs="janitor"))
+                refs="janitor",
+                columns=list(
+                    list(
+                        `name`="variable", 
+                        `title`="Variable", 
+                        `type`="text", 
+                        `combineBelow`=TRUE),
+                    list(
+                        `name`="level", 
+                        `title`="Category", 
+                        `type`="text"),
+                    list(
+                        `name`="n", 
+                        `title`="N", 
+                        `type`="integer"),
+                    list(
+                        `name`="percent", 
+                        `title`="Percent", 
+                        `type`="number", 
+                        `format`="pc"),
+                    list(
+                        `name`="validPercent", 
+                        `title`="Valid Percent", 
+                        `type`="number", 
+                        `format`="pc"))))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="reportSentence",
@@ -285,11 +310,17 @@ tableoneBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$tablestyle1} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$tablestyle2} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$tablestyle3} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$tablestyle4} \tab \tab \tab \tab \tab a html \cr
+#'   \code{results$frequencyTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$reportSentence} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$about} \tab \tab \tab \tab \tab a html \cr
 #' }
+#'
+#' Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.frame}}. For example:
+#'
+#' \code{results$frequencyTable$asDF}
+#'
+#' \code{as.data.frame(results$frequencyTable)}
 #'
 #' @export
 tableone <- function(

@@ -188,20 +188,24 @@ test_that("C15/C16: t4 (janitor) matches all-row Percent, recorded Valid Percent
   skip_if_not_installed("xml2")
   d <- .val_tiny_fixture()
   res <- .val_tableone(d, names(d), sty = "t4", excl = FALSE)
-  tbls <- .val_html_tables(res$tablestyle4$content)
+  tbls <- tableone_freq(res)
 
   expect_length(tbls, 4L)
+  expect_identical(names(tbls)[c(1, 4)], c("Sex", "CodeNom"))
   t_sex <- tbls[[1]]
-  expect_identical(t_sex$headers, c("Sex", "N", "Percent", "Valid Percent"))
-  expect_equal(vapply(t_sex$rows, function(r) as.numeric(r[2]), numeric(1)), c(4, 6, 2, 12), tolerance = 1e-12)
-  expect_identical(vapply(t_sex$rows, `[`, character(1), 3L), c("33.3%", "50.0%", "16.7%", "100.0%"))
-  expect_identical(vapply(t_sex$rows, `[`, character(1), 4L), c("40.0%", "60.0%", "-", "100.0%"))
-  expect_false("IV" %in% vapply(tbls[[2]]$rows, `[`, character(1), 1L))
-  expect_identical(tbls[[4]]$headers, c("CodeNom", "N", "Percent"))
+  expect_identical(vapply(res$frequencyTable$columns, function(col) col$title, ""),
+                   c(variable = "Variable", level = "Category", n = "N",
+                     percent = "Percent", validPercent = "Valid Percent"))
+  expect_equal(t_sex$n, c(4, 6, 2, 12), tolerance = 1e-12)
+  expect_equal(t_sex$percent, c(4, 6, 2, 12) / 12, tolerance = 1e-12)
+  expect_equal(t_sex$validPercent, c(4 / 10, 6 / 10, NA, 1), tolerance = 1e-12)
+  expect_false("IV" %in% tbls[[2]]$level)
+  # a variable with no missing value: both percentages share a denominator
+  expect_identical(tbls[[4]]$validPercent, tbls[[4]]$percent)
 
   for (k in c(19L, 20L, 21L)) {
     rk <- .val_tableone(data.frame(g = factor(paste0("L", seq_len(k)))), "g", sty = "t4")
-    has_tbl <- grepl("<table", as.character(rk$tablestyle4$content), fixed = TRUE)
+    has_tbl <- rk$frequencyTable$rowCount > 0
     expect_identical(has_tbl, k <= 20L, info = paste("k =", k))
   }
 })
@@ -223,8 +227,7 @@ test_that("C17/C18: excl=TRUE applies listwise deletion over eligible variables 
   for (st in c("t2", "t3", "t4")) {
     rf <- .val_tableone(d, names(d), sty = st, excl = FALSE, nonnormal = FALSE)
     rt <- .val_tableone(d, names(d), sty = st, excl = FALSE, nonnormal = TRUE)
-    item <- paste0("tablestyle", substring(st, 2))
-    expect_identical(as.character(rf[[item]]$content), as.character(rt[[item]]$content), info = st)
+    expect_identical(tableone_main_text(rf, st), tableone_main_text(rt, st), info = st)
   }
 })
 
@@ -271,8 +274,9 @@ test_that("C23: worked example statements in About panel match executed outputs 
                c(15, 30.0), tolerance = 1e-8)
   t2 <- .val_html_tables(.val_tableone(d, c("cat", "flag"), sty = "t2")$tablestyle2$content)[[1]]
   expect_identical(.val_find_row(t2, "flag = TRUE")[2], "0 (0%)")
-  t4 <- .val_html_tables(.val_tableone(d, "cat", sty = "t4")$tablestyle4$content)[[1]]
-  expect_identical(.val_find_row(t4, "A")[2:4], c("15", "15.0%", "30.0%"))
+  t4 <- tableone_freq(.val_tableone(d, "cat", sty = "t4"))$cat
+  expect_equal(unlist(t4[t4$level == "A", c("n", "percent", "validPercent")], use.names = FALSE),
+               c(15, 0.15, 0.30), tolerance = 1e-12)
 })
 
 test_that("C24: metamorphic invariants (permutation, affine rescale, row duplication, level swap, immutability)", {
@@ -370,9 +374,9 @@ test_that("C16 [VAL-tableone-03]: t4 tabulates a valid categorical column named 
   skip_if_not_installed("xml2")
   d <- data.frame(valid_percent = factor(c("A", "A", "B", NA)))
   r <- .val_tableone(d, "valid_percent", sty = "t4", showReportSentence = TRUE)
-  tbls <- .val_html_tables(r$tablestyle4$content)
+  tbls <- tableone_freq(r)
   expect_length(tbls, 1L)
-  expect_equal(vapply(tbls[[1]]$rows, function(row) as.numeric(row[2]), numeric(1)), c(2, 1, 1, 4), tolerance = 1e-12)
+  expect_equal(tbls[[1]]$n, c(2, 1, 1, 4), tolerance = 1e-12)
   expect_true(nzchar(as.character(r$reportSentence$content)))
 })
 
@@ -383,8 +387,7 @@ test_that("C16 [VAL-tableone-04]: t4 missing-value row label is immune to option
   old <- options(knitr.kable.NA = "")
   on.exit(options(old), add = TRUE)
   r <- .val_tableone(data.frame(g = factor(c("A", "A", "B", NA))), "g", sty = "t4")
-  tbl <- .val_html_tables(r$tablestyle4$content)[[1]]
-  expect_true(nzchar(tbl$rows[[3]][1]))
+  expect_true(nzchar(tableone_freq(r)[[1]]$level[3]))
 })
 
 test_that("C10/C21 [VAL-tableone-05]: t2 small-n continuous floats either summarize continuously or warn in assumptions", {

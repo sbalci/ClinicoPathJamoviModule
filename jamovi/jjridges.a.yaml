@@ -400,6 +400,8 @@ options:
       options:
         - title: Ridge Theme
           name: theme_ridges
+        - title: "jamovi (follow global)"
+          name: jamovi
         - title: Minimal
           name: theme_minimal
         - title: Classic

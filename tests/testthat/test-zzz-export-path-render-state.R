@@ -89,14 +89,23 @@ test_that("advancedraincloud carries its p-value annotation in state", {
     skip_if_not(exists("advancedraincloudClass"), "namespace-internal class not available")
     d <- make_data()
     ran <- quiet(advancedraincloud(data = d, y_var = "measure", x_var = "grp",
-                                   show_statistics = TRUE, p_value_position = "above"))
+                                   show_comparisons = TRUE, p_value_position = "above"))
     analysis <- ran$.__enclos_env__$private$.parent
     st <- analysis$results$plot$state
-    # list(data=, comparison=) - a bare data.frame is the pre-fix shape, where .add_p_values()
-    # fell back to private$.comparison_results and got NULL on the export path
+    # A bare data.frame is the pre-fix shape, where .add_p_values() fell back to
+    # private$.comparison_results and got NULL on the export path.
     expect_false(is.data.frame(st))
-    expect_true(is.list(st) && !is.null(st$data))
-    expect_true("comparison" %in% names(st))
+    # Since 2026-11-26 the state is list(ready=, comparison=): the rows are no longer saved in
+    # the document, and .plot() rebuilds them from self$data (requiresData: true). This test
+    # still asked for st$data and failed on the intended shape (2026-12-18).
+    expect_true(is.list(st) && isTRUE(st$ready))
+    expect_null(st$data)
+    expect_true(is.finite(st$comparison$p_value))
+
+    # the export path: a new instance, .run() never called, so the private field is empty
+    fresh <- reopen_without_run(advancedraincloudClass, analysis, d, c("plot"))
+    expect_null(fresh$.__enclos_env__$private$.comparison_results)
+    expect_true(draw_via_engine(fresh, fresh$results$plot))
 })
 
 test_that("jjsegmentedtotalbar carries its preset in state", {

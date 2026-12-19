@@ -38,7 +38,7 @@ run_jbs_test <- function(data, dep, group, grvar = NULL, counts = NULL,
   res <- quiet_jbs(do.call(jjbarstats, args))
   out <- list(
     results = res,
-    notices = paste(as.character(res$notices$content %||% ""), collapse = "\n"),
+    notices = .native_notice_text(res),
     summary = strip_html_jbs(res$summary$content),
     assump  = strip_html_jbs(res$assumptions$content),
     interp  = strip_html_jbs(res$interpretation$content),
@@ -276,8 +276,8 @@ test_that("C22, C24, C28-C29: Boundary rejections, McNemar discordant guards, Cr
   expect_error(mk_p(3, 2, 1, 3), "fewer than 10 pairs")
   expect_no_error(mk_p(3, 3, 1, 3))
   expect_error(mk_p(10, 0, 0, 10), "No discordant pairs")
-  expect_match(paste(as.character(mk_p(10, 3, 0, 10)$notices$content), collapse = " "), "cannot reach p < 0.05")
-  expect_match(paste(as.character(mk_p(10, 4, 0, 10)$notices$content), collapse = " "), "little power")
+  expect_match(.native_notice_text(mk_p(10, 3, 0, 10)), "cannot reach p < 0.05")
+  expect_match(.native_notice_text(mk_p(10, 4, 0, 10)), "little power")
 
   # Negative / fractional / Inf / zero counts rejected
   d_bad_cnt <- data.frame(dep = factor(c("A", "B")), grp = factor(c("X", "Y")), cnt = c(10, -2))
@@ -424,7 +424,8 @@ test_that("VAL-jjbarstats-07: Split-by (grvar) subgroup sparse cells and paired 
                   levels = c("A", "B")),
     site = factor(c(rep("Site1", 60), rep("Site2", 10)), levels = c("Site1", "Site2"))
   )
-  res_sub <- run_jbs_test(d_sub, dep = "dep", group = "grp", grvar = "site", render_plot = FALSE)
+  res_sub <- run_jbs_test(d_sub, dep = "dep", group = "grp", grvar = "site", render_plot = FALSE,
+                          resultssubtitle = TRUE)
   expect_match(res_sub$notices, "Subgroup Low Expected Counts", fixed = TRUE)
   expect_match(res_sub$notices, "Site2", fixed = TRUE)
   expect_match(res_sub$assump, "Subgroup Chi-square Assumption Violated", fixed = TRUE)

@@ -584,11 +584,17 @@ test_that("decision-curve plot state uses the complete-case prevalence and the t
     pr <- ps_private_data(d, dependentVars = c("biomarker", "sep"), classVar = "disease_status",
                           positiveClass = "Disease", negativeClass = "Healthy", refVar = NULL, clinicalUtilityAnalysis = TRUE)
     pr$p$.run()
+    # The state holds the precomputed net-benefit grid only (schema 2): no patient-level risk or
+    # outcome vectors are saved with the plot.
     st <- pr$a$results$decisionCurvePlot$get(key = "biomarker")$state
-    expect_equal(st$prevalence, mean(st$outcome))               # was: all-rows prevalence
-    expect_equal(length(st$risk), length(st$outcome))
+    expect_null(st$risk)
+    expect_null(st$outcome)
+    complete <- mean(d$disease_status[!is.na(d$biomarker)] == "Disease")
+    expect_false(isTRUE(all.equal(complete, mean(d$disease_status == "Disease"))))   # the fixture separates them
+    expect_equal(st$prevalence, complete)                       # was: all-rows prevalence
     st2 <- pr$a$results$decisionCurvePlot$get(key = "sep")$state
-    expect_false(is.null(st2$risk))                              # was: NULL (warning caught) -> blank plot
+    expect_true(isTRUE(st2$ready))                               # was: NULL (warning caught) -> blank plot
+    expect_true(all(is.finite(st2$curve$net_benefit)))
     expect_true(pr$p$.plotDecisionCurve(pr$a$results$decisionCurvePlot$get(key = "sep"), ggplot2::theme_minimal(), NULL))
 })
 

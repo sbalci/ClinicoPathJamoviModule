@@ -45,8 +45,8 @@ test_that("jjdotplotstats handles small sample sizes", {
 
   data(jjdotplotstats_test)
 
-  # Small dataset (n=20, ~7 per group)
-  small_data <- jjdotplotstats_test[1:20, ]
+  # Small dataset (n=20, ~7 per group). The rows are sorted by treatment, so take some of each.
+  small_data <- jjdotplotstats_test[c(1:7, 41:47, 81:86), ]
 
   result <- jjdotplotstats(
     data = small_data,
@@ -97,12 +97,8 @@ test_that("jjdotplotstats handles constant variables", {
   const_data <- jjdotplotstats_test
   const_data$constant_var <- 50  # All same value
 
-  # This analysis reports fatal input problems through an ERROR notice rather
-  # than by throwing, so expect_condition() saw nothing. Assert what the user
-  # actually sees instead - a stronger check than "some condition was raised".
-  notices <- function(r) gsub("<[^>]*>", "", r$notices$content)
-  res <- jjdotplotstats(data = const_data, dep = "constant_var", group = "treatment")
-  expect_match(notices(res), "no variation to compare")
+  expect_error(jjdotplotstats(data = const_data, dep = "constant_var", group = "treatment"),
+               "no variation to compare")
 })
 
 test_that("jjdotplotstats handles near-constant variables", {
@@ -260,7 +256,7 @@ test_that("jjdotplotstats handles all missing in one group", {
   # This analysis reports fatal input problems through an ERROR notice rather
   # than by throwing, so expect_condition() saw nothing. Assert what the user
   # actually sees instead - a stronger check than "some condition was raised".
-  notices <- function(r) gsub("<[^>]*>", "", r$notices$content)
+  notices <- function(r) gsub("<[^>]*>", "", .native_notice_text(r))
   res <- jjdotplotstats(data = one_group_missing, dep = "tumor_reduction", group = "treatment")
   # The emptied group must be NAMED, not just absorbed into a smaller row count.
   expect_match(res$todo$content, "Groups dropped")
@@ -344,7 +340,7 @@ test_that("jjdotplotstats handles grouped analysis with small groups", {
   data(jjdotplotstats_test)
 
   # Small dataset with grouping
-  small_grouped <- jjdotplotstats_test[1:30, ]
+  small_grouped <- jjdotplotstats_test[c(1:10, 41:50, 81:90), ]
 
   result <- jjdotplotstats(
     data = small_grouped,
@@ -368,7 +364,7 @@ test_that("jjdotplotstats handles Inf and -Inf values", {
   # This analysis reports fatal input problems through an ERROR notice rather
   # than by throwing, so expect_condition() saw nothing. Assert what the user
   # actually sees instead - a stronger check than "some condition was raised".
-  notices <- function(r) gsub("<[^>]*>", "", r$notices$content)
+  notices <- function(r) gsub("<[^>]*>", "", .native_notice_text(r))
   res <- jjdotplotstats(data = inf_data, dep = "tumor_reduction", group = "treatment")
   # complete.cases() keeps Inf, which used to blank the whole figure.
   expect_match(res$todo$content, "infinite value")
@@ -386,7 +382,7 @@ test_that("jjdotplotstats handles NaN values", {
   # This analysis reports fatal input problems through an ERROR notice rather
   # than by throwing, so expect_condition() saw nothing. Assert what the user
   # actually sees instead - a stronger check than "some condition was raised".
-  notices <- function(r) gsub("<[^>]*>", "", r$notices$content)
+  notices <- function(r) gsub("<[^>]*>", "", .native_notice_text(r))
   res <- jjdotplotstats(data = nan_data, dep = "tumor_reduction", group = "treatment")
   expect_match(res$todo$content, "Rows excluded")   # NaN is dropped like NA
   expect_match(notices(res), "Comparing 3 groups")
@@ -475,7 +471,7 @@ test_that("jjdotplotstats handles single observation per group", {
   # This analysis reports fatal input problems through an ERROR notice rather
   # than by throwing, so expect_condition() saw nothing. Assert what the user
   # actually sees instead - a stronger check than "some condition was raised".
-  notices <- function(r) gsub("<[^>]*>", "", r$notices$content)
+  notices <- function(r) gsub("<[^>]*>", "", .native_notice_text(r))
   res <- jjdotplotstats(data = single_obs, dep = "tumor_reduction", group = "treatment")
   expect_match(notices(res), "Small total sample size")
   expect_match(notices(res), "Very small group sizes")

@@ -102,19 +102,24 @@ test_that("R-05: with table notes off, a blank cell keeps the footnote that says
     cell <- a$results$results$partialAucAnalysis$getCell(rowNo = 1, "normalized_pauc")
     expect_identical(cell$value, "")
     expect_gt(length(cell$footnotes), 0L)
-    # a filled cell's footnote still goes with the notes
-    expect_length(names(a$results$results$partialAucAnalysis$notes), 0L)
+    # ... and the table note that explains it is kept too (kept notes, 2026-11-30); nothing else is
+    expect_identical(names(a$results$results$partialAucAnalysis$notes), "mcclish_below_diagonal")
 })
 
-test_that("R-06: a run that ends with no notices clears the panel instead of leaving the last run's", {
-    # library-audit 2026-10-23 meddecide [MEDIUM] DONE: cleared with "<div></div>" (the client skips ""), not hidden
+test_that("R-06: a run that ends with no notices leaves none of an earlier run's on screen", {
+    # Notices are native jmvcore::Notice banners since 2026-12-19; the shared renderer hides a
+    # banner an earlier run left on the same results tree.
     d <- rv_asah()[, c("outcome", "s100b")]
     a <- rv_obj(d, outcome = "outcome", positiveClass = "Poor", predictors = "s100b", validationPanel = TRUE,
                 validationNegative = "Good", direction = "higher", modelVersion = "v1", impactCutoffs = "0.2")
-    n <- a$results$results$notices
-    expect_identical(n$content, "<div></div>")
-    b <- rv_obj(d, outcome = "outcome", positiveClass = "Poor", predictors = "s100b")
-    expect_true(b$results$results$notices$visible)
+    expect_identical(.native_notice_text(a$results), "")
+    priv <- a$.__enclos_env__$private
+    priv$.noticeList <- list(list(type = "ERROR", title = "Earlier", content = "left from the last run"))
+    priv$.renderNotices()
+    expect_true(.native_notice_has(a$results, "ERROR", "Earlier: left from the last run"))
+    priv$.noticeList <- list()
+    priv$.renderNotices()
+    expect_identical(.native_notice_text(a$results), "")
 })
 
 test_that("R-07: 'Rows Excluded' never claims rows were analysed when nothing was computed", {

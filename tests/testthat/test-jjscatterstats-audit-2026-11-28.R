@@ -39,7 +39,7 @@ test_that("an unrecognized color falls back to the default and is reported", {
     f <- tempfile(fileext = ".png"); grDevices::png(f)
     expect_no_error(print(res$plot))
     grDevices::dev.off()
-    w <- sc_txt(res$warnings$content)
+    w <- sc_txt(.native_notice_text(res))
     expect_match(w, "Color not recognized", fixed = TRUE)
     expect_match(w, "'notacolour'", fixed = TRUE)
     expect_match(w, "'#12345'", fixed = TRUE)

@@ -151,8 +151,9 @@ test_that("C11 C12 finalfit ANOVA, KW, Yates 2x2, Pearson 3x2, and Fisher match 
                                     sty = "finalfit", cont = "mean", pcat = "chisq"))
   rf <- suppressWarnings(crosstable(data = d, vars = c("x_cont", "x_bin", "x_cat3"), group = "grp",
                                     sty = "finalfit", cont = "median", pcat = "fisher"))
-  tm <- val_ct_table(rm$tablestyle2$content)
-  tf <- val_ct_table(rf$tablestyle2$content)
+  # the p column is numeric and unrounded; the oracles below are rounded to finalfit's 3 decimals
+  tm <- crosstable_finalfit(rm); tm$p <- round(tm$p, 3)
+  tf <- crosstable_finalfit(rf); tf$p <- round(tf$p, 3)
 
   expect_equal(val_ct_num(tm[tm[[1]] == "x_cont", "p"][1]),
                round(stats::pf(81 / 11, 1, 9, lower.tail = FALSE), 3), tolerance = 1e-6)

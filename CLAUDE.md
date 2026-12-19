@@ -425,6 +425,20 @@ side was never measured. Gate: `check_sentinel_insert` (FAIL, 0 hits everywhere 
 Full account, with the experiment and the 2025-12 history: `vignettes/jamovi_library_review_guide.md`
 § 13, and `vignettes/jamovi_notices_guide.md`.
 
+**meddecide uses native notices (user decision, 2026-12-19).** All 15 shipped meddecide analyses
+raise errors, warnings and notes as `jmvcore::Notice` banners through `.renderNativeNotices(self,
+<entries>)` (`R/utils-native-notices.R`), and none declares a `notices` Html or Preformatted item in
+its `.r.yaml`. The paragraph above does not apply to meddecide: never add an Html notices panel to
+one of its analyses. Rules that came out of the conversion:
+- An entry is `list(type, title, content[, refs])` and renders as one line, "title: content". When
+  the title is itself a sentence ("Sparse categories."), pass one `content` string and no `title`.
+- Text that needs a bold figure or several paragraphs is not a notice. It stays in an Html panel that
+  is not a notice channel (the kappaSize calculators' `methodology`).
+- Before removing a results item, grep the backend for `$<name>` **and** `"<name>"`, and every `.()`
+  sentence for the panel's title ("see the Important Information panel").
+- `python3 tools/release_gate.py --root ../<module>` prints `notice channels (shipped)`, the
+  presentation each module uses today. Read it before choosing one; a module must not mix them.
+
 ### Context Limit Management
 
 - If there are errors similar to following, use Gemini CLI with the `-p` flag to analyze large codebases or multiple files that exceed the context limits of Claude. details are in @CLAUDE-GEMINI.md  
@@ -443,6 +457,7 @@ Full account, with the experiment and the 2025-12 history: `vignettes/jamovi_lib
   - See "Using Guide Files" section above for when and how to use these guides
 - The notices feature does not allow new lines for the time being. So we need to update the implementation. For the
   time being we need to have both previous html and the new notices features to be present at the same time.
+  Exception: meddecide is native-only since 2026-12-19 (see "Notices: the `insert()` index, not the Notice").
 - `table$setNote(key, note)` (table footnotes) DOES allow a small subset of HTML tags: `i`, `em` (italic), `b`,
   `strong` (bold), `sub` (subscript), `sup` (superscript). (jamovi intended Markdown but settled on an HTML allow-list
   because modules were already using HTML.) For a paragraph break use TWO newlines (`"...\n\n..."`); a single `\n` is

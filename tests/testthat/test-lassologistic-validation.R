@@ -315,7 +315,7 @@ test_that("VAL-lassologistic-06 the AUC band agrees with the AUC as displayed", 
   row <- val_key(res$performance$asDF, "auc")
   expect_match(row$value, "^0\\.700 ")
   expect_equal(row$interpretation, "Acceptable")
-  expect_false(grepl("Poor Discrimination", res$notices$content))
+  expect_false(grepl("Poor Discrimination", .native_notice_text(res)))
 })
 
 test_that("VAL-lassologistic-07 the notes do not promise inference from bootstrap validation", {

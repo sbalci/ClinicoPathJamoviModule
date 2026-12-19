@@ -113,7 +113,7 @@ test_that("decision handles missing data", {
 })
 
 notices_text <- function(res)
-  gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(res$notices$content, collapse = " ")))
+  gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(.native_notice_text(res), collapse = " ")))
 
 test_that("an ambiguous third level is refused, not silently pooled into negative", {
   # NewTest is Negative/Positive/Indeterminate. Pooling Indeterminate into the
@@ -311,7 +311,7 @@ test_that("decision: names with spaces, punctuation and Unicode; an empty datase
   r0 <- diagnostic_error_results("decision", data = d[0, ], gold = names(d)[1],
     goldPositive = pos, goldNegative = neg, newtest = names(d)[2],
     testPositive = tpos, testNegative = tneg, od = TRUE, showMisclassified = TRUE)
-  expect_match(r0$notices$content, "No data available for analysis", fixed = TRUE)
+  expect_match(.native_notice_text(r0), "No data available for analysis", fixed = TRUE)
 })
 
 test_that("decision: a backslash in a column name; a level that reads as an HTML tag", {
@@ -327,7 +327,7 @@ test_that("decision: a backslash in a column name; a level that reads as an HTML
   r <- decision(data = d, gold = names(d)[1], goldPositive = "Pos", goldNegative = "Neg",
                 newtest = names(d)[2], testPositive = "Detected", testNegative = "<LOD",
                 od = TRUE, showMisclassified = TRUE)
-  expect_false(grepl("not found", r$notices$content, fixed = TRUE))
+  expect_false(grepl("not found", .native_notice_text(r), fixed = TRUE))
   rt <- as.data.frame(r$ratioTable)
   expect_equal(rt$Sens, 45 / 51)
   expect_equal(rt$Spec, 59 / 69)

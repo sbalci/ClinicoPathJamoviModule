@@ -255,7 +255,7 @@ test_that("variable names with spaces, punctuation and Unicode survive the name-
   )
   names(d) <- c(ki67, grade, size, grp)
 
-  item <- c(arsenal = "tablestyle1", finalfit = "tablestyle2",
+  item <- c(arsenal = "tablestyle1", finalfit = "finalfitTable",
             gtsummary = "tablestyle3", nejm = "tablestyle4")
   txt <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(x)))
 
@@ -264,7 +264,7 @@ test_that("variable names with spaces, punctuation and Unicode survive the name-
     # otherwise read bare symbols like `grp` as a column literally named "grp".
     res <- do.call(crosstable, list(data = d, vars = c(ki67, grade, size),
                                     group = grp, sty = sty))
-    out <- txt(res[[item[[sty]]]]$content)
+    out <- txt(if (sty == "finalfit") crosstable_finalfit_text(res) else res[[item[[sty]]]]$content)
     expect_false(res$errorNotice$visible, info = sty)
     expect_match(out, "Ki-67", fixed = TRUE, info = sty)
     expect_match(out, grade, fixed = TRUE, info = sty)
@@ -394,7 +394,11 @@ test_that("skewed continuous variables shown as Mean (SD) get a note", {
 })
 
 # --- release review 2026-09-05: inputs that used to crash an engine -----------
-ct_main <- c(arsenal = "tablestyle1", finalfit = "tablestyle2", gtsummary = "tablestyle3", nejm = "tablestyle4")
+ct_main <- c(arsenal = "tablestyle1", finalfit = "finalfitTable", gtsummary = "tablestyle3", nejm = "tablestyle4")
+# the main output of a style as text: finalfit fills a native Table, the others write HTML
+ct_main_content <- function(res, sty) {
+  if (identical(sty, "finalfit")) crosstable_finalfit_text(res) else as.character(res[[ct_main[[sty]]]]$content)
+}
 
 test_that("all-missing and single-valued variables are reported, not surfaced as an engine error", {
   set.seed(9)
@@ -405,7 +409,7 @@ test_that("all-missing and single-valued variables are reported, not surfaced as
     expect_false(res$errorNotice$visible, info = sty)
     expect_match(.native_notice_text(res), "no non-missing values", info = sty)
     expect_match(.native_notice_text(res), "single value", info = sty)
-    expect_gt(nchar(as.character(res[[ct_main[[sty]]]]$content)), 0)
+    expect_gt(nchar(ct_main_content(res, sty)), 0)
   }
   # finalfit is the one engine that cannot hold the single-valued row
   only <- crosstable(data = d, vars = "one", group = "grp", sty = "finalfit")
@@ -419,7 +423,7 @@ test_that("an empty level of the grouping variable does not become a column", {
   d <- data.frame(grp = factor(rep(c("A", "B"), each = 20), levels = c("A", "B", "Ghost")),
                   x = rnorm(40), b = factor(rep(c("y", "n"), 20)))
   for (sty in names(ct_main)) {
-    t <- ct_text(crosstable(data = d, vars = c("x", "b"), group = "grp", sty = sty)[[ct_main[[sty]]]]$content)
+    t <- ct_text(ct_main_content(crosstable(data = d, vars = c("x", "b"), group = "grp", sty = sty), sty))
     expect_false(grepl("Ghost", t, fixed = TRUE), info = sty)
   }
 })

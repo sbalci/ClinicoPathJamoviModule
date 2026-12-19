@@ -94,9 +94,9 @@ test_that("an alternative kappa below the null is flagged rather than answered s
     down <- run_kp(kappa0 = 0.6, kappa1 = 0.4)
     up   <- run_kp(kappa0 = 0.4, kappa1 = 0.6)
     # the warning lives in the Notes panel at the top of the output, not the last pane
-    expect_match(down$notices$content, "The alternative kappa (0.4) is below the null kappa (0.6).", fixed = TRUE)
-    expect_match(down$notices$content, "The two-sided test can reject the null for a difference in either direction.", fixed = TRUE)
-    expect_false(grepl("Alternative below the null", up$notices$content, fixed = TRUE))
+    expect_match(.kappa_notes(down), "The alternative kappa (0.4) is below the null kappa (0.6).", fixed = TRUE)
+    expect_match(.kappa_notes(down), "The two-sided test can reject the null for a difference in either direction.", fixed = TRUE)
+    expect_false(grepl("Alternative below the null", .kappa_notes(up), fixed = TRUE))
     expect_false(grepl("Alternative below the null", up$text2$content, fixed = TRUE))
     # the two are genuinely different questions, so the sizes differ
     expect_false(identical(n_from(down), n_from(up)))
@@ -213,19 +213,19 @@ test_that("sparse expected cells are lifted into the Notes panel and not repeate
     # n = 10 that was five identical lines in text1 and five more in the summary, and nothing
     # in a place a user would look first.
     res <- run_kp(outcome = "5", kappa0 = 0.2, kappa1 = 0.8, props = "0.02, 0.08, 0.3, 0.3, 0.3")
-    expect_match(res$notices$content, "Sparse categories")
+    expect_match(.kappa_notes(res), "Sparse categories")
     expect_equal(sum(grepl("expected cell count", strsplit(res$text1$content, "\n")[[1]])), 1L)
     expect_equal(sum(grepl("expected cell count",
                            strsplit(res$text_summary$content, "\n")[[1]])), 1L)
     # the binary engine checks only p, never 1 - p: the rare category must still be caught
     rare <- run_kp(kappa0 = 0.2, kappa1 = 0.8, props = "0.95, 0.05")
-    expect_match(rare$notices$content, "Sparse categories")
+    expect_match(.kappa_notes(rare), "Sparse categories")
     expect_false(grepl("expected cell count", rare$text1$content))
     # and a comfortable design carries only the methodology block
     ok <- run_kp()
-    expect_false(grepl("Sparse categories", ok$notices$content))
-    expect_match(ok$notices$content, "Methodology")
-    expect_match(ok$notices$content, paste0("<b>", n_from(ok), "</b> subjects"))
+    expect_false(grepl("Sparse categories", .kappa_notes(ok)))
+    expect_match(.kappa_notes(ok), "Methodology")
+    expect_match(.kappa_notes(ok), paste0("<b>", n_from(ok), "</b> subjects"))
 })
 
 
@@ -238,25 +238,25 @@ test_that("sparse goodness-of-fit cells are judged on the cells of the published
     # (unpooled cells 0.41, 0.016, 0.0003) was flagged although its smallest pooled count is 6.3.
     six <- run_kp(kappa0 = 0.4, kappa1 = 0.6, props = "0.05", raters = "6")
     expect_equal(n_from(six), 316L)
-    expect_false(grepl("Sparse categories", six$notices$content))
+    expect_false(grepl("Sparse categories", .kappa_notes(six)))
     # a genuinely sparse pooled cell is still flagged: 6 raters, 5% finding, kappa 0.2 -> 0.5,
     # N = 137, all-present cell 0.01 x 136.2 = 1.36, so 1 of the 3 cells is below 5
     sp <- run_kp(kappa0 = 0.2, kappa1 = 0.5, props = "0.05", raters = "6")
     expect_equal(n_from(sp), 137L)
-    expect_match(sp$notices$content, "Sparse categories")
-    expect_match(sp$notices$content, "goodness-of-fit cells")
-    expect_match(sp$notices$content, "enriching the case series")
-    expect_match(sp$notices$content, "smallest expected count is 1.4 and 1 of 3 cells")
+    expect_match(.kappa_notes(sp), "Sparse categories")
+    expect_match(.kappa_notes(sp), "goodness-of-fit cells")
+    expect_match(.kappa_notes(sp), "enriching the case series")
+    expect_match(.kappa_notes(sp), "smallest expected count is 1.4 and 1 of 3 cells")
     # prevalence 0.30 with 4, 5 and 6 raters: smallest pooled counts 10.1, 8.3 and 7.4
     for (r in c("4", "5", "6"))
-        expect_false(grepl("Sparse categories", run_kp(raters = r)$notices$content), label = r)
+        expect_false(grepl("Sparse categories", .kappa_notes(run_kp(raters = r))), label = r)
     # the engine's own marginal warning is absent for this design, so the Notes panel is
     # the only place a sparse cell could be seen
     expect_false(grepl("expected cell count", six$text1$content))
     # 3 categories, 2 raters: the "both agree on category j" cells are p_j^2 + k p_j (1 - p_j)
     three <- run_kp(outcome = "3", kappa0 = 0.2, kappa1 = 0.5, props = "0.05, 0.45, 0.50")
-    expect_match(three$notices$content, "Sparse categories")
-    expect_match(three$notices$content, "collapsing rare categories")
+    expect_match(.kappa_notes(three), "Sparse categories")
+    expect_match(.kappa_notes(three), "collapsing rare categories")
     # more than two raters with several categories: the "all raters agree on j" cell is the
     # Dirichlet-multinomial product prod (p (1-k) + i k) / ((1-k) + i k), i = 0..n-1, which
     # matches kappaSize's Power3/4/5Cats polynomials to 1e-15. This design has N = 99 and its
@@ -265,10 +265,10 @@ test_that("sparse goodness-of-fit cells are judged on the cells of the published
     six4 <- run_kp(outcome = "4", raters = "6", kappa0 = 0.0858, kappa1 = 0.183,
                    props = "0.417, 0.292, 0.058, 0.233")
     expect_equal(n_from(six4), 99L)
-    expect_match(six4$notices$content, "Sparse categories")
-    expect_match(six4$notices$content, "all raters agreeing on one category")
+    expect_match(.kappa_notes(six4), "Sparse categories")
+    expect_match(.kappa_notes(six4), "all raters agreeing on one category")
     # a comfortable design stays clean: default cells at N = 241 are all >= 42
-    expect_false(grepl("Sparse categories", run_kp()$notices$content))
+    expect_false(grepl("Sparse categories", .kappa_notes(run_kp())))
 })
 
 
@@ -276,37 +276,37 @@ test_that("degenerate designs inside the option ranges are flagged, not answered
     # alpha just below power converges instantly to N = 1.4 -> "A minimum of 2 subjects".
     tiny <- run_kp(alpha = 0.19, power = 0.20)
     expect_lt(n_from(tiny), 10L)
-    expect_match(tiny$notices$content, "Very small sample size")
-    expect_match(tiny$notices$content, "Low power")
+    expect_match(.kappa_notes(tiny), "Very small sample size")
+    expect_match(.kappa_notes(tiny), "Low power")
     # below 10 subjects every chi-square cell is sparse, but "enrich the case series" would
     # point at the wrong cause, so the sparse block stays quiet and the small-n block speaks
-    expect_false(grepl("Sparse categories", tiny$notices$content))
+    expect_false(grepl("Sparse categories", .kappa_notes(tiny)))
     # a 0.01 gap between the kappas asks for ~96,000 subjects: the other transposition.
     # Two separate notices: the gap itself, and the size it produces.
     huge <- run_kp(kappa0 = 0.40, kappa1 = 0.41)
     expect_gt(n_from(huge), 2000L)
-    expect_match(huge$notices$content, "Small kappa difference")
-    expect_match(huge$notices$content, "differ by only 0.01", fixed = TRUE)
-    expect_match(huge$notices$content, "Very large sample size")
+    expect_match(.kappa_notes(huge), "Small kappa difference")
+    expect_match(.kappa_notes(huge), "differ by only 0.01", fixed = TRUE)
+    expect_match(.kappa_notes(huge), "Very large sample size")
     # a rare finding with the DEFAULT kappas also needs thousands (3,429 at 1% prevalence);
     # that notice must not blame the kappa gap, which is the conventional 0.2
     rare <- run_kp(props = "0.01")
     expect_gt(n_from(rare), 2000L)
-    expect_match(rare$notices$content, "Very large sample size")
-    expect_match(rare$notices$content, "rare finding")
-    expect_false(grepl("Small kappa difference", rare$notices$content))
+    expect_match(.kappa_notes(rare), "Very large sample size")
+    expect_match(.kappa_notes(rare), "rare finding")
+    expect_false(grepl("Small kappa difference", .kappa_notes(rare)))
     # a close gap BELOW the null must not be told kappa1 should be an "improvement"
-    down_close <- run_kp(kappa0 = 0.41, kappa1 = 0.40)$notices$content
-    expect_match(down_close, "BELOW the null")
+    down_close <- .kappa_notes(run_kp(kappa0 = 0.41, kappa1 = 0.40))
+    expect_match(down_close, "Alternative below the null.", fixed = TRUE)
     expect_false(grepl("improvement over it", down_close))
     # n = 1 is written as "1 subject", not "1 subjects"
     one <- run_kp(kappa0 = 0.01, kappa1 = 0.99, raters = "6")
     expect_equal(n_from(one), 1L)
-    expect_match(one$notices$content, "only 1 subject\\.")
+    expect_match(.kappa_notes(one), "only 1 subject\\.")
     expect_match(flat(one$text2$content), "is 1 subject\\.")
     expect_match(flat(run_kp()$text2$content), "is 191 subjects\\.")
     # and the default design carries none of them
-    ok <- run_kp()$notices$content
+    ok <- .kappa_notes(run_kp())
     expect_false(grepl("Very small|Low power|Very large|Small kappa", ok))
     # the estimand of all four method papers: intraclass kappa, no rater bias (2026-10-11)
     expect_match(ok, "unweighted intraclass kappa for nominal categories", fixed = TRUE)
@@ -360,7 +360,7 @@ test_that("the marginal and the agreement-pattern warnings can both appear", {
     # used to be gated on the pattern block NOT having fired, which silenced it on exactly the
     # designs where both are true. Only the shared remedy sentence is dropped from the second.
     an <- ClinicoPath:::kappaSizePowerClass$new(options = ClinicoPath:::kappaSizePowerOptions$new())
-    build <- an$.__enclos_env__$private$.buildNotices
+    build <- function(...) .kappa_built(an$.__enclos_env__$private$.buildNotices(...))
 
     both <- build(176, sparse = TRUE, outcome = 5L, raters = 2L, kappa0 = 0.80, kappa1 = 0.90,
                   power = 0.80, sparse_min = 2.8, sparse_below5 = 1L, sparse_total = 6L,
@@ -385,11 +385,12 @@ test_that("the marginal and the agreement-pattern warnings can both appear", {
 
 
 test_that("the required sample size is its own Notes block, not the last sentence of the Methodology", {
+    # 2026-12-19: the warnings left this panel for native banners; it opens with the answer.
     # The bold figure is what gets copied into a protocol. It used to close a 250-400 word
     # "Methodology." paragraph (six raters: 15 sentences), so a reader had to finish the method
     # statement to find the answer. Its own block sits after the warnings and before the
     # Methodology; the siblings keep their N out of the Methodology too.
-    blocks <- function(res) strsplit(res$notices$content, "</div>", fixed = TRUE)[[1]]
+    blocks <- function(res) strsplit(res$methodology$content, "</div>", fixed = TRUE)[[1]]
     for (res in list(run_kp(),                                            # plain
                      run_kp(props = "0.05", raters = "6"))) {             # simulated N shown
         b   <- blocks(res)
@@ -400,14 +401,13 @@ test_that("the required sample size is its own Notes block, not the last sentenc
         expect_false(grepl("Methodology.", b[req], fixed = TRUE))
         expect_false(grepl("Required sample size:", b[met], fixed = TRUE))
         expect_lt(req, met)
-        # the warnings still come first
-        if (grepl("Simulated power below", res$notices$content, fixed = TRUE))
-            expect_lt(grep("Simulated power below", b, fixed = TRUE), req)
+        # the warnings are banners above the panel, not blocks in it
+        expect_false(any(grepl("Simulated power below", b, fixed = TRUE)))
     }
     # no N, no block
     an <- ClinicoPath:::kappaSizePowerClass$new(options = ClinicoPath:::kappaSizePowerOptions$new())
     none <- an$.__enclos_env__$private$.buildNotices(NA_real_, sparse = FALSE, outcome = 2L,
-                                                     raters = 2L, kappa0 = 0.4, kappa1 = 0.6, power = 0.8)
+                                                     raters = 2L, kappa0 = 0.4, kappa1 = 0.6, power = 0.8)$html
     expect_false(grepl("Required sample size", none, fixed = TRUE))
     expect_length(strsplit(none, "</div>", fixed = TRUE)[[1]], 1L)
 })
@@ -417,9 +417,9 @@ test_that("the stated power prints with two decimals in every sentence", {
     # The simulation sentences printed "0.80" while the 3-5 category note, the "Low power" note and the
     # Study Explanation printed the same option as "0.8". A typed 0.825 keeps its third decimal.
     expect_match(flat(run_kp()$text2$content), "with power 0.80, in a study", fixed = TRUE)
-    expect_match(run_kp(power = 0.30)$notices$content, "The requested power is 0.30.", fixed = TRUE)
+    expect_match(.kappa_notes(run_kp(power = 0.30)), "The requested power is 0.30.", fixed = TRUE)
     cat3 <- run_kp(outcome = "3", props = "0.05, 0.05, 0.9", raters = "4")
-    expect_match(cat3$notices$content, "the stated power of 0.80 at", fixed = TRUE)
+    expect_match(.kappa_notes(cat3), "the stated power of 0.80 at", fixed = TRUE)
     expect_match(flat(cat3$text2$content), "fall well short of power 0.80;", fixed = TRUE)
     expect_match(flat(run_kp(power = 0.825)$text2$content), "with power 0.825, in a study", fixed = TRUE)
 })
@@ -476,8 +476,8 @@ test_that("decimal-comma advice only when the comma reading parses in full (2026
 
 
 test_that("two raters read 'both raters'; three or more keep 'all N raters' (2026-10-16)", {
-    expect_match(run_kp()$notices$content, "each rated by both raters.", fixed = TRUE)
-    expect_match(run_kp(raters = "3")$notices$content, "each rated by all 3 raters.", fixed = TRUE)
+    expect_match(.kappa_notes(run_kp()), "each rated by both raters.", fixed = TRUE)
+    expect_match(.kappa_notes(run_kp(raters = "3")), "each rated by all 3 raters.", fixed = TRUE)
 })
 
 

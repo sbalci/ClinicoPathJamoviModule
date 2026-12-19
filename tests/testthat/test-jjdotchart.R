@@ -738,6 +738,42 @@ test_that("configurable hyperparameters (trimprop, bfprior, nboot, ciresamples, 
     expect_match(np_small$summary$notes$agg$note, "B = 250", fixed = TRUE)
 })
 
+test_that("no notice describes a test when no test result exists", {
+    # Every group summary equals the Reference Value, so the test is refused. The refusal notice
+    # said so while six others still described the test as running (2026-12-18).
+    d <- data.frame(
+        v = c(rep(c(8, 10, 12), 5), rep(c(9, 10, 11), 5), rep(c(9, 10, 11), 3), 9.5, 10.5),
+        g = factor(c(rep("A", 15), rep("B", 15), rep("C", 9), rep("D", 2)))
+    )
+    test_words <- c("runs on", "counts equally in the", "normal approximation",
+                    "trimmed-mean inference", "tests those k group modes", "influence the test",
+                    "weights all")
+    for (ty in c("parametric", "nonparametric", "robust", "bayes")) {
+        res <- jjdotchart(data = d, dep = "v", group = "g", testvalue = 10,
+                          typestatistics = ty, showWeightedTable = TRUE)
+        n <- dc_notices(res)
+        expect_match(n, "NO test result", fixed = TRUE, info = ty)
+        expect_match(n, "NOT the 41 observations", fixed = TRUE, info = ty)
+        for (w in test_words)
+            expect_false(grepl(w, n, fixed = TRUE), info = paste(ty, "-", w))
+        wn <- paste(vapply(res$weightsensitivity$notes, function(x) as.character(x$note), character(1)),
+                    collapse = " ")
+        expect_false(grepl("in the plot subtitle", wn, fixed = TRUE), info = ty)
+    }
+
+    # Statistics switched off: no test is run or shown anywhere.
+    n_off <- dc_notices(jjdotchart(data = dc_many(), dep = "v", group = "g", testvalue = 10,
+                                   typestatistics = "nonparametric", resultssubtitle = FALSE))
+    expect_match(n_off, "NOT the 200 observations", fixed = TRUE)
+    for (w in test_words) expect_false(grepl(w, n_off, fixed = TRUE), info = paste("off -", w))
+
+    # Control: a test that runs is still described.
+    n_on <- dc_notices(jjdotchart(data = dc_many(), dep = "v", group = "g", testvalue = 10,
+                                  typestatistics = "nonparametric"))
+    expect_match(n_on, "Wilcoxon signed-rank test runs on 10 group summaries", fixed = TRUE)
+    expect_match(n_on, "normal approximation", fixed = TRUE)
+})
+
 test_that("Turkish tr.po localization covers all jjdotchart strings with intact placeholders", {
     # release review 2026-12-06 [LOW]: the catalog lives in the SOURCE tree's jamovi/i18n. It is not
     #   installed, so an installed check never has it, and the jjstatsplot sibling ships no catalog at

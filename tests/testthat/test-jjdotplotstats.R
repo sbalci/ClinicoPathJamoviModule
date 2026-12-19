@@ -141,16 +141,16 @@ test_that("jjdotplotstats validates input parameters", {
   )
 
   # A frame that HAS the columns but no rows is the case the module itself
-  # guards. It reports through an ERROR notice rather than by throwing, so the
-  # rest of the output survives - assert the message the user is shown.
-  res <- jjdotplotstats(
-    data = iris[0, ],
-    dep = "Sepal.Length",
-    group = "Species",
-    typestatistics = "parametric"
+  # refuses, through jmvcore::reject().
+  expect_error(
+    jjdotplotstats(
+      data = iris[0, ],
+      dep = "Sepal.Length",
+      group = "Species",
+      typestatistics = "parametric"
+    ),
+    "Data contains no complete rows"
   )
-  expect_match(gsub("<[^>]*>", "", res$notices$content),
-               "Data contains no complete rows")
 })
 
 test_that("jjdotplotstats performance optimization works", {

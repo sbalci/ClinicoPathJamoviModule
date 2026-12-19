@@ -16,7 +16,7 @@ data(decisioncalculator_biomarker, package = "ClinicoPath")
 # Fatal counts reject the R API and enter jamovi's error state; inspect its notice
 # with diagnostic_error_results(), which asserts that state as well.
 dcalc_notices <- function(result) {
-  gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(result$notices$content, collapse = " ")))
+  gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(.native_notice_text(result), collapse = " ")))
 }
 
 test_that("decisioncalculator function exists and is callable", {

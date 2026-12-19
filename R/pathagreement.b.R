@@ -80,12 +80,15 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
             .referenceInterpretation = function() {
                 mode <- .diagReferenceMode(self$options$referenceType)
-                values <- c(mode$name, self$options$referenceDescription,
+                mode_name <- switch(mode$type, legacy = .("Not specified"),
+                    disease = .("Disease reference"), consensus = .("Expert consensus"),
+                    method = .("Comparative method"))
+                values <- c(mode_name, self$options$referenceDescription,
                     self$options$targetDefinition,
                     if (mode$legacy) .("Interpretation is not specified; legacy diagnostic labels require a suitable disease standard.")
                     else if (mode$comparator) .("Agreement with the comparator does not establish disease status. PPA/NPA differ from symmetric specific agreement.")
                     else .("Disease interpretation assumes the selected reference establishes the target condition."))
-                settings <- c("Reference interpretation", "Reference description", "Target definition", "Interpretation")
+                settings <- c(.("Reference interpretation"), .("Reference description"), .("Target definition"), .("Interpretation"))
                 for (i in seq_along(settings)) self$results$pathReferenceDefinition$setRow(
                     rowKey = as.character(i), values = list(setting = settings[i], value = values[i]))
                 for (name in c("categoryTable", "diagnosticAccuracyTable", "kappaBalancedTable")) {
@@ -2542,7 +2545,13 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 # Apply color scale based on theme
-                if (self$options$heatmapTheme %in% c("viridis", "plasma", "cividis")) {
+                if (identical(self$options$heatmapTheme, "jamovi")) {
+                    # jamovi's palette is a set of category colours, not an ordered scale, so
+                    # kappa is drawn in one hue: white up to the palette's first colour.
+                    pal <- if (!is.null(theme) && !is.null(theme$palette)) theme$palette else "jmv"
+                    p <- p + ggplot2::scale_fill_gradient(low = "white",
+                        high = jmvcore::colorPalette(1, pal, "color"), name = .("Kappa"))
+                } else if (self$options$heatmapTheme %in% c("viridis", "plasma", "cividis")) {
                     p <- p + scale_fill_viridis_c(option = self$options$heatmapTheme, name = .("Kappa"))
                 } else {
                     p <- p + scale_fill_gradient2(

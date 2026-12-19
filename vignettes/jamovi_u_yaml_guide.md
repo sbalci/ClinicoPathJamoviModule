@@ -989,7 +989,10 @@ children:
   (jmv `linreg.u.yaml`); never a second supplier inside a `CollapseBox`, never a CollapseBox above
   the variables. `release_gate.py` `check_variables_first`.
 - **A factor level is `type: Level`** rendered with a `LevelSelector` (`allowNone: true`), not a
-  `String` "typed exactly as it appears in the data". `check_level_as_string`.
+  `String` "typed exactly as it appears in the data". `check_level_as_string`. A label that applies to a
+  `Variables` list has no selector to bind to and stays a `String`: mark it `# level-as-string: <why>`
+  above its `- name:` in the `.a.yaml`, and have the backend reject a label that matches no level and
+  list the levels.
 - **A fixed number of numbers is `Number` options** (`partialAUCfrom`/`partialAUCto`), not a
   comma-separated `String`; an open-ended list may stay a `String` - mark it
   `# number-list: open-ended` above its `- name:` in the `.a.yaml`. `check_number_list_strings`.

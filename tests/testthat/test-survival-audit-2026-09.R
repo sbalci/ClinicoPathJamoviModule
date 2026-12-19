@@ -239,10 +239,15 @@ test_that("pairwise table is never hidden as an error mechanism", {
 })
 
 test_that("PH-violation banner is a strong warning that carries the p-value", {
-  src <- readLines(.ssrc("survival.b.R"))
-  expect_true(any(grepl("smallest cox.zph p = {p}", src, fixed = TRUE)))
-  i <- grep("smallest cox.zph p = {p}", src, fixed = TRUE)
-  expect_true(any(grepl('"strongWarning"', src[(i - 3):i], fixed = TRUE)))
+  # Oracle: survival::cox.zph() on the veteran trial, where cell type violates PH (p = 0.031).
+  v <- survival::veteran
+  zph <- survival::cox.zph(survival::coxph(survival::Surv(time, status) ~ celltype, data = v))
+  p <- min(zph$table[, "p"])
+  expect_lt(p, 0.05)
+  res <- suppressWarnings(suppressMessages(ClinicoPath::survival(
+    data = v, elapsedtime = "time", outcome = "status", outcomeLevel = "1",
+    explanatory = "celltype", dod = NULL, dooc = NULL, awd = NULL, awod = NULL, ph_cox = TRUE)))
+  expect_match(res$strongWarnings$content, sprintf("smallest cox.zph p = %.3f", p), fixed = TRUE)
 })
 
 test_that("results schema: residuals columns, clearWith completeness, bootstrap enable", {

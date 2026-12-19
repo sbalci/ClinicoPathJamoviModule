@@ -49,8 +49,6 @@ pl_combine_args <- function(...) pl_with(list(
 
 pl_combine <- function(...) do.call(ClinicoPath::decisioncombine, pl_combine_args(...))
 
-pl_error_style <- "rgba(220, 38, 38"
-
 test_that("every positive Level option allows none and has no default (schema)", {
     for (case in list(list("decision", c("goldPositive", "testPositive")),
                       list("decisioncombine", c("goldPositive", "test1Positive",
@@ -75,10 +73,10 @@ test_that("decision: an unset positive level is an INFO pending state with count
         info <- paste(slot, deparse(unset))
         expect_no_error(res <- do.call(ClinicoPath::decision,
                                        do.call(pl_decision_args, stats::setNames(list(unset), slot))))
-        notices <- res$notices$content
+        notices <- .native_notice_text(res)
         expect_match(notices, slots[[slot]]$title, fixed = TRUE, info = info)
         expect_match(notices, slots[[slot]]$counts, fixed = TRUE, info = info)
-        expect_no_match(notices, pl_error_style, fixed = TRUE, info = info)
+        expect_false(.native_notice_has(res, "ERROR"), info = info)
         expect_no_match(notices, "not found", fixed = TRUE, info = info)
         expect_true(all(is.na(res$ratioTable$asDF[, c("Sens", "Spec", "PPV", "NPV", "LRP", "LRN")])), info = info)
         expect_true(all(is.na(res$cTable$asDF[, c("GP", "GN", "Total")])), info = info)
@@ -87,7 +85,7 @@ test_that("decision: an unset positive level is an INFO pending state with count
     }
     # Only the slot left unset is reported.
     res <- pl_decision(testPositive = NULL)
-    expect_no_match(res$notices$content, "Choose the Reference Positive Level", fixed = TRUE)
+    expect_no_match(.native_notice_text(res), "Choose the Reference Positive Level", fixed = TRUE)
 })
 
 test_that("decision: ready -> pending -> ready on one object leaves no stale numbers", {
@@ -115,8 +113,8 @@ test_that("decision: ready -> pending -> ready on one object leaves no stale num
     gp <- opts$option("goldPositive")
     gp$value <- NULL
     expect_no_error(a$run())
-    expect_match(r$notices$content, "Choose the Reference Positive Level", fixed = TRUE)
-    expect_no_match(r$notices$content, pl_error_style, fixed = TRUE)
+    expect_match(.native_notice_text(r), "Choose the Reference Positive Level", fixed = TRUE)
+    expect_false(.native_notice_has(r, "ERROR"))
     for (tbl in c("cTable", "nTable", "ratioTable", "epirTable_ratio", "epirTable_number",
                   "rawContingency", "confusionMatrixSummary")) {
         df <- r[[tbl]]$asDF
@@ -137,7 +135,7 @@ test_that("decision: ready -> pending -> ready on one object leaves no stale num
 
     gp$value <- "Present"
     expect_no_error(a$run())
-    expect_no_match(r$notices$content, "Choose the Reference Positive Level", fixed = TRUE)
+    expect_no_match(.native_notice_text(r), "Choose the Reference Positive Level", fixed = TRUE)
     expect_equal(r$ratioTable$asDF, first$ratio)
     expect_equal(r$cTable$asDF, first$ctable)
     expect_equal(r$rawContingency$asDF, first$raw)
@@ -151,12 +149,12 @@ test_that("decision: ready -> pending -> ready on one object leaves no stale num
 test_that("decision: a non-empty level that is not in the data is still an error", {
     res <- do.call(diagnostic_error_results,
         c(list(analysis = "decision"), pl_decision_args(goldPositive = "Malignant")))
-    expect_match(res$notices$content, "not found in gold standard variable", fixed = TRUE)
-    expect_match(res$notices$content, pl_error_style, fixed = TRUE)
-    expect_no_match(res$notices$content, "Choose the Reference Positive Level", fixed = TRUE)
+    expect_match(.native_notice_text(res), "not found in gold standard variable", fixed = TRUE)
+    expect_true(.native_notice_has(res, "ERROR"))
+    expect_no_match(.native_notice_text(res), "Choose the Reference Positive Level", fixed = TRUE)
     res <- do.call(diagnostic_error_results,
         c(list(analysis = "decision"), pl_decision_args(testPositive = "Positiv")))
-    expect_match(res$notices$content, "not found in test variable", fixed = TRUE)
+    expect_match(.native_notice_text(res), "not found in test variable", fixed = TRUE)
     expect_true(is.na(res$ratioTable$asDF$Sens))
 })
 
@@ -172,7 +170,7 @@ test_that("decision: the syntax of a pending analysis is runnable R", {
     expect_match(src, "testPositive = NULL", fixed = TRUE)
     # Evaluates the module's own generated syntax (no user input) to prove it runs.
     expect_no_error(res <- eval(parse(text = src)[[1]], envir = list(data = d)))
-    expect_match(res$notices$content, "Choose the Test Positive Level", fixed = TRUE)
+    expect_match(.native_notice_text(res), "Choose the Test Positive Level", fixed = TRUE)
 })
 
 test_that("decisioncombine: every unset positive level of a selected variable is pending", {
@@ -185,26 +183,26 @@ test_that("decisioncombine: every unset positive level of a selected variable is
         info <- paste(slot, deparse(unset))
         expect_no_error(res <- do.call(ClinicoPath::decisioncombine,
                                        do.call(pl_combine_args, stats::setNames(list(unset), slot))))
-        notices <- res$notices$content
+        notices <- .native_notice_text(res)
         expect_match(notices, slots[[slot]]$title, fixed = TRUE, info = info)
         expect_match(notices, slots[[slot]]$counts, fixed = TRUE, info = info)
-        expect_no_match(notices, pl_error_style, fixed = TRUE, info = info)
+        expect_false(.native_notice_has(res, "ERROR"), info = info)
         expect_equal(res$combinationTable$rowCount, 0L, info = info)
         expect_true(all(is.na(res$individualTest1$test1Stats$asDF$estimate)), info = info)
         expect_true(all(is.na(res$individualTest1$test1Contingency$asDF$goldPos)), info = info)
     }
     # Two slots unset: both are named.
     res <- pl_combine(goldPositive = NULL, test3Positive = NULL)
-    expect_match(res$notices$content, "Choose the Disease Present Level", fixed = TRUE)
-    expect_match(res$notices$content, "Choose the Positive Level for Test 3", fixed = TRUE)
+    expect_match(.native_notice_text(res), "Choose the Disease Present Level", fixed = TRUE)
+    expect_match(.native_notice_text(res), "Choose the Positive Level for Test 3", fixed = TRUE)
 })
 
 test_that("decisioncombine: an optional test that is not selected never makes it pending", {
     res <- pl_combine(test2 = NULL, test2Positive = NULL, test3 = NULL, test3Positive = NULL)
-    expect_no_match(res$notices$content, "Positive Level", fixed = TRUE)
+    expect_no_match(.native_notice_text(res), "Positive Level", fixed = TRUE)
     expect_equal(res$individualTest1$test1Stats$asDF$estimate[1], 32 / 40)
     res <- pl_combine(test3 = NULL, test3Positive = NULL)
-    expect_no_match(res$notices$content, "Positive Level", fixed = TRUE)
+    expect_no_match(.native_notice_text(res), "Positive Level", fixed = TRUE)
     expect_gt(res$combinationTable$rowCount, 0L)
 })
 
@@ -225,7 +223,7 @@ test_that("decisioncombine: ready -> pending -> ready on one object leaves no st
     t2 <- opts$option("test2Positive")
     t2$value <- NULL
     expect_no_error(a$run())
-    expect_match(r$notices$content, "Choose the Positive Level for Test 2", fixed = TRUE)
+    expect_match(.native_notice_text(r), "Choose the Positive Level for Test 2", fixed = TRUE)
     for (tbl in c("combinationTable", "combinationTableCI", "combinationTableCIRatios",
                   "goldFreqTable", "crossTabTable"))
         expect_equal(r[[tbl]]$rowCount, 0L, info = tbl)
@@ -238,7 +236,7 @@ test_that("decisioncombine: ready -> pending -> ready on one object leaves no st
 
     t2$value <- "pos"
     expect_no_error(a$run())
-    expect_no_match(r$notices$content, "Choose the Positive Level for Test 2", fixed = TRUE)
+    expect_no_match(.native_notice_text(r), "Choose the Positive Level for Test 2", fixed = TRUE)
     expect_equal(r$combinationTable$asDF, first$comb)
     expect_equal(r$combinationTableCI$asDF, first$ci)
     expect_equal(r$individualTest2$test2Stats$asDF, first$stats)
@@ -249,9 +247,9 @@ test_that("decisioncombine: ready -> pending -> ready on one object leaves no st
 test_that("decisioncombine: a non-empty level that is not in the data is still an error", {
     res <- do.call(diagnostic_error_results,
         c(list(analysis = "decisioncombine"), pl_combine_args(test1Positive = "Positive")))
-    expect_match(res$notices$content, "Missing Level", fixed = TRUE)
-    expect_match(res$notices$content, pl_error_style, fixed = TRUE)
-    expect_no_match(res$notices$content, "Choose the Positive Level for Test 1", fixed = TRUE)
+    expect_match(.native_notice_text(res), "Missing Level", fixed = TRUE)
+    expect_true(.native_notice_has(res, "ERROR"))
+    expect_no_match(.native_notice_text(res), "Choose the Positive Level for Test 1", fixed = TRUE)
     expect_equal(res$combinationTable$rowCount, 0L)
 })
 
@@ -267,5 +265,5 @@ test_that("decisioncombine: the syntax of a pending analysis is runnable R", {
         expect_match(src, paste0(nm, " = NULL"), fixed = TRUE)
     # Evaluates the module's own generated syntax (no user input) to prove it runs.
     expect_no_error(res <- eval(parse(text = src)[[1]], envir = list(data = d)))
-    expect_match(res$notices$content, "Choose the Positive Level for Test 1", fixed = TRUE)
+    expect_match(.native_notice_text(res), "Choose the Positive Level for Test 1", fixed = TRUE)
 })

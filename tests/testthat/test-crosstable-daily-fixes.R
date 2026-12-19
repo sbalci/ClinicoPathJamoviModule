@@ -60,10 +60,11 @@ test_that("VAL-crosstable-02 normal returns and option changes clear old results
   expect_true(all(is.finite(a$results$smdTable$asDF$smd)))
   expect_gt(nchar(a$results$summary$content), 20)
   set("vars", NULL); run()
-  for (item in c("tablestyle1", "tablestyle2", "tablestyle3", "tablestyle4",
+  for (item in c("tablestyle1", "tablestyle3", "tablestyle4",
                  "summary", "qvalueExplanation", "testInformation", "todo2")) {
     expect_false(grepl("[[:alnum:]]", a$results$get(item)$content), info = item)
   }
+  expect_equal(a$results$finalfitTable$rowCount, 0)
   expect_equal(a$results$smdTable$rowCount, 0)
   expect_match(a$results$todo$content, "Welcome to Cross Table Analysis")
   expect_false(a$results$qvalueExplanation$visible)

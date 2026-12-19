@@ -331,7 +331,7 @@ test_that("C22 [VAL-JJCORRMAT-11]: small-N (<20) warning fires when a subgroup h
   set.seed(1)
   d <- data.frame(a = rnorm(30), b = rnorm(30), g = factor(c(rep("Big", 25), rep("Tiny", 5))))
   res <- jjcorrmat(data = d, dep = c("a", "b"), grvar = "g")
-  expect_match(res$warnings$content, "Small sample size")
+  expect_match(.native_notice_text(res), "Small sample size")
 })
 
 test_that("C21 [VAL-JJCORRMAT-12]: Bayesian narrative does not claim BF10 < 3 is 'supported by a Bayes factor'", {
@@ -437,8 +437,7 @@ test_that("IND-JJCORRMAT-04: constant or post-winsorization collapsed control va
 
   d_zi <- data.frame(a = rnorm(25), b = rnorm(25), necrosis = c(rep(0, 22), 10, 20, 30))
   res_zi <- jjcorrmat(data = d_zi, dep = c("a", "b", "necrosis"), typestatistics = "robust", partial = TRUE)
-  expect_match(res_zi$warnings$content, "WARNING:")
-  expect_match(res_zi$warnings$content, "necrosis", fixed = TRUE)
+  expect_true(.native_notice_has(res_zi, c("WARNING", "STRONG_WARNING"), "necrosis"))
   expect_false(grepl("^Partial ", val_get_row(res_zi$table$asDF, "a", "b")$method))
 })
 
@@ -447,7 +446,7 @@ test_that("IND-JJCORRMAT-05: invalid color strings fall back safely with a warni
   set.seed(1)
   d <- data.frame(a = rnorm(25), b = rnorm(25))
   res <- jjcorrmat(data = d, dep = c("a", "b"), lowcolor = "not_a_real_color")
-  expect_match(res$warnings$content, "Invalid color", fixed = TRUE)
+  expect_match(.native_notice_text(res), "Invalid color", fixed = TRUE)
   tf <- tempfile(fileext = ".png")
   expect_no_error(res$plot$saveAs(tf))
   expect_true(file.exists(tf) && file.info(tf)$size > 1000)

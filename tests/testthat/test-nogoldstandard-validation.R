@@ -115,7 +115,7 @@ test_that('C36-C38 ordinary missing cases and selected factor ordering are respe
   d <- ngsv_data(); d[11,1] <- NA
   r <- ngsv_run(d)
   expect_equal(sum(r$crosstab$asDF$count), 10)
-  expect_match(r$notices$content, 'Excluded 1 case')
+  expect_match(.native_notice_text(r), 'Excluded 1 case')
   swapped <- as.data.frame(lapply(d, function(x) factor(x, levels = rev(levels(x)))))
   expect_equal(ngsv_run(swapped)$prevalence$asDF, r$prevalence$asDF)
 })
@@ -125,7 +125,7 @@ test_that('C37 explicit NA factor levels are excluded, VAL-nogoldstandard-01', {
   r <- ngsv_run(d)
   expect_equal(sum(r$crosstab$asDF$count), 10)
   expect_equal(r$prevalence$asDF$estimate, 5/10, tolerance = 1e-12)
-  expect_match(r$notices$content, 'Excluded 1 case')
+  expect_match(.native_notice_text(r), 'Excluded 1 case')
 })
 
 test_that('C35 three-test output does not claim universal exact fit, VAL-nogoldstandard-02', {
@@ -149,19 +149,19 @@ test_that('C09-C10 predictive values retain defined boundary ratios, VAL-nogolds
 test_that('C46 regular penalized EM finishes, VAL-nogoldstandard-05', {
   r <- ngsv_run(ngsv_data(c(305,55,85,95,135,65,55,205)), 'bayesian',
                 verbose = TRUE, bootstrap = TRUE, nboot = 100, seed = 9)
-  expect_false(grepl('The estimation did not converge', r$notices$content, fixed = TRUE))
+  expect_false(grepl('The estimation did not converge', .native_notice_text(r), fixed = TRUE))
   expect_equal(r$prevalence$asDF$estimate, 0.40121306868618939, tolerance = 1e-8)
   expect_true(all(is.finite(unlist(r$prevalence$asDF))))
   expect_true(all(is.finite(r$test_metrics$asDF$sens_ci_lower)))
   expect_true(all(is.finite(r$test_metrics$asDF$spec_ci_upper)))
-  expect_match(r$notices$content, 'coverage is approximate')
+  expect_match(.native_notice_text(r), 'coverage is approximate')
 })
 
 test_that('C49 rule-group notice uses correct denominator terminology, VAL-nogoldstandard-06', {
   r <- ngsv_run(ngsv_data(c(2,2,1,1,1,0,0,1)))
   expect_equal(r$test_metrics$asDF$ppv[1], 2/4, tolerance = 1e-12)
   expect_false(grepl('Every percentage in the table below is computed on one of these two counts',
-                     r$notices$content, fixed = TRUE))
+                     .native_notice_text(r), fixed = TRUE))
 })
 
 test_that('C12 very small p-values retain stable tail accuracy, VAL-nogoldstandard-07', {
@@ -182,7 +182,7 @@ test_that('C50 a uniform table does not identify unique latent parameters, VAL-n
   # both yield probability 1/8 for every response pattern, with oriented classes.
   r <- ngsv_run(ngsv_data(rep(100,8)), 'latent_class')
   expect_true(is.na(r$prevalence$asDF$estimate))
-  expect_match(r$notices$content, 'not identifiable|non-identif|not estimable',
+  expect_match(.native_notice_text(r), 'not identifiable|non-identif|not estimable',
                ignore.case = TRUE)
 })
 
@@ -199,8 +199,8 @@ test_that('uninformative extra tests do not create latent identification', {
       r <- do.call(ngsv_run, c(list(d, method, bootstrap = TRUE, nboot = 100), args))
       expect_true(all(is.na(unlist(r$prevalence$asDF))))
       expect_true(all(is.na(unlist(r$test_metrics$asDF[-1]))))
-      expect_match(r$notices$content, 'not estimable')
-      expect_match(r$notices$content, 'bootstrap refitting was skipped')
+      expect_match(.native_notice_text(r), 'not estimable')
+      expect_match(.native_notice_text(r), 'bootstrap refitting was skipped')
       expect_equal(sum(r$crosstab$asDF$count), nrow(d))
       expect_equal(nrow(r$agreement_stats$asDF), choose(k, 2))
     }

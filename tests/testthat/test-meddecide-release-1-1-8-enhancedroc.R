@@ -45,7 +45,7 @@ test_that("wide numeric identifiers keep patient, site and partition identity", 
     )
     main <- .r118enhancedroc_run(data = d, outcome = "y", predictors = "score",
         positiveClass = "P", direction = "higher", patientID = "id")
-    expect_match(main$results$notices$content, "Patient clustering is inactive", fixed = TRUE)
+    expect_match(.native_notice_text(main$results), "Patient clustering is inactive", fixed = TRUE)
 
     actual <- analyze(d)$results
     reference <- analyze(d_text)$results
@@ -139,10 +139,10 @@ test_that("C-4: no negative zero optimism, no redundant screening note, hull of 
                      m = c(stats::rnorm(35, 1), stats::rnorm(55)))
     r_user <- .r118enhancedroc_run(data = d2, outcome = "y", positiveClass = "P", predictors = "m",
         clinicalContext = "screening", useObservedPrevalence = FALSE, prevalence = 0.02)
-    expect_false(grepl("Screening Context Note", .r118enhancedroc_text(r_user$results$notices$content), fixed = TRUE))
+    expect_false(grepl("Screening Context Note", .r118enhancedroc_text(.native_notice_text(r_user$results)), fixed = TRUE))
     r_obs <- .r118enhancedroc_run(data = d2, outcome = "y", positiveClass = "P", predictors = "m",
         clinicalContext = "screening")
-    expect_match(.r118enhancedroc_text(r_obs$results$notices$content), "Screening Context Note", fixed = TRUE)
+    expect_match(.r118enhancedroc_text(.native_notice_text(r_obs$results)), "Screening Context Note", fixed = TRUE)
 
     # (3) a curve below the diagonal: its hull is the diagonal (AUC 0.5), and the row says why
     set.seed(17)

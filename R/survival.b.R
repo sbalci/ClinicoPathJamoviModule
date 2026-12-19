@@ -3225,7 +3225,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         ci_text = ifelse(is.na(lower), .("95% CI not estimable"),
                                          paste0(scales::percent(lower), "-", scales::percent(upper), ", 95% CI")),
                         description =
-                            .pasteT(.("When {strata}, {time} {timeUnitLabel} survival is {surv} {lb}{ciText}]. For the {strata} group, the estimated probability of surviving beyond {time} {timeUnitLabel}s was {surv} {lb}{ciText}]. At this time point, {nRisk} subjects were still at risk; {nEvent} events occurred since the previous time point, {cumEvent} in total by this time.{landmarkSuffix}"), strata = strata, time = time, timeUnitLabel = time_unit_label, surv = scales::percent(surv), ciText = ci_text, nRisk = n.risk, nEvent = n.event, cumEvent = cum.event, landmarkSuffix = landmark_suffix, lb = "[")
+                            paste0(.pasteT(.("When {strata}, {time} {timeUnitLabel} survival is {surv} {lb}{ciText}]. For the {strata} group, the estimated probability of surviving beyond {time} {timeUnitLabel}s was {surv} {lb}{ciText}]. At this time point, {nRisk} subjects were still at risk; {nEvent} events occurred since the previous time point, {cumEvent} in total by this time."), strata = strata, time = time, timeUnitLabel = time_unit_label, surv = scales::percent(surv), ciText = ci_text, nRisk = n.risk, nEvent = n.event, cumEvent = cum.event, lb = "["), landmark_suffix)
                     ) %>%
                     dplyr::select(description) %>%
                     dplyr::pull(.) -> survTableSummary
@@ -4154,7 +4154,8 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     "</p> <p>",
                     .pasteT(.("Overall incidence rate: <b>{overallRate}</b> per {rateMultiplier} person-{timeUnit} {lb}95% CI: {ciLower}-{ciUpper}]"), overallRate = round_rate(overall_rate), rateMultiplier = rate_multiplier, timeUnit = time_unit, ciLower = round_rate(ci_lower), ciUpper = round_rate(ci_upper), lb = "["),
                     "</p> <p>",
-                    .pasteT(.("This represents the rate at which events occurred in your study population. The incidence rate is calculated as the number of events divided by the total person-time at risk.{landmarkSuffix}"), landmarkSuffix = landmark_suffix),
+                    .("This represents the rate at which events occurred in your study population. The incidence rate is calculated as the number of events divided by the total person-time at risk."),
+                    landmark_suffix,
                     "</p>")
 
                 self$results$personTimeSummary$setContent(summary_html)
@@ -5326,16 +5327,16 @@ survivalClass <- if (requireNamespace('jmvcore'))
                             crosses_one <- !is.na(ci_lower) && !is.na(ci_upper) &&
                                            ci_lower < 1 && ci_upper > 1
 
-                            clinical_meaning <- .fmt(
-                                .("{comparison}: hazard ratio {hr} (95% CI {lower} to {upper}, {stats}) - {direction} in the compared group relative to the reference. The hazard ratio is a relative rate, not a cumulative risk difference; the absolute benefit or harm depends on the baseline risk, the endpoint and the length of follow-up.{cinote}"),
+                            clinical_meaning <- paste0(.fmt(
+                                .("{comparison}: hazard ratio {hr} (95% CI {lower} to {upper}, {stats}) - {direction} in the compared group relative to the reference. The hazard ratio is a relative rate, not a cumulative risk difference; the absolute benefit or harm depends on the baseline risk, the endpoint and the length of follow-up."),
                                 comparison = comparison,
                                 hr = round(hr, 2),
                                 lower = round(ci_lower, 2),
                                 upper = round(ci_upper, 2),
                                 stats = statistical_context,
-                                direction = direction,
-                                cinote = if (crosses_one)
-                                    paste0(" ", .("The confidence interval includes 1, so the data are compatible with no difference.")) else ""
+                                direction = direction),
+                                if (crosses_one)
+                                    paste0(" ", .("The confidence interval includes 1, so the data are compatible with no difference."))
                             )
 
                             interpretations[[paste("cox", gsub(" ", "_", comparison))]] <- clinical_meaning

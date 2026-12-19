@@ -258,20 +258,20 @@ test_that("C16/C17/C18/C19: boundary guards (n=0, Inf/-Inf, 20% missingness, n=9
 
   d_inf <- data.frame(x = c(1:10, Inf, -Inf), y = c(2, 4, 5, 7, 8, 10, 11, 13, 15, 17, 1, 2))
   r_inf <- suppressWarnings(ClinicoPath::jjscatterstats(data = d_inf, dep = "x", group = "y", k = 5))
-  expect_match(r_inf$warnings$content, "Non-finite values removed", fixed = TRUE)
+  expect_match(.native_notice_text(r_inf), "Non-finite values removed", fixed = TRUE)
   expect_equal(val_parse_expr(val_render(r_inf$plot)$labels$subtitle)$n_pairs, 10L)
 
   set.seed(41)
   d20 <- data.frame(x = rnorm(100), y = rnorm(100)); d20$x[1:20] <- NA
   d19 <- data.frame(x = rnorm(100), y = rnorm(100)); d19$x[1:19] <- NA
-  expect_match(ClinicoPath::jjscatterstats(data = d20, dep = "x", group = "y")$warnings$content, "could not be used", fixed = TRUE)
-  expect_false(grepl("could not be used", ClinicoPath::jjscatterstats(data = d19, dep = "x", group = "y")$warnings$content %||% "", fixed = TRUE))
+  expect_match(.native_notice_text(ClinicoPath::jjscatterstats(data = d20, dep = "x", group = "y")), "could not be used", fixed = TRUE)
+  expect_false(grepl("could not be used", .native_notice_text(ClinicoPath::jjscatterstats(data = d19, dep = "x", group = "y")), fixed = TRUE))
 
   mk <- function(n) { set.seed(n + 100); data.frame(x = rnorm(n), y = rnorm(n)) }
-  expect_match(ClinicoPath::jjscatterstats(data = mk(9),  dep = "x", group = "y")$warnings$content, "Very small sample", fixed = TRUE)
-  expect_match(ClinicoPath::jjscatterstats(data = mk(10), dep = "x", group = "y")$warnings$content, "Small sample \\(n = 10\\)")
-  expect_match(ClinicoPath::jjscatterstats(data = mk(29), dep = "x", group = "y")$warnings$content, "Small sample \\(n = 29\\)")
-  expect_false(grepl("small sample", ClinicoPath::jjscatterstats(data = mk(30), dep = "x", group = "y")$warnings$content %||% "", ignore.case = TRUE))
+  expect_match(.native_notice_text(ClinicoPath::jjscatterstats(data = mk(9),  dep = "x", group = "y")), "Very small sample", fixed = TRUE)
+  expect_match(.native_notice_text(ClinicoPath::jjscatterstats(data = mk(10), dep = "x", group = "y")), "Small sample \\(n = 10\\)")
+  expect_match(.native_notice_text(ClinicoPath::jjscatterstats(data = mk(29), dep = "x", group = "y")), "Small sample \\(n = 29\\)")
+  expect_false(grepl("small sample", .native_notice_text(ClinicoPath::jjscatterstats(data = mk(30), dep = "x", group = "y")), ignore.case = TRUE))
 })
 
 test_that("C29/C30: Bayesian seed determinism and R syntax export round-trip", {
@@ -339,12 +339,12 @@ test_that("C20: LOO influence guard is numerically stable at 1e8/1e9 offsets and
   # Oracle: brute-force leave-one-out stats::cor(x[-i], y[-i])
   set.seed(11)
   xc <- rnorm(50); yc <- 0.5 * xc + rnorm(50, 0, 0.8)
-  w_clean <- ClinicoPath::jjscatterstats(data = data.frame(x = 1e8 + xc, y = 1e8 + yc), dep = "x", group = "y")$warnings$content %||% ""
+  w_clean <- .native_notice_text(ClinicoPath::jjscatterstats(data = data.frame(x = 1e8 + xc, y = 1e8 + yc), dep = "x", group = "y"))
   expect_false(grepl("One observation is driving", w_clean, fixed = TRUE))
 
   set.seed(4)
   d_one <- data.frame(x = c(rep(0, 19), 10), y = c(rnorm(19, 0, 0.1), 10))
-  w_one <- ClinicoPath::jjscatterstats(data = d_one, dep = "x", group = "y")$warnings$content %||% ""
+  w_one <- .native_notice_text(ClinicoPath::jjscatterstats(data = d_one, dep = "x", group = "y"))
   expect_match(w_one, "One observation is driving", fixed = TRUE)
 })
 
@@ -383,7 +383,7 @@ test_that("C06: grouped degenerate subgroup emits warning and avoids literal 'NU
     g = factor(c(rep("Good", 20), rep("Tiny2", 2), rep("ConstY", 10)))
   )
   res <- suppressWarnings(ClinicoPath::jjscatterstats(data = d, dep = "x", group = "y", grvar = "g"))
-  expect_match(res$warnings$content, "Correlation not computed|Small sample", ignore.case = TRUE)
+  expect_match(.native_notice_text(res), "Correlation not computed|Small sample", ignore.case = TRUE)
 })
 
 test_that("C07/C11: plot3 honors resultssubtitle=FALSE, conflevel on geom_smooth, and clean p-formatting at k=5", {
@@ -419,14 +419,14 @@ test_that("C23: multiplicity warning fires for ggpubrPlot2 even when resultssubt
     data = d, dep = "x", group = "y", grvar = "g",
     resultssubtitle = FALSE, addGGPubrPlot = TRUE, ggpubrAddCorr = TRUE
   ))
-  expect_match(res$warnings$content, "One test per group", fixed = TRUE)
+  expect_match(.native_notice_text(res), "One test per group", fixed = TRUE)
 })
 
 test_that("C21: curvature guard remains accurate on large-offset parabolas (1e9 + x)", {
   # Oracle: centered quadratic fit R^2 = 1.0 vs linear R^2 = 0.0
   u <- data.frame(x = 1e9 + seq(-3, 3, length.out = 20))
   u$y <- (u$x - 1e9)^2
-  expect_match(ClinicoPath::jjscatterstats(data = u, dep = "x", group = "y")$warnings$content, "not a straight line", fixed = TRUE)
+  expect_match(.native_notice_text(ClinicoPath::jjscatterstats(data = u, dep = "x", group = "y")), "not a straight line", fixed = TRUE)
 })
 
 test_that("C29/C16: no spurious seed caption when resultssubtitle=FALSE and explicit guard for dep==group", {
@@ -507,7 +507,7 @@ test_that("Opt-in showSummary outputs copy-ready natural-language summary matchi
     typestatistics = "nonparametric", showSummary = TRUE
   )
   expect_false(grepl("[NA, NA]", r_perf$summary$content, fixed = TRUE))
-  expect_match(r_perf$summary$content, "not defined at the boundary", fixed = TRUE)
+  expect_match(r_perf$summary$content, "confidence interval unavailable", fixed = TRUE)
 
   r_bf <- ClinicoPath::jjscatterstats(
     data = d_s, dep = "Marker <A>", group = "Marker B",

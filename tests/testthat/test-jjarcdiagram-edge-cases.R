@@ -8,8 +8,9 @@ library(testthat)
 # welcome/instructions panel and returns. expect_error() therefore asserted the
 # OPPOSITE of the desired behaviour: it passed only if the analysis crashed.
 arc_todo <- function(res) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(res$todo$content)))
-arc_notices <- function(res)
-  gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", paste(as.character(res$notices$content), collapse = " ")))
+# Notices are native jmvcore::Notice items (helper-notices.R); unusable input is refused
+# with jmvcore::reject(), which jamovi shows as the analysis error.
+arc_notices <- function(res) gsub("[[:space:]]+", " ", .native_notice_text(res))
 
 test_that("jjarcdiagram prompts for the variables it still needs", {
 
@@ -127,8 +128,8 @@ test_that("jjarcdiagram handles all NA weights", {
   test_data_all_na$weight <- NA_real_
 
   # Every row is incomplete, so there is no network left to draw.
-  expect_match(arc_notices(jjarcdiagram(data = test_data_all_na, source = "source",
-                                        target = "target", weight = "weight")),
+  expect_error(jjarcdiagram(data = test_data_all_na, source = "source",
+                            target = "target", weight = "weight"),
                "No complete rows")
 })
 
@@ -240,17 +241,9 @@ test_that("jjarcdiagram handles negative weights", {
   # This block used to pass by catching the igraph C-level abort ("Weight vector
   # must be positive") - i.e. it was pinning a crash. Negative weights are now
   # rejected with an explanation instead.
-  expect_no_error(
-    jjarcdiagram(
-      data = negative_weight_net,
-      source = "from",
-      target = "to",
-      weight = "weight"
-    )
-  )
-  expect_match(arc_notices(jjarcdiagram(data = negative_weight_net, source = "from",
-                                        target = "to", weight = "weight")),
-               "Negative Edge Weights")
+  expect_error(jjarcdiagram(data = negative_weight_net, source = "from",
+                            target = "to", weight = "weight"),
+               "2 of 3 edge weights in 'weight' are negative", fixed = TRUE)
 })
 
 test_that("jjarcdiagram handles extremely large weights", {

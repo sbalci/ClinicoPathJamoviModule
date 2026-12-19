@@ -196,10 +196,9 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                 private$.wrap(prev))
         },
 
-        # Notes panel, same shape as kappaSizeCI / kappaSizeFixedN: warnings first, then the
-        # method statement. Rendered via a dedicated Html output rather than jmvcore::Notice
-        # objects: Notice content is escaped plain text with no line breaks, and these blocks
-        # need bold titles and several paragraphs (CLAUDE.md, "Notices: the insert() index").
+        # Same shape as kappaSizeCI / kappaSizeFixedN: each warning is a native jmvcore::Notice
+        # banner (`notices`); the answer sentence and the method statement stay in the Html
+        # panel (`html`), since they need bold figures and several paragraphs (2026-12-19).
         # "1 subjects" reads as a bug in a protocol sentence.
         .subjects = function(n) if (isTRUE(n == 1)) .("subject") else .("subjects"),
 
@@ -207,22 +206,20 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                                  sparse_min = NA_real_, sparse_below5 = NA_integer_,
                                  sparse_total = NA_integer_, marg_min = NA_real_,
                                  marg_sparse = FALSE, est = NULL) {
-            warn_div <- "<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #ec971f; background-color: rgba(227, 144, 33, 0.07); color: inherit;'>"
             info_div <- "<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #3c8dbc; background-color: rgba(72, 138, 188, 0.06); color: inherit;'>"
-            # library-audit 2026-10-23 meddecide [LOW] DONE: the severity is a word in the title, not the border colour alone.
-            warn_label <- .("Warning")
-            note_label <- .("Note")
-            block <- function(div, title, ...)
-                paste0(div, "<b>", if (identical(div, warn_div)) warn_label else note_label, ": ", title, "</b> ",
-                       paste(c(...), collapse = " "), "</div>")
+            # Each warning is one native banner (.renderNativeNotices()): the title sentence, then the body.
+            block <- function(title, ...)
+                list(list(type = "WARNING", content = paste(c(title, ...), collapse = " ")))
+            info_block <- function(title, ...)
+                paste0(info_div, "<b>", .("Note"), ": ", title, "</b> ", paste(c(...), collapse = " "), "</div>")
 
-            warn <- ""
+            warn <- list()
             has_n <- length(n_required) == 1 && is.finite(n_required)
 
             # A lower kappa1 is valid and sets the value at which power is evaluated.
             # The goodness-of-fit test itself remains two-sided.
             if (isTRUE(kappa1 < kappa0)) {
-                warn <- paste0(warn, block(warn_div,
+                warn <- c(warn, block(
                     .("Alternative below the null."),
                     .fmt(
                         .("The alternative kappa ({kappa1}) is below the null kappa ({kappa0}). This calculation estimates power at that lower value. The two-sided test can reject the null for a difference in either direction."),
@@ -237,7 +234,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             # A gap typed as exactly 0.05 computes as 0.0499999... (0.45 - 0.40), which fired this
             # notice at its own threshold for 6 of 10 typed pairs; the tolerance keeps it out.
             if (abs(kappa1 - kappa0) < 0.05 - 1e-9) {
-                warn <- paste0(warn, block(warn_div,
+                warn <- c(warn, block(
                     .("Small kappa difference."),
                     .fmt(
                         .("The null and alternative kappa differ by only {delta}. Check that \u03ba\u2080 is the agreement you want to rule OUT (not the agreement you expect to observe) and that \u03ba\u2081 is a clinically meaningful difference from it; very close values need very large studies."),
@@ -251,7 +248,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             # Eliasziw 2001 p.2486), but for 3-5 categories the driver is UNEQUAL proportions, not
             # distance from 0.5 (their Table IV: 0.1/0.4/0.5 needs more subjects than 0.3/0.3/0.4).
             if (has_n && n_required > 2000) {
-                warn <- paste0(warn, block(warn_div,
+                warn <- c(warn, block(
                     .("Very large sample size."),
                     .fmt(
                         .("The design needs {n} subjects; few agreement studies can enrol this many. Moving \u03ba\u2081 closer to \u03ba\u2080 from the same side, or raising the power target, always inflates the sample size, and a rare finding usually does too (for a binary outcome, a prevalence far from 0.5; with more categories, very unequal category proportions) - revisit whichever of these is not a firm requirement."),
@@ -265,7 +262,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             # every two-rater design below 10 subjects found the figure too HIGH (power 0.95-0.99
             # at N = 9, nominal power first reached at N = 5).
             if (has_n && n_required < 10) {
-                warn <- paste0(warn, block(warn_div,
+                warn <- c(warn, block(
                     .("Very small sample size."),
                     .fmt(
                         .("The required sample size is only {n} {subjects}. The large-sample approximation behind this method does not hold for such small studies, so the figure is only approximate; treat it as a rough guide, not a plan."),
@@ -277,7 +274,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             # est$n is NULL when the N that reaches the target is above 1e9 (rmultinom's integer size): the shortfall
             # was still measured, so it is still reported, without a simulated N.
             if (isTRUE(est$type == "sim")) {
-                warn <- paste0(warn, block(warn_div,
+                warn <- c(warn, block(
                     .("Simulated power below the stated power."),
                     .fmt(
                         .("The published formula behind this sample size is a large-sample approximation that treats the expected proportions as known. In {R} simulated studies of {n} subjects analyzed with the recommended goodness-of-fit test (prevalence estimated by maximum likelihood with kappa held at \u03ba\u2080), the power to reject \u03ba\u2080 when kappa equals \u03ba\u2081 was about {sim}, short of the stated {power}."),
@@ -293,7 +290,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                              seed = est$seed)))
             }
             if (isTRUE(est$type == "cat")) {
-                warn <- paste0(warn, block(warn_div,
+                warn <- c(warn, block(
                     .("Expected proportions treated as known."),
                     .fmt(
                         .("The published formula behind this sample size treats the expected proportions as known and rests on a large-sample approximation. With three or more raters and three to five categories, simulations of the recommended goodness-of-fit test at the published sample size gave a power of about 0.64 to 0.81 for a stated 0.80, below 0.75 in 8 of 12 designs, balanced proportions included, so this design can fall well short of the stated power of {power} at {n} subjects. How far short cannot be computed reliably here, so confirm the sample size by simulating the intended analysis."),
@@ -301,7 +298,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             }
 
             if (is.finite(power) && power < 0.5) {
-                warn <- paste0(warn, block(warn_div,
+                warn <- c(warn, block(
                     .("Low power."),
                     .fmt(
                         .("The requested power is {power}. A study powered below 50% is more likely to miss the alternative kappa than to detect it; conventional values are 0.80 or 0.90."),
@@ -326,7 +323,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                 .("Consider collapsing rare categories or planning a larger study.")
             }
             if (pattern_shown) {
-                warn <- paste0(warn, block(warn_div,
+                warn <- c(warn, block(
                     .("Sparse categories."),
                     .fmt(
                         .("At the required sample size the goodness-of-fit cells (all raters agreeing on one category, or the single pooled cell for any disagreement) are too sparse: the smallest expected count is {min} and {below} of {total} cells are below 5. The calculation rests on a large-sample chi-square approximation, so the sample size shown is less dependable here."),
@@ -351,7 +348,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             # even contain) and a reader needs both, so both are allowed to appear. Only the
             # shared remedy is dropped from the second, since it is the same sentence.
             if (isTRUE(marg_sparse) && !too_small) {
-                warn <- paste0(warn, block(warn_div,
+                warn <- c(warn, block(
                     .("Rare outcome category."),
                     .fmt(
                         .("At the required sample size the rarest outcome category is expected in only {min} subjects. Fewer than five cases of a category makes the large-sample chi-square approximation behind this method unreliable, and it leaves the study with too few examples of that category for the raters to disagree about."),
@@ -376,7 +373,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             # - Binary 3+ raters: the cells are ADK's eq. (4) model, lambda_k = (1 - rho) pi^k + rho pi,
             #   i.e. the mixture; ADE's model reduces to the beta-binomial for two categories (p.2483),
             #   which gives 0.89 to 12.5 times the subjects of this N at the same kappa (VAL-08).
-            info <- block(info_div,
+            info <- info_block(
                 .("Methodology."),
                 .("Power-based sample size for a two-sided test of H0: kappa = \u03ba\u2080 against H1: kappa = \u03ba\u2081, using the goodness-of-fit (non-central chi-square) approach of Donner and Eliasziw (two raters, binary outcome), Altaye, Donner and Klar (binary outcome, more raters) and Altaye, Donner and Eliasziw (three to five categories), as implemented in the kappaSize package (Rotondi and Donner)."),
                 .("Kappa here is the unweighted intraclass kappa for nominal categories (Scott's pi for two raters, Fleiss' kappa for more), which assumes that all raters share the same category prevalences; when raters differ systematically (rater bias), other methods are more appropriate."),
@@ -431,7 +428,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                     subjects = private$.subjects(n_required), raters = raters)
             if (!is.null(answer)) answer <- paste0(info_div, answer, "</div>")
 
-            paste0(warn, answer, info)
+            list(notices = warn, html = paste0(answer, info))
         },
 
         # Syntax pane: props escaped (see kappaSizeSourcifyOption in R/utils-kappasize.R).
@@ -621,7 +618,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             # governs the chi-square. Keep the FIRST of those identical lines and drop the
             # repeats, as R/kappaSizeFixedN.b.R does: deleting them all would silently edit the
             # engine's own output, and a reader comparing the pane against a direct kappaSize
-            # call would find a warning missing. The Notes panel restates the caveat once,
+            # call would find a warning missing. A warning banner restates the caveat once,
             # translated, from the agreement-pattern cells that matter PLUS a marginal check
             # that covers the designs those cells miss (see .buildNotices).
             dedupe <- function(lines)
@@ -629,7 +626,6 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             result_text <- paste(dedupe(utils::capture.output(print(result))), collapse = "\n")
             # library-audit 2026-10-23 meddecide [MEDIUM] DONE: panels are cleared on the success path only; under
             #   reject() the greyed previous result is jamovi's failure presentation (guide section 5).
-            self$results$notices$setContent("<div></div>")  # Html: the client skips ""
             self$results$text1$setContent("")
             self$results$text_summary$setContent("")
             self$results$text2$setContent("")
@@ -718,13 +714,15 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             marg     <- if (length(props) == 1) c(props, 1 - props) else props
             marg     <- marg * n_required
             marg_min <- min(marg)
-            self$results$notices$setContent(
+            notes <-
                 private$.buildNotices(n_required, sparse = sparse, outcome = outcome,
                                       raters = raters, kappa0 = kappa0, kappa1 = kappa1,
                                       power = power, sparse_min = min(e),
                                       sparse_below5 = sum(e < 5), sparse_total = length(e),
                                       marg_min = marg_min,
                                       marg_sparse = is.finite(n_required) && marg_min < 5,
-                                      est = est))
+                                      est = est)
+            .renderNativeNotices(self, notes$notices)  # also hides an earlier run's banners
+            self$results$methodology$setContent(notes$html)
         })
 )

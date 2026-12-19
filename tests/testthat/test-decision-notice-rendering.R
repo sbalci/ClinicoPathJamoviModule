@@ -8,10 +8,8 @@
 library(testthat)
 data(decision_small, package = "ClinicoPath")
 
-# Notices are rendered into the `notices` Html element as styled <div>s.
-# Strip the markup so a message can be matched as plain prose.
-notices_of <- function(res)
-    gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(res$notices$content, collapse = " ")))
+# Notices are native jmvcore::Notice banners (plain text) since 2026-12-19.
+notices_of <- function(res) gsub("[[:space:]]+", " ", .native_notice_text(res))
 
 
 # ── Fix 1: notices must survive every early return ──────────────────────────
@@ -31,7 +29,7 @@ test_that("a single-level gold standard reports why the analysis stopped", {
         newtest = "NewTest",   testPositive = "Positive", testNegative = NULL
     )
 
-    expect_gt(nchar(res$notices$content), 0)
+    expect_gt(nchar(.native_notice_text(res)), 0)
     expect_match(notices_of(res), "no cases at its positive or its negative level")
 })
 
@@ -42,7 +40,7 @@ test_that("identical positive and negative levels report an error", {
         newtest = "NewTest",   testPositive = "Positive", testNegative = NULL
     )
 
-    expect_gt(nchar(res$notices$content), 0)
+    expect_gt(nchar(.native_notice_text(res)), 0)
     expect_match(notices_of(res), "cannot be the same")
 })
 
@@ -53,7 +51,7 @@ test_that("a level absent from the data reports an error naming the level", {
         newtest = "NewTest",   testPositive = "Positive",    testNegative = NULL
     )
 
-    expect_gt(nchar(res$notices$content), 0)
+    expect_gt(nchar(.native_notice_text(res)), 0)
     expect_match(notices_of(res), "NOT_A_LEVEL")
     expect_match(notices_of(res), "Available levels")
 })

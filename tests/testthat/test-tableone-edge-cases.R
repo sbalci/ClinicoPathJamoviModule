@@ -493,7 +493,7 @@ test_that("janitor style explains why continuous variables are not tabulated", {
     vars = c("Age", "TumorSize"),  # Continuous vars
     sty = "t4"                     # Janitor style
   )
-  txt <- gsub("<[^>]*>", " ", as.character(res$tablestyle4$content))
+  txt <- tableone_freq_text(res)
   expect_match(txt, "Not tabulated")
   expect_match(txt, "not categorical")
 })
@@ -520,9 +520,9 @@ test_that("all styles handle data with no complete cases", {
     if (style == "t4") {
       # Age is not a frequency variable and must not drive case exclusion.
       expect_false(grepl("No cases left", result$todo$content, fixed = TRUE))
-      expect_match(result$tablestyle4$content, "Age (not categorical", fixed = TRUE)
-      text <- gsub("<[^>]*>", " ", result$tablestyle4$content)
-      expect_match(text, "Total\\s+5\\s+100.0%")
+      expect_match(tableone_freq_text(result), "Age (not categorical", fixed = TRUE)
+      sex <- tableone_freq(result)$Sex
+      expect_equal(unlist(sex[sex$level == "Total", c("n", "percent")], use.names = FALSE), c(5, 1))
     } else {
       expect_match(result$todo$content, "No cases left", info = style)
     }

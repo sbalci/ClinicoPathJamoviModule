@@ -1,0 +1,28 @@
+---
+name: ihcirs
+title: IHC Immunoreactive Score (IRS)
+jrs: '1.1'
+items:
+    - name: explanation
+      title: Scoring method
+      type: Html
+    - name: scores
+      title: AQP1 immunoreactive score
+      type: Table
+      clearWith: [intensity, percent]
+      columns:
+          - { name: row, title: Data row, type: text }
+          - { name: intensity, title: Intensity, type: integer }
+          - { name: percent, title: Positive (%), type: number }
+          - { name: extent, title: Extent grade, type: integer }
+          - { name: score, title: IRS (0-12), type: integer }
+          - { name: status, title: Input check, type: text }
+    - name: scoreOV
+      title: Save IRS to data
+      type: Output
+      varTitle: AQP1 IRS
+      varDescription: >
+          Leoncini et al. AQP1 IRS (0-12). Blank for missing, invalid, or inconsistent inputs.
+      measureType: continuous
+      clearWith: [intensity, percent]
+...

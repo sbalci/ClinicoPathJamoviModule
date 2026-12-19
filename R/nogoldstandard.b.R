@@ -123,35 +123,10 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 private$.renderNotices()
             },
             .renderNotices = function() {
-                if (length(private$.noticeList) == 0) {
-                    self$results$notices$setContent("")
-                    return()
-                }
-
-                # Plain text only - notices avoid HTML by project convention; the Preformatted
-                # output item renders this literally (no markup, no injection surface).
-                severity <- c(ERROR = 1L, STRONG_WARNING = 2L, WARNING = 3L, INFO = 4L)
-                notice_types <- vapply(private$.noticeList, `[[`, character(1), "type")
-                notice_order <- order(unname(severity[notice_types]), na.last = TRUE)
-
-                # WRONG BEFORE: the severity word was a hard-coded English literal, so every
-                # line of the Important Information panel opened in English even when its
-                # body was translated -- and the severity marker is what a skimming reader
-                # triages on. Built once here so `.()` is not called inside the vapply.
-                labels <- c(
-                    ERROR          = .("Error"),
-                    STRONG_WARNING = .("Strong warning"),
-                    WARNING        = .("Warning"),
-                    INFO           = .("Info")
-                )
-
-                blocks <- vapply(private$.noticeList[notice_order], function(notice) {
-                    prefix <- if (!is.null(notice$type) && notice$type %in% names(labels))
-                        labels[[notice$type]] else labels[["INFO"]]
-                    paste0(prefix, ": ", notice$title, ": ", notice$content)
-                }, character(1))
-
-                self$results$notices$setContent(paste(blocks, collapse = "\n"))
+                # Native jmvcore::Notice banners through the module's shared renderer: most severe
+                # first, one banner per notice ("title: content"), each carrying its own references,
+                # and a previous run's banners hidden when this run has nothing to say.
+                .renderNativeNotices(self, private$.noticeList)
             },
 
             # The Preformatted notice accumulator is deliberate: each caution has a title and a
@@ -365,6 +340,24 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     return(FALSE) # Analysis ready
                 }
             },
+            .methodCitations = function(method) {
+                # i18n-exempt: citations are not translated
+                switch(method,
+                    latent_class = c(
+                        "Linzer DA, Lewis JB. poLCA: An R Package for Polytomous Variable Latent Class Analysis. <em>Journal of Statistical Software</em>. 2011;42(10):1-29. doi:10.18637/jss.v042.i10.",
+                        "Allman ES, et al. Maximum likelihood estimation of the Latent Class Model through model boundary decomposition. <em>arXiv</em>. 2018;1710.01696v2.",
+                        "Hui SL, Walter SD. Estimating the error rates of diagnostic tests. <em>Biometrics</em>. 1980;36(1):167-71.",
+                        "Dendukuri N, Joseph L. Bayesian approaches to modeling the conditional dependence between multiple diagnostic tests. <em>Biometrics</em>. 2001;57(1):158-67."
+                    ),
+                    bayesian = c(
+                        "Joseph L, Gyorkos TW, Coupal L. Bayesian estimation of disease prevalence and the parameters of diagnostic tests. <em>Am J Epidemiol</em>. 1995;141(3):263-72."
+                    ),
+                    composite = c(
+                        "Alonzo TA, Pepe MS. Using a combination of reference tests to assess the accuracy of a new diagnostic test. <em>Stat Med</em>. 1999;18(22):2987-3003.",
+                        "Reitsma JB, et al. A review of solutions for diagnostic accuracy studies with an imperfect or missing reference standard. <em>J Clin Epidemiol</em>. 2009;62(8):797-806."
+                    ),
+                    character(0))
+            },
             .getMethodSpecificContent = function() {
                 method <- self$options$method
                 method_content <- switch(method,
@@ -376,12 +369,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                             .("The model assumes conditional independence within each latent class. A large bivariate residual is evidence against that assumption but does not determine the direction of bias."),
                             .("Class labels are unidentified. Calling the high-positive class disease requires a study-specific substantive justification.")
                         ),
-                        citations = c(
-                            "Linzer DA, Lewis JB. poLCA: An R Package for Polytomous Variable Latent Class Analysis. <em>Journal of Statistical Software</em>. 2011;42(10):1-29. doi:10.18637/jss.v042.i10.",
-                            "Allman ES, et al. Maximum likelihood estimation of the Latent Class Model through model boundary decomposition. <em>arXiv</em>. 2018;1710.01696v2.",
-                            "Hui SL, Walter SD. Estimating the error rates of diagnostic tests. <em>Biometrics</em>. 1980;36(1):167-71.",
-                            "Dendukuri N, Joseph L. Bayesian approaches to modeling the conditional dependence between multiple diagnostic tests. <em>Biometrics</em>. 2001;57(1):158-67."
-                        )
+                        citations = private$.methodCitations("latent_class")
                     ),
                     bayesian = list(
                         title = .("Statistical background: Penalized EM"),
@@ -391,9 +379,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                             .("The priors are fixed and its intervals are approximate case-bootstrap confidence intervals, not Bayesian credible intervals. The cited Bayesian studies are background; their posterior-sampling or dependence-adjusted methods are not implemented here."),
                             .("Class labels remain unidentified, so diagnostic-accuracy terminology requires a study-specific substantive justification.")
                         ),
-                        citations = c(
-                            "Joseph L, Gyorkos TW, Coupal L. Bayesian estimation of disease prevalence and the parameters of diagnostic tests. <em>Am J Epidemiol</em>. 1995;141(3):263-72."
-                        )
+                        citations = private$.methodCitations("bayesian")
                     ),
                     composite = list(
                         title = .("Statistical background: Composite reference rule"),
@@ -403,10 +389,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                             .("The results describe agreement with the majority-vote rule and are not estimates of diagnostic accuracy."),
                             .("A strict majority means more than half of the tests are positive. With an even number of tests, ties are classified as rule negative and must be interpreted as part of the chosen rule.")
                         ),
-                        citations = c(
-                            "Alonzo TA, Pepe MS. Using a combination of reference tests to assess the accuracy of a new diagnostic test. <em>Stat Med</em>. 1999;18(22):2987-3003.",
-                            "Reitsma JB, et al. A review of solutions for diagnostic accuracy studies with an imperfect or missing reference standard. <em>J Clin Epidemiol</em>. 2009;62(8):797-806."
-                        )
+                        citations = private$.methodCitations("composite")
                     ),
                     all_positive = list(
                         title = .("Statistical background: All-tests-positive rule"),
@@ -1383,9 +1366,11 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     jmvcore::reject(.("LCA model fitting failed after all attempts. Try a different method or check your data."))
                 }
 
-                private$.diag(sprintf("LCA             : %d random start(s) used of %d allowed; %d failed; %d did not converge; best log-likelihood %.4f",
-                                      starts_used, n_starts, failed_starts,
-                                      nonconverged_starts, best_llik))
+                private$.diag("LCA             : ", .pasteT(
+                    .("{used} random start(s) used of {allowed} allowed; {failed} failed; {nonconverged} did not converge; best log-likelihood {loglik}"),
+                    used = sprintf("%d", starts_used), allowed = sprintf("%d", n_starts),
+                    failed = sprintf("%d", failed_starts), nonconverged = sprintf("%d", nonconverged_starts),
+                    loglik = sprintf("%.4f", best_llik)))
 
                 unstable_starts <- failed_starts + nonconverged_starts
                 if (starts_used > 0 && unstable_starts / starts_used >= 0.75) {
@@ -1421,7 +1406,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 restarted <- isTRUE(best_model$eflag)
                 converged <- isTRUE(refined$converged)
                 private$.diag("poLCA restart  : ",
-                              if (restarted) "automatic numerical restart occurred" else "none")
+                              if (restarted) .("automatic numerical restart occurred") else .("none"))
 
                 # Extract results
                 # Orient the otherwise unlabeled classes by average selected-positive

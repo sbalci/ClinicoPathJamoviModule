@@ -894,12 +894,9 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 n = n_txt, limits = limits_txt, kappa0 = kappa0))
         },
 
-        # Build methodology (INFO) and large-sample (WARNING) notices as HTML.
-        # Rendered via a dedicated Html output rather than jmvcore::Notice objects because
-        # Notice content renders as escaped plain text and accepts no newlines, and these
-        # panels are multi-line. NOTE (corrected 2026-09-23): Notice serializes fine -- the
-        # "attempt to apply non-function" crash once blamed on it was Group$insert() having no
-        # bounds check. Use $add(), never insert(999, ...).
+        # Returns `notices`, the warnings as entries for .renderNativeNotices() (native
+        # jmvcore::Notice banners), and `html`, the answer sentence plus the method text for the
+        # Html panel: those need a bold figure and several paragraphs (2026-12-19).
         .buildNotices = function(required_n, sparse_cells = FALSE,
                                  sparse_min = NA_real_, sparse_below5 = NA_integer_,
                                  sparse_total = NA_integer_,
@@ -998,7 +995,10 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 "</div>")
             else ""
 
-            warn <- ""
+            # Each warning is one native banner (.renderNativeNotices()): the title sentence, then the body.
+            banner <- function(type, title, ...)
+                list(list(type = type, content = paste(c(title, ...), collapse = " ")))
+            warn <- list()
 
             # Sparse goodness-of-fit cells, judged by Cochran's rule on the cells the engine
             # actually divides by (see kappaSizeGofCells / .sparseVerdict): no expected count below 1
@@ -1019,18 +1019,14 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     .("Consider collapsing rare categories, using fewer raters, or recruiting more subjects than the figure shown.")
                 else
                     .("Consider using fewer raters, or recruiting more subjects than the figure shown.")
-                warn <- paste0(warn,
-                    "<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #ec971f; background-color: rgba(227, 144, 33, 0.07); color: inherit;'>",
-                    "<b>", .("Warning"), ": ", .("Sparse categories."), "</b> ",
+                warn <- c(warn, banner("WARNING", .("Sparse categories."),
                     .fmt(
                         # "{below} of {total} cells are below 5" printed "1 of 4 cells are below 5":
                         # worded so the count needs no singular/plural agreement.
                         .("At the computed sample size the goodness-of-fit cells (all raters agreeing on one category, or the single pooled cell for any disagreement) are too sparse at the confidence limit where they are thinnest: the smallest expected count is {min}, and the number of cells below 5 is {below} of {total}. The calculation rests on a large-sample chi-square approximation, so the required n is less dependable here."),
                         min = private$.fmtCount(sparse_min),
-                        below = sparse_below5, total = sparse_total), " ",
-                    remedy,
-                    "</div>"
-                )
+                        below = sparse_below5, total = sparse_total),
+                    remedy))
             }
 
             # Extreme prevalence (a category below 5%, a warning heuristic rather than a statistical
@@ -1040,15 +1036,12 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # Bishop & Carlin 1993) is what a reader of that study must be told.
             min_prop <- if (length(props) > 0) min(props) else NA_real_
             if (isTRUE(min_prop < 0.05) && isTRUE(is.finite(required_n))) {
-                warn <- paste0(warn,
-                    "<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #ec971f; background-color: rgba(227, 144, 33, 0.07); color: inherit;'>",
-                    "<b>", .("Warning"), ": ", .("Rare category."), "</b> ",
+                warn <- c(warn, banner("WARNING", .("Rare category."),
                     .fmt(
                         .("The rarest category is expected in {share} of ratings, so each rater is expected to place only about {k} of the {n} subjects in it. Kappa depends strongly on prevalence (Byrt, Bishop and Carlin): when a category is this rare, high raw agreement can coexist with a low kappa, the estimate rests on those few subjects, and a kappa measured here cannot be assumed to generalize to a setting where the category is more common. Report the prevalence and the category-specific agreement (the proportion of that category's ratings that another rater matched) beside kappa."),
                         share = paste0(private$.fmtNum(100 * min_prop, 3), "%"),
                         k = private$.fmtNum(required_n * min_prop, 2),
-                        n = private$.fmtN(required_n)),
-                    "</div>")
+                        n = private$.fmtN(required_n))))
             }
 
             # DE 1992 p.1518 and RD2012 p.782 document the goodness-of-fit interval's coverage from
@@ -1059,11 +1052,8 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # p.782), "provided pi >= 0.2" (ADK 2001 p.587), not at pi = 0.1 with kappa >= 0.9
             # (DE 1992 p.1515) -- and for 3-5 categories point to the expected cell counts instead.
             if (!is.na(required_n) && required_n < 25) {
-                warn <- paste0(warn,
-                    "<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #ec971f; background-color: rgba(227, 144, 33, 0.07); color: inherit;'>",
-                    "<b>", .("Warning"), ": ", .("Small sample."), "</b> ",
-                    .("The required sample size is below 25. For a binary outcome, the goodness-of-fit interval this calculation assumes was found close to its stated coverage from about 25 subjects when the rarer category makes up at least about a fifth of the ratings (Donner and Eliasziw; Altaye, Donner and Klar); for three to five categories no such figure was given, and the expected cell counts are the guide (Rotondi and Donner). Below 25 subjects it has not been shown to hold, so consider enrolling at least 25 subjects."),
-                    "</div>")
+                warn <- c(warn, banner("WARNING", .("Small sample."),
+                    .("The required sample size is below 25. For a binary outcome, the goodness-of-fit interval this calculation assumes was found close to its stated coverage from about 25 subjects when the rarer category makes up at least about a fifth of the ratings (Donner and Eliasziw; Altaye, Donner and Klar); for three to five categories no such figure was given, and the expected cell counts are the guide (Rotondi and Donner). Below 25 subjects it has not been shown to hold, so consider enrolling at least 25 subjects.")))
             }
 
             # NB: paste0(warn, ...), not paste0(...). Writing over `warn` here silently deleted
@@ -1078,15 +1068,11 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     .("Consider a wider confidence interval (lower precision) or revisiting the expected category proportions. More raters would lower this figure, but that is what makes the cells sparse above \u2014 the two cannot both be improved by the rater count, so change the interval or the proportions instead.")
                 else
                     .("Consider a wider confidence interval (lower precision), revisiting the expected category proportions, or increasing the number of raters.")
-                warn <- paste0(warn,
-                    "<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #d9534f; background-color: rgba(222, 55, 55, 0.06); color: inherit;'>",
-                    "<b>", .("Important warning"), ": ", .("Very large sample size."), "</b> ",
+                warn <- c(warn, banner("STRONG_WARNING", .("Very large sample size."),
                     .fmt(
                         .("The computed sample size ({n}) is very large and may be impractical for a typical interobserver-agreement study."),
-                        n = private$.fmtN(required_n)), " ",
-                    advice,
-                    "</div>"
-                )
+                        n = private$.fmtN(required_n)),
+                    advice))
             }
 
             # The answer, between the warnings and the Methodology: this Html is the first result item,
@@ -1101,7 +1087,7 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                        "</div>")
             else ""
 
-            return(paste0(warn, answer, caveats, info))
+            return(list(notices = warn, html = paste0(answer, caveats, info)))
         },
 
         .subjects = function(n) if (isTRUE(n == 1)) .("subject") else .("subjects"),
@@ -1214,7 +1200,7 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 # not on kappaSize's own marginal check -- see kappaSizeGofCells. The engine's own
                 # marginal line is left untouched in the Summary pane.
                 verdict <- private$.sparseVerdict(params, required_n)
-                notices_html <- private$.buildNotices(
+                notes <- private$.buildNotices(
                     required_n,
                     alpha         = params$alpha,
                     one_sided     = isTRUE(params$citype == "one_sided"),
@@ -1235,7 +1221,8 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 self$results$text1$setContent(formatted_result)
                 self$results$text_summary$setContent(if (show_summary) summary_text else "")
                 self$results$text2$setContent(if (show_details) private$.generateExplanation(params) else "")
-                self$results$notices$setContent(notices_html)
+                .renderNativeNotices(self, notes$notices)  # also hides an earlier run's banners
+                self$results$methodology$setContent(notes$html)
 
             }, error = function(e) {
                 # This handler used to write the error into text1 and return NORMALLY, so jamovi

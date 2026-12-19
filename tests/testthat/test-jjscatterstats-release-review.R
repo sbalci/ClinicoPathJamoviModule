@@ -12,7 +12,7 @@ sc_run <- function(dat, ...) {
     a
 }
 warn_of <- function(a) {
-    v <- tryCatch(a$results$warnings$content, error = function(e) "")
+    v <- tryCatch(.native_notice_text(a$results), error = function(e) "")
     if (is.null(v)) "" else v
 }
 xy <- function(seed = 42, n = 80) {
@@ -100,7 +100,6 @@ test_that("degenerate data is flagged on the MAIN plot, not only the aesthetics 
     a <- sc_run(const)
     expect_match(warn_of(a), "Correlation not computed")
     expect_match(warn_of(a), "'y'", fixed = TRUE)          # names the offending variable
-    expect_true(a$results$warnings$visible)
 
     # too few complete pairs
     few <- data.frame(x = c(1, 2, rep(NA_real_, 20)), y = c(3, 4, rep(NA_real_, 20)))
@@ -112,12 +111,11 @@ test_that("degenerate data is flagged on the MAIN plot, not only the aesthetics 
 
 
 test_that("warnings accumulate instead of overwriting each other", {
-    # The append logic read $state while writing setContent(). Those are different slots on an
-    # Html item -- $state is never populated by setContent() -- so the "existing" prefix was
-    # always "" and each warning silently replaced the one before it.
-    b <- paste(readLines("../../R/jjscatterstats.b.R", warn = FALSE), collapse = "\n")
-    expect_false(grepl("self$results$warnings$state", b, fixed = TRUE))
-    expect_match(b, "self$results$warnings$content", fixed = TRUE)
+    # Each warning used to replace the one before it. This data set earns two.
+    d <- data.frame(x = c(1:7, Inf), y = c(2, 1, 4, 3, 7, 5, 6, 8))
+    w <- warn_of(sc_run(d))
+    expect_match(w, "Non-finite values removed")
+    expect_match(w, "Very small sample")
 })
 
 
@@ -373,7 +371,7 @@ test_that("a grouped plot discloses that its per-panel p-values are unadjusted",
 
     # the message names the number of tests
     a <- sc_run(d, grvar = "g", resultssubtitle = TRUE)
-    expect_match(warn_of(a), "4 panels", fixed = TRUE)
+    expect_match(warn_of(a), "raw p-values for 4 groups", fixed = TRUE)
 })
 
 
@@ -417,7 +415,9 @@ test_that("the aesthetics panel runs the analysis type the user picked, not a fa
     expect_match(sub3("nonparametric"), sprintf("%.2f", ref("nonparametric")), fixed = TRUE)
 
     # the Bayesian panel reports a Bayes factor; it has no p-value to report
-    expect_match(sub3("bayes"), "BF10 = ", fixed = TRUE)
+    # (shown as log_e(BF01), the same direction as the main plot: minus log of BF10)
+    bf10 <- as.data.frame(statsExpressions::corr_test(data = d, x = x, y = y, type = "bayes"))$bf10[1]
+    expect_match(sub3("bayes"), sprintf("log_e(BF01) = %.2f", -log(bf10)), fixed = TRUE)
     expect_false(grepl("p =", sub3("bayes"), fixed = TRUE))
 })
 

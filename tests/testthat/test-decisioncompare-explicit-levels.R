@@ -27,7 +27,7 @@ test_that("all reference modes require both levels even on binary data", {
           stats::setNames(list(NULL), option))
         a <- do.call(dc_explicit_analysis, args)
         expect_no_error(a$run())
-        expect_match(a$results$notices$content, "Levels Not Yet Selected", fixed = TRUE,
+        expect_match(.native_notice_text(a$results), "Levels Not Yet Selected", fixed = TRUE,
           info = paste(mode, exclude, option))
         # library-audit 2026-10-23 meddecide [MEDIUM] DONE: rows come from .init(); nothing is computed
         expect_true(all(is.na(a$results$comparisonTable$asDF$Sens)))
@@ -63,7 +63,7 @@ test_that("extra observed levels stop every mode until exclusion is explicitly s
     mapping <- a$results$levelMapping$asDF
     expect_equal(mapping$otherN, c(0, 34, 34))
     expect_equal(mapping$negativeN, c(105, 130, 130))
-    expect_match(a$results$notices$content, "Estimates Conditional on Selected Levels")
+    expect_match(.native_notice_text(a$results), "Estimates Conditional on Selected Levels")
     expect_match(a$results$referenceDefinition$asDF$value[4], "negative = N")
   }
 })
@@ -74,7 +74,7 @@ test_that("missing or stale negative selections cannot produce asymmetric polici
     a <- dc_explicit_analysis(referenceType = mode, excludeIndeterminate = TRUE,
       test2Negative = NULL)
     expect_no_error(a$run())
-    expect_match(a$results$notices$content, "Test 2 negative level", fixed = TRUE)
+    expect_match(.native_notice_text(a$results), "Test 2 negative level", fixed = TRUE)
     expect_equal(a$results$levelMapping$rowCount, 0)
     for (bad in c("P", "absent")) {
       a <- dc_explicit_analysis(referenceType = mode, test2Negative = bad,
@@ -87,7 +87,7 @@ test_that("missing or stale negative selections cannot produce asymmetric polici
   a <- dc_explicit_analysis(data, test1 = NULL, test1Positive = NULL, test1Negative = NULL,
     test3 = "c", test3Positive = "P", test3Negative = NULL)
   expect_no_error(a$run())   # IR2-decisioncompare-04: unconfigured, not an error
-  expect_match(a$results$notices$content, "Test 3 negative level", fixed = TRUE)
+  expect_match(.native_notice_text(a$results), "Test 3 negative level", fixed = TRUE)
   # library-audit 2026-10-23 meddecide [MEDIUM] DONE: rows come from .init(); nothing is computed
   expect_true(all(is.na(a$results$comparisonTable$asDF$Sens)))
   a <- dc_explicit_analysis(data, test1 = NULL, test1Positive = NULL, test1Negative = NULL,
@@ -173,7 +173,7 @@ test_that("invalid mapping reruns clear previous tables, plots and reports in ev
                    "comparatorRadar", "comparatorHeatmap"))
       expect_null(a$results[[name]]$state)
     expect_identical(a$results$comparatorReport$content, "")
-    expect_match(a$results$notices$content, "b: Choose different")
+    expect_match(.native_notice_text(a$results), "b: Choose different")
   }
 })
 
@@ -182,8 +182,8 @@ test_that("an NA positive selection names the empty level box without an error s
   for (mode in c("legacy", "disease", "consensus", "method")) {
     a <- dc_explicit_analysis(referenceType = mode, test1Positive = NA_character_)
     expect_no_error(a$run())
-    expect_match(a$results$notices$content, "Levels Not Yet Selected", fixed = TRUE)
-    expect_match(a$results$notices$content, "Test 1 positive level", fixed = TRUE)
+    expect_match(.native_notice_text(a$results), "Levels Not Yet Selected", fixed = TRUE)
+    expect_match(.native_notice_text(a$results), "Test 1 positive level", fixed = TRUE)
     expect_equal(a$results$levelMapping$rowCount, 0)
   }
 })

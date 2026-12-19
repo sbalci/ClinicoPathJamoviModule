@@ -42,13 +42,13 @@ test_that("R2 the bundled example overlaps: no separation, an estimable calibrat
     auc_txt <- rv_row(r$performance, "auc")$value
     expect_false(grepl("not estimable", auc_txt, fixed = TRUE))
     expect_lt(as.numeric(sub(" .*", "", auc_txt)), 0.99)
-    expect_false(grepl("Perfect Apparent Separation", r$notices$content, fixed = TRUE))
+    expect_false(grepl("Perfect Apparent Separation", .native_notice_text(r), fixed = TRUE))
     slope <- rv_row(r$validationTable, "slope")
     expect_true(is.finite(slope$apparent) && is.finite(slope$corrected))
     # every replicate had a finite slope, and the events per term are not in the red band
     expect_null(rv_note(r$validationTable, "slope_subset"))
     expect_null(rv_note(r$validationTable, "slope_na"))
-    expect_false(grepl("major concern", r$notices$content, fixed = TRUE))
+    expect_false(grepl("major concern", .native_notice_text(r), fixed = TRUE))
     expect_lt(max(r$scoringTable$asDF$oddsRatio), 100)
   }
 })

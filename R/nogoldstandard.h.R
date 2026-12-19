@@ -215,7 +215,6 @@ nogoldstandardResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
     "nogoldstandardResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
         instructions = function() private$.items[["instructions"]],
         agreement_stats = function() private$.items[["agreement_stats"]],
         clinical_summary = function() private$.items[["clinical_summary"]],
@@ -240,28 +239,6 @@ nogoldstandardResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     "LinzerLewis2011",
                     "AllmanLatent2018",
                     "irr"))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                clearWith=list(
-                    "clinicalPreset",
-                    "test1",
-                    "test1Positive",
-                    "test2",
-                    "test2Positive",
-                    "test3",
-                    "test3Positive",
-                    "test4",
-                    "test4Positive",
-                    "test5",
-                    "test5Positive",
-                    "method",
-                    "bootstrap",
-                    "nboot",
-                    "alpha",
-                    "seed",
-                    "verbose")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="instructions",
@@ -702,7 +679,6 @@ nogoldstandardBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   validated recommendations.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$instructions} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$agreement_stats} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$clinical_summary} \tab \tab \tab \tab \tab a html \cr

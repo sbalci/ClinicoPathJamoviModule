@@ -379,8 +379,8 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 }
                 selected_vars <- frequency_vars
                 if (length(selected_vars) == 0L) {
-                    self$results$tablestyle4$setContent(
-                        private$.frequencySkipHtml(frequency_skipped))
+                    .deleteTableRows(self$results$frequencyTable)
+                    private$.setFrequencyNotes(frequency_skipped, has_rows = FALSE)
                     private$.setAssumptionsSkipped(
                         .("No data quality check was performed because no selected variable could be tabulated in the janitor style; the Frequency Tables panel below explains why."))
                     return(invisible(NULL))
@@ -460,10 +460,12 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
         .clearOutputs = function() {
             for (name in c("todo", "tablestyle1", "tablestyle2", "tablestyle3",
-                           "tablestyle4", "reportSentence", "summary", "about",
+                           "reportSentence", "summary", "about",
                            "assumptions")) {
                 self$results[[name]]$setContent("")
             }
+            .deleteTableRows(self$results$frequencyTable)
+            private$.setFrequencyNotes(list(), has_rows = NA)
         },
 
         .renderTable = function(data, selected_vars, frequency_skipped) {
@@ -612,6 +614,10 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         }
                         body
                     })
+                    # gtsummary only Suggests kableExtra and jamovi installs Imports alone,
+                    # so the dependency is declared here, where it is used. If the package
+                    # is missing, as_kable_extra() stops with gtsummary's own message.
+                    requireNamespace("kableExtra", quietly = TRUE)
                     gtsummary::as_kable_extra(tbl)
                 }, error = function(e) {
                     private$.rejectPlain(private$.formatText(
@@ -667,178 +673,113 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 self$results$tablestyle3$setContent(private$.normalizeArsenalHtml(mytable))
 
             } else if (table_style == "t4") {
-                # --- Using janitor package for frequency tables with improved spacing & styling ---
-                # Checkpoint before starting the variable loop
+                # --- Frequency tables (janitor) as rows of ONE native Table ---
+                # For each variable in turn: a row per recorded category, the
+                # missing row if there is one, then a Total row. These were
+                # kableExtra HTML grids, one per variable, until 2026-12-18; an
+                # HTML grid ignores the results theme and the user's number
+                # format and copies as markup (review guide section 26).
                 private$.checkpoint()
 
-                # Wrap entire janitor operation in tryCatch for error handling
+                freq_table <- self$results$frequencyTable
+                .deleteTableRows(freq_table)
                 freq_state <- new.env(parent = emptyenv())
                 freq_state$failed <- FALSE
                 freq_state$skipped <- frequency_skipped
-                result <- tryCatch({
-                    table_list <- lapply(seq_along(selected_vars), function(i) {
-                    var <- selected_vars[i]
+                row_no <- 0L
+                tryCatch({
+                    for (var in selected_vars) {
+                        # Checkpoint for each variable processing (for incremental results)
+                        private$.checkpoint(flush = FALSE)
 
-                    # Checkpoint for each variable processing (for incremental results)
-                    private$.checkpoint(flush = FALSE)
+                        freq <- tryCatch({
+                            # Do NOT strip the NA rows before tabulating. Doing so was
+                            # equivalent to show_na = FALSE: janitor::tabyl() normally
+                            # emits an <NA> row AND a valid_percent column, and the
+                            # pre-filter removed both, so a Ki-67 category with 30%
+                            # missing rendered as "45 (75.0%)" with its denominator
+                            # nowhere on screen. This was the only one of the four
+                            # styles that hid it (t1 has a Missing column, t2 an
+                            # "Unknown" row, t3 an "N-Miss" row). Passing the whole
+                            # frame also retires the old drop = FALSE trap, since
+                            # `data` is never subset down to a vector.
+                            recorded <- !is.na(data[[var]])
 
-                    freq_table <- tryCatch({
-                        # Do NOT strip the NA rows before tabulating. Doing so was
-                        # equivalent to show_na = FALSE: janitor::tabyl() normally
-                        # emits an <NA> row AND a valid_percent column, and the
-                        # pre-filter removed both, so a Ki-67 category with 30%
-                        # missing rendered as "45 (75.0%)" with its denominator
-                        # nowhere on screen. This was the only one of the four
-                        # styles that hid it (t1 has a Missing column, t2 an
-                        # "Unknown" row, t3 an "N-Miss" row). Passing the whole
-                        # frame also retires the old drop = FALSE trap, since
-                        # `data` is never subset down to a vector.
-                        recorded <- !is.na(data[[var]])
-
-                        # One useless column used to abort the ENTIRE analysis:
-                        # this reject() was caught by the handler below, re-raised,
-                        # caught by the outer tryCatch and re-raised again, so a
-                        # perfectly good Sex table was destroyed by an empty
-                        # neighbour. Skip the variable and say so instead.
-                        if (!any(recorded)) {
-                            freq_state$skipped[[length(freq_state$skipped) + 1L]] <-
-                                sprintf("%s (%s)", htmltools::htmlEscape(var),
-                                        .("no recorded values"))
-                            return(NULL)
-                        }
-
-                        # Tabulate through an internal column name so reserved
-                        # tabyl column names (n, percent, valid_percent) never
-                        # collide when missing values add valid_percent.
-                        tabyl_input <- data.frame(.tableone_var = data[[var]],
-                                                  stringsAsFactors = FALSE)
-                        table <- janitor::tabyl(tabyl_input, !!rlang::sym(".tableone_var"),
-                                                show_missing_levels = FALSE)
-
-                        # Display labels must not collide with real categories,
-                        # and missing-row labels must never depend on the global
-                        # knitr.kable.NA option (which may be set to "").
-                        table[[1]] <- as.character(table[[1]])
-                        if (anyNA(table[[1]])) {
-                            missing_label <- if ("NA" %in% table[[1]]) {
-                                private$.uniqueSummaryLabel(
-                                    .("Missing (NA)"), table[[1]])
+                            # One useless column used to abort the ENTIRE analysis.
+                            # Skip the variable and say so instead.
+                            if (!any(recorded)) {
+                                freq_state$skipped[[length(freq_state$skipped) + 1L]] <-
+                                    sprintf("%s (%s)", htmltools::htmlEscape(var),
+                                            .("no recorded values"))
+                                NULL
                             } else {
-                                "NA"
+                                # Tabulate through an internal column name so reserved
+                                # tabyl column names (n, percent, valid_percent) never
+                                # collide when missing values add valid_percent.
+                                tabyl_input <- data.frame(.tableone_var = data[[var]],
+                                                          stringsAsFactors = FALSE)
+                                tab <- janitor::tabyl(tabyl_input, !!rlang::sym(".tableone_var"),
+                                                      show_missing_levels = FALSE)
+
+                                # Display labels must not collide with real categories.
+                                tab[[1]] <- as.character(tab[[1]])
+                                if (anyNA(tab[[1]])) {
+                                    missing_label <- if ("NA" %in% tab[[1]]) {
+                                        private$.uniqueSummaryLabel(
+                                            .("Missing (NA)"), tab[[1]])
+                                    } else {
+                                        "NA"
+                                    }
+                                    tab[[1]][is.na(tab[[1]])] <- missing_label
+                                }
+                                # janitor adds valid_percent only when the variable has a
+                                # missing value. Without one the two percentages share a
+                                # denominator, so the column is filled with the same value
+                                # rather than left blank beside variables that have it.
+                                if (is.null(tab[["valid_percent"]]))
+                                    tab[["valid_percent"]] <- tab[["percent"]]
+                                total_default <- .("Total")
+                                total_label <- if (total_default %in% tab[[1]])
+                                    private$.uniqueSummaryLabel(.("Total (all cases)"), tab[[1]])
+                                else total_default
+                                as.data.frame(janitor::adorn_totals(tab, "row", name = total_label))
                             }
-                            table[[1]][is.na(table[[1]])] <- missing_label
+                        }, error = function(e) {
+                            freq_state$failed <- TRUE
+                            # Record the failure and carry on with the other variables
+                            # rather than aborting the whole analysis. The reason is
+                            # reported in the "Not tabulated" note under the table.
+                            freq_state$skipped[[length(freq_state$skipped) + 1L]] <-
+                                sprintf("%s (%s: %s)", htmltools::htmlEscape(var),
+                                        class(data[[var]])[1],
+                                        htmltools::htmlEscape(conditionMessage(e)))
+                            NULL
+                        })
+                        if (is.null(freq))
+                            next
+
+                        for (i in seq_len(nrow(freq))) {
+                            row_no <- row_no + 1L
+                            valid <- freq[["valid_percent"]][i]
+                            freq_table$addRow(rowKey = row_no, values = list(
+                                variable = private$.cellText(var),
+                                level = private$.cellText(freq[[1]][i]),
+                                n = freq[["n"]][i],
+                                percent = freq[["percent"]][i],
+                                # the missing row has no valid percent: blank, not NaN
+                                validPercent = if (is.na(valid)) "" else valid))
                         }
-                        total_default <- .("Total")
-                        total_label <- if (total_default %in% table[[1]])
-                            private$.uniqueSummaryLabel(.("Total (all cases)"), table[[1]])
-                        else total_default
-                        table <- janitor::adorn_totals(table, "row", name = total_label)
-                        
-                        # Do not label raw fractions as percentages if formatting
-                        # fails; the visible failure panel below names the variable.
-                        table <- janitor::adorn_pct_formatting(table)
-
-                        # Get the actual column names to handle different janitor output formats
-                        col_names <- names(table)
-                        
-                        # Restore user variable name in col 1 and rename metric columns
-                        names(table)[1] <- var
-                        if (length(col_names) >= 2) {
-                            # First column is typically the variable values, second is counts
-                            names(table)[2] <- .("N")
-                        }
-                        if (length(col_names) >= 3) {
-                            names(table)[3] <- .("Percent")
-                        }
-                        # janitor only emits valid_percent when the column has at
-                        # least one NA, so a complete variable yields 3 columns and
-                        # this rename is correctly skipped.
-                        if (length(col_names) >= 4) {
-                            names(table)[4] <- .("Valid Percent")
-                        }
-                        
-                        table
-                    }, error = function(e) {
-                        freq_state$failed <- TRUE
-                        # Record the failure and carry on with the other variables
-                        # rather than aborting the whole analysis. The reason is
-                        # reported in the "Not tabulated" panel below.
-                        freq_state$skipped[[length(freq_state$skipped) + 1L]] <-
-                            sprintf("%s (%s: %s)", htmltools::htmlEscape(var),
-                                    class(data[[var]])[1],
-                                    htmltools::htmlEscape(conditionMessage(e)))
-                        NULL
-                    })
-
-                    # The error handler above returns from ITSELF, not from this
-                    # lapply iteration, so the NULL has to be caught here before it
-                    # reaches kableExtra::kable().
-                    if (is.null(freq_table))
-                        return(NULL)
-
-                    # Add a header for clarity for each variable's table, plus a top margin.
-                    # Use escaped variable name for safe HTML rendering
-                    safe_var_name <- htmltools::htmlEscape(var)
-                    header <- paste0("<h4 style='margin-top:20px;'>",
-                        private$.formatText(.("Frequency Table for '{variable}'"),
-                                            variable = safe_var_name), "</h4>")
-
-                    # Convert to an HTML table with columns centered from the second column onward:
-                    # The first column (variable level) is left-aligned, and columns 2-4 are centered.
-                    styled_table <- kableExtra::kable_styling(
-                        kableExtra::kable(
-                            freq_table,
-                            format = "html",
-                            digits = 1,
-                            escape = TRUE,  # escape factor-level cell content (freq_table is plain data, not HTML)
-                            align = c("l", "c", "c", "c")  # left, center, center, center
-                        ),
-                        bootstrap_options = c("striped", "hover"),
-                        full_width = FALSE,
-                        font_size = 14,
-                        position = "center"
-                    )
-
-                        # Combine the header and the table with spacing (hr).
-                        paste0(header, styled_table, "<br><hr style='margin:20px 0;'>")
-                    })
-
-                    # Join all the tables together. lapply() returns NULL for a
-                    # skipped variable, so drop those before pasting, and say which
-                    # were skipped - a silently absent variable reads as a bug.
-                    rendered_tables <- Filter(Negate(is.null), table_list)
-                    body <- paste(rendered_tables, collapse = "")
-
-                    # The two percentage columns have different denominators, and
-                    # "Valid Percent" only exists for variables that actually have
-                    # missing values, so the columns have to be named on screen -
-                    # this is the output most likely to be pasted into a manuscript.
-                    if (length(rendered_tables) > 0)
-                        body <- paste0(body,
-                            "<p style='font-size:12px;'><em>",
-                            .("N and Percent count all cases, including the missing (NA) row. Valid Percent, present only for variables that have missing values, counts only the cases with a recorded value."),
-                            " ", .("Unused factor levels are not displayed."),
-                            "</em></p>")
-
-                    if (length(freq_state$skipped) > 0) {
-                        body <- paste0(body, private$.frequencySkipHtml(freq_state$skipped))
                     }
-                    if (!nzchar(trimws(gsub("<[^>]*>", "", body))))
-                        body <- paste0(
-                            "<div style='background: rgba(255, 202, 33, 0.23); color: inherit;border-left:4px solid #ffc107;",
-                            "padding:10px;margin:10px 0;'>",
-                            .("No selected categorical variable could be tabulated. Choose the tableone, gtsummary or arsenal style for numeric measurements."),
-                            "</div>")
-                    body
                 }, error = function(e) {
                     private$.rejectPlain(private$.formatText(
                         .("Error creating frequency tables with janitor: {error}. Check that categorical variables have valid data."),
                         error = conditionMessage(e)))
                 })
 
+                private$.setFrequencyNotes(freq_state$skipped, has_rows = row_no > 0L)
+
                 # Checkpoint after expensive operation to allow UI update
                 private$.checkpoint()
-                self$results$tablestyle4$setContent(result)
                 if (freq_state$failed) {
                     self$results$todo$setContent(paste0(
                         self$results$todo$content,
@@ -869,14 +810,24 @@ tableoneClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         # ========================================================================
         # Extract HTML panel builders for readability and dark-theme consistency.
 
-        .frequencySkipHtml = function(skipped_vars) {
-            paste0(
-                "<div style='background: rgba(255, 202, 33, 0.23); color: inherit;",
-                "border-left:4px solid #ffc107;padding:10px;margin:10px 0;'><b>",
-                .("Not tabulated"), ":</b> ",
+        # A user's level label reaches a table cell as HTML: break a "<" that
+        # would open a tag instead of escaping it (an entity would print as typed).
+        .cellText = function(x) gsub("<(?=[A-Za-z/!?])", "< ", as.character(x), perl = TRUE),
+
+        # The notes under the Frequency Tables table. has_rows = NA clears them.
+        .setFrequencyNotes = function(skipped_vars, has_rows) {
+            table <- self$results$frequencyTable
+            table$setNote("legend", if (isTRUE(has_rows)) paste(
+                .("N and Percent count all cases, including the missing (NA) row. Valid Percent counts only the cases with a recorded value, so it equals Percent for a variable with no missing values."),
+                .("Unused factor levels are not displayed.")) else NULL)
+            table$setNote("none", if (isFALSE(has_rows))
+                .("No selected categorical variable could be tabulated. Choose the tableone, gtsummary or arsenal style for numeric measurements.")
+                else NULL)
+            table$setNote("skipped", if (length(skipped_vars) > 0L) paste0(
+                "<b>", .("Not tabulated"), ":</b> ",
                 paste(unlist(skipped_vars), collapse = "; "), ". ",
-                .("Janitor tabulates categorical, ordinal, text and logical variables with at most 20 recorded categories. Numeric measurements are not converted to categories automatically. Use another style for measurements; set numeric category codes to Nominal or Ordinal in jamovi, or convert them with factor() in R. Omitted variables do not enter missing-value exclusion or the analysis summary."),
-                "</div>")
+                .("Janitor tabulates categorical, ordinal, text and logical variables with at most 20 recorded categories. Numeric measurements are not converted to categories automatically. Use another style for measurements; set numeric category codes to Nominal or Ordinal in jamovi, or convert them with factor() in R. Omitted variables do not enter missing-value exclusion or the analysis summary."))
+                else NULL)
         },
 
         .buildWelcomeMessage = function() {

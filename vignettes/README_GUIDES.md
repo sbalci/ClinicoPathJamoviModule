@@ -121,6 +121,7 @@ in §31 and the [external audit learning guide](jamovi_external_audit_learning_g
   literals across quotes/escapes/helpers **FAIL**, §9), `check_i18n_braced_escape` (**FAIL** since
   2026-12-17, §9), `check_i18n_po_formats` (**FAIL**, §9), `check_i18n_catalog_scope` (unused
   `catalog.pot` msgids, missing shipped `R/*.R` `.()` strings, and `.po`/`inst/i18n/*.json` sync, §9),
+  `check_i18n_umbrella_sync` (module translations the next regeneration would overwrite, §9),
   `check_text_number_cells` (**FAIL** since 2026-12-05, §6), `check_min_app` (**FAIL** on non-3-part
   semver `minApp` floats, `ggforce >= 0.5.0` under `minApp < 28.0.0`, and File/Text below floor, §30),
   `check_menu_icons` (§30), `check_notice_channels` (§13, recognises `.renderNativeNotices()`),

@@ -180,11 +180,11 @@ test_that("C46/C47/C49 guards fire at their stated thresholds", {
   # A fatal input problem is jamovi's error state (jmvcore::reject), not a banner (guide §25).
   expect_error(val_dc(mk(9, 4), "y", "yes", "p"), "Insufficient complete cases", fixed = TRUE)
   expect_gt(nrow(val_dc(mk(10, 4), "y", "yes", "p")$resultsTable$asDF), 0)
-  expect_match(val_dc(mk(200, 24), "y", "yes", "p")$notices$content, "Few Outcome Events", fixed = TRUE)
-  expect_no_match(val_dc(mk(200, 25), "y", "yes", "p")$notices$content, "Few Outcome Events", fixed = TRUE)
-  expect_match(val_dc(mk(200, 9), "y", "yes", "p")$notices$content, "Extreme Prevalence", fixed = TRUE)
-  expect_no_match(val_dc(mk(200, 10), "y", "yes", "p")$notices$content, "Extreme Prevalence", fixed = TRUE)
-  expect_match(val_dc(mk(200, 191), "y", "yes", "p")$notices$content, "Extreme Prevalence", fixed = TRUE)
+  expect_match(.native_notice_text(val_dc(mk(200, 24), "y", "yes", "p")), "Few Outcome Events", fixed = TRUE)
+  expect_no_match(.native_notice_text(val_dc(mk(200, 25), "y", "yes", "p")), "Few Outcome Events", fixed = TRUE)
+  expect_match(.native_notice_text(val_dc(mk(200, 9), "y", "yes", "p")), "Extreme Prevalence", fixed = TRUE)
+  expect_no_match(.native_notice_text(val_dc(mk(200, 10), "y", "yes", "p")), "Extreme Prevalence", fixed = TRUE)
+  expect_match(.native_notice_text(val_dc(mk(200, 191), "y", "yes", "p")), "Extreme Prevalence", fixed = TRUE)
 })
 
 # ---- regressions for the defects found on 2026-10-12 (fixed 2026-10-13) --------------------------
@@ -230,21 +230,21 @@ test_that("VAL-decisioncurve-02 the two comparison tables do not report differen
 test_that("VAL-decisioncurve-03 few NON-events is warned like few events (24 warns, 25 does not)", {
   set.seed(1)
   d <- data.frame(y = factor(c(rep("yes", 180), rep("no", 20)), levels = c("no", "yes")), p = round(runif(200, .02, .98), 4))
-  expect_match(val_dc(d, "y", "yes", "p")$notices$content, "Few Patients Without the Outcome", fixed = TRUE)
+  expect_match(.native_notice_text(val_dc(d, "y", "yes", "p")), "Few Patients Without the Outcome", fixed = TRUE)
   set.seed(1)
   d25 <- data.frame(y = factor(c(rep("yes", 175), rep("no", 25)), levels = c("no", "yes")), p = round(runif(200, .02, .98), 4))
-  expect_no_match(val_dc(d25, "y", "yes", "p")$notices$content, "Few Patients Without the Outcome", fixed = TRUE)
+  expect_no_match(.native_notice_text(val_dc(d25, "y", "yes", "p")), "Few Patients Without the Outcome", fixed = TRUE)
 })
 
 test_that("VAL-decisioncurve-04 strict-inequality warnings do not fire exactly on their boundary", {
   set.seed(1)
   d <- data.frame(y = factor(c(rep("yes", 50), rep("no", 150)), levels = c("no", "yes")), p = round(runif(200, .02, .98), 4))
   wide <- val_dc(d, "y", "yes", "p", thresholdRange = "custom", thresholdMin = .10, thresholdMax = .80)
-  expect_no_match(wide$notices$content, "Wide Threshold Range", fixed = TRUE)
+  expect_no_match(.native_notice_text(wide), "Wide Threshold Range", fixed = TRUE)
   narrow <- val_dc(d, "y", "yes", "p", thresholdRange = "custom", thresholdMin = .20, thresholdMax = .25)
-  expect_no_match(narrow$notices$content, "Narrow Range", fixed = TRUE)
+  expect_no_match(.native_notice_text(narrow), "Narrow Range", fixed = TRUE)
   flat <- data.frame(y = factor(rep(c("yes", "no"), 30), levels = c("no", "yes")), p = rep(c(.30, .35), 30))
-  expect_no_match(val_dc(flat, "y", "yes", "p")$notices$content, "Narrow Probability Range", fixed = TRUE)
+  expect_no_match(.native_notice_text(val_dc(flat, "y", "yes", "p")), "Narrow Probability Range", fixed = TRUE)
 })
 
 test_that("VAL-decisioncurve-05 the simultaneous band is not attributed to a different method", {
@@ -263,12 +263,12 @@ test_that("VAL-decisioncurve-06 sparse thresholds are flagged when intervals are
   p <- c(rep(.40, 5), runif(995, .01, .29)); y <- factor(ifelse(runif(1000) < p, "yes", "no"), levels = c("no", "yes"))
   d <- data.frame(y = y, p = p)
   ci <- val_dc(d, "y", "yes", "p", confidenceIntervals = TRUE, bootReps = 100)
-  expect_match(ci$notices$content, "Few Positive Classifications: p", fixed = TRUE)
+  expect_match(.native_notice_text(ci), "Few Positive Classifications: p", fixed = TRUE)
   # Oracle: first default-grid threshold (5%..50% by 1%) at which fewer than 10 risks are >= t.
   grid <- round(seq(.05, .50, by = .01), 2)
   first <- grid[which(vapply(grid, function(t) sum(p >= t), 0) < 10)[1]]
-  expect_match(ci$notices$content, sprintf("From the %.1f%% threshold upwards", 100 * first), fixed = TRUE)
-  expect_no_match(val_dc(d, "y", "yes", "p")$notices$content, "Few Positive Classifications", fixed = TRUE)
+  expect_match(.native_notice_text(ci), sprintf("From the %.1f%% threshold upwards", 100 * first), fixed = TRUE)
+  expect_no_match(.native_notice_text(val_dc(d, "y", "yes", "p")), "Few Positive Classifications", fixed = TRUE)
 })
 
 test_that("VAL-decisioncurve-07 exactly tied models are both named, each with its own range", {

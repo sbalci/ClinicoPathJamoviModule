@@ -6,7 +6,8 @@
 # those named a test or a threshold that did not correspond to what was computed.
 
 pie_txt <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(x %||% "")))
-pie_notices <- function(res) pie_txt(paste(as.character(res$notices$content), collapse = " "))
+# Native jmvcore::Notice items (helper-notices.R): plain text, so no tag stripping.
+pie_notices <- function(res) gsub("[[:space:]]+", " ", .native_notice_text(res))
 
 # 2x2 with one expected count below 5, chosen because Pearson and Fisher land on
 # OPPOSITE sides of 0.05 - which is precisely why naming the wrong test matters:
@@ -32,16 +33,25 @@ test_that("the copy-ready Methods sentence names the test that actually ran", {
     # to chi-square and offers no exact test. The report nonetheless printed
     # "using Fisher's exact test" for nonparametric, i.e. Methods text asserting
     # a test that was never performed, and whose p-value (0.0511) is on the other
-    # side of 0.05 from the one displayed (0.0344).
+    # side of 0.05 from the one displayed (0.0344). The chart of a sparse 2x2 now
+    # carries Fisher's exact test itself, so the report names Fisher there and
+    # Pearson elsewhere, whichever frequentist type is chosen.
+    methods <- function(d, ...) pie_txt(jjpiestats(data = d, dep = "resp", group = "arm",
+                                                   showReport = TRUE, ...)$report$content)
     for (ty in c("parametric", "nonparametric", "robust")) {
-        t <- pie_txt(jjpiestats(data = pie_sparse(), dep = "resp", group = "arm",
-                                typestatistics = ty, showexplanations = TRUE)$report$content)
-        expect_match(t, "Pearson's chi-squared test", fixed = TRUE, info = ty)
+        t <- methods(pie_sparse(), typestatistics = ty, resultssubtitle = TRUE)
+        expect_match(t, "using Fisher's exact test for the sparse two-way chart", fixed = TRUE, info = ty)
+        expect_false(grepl("Pearson", t, fixed = TRUE), info = ty)
+        t <- methods(pie_wide(), typestatistics = ty, resultssubtitle = TRUE)
+        expect_match(t, "using Pearson's chi-squared test", fixed = TRUE, info = ty)
         expect_false(grepl("Fisher", t, fixed = TRUE), info = ty)
     }
-    t <- pie_txt(jjpiestats(data = pie_sparse(), dep = "resp", group = "arm",
-                            typestatistics = "bayes", showexplanations = TRUE)$report$content)
-    expect_match(t, "Bayesian", fixed = TRUE)
+    expect_match(methods(pie_sparse(), typestatistics = "bayes", resultssubtitle = TRUE),
+                 "using a Bayesian contingency table analysis", fixed = TRUE)
+    # With the statistical subtitle off, no test is shown, so none may be named.
+    t <- methods(pie_sparse(), resultssubtitle = FALSE)
+    expect_match(t, "using descriptive statistics", fixed = TRUE)
+    expect_false(grepl("Pearson|Fisher", t))
 })
 
 test_that("the three frequentist types really are the same test", {
@@ -118,14 +128,13 @@ test_that("a valid expected-proportions entry is accepted silently", {
 
 # ---- setups that cannot mean anything ---------------------------------------
 
-test_that("crossing a variable with itself is called out", {
+test_that("crossing a variable with itself is refused", {
     # The contingency table is diagonal by construction, so the association test
     # returns p ~ 0 from the setup rather than from the data. It ran silently.
     set.seed(7)
     d <- data.frame(a = factor(sample(c("X", "Y", "Z"), 90, TRUE)))
-    n <- pie_notices(jjpiestats(data = d, dep = "a", group = "a"))
-    expect_match(n, "Variable compared with itself")
-    expect_match(n, "diagonal by construction")
+    expect_error(jjpiestats(data = d, dep = "a", group = "a"),
+                 "Select different outcome and grouping variables", fixed = TRUE)
 })
 
 test_that("paired mode explains the missing single-variable chart", {
@@ -304,10 +313,19 @@ test_that("Split By panels get their own exact p-values", {
     ds <- data.frame(resp = factor(sample(c("Yes", "No"), n, TRUE, c(.15, .85))),
                      arm  = factor(rep(c("A", "B"), each = n / 2)),
                      site = factor(rep(c("S1", "S2"), n / 2)))
-    n_txt <- pie_notices(jjpiestats(data = ds, dep = "resp", group = "arm", grvar = "site"))
+    n_txt <- pie_notices(jjpiestats(data = ds, dep = "resp", group = "arm", grvar = "site",
+                                    resultssubtitle = TRUE))
     expect_match(n_txt, "Split By panels")
-    expect_match(n_txt, "S1: p =")
-    expect_match(n_txt, "S2: p =")
+    for (s in c("S1", "S2")) {
+        k <- ds$site == s
+        p <- stats::fisher.test(table(droplevels(ds$resp[k]), droplevels(ds$arm[k])))$p.value
+        expect_match(n_txt, sprintf("%s: p = %.3f", s, p), fixed = TRUE)
+    }
+    # With the statistics switched off the sparse panels are still named, without a p-value.
+    n_off <- pie_notices(jjpiestats(data = ds, dep = "resp", group = "arm", grvar = "site",
+                                    resultssubtitle = FALSE))
+    expect_match(n_off, "S1: sparse contingency table", fixed = TRUE)
+    expect_false(grepl("p =", n_off, fixed = TRUE))
 })
 
 test_that("a well-powered Split By raises no per-panel notice", {
@@ -476,7 +494,8 @@ test_that("a zero margin is analysed, and fewer than 10 pairs are refused withou
 test_that("a Bayesian paired run is not labelled McNemar", {
     # statsExpressions ignores `paired` for type = "bayes": the chart is an
     # independence Bayes factor.
-    r <- pie_mcn(c(20, 2, 8, 20), typestatistics = "bayes", showexplanations = TRUE)
+    r <- pie_mcn(c(20, 2, 8, 20), typestatistics = "bayes", showexplanations = TRUE,
+                 resultssubtitle = TRUE)
     expect_match(pie_notices(r), "Pairing not used by the Bayesian analysis", fixed = TRUE)
     expect_false(grepl("McNemar", pie_txt(r$summary$content), fixed = TRUE))
     rep_txt <- pie_txt(r$report$content)

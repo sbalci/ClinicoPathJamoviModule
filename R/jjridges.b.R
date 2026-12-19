@@ -1073,7 +1073,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(plot_data)
         },
         
-        .createPlot = function(data) {
+        .createPlot = function(data, ggtheme = NULL) {
             # Apply presentation-only Y order reversal on a local plot copy so
             # statistical tables, contrasts, and effect-size signs remain invariant.
             if (isTRUE(self$options$reverse_order)) {
@@ -1217,7 +1217,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             
             # Apply theme
-            p <- private$.applyTheme(p)
+            p <- private$.applyTheme(p, ggtheme)
             
             # Apply labels
             p <- private$.applyLabels(p)
@@ -1747,11 +1747,17 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(p)
         },
         
-        .applyTheme = function(p) {
+        .applyTheme = function(p, ggtheme = NULL) {
             theme_style <- private$.option("theme_style")
             
             if (theme_style == "theme_ridges") {
                 p <- p + ggridges::theme_ridges(grid = self$options$grid_lines)
+            } else if (theme_style == "jamovi") {
+                # Theme elements only: jamovi's ggtheme also carries colour scales, which
+                # would replace the palette chosen here.
+                th <- if (inherits(ggtheme, "theme")) list(ggtheme)
+                      else Filter(function(el) inherits(el, "theme"), as.list(ggtheme))
+                p <- p + (if (length(th) > 0L) th else theme_minimal())
             } else if (theme_style == "theme_minimal") {
                 p <- p + theme_minimal()
             } else if (theme_style == "theme_classic") {
@@ -2807,7 +2813,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 plot_data <- private$.prepareData(emit_notices = FALSE)
                 if (is.null(plot_data) || nrow(plot_data) == 0L)
                     return(FALSE)
-                plot <- private$.createPlot(plot_data)
+                plot <- private$.createPlot(plot_data, ggtheme)
             } else {
                 return(FALSE)
             }

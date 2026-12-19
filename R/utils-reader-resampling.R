@@ -2,6 +2,9 @@
 # each resampled whole case/cluster. Invalid draws are reported, never removed.
 .readerResample <- function(data, statistic, clusters = NULL, samples = 1000L,
                             confidence = 0.95, seed = 42L, checkpoint = NULL) {
+  # i18n-exempt: `status` values are identifiers compared in code (below, and by name in
+  #   wsiaccuracy-metrics.R); callers translate them for display, pathagreement with
+  #   .readerResampleStatusText(). The stop() messages are internal argument checks.
   stopifnot(is.data.frame(data), is.function(statistic), length(samples) == 1L,
             is.finite(samples), samples >= 20,
             length(confidence) == 1L, is.finite(confidence), confidence > 0, confidence < 1)
@@ -55,4 +58,18 @@
     }
   }
   out
+}
+
+# Display text for the status identifiers of .readerResample(). `.` is the caller's
+# translator (from .callerTranslator()), passed in so that a call from inside a closure is
+# translated too.
+.readerResampleStatusText <- function(status, .) {
+  # i18n-exempt: the names are the English identifiers being looked up; every value is translated
+  text <- c("Fewer than two sampling units" = .("Fewer than two sampling units"),
+            "Point estimate is undefined" = .("Point estimate is undefined"),
+            "Undefined bootstrap draws; CI unavailable" = .("Undefined bootstrap draws; CI unavailable"),
+            "Constant bootstrap distribution; CI unavailable" = .("Constant bootstrap distribution; CI unavailable"),
+            "Percentile bootstrap" = .("Percentile bootstrap"))
+  shown <- unname(text[status])
+  ifelse(is.na(shown), status, shown)
 }

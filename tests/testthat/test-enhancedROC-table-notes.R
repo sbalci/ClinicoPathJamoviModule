@@ -25,8 +25,12 @@ ertn_tables <- function(analysis) {
 # The multi-class orientation notes joined them 2026-10-21: without them a perfect marker read
 # against the declared Direction showed one-vs-one AUC 0.000 "Below chance" with no reason.
 # "ci_method" joined 2026-10-21 (XA-05): the default page never named the AUC interval's method.
+# Six more joined 2026-11-30: why a normalized partial AUC is blank, the interval type of the
+# multi-class and partial AUC limits, the in-sample calibration caveat, the Hosmer-Lemeshow
+# caution and the sample-prevalence caveat of PPV and NPV.
 ertn_kept <- c("rule", "cutpoint_optimism", "venkatraman", "multiplicity",
-               "ovr_average", "ovr_direction", "ovo_direction", "pair_order", "ci_method")
+               "ovr_average", "ovr_direction", "ovo_direction", "pair_order", "ci_method",
+               "mcclish_below_diagonal", "ci", "pauc_ci", "scale", "hl_caution", "prevalence")
 # A blanked cell keeps the footnote saying why it is blank (review 2026-10-11): an empty
 # statistic with no reason anywhere reads as a missing result. Excluded here like the kept notes.
 ertn_notes <- function(table) {

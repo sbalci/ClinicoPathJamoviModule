@@ -221,7 +221,7 @@ test_that("IR-08/IR-09 a model that selects nothing shows no zero-width interval
   auc <- res$performance$asDF[gsub('^"|"$', "", rownames(res$performance$asDF)) == "auc", ]
   expect_equal(auc$value, "0.500 (CI not estimable)")
   expect_equal(auc$interpretation, "No discrimination")
-  expect_false(grepl("Poor Discrimination", res$notices$content, fixed = TRUE))
+  expect_false(grepl("Poor Discrimination", .native_notice_text(res), fixed = TRUE))
   slope <- res$validationTable$asDF[gsub('^"|"$', "", rownames(res$validationTable$asDF)) == "slope", ]
   expect_true(is.na(slope$apparent) && is.na(slope$optimism) && is.na(slope$corrected))
   expect_true(any(grepl("calibration slope is not estimable", ll_notes(res$validationTable), fixed = TRUE)))
@@ -295,7 +295,7 @@ test_that("a predictor constant among the complete cases is dropped and reported
   # the oracle: the same analysis as never having selected them (same rows, same fit)
   expect_equal(with_both$coefficients$asDF, without$coefficients$asDF)
   expect_equal(with_both$modelSummary$asDF, without$modelSummary$asDF)
-  txt <- with_both$notices$content
+  txt <- .native_notice_text(with_both)
   expect_match(txt, "Predictors constant among the analyzed cases", fixed = TRUE)
   expect_match(txt, "Removed before fitting: coexist_carcinoma, marker.", fixed = TRUE)
   expect_false(grepl("same value in every case", txt, fixed = TRUE))

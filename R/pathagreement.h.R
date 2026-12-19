@@ -134,6 +134,7 @@ pathagreementOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 "heatmapTheme",
                 heatmapTheme,
                 options=list(
+                    "jamovi",
                     "viridis",
                     "plasma",
                     "cividis",

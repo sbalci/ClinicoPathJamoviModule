@@ -46,19 +46,9 @@ decisioncombineOptions <- getFromNamespace("decisioncombineOptions", "ClinicoPat
     r
 }
 
-.val_titles <- function(res) {
-    h <- res$notices$content
-    if (is.null(h) || !nzchar(h)) return(character())
-    s <- regmatches(h, gregexpr("<strong>[^<]*</strong>", h))[[1]]
-    s <- gsub("&gt;", ">", gsub("&amp;", "&", gsub("</?strong>", "", s), fixed = TRUE), fixed = TRUE)
-    sub("^[^:]*: ", "", s)
-}
+.val_titles <- function(res) .native_notice_titles(res)
 
-.val_text <- function(res) {
-    h <- res$notices$content
-    if (is.null(h)) return("")
-    gsub("&gt;", ">", gsub("&amp;", "&", gsub("<[^>]+>", " ", h), fixed = TRUE), fixed = TRUE)
-}
+.val_text <- function(res) .native_notice_text(res)
 
 # F1: n = 20. Cells (tp fp fn tn): +/+ 4 1 6 9 | +/- 4 2 6 8 | -/+ 1 1 9 9 | -/- 1 6 9 4
 #     Test 1 alone (+/+ and +/-) 8 3 2 7 | Test 2 alone (+/+ and -/+) 5 2 5 8

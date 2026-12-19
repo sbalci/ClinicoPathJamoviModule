@@ -54,6 +54,7 @@
 
 .paReaderReport <- function(d, checkpoint = NULL) {
   o <- d$options
+  . <- .callerTranslator(parent.frame())   # jmvcore's .() needs `self`; a file-level helper has none
   # Rows are accumulated in lists; this avoids quadratic rbind work for many pairs.
   output <- stats::setNames(lapply(names(.paReaderLayout(o, d)), function(x) list()),
                            names(.paReaderLayout(o, d)))
@@ -62,36 +63,47 @@
   }
   n <- nrow(d$calls)
   cluster_n <- function(idx) if (is.null(d$clusters)) length(idx) else length(unique(d$clusters[idx]))
-  options_text <- function(x) if (length(x)) paste(x, collapse = ", ") else "Not selected"
-  settings <- list(
-    Status = "Ready", Workflow = o$readerWorkflow, Readers = options_text(d$vars),
-    Rule = d$rule, Reference = d$reference_message,
-    Population = o$readerPopulation, `Ordinal order` = options_text(d$scale),
-    `Near-cutoff definition` = if (!d$has_band) "Not requested" else
-      if (o$readerWorkflow == "numeric_cutoff") paste("Either reader within", o$nearCutoffWidth, "of cutoff (inclusive)") else
-        paste("Either reader in:", gsub("\n", "; ", o$nearCutoffLevels, fixed = TRUE)),
-    `Sampling unit` = if (is.null(d$clusters)) "Independent case" else paste("Cluster:", o$readerCluster),
-    `Confidence level` = as.character(o$readerConfidence),
-    `Bootstrap requested` = as.character(o$readerIntervals && o$readerBootstrap),
-    `Bootstrap draws` = as.character(o$bootstrapSamples), Seed = as.character(o$seed),
-    `Case rows` = as.character(n), `Metadata rows removed` = as.character(d$metadata_n),
-    `Readers and weighting` = "Fixed selected readers; specimen-weighted estimates",
-    `Pair selection` = if (o$readerPairs == "all") "All pairs" else paste(o$readerPair1, "vs", o$readerPair2),
-    `Display limit` = as.character(o$readerCaseLimit),
-    `Case identifier` = if (length(o$caseID)) o$caseID else "Original row number",
-    `Reference interpretation` = switch(o$referenceType, legacy = "Not specified; interpretation must be declared",
-      disease = "Disease reference standard", consensus = "Expert consensus comparator",
-      method = "Comparison method"),
-    `Reference description` = o$referenceDescription, `Target definition` = o$targetDefinition,
-    `Nondiagnostic label` = if (o$readerNondiagnostic) o$readerNondiagnosticLevel else "Not declared",
-    `Input format` = o$readerFormat)
-  for (key in names(settings)) add("readerSettings", list(setting = key, value = .diagCellText(as.character(settings[[key]]))))
+  options_text <- function(x) if (length(x)) paste(x, collapse = ", ") else .("Not selected")
+  setting <- function(label, value) add("readerSettings",
+    list(setting = label, value = .diagCellText(as.character(value))))
+  setting(.("Status"), .("Ready"))
+  setting(.("Workflow"), o$readerWorkflow)
+  setting(.("Readers"), options_text(d$vars))
+  setting(.("Rule"), d$rule)
+  setting(.("Reference"), d$reference_message)
+  setting(.("Population"), o$readerPopulation)
+  setting(.("Ordinal order"), options_text(d$scale))
+  setting(.("Near-cutoff definition"), if (!d$has_band) .("Not requested") else
+    if (o$readerWorkflow == "numeric_cutoff")
+      .pasteT(.("Either reader within {width} of cutoff (inclusive)"), width = o$nearCutoffWidth) else
+        .pasteT(.("Either reader in: {levels}"), levels = gsub("\n", "; ", o$nearCutoffLevels, fixed = TRUE)))
+  setting(.("Sampling unit"), if (is.null(d$clusters)) .("Independent case") else
+    .pasteT(.("Cluster: {column}"), column = o$readerCluster))
+  setting(.("Confidence level"), o$readerConfidence)
+  setting(.("Bootstrap requested"), o$readerIntervals && o$readerBootstrap)
+  setting(.("Bootstrap draws"), o$bootstrapSamples)
+  setting(.("Seed"), o$seed)
+  setting(.("Case rows"), n)
+  setting(.("Metadata rows removed"), d$metadata_n)
+  setting(.("Readers and weighting"), .("Fixed selected readers; specimen-weighted estimates"))
+  setting(.("Pair selection"), if (o$readerPairs == "all") .("All pairs") else
+    paste(o$readerPair1, "vs", o$readerPair2))
+  setting(.("Display limit"), o$readerCaseLimit)
+  setting(.("Case identifier"), if (length(o$caseID)) o$caseID else .("Original row number"))
+  setting(.("Reference interpretation"), switch(o$referenceType,
+    legacy = .("Not specified; interpretation must be declared"),
+    disease = .("Disease reference standard"), consensus = .("Expert consensus comparator"),
+    method = .("Comparison method")))
+  setting(.("Reference description"), o$referenceDescription)
+  setting(.("Target definition"), o$targetDefinition)
+  setting(.("Nondiagnostic label"), if (o$readerNondiagnostic) o$readerNondiagnosticLevel else .("Not declared"))
+  setting(.("Input format"), o$readerFormat)
   for (j in seq_along(d$vars)) {
     missing <- is.na(d$original_raw[[j]])
     add("readerDataSummary", list(reader = d$vars[j], total = n, missing = sum(missing),
       indeterminate = sum(!missing & is.na(d$calls[, j])), usable = sum(!is.na(d$calls[, j]))))
   }
-  add("readerDataSummary", list(reader = "Reference", total = n,
+  add("readerDataSummary", list(reader = .("Reference"), total = n,
     missing = sum(is.na(d$reference_raw)),
     indeterminate = sum(!is.na(d$reference_raw) & is.na(d$reference)),
     usable = sum(!is.na(d$reference))))
@@ -100,13 +112,14 @@
     result <- data.frame(metric = names(point), estimate = unname(point),
       lower = NA_real_, upper = NA_real_, attempted = 0L, valid = 0L,
       undefined = 0L, boundary = 0L, constant = FALSE,
-      status = if (o$readerIntervals) "Bootstrap not requested" else "Intervals not requested")
-    result$status[!is.finite(point)] <- "Point estimate is undefined"
+      status = if (o$readerIntervals) .("Bootstrap not requested") else .("Intervals not requested"))
+    result$status[!is.finite(point)] <- .("Point estimate is undefined")
     if (o$readerIntervals && o$readerBootstrap) {
       result <- .readerResample(df, statistic,
         clusters = if (is.null(d$clusters)) NULL else d$clusters[idx],
         samples = o$bootstrapSamples, confidence = o$readerConfidence,
         seed = o$seed, checkpoint = checkpoint)
+      result$status <- .readerResampleStatusText(result$status, .)
     }
     # Exact intervals are appropriate only for independent Bernoulli cases.
     if (o$readerIntervals && is.null(d$clusters)) {
@@ -115,12 +128,12 @@
         counts <- binomial[[metric]]
         ci <- .paReaderExactCI(counts[1], counts[2], o$readerConfidence)
         result[k, c("lower", "upper")] <- ci
-        result$status[k] <- if (all(is.finite(ci))) "Exact binomial" else "No eligible cases"
+        result$status[k] <- if (all(is.finite(ci))) .("Exact binomial") else .("No eligible cases")
         result[k, c("attempted", "valid", "undefined", "boundary")] <- 0L
         result$constant[k] <- FALSE
       }
     } else if (o$readerIntervals && !o$readerBootstrap && !is.null(d$clusters)) {
-      result$status[is.finite(point)] <- "Cluster intervals require bootstrap"
+      result$status[is.finite(point)] <- .("Cluster intervals require bootstrap")
     }
     result
   }
@@ -141,7 +154,7 @@
         reader = d$vars[j], population = population, n = length(idx), units = cluster_n(idx),
         excluded = n - length(idx), tp = vals[["tp"]], fn = vals[["fn"]],
         tn = vals[["tn"]], fp = vals[["fp"]], metric = if (o$referenceType %in% c("consensus", "method"))
-          c("PPA", "NPA", "Mean PPA and NPA")[k] else ci$metric[k],
+          c(.("PPA"), .("NPA"), .("Mean PPA and NPA"))[k] else ci$metric[k],
         numerator = c(vals[["tp"]], vals[["tn"]], NA_real_)[k],
         denominator = c(vals[["tp"]] + vals[["fn"]], vals[["tn"]] + vals[["fp"]], NA_real_)[k]),
         ci_fields(ci, k)))
@@ -152,9 +165,9 @@
     i <- pair[1]; j <- pair[2]
     pair_name <- paste(d$vars[i], "vs", d$vars[j])
     observed <- !is.na(d$calls[, i]) & !is.na(d$calls[, j])
-    scopes <- if (d$has_band) c("All paired cases", "Near cutoff") else "All paired cases"
+    scopes <- if (d$has_band) c("all", "near") else "all"
     for (scope in scopes) {
-      idx <- which(observed & if (scope == "Near cutoff") (d$near[, i] | d$near[, j]) else TRUE)
+      idx <- which(observed & if (scope == "near") (d$near[, i] | d$near[, j]) else TRUE)
       df <- data.frame(x = d$calls[idx, i], y = d$calls[idx, j])
       vals <- .paReaderAgreement(df$x, df$y)
       metrics <- c("observed_agreement", "discordance", "kappa", "positive_agreement", "negative_agreement")
@@ -163,7 +176,8 @@
         observed_agreement = c(vals[["both_positive"]] + vals[["both_negative"]], length(idx)),
         discordance = c(vals[["first_positive"]] + vals[["second_positive"]], length(idx))))
       for (k in seq_len(nrow(ci))) add("cutoffAgreementTable", c(list(
-        pair = pair_name, population = scope, n = length(idx), units = cluster_n(idx),
+        pair = pair_name, population = if (scope == "near") .("Near cutoff") else .("All paired cases"),
+        n = length(idx), units = cluster_n(idx),
         excluded = n - length(idx), both_positive = vals[["both_positive"]],
         first_positive = vals[["first_positive"]], second_positive = vals[["second_positive"]],
         both_negative = vals[["both_negative"]], metric = ci$metric[k]), ci_fields(ci, k)))
@@ -180,15 +194,15 @@
         pair = .diagCellText(pair_name),
         score1 = .diagCellText(as.character(d$raw[[i]][row])),
         score2 = .diagCellText(as.character(d$raw[[j]][row])),
-        call1 = if (d$calls[row, i]) "Positive" else "Negative",
-        call2 = if (d$calls[row, j]) "Positive" else "Negative",
-        near = if (!d$has_band) "Not requested" else as.character(d$near[row, i] || d$near[row, j])))
+        call1 = if (d$calls[row, i]) .("Positive") else .("Negative"),
+        call2 = if (d$calls[row, j]) .("Positive") else .("Negative"),
+        near = if (!d$has_band) .("Not requested") else as.character(d$near[row, i] || d$near[row, j])))
     }
   }
   if (isTRUE(o$showKappaBalanced) && o$readerFormat != "long" && is.null(d$long) && length(d$pairs) > 0L) {
     if (o$readerPairs != "selected" || length(d$pairs) < 1L || !d$reference_ready ||
         !o$compositeReader %in% d$vars[d$pairs[[1]]]) {
-      add("kappaBalancedTable", list(status = "Select one reader pair, its accuracy reader, and reference labels."))
+      add("kappaBalancedTable", list(status = .("Select one reader pair, its accuracy reader, and reference labels.")))
     } else {
       pair <- d$pairs[[1]]
       idx <- which(stats::complete.cases(d$calls[, pair, drop = FALSE]) & !is.na(d$reference))

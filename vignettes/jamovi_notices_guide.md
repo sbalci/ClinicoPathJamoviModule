@@ -2945,7 +2945,7 @@ triggers `jmvcore::Group$insert()`'s bounds-check bug where the results tree is 
 Also note **`jmvcore::Group$remove(name)` has an off-by-one bug** (`after <- private$.items[index:length(private$.items)]`
 retains the target item instead of dropping it): never call `$remove()` to clear stale native
 `Notice` slots across reruns. Instead, update existing `.notice*` slots in place via `Notice$set()`
-and hide unused slots via `$setVisible(FALSE)` (see `R/utils-ggstatsplot.R::.renderNativeNotices()`,
+and hide unused slots via `$setVisible(FALSE)` (see `R/utils-native-notices.R::.renderNativeNotices()`,
 recognised as native by `check_notice_channels`). See section 13.1 above.
 
 **Verify a notice across runs.** Choose an input A that triggers a named warning and an input B

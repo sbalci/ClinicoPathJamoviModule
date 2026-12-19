@@ -97,13 +97,15 @@ test_that("invalid reruns clear old values while preserving fixed table rows", {
 
 test_that("guidance is first and warnings are ordered by severity", {
     analysis <- dc_fix_analysis(showExplanations = TRUE)
-    expect_identical(analysis$results$items[[1]]$name, "notices")
     private <- analysis$.__enclos_env__$private
     private$.noticeList <- list()
     for (type in c("INFO", "WARNING", "ERROR", "STRONG_WARNING"))
         private$.addNotice(type, paste0("Marker-", type), "Guidance")
     private$.renderNotices()
-    html <- analysis$results$notices$content
+    # native banners (2026-12-19) are the first results items, in severity order
+    expect_true(all(vapply(analysis$results$items[1:4], inherits, logical(1), "Notice")))
+    expect_identical(.native_notice_types(analysis$results), c("ERROR", "STRONG_WARNING", "WARNING", "INFO"))
+    html <- .native_notice_text(analysis$results)
     positions <- vapply(c("ERROR", "STRONG_WARNING", "WARNING", "INFO"), function(type)
         as.integer(regexpr(paste0("Marker-", type), html, fixed = TRUE)), integer(1))
     expect_true(all(positions > 0))

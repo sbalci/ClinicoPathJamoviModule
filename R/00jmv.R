@@ -4303,7 +4303,7 @@
         `publisher`="Journal of Open Source Software", 
         `volume`=2, 
         `issue`=16, 
-        `pages`=355, 
+        `pages`="355", 
         `doi`="10.21105/joss.00355", 
         `url`="https://doi.org/10.21105/joss.00355"), 
     `vtree`=list(

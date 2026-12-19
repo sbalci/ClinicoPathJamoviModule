@@ -2235,3 +2235,39 @@ test_that("notice text never carries a '<' that opens an HTML tag", {
   expect_equal(.noticeText("&lt;b&gt;G1&lt;/b&gt; p < 0.05, n <5"), "< b>G1< /b> p < 0.05, n <5")
   expect_equal(.noticeText(.noticeText("<b>Done:</b> '<LOD'")), "Done: '< LOD'")
 })
+
+# These plots keep a look of their own by default. The jamovi choice must follow the document's
+# theme, and must not let the colour scales that travel with it replace the chosen palette.
+test_that("the plot theme lists offer jamovi's theme without losing the plot's colours", {
+  skip_if_not(exists("jjridgesClass") && exists("raincloudClass") && exists("lollipopClass"))
+  quiet <- function(expr) suppressWarnings(suppressMessages(expr))
+  red <- "#FF0000"
+  # What jamovi passes: a theme plus discrete colour scales.
+  jamovi_theme <- list(
+    ggplot2::theme_grey() + ggplot2::theme(panel.background = ggplot2::element_rect(fill = "#123456")),
+    ggplot2::scale_fill_manual(values = rep(red, 9)),
+    ggplot2::scale_colour_manual(values = rep(red, 9)))
+  set.seed(1)
+  d <- data.frame(v = stats::rnorm(90, 10), g = factor(rep(c("A", "B", "C"), each = 30)))
+  draw <- function(name, ...) {
+    a <- get(paste0(name, "Class"))$new(options = get(paste0(name, "Options"))$new(...), data = d)
+    quiet({ a$init(); a$run() })
+    grDevices::pdf(NULL)
+    on.exit(grDevices::dev.off())
+    quiet(a$.__enclos_env__$private$.plot(a$results$plot, jamovi_theme, list()))
+    p <- ggplot2::last_plot()
+    b <- quiet(ggplot2::ggplot_build(p))
+    list(panel = ggplot2::calc_element("panel.background", b$plot$theme)$fill,
+         colours = unlist(lapply(b$data, function(x) unlist(x[intersect(names(x), c("fill", "colour"))]))))
+  }
+  ridge <- function(...) draw("jjridges", x_var = "v", y_var = "g", ...)
+  rain  <- function(...) draw("raincloud", dep_var = "v", group_var = "g", ...)
+  lolli <- function(...) draw("lollipop", dep = "v", group = "g", highlight = NULL, ...)
+
+  for (x in list(ridge(theme_style = "jamovi"), rain(plot_theme = "jamovi"), lolli(theme = "default"))) {
+    expect_identical(x$panel, "#123456")
+    expect_false(red %in% x$colours)
+  }
+  for (x in list(ridge(), rain(), lolli(theme = "minimal")))
+    expect_false(identical(x$panel, "#123456"))
+})

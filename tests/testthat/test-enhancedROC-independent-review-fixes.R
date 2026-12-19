@@ -41,7 +41,7 @@ test_that("failed bootstrap reports DeLong limits, SE and method consistently", 
     expect_equal(row$std_error, .11224953413024889, tolerance = 1e-12)
     expect_equal(c(row$auc_lower, row$auc_upper),
                  c(.46749495582331269, .90750504417668731), tolerance = 1e-12)
-    expect_match(r$notices$content, "injected bootstrap failure", fixed = TRUE)
+    expect_match(.native_notice_text(r), "injected bootstrap failure", fixed = TRUE)
     expect_identical(ir_roc_note(r$aucSummary, "std_error_blank"), "")
     for (text in c(ir_roc_note(r$aucSummary, "ci_method"),
                    r$methodsExplanation$content, r$clinicalReport$content)) {
@@ -176,9 +176,9 @@ test_that("the 20-complete-observation policy cannot be bypassed by missing rows
         expect_equal(nrow(h$a$results$results$aucSummary$asDF), as.integer(n >= 20),
                      info = paste(n, "complete;", pad, "missing"))
         if (n < 20) {
-            expect_match(h$a$results$results$notices$content,
+            expect_match(.native_notice_text(h$a$results$results),
                          paste("Only", n, "complete observations remain"), fixed = TRUE)
-            expect_match(h$a$results$results$notices$content, "at least 20", fixed = TRUE)
+            expect_match(.native_notice_text(h$a$results$results), "at least 20", fixed = TRUE)
         }
     }
     d$second <- d$score
@@ -186,7 +186,7 @@ test_that("the 20-complete-observation policy cannot be bypassed by missing rows
     h <- ir_roc_object(d, predictors = c("score", "second"))
     expect_error(h$p$.run(), "Only 19 complete", fixed = TRUE)
     expect_equal(nrow(h$a$results$results$aucSummary$asDF), 0L)
-    expect_match(h$a$results$results$notices$content, "Only 19 complete", fixed = TRUE)
+    expect_match(.native_notice_text(h$a$results$results), "Only 19 complete", fixed = TRUE)
 })
 
 test_that("ROC curves and confidence ribbons follow the selected jamovi palette", {

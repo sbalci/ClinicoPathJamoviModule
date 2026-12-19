@@ -278,7 +278,8 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             list(status = "rml", bound = root, props = ft$props)
         },
 
-        # Notes panel, at the top of the results: the red and amber warnings only ("" when there are none);
+        # The warnings, as entries for .renderNativeNotices() (native banners above the results; an empty
+        # list when there are none);
         # the method statement is the Methodology panel at the foot (.buildMethodology), so the answer is
         # no longer pushed below some 250 words of method. `sparse_*` carry the Cochran-rule verdict plus
         # the numbers behind it so the notice can say how sparse, not just that it is.
@@ -286,9 +287,12 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                                  sparse_min = NA_real_, sparse_below5 = NA_integer_,
                                  sparse_total = NA_integer_, n = NA_real_, kappa0 = NA_real_,
                                  liftable = NA, min_prop = NA_real_) {
-            block <- private$.block
+            # Each warning is one native banner (.renderNativeNotices()): the title sentence, then the body.
+            block <- function(kind, title, ...) list(list(
+                type = if (kind == "red") "STRONG_WARNING" else "WARNING",
+                content = paste(c(title, ...), collapse = " ")))
 
-            warn <- ""
+            warn <- list()
             has_bound <- length(kappaL_val) == 1 && is.finite(kappaL_val)
 
             # Fewer than one subject per rater expected in the rarest category (/review-function F1,
@@ -316,7 +320,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             # (kappa0 0.2, p 0.5, n 68: walked -1.6e-16 under a red "cannot rule out chance"; solved
             # +0.00053) (VAL-01).
             if (has_bound && kappaL_val <= 0) {
-                warn <- paste0(warn, block("red",
+                warn <- c(warn, block("red",
                     .("This sample size cannot demonstrate agreement."),
                     .fmt(
                         .("The expected lower bound is {bound}, at or below zero, so even if the study observes the anticipated kappa it will not be able to rule out agreement no better than chance. Enroll more subjects, add raters, or relax the significance level."),
@@ -349,14 +353,14 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                     .("The expected lower bound is {bound}, which on the Landis and Koch scale is no better than fair agreement, so these subjects cannot establish moderate or better reliability even if the raters perform exactly as anticipated. The goodness-of-fit cells are too sparse at this sample size (see Sparse categories) for the bound to be relied on, so it does not show that agreement exceeds chance either.")
                 else
                     .("The expected lower bound is {bound}. The study excludes agreement below that value but leaves everything above it open, and on the Landis and Koch scale a bound under 0.40 is no better than fair agreement. These subjects can therefore show that agreement exceeds chance, but cannot establish moderate or better reliability even if the raters perform exactly as anticipated.")
-                warn <- paste0(warn, block("amber",
+                warn <- c(warn, block("amber",
                     .("This design cannot support a reliability claim."),
                     .fmt(body, bound = private$.fmtBound(kappaL_val)),
                     remedy))
             }
 
             if (too_few) {
-                warn <- paste0(warn, block("red",
+                warn <- c(warn, block("red",
                     .("Too few expected subjects in the rarest category."),
                     do.call(.fmt, c(list(
                         .("The rarest category is expected in {share} of ratings, so each rater is expected to place only about {k} of the {n} subjects in it, fewer than one. The goodness-of-fit approximation behind the expected lower bound of {bound} does not hold with so few, and with a category this rare the model allows little or no agreement below zero, so the bound stays near or above zero however few the subjects are: it cannot support a dependable conclusion. Enroll more subjects, or enrich the case series so that the rare category is more common.")),
@@ -372,7 +376,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                     .("Consider enriching the case series so the rare finding is more common (the calculation assumes the stated prevalence), or enrolling more subjects.")
                 else
                     .("Consider collapsing rare categories or enrolling more subjects.")
-                warn <- paste0(warn, block("amber",
+                warn <- c(warn, block("amber",
                     .("Sparse categories."),
                     .fmt(
                         .("At this sample size the goodness-of-fit cells (all raters agreeing on one category, or the single pooled cell for any disagreement) are too sparse at the reported lower bound: the smallest expected count is {min}, and the number of cells below 5 is {below} of {total}. The calculation rests on a large-sample chi-square approximation, so the bound shown is less dependable here."),
@@ -385,7 +389,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             # R/kappaSizeCI.b.R's "Rare category." block, so both analyses say it alike (F1). Not repeated
             # under the red block above, which already gives the count.
             if (isTRUE(min_prop < 0.05) && !too_few && !is.null(rare_args)) {
-                warn <- paste0(warn, block("amber",
+                warn <- c(warn, block("amber",
                     .("Rare category."),
                     do.call(.fmt, c(list(
                         .("The rarest category is expected in {share} of ratings, so each rater is expected to place only about {k} of the {n} subjects in it. Kappa depends strongly on prevalence (Byrt, Bishop and Carlin): when a category is this rare, high raw agreement can coexist with a low kappa, the estimate rests on those few subjects, and a kappa measured here cannot be assumed to generalize to a setting where the category is more common. Report the prevalence and the category-specific agreement (the proportion of that category's ratings that another rater matched) beside kappa.")),
@@ -398,7 +402,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             # Simulated at n = 20 (2 raters, p .5, kappa0 .6) the coverage held (0.951), but 0.60 of
             # such studies observed less agreement than anticipated (VAL-05).
             if (isTRUE(is.finite(n)) && n < 25) {
-                warn <- paste0(warn, block("amber",
+                warn <- c(warn, block("amber",
                     .("Small sample."),
                     .("The number of subjects is below 25. For a binary outcome, the goodness-of-fit interval this calculation assumes was found close to its stated coverage from about 25 subjects when the rarer category makes up at least about a fifth of the ratings (Donner and Eliasziw; Altaye, Donner and Klar); for three to five categories no such figure was given, and the expected cell counts are the guide (Rotondi and Donner). Below 25 subjects it has not been shown to hold, so read the bound with caution.")))
             }
@@ -406,16 +410,12 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             warn
         },
 
-        # One coloured panel: a bold title, then the sentences. Each style keeps its translucent rgba fill
-        # and `color: inherit` in one literal so it reads on the dark theme (review guide, theme-safe HTML).
+        # One Methodology panel block: a bold title, then the sentences. The translucent rgba fill and
+        # `color: inherit` sit in one literal so it reads on the dark theme (review guide, theme-safe
+        # HTML). Warnings are native banners now (.buildNotices), so only the note style is left.
         .block = function(kind, title, ...) {
-            div <- switch(kind,
-                red   = "<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #d9534f; background-color: rgba(222, 55, 55, 0.06); color: inherit;'>",
-                amber = "<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #ec971f; background-color: rgba(227, 144, 33, 0.07); color: inherit;'>",
-                info  = "<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #3c8dbc; background-color: rgba(72, 138, 188, 0.06); color: inherit;'>")
-            # library-audit 2026-10-23 meddecide [LOW] DONE: the severity is a word in the title, not the border colour alone.
-            label <- switch(kind, red = .("Important warning"), amber = .("Warning"), info = .("Note"))
-            paste0(div, "<b>", label, ": ", title, "</b> ", paste(c(...), collapse = " "), "</div>")
+            paste0("<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #3c8dbc; background-color: rgba(72, 138, 188, 0.06); color: inherit;'>",
+                   "<b>", .("Note"), ": ", title, "</b> ", paste(c(...), collapse = " "), "</div>")
         },
 
         # IR-04: TRUE when some design within the option limits (n 1e6, alpha 0.20, the current number of
@@ -676,7 +676,6 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             self$results$text1$setContent("")
             self$results$text_summary$setContent("")
             self$results$text2$setContent("")
-            self$results$notices$setContent("<div></div>")  # Html: the client skips ""
             self$results$methodology$setContent("<div></div>")
             n_txt <- private$.fmtN(n)
             # FN-01 (independent review 2026-10-21): when re-estimation lowers the bound, the default view must
@@ -733,7 +732,7 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                     # preserves kappaSize's own marginal check (C20), matching Study Explanation.
                     if (outcome == 2) engine$props <- round(props_used[1], 10)
                     # The engine prints its marginal cell-count warning once per rare category (five
-                    # times for five levels); keep the first, the Notes panel carries the real check.
+                    # times for five levels); keep the first, the Sparse categories banner carries the real check.
                     lines <- utils::capture.output(summary(engine))
                     lines <- lines[!(duplicated(lines) & grepl("expected cell count", lines, fixed = TRUE))]
                     engine_sparse <- any(grepl("expected cell count", lines, fixed = TRUE))
@@ -816,9 +815,8 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 kappa0        = kappa0,
                 liftable      = liftable,
                 min_prop      = min(props_used))
-            # Never "" after a run: the jamovi client renders an Html element only when its content is
-            # non-empty, so "" would leave the previous run's warnings on screen.
-            self$results$notices$setContent(if (nzchar(warn)) warn else "<div></div>")
+            # Also hides an earlier run's banners when this run raises none.
+            .renderNativeNotices(self, warn)
             self$results$methodology$setContent(private$.buildMethodology(
                 outcome, raters, alpha, rml = rml$status, sparse_cells = sparse,
                 engine_sparse = engine_sparse, show_details = show_details,

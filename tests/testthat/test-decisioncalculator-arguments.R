@@ -20,7 +20,7 @@ data(decisioncalculator_multiplecuts, package = "ClinicoPath")
 
 # Fatal input rejects the R API as well as displaying a jamovi ERROR notice.
 dcalc_notices <- function(result) {
-  gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(result$notices$content, collapse = " ")))
+  gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(.native_notice_text(result), collapse = " ")))
 }
 
 test_that("ci option works", {

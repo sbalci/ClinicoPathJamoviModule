@@ -58,8 +58,8 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                 super$.sourcifyOption(option)
             },
 
-            # `refs`: 00refs keys that only this notice's text relies on. .renderNotices() lists
-            # the sources of the notices actually shown, as R/decision.b.R does.
+            # `refs`: 00refs keys that only this notice's text relies on. They travel with the
+            # banner, so the analysis lists the sources of the notices actually shown.
             .addNotice = function(type, title, content, refs = character(0)) {
                 notice <- list(
                     type = type,
@@ -136,92 +136,10 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
             },
 
             .renderNotices = function() {
-                # The .r.yaml refs of the notices item would otherwise be listed on every run,
-                # beside a notice that is not shown. setRefs() is sent with each run's results
-                # and never restored from a saved one, so this is what jamovi lists.
-                self$results$notices$setRefs(
-                    unique(unlist(lapply(private$.noticeList, `[[`, "refs"))))
-                if (length(private$.noticeList) == 0) {
-                    # Not "": the jamovi client skips an empty Html update, so the previous
-                    # run's warnings would stay on screen.
-                    self$results$notices$setContent("<div></div>")
-                    return()
-                }
-
-                # Notices were rendered in the order they happened to be emitted, which put
-                # a STRONG_WARNING below routine INFO banners -- the reader had to scroll past
-                # the reassuring notes to reach the reason to distrust the numbers. Sort by
-                # severity, stably, so equally severe notices keep the order in which the
-                # analysis produced them. (Where the panel sits among the results is set by
-                # its position in the .r.yaml: second, under the Getting Started panel.)
-                severity_rank <- c(ERROR = 1L, STRONG_WARNING = 2L, WARNING = 3L, INFO = 4L)
-                types <- vapply(private$.noticeList, function(n) n$type, character(1))
-                ranks <- severity_rank[types]
-                ranks[is.na(ranks)] <- length(severity_rank) + 1L
-                ordered_notices <- private$.noticeList[order(ranks, method = "radix")]
-
-                # STRONG_WARNING previously fell through to the INFO branch and was
-                # rendered as a blue informational note -- so "Gold Standard Has Only
-                # One Outcome" looked like a tip rather than a reason to distrust the
-                # numbers. ERROR also used the warning triangle; give it a stop sign so
-                # the three severities are visually distinct.
-                #
-                # Backgrounds are translucent rgba tints with an explicit "color: inherit"
-                # body, matching the house theme-safe pattern in R/waterfall.b.R: an opaque
-                # fill reads correctly only against jamovi's light theme. Icons are \u{}
-                # escapes rather than HTML entities -- only the five structural entities
-                # survive Word/PDF export.
-                #
-                # Removing the per-severity title colour (the right theme-safety fix) left
-                # WARNING and STRONG_WARNING sharing an icon, a text colour and a near
-                # identical tint, with nothing naming the severity in words -- so "Extreme
-                # Disease Prevalence" was indistinguishable from a routine complete-case
-                # note. Prefix the title with a translated severity word: it survives every
-                # theme, Word/PDF export and greyscale printing, which no colour does.
-                type_styles <- list(
-                    ERROR = list(
-                        bgcolor = "rgba(220, 38, 38, 0.10)",
-                        border = "#fca5a5", icon = "\u{26D4}",       # no-entry sign
-                        label = .("Error")),
-                    STRONG_WARNING = list(
-                        bgcolor = "rgba(234, 88, 12, 0.10)",
-                        border = "#fdba74", icon = "\u{26A0}",       # warning sign
-                        label = .("Serious warning")),
-                    WARNING = list(
-                        bgcolor = "rgba(202, 138, 4, 0.12)",
-                        border = "#fde047", icon = "\u{26A0}",
-                        label = .("Warning")),
-                    INFO = list(
-                        bgcolor = "rgba(37, 99, 235, 0.08)",
-                        border = "#93c5fd", icon = "\u{2139}",       # info sign
-                        label = .("Note"))
-                )
-
-                html <- '<div style="margin: 10px 0;">'
-                for (notice in ordered_notices) {
-                    style <- type_styles[[notice$type]]
-                    if (is.null(style)) {
-                        style <- type_styles$INFO
-                    }
-
-                    html <- paste0(
-                        html,
-                        "<div style='background-color: ", style$bgcolor, "; ",
-                        "border-left: 4px solid ", style$border, "; ",
-                        "padding: 12px; margin: 8px 0; border-radius: 4px;'>",
-                        "<strong>",
-                        style$icon, " ", jmvcore::htmlEscape(style$label), ": ",
-                        jmvcore::htmlEscape(notice$title),
-                        "</strong><br>",
-                        "<span style='color: inherit;'>",
-                        jmvcore::htmlEscape(notice$content),
-                        "</span>",
-                        "</div>"
-                    )
-                }
-                html <- paste0(html, "</div>")
-
-                self$results$notices$setContent(html)
+                # Native jmvcore::Notice banners through the module's shared renderer: most severe
+                # first, one banner per notice ("title: content"), each carrying its own references,
+                # and a previous run's banners hidden when this run has nothing to say.
+                .renderNativeNotices(self, private$.noticeList)
             },
             # A cell that is undefined by design (0/0 ratio, PPV in a one-class sample, the p
             # of a nested paired rule, a pending row) must be BLANK, as the notes promise.

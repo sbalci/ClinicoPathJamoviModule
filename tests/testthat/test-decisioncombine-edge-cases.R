@@ -13,7 +13,7 @@ data(decisioncombine_pathology, package = "ClinicoPath")
 # Refused inputs must reach the jamovi error handler and retain explanatory
 # notices. Warnings can accompany a completed analysis.
 dc_notices <- function(result) {
-  gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(result$notices$content, collapse = " ")))
+  gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(.native_notice_text(result), collapse = " ")))
 }
 
 

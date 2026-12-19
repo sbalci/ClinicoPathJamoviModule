@@ -159,6 +159,7 @@ raincloudOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 plot_theme,
                 options=list(
                     "clinical",
+                    "jamovi",
                     "minimal",
                     "classic",
                     "publication",

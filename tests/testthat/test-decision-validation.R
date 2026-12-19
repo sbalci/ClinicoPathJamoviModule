@@ -22,7 +22,7 @@ val_error <- function(d, gp = "Present", tp = "Pos", gn = NULL, tn = NULL, ...)
 val_ratio <- function(r) r$ratioTable$asDF[1, ]
 val_key <- function(df, key) df[gsub('^"|"$', "", rownames(df)) == key, , drop = FALSE]
 val_strip <- function(x) trimws(gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", paste(x, collapse = " "))))
-val_notices <- function(r) val_strip(r$notices$content)
+val_notices <- function(r) val_strip(.native_notice_text(r))
 
 # ---------------------------------------------------------------------------------- live --
 

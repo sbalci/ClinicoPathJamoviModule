@@ -1263,8 +1263,8 @@ be rebuilt without the analysis's own side effects (<https://dev.jamovi.org/tuto
 the dot plot keeps its per-patient values because rebuilding them would rerun the outcome coding.
 jmvcore prints `WARNING: state object ... is too large` above 500 KB compressed; measure with
 `length(memCompress(serialize(image$state, NULL)))` at a realistic n. Draw with the `ggtheme`
-jamovi passes; a module-level theme option makes the plots disagree with the document
-(`check_plot_theme_option`).
+jamovi passes. A plot may have its own default look by design, but its theme list then offers
+`jamovi (follow global)` as a choice (`check_plot_theme_option`; review guide §23).
 
 ### Efficient Data Processing
 

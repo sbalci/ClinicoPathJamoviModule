@@ -41,9 +41,7 @@ test_that("REG-3 jjscatterstats method-substitution notice reaches the panel", {
         typestatistics = "robust",
         addGGPubrPlot = TRUE, ggpubrAddCorr = TRUE
     )
-    warn <- res$warnings$content
-    expect_false(is.null(warn))
-    expect_true(grepl("not showing your analysis type", warn, fixed = TRUE))
+    expect_true(.native_notice_has(res, "WARNING", "not showing your analysis type"))
 })
 
 test_that("REG-3b no notice when the panel agrees with the analysis", {
@@ -55,11 +53,7 @@ test_that("REG-3b no notice when the panel agrees with the analysis", {
         addGGPubrPlot = TRUE, ggpubrAddCorr = TRUE,
         ggpubrCorrMethod = "pearson"
     )
-    warn <- res$warnings$content
-    if (!is.null(warn))
-        expect_false(grepl("not showing your analysis type", warn, fixed = TRUE))
-    else
-        succeed()
+    expect_false(.native_notice_has(res, pattern = "not showing your analysis type"))
 })
 
 test_that("REG-4 jjridges Ridge Height Scale changes the violin plot", {

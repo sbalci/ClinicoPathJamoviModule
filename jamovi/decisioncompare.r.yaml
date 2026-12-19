@@ -4,44 +4,8 @@ title: Compare Medical Decision Tests
 jrs: '1.1'
 
 items:
-    # Rich HTML guidance, ordered by severity in the backend and placed before results.
-    - name: notices
-      title: 'Important Information'
-      type: Html
-      clearWith:
-          - referenceType
-          - referenceDescription
-          - targetDefinition
-          - gold
-          - goldPositive
-          - goldNegative
-          - test1
-          - test1Positive
-          - test1Negative
-          - test2
-          - test2Positive
-          - test2Negative
-          - test3
-          - test3Positive
-          - test3Negative
-          - pp
-          - pprob
-          - ci
-          - od
-          - excludeIndeterminate
-          - statComp
-          - mcnemarMethod
-          - opa
-          - useOpaCriterion
-          - niMargin
-          - ciMethod
-          - stratify
-          # .findBestTest() emits the "Tied Descriptive Ranking" notice and is reached
-          # ONLY from these three display toggles, so they belong in this item's
-          # clearWith too.
-          - showSummary
-          - showReportSentence
-          - showDescriptiveReport
+    # Notices are native jmvcore::Notice banners, most severe first, inserted above the results
+    # at run time by .renderNativeNotices(); they need no results item here (2026-12-19).
 
     - name: levelMapping
       title: Selected Levels and Exclusions

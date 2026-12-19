@@ -86,7 +86,7 @@ test_that("...but it is still reported when partial AUC is on", {
     d <- rl_data()
     r <- rl_run(data = d, outcome = "gold", predictors = "m1", positiveClass = "Positive",
                 partialAuc = TRUE, partialAucFrom = 0.9, partialAucTo = 0.8)
-    expect_match(rl_strip(r$results$notices$content), "Invalid Partial AUC Range")
+    expect_match(rl_strip(.native_notice_text(r$results)), "Invalid Partial AUC Range")
 })
 
 # ── H-7  An infinite likelihood ratio is not a number ─────────────────────────
@@ -111,14 +111,14 @@ test_that("a clinical preset announces that it overrode the threshold boxes", {
     r <- rl_run(data = d, outcome = "gold", predictors = "m1", positiveClass = "Positive",
                 clinicalPresets = "confirmatory_testing",
                 sensitivityThreshold = 0.1, specificityThreshold = 0.1)
-    expect_match(rl_strip(r$results$notices$content), "Clinical Preset Overrode Your Settings")
+    expect_match(rl_strip(.native_notice_text(r$results)), "Clinical Preset Overrode Your Settings")
 })
 
 test_that("the custom preset raises no override notice", {
     d <- rl_data()
     r <- rl_run(data = d, outcome = "gold", predictors = "m1", positiveClass = "Positive",
                 clinicalPresets = "custom")
-    expect_false(grepl("Clinical Preset Overrode", rl_strip(r$results$notices$content), fixed = TRUE))
+    expect_false(grepl("Clinical Preset Overrode", rl_strip(.native_notice_text(r$results)), fixed = TRUE))
 })
 
 # ── Theme safety ──────────────────────────────────────────────────────────────

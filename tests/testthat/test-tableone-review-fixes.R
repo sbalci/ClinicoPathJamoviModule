@@ -26,8 +26,9 @@ test_that("NA factor levels share canonical missingness across all outputs", {
                           showSummary = TRUE, showReportSentence = TRUE)
         expected <- tableone(canonical, c("x", "g"), sty = style, excl = exclude,
                             showSummary = TRUE, showReportSentence = TRUE)
-        for (item in c(paste0("tablestyle", substring(style, 2)),
-                       "summary", "reportSentence", "assumptions")) {
+        expect_identical(tableone_main_text(actual, style), tableone_main_text(expected, style),
+                         info = paste(ordered, style, exclude))
+        for (item in c("summary", "reportSentence", "assumptions")) {
           expect_identical(as.character(actual[[item]]$content),
                            as.character(expected[[item]]$content),
                            info = paste(ordered, style, exclude, item))
@@ -49,10 +50,12 @@ test_that("actual NA levels do not recode literal categories or all-missing colu
   for (style in c("t1", "t2", "t3", "t4")) {
     result <- tableone(d, "g", sty = style, excl = TRUE, showReportSentence = TRUE)
     expect_match(result$reportSentence$content, "3 cases with complete data")
-    rendered <- result[[paste0("tablestyle", substring(style, 2))]]$content
+    rendered <- tableone_main_text(result, style)
     expect_match(rendered, "Unknown")
     expect_match(rendered, "NA")
-    if (style != "t1") expect_match(rendered, "&lt;20%", fixed = TRUE)
+    # t2/t3 are HTML and escape the level; the t4 table cell holds it as typed
+    if (style %in% c("t2", "t3")) expect_match(rendered, "&lt;20%", fixed = TRUE)
+    if (style == "t4") expect_true("<20%" %in% result$frequencyTable$asDF$level)
     empty <- data.frame(g = factor(rep(NA, 40), exclude = NULL), x = 1:40)
     result <- tableone(empty, c("g", "x"), sty = style, excl = TRUE,
                       showReportSentence = TRUE)
@@ -100,18 +103,17 @@ test_that("escaping cannot change factor codes or missingness", {
 })
 
 test_that("frequency rendering is bounded by recorded categories", {
+  local_jamovi_protobuf()
   d <- data.frame(g = factor(c(rep(c("L1", "L2"), 20), NA),
                              levels = paste0("L", 1:1000)))
   r <- tableone(d, "g", sty = "t4")
-  html <- as.character(r$tablestyle4$content)
-  expect_false(grepl("L1000", html, fixed = TRUE))
-  expect_length(regmatches(html, gregexpr("<tr", html, fixed = TRUE))[[1]], 5L)
-  expect_match(html, "Valid Percent")
-  expect_match(html, "50.0%", fixed = TRUE)
-  expect_lt(nchar(html), 5000L)
+  g <- tableone_freq(r)$g
+  expect_identical(g$level, c("L1", "L2", "NA", "Total"))
+  expect_equal(g$validPercent, c(0.5, 0.5, NA, 1))
+  expect_lt(length(RProtoBuf::serialize(r$frequencyTable$asProtoBuf(), NULL)), 5000L)
   d <- data.frame(g = factor(paste0("L", 1:21), levels = paste0("L", 1:1000)))
   r <- tableone(d, "g", sty = "t4", showReportSentence = TRUE)
-  expect_match(r$tablestyle4$content, "maximum 20 categories")
+  expect_match(tableone_freq_text(r), "maximum 20 categories")
   expect_identical(r$reportSentence$content, "")
 })
 
@@ -167,7 +169,7 @@ test_that("Turkish runtime prose retains counts, placeholders and user labels", 
   expect_match(analysis$results$reportSentence$content, "Group {user} &lt;tag&gt;", fixed = TRUE)
   expect_match(analysis$results$summary$content, "Analiz \u00d6zeti", fixed = TRUE)
   expect_match(analysis$results$about$content, "Tablo Bir Hakk\u0131nda", fixed = TRUE)
-  expect_match(analysis$results$tablestyle4$content, "Y\u00fczde", fixed = TRUE)
+  expect_match(tableone_freq_text(analysis$results), "Y\u00fczde", fixed = TRUE)
   expect_false(grepl("\\{(n|screened|variables|percent|missing)\\}",
                     analysis$results$reportSentence$content))
   # The installed locale must cover every backend translation marker.

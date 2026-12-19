@@ -581,6 +581,13 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.ostMain
         },
 
+        # TRUE only when a test result reaches the user: statistics are switched on and the test
+        # was not refused. Notices and notes that describe the test are gated on this, so none of
+        # them describes a test that does not exist (2026-12-18).
+        .hasMainTest = function(values) {
+            isTRUE(self$options$resultssubtitle) && isTRUE(private$.mainOst(values)$ok)
+        },
+
         .splitPanelsData = function(prep) {
             if (!is.null(private$.splitCache)) return(private$.splitCache)
             grv <- self$options$grvar
@@ -713,6 +720,15 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ci <- tanh(atanh(r_clamp) + c(-1, 1) * z_crit * se_z)
                 # The clamp keeps atanh() finite; the interval must still contain r itself.
                 ci <- c(min(ci[1], r_rb), max(ci[2], r_rb))
+                # The Fisher-z interval and the signed-rank test are different approximations;
+                # for small k one can exclude 0 while the other does not. Say so when it happens.
+                warns <- character(0)
+                if ((p_val > 1 - conf) != (ci[1] <= 0 && ci[2] >= 0)) {
+                    warns <- .fmt(
+                        .("The {cp}% interval for the rank-biserial correlation and the Wilcoxon p-value use different approximations, and here they disagree about whether the group summaries differ from the Reference Value. Base the test decision on the p-value and read the interval as approximate."),
+                        cp = base::format(100 * conf, trim = TRUE)
+                    )
+                }
 
                 expr <- bquote(list(
                     italic("V")["Wilcoxon"] == .(fmt(V_stat)),
@@ -727,7 +743,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     p.value    = p_val,
                     ci_low     = ci[1],
                     ci_high    = ci[2],
-                    warnings   = character(0)
+                    warnings   = warns
                 ))
             }
 
@@ -947,21 +963,32 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             if (!isTRUE(emit_notices)) return(TRUE)
 
-            private$.addNotice(.fmt(
-                .("Each of the {k} groups is reduced to one point (its {stat}), so the {test} runs on {k} group summaries, NOT on the {nobs} observations. This tests the unweighted group summaries against the Reference Value; it does not compare the groups with each other."),
-                k    = k,
-                stat = private$.summaryLabelLower(),
-                test = private$.testLabel(),
-                nobs = nrow(mydata)
-            ), "INFO")
+            has_test <- private$.hasMainTest(tab$value)
+            if (has_test) {
+                private$.addNotice(.fmt(
+                    .("Each of the {k} groups is reduced to one point (its {stat}), so the {test} runs on {k} group summaries, NOT on the {nobs} observations. This tests the unweighted group summaries against the Reference Value; it does not compare the groups with each other."),
+                    k    = k,
+                    stat = private$.summaryLabelLower(),
+                    test = private$.testLabel(),
+                    nobs = nrow(mydata)
+                ), "INFO")
+            } else {
+                private$.addNotice(.fmt(
+                    .("Each of the {k} groups is reduced to one point (its {stat}), so the chart shows {k} group summaries, NOT the {nobs} observations."),
+                    k    = k,
+                    stat = private$.summaryLabelLower(),
+                    nobs = nrow(mydata)
+                ), "INFO")
+            }
 
             ty <- as.character(self$options$typestatistics)
             tr <- private$.trimVal()
             h_eff <- k - 2L * floor(tr * k)
 
-            if (k < 3L) {
+            if (!has_test) {
                 # module audit 2026-12-07 [LOW]: at k = 2 the test is refused (its own notice says
                 # so), so no p-value exists to treat with caution; the caution contradicted it.
+                # 2026-12-18: the same holds for every other refusal and for statistics switched off.
             } else if (k < 4L) {
                 private$.addNotice(.fmt(
                     .("With only {k} groups, inference from their summaries is imprecise; treat the p-value and effect estimate with caution."),
@@ -976,14 +1003,19 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ), "WARNING")
             }
 
-            if (identical(ty, "nonparametric") && k < 50L) {
+            if (has_test && identical(ty, "nonparametric") && k < 50L) {
                 private$.addNotice(.fmt(
                     .("The Wilcoxon signed-rank p-value is computed by normal approximation with a continuity correction, not the exact distribution, so it can differ from R's wilcox.test() default at this size (k = {k}). Near a 0.05 threshold the two can disagree; treat a borderline p-value as borderline."),
                     k = k
                 ), "WARNING")
             }
 
-            if (identical(ty, "bayes")) {
+            if (identical(ty, "bayes") && !has_test) {
+                private$.addNotice(.fmt(
+                    .("Bayesian mode plots each group's 1024-grid Sheather-Jones kernel mode (MAP estimate) with a percentile bootstrap interval (B = {bmap})."),
+                    bmap = private$.nbootMap()
+                ), "INFO")
+            } else if (identical(ty, "bayes")) {
                 private$.addNotice(.fmt(
                     .("Bayesian mode plots each group's 1024-grid Sheather-Jones kernel mode (MAP estimate) with a percentile bootstrap interval (B = {bmap}), and tests those k group modes with a Gaussian Cauchy-JZS Bayes factor (r = {bfr}). Positive log_e(BF_01) values favor the null hypothesis (group-summary mean equals the Reference Value); negative values favor a difference."),
                     bmap = private$.nbootMap(),
@@ -997,11 +1029,14 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # (NA, blank and footnoted cells) since 2026-12-06; the notice still said it was
                 # "drawn with a zero-width interval".
                 small_msg <- .fmt(
-                    .("{nsmall} group(s) have fewer than 3 observations. Their {stat} is unstable, and each group still counts equally in the {test}."),
+                    .("{nsmall} group(s) have fewer than 3 observations, so their {stat} is unstable."),
                     nsmall = n_small,
-                    stat   = private$.summaryLabelLower(),
-                    test   = private$.testLabel()
+                    stat   = private$.summaryLabelLower()
                 )
+                if (has_test)
+                    small_msg <- paste(small_msg, .fmt(
+                        .("Each group still counts equally in the {test}."),
+                        test = private$.testLabel()))
                 if (any(tab$n == 1L))
                     small_msg <- paste(small_msg,
                                        .("A single-observation group is shown without an interval, and its SD and CI are left blank."))
@@ -1010,7 +1045,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             if (min(tab$n) > 0L && max(tab$n) >= 3L * min(tab$n)) {
                 private$.addNotice(.fmt(
-                    .("Group sizes are highly unequal ({nmin} to {nmax} observations), but every group contributes one equally weighted point (1/{k}), so smaller groups influence the test as much as high-volume groups. Enable 'Weighted sensitivity table' under Output to compare unweighted, caseload-weighted, and random-effects precision-weighted estimates."),
+                    .("Group sizes are highly unequal ({nmin} to {nmax} observations), but every group contributes one equally weighted point (1/{k}), so smaller groups count as much as high-volume groups. Enable 'Weighted sensitivity table' under Output to compare unweighted, caseload-weighted, and random-effects precision-weighted estimates."),
                     nmin = min(tab$n),
                     nmax = max(tab$n),
                     k    = k
@@ -1049,7 +1084,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (sum(valid_se) >= 2L) {
                 grp_se <- tab$se_est[valid_se]
                 se_ratio <- max(grp_se) / min(grp_se)
-                if (is.finite(se_ratio) && se_ratio >= 5) {
+                if (has_test && is.finite(se_ratio) && se_ratio >= 5) {
                     private$.addNotice(.fmt(
                         .("Within-group standard errors vary widely across groups ({se1} to {se2}, {ratio}x ratio), whereas the {test} weights all {k} group summaries equally without inverse-variance weighting; enable 'Weighted sensitivity table' under Output to inspect the DerSimonian-Laird random-effects precision-weighted synthesis."),
                         se1   = base::format(signif(min(grp_se), 3)),
@@ -1123,7 +1158,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (ks < 2L) {
                     one_grp_lvls <- c(one_grp_lvls, sprintf("'%s' (k = %d)", htmltools::htmlEscape(slv), ks))
                 } else {
-                    if (ks < 4L) {
+                    if (ks < 4L && isTRUE(item$ost$ok)) {
                         low_k_info <- c(low_k_info, .fmt(
                             .("'{slv}' ({ks} groups, df = {df})"),
                             slv = htmltools::htmlEscape(slv),
@@ -1354,7 +1389,8 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             unw_note <- .fmt(
                 .("The unweighted row is a one-sample t-test on the {k} group {stats} (df = {dfk})."),
                 k = k, stats = private$.summaryLabelPluralLower(), dfk = k - 1L)
-            if (!identical(as.character(self$options$typestatistics), "parametric"))
+            if (!identical(as.character(self$options$typestatistics), "parametric") &&
+                private$.hasMainTest(tab$value))
                 unw_note <- paste(unw_note, .fmt(
                     .("Its p-value can therefore differ from the {test} in the plot subtitle, which tests the same summaries."),
                     test = private$.testLabel()))

@@ -264,7 +264,7 @@ test_that("F-08: calibration clamping is monotone on probability scale and discl
   cal_ov <- r_ov$results$calibrationSummary
   expect_equal(unname(cal_ov$getCell("calibration_slope", rowKey = "p")$value),
                stats::qlogis(28 / 30) / stats::qlogis(1 - 1e-6), tolerance = 1e-5)
-  expect_match(r117_strip(r_ov$results$notices$content), "Extreme Predicted Risks Clamped", fixed = TRUE)
+  expect_match(r117_strip(.native_notice_text(r_ov$results)), "Extreme Predicted Risks Clamped", fixed = TRUE)
   # Non-separated clamped case carries a clamping footnote on calibration_in_large
   expect_true(length(cal_ov$getCell("calibration_in_large", rowKey = "p")$footnotes) > 0L)
 
@@ -312,7 +312,7 @@ test_that("F-09: frozen validation accepts coded integer factors, tolerates bad 
     direction = "higher", modelVersion = "v1", impactCutoffs = "1"), "numeric")
 
   # 2. Invalid prevalenceScenarios warned instead of throwing and retained valid scenarios
-  expect_match(r117_strip(r$results$notices$content), "Additional Prevalences Not Read", fixed = TRUE)
+  expect_match(r117_strip(.native_notice_text(r$results)), "Additional Prevalences Not Read", fixed = TRUE)
   wl <- r$results$screeningWorkload$asDF
   expect_true(all(c(0.05, 0.2) %in% wl$prevalence))
 

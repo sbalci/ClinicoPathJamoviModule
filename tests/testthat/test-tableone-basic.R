@@ -82,7 +82,7 @@ test_that("tableone produces expected output structure", {
   # NB: `result$<name>` ERRORS on a jamovi Results object when <name> does not
   # exist - it does not return NULL - so the old `!is.null(result$text) || ...`
   # chain died on its first term. Check the declared item names instead.
-  expect_true(any(c("tablestyle1", "tablestyle2", "tablestyle3", "tablestyle4", "todo")
+  expect_true(any(c("tablestyle1", "tablestyle2", "tablestyle3", "frequencyTable", "todo")
                   %in% names(result)))
 })
 

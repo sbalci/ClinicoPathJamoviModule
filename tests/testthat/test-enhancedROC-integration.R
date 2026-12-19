@@ -244,7 +244,7 @@ test_that("enhancedROC workflow: multi-class ROC analysis", {
   expect_equal(result$results$multiClassAUC$rowCount, 12)
   expect_true(all(is.finite(result$results$multiClassAverage$asDF$macro_auc)))
   expect_equal(result$results$aucSummary$rowCount, 0)
-  expect_match(paste(result$results$notices$content, collapse = " "),
+  expect_match(paste(.native_notice_text(result$results), collapse = " "),
                "Binary ROC tables need a positive class", fixed = TRUE)
 })
 

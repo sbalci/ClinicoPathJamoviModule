@@ -106,7 +106,7 @@ test_that("under the default direction a wrong-way marker stays wrong-way in eve
     flagged <- d$lo >= 0.5
     expected <- 100 * (mean(flagged & positive) - mean(flagged & !positive) * 0.1 / 0.9)
     expect_equal(as.numeric(as.data.frame(r$results$clinicalImpactTable)$net_benefit_per_100[1]), expected)
-    expect_match(er_strip(r$results$notices$content), "opposite direction")
+    expect_match(er_strip(.native_notice_text(r$results)), "opposite direction")
 })
 
 test_that("declaring the right direction leaves no backwards-marker error on screen", {
@@ -118,7 +118,7 @@ test_that("declaring the right direction leaves no backwards-marker error on scr
     r <- er_run(data = d, outcome = "y", predictors = "lo", positiveClass = "P",
                 direction = "lower", clinicalImpact = TRUE, useObservedPrevalence = TRUE)
     expect_gt(as.numeric(as.data.frame(r$results$aucSummary)$auc[1]), 0.5)
-    expect_false(grepl("opposite direction", er_strip(r$results$notices$content), fixed = TRUE))
+    expect_false(grepl("opposite direction", er_strip(.native_notice_text(r$results)), fixed = TRUE))
 })
 
 test_that("a declared probability is used as supplied, never flipped by the direction", {
@@ -135,7 +135,7 @@ test_that("a declared probability is used as supplied, never flipped by the dire
         predictionScale = "probability")
     brier <- function(r) as.numeric(as.data.frame(r$results$calibrationSummary)$brier_score[1])
     flagged <- function(r) grepl("Probabilities read with lower values as positive",
-                                 er_strip(r$results$notices$content), fixed = TRUE)
+                                 er_strip(.native_notice_text(r$results)), fixed = TRUE)
     lo <- run("lo", "lower"); hi <- run("hi", "higher"); lo_auto <- run("lo", "auto")
     expect_equal(brier(lo), mean((d$lo - y)^2), tolerance = 1e-9)
     expect_gt(brier(lo), 0.5)
@@ -149,7 +149,7 @@ test_that("a declared probability is used as supplied, never flipped by the dire
 test_that("fixed score impact does not interpret scores as calibrated risks", {
     d <- mirrored_data()
     r <- er_run(data = d, outcome = "y", predictors = "hi", positiveClass = "P", clinicalImpact = TRUE)
-    expect_false(grepl("Values Read as Risks", er_strip(r$results$notices$content)))
+    expect_false(grepl("Values Read as Risks", er_strip(.native_notice_text(r$results))))
     expect_equal(as.numeric(as.data.frame(r$results$clinicalImpactTable)$threshold[1]), 0.5)
 })
 
@@ -255,7 +255,7 @@ test_that("the clinical report is withheld when the marker is below chance", {
     expect_match(rep, "Not Generated")
     expect_false(grepl("high sensitivity", rep, fixed = TRUE))
     expect_false(grepl("cutoff of Inf", rep, fixed = TRUE))
-    expect_match(er_strip(r$results$notices$content), "Clinical Report Withheld")
+    expect_match(er_strip(.native_notice_text(r$results)), "Clinical Report Withheld")
 })
 
 test_that("a sound marker still gets its report", {
@@ -295,7 +295,7 @@ test_that("youdenOptimization = FALSE survives a tied best cutoff", {
         # tie notice therefore fires only when THAT criterion ties.
         n_tl <- NROW(pROC::coords(r, "best", best.method = "closest.topleft",
                                   ret = c("threshold", "sensitivity", "specificity")))
-        if (n_tl > 1) expect_match(er_strip(res$results$notices$content), "Tied Best Cutoff")
+        if (n_tl > 1) expect_match(er_strip(.native_notice_text(res$results)), "Tied Best Cutoff")
         ca <- as.data.frame(res$results$cutoffAnalysis)
         if (nrow(ca) > 0) expect_true(any(grepl("closest to top-left", ca$cutoff_type, fixed = TRUE)))
     }
@@ -330,7 +330,7 @@ test_that("the constraint notice fires when the thresholds displace the Youden o
 
         res <- er_run(data = d, outcome = "y", predictors = "m", positiveClass = "P",
                       sensitivityThreshold = 0.8, specificityThreshold = 0.8)
-        txt <- er_strip(res$results$notices$content)
+        txt <- er_strip(.native_notice_text(res$results))
         expect_match(txt, "Cutoff Constrained by Your Thresholds")
         expect_match(txt, "Unconstrained optimum")
         fired <- TRUE

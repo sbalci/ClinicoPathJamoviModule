@@ -203,7 +203,7 @@ test_that("C15: missing/NaN and +/-Inf observations are excluded and counted sep
   res <- suppressWarnings(ClinicoPath::jjdotchart(
     data = d, dep = "turnaround_hours", group = "centre", testvalue = 24
   ))
-  nt <- val_dc_strip_html(res$notices$content)
+  nt <- val_dc_strip_html(.native_notice_text(res))
   expect_match(nt, "5 row\\(s\\) with missing values were excluded")
   expect_match(nt, "3 row\\(s\\) had an infinite value")
   expect_identical(sum(res$summary$asDF$n), 242L)
@@ -258,11 +258,11 @@ test_that("C18: conflevel widens subtitle and table CIs monotonically and visibi
 test_that("C19: guard thresholds fire at exact documented boundaries and sort ERROR > WARNING > INFO", {
   d3 <- droplevels(subset(val_dc_tiny(), lab != "Lab_D"))
   d4 <- val_dc_tiny()
-  expect_match(val_dc_strip_html(suppressWarnings(ClinicoPath::jjdotchart(
-    data = d3, dep = "tat", group = "lab", testvalue = 15))$notices$content),
+  expect_match(val_dc_strip_html(.native_notice_text(suppressWarnings(ClinicoPath::jjdotchart(
+    data = d3, dep = "tat", group = "lab", testvalue = 15)))),
     "With only 3 groups")
-  expect_no_match(val_dc_strip_html(suppressWarnings(ClinicoPath::jjdotchart(
-    data = d4, dep = "tat", group = "lab", testvalue = 15))$notices$content),
+  expect_no_match(val_dc_strip_html(.native_notice_text(suppressWarnings(ClinicoPath::jjdotchart(
+    data = d4, dep = "tat", group = "lab", testvalue = 15)))),
     "inference from their summaries is imprecise")
 })
 
@@ -359,9 +359,9 @@ test_that("C10/C11 (VAL-jjdotchart-02): exact-null constant group summaries do n
   d <- data.frame(y = rep(c(9, 10, 11), 4), g = factor(rep(c("G1", "G2", "G3", "G4"), each = 3)))
   r_rob <- suppressWarnings(ClinicoPath::jjdotchart(data = d, dep = "y", group = "g", typestatistics = "robust", testvalue = 10))
   r_np  <- suppressWarnings(ClinicoPath::jjdotchart(data = d, dep = "y", group = "g", typestatistics = "nonparametric", testvalue = 10))
-  expect_match(val_dc_strip_html(r_rob$notices$content), "ERROR:", fixed = TRUE)
+  expect_true(.native_notice_has(r_rob, "WARNING", "all group summaries equal the Reference Value"))
   expect_false(grepl("2.23e-308", val_dc_render_svg(r_rob)$txt, fixed = TRUE))
-  expect_match(val_dc_strip_html(r_np$notices$content), "ERROR:", fixed = TRUE)
+  expect_true(.native_notice_has(r_np, "WARNING", "all group summaries equal the Reference Value"))
   expect_false(grepl("rbiserialrank=1.00", val_dc_render_svg(r_np)$txt, fixed = TRUE))
 })
 
@@ -388,7 +388,7 @@ test_that("C14 (VAL-jjdotchart-04): Split By detects per-stratum engine failure 
     s = factor(c(rep("FlatSplit", 90), rep("WideSplit", 30)))
   )
   r_sf <- suppressWarnings(ClinicoPath::jjdotchart(data = d_sf, dep = "y", group = "g", grvar = "s", testvalue = 0))
-  expect_match(val_dc_strip_html(r_sf$notices$content), "ERROR:")
+  expect_true(.native_notice_has(r_sf, "ERROR", "'FlatSplit'"))
 
   d_1g <- data.frame(
     y = seq_len(50),
@@ -396,7 +396,7 @@ test_that("C14 (VAL-jjdotchart-04): Split By detects per-stratum engine failure 
     s = factor(c(rep("FourGroups", 40), rep("OneGroup", 10)))
   )
   r_1g <- suppressWarnings(ClinicoPath::jjdotchart(data = d_1g, dep = "y", group = "g", grvar = "s", testvalue = 25))
-  expect_match(val_dc_strip_html(r_1g$notices$content), "ERROR:")
+  expect_true(.native_notice_has(r_1g, "ERROR", "'OneGroup' (k = 1)"))
   expect_true(val_dc_render_svg(r_1g, item = "plot2")$ok)
 })
 
@@ -420,17 +420,24 @@ test_that("C11 (VAL-jjdotchart-06): robust test guards k=5 zero-Winsorized-SE [-
     data = d5, dep = "y", group = "g", typestatistics = "robust", testvalue = 95, k = 4, seed = 20250102
   ))
   expect_false(grepl("-Inf, Inf", val_dc_render_svg(r5)$txt, fixed = TRUE))
-  expect_match(val_dc_strip_html(r5$notices$content), "WARNING:")
+  expect_true(.native_notice_has(r5, "WARNING", "infinite bootstrap CI"))
 
   d7 <- data.frame(y = unlist(lapply(101:107, function(m) c(m - 0.1, m, m + 0.1))),
                    g = factor(rep(paste0("G", 1:7), each = 3)))
   r7 <- suppressWarnings(ClinicoPath::jjdotchart(
     data = d7, dep = "y", group = "g", typestatistics = "robust", testvalue = 0, k = 4, seed = 20250101
   ))
-  expect_gte(val_dc_num(val_dc_render_svg(r7)$txt, "p=([0-9.eE+-]+)"), 1 / 201)
+  # No resample reached the observed statistic, so p is shown as a bound, "p < 1/(B + 1)",
+  # never as p = 0. (Asserted on the SVG source, where "<" is an entity.)
+  b7 <- val_dc_num(gsub("&lt;", "<", val_dc_render_svg(r7)$txt, fixed = TRUE), "p<([0-9.]+)")
+  expect_gt(b7, 0)
+  expect_lte(b7, 1 / 200)
+  expect_true(.native_notice_has(r7, "WARNING", "Phipson & Smyth"))
 })
 
-# Oracle: test-CI duality at alpha=0.05 via delta-method Fisher-z Jacobian (1 - r^2)^-1
+# Oracle: effectsize::rank_biserial() for the interval, stats::wilcox.test() for the p-value.
+# The two are different approximations, so a small k can give p > 0.05 with an interval that
+# excludes 0. That is allowed, but never without saying so.
 test_that("C10 (VAL-jjdotchart-07): nonparametric rank-biserial 95% CI does not silently contradict Wilcoxon p > 0.05", {
   skip_if_not_installed("svglite")
   d <- data.frame(
@@ -438,8 +445,17 @@ test_that("C10 (VAL-jjdotchart-07): nonparametric rank-biserial 95% CI does not 
     g = factor(rep(paste0("G", 1:8), each = 3))
   )
   res <- suppressWarnings(ClinicoPath::jjdotchart(data = d, dep = "y", group = "g", typestatistics = "nonparametric", testvalue = 12, k = 4))
-  svg <- val_dc_render_svg(res)
-  expect_lte(val_dc_num(svg$txt, "CI95% \\[([0-9.-]+),"), 0)
+  med <- res$summary$asDF$value
+  ref <- effectsize::rank_biserial(med, mu = 12)
+  low <- val_dc_num(val_dc_render_svg(res)$txt, "CI95% \\[([0-9.-]+),")
+  expect_equal(low, ref$CI_low, tolerance = 0.005)
+  expect_gt(low, 0)
+  expect_gt(suppressWarnings(stats::wilcox.test(med, mu = 12, exact = FALSE))$p.value, 0.05)
+  expect_true(.native_notice_has(res, "WARNING", "they disagree about whether"))
+
+  # silent when both lead to the same decision
+  ok <- suppressWarnings(ClinicoPath::jjdotchart(data = d, dep = "y", group = "g", typestatistics = "nonparametric", testvalue = 14, k = 4))
+  expect_false(.native_notice_has(ok, NULL, "they disagree about whether"))
 })
 
 # Oracle: exchangeability of iid rows and group factor order on reported CIs
@@ -496,11 +512,11 @@ test_that("VAL-jjdotchart-12: live R6 Valid -> Invalid -> Valid filter transitio
   expect_identical(nrow(ana$results$summary$asDF), 4L)
 
   ana$.__enclos_env__$private$.data <- subset(d, g == "Lab_1")
-  suppressWarnings(ana$run())
+  expect_error(suppressWarnings(ana$run()), "Only 1 group has data")
   expect_identical(nrow(ana$results$summary$asDF), 0L)
 
   ana$.__enclos_env__$private$.data <- d[0, , drop = FALSE]
-  suppressWarnings(ana$run())
+  expect_error(suppressWarnings(ana$run()))
   expect_identical(nrow(ana$results$summary$asDF), 0L)
 
   ana$.__enclos_env__$private$.data <- d
@@ -531,7 +547,7 @@ test_that("VAL-jjdotchart-14: caseload imbalance, ecological sign reversal, and 
     tat  = c(stats::rnorm(90, 18.5, 2.0), stats::rnorm(90, 26.6, 2.0))
   )
   r_eco <- suppressWarnings(ClinicoPath::jjdotchart(data = d_eco, dep = "tat", group = "site", testvalue = 24))
-  nt_eco <- val_dc_strip_html(r_eco$notices$content)
+  nt_eco <- val_dc_strip_html(.native_notice_text(r_eco))
   expect_match(nt_eco, "highly unequal")
   expect_match(nt_eco, "OPPOSITE sides")
 
@@ -540,7 +556,7 @@ test_that("VAL-jjdotchart-14: caseload imbalance, ecological sign reversal, and 
     tat  = c(24 - 50, 24, 24 + 50, stats::rnorm(175, 24, 1))
   )
   r_het <- suppressWarnings(ClinicoPath::jjdotchart(data = d_het, dep = "tat", group = "site", testvalue = 24))
-  expect_match(val_dc_strip_html(r_het$notices$content), "standard errors vary widely")
+  expect_match(val_dc_strip_html(.native_notice_text(r_het)), "standard errors vary widely")
 })
 
 # Oracle: Split By updates summary table title and warns on low per-panel group counts
@@ -550,5 +566,5 @@ test_that("VAL-jjdotchart-15: Split By updates summary title and warns on k=3 re
     data = d, dep = "turnaround_hours", group = "centre", grvar = "region", testvalue = 24
   ))
   expect_false(grepl("one row per plotted point", r_gr$summary$title, fixed = TRUE))
-  expect_match(val_dc_strip_html(r_gr$notices$content), "df = 2")
+  expect_match(val_dc_strip_html(.native_notice_text(r_gr)), "df = 2")
 })

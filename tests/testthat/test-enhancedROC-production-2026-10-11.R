@@ -86,15 +86,16 @@ test_that("P-05: class-count and sample-size notices appear once per run, not on
     expect_match(prod_titled(a, "Low Per-Class Count")[[1]]$content, "8 positive, 16 negative", fixed = TRUE)
 })
 
-test_that("P-06: notices are ordered by severity and name their severity in words", {
+test_that("P-06: notices are ordered by severity and carry it as their banner type", {
     d <- prod_data()
     d <- d[c(which(d$y == "neg")[1:40], which(d$y == "pos")[1:8]), ]
     d$a[1] <- NA                                       # INFO (Rows Excluded) raised before the ERROR
     a <- prod_run(d, predictors = "a")
-    html <- a$results$results$notices$content
+    html <- .native_notice_text(a$results$results)
     expect_lt(regexpr("Low Per-Class Count", html, fixed = TRUE), regexpr("Rows Excluded", html, fixed = TRUE))
-    expect_match(html, "Error: Low Per-Class Count", fixed = TRUE)
-    expect_match(html, "Note: Rows Excluded", fixed = TRUE)
+    # native banners since 2026-12-19: the severity is the banner's type, not a word in the title
+    expect_true(.native_notice_has(a$results, "ERROR", "Low Per-Class Count"))
+    expect_true(.native_notice_has(a$results, "INFO", "Rows Excluded"))
 })
 
 test_that("P-07: a STRONG_WARNING turns 'completed successfully' into 'finished with warnings'", {

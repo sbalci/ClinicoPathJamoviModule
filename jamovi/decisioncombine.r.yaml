@@ -16,16 +16,13 @@ items:
         - test1
         - test1Positive
 
-    # Second, so an error or a serious warning (e.g. "Positive Levels May Be Inverted")
-    # is read before the tables it qualifies, as in decision. The &analysisInputs anchor
-    # lives here because a YAML alias must follow its anchor.
-    - name: notices
-      title: Notices
-      type: Html
-      visible: true
-      # Sources cited only by a notice; .renderNotices() lists those of the notices shown.
-      refs:
-        - HosmerLemeshow2013
+    # Notices are native jmvcore::Notice banners, inserted above the tables at run time by
+    # .renderNativeNotices(); they need no results item here (2026-12-19). The
+    # &analysisInputs anchor lives on the first item that uses it: an alias must follow it.
+    - name: combinationTable
+      title: 'Test Combination Performance'
+      type: Table
+      rows: 0
       clearWith: &analysisInputs
         - gold
         - goldPositive
@@ -35,12 +32,6 @@ items:
         - test2Positive
         - test3
         - test3Positive
-
-    - name: combinationTable
-      title: 'Test Combination Performance'
-      type: Table
-      rows: 0
-      clearWith: *analysisInputs
       columns:
         - name: pattern
           title: 'Pattern'

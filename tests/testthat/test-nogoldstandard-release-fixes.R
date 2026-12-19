@@ -24,7 +24,7 @@ rf_run <- function(d, method) {
 }
 
 rf_notices <- function(res)
-    gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(res$notices$content, collapse = " ")))
+    gsub("[[:space:]]+", " ", gsub("<[^>]+>", " ", paste(.native_notice_text(res), collapse = " ")))
 
 THREE_TEST <- "Conditional independence cannot be checked with three tests"
 

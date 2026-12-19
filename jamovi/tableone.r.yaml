@@ -52,14 +52,34 @@ items:
     visible: (length(vars) > 0 && sty:t3)
     refs: arsenal
 
-  - name: tablestyle4
+  - name: frequencyTable
     title: "Frequency Tables"
-    type: Html
+    type: Table
+    rows: 0
     clearWith:
       - vars
       - excl
     visible: (length(vars) > 0 && sty:t4)
     refs: janitor
+    columns:
+      - name: variable
+        title: "Variable"
+        type: text
+        combineBelow: true
+      - name: level
+        title: "Category"
+        type: text
+      - name: n
+        title: "N"
+        type: integer
+      - name: percent
+        title: "Percent"
+        type: number
+        format: pc
+      - name: validPercent
+        title: "Valid Percent"
+        type: number
+        format: pc
 
 
 

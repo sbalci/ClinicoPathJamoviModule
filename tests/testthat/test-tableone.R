@@ -33,7 +33,7 @@ test_that("tableone analysis works", {
   })
 
   expect_s3_class(model, "tableoneResults")
-  expect_true(all(c("tablestyle1", "tablestyle2", "tablestyle3", "tablestyle4")
+  expect_true(all(c("tablestyle1", "tablestyle2", "tablestyle3", "frequencyTable")
                   %in% names(model)))
 
   # The default style must actually be populated, and must report the full n -
@@ -54,7 +54,6 @@ test_that("tableone reports the same n across all four styles", {
 
   for (style in c("t1", "t2", "t3", "t4")) {
     res <- tableone(data = data, vars = c("score", "grp"), sty = style)
-    item <- res[[paste0("tablestyle", substr(style, 2, 2))]]
-    expect_true(nzchar(trimws(as.character(item$content))), info = style)
+    expect_true(nzchar(trimws(tableone_main_text(res, style))), info = style)
   }
 })

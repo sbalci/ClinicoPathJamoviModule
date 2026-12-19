@@ -181,12 +181,12 @@ test_that("the level/missing distinction reaches the user without the raw-data p
     # With od = FALSE the panel is hidden, so the notices pane is the only
     # channel that carries this. Both causes must still be told apart there.
     dx <- mk_2x2(80, 10, 20, 90, extra_gold_level = 40L)
-    nx <- strip_html(run_decision(dx, goldNegative = "Absent")$notices$content)
+    nx <- strip_html(.native_notice_text(run_decision(dx, goldNegative = "Absent")))
     expect_match(nx, "excluded from analysis")
     expect_match(nx, "Equivocal")
 
     dm <- mk_2x2(80, 10, 20, 90); dm$test[1:5] <- NA
-    nm <- strip_html(run_decision(dm)$notices$content)
+    nm <- strip_html(.native_notice_text(run_decision(dm)))
     expect_match(nm, "missing diagnostic data")
 })
 

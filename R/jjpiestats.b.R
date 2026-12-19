@@ -1486,14 +1486,14 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 tryCatch(stats::fisher.test(tb)$p.value, error = function(e) NA_real_)
                             } else NA_real_
                             private$.addNotice("WARNING", .('Low expected cell counts in contingency table'),
-                                sprintf(
+                                paste(sprintf(
                                     if (isTRUE(opts$resultssubtitle))
-                                        .('%d of %d expected cell counts are below 5 in the %d\u00d7%d contingency table, so the Pearson chi-square shown on the chart subtitle may be unreliable.%s')
+                                        .('%d of %d expected cell counts are below 5 in the %d\u00d7%d contingency table, so the Pearson chi-square shown on the chart subtitle may be unreliable.')
                                     else
-                                        .('%d of %d expected cell counts are below 5 in the %d\u00d7%d contingency table (statistical subtitles are disabled).%s'),
-                                    n_low, n_tot, nrow(tb), ncol(tb),
-                                    if (is.finite(fp)) paste0(" ", sprintf(.('Fisher\'s exact test on this table gives %s.'), private$.fmtP(fp, html = FALSE)))
-                                    else paste0(" ", .('Consider collapsing sparse categories.'))
+                                        .('%d of %d expected cell counts are below 5 in the %d\u00d7%d contingency table (statistical subtitles are disabled).'),
+                                    n_low, n_tot, nrow(tb), ncol(tb)),
+                                    if (is.finite(fp)) sprintf(.('Fisher\'s exact test on this table gives %s.'), private$.fmtP(fp, html = FALSE))
+                                    else .('Consider collapsing sparse categories.')
                                 ))
                         }
                     }

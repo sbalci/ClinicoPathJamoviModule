@@ -71,9 +71,10 @@ items:
       visible: (sty:arsenal)
       refs: arsenal
 
-    - name: tablestyle2
+    - name: finalfitTable
       title: '`Cross Table - ${group}`'
-      type: Html
+      type: Table
+      rows: 0
       clearWith:
           - vars
           - group
@@ -83,6 +84,20 @@ items:
           - excl
       visible: (sty:finalfit)
       refs: finalfit
+      columns:
+          - name: label
+            title: "Variable"
+            type: text
+          - name: levels
+            title: ""
+            type: text
+          - name: total
+            title: "Total"
+            type: text
+          - name: p
+            title: "p"
+            type: number
+            format: zto,pvalue
 
     - name: tablestyle3
       title: '`Cross Table - ${group}`'

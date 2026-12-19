@@ -115,7 +115,7 @@ test_that("the completion notice reports the analysed sample size", {
         test2 = "test2", test2Positive = "Pos", test2Negative = "Neg",
         test3 = NULL, test3Positive = NULL, test3Negative = NULL, stratify = NULL)
 
-    notices <- gsub("<[^>]+>", " ", paste(res$notices$content, collapse = " "))
+    notices <- gsub("<[^>]+>", " ", paste(.native_notice_text(res), collapse = " "))
     expect_match(notices, "5 selected rows")
     expect_match(notices, "test1 n=4; test2 n=4")
     expect_match(notices, "Paired comparisons use only rows determinate")

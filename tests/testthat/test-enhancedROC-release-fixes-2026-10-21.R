@@ -36,7 +36,7 @@ test_that("IR26-01: a slope against Direction keeps the fitted risk model and is
     expect_equal(grid$NetBenefit[grid$Threshold == 0.3], nb(0.3), tolerance = 1e-10)
     # Brier is the fitted model's, no longer p(1 - p)
     expect_equal(r$results$calibrationSummary$getCell(rowNo = 1, "brier_score")$value, mean((fit - yb)^2), tolerance = 1e-10)
-    html <- r$results$notices$content
+    html <- .native_notice_text(r$results)
     expect_match(html, "Risk Model Runs Against the ROC Direction: m", fixed = TRUE)
     expect_match(html, "ranks patients well (AUC 0.918)", fixed = TRUE)
 })
@@ -48,13 +48,13 @@ test_that("IR26-01: data opposite to a fixed Direction say the marker performs w
                     m = c(rnorm(40, 1), rnorm(40, 0)))
     r <- rf_run(data = d, outcome = "y", positiveClass = "pos", predictors = "m", direction = "higher",
                 calibrationAnalysis = TRUE, brierScore = TRUE)
-    html <- r$results$notices$content
+    html <- .native_notice_text(r$results)
     expect_match(html, "Risk Model Runs Against the ROC Direction: m", fixed = TRUE)
     expect_match(html, "performs worse than those outputs show", fixed = TRUE)
     # same marker read the supported way: no reversal notice
     r2 <- rf_run(data = d, outcome = "y", positiveClass = "pos", predictors = "m", direction = "lower",
                  calibrationAnalysis = TRUE, brierScore = TRUE)
-    expect_false(grepl("Risk Model Runs Against", r2$results$notices$content, fixed = TRUE))
+    expect_false(grepl("Risk Model Runs Against", .native_notice_text(r2$results), fixed = TRUE))
     expect_equal(r$results$calibrationSummary$getCell(rowNo = 1, "brier_score")$value,
                  r2$results$calibrationSummary$getCell(rowNo = 1, "brier_score")$value)
 })
@@ -64,7 +64,7 @@ test_that("IR26-02/03: HL runs on the fitted model, and internal validation shar
     r <- do.call(rf_run, c(list(data = rf_f5(), internalValidation = TRUE, validationMethod = "bootstrap",
                                 bootstrapSamples = 100), rf_risk_options))
     expect_equal(r$results$hosmerLemeshowTable$rowCount, 1)   # was: skipped, "very few unique values"
-    expect_false(grepl("very few unique values", r$results$notices$content, fixed = TRUE))
+    expect_false(grepl("very few unique values", .native_notice_text(r$results), fixed = TRUE))
     expect_match(r$results$analysisSummary$content, "Apparent AUC = 0.082", fixed = TRUE)
 })
 

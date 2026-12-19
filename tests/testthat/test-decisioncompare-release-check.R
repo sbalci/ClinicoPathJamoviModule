@@ -79,13 +79,13 @@ test_that("consensus and method modes ignore a prevalence setting left from dise
   for (mode in c("consensus", "method")) {
     # pp keeps its value while its checkbox is disabled; it must not add a PPV/NPV notice
     a <- rc_run(referenceType = mode, pp = TRUE, pprob = 0.2)
-    notices <- a$results$notices$content
+    notices <- .native_notice_text(a$results)
     expect_false(grepl("Prevalence Source", notices, fixed = TRUE))
     expect_equal(a$results$comparatorMetrics$rowCount, 14)
 
     # nor block the comparator's own confidence intervals
     a <- rc_run(referenceType = mode, pp = TRUE, pprob = 0.2, ci = TRUE)
-    expect_false(grepl("Conflicting Options", a$results$notices$content, fixed = TRUE))
+    expect_false(grepl("Conflicting Options", .native_notice_text(a$results), fixed = TRUE))
     metrics <- a$results$comparatorMetrics$asDF
     expect_equal(metrics$lower[1], stats::binom.test(34, 40)$conf.int[1])
   }
@@ -93,10 +93,10 @@ test_that("consensus and method modes ignore a prevalence setting left from dise
   # prevalence source; the CI tables stay at the sample prevalence and say so.
   for (mode in c("legacy", "disease")) {
     a <- rc_run(referenceType = mode, pp = TRUE, pprob = 0.2, ci = TRUE)
-    expect_false(grepl("Conflicting Options", a$results$notices$content, fixed = TRUE))
+    expect_false(grepl("Conflicting Options", .native_notice_text(a$results), fixed = TRUE))
     expect_false(is.null(a$results$epirTable1$notes$pv_prevalence))
     a <- rc_run(referenceType = mode, pp = TRUE, pprob = 0.2)
-    expect_true(grepl("Prevalence Source", a$results$notices$content, fixed = TRUE))
+    expect_true(grepl("Prevalence Source", .native_notice_text(a$results), fixed = TRUE))
   }
 })
 
@@ -170,14 +170,14 @@ test_that("comparator mode warns about sparse classes and splits exclusions", {
   expect_equal(pop$other, c(4, 0))
   small <- d[c(1:20, 41:60), ]
   a <- rc_run(referenceType = "method", excludeIndeterminate = TRUE, data = small)
-  expect_match(a$results$notices$content, "Sparse Comparator Class", fixed = TRUE)
+  expect_match(.native_notice_text(a$results), "Sparse Comparator Class", fixed = TRUE)
 })
 
 test_that("comparator mode stops when a test has no determinate pair", {
   d <- rc_data()
   d$b <- factor(rep("ND", nrow(d)), levels = c("N", "P", "ND"))
   a <- rc_run(referenceType = "consensus", excludeIndeterminate = TRUE, data = d)
-  expect_match(a$results$notices$content, "No Determinate Cases", fixed = TRUE)
+  expect_match(.native_notice_text(a$results), "No Determinate Cases", fixed = TRUE)
   expect_equal(a$results$comparatorMetrics$rowCount, 0)
 })
 
@@ -187,25 +187,25 @@ test_that("comparator strata follow the factor level order and count missing str
   d$grade[c(5, 6)] <- NA
   a <- rc_run(referenceType = "consensus", stratify = "grade", data = d)
   expect_identical(unique(a$results$comparatorStrata$asDF$stratum), c("G1", "G2", "G3"))
-  expect_match(a$results$notices$content, "Missing Stratifier Values", fixed = TRUE)
+  expect_match(.native_notice_text(a$results), "Missing Stratifier Values", fixed = TRUE)
 })
 
 test_that("the reference or a compared test cannot be the stratifier", {
   for (s in c("gold", "a")) {
     a <- rc_run(referenceType = "consensus", stratify = s)
-    expect_match(a$results$notices$content, "Stratifier Reused", fixed = TRUE)
+    expect_match(.native_notice_text(a$results), "Stratifier Reused", fixed = TRUE)
     expect_equal(a$results$comparatorMetrics$rowCount, 0)
   }
 })
 
 test_that("a reference with a single test explains that a second test is needed", {
   a <- rc_run(test2 = NULL, test2Positive = NULL, test2Negative = NULL)
-  expect_match(a$results$notices$content, "Second Test Required", fixed = TRUE)
+  expect_match(.native_notice_text(a$results), "Second Test Required", fixed = TRUE)
 })
 
 test_that("a level-mapping failure has a title that fits every cause", {
   a <- rc_run(test2Negative = "P")
-  expect_match(a$results$notices$content, "Level Mapping Problem", fixed = TRUE)
+  expect_match(.native_notice_text(a$results), "Level Mapping Problem", fixed = TRUE)
 })
 
 test_that("labels starting with < stay visible in the ledger tables", {
@@ -276,7 +276,7 @@ test_that("PPV and NPV at a tiny supplied prevalence are not printed as 0.0% or 
 
 test_that("the second-test notice names no slot and fires for any single test slot", {
   a <- rc_run(test1 = NULL, test1Positive = NULL, test1Negative = NULL)
-  notices <- a$results$notices$content
+  notices <- .native_notice_text(a$results)
   expect_match(notices, "Second Test Required", fixed = TRUE)
   expect_match(notices, "another test slot", fixed = TRUE)
 })
@@ -284,12 +284,12 @@ test_that("the second-test notice names no slot and fires for any single test sl
 test_that("every mapping problem is reported in one notice, reference included", {
   # Two real mapping errors (an empty box is no longer one: IR2-decisioncompare-04).
   a <- rc_run(test1Negative = "P", test2Negative = "absent")
-  notices <- a$results$notices$content
+  notices <- .native_notice_text(a$results)
   expect_match(notices, "a: Choose different", fixed = TRUE)
   expect_match(notices, "b: The negative level", fixed = TRUE)
   a <- rc_run(goldPositive = NULL, test2Negative = NULL)
-  expect_match(a$results$notices$content, "Levels Not Yet Selected", fixed = TRUE)
-  expect_match(a$results$notices$content, "Reference positive, Test 2 negative level", fixed = TRUE)
+  expect_match(.native_notice_text(a$results), "Levels Not Yet Selected", fixed = TRUE)
+  expect_match(.native_notice_text(a$results), "Reference positive, Test 2 negative level", fixed = TRUE)
 })
 
 test_that("the recorded rule keeps level labels with braces exactly", {

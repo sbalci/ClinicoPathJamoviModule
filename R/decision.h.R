@@ -277,7 +277,6 @@ decisionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     inherit = jmvcore::Group,
     active = list(
         welcome = function() private$.items[["welcome"]],
-        notices = function() private$.items[["notices"]],
         rawContingency = function() private$.items[["rawContingency"]],
         rawCounts = function() private$.items[["rawCounts"]],
         cTable = function() private$.items[["cTable"]],
@@ -330,36 +329,6 @@ decisionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "testPositive",
                     "goldNegative",
                     "testNegative")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Important Information",
-                refs=list(
-                    "HosmerLemeshow2013",
-                    "Buderer1996",
-                    "haldane1956",
-                    "anscombe1956",
-                    "ClopperPearson1934",
-                    "youden1950",
-                    "AltmanBland1994b",
-                    "UsherSmith2016",
-                    "STARD2015",
-                    "Schuetz2012"),
-                clearWith=list(
-                    "referenceType",
-                    "referenceDescription",
-                    "targetDefinition",
-                    "gold",
-                    "newtest",
-                    "goldPositive",
-                    "testPositive",
-                    "goldNegative",
-                    "testNegative",
-                    "pp",
-                    "pprob",
-                    "ci",
-                    "showMisclassified",
-                    "maxCasesShow")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="rawContingency",
@@ -1281,7 +1250,6 @@ decisionBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$rawContingency} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$rawCounts} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$cTable} \tab \tab \tab \tab \tab a table \cr

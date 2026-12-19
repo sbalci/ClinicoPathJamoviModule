@@ -104,7 +104,6 @@ kappaSizeFixedNResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
     "kappaSizeFixedNResults",
     inherit = jmvcore::Group,
     active = list(
-        notices = function() private$.items[["notices"]],
         text1 = function() private$.items[["text1"]],
         text_summary = function() private$.items[["text_summary"]],
         text2 = function() private$.items[["text2"]],
@@ -125,17 +124,6 @@ kappaSizeFixedNResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "altayeDonnerEliasziwKappaGOF",
                     "LandisKoch1977",
                     "Byrt1993"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="notices",
-                title="Notes",
-                clearWith=list(
-                    "outcome",
-                    "kappa0",
-                    "props",
-                    "raters",
-                    "alpha",
-                    "n")))
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="text1",
@@ -253,7 +241,6 @@ kappaSizeFixedNBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
 #'   output.
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$notices} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text1} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$text_summary} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$text2} \tab \tab \tab \tab \tab a preformatted \cr

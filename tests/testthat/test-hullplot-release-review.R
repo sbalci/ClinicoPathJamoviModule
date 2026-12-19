@@ -28,7 +28,7 @@ hp_run <- function(data = hp_data(), ...) {
         utils::modifyList(
             list(x_var = "x", y_var = "y", group_var = "group",
                  show_statistics = TRUE, outlier_detection = TRUE,
-                 show_summary = TRUE),
+                 show_summary = TRUE, show_interpretation = TRUE),
             list(...)))
     a <- ClinicoPath:::hullplotClass$new(options = opts, data = data)
     a$init()
@@ -124,7 +124,7 @@ test_that("excluded rows are disclosed", {
     # the interpretation panel reports the surviving N.
     d <- hp_data(); d$x[1:5] <- NA
     a <- hp_run(d)
-    not_txt <- hp_text(a$results$notices$content)
+    not_txt <- hp_text(.native_notice_text(a$results))
     int_txt <- hp_text(a$results$interpretation$content)
     expect_match(not_txt, "5 of 40 rows", fixed = TRUE)
     expect_match(not_txt, "35 rows were plotted", fixed = TRUE)
@@ -133,12 +133,12 @@ test_that("excluded rows are disclosed", {
     # infinite values are called out separately, because they signal a data
     # problem rather than an ordinary missing value
     d2 <- hp_data(); d2$x[1:3] <- Inf
-    txt2 <- hp_text(hp_run(d2)$results$notices$content)
+    txt2 <- hp_text(.native_notice_text(hp_run(d2)$results))
     expect_match(txt2, "3 infinite/undefined value", fixed = TRUE)
 
     # complete data says nothing
     expect_false(grepl("rows were plotted",
-                       hp_text(hp_run()$results$notices$content), fixed = TRUE))
+                       hp_text(.native_notice_text(hp_run()$results)), fixed = TRUE))
 })
 
 
@@ -271,7 +271,7 @@ test_that("concave hulls need neither V8 nor concaveman (ggforce >= 0.5.0)", {
         expect_true("GeomMarkHull" %in% geoms(p))
         expect_false("GeomPolygon" %in% geoms(p))
         expect_null(p$labels$caption)
-        expect_false(grepl("Concave hulls unavailable", a$results$notices$content, fixed = TRUE))
+        expect_false(grepl("Concave hulls unavailable", .native_notice_text(a$results), fixed = TRUE))
     }
 
     # a group with fewer than 3 points has no hull; it must not break the render

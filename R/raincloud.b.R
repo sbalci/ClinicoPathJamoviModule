@@ -598,7 +598,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             p <- p + ggplot2::scale_color_manual(values = colors)
             
             # Apply theme
-            p <- p + private$.get_plot_theme()
+            p <- p + private$.get_plot_theme(ggtheme)
             
             # Add labels - keep each label tied to its aesthetic (x = group, y = dep).
             # coord_flip() rotates the axes visually but does NOT reassign the x/y
@@ -715,11 +715,19 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             }
         },
 
-        .get_plot_theme = function() {
+        .get_plot_theme = function(ggtheme = NULL) {
             theme_name <- self$options$plot_theme
             # As above: the "--- GraphPad Prism Themes ---" divider is selectable.
             if (identical(theme_name, "separator_theme")) theme_name <- "clinical"
-            
+
+            if (identical(theme_name, "jamovi")) {
+                # Theme elements only: jamovi's ggtheme also carries colour scales, which
+                # would replace the palette chosen here.
+                th <- if (inherits(ggtheme, "theme")) list(ggtheme)
+                      else Filter(function(el) inherits(el, "theme"), as.list(ggtheme))
+                return(if (length(th) > 0L) th else ggplot2::theme_minimal())
+            }
+
             base_theme <- switch(theme_name,
                 "clinical" = ggplot2::theme_minimal() + 
                     ggplot2::theme(

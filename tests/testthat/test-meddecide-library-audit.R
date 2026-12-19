@@ -1348,7 +1348,7 @@ test_that("notice panels name their severity, errors are reported once, no stale
     suppressWarnings(a$init()); suppressWarnings(a$run(noThrow = TRUE))
     if (identical(a$status, "error")) {
       expect_false(grepl("alert-danger", a$results$todo$content, fixed = TRUE))
-      expect_false(grepl("Data Error", a$results$notices$content, fixed = TRUE))
+      expect_false(grepl("Data Error", .native_notice_text(a$results), fixed = TRUE))
     }
   }
   audit_skip_absent(absent, root)
@@ -1746,7 +1746,7 @@ test_that("decisioncombine's verification caution exempts exact result patterns"
     gold = "gold", goldPositive = "D", test1 = "t1", test1Positive = "pos", test2 = "t2",
     test2Positive = "pos", test3 = NULL, test3Positive = NULL), data = data.frame(gold, t1, t2))
   suppressWarnings(suppressMessages(a$run()))
-  html <- a$results$notices$content
+  html <- .native_notice_text(a$results)
   expect_match(html, "predictive values of an exact result pattern", fixed = TRUE)
   expect_false(grepl("specificity and the predictive values can all be biased", html, fixed = TRUE))
 })
@@ -1775,4 +1775,132 @@ test_that("cotest shows a worked example's test names translated, unless the use
   expect_true("Rectal examination" %in% cells("PSA", "Rectal examination", translate = FALSE))
   # A name the user typed is kept as typed.
   expect_true("DRE" %in% cells("PSA", "DRE", translate = TRUE))
+})
+
+# release-gate advisory 2026-12-18 (untranslated sentences, review guide section 9): a sentence is one
+#   translatable string. Three agreement panels held the first half of ~25 sentences in .() and the
+#   rest as a bare literal, so a Turkish reader got half a sentence and a translator could not
+#   reorder it. The check marks every translated string and asserts no English prose is left
+#   outside the marks; published citations are the one thing that stays as written.
+audit_mark_translations <- function(analysis) {
+  options <- analysis$options   # an active binding: assign through the object
+  options$.__enclos_env__$private$.translator <-
+    list(translate = function(text, n = 1) paste0("~~", text, "~~"))
+  analysis
+}
+audit_unmarked_prose <- function(html) {
+  html <- gsub('<p style="font-size: 0.9em;">.*?</p>', " ", html, perl = TRUE)   # references
+  text <- gsub("<[^>]+>", " ", gsub("~~[^~]*~~", " ", html))
+  regmatches(text, gregexpr("[A-Za-z][A-Za-z'/-]*( [A-Za-z(][A-Za-z'/().,;:-]*){3,}", text))[[1]]
+}
+
+test_that("agreement's explanation panels, weight guide and level table leave no English outside the translator", {
+  skip_if(!length(audit_loaded("agreement")), "agreement not loaded")
+  set.seed(3)
+  grades <- c("G1", "G2", "G3")
+  truth <- sample(grades, 60, TRUE)
+  second <- truth; second[1:12] <- rev(truth)[1:12]
+  ratings <- data.frame(r1 = factor(truth, grades, ordered = TRUE), r2 = factor(second, grades, ordered = TRUE),
+                        m1 = rnorm(60, 50, 10))
+  ratings$m2 <- ratings$m1 + rnorm(60, 0, 3)
+  run <- function(...) {
+    a <- audit_mark_translations(agreementClass$new(options = agreementOptions$new(...), data = ratings))
+    suppressWarnings(suppressMessages(a$run()))
+    a
+  }
+  cat_run <- run(vars = c("r1", "r2"), specificAgreement = TRUE, showSpecificAgreementGuide = TRUE,
+                 agreementHeatmap = TRUE, showAgreementHeatmapGuide = TRUE, showLevelInfo = TRUE)
+  num_run <- run(vars = c("m1", "m2"), tdi = TRUE, showTDIGuide = TRUE)
+  find <- function(a, name) {
+    hit <- NULL
+    walk <- function(el) {
+      if (identical(el$name, name)) hit <<- el
+      else if (inherits(el, "Group")) for (item in el$items) walk(item)
+    }
+    walk(a$results)
+    hit
+  }
+  for (panel in list(find(cat_run, "specificAgreementExplanation"), find(cat_run, "agreementHeatmapExplanation"),
+                     find(num_run, "tdiExplanation"))) {
+    expect_true(nzchar(panel$content), info = panel$name)
+    expect_identical(audit_unmarked_prose(panel$content), character(0), info = panel$name)
+    # the citations are still there, unmarked
+    expect_match(panel$content, "<em>[A-Za-z .]+</em> [0-9]{4}", info = panel$name)
+  }
+  private <- cat_run$.__enclos_env__$private
+  for (weights in c("equal", "squared"))
+    expect_identical(audit_unmarked_prose(private$.createWeightedKappaGuide(weights)), character(0), info = weights)
+  levels <- find(cat_run, "levelInfoTable")$asDF
+  expect_true(all(startsWith(as.character(levels$data_type), "~~")))
+  expect_true(all(startsWith(as.character(levels$note), "~~")))
+  # the cell used to start with a stray space
+  english <- agreementClass$new(options = agreementOptions$new(vars = c("r1", "r2"), showLevelInfo = TRUE), data = ratings)
+  suppressWarnings(suppressMessages(english$run()))
+  expect_identical(unique(as.character(find(english, "levelInfoTable")$asDF$note)), "Suitable for weighted kappa")
+})
+
+# Same advisory, helpers outside the R6 class: a file-level function cannot call .() (it has no
+#   `self`), so psychopdaROC's NRI/IDI cautions and enhancedROC's data check reached the table notes
+#   and the error notice in English. They take the analysis's translator as an argument now.
+test_that("file-level helpers of psychopdaROC and enhancedROC speak through the analysis's translator", {
+  skip_if(!length(audit_loaded(c("psychopdaROC", "enhancedROC"))) == 2, "psychopdaROC / enhancedROC not loaded")
+  mark <- function(text, n = 1) paste0("~~", text, "~~")
+  set.seed(5)
+  outcome <- rep(0:1, each = 30)
+  new <- rnorm(60, outcome); old <- rnorm(60, outcome * 0.5)
+  cautions <- character(0)
+  withCallingHandlers(
+    bootstrapIDI(new, old, outcome, n_boot = 20, translate = mark),
+    warning = function(w) { cautions <<- c(cautions, conditionMessage(w)); invokeRestart("muffleWarning") })
+  expect_true("~~Low number of bootstrap iterations may produce unreliable results~~" %in% cautions)
+  expect_error(bootstrapNRI(new, old, c(outcome[-1], 2), translate = mark), "^~~Actual values must be binary")
+  # untranslated for a direct R caller, as before
+  expect_error(bootstrapNRI(new, old, c(outcome[-1], 2)), "^Actual values must be binary")
+
+  checked <- validate_clinical_data(data.frame(), required_vars = "marker", translate = mark)
+  expect_false(checked$valid)
+  expect_true(all(startsWith(checked$errors, "~~")))
+  expect_identical(validate_clinical_data(data.frame())$errors[1], "Data contains no observations")
+
+  roc <- data.frame(d = factor(ifelse(outcome == 1, "D", "H")), a = new, b = old)
+  empty <- audit_mark_translations(enhancedROCClass$new(
+    options = enhancedROCOptions$new(outcome = "d", positiveClass = "D", validationNegative = "H", predictors = "a"),
+    data = roc[0, ]))
+  shown <- tryCatch({ suppressWarnings(empty$run()); "no error" }, error = conditionMessage)
+  expect_match(shown, "~~Data contains no observations~~", fixed = TRUE)
+  # a frozen-evaluation message the lookup did not know came through in English
+  frozen <- audit_mark_translations(enhancedROCClass$new(
+    options = enhancedROCOptions$new(outcome = "d", predictors = "a"), data = roc))$.__enclos_env__$private$.frozenError
+  expect_identical(frozen("Scores must be numeric."), "~~Scores must be numeric.~~")
+  expect_identical(frozen("Cluster IDs must be complete."), "~~Cluster IDs must be complete.~~")
+  expect_identical(frozen("not one of the fixed messages"), "not one of the fixed messages")
+
+  titled <- audit_mark_translations(psychopdaROCClass$new(
+    options = psychopdaROCOptions$new(dependentVars = c("a", "b"), classVar = "d", positiveClass = "D",
+                                      negativeClass = "H", showCriterionPlot = TRUE, showPrevalencePlot = TRUE),
+    data = roc))
+  suppressWarnings(suppressMessages(titled$run()))
+  expect_identical(titled$results$criterionPlot$get(key = "a")$title, "~~Sensitivity and Specificity vs. Threshold: a~~")
+  expect_identical(titled$results$prevalencePlot$get(key = "b")$title, "~~Predictive Values vs. Prevalence: b~~")
+})
+
+# Same advisory: citations are not translated, so each list lives in a method of its own that says
+#   so, and the gate keeps reading the prose around it. The latent-class log line is translated.
+test_that("nogoldstandard keeps its citations as published and translates the latent-class log line", {
+  skip_if(!length(audit_loaded("nogoldstandard")), "nogoldstandard not loaded")
+  set.seed(9)
+  latent <- rbinom(120, 1, .35)
+  result <- function(se, sp) factor(ifelse(rbinom(120, 1, ifelse(latent == 1, se, 1 - sp)) == 1, "pos", "neg"), c("neg", "pos"))
+  tests <- data.frame(t1 = result(.9, .9), t2 = result(.85, .92), t3 = result(.8, .95))
+  a <- audit_mark_translations(nogoldstandardClass$new(
+    options = nogoldstandardOptions$new(test1 = "t1", test1Positive = "pos", test2 = "t2", test2Positive = "pos",
+                                        test3 = "t3", test3Positive = "pos", method = "latent_class",
+                                        verbose = TRUE, showMethodGuide = TRUE),
+    data = tests))
+  suppressWarnings(suppressMessages(a$run()))
+  private <- a$.__enclos_env__$private
+  expect_length(private$.methodCitations("latent_class"), 4)
+  expect_identical(private$.methodCitations("all_positive"), character(0))
+  expect_match(private$.getMethodSpecificContent()$references, "<li>Linzer DA, Lewis JB. poLCA", fixed = TRUE)
+  expect_match(a$results$diagnostics$content, "LCA             : ~~[0-9]+ random start\\(s\\) used of [0-9]+ allowed")
 })

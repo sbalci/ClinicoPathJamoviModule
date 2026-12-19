@@ -1545,6 +1545,28 @@ diagnosticmetaClass <- R6::R6Class(
                 private$.methodTitle(method_used)))
         },
         
+        # One mada::phm() fit with an iteration budget. Reports whether it converged and
+        # silences the three mada warnings the caller already accounts for.
+        .phmFitOnce = function(mada_data, correction_control, iter_limit) {
+            # i18n-exempt: the literals are fragments of mada's warning text, matched with grepl(); never shown
+            hit_max <- FALSE
+            model <- withCallingHandlers(
+                mada::phm(mada_data, correction = 0.5,
+                          correction.control = correction_control,
+                          l = iter_limit),
+                warning = function(w) {
+                    msg <- conditionMessage(w)
+                    if (grepl("maximum number of iterations", msg, fixed = TRUE)) {
+                        hit_max <<- TRUE
+                        invokeRestart("muffleWarning")
+                    }
+                    if (grepl("non zero decimal places", msg, fixed = TRUE) ||
+                        grepl("very few primary studies", msg, fixed = TRUE))
+                        invokeRestart("muffleWarning")
+                })
+            list(model = model, converged = !hit_max)
+        },
+
         .performPHMSROCAnalysis = function(meta_data, mada_data) {
 
             if (!requireNamespace("mada", quietly = TRUE)) {
@@ -1632,24 +1654,8 @@ diagnosticmetaClass <- R6::R6Class(
                 #
                 # Retry with a large budget, use the converged fit, and refuse to
                 # present the numbers when even that does not converge.
-                phm_fit_once <- function(iter_limit) {
-                    hit_max <- FALSE
-                    model <- withCallingHandlers(
-                        mada::phm(mada_data, correction = 0.5,
-                                  correction.control = phm_correction_control,
-                                  l = iter_limit),
-                        warning = function(w) {
-                            msg <- conditionMessage(w)
-                            if (grepl("maximum number of iterations", msg, fixed = TRUE)) {
-                                hit_max <<- TRUE
-                                invokeRestart("muffleWarning")
-                            }
-                            if (grepl("non zero decimal places", msg, fixed = TRUE) ||
-                                grepl("very few primary studies", msg, fixed = TRUE))
-                                invokeRestart("muffleWarning")
-                        })
-                    list(model = model, converged = !hit_max)
-                }
+                phm_fit_once <- function(iter_limit)
+                    private$.phmFitOnce(mada_data, phm_correction_control, iter_limit)
 
                 phm_iter_note <- NULL
                 phm_converged <- TRUE

@@ -250,7 +250,11 @@ crosstable2Class <- if (requireNamespace('jmvcore'))
                     sty_term <- jmvcore::composeTerm(components = self$options$sty)
                     tabletangram <- tangram::html5(
                         tangram::tangram(
-                            formula,
+                            # A string, as in crosstable: tangram splits a formula
+                            # object with as.character(), and formula.tools (loaded
+                            # by logistf) replaces that method with one that returns
+                            # a single string, so tangram looked up "NA<group>".
+                            paste(deparse(formula), collapse = " "),
                             mydata,
                             transform = tangram::hmisc,
                             id = "tbl3",

@@ -40,7 +40,7 @@ test_that("IR2-01: LR+ is exactly 0 for TP = 0, FP > 0, with no correction notic
     expect_null(r$error)
     expect_identical(rf_row(r$res)$LRP, 0)                          # 0 / (3/83)
     expect_equal(rf_row(r$res)$LRN, (10 / 10) / (80 / 83), tolerance = 1e-12)
-    expect_false(grepl("Zero Cell Continuity Correction", r$res$notices$content, fixed = TRUE))
+    expect_false(grepl("Zero Cell Continuity Correction", .native_notice_text(r$res), fixed = TRUE))
 })
 
 test_that("IR2-01: LR- is exactly 0 for FN = 0, TN > 0, and the report prints 0.00", {
@@ -48,7 +48,7 @@ test_that("IR2-01: LR- is exactly 0 for FN = 0, TN > 0, and the report prints 0.
     expect_null(r$error)
     expect_equal(rf_row(r$res)$LRP, 5, tolerance = 1e-12)           # 1 / (10/50)
     expect_identical(rf_row(r$res)$LRN, 0)
-    expect_false(grepl("Zero Cell Continuity Correction", r$res$notices$content, fixed = TRUE))
+    expect_false(grepl("Zero Cell Continuity Correction", .native_notice_text(r$res), fixed = TRUE))
     expect_match(rf_text(r$res$clinicalReport$content),
                  "for negative results was 0.00", fixed = TRUE)
 })
@@ -57,7 +57,7 @@ test_that("IR2-01: an empty denominator is still corrected, and only that ratio"
     r <- rf_dc(rf_2x2(50, 0, 5, 45))
     expect_equal(rf_row(r$res)$LRP, 2323 / 28, tolerance = 1e-12)   # (50.5/56) / (0.5/46)
     expect_equal(rf_row(r$res)$LRN, 1 / 11, tolerance = 1e-12)      # raw
-    expect_match(r$res$notices$content, "Zero Cell Continuity Correction", fixed = TRUE)
+    expect_match(.native_notice_text(r$res), "Zero Cell Continuity Correction", fixed = TRUE)
     r <- rf_dc(rf_2x2(55, 5, 5, 0))
     expect_equal(rf_row(r$res)$LRN, (5.5 / 61) / (0.5 / 6), tolerance = 1e-12)
 })
@@ -72,7 +72,7 @@ test_that("IR2-01: an infinite ratio whose correction would fall to 1 or below i
     foot <- paste(r$res$comparisonTable$getCell(rowKey = "test_1", col = "LRN")$footnotes, collapse = " ")
     expect_match(foot, "TN = 0 makes LR- infinite", fixed = TRUE)
     expect_false(grepl("never negative", foot, fixed = TRUE))
-    expect_match(rf_text(r$res$notices$content), "no true negative was observed, so LR- is infinite", fixed = TRUE)
+    expect_match(rf_text(.native_notice_text(r$res)), "no true negative was observed, so LR- is infinite", fixed = TRUE)
 })
 
 # Fixture P (partial testing): 40 D / 40 N. t1 was not done on 12 diseased cases on which t2 is
@@ -141,7 +141,7 @@ test_that("IR2-04: variables chosen before their levels give a quiet INFO, not a
                test1Positive = NULL, test1Negative = NULL,
                test2Positive = NULL, test2Negative = NULL)
     expect_null(r$error)
-    notices <- rf_text(r$res$notices$content)
+    notices <- rf_text(.native_notice_text(r$res))
     expect_match(notices, "Levels Not Yet Selected", fixed = TRUE)
     expect_match(notices, "Reference positive, Reference negative, Test 1 positive level", fixed = TRUE)
     expect_false(grepl("Validation failed|Missing Positive Levels", notices))
@@ -159,7 +159,7 @@ test_that("IR2-05: the extra-level error names the current checkbox title", {
     d <- rf_fixP(); d$t1 <- factor(ifelse(is.na(d$t1), "ND", as.character(d$t1)))
     r <- rf_dc(d)
     expect_false(is.null(r$error))
-    notices <- rf_text(r$res$notices$content)
+    notices <- rf_text(.native_notice_text(r$res))
     expect_match(notices, "Select 'Selected positive and negative levels only'", fixed = TRUE)
     expect_false(grepl("Exclude other observed levels", notices, fixed = TRUE))
 })

@@ -1,6 +1,7 @@
 # Category direction is defined only for two determinate ordinal readings.
 # Nondiagnostic is an adequacy state, never the lowest severity category.
 .paReaderTransitions <- function(d) {
+  . <- .callerTranslator(parent.frame())   # jmvcore's .() needs `self`; a file-level helper has none
   empty <- list(readerTransitionsTable = data.frame(), readerTransitionMatrix = data.frame())
   if (!isTRUE(d$options$readerTransitions)) return(empty)
   if (d$options$readerWorkflow != "ordinal_cutoff") return(empty)
@@ -9,7 +10,7 @@
     if (any(!nzchar(labels))) return(empty)
     idx <- match(labels, d$vars)
     if (anyNA(idx) || idx[1] == idx[2]) {
-      stop("Select distinct baseline and comparison reader column names for transitions.")
+      stop(.("Select distinct baseline and comparison reader column names for transitions."))
     }
     pairs <- list(idx); names(pairs) <- paste(labels, collapse = " to ")
   } else {
@@ -36,10 +37,10 @@
       sum(sa == "nondiagnostic" & sb == "nondiagnostic"), sum(!obs))
     denominator <- c(rep(sum(det), 5), rep(sum(obs), 3), length(obs))
     summaries[[p]] <- data.frame(pair = names(pairs)[p],
-      transition = c("Unchanged category", "Higher category", "Lower category",
-        "Negative to positive", "Positive to negative", "Became determinate",
-        "Became nondiagnostic", "Nondiagnostic in both", "Missing/unmapped pair"),
-      population = c(rep("Both determinate", 5), rep("Both observed", 3), "All case pairs"),
+      transition = c(.("Unchanged category"), .("Higher category"), .("Lower category"),
+        .("Negative to positive"), .("Positive to negative"), .("Became determinate"),
+        .("Became nondiagnostic"), .("Nondiagnostic in both"), .("Missing/unmapped pair")),
+      population = c(rep(.("Both determinate"), 5), rep(.("Both observed"), 3), .("All case pairs")),
       numerator = counts, denominator = denominator,
       estimate = ifelse(denominator > 0, counts / denominator, NA_real_))
     categories <- c(d$scale, if (has_nd) nd_lbl)

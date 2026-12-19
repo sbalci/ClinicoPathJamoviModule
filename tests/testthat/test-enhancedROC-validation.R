@@ -50,7 +50,7 @@ erv_cell <- function(tab, key, col) {
     if (nrow(r) != 1L) return(NA)
     r[[col]][1]
 }
-erv_notices <- function(res) as.character(res$results$notices$content)
+erv_notices <- function(res) as.character(.native_notice_text(res$results))
 erv_psi <- function(cs, ct) outer(cs, ct, ">") + 0.5 * outer(cs, ct, "==")
 erv_delong <- function(cs, ct) {               # DeLong, DeLong & Clarke-Pearson (1988) placement values
     psi <- erv_psi(cs, ct)
@@ -749,9 +749,11 @@ test_that("calibration slope: no reading under (quasi-)separation, and a slope o
     # quasi-complete separation: events and non-events share only the 0.5 level
     quasi <- cal(c(rep(0.2, 29), 0.5, 0.5, rep(0.8, 29)), c(rep(0, 29), 0, 1, rep(1, 29)))
     expect_match(quasi$getCell("interpretation", rowKey = "p")$value, "^No reading")
-    # overlapping outcomes keep their slope: 0/1 risks sit at logits -10 / 10 with 2/30 and 28/30 events
+    # overlapping outcomes keep their slope: 0/1 risks are clamped to 1e-6 and 1 - 1e-6 on the probability
+    # scale (2026-11-30; they used to sit at logits -10 / 10), with 2/30 and 28/30 events
     ov <- cal(c(rep(0, 30), rep(1, 30)), c(rep(0, 28), rep(1, 2), rep(0, 2), rep(1, 28)))
-    expect_equal(unname(ov$getCell("calibration_slope", rowKey = "p")$value), qlogis(28 / 30) / 10, tolerance = 1e-6)
+    expect_equal(unname(ov$getCell("calibration_slope", rowKey = "p")$value),
+                 qlogis(28 / 30) / qlogis(1 - 1e-6), tolerance = 1e-6)
     # a slope of 1.100143 is 1.1 at 3 dp, inside [0.9, 1.1] (abs(1.1 - 1) <= 0.1 is FALSE in floating point)
     set.seed(1552)
     p <- round(rbeta(400, 2, 3), 4)
@@ -939,7 +941,7 @@ test_that("the narrative panels are emptied and hidden when a run stops before w
     suppressWarnings(pr$a$run())
     # library-audit 2026-10-23 meddecide [MEDIUM] DONE: the old report is cleared ("<div></div>"), not hidden
     expect_identical(pr$a$results$results$clinicalReport$content, "<div></div>")
-    expect_match(as.character(pr$a$results$results$notices$content), "Choose the positive class", fixed = TRUE)
+    expect_match(as.character(.native_notice_text(pr$a$results$results)), "Choose the positive class", fixed = TRUE)
 })
 
 test_that("the AUC definition is one whole sentence, not a phrase spliced into 'The AUC is %s.'", {

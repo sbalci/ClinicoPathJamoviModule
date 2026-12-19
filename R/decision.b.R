@@ -543,8 +543,8 @@ decisionClass <- if (requireNamespace("jmvcore"))
             },
 
             # Add a notice to the collection
-            # `refs`: the 00refs keys the notice's own text relies on. The notices item is
-            # always visible, so .renderNotices() lists only the sources of the notices shown.
+            # `refs`: the 00refs keys the notice's own text relies on. They travel with the
+            # banner, so the analysis lists only the sources of the notices shown.
             .addNotice = function(type, title, content, refs = character(0)) {
                 private$.noticeList[[length(private$.noticeList) + 1]] <- list(
                     type = type,
@@ -554,68 +554,12 @@ decisionClass <- if (requireNamespace("jmvcore"))
                 )
             },
 
-            # Render collected notices as HTML
+            # Render collected notices
             .renderNotices = function() {
-                # The references in the yaml would otherwise be listed on every run, beside
-                # notices that are not shown (a user copying the analysis references would
-                # cite Haldane-Anscombe with no zero cell). setRefs() is sent with each run's
-                # results and never restored from a saved one, so this is what jamovi lists.
-                self$results$notices$setRefs(unique(unlist(lapply(private$.noticeList, `[[`, "refs"))))
-                if (length(private$.noticeList) == 0) {
-                    # Clear, do not just return: jamovi keeps the previous content, so a
-                    # warning from an earlier run would sit beside numbers that no longer
-                    # support it. Matches decisioncalculator.b.R:32. "<div></div>", not "":
-                    # the client skips an empty Html update, so "" left the old panel up.
-                    self$results$notices$setContent("<div></div>")
-                    return()
-                }
-
-                # Map notice types to a tint, a border colour and a severity word
-                typeStyles <- list(
-                    # Translucent rgba tints, not opaque pastels: they composite over
-                    # either jamovi theme instead of painting a white block into the
-                    # dark one. Same palette as the reference implementation in
-                    # waterfall.b.R.
-                    #
-                    # `label` carries the severity in WORDS. The `color` field and the
-                    # coloured <strong> wrapper were removed (rightly -- an opaque hex is
-                    # not theme-safe) but nothing replaced the signal, leaving an ERROR
-                    # that explains why every table is empty looking like an INFO to any
-                    # reader, and identical to a STRONG_WARNING for a colour-blind one.
-                    # A word is theme-safe, translatable and legible at a glance.
-                    ERROR = list(bgcolor = "rgba(220, 38, 38, 0.10)", border = "#fca5a5", label = .("Error")),
-                    STRONG_WARNING = list(bgcolor = "rgba(234, 88, 12, 0.10)", border = "#fdba74", label = .("Important warning")),
-                    WARNING = list(bgcolor = "rgba(202, 138, 4, 0.12)", border = "#fde047", label = .("Warning")),
-                    INFO = list(bgcolor = "rgba(37, 99, 235, 0.08)", border = "#93c5fd", label = .("Note"))
-                )
-
-                html <- "<div style='margin: 10px 0;'>"
-
-                # Most severe first. Notices are raised in code order, so the worse-than-chance
-                # ERROR (.validateDiscrimination, late in .run) sat below every missing-data and
-                # sample-size note. order() is stable: same-severity notices keep their order.
-                severity <- c(ERROR = 1, STRONG_WARNING = 2, WARNING = 3, INFO = 4)
-                rank <- severity[vapply(private$.noticeList, `[[`, "", "type")]
-                for (notice in private$.noticeList[order(rank)]) {
-                    style <- typeStyles[[notice$type]] %||% typeStyles$INFO
-
-                    html <- paste0(html,
-                        "<div style='background-color: ", style$bgcolor, "; ",
-                        "border-left: 4px solid ", style$border, "; ",
-                        "padding: 12px; margin: 8px 0; border-radius: 4px;'>",
-                        "<strong>",
-                        # No leading space: `style$icon, " "` with an empty icon emitted
-                        # one inside every <strong>.
-                        private$.safeHtmlOutput(style$label), ": ",
-                        private$.safeHtmlOutput(notice$title), "</strong><br>",
-                        "<span style='color: inherit;'>", private$.safeHtmlOutput(notice$content), "</span>",
-                        "</div>"
-                    )
-                }
-
-                html <- paste0(html, "</div>")
-
-                self$results$notices$setContent(html)
+                # Native jmvcore::Notice banners through the module's shared renderer: most severe
+                # first, one banner per notice ("title: content"), each carrying its own references,
+                # and a previous run's banners hidden when this run has nothing to say.
+                .renderNativeNotices(self, private$.noticeList)
             },
 
             # Enhanced input validation for categorical diagnostic data

@@ -153,13 +153,24 @@ test_that("confidence intervals are present for every method", {
         expect_false(any(is.na(got$conf_high)), info = ty)
         expect_true(all(got$conf_low <= got$r & got$r <= got$conf_high), info = ty)
         if (ty == "robust") {
-            # VAL-JJCORRMAT-08: Winsorized Pearson CI uses Wilcox's effective
-            # df = h - 2 (t_{h-2} / sqrt(n - 3)) rather than correlation's
-            # unadjusted qnorm / sqrt(n - 3), which under-covered in simulation.
-            n_obs <- nrow(d)
-            df_w  <- n_obs - 2L * floor(0.2 * n_obs) - 2L
-            exp_lo <- tanh(atanh(got$r) - stats::qt(0.975, df = df_w) / sqrt(n_obs - 3))
-            expect_equal(got$conf_low, exp_lo, tolerance = 1e-12)
+            # The Winsorized interval is a percentile bootstrap (Wilcox 2012, Sec. 9.3.4);
+            # the Fisher-z form it replaced under-covers when rho != 0. Oracle: our own
+            # bootstrap (4000 resamples, another seed). 0.08 covers the Monte Carlo error of
+            # the module's 599 resamples; the Fisher-z limits differ by up to 0.11 here.
+            win <- function(v) {
+                s <- sort(v); g <- floor(0.2 * length(v))
+                pmin(pmax(v, s[g + 1L]), s[length(v) - g])
+            }
+            ref <- withr::with_seed(9871, vapply(seq_len(nrow(got)), function(i) {
+                x <- d[[got$var1[i]]]; y <- d[[got$var2[i]]]
+                b <- replicate(4000, {
+                    k <- sample.int(length(x), replace = TRUE)
+                    stats::cor(win(x[k]), win(y[k]))
+                })
+                unname(stats::quantile(b, c(0.025, 0.975)))
+            }, numeric(2)))
+            expect_lt(max(abs(got$conf_low - ref[1, ])), 0.08)
+            expect_lt(max(abs(got$conf_high - ref[2, ])), 0.08)
         } else {
             expect_equal(got$conf_low, cm_ggcorrmat_ref(d, type = ty)$CI_low,
                          tolerance = 1e-12)
@@ -203,7 +214,7 @@ test_that("a missing grouping value does not become a group of NA correlations",
 
     expect_setequal(unique(tab$group), c("X", "Y"))
     expect_false(any(is.na(tab$r)))
-    expect_match(a$results$warnings$content, "no value for the grouping variable")
+    expect_match(.native_notice_text(a$results), "no value for the grouping variable")
 })
 
 
@@ -223,11 +234,10 @@ test_that("the completion notice actually reaches the user", {
     # It was appended to private$.warnings from .plot(), which runs after
     # .displayWarnings() has already consumed the list, so it never rendered.
     a <- cm_run()
-    expect_true(a$results$warnings$visible)
-    expect_match(a$results$warnings$content, "Computed 6 zero-order Pearson correlations")
+    expect_match(.native_notice_text(a$results), "Computed 6 zero-order Pearson correlations")
 
     a_partial <- cm_run(partial = TRUE)
-    expect_match(a_partial$results$warnings$content, "partial")
+    expect_match(.native_notice_text(a_partial$results), "partial")
 })
 
 
@@ -331,20 +341,20 @@ test_that("the missing-data exclusion count survives to the user", {
     d <- cm_data()
     d$b[1:15] <- NA
     a <- cm_run(d, naHandling = "listwise")
-    expect_match(a$results$warnings$content, "15 of 60 rows (25%) were excluded", fixed = TRUE)
-    expect_match(a$results$warnings$content, "45 rows were analysed", fixed = TRUE)
+    expect_match(.native_notice_text(a$results), "15 of 60 rows (25%) were excluded", fixed = TRUE)
+    expect_match(.native_notice_text(a$results), "45 rows were analysed", fixed = TRUE)
     expect_false(grepl("Preparing correlation analysis options",
                        a$results$todo$content, fixed = TRUE))
 
     # a second run on the same object hits the .prepareData cache; the message
     # must still be there
     a$.__enclos_env__$private$.run()
-    expect_match(a$results$warnings$content, "15 of 60 rows", fixed = TRUE)
+    expect_match(.native_notice_text(a$results), "15 of 60 rows", fixed = TRUE)
 
     # pairwise keeps every row, so there is nothing to disclose
     b <- cm_run(d, naHandling = "pairwise")
     expect_false(grepl("were excluded because they had a missing value",
-                       b$results$warnings$content, fixed = TRUE))
+                       .native_notice_text(b$results), fixed = TRUE))
 })
 
 

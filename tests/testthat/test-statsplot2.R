@@ -724,15 +724,12 @@ describe("statsplot2 Error Handling", {
       value = numeric(0)
     )
 
-    result <- statsplot2(
+    expect_error(statsplot2(
       data = empty_data,
       dep = "value",
       group = "group",
       direction = "independent"
-    )
-
-    expect_s3_class(result, "Group")
-    # Should handle with informative error
+    ), "The dataset has no rows")
   })
 
   test_that("handles all NA values gracefully", {
@@ -741,15 +738,12 @@ describe("statsplot2 Error Handling", {
       value = c(NA, NA, NA, NA)
     )
 
-    result <- statsplot2(
-      data = test_data,
-      dep = "value",
-      group = "group",
-      direction = "independent"
-    )
-
-    expect_s3_class(result, "Group")
-    # Should handle with informative error
+    msg <- tryCatch({
+      statsplot2(data = test_data, dep = "value", group = "group", direction = "independent")
+      ""
+    }, error = conditionMessage)
+    expect_match(msg, "'value' has insufficient non-missing values")
+    expect_false(grepl("unknown", msg))   # no internal plot code in the message
   })
 })
 

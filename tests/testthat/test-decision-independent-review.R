@@ -148,30 +148,38 @@ test_that("references: the suspicious ones are gone from decision and every rema
   expect_true(all(c("Fagan1975", "Fagan") %in% item_refs("plot1")))
   # Added 2026-09-26 (reference-gap review, each attachment accepted by two skeptics): every
   # claim an item shows carries its source on that item.
-  expect_true(all(c("ClopperPearson1934", "youden1950", "UsherSmith2016") %in% item_refs("notices")))
+  # Notices are native banners since 2026-12-19: their sources are named where each notice is
+  # raised (`refs =` in .addNotice()) and travel with the banner, not with a results item.
+  backend <- paste(readLines(testthat::test_path("..", "..", "R", "decision.b.R"), warn = FALSE), collapse = "\n")
+  notice_refs <- unique(unlist(regmatches(backend, gregexpr('(?<=refs = c\\()[^)]*', backend, perl = TRUE))))
+  notice_refs <- unique(unlist(regmatches(notice_refs, gregexpr('[A-Za-z][A-Za-z0-9]+', notice_refs))))
+  expect_true(all(c("ClopperPearson1934", "youden1950", "UsherSmith2016") %in% notice_refs))
   expect_true("Ying2020" %in% item_refs("nTable"))                # independence note
   expect_true("Alberg2004" %in% item_refs("ratioTable"))          # sample-accuracy note
   expect_true(all(c("haldane1956", "anscombe1956") %in% item_refs("epirTable_number")))
   expect_true(all(c("ClopperPearson1934", "Simel1991", "AgrestiCaffo2000", "Ying2020", "Valenstein1990")
                   %in% item_refs("aboutAnalysis")))
-  all_refs <- unique(c(unlist(lapply(spec$items, `[[`, "refs")), unlist(spec$refs)))
+  all_refs <- unique(c(unlist(lapply(spec$items, `[[`, "refs")), unlist(spec$refs), notice_refs))
   known <- names(read_utf8(refs_yaml)$refs)
   expect_true(length(known) > 0 && all(nzchar(known)) && !anyDuplicated(known))
   expect_length(setdiff(all_refs, known), 0)
 })
 
 test_that("references listed at run time follow what the output shows", {
-  # The notices item is always visible, so its references are set per run from the notices
+  # Each notice banner carries the references of its own text, so the list follows the notices
   # actually raised; Haldane and Anscombe are cited only when a zero cell was corrected.
   clean <- ir_run(ir_mk(231, 32, 27, 54))       # n 344, smallest cell 27: no notice at all
-  expect_length(clean$notices$getRefs(), 0)
+  expect_length(.native_notice_refs(clean), 0)
   expect_false(any(c("haldane1956", "anscombe1956") %in% clean$ratioTable$getRefs()))
 
   zero <- ir_run(ir_mk(20, 0, 5, 15))           # FP = 0: continuity correction applied
-  expect_true(all(c("haldane1956", "anscombe1956") %in% zero$notices$getRefs()))
+  expect_true(all(c("haldane1956", "anscombe1956") %in% .native_notice_refs(zero)))
   expect_true(all(c("haldane1956", "anscombe1956") %in% zero$ratioTable$getRefs()))
 
   small <- ir_run(ir_mk(5, 1, 2, 3))            # n 11 with a cell of 1
-  expect_true(all(c("Buderer1996", "ClopperPearson1934") %in% small$notices$getRefs()))
-  expect_false("Schuetz2012" %in% small$notices$getRefs())   # no level was excluded
+  expect_true(all(c("Buderer1996", "ClopperPearson1934") %in% .native_notice_refs(small)))
+  expect_false("Schuetz2012" %in% .native_notice_refs(small))   # no level was excluded
+  # and jamovi collects them from the visible banners
+  expect_true("Buderer1996" %in% small$getRefs(recurse = TRUE))
+  expect_false("Buderer1996" %in% clean$getRefs(recurse = TRUE))
 })

@@ -33,14 +33,12 @@ test_that("lollipop handles all missing values in dep", {
   test_data_all_na <- lollipop_small
   test_data_all_na$measurement <- as.numeric(NA)
 
-  result <- lollipop(
+  expect_error(lollipop(
     data = test_data_all_na,
     dep = "measurement",
     group = "category",
     highlight = NULL
-  )
-  expect_s3_class(result, "lollipopResults")
-  expect_match(result$todo$content, "No complete cases|missing|Error", ignore.case = TRUE)
+  ), "has no observed values")
 })
 
 test_that("lollipop handles missing values in group variable", {
@@ -65,8 +63,8 @@ test_that("lollipop handles missing values in group variable", {
 
 test_that("lollipop handles very small datasets", {
 
-  # 3 observations
-  tiny_data <- lollipop_small[1:3, ]
+  # 3 observations, one from each of three categories (the rows are sorted by category)
+  tiny_data <- lollipop_small[c(1, 4, 7), ]
 
   result <- lollipop(
     data = tiny_data,
@@ -82,13 +80,12 @@ test_that("lollipop handles single group", {
   single_group_data <- lollipop_test %>%
     filter(treatment_group == "Control")
 
-  result <- lollipop(
+  expect_error(lollipop(
     data = single_group_data,
     dep = "hemoglobin",
     group = "treatment_group",
     highlight = NULL
-  )
-  expect_s3_class(result, "lollipopResults")
+  ), "at least 2 different categories")
 })
 
 # ═══════════════════════════════════════════════════════════
@@ -319,7 +316,7 @@ test_that("lollipop handles non-existent highlight level", {
     useHighlight = TRUE,
     highlight = "NonexistentGroup"
   )
-  expect_match(as.character(res$notices$content),
+  expect_match(.native_notice_text(res),
                "NonexistentGroup does not occur in the grouping variable")
   # ...and the chart is still drawn, with highlighting simply switched off
   expect_gt(nrow(res$plot$state$data), 0)
@@ -329,19 +326,10 @@ test_that("lollipop handles non-existent highlight level", {
 # 10. Empty Dataset
 # ═══════════════════════════════════════════════════════════
 
-test_that("lollipop returns quietly on an empty dataset", {
-  # This analysis reports through jamovi's notice system, not R conditions:
-  # .run() catches jmvcore::reject() into the `todo` panel and emits warnings as
-  # notices. expect_error/expect_warning therefore see nothing. Assert what the
-  # user is actually shown.
-  .lol_txt <- function(x) gsub("[[:space:]]+", " ", gsub("<[^>]*>", " ", as.character(x)))
-
-  empty_data <- lollipop_small[0, ]
-  res <- lollipop(data = empty_data, dep = "measurement", group = "category",
-                  highlight = NULL)
-  # .run() exits early on zero rows; summary table retains its .init() row skeleton
-  expect_s3_class(res, "lollipopResults")
-  expect_true(all(is.na(res$summary$asDF$value) | res$summary$asDF$value == ""))
+test_that("lollipop refuses an empty dataset with a reason", {
+  expect_error(lollipop(data = lollipop_small[0, ], dep = "measurement", group = "category",
+                        highlight = NULL),
+               "The dataset has no rows")
 })
 
 # ═══════════════════════════════════════════════════════════

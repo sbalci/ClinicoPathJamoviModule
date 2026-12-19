@@ -44,14 +44,14 @@ test_that("DC-21-02 an exact 1:3 split also discloses case-control sampling; 1:1
   set.seed(5)
   mk <- function(ne, nn) data.frame(y = factor(rep(c("event", "none"), c(ne, nn)), c("none", "event")),
                                     r = c(runif(ne, 0.2, 0.9), runif(nn, 0.05, 0.6)))
-  has <- function(res) grepl("Outcome Split Matches a Case-Control Ratio", res$notices$content, fixed = TRUE)
+  has <- function(res) grepl("Outcome Split Matches a Case-Control Ratio", .native_notice_text(res), fixed = TRUE)
   r13 <- rf_run(mk(50, 150))
   expect_true(has(r13))
-  expect_match(r13$notices$content, "exact 1:3 ratio", fixed = TRUE)
-  expect_match(r13$notices$content, "25.0% prevalence", fixed = TRUE)
+  expect_match(.native_notice_text(r13), "exact 1:3 ratio", fixed = TRUE)
+  expect_match(.native_notice_text(r13), "25.0% prevalence", fixed = TRUE)
   # More events than non-events: the ratio is printed events:non-events (3:1), not 1:3.
   r31 <- rf_run(mk(60, 20))
-  expect_match(r31$notices$content, "exact 3:1 ratio", fixed = TRUE)
+  expect_match(.native_notice_text(r31), "exact 3:1 ratio", fixed = TRUE)
   expect_true(has(rf_run(mk(60, 60))))
   expect_false(has(rf_run(mk(50, 151))))      # not an exact ratio
   expect_false(has(rf_run(mk(30, 150))))      # 1:5 is outside the 1:1-1:4 band
@@ -65,8 +65,8 @@ test_that("DC-21-03 messages name the controls by their current labels", {
   d <- data.frame(y = factor(ifelse(rbinom(n, 1, p) == 1, "event", "none"), c("none", "event")),
                   r = p)
   inv <- rf_run(d, outcomePositive = "none")
-  expect_match(inv$notices$content, "Possible Inversion", fixed = TRUE)
-  expect_false(grepl("Positive Outcome Level", inv$notices$content, fixed = TRUE))
+  expect_match(.native_notice_text(inv), "Possible Inversion", fixed = TRUE)
+  expect_false(grepl("Positive Outcome Level", .native_notice_text(inv), fixed = TRUE))
   d$rule <- factor(sample(c("a", "b", "c"), n, replace = TRUE))
   err <- tryCatch(rf_run(d, clinicalDecisionRule = TRUE, decisionRuleVar = "rule",
                          decisionRulePositive = "a"), error = function(e) conditionMessage(e))

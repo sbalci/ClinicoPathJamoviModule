@@ -120,6 +120,10 @@ nomogrammer <- function(Prevalence,
                         Colors = c(pos = "red", neg = "blue"),
                         LegendLabels = NULL,
                         PercentAccuracy = 1) {
+    # i18n-exempt: every label drawn on the figure arrives translated from the caller (Title,
+    #   PriorLabel, PosteriorLabel, DetailLabels, LegendLabels). What is left here are argument
+    #   checks for R callers - the analyses validate their inputs first - and the Verbose console
+    #   block, which cotest, decision and decisioncalculator all switch off
 
     ######################################
     ########## Helper Functions ##########
