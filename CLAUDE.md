@@ -433,7 +433,9 @@ one of its analyses. Rules that came out of the conversion:
 - An entry is `list(type, title, content[, refs])` and renders as one line, "title: content". When
   the title is itself a sentence ("Sparse categories."), pass one `content` string and no `title`.
 - Text that needs a bold figure or several paragraphs is not a notice. It stays in an Html panel that
-  is not a notice channel (the kappaSize calculators' `methodology`).
+  is not a notice channel (the kappaSize calculators' `methodology`). If such a panel's name or
+  title says warning, error, notice or message, the gate counts it as a second channel; a panel
+  kept on purpose gets `# notice-panel: <item name> <why>` in its `.r.yaml`.
 - Before removing a results item, grep the backend for `$<name>` **and** `"<name>"`, and every `.()`
   sentence for the panel's title ("see the Important Information panel").
 - `python3 tools/release_gate.py --root ../<module>` prints `notice channels (shipped)`, the

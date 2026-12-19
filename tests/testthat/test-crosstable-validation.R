@@ -283,7 +283,7 @@ test_that("C20 C21 excl=TRUE ignores unselected NA columns and normalizes NA fac
                                       sty = sty, excl = TRUE, showSMD = TRUE))
     rc <- suppressWarnings(crosstable(data = d_clean, vars = c("x_cont", "x_bin"), group = "grp",
                                       sty = sty, excl = TRUE, showSMD = TRUE))
-    expect_false(rd$errorNotice$visible, info = sty)
+    expect_false(.native_notice_has(rd, "ERROR"), info = sty)
     expect_equal(rd$smdTable$asDF$smd, rc$smdTable$asDF$smd, tolerance = 1e-12, info = sty)
   }
 })
@@ -292,18 +292,18 @@ test_that("C25 C27 guard thresholds fire cleanly at threshold-1, threshold, thre
   # Oracle: documented thresholds n<10 / n<20, min_group<5, missing>20%
   mk_n <- function(n) data.frame(grp = factor(c(rep("A", floor(n/2)), rep("B", n - floor(n/2)))),
                                  x = seq_len(n) + 0.1)
-  expect_match(val_ct_text(suppressWarnings(crosstable(data = mk_n(9),  vars = "x", group = "grp", sty = "arsenal"))$dataQualityNotice$content),
-               "STRONG_WARNING: Very small sample size")
-  expect_match(val_ct_text(suppressWarnings(crosstable(data = mk_n(10), vars = "x", group = "grp", sty = "arsenal"))$dataQualityNotice$content),
-               "WARNING: Very small sample size")
+  expect_true(.native_notice_has(suppressWarnings(crosstable(data = mk_n(9),  vars = "x", group = "grp", sty = "arsenal")),
+                                 "STRONG_WARNING", "Very small sample size"))
+  expect_true(.native_notice_has(suppressWarnings(crosstable(data = mk_n(10), vars = "x", group = "grp", sty = "arsenal")),
+                                 "WARNING", "Very small sample size"))
   expect_false(grepl("Very small sample size",
-                     val_ct_text(suppressWarnings(crosstable(data = mk_n(20), vars = "x", group = "grp", sty = "arsenal"))$dataQualityNotice$content)))
+                     val_ct_text(.native_notice_text(suppressWarnings(crosstable(data = mk_n(20), vars = "x", group = "grp", sty = "arsenal"))))))
 
   d_m20 <- data.frame(grp = factor(rep(c("A", "B"), each = 50)), x = c(rep(NA_real_, 20), 1:80 + 0.1))
   d_m21 <- data.frame(grp = factor(rep(c("A", "B"), each = 50)), x = c(rep(NA_real_, 21), 1:79 + 0.1))
   expect_false(grepl("High missing data",
-                     val_ct_text(suppressWarnings(crosstable(data = d_m20, vars = "x", group = "grp", sty = "arsenal"))$dataQualityNotice$content)))
-  expect_match(val_ct_text(suppressWarnings(crosstable(data = d_m21, vars = "x", group = "grp", sty = "arsenal"))$dataQualityNotice$content),
+                     val_ct_text(.native_notice_text(suppressWarnings(crosstable(data = d_m20, vars = "x", group = "grp", sty = "arsenal"))))))
+  expect_match(val_ct_text(.native_notice_text(suppressWarnings(crosstable(data = d_m21, vars = "x", group = "grp", sty = "arsenal")))),
                "High missing data in x \\(21%\\)")
 })
 
@@ -398,7 +398,7 @@ test_that("C28 VAL-crosstable-05 grouping variable included in vars is cleanly r
   d <- val_ct_tiny()
   for (sty in c("gtsummary", "arsenal", "finalfit", "nejm")) {
     res <- suppressWarnings(crosstable(data = d, vars = c("x_cont", "grp"), group = "grp", sty = sty))
-    expect_true(res$errorNotice$visible || .native_notice_has(res, "ERROR"), info = sty)
+    expect_true(.native_notice_has(res, "ERROR"), info = sty)
   }
 })
 
@@ -430,7 +430,7 @@ test_that("C28 VAL-crosstable-08 large sparse 4x4 Fisher in gtsummary reports va
   res <- suppressWarnings(crosstable(data = d_big4, vars = "cat", group = "grp",
                                      sty = "gtsummary", pcat = "chisq"))
   tb <- val_ct_table(res$tablestyle3$content)
-  expect_true(is.finite(val_ct_num(tb[1, "p-value"])) || res$errorNotice$visible || grepl("Fisher|workspace", .native_notice_text(res)))
+  expect_true(is.finite(val_ct_num(tb[1, "p-value"])) || .native_notice_has(res, "ERROR") || grepl("Fisher|workspace", .native_notice_text(res)))
 })
 
 test_that("C26 C27 VAL-crosstable-09 chi-square and 2x2 Yates notices only fire for variables tested by chi-square", {
@@ -440,7 +440,7 @@ test_that("C26 C27 VAL-crosstable-09 chi-square and 2x2 Yates notices only fire 
     sc5   = c(1,1,2,2,3,3,4,4,5,5, 1,2,2,3,3,4,4,5,5,5)
   )
   ra <- suppressWarnings(crosstable(data = d, vars = c("bin01", "sc5"), group = "grp", sty = "arsenal"))
-  expect_false(grepl("chi-square approximation is unreliable", val_ct_text(ra$dataQualityNotice$content)))
+  expect_false(grepl("chi-square approximation is unreliable", val_ct_text(.native_notice_text(ra))))
   expect_false(grepl("two-by-two table.*bin01", ra$notes$content))
 })
 
@@ -545,7 +545,7 @@ test_that("AUD-crosstable-07 one-arm all-NA variable warns without crashing fina
   for (sty in c("finalfit", "arsenal", "gtsummary")) {
     res <- suppressWarnings(crosstable(data = d, vars = c("x_ok", "x_one_arm"),
                                        group = "grp", sty = sty, showSMD = TRUE))
-    expect_false(res$errorNotice$visible, info = sty)
+    expect_false(.native_notice_has(res, "ERROR"), info = sty)
     expect_match(.native_notice_text(res), "x_one_arm", info = sty)
     expect_true(is.finite(val_ct_smd(res, "x_ok")$smd), info = sty)
   }
@@ -566,10 +566,10 @@ test_that("VAL-crosstable-07 Behrens-Fisher unequal-variance warning fires for p
   ra_hom <- suppressWarnings(crosstable(data = d_hom, vars = "x", group = "grp", sty = "arsenal", cont = "mean"))
   rg_het <- suppressWarnings(crosstable(data = d_het, vars = "x", group = "grp", sty = "gtsummary", cont = "mean"))
 
-  expect_match(val_ct_text(ra_het$dataQualityNotice$content), "STRONG_WARNING: Unequal group variances")
-  expect_match(val_ct_text(rf_het$dataQualityNotice$content), "STRONG_WARNING: Unequal group variances")
-  expect_false(grepl("Unequal group variances", val_ct_text(ra_hom$dataQualityNotice$content)))
-  expect_false(grepl("Unequal group variances", val_ct_text(rg_het$dataQualityNotice$content)))
+  expect_true(.native_notice_has(ra_het, "STRONG_WARNING", "Unequal group variances"))
+  expect_true(.native_notice_has(rf_het, "STRONG_WARNING", "Unequal group variances"))
+  expect_false(grepl("Unequal group variances", val_ct_text(.native_notice_text(ra_hom))))
+  expect_false(grepl("Unequal group variances", val_ct_text(.native_notice_text(rg_het))))
 })
 
 test_that("VAL-crosstable-13 AUD-crosstable-09 VAL-crosstable-18 quantile type, independence disclosure, and panel titles", {
@@ -598,7 +598,7 @@ test_that("R reserved-word column names (In, Repeat, Function) succeed across al
   for (sty in c("gtsummary", "arsenal", "finalfit", "nejm", "lancet", "hmisc")) {
     res <- suppressWarnings(crosstable(data = d, vars = c("Repeat", "Function"),
                                        group = "In", sty = sty, showSMD = TRUE, showSummary = TRUE))
-    expect_false(res$errorNotice$visible, info = sty)
+    expect_false(.native_notice_has(res, "ERROR"), info = sty)
     expect_true(all(is.finite(res$smdTable$asDF$smd)), info = sty)
     expect_equal(as.character(res$smdTable$asDF$variable), c("Repeat", "Function"), info = sty)
     expect_match(val_ct_text(res$summary$content), "Repeat", info = sty)
@@ -640,7 +640,7 @@ test_that("Security fixes: arsenal notest() passes jmvcore::asFormula and asSour
   )
   # Finding #1: constant variable triggers notest() through jmvcore::asFormula()
   ra <- suppressWarnings(crosstable(data = d, vars = c("x", "cst"), group = "arm", sty = "arsenal"))
-  expect_false(ra$errorNotice$visible)
+  expect_false(.native_notice_has(ra, "ERROR"))
 
   # Finding #3: named character vectors in sty/vars/group do not break quoting in asSource()
   opt <- crosstableOptions$new(vars = "x", group = "arm")
@@ -672,7 +672,7 @@ test_that("gtsummary preserves original variable labels after factor coercion on
     sty = "gtsummary"
   ))
   html <- as.character(res$tablestyle3$content)
-  expect_false(res$errorNotice$visible)
+  expect_false(.native_notice_has(res, "ERROR"))
   expect_true(grepl("Ki-67 Score", html, fixed = TRUE))
   expect_true(grepl("Tumor Status", html, fixed = TRUE))
   expect_true(grepl("High Grade", html, fixed = TRUE))

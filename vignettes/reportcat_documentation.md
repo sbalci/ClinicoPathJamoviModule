@@ -8,7 +8,7 @@
 | Feature / Option | UI Binding | Backend Handler | Target Result Items |
 | :--- | :--- | :--- | :--- |
 | `data` | Active jamovi dataset (with optional `jmv-weights`) | `self$data`, `private$.computeWeights()` | All active panels |
-| `vars` | `VariablesListBox` (`vars`) | `self$options$vars` (deduplicated) | `todo` (when empty), `text`, `text1`, `clinicalSummary`, `reportSentences`, `assumptions`, `dataWarnings` |
+| `vars` | `VariablesListBox` (`vars`) | `self$options$vars` (deduplicated) | `todo` (when empty), `text`, `text1`, `clinicalSummary`, `reportSentences`, `assumptions`, native banners |
 
 ## Verification Checklist
 

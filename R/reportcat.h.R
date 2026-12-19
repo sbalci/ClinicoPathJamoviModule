@@ -37,7 +37,6 @@ reportcatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     inherit = jmvcore::Group,
     active = list(
         todo = function() private$.items[["todo"]],
-        dataWarnings = function() private$.items[["dataWarnings"]],
         clinicalSummary = function() private$.items[["clinicalSummary"]],
         aboutAnalysis = function() private$.items[["aboutAnalysis"]],
         assumptions = function() private$.items[["assumptions"]],
@@ -60,13 +59,6 @@ reportcatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="todo",
                 title="To Do",
-                visible=FALSE,
-                clearWith=list(
-                    "vars")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="dataWarnings",
-                title="Data Warnings",
                 visible=FALSE,
                 clearWith=list(
                     "vars")))
@@ -158,7 +150,6 @@ reportcatBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$dataWarnings} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$clinicalSummary} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$aboutAnalysis} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$assumptions} \tab \tab \tab \tab \tab a html \cr

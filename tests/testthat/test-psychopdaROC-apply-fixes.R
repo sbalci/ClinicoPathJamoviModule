@@ -31,27 +31,35 @@
 }
 
 test_that("single-AUC planning cannot gain power by adding another marker", {
-  # Independent integration of the declared two-sided normal approximation.
+  # Independent integration of the declared two-sided normal approximation. The rejection
+  # region is set with the null (AUC = 0.5) standard error and the tail areas are taken under
+  # the alternative one (Obuchowski & McClish 1997; release 1.1.7 finding F-02). Until then
+  # the alternative standard error was used for both, which this test used to assert.
   auc <- 0.6
-  variance <- (auc * (1 - auc) + 9 * (auc / (2 - auc) - auc^2) +
-    9 * (2 * auc^2 / (1 + auc) - auc^2)) / 100
-  mean_z <- (auc - 0.5) / sqrt(variance)
-  critical <- stats::qnorm(0.975)
-  expected <- stats::integrate(function(z) stats::dnorm(z, mean_z),
-    -Inf, -critical, rel.tol = 1e-12)$value +
-    stats::integrate(function(z) stats::dnorm(z, mean_z),
-      critical, Inf, rel.tol = 1e-12)$value
+  hm_var <- function(a, n1, n0) (a * (1 - a) + (n1 - 1) * (a / (2 - a) - a^2) +
+    (n0 - 1) * (2 * a^2 / (1 + a) - a^2)) / (n1 * n0)
+  power_at <- function(n) {
+    critical <- stats::qnorm(0.975) * sqrt(hm_var(0.5, n / 2, n / 2))
+    alt <- function(x) stats::dnorm(x, auc - 0.5, sqrt(hm_var(auc, n / 2, n / 2)))
+    stats::integrate(alt, -Inf, -critical, rel.tol = 1e-12)$value +
+      stats::integrate(alt, critical, Inf, rel.tol = 1e-12)$value
+  }
+  expected <- power_at(20)
+  # smallest total n reaching the default 80% target, by direct search
+  candidates <- 4:400
+  required <- candidates[which(vapply(candidates, power_at, numeric(1)) >= 0.8)[1]]
+  expect_identical(required, 259L)
   for (type in c("prospective", "sample_size")) {
     single <- .applyROC_analysis(powerAnalysis = TRUE, powerAnalysisType = type)
     baseline <- single$results$powerAnalysisTable$asDF
     expect_equal(baseline$observed_power, expected, tolerance = 1e-10)
-    expect_identical(baseline$required_n, 250L)
+    expect_identical(baseline$required_n, required)
     for (correlation in c(-1, 0, 0.5, 0.99, 1)) {
       multiple <- .applyROC_analysis(dependentVars = c("marker", "reference"),
         powerAnalysis = TRUE, powerAnalysisType = type, correlationROCs = correlation)
       tab <- multiple$results$powerAnalysisTable$asDF
       expect_equal(tab$observed_power, rep(expected, 2), tolerance = 1e-10)
-      expect_identical(tab$required_n, rep(250L, 2))
+      expect_identical(tab$required_n, rep(required, 2))
       expect_match(.applyROC_note(multiple$results$powerAnalysisTable, "approximation"),
         "Each marker is tested separately against AUC = 0.5", fixed = TRUE)
       plot <- .applyROC_plot(multiple, "powerCurvePlot", ".plotPowerCurves")

@@ -77,6 +77,34 @@
     p = 2 * stats::pnorm(-abs(stats::qlogis(auc) / logit_se)))
 }
 
+# Inverse-variance pooling of AUCs from independent cohorts on the logit scale: fixed effect and
+# DerSimonian-Laird random effects, with Cochran's Q, I2 (Higgins & Thompson 2002) and tau2.
+# The logit standard error is the delta-method se / (auc (1 - auc)), as in
+# .psychopdaAUCInference(). A cohort whose AUC is 0 or 1, or whose standard error is missing or
+# zero, has no finite logit or weight and is left out (`used`). Fewer than two usable cohorts
+# gives NULL: one cohort is not a pool.
+.psychopdaPoolAUC <- function(auc, se) {
+  used <- is.finite(auc) & is.finite(se) & auc > 0 & auc < 1 & se > 0
+  k <- sum(used)
+  if (k < 2L) return(NULL)
+  y <- stats::qlogis(auc[used])
+  v <- (se[used] / (auc[used] * (1 - auc[used])))^2
+  w <- 1 / v
+  fixed <- sum(w * y) / sum(w)
+  q <- sum(w * (y - fixed)^2)
+  df <- k - 1L
+  tau2 <- max(0, (q - df) / (sum(w) - sum(w^2) / sum(w)))
+  wr <- 1 / (v + tau2)
+  z <- stats::qnorm(.975)
+  model <- function(estimate, se) list(auc = stats::plogis(estimate),
+    lower = stats::plogis(estimate - z * se), upper = stats::plogis(estimate + z * se))
+  list(k = k, used = used,
+    fixed = model(fixed, sqrt(1 / sum(w))),
+    random = model(sum(wr * y) / sum(wr), sqrt(1 / sum(wr))),
+    q = q, df = df, q_p = stats::pchisq(q, df, lower.tail = FALSE),
+    i2 = if (q > 0) max(0, (q - df) / q) else 0, tau2 = tau2)
+}
+
 .psychopdaPatientData <- function(data, included, id, markers, outcome,
                                  subgroup = NULL, method = "rows") {
   if (!is.null(id) && nzchar(id) && id %in% c(markers, outcome, subgroup))

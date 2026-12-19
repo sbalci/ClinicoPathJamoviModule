@@ -2284,6 +2284,37 @@ _BARE_SEV_HTML = re.compile(
 )
 
 
+# A notice panel is recognised by what it is called: its schema name, or the title the user reads.
+# Until 2026-12-19 the check knew three names (`notices`, `warnings`, `analysisNotes`), so crosstable
+# shipped two Html panels (`errorNotice`, `dataQualityNotice`) beside native banners and the module
+# read "native 13". A panel that sits next to the table it qualifies is legitimate: say so in the
+# .r.yaml with `# notice-panel: <item name> <why>` and it is no longer counted.
+# ponytail: vocabulary on name and title; a panel with a neutral name and title (tableone's
+# `assumptions`) still passes. Tracing what setContent() receives is the upgrade if that matters.
+_NOTICE_NAME = re.compile(r'notice|warn|error|alert|caution|messages?$|^analysisNotes$', re.I)
+_NOTICE_TITLE = re.compile(r'\b(?:warnings?|errors?|notices?|cautions?|alerts?|messages)\b', re.I)
+_NOTICE_WAIVER = re.compile(r'#\s*notice-panel:\s*([A-Za-z_]\w*)')
+
+
+def _notice_panels(name, src, kind):
+    """Names of the `kind` (Html / Preformatted) results items of one analysis that carry errors or
+    warnings, by name or title, and that the backend refers to (`$name` or a quoted "name")."""
+    rp = 'jamovi/%s.r.yaml' % name
+    if not os.path.exists(rp):
+        return []
+    waived = set(_NOTICE_WAIVER.findall(open(rp, encoding='utf-8', errors='replace').read()))
+    out = []
+    for d in _dicts(_safe_yaml(rp) or {}):
+        nm = str(d.get('name') or '')
+        if d.get('type') != kind or not nm or nm in waived or _HELP_METHOD.search(nm):
+            continue
+        if not (_NOTICE_NAME.search(nm) or _NOTICE_TITLE.search(str(d.get('title') or ''))):
+            continue
+        if re.search(r'\$%s\b|["\']%s["\']' % (re.escape(nm), re.escape(nm)), src) and nm not in out:
+            out.append(nm)
+    return out
+
+
 def check_notice_channels():
     """Mixing notice mechanisms inside one module (Preformatted plain text, styled Html <div>,
     native jmvcore::Notice, and dual-channel analyses writing both warnings Html and notices
@@ -2291,21 +2322,14 @@ def check_notice_channels():
     severity labels ("ERROR: ", "IMPORTANT WARNING: ") bypass .() (2026-12-05 jjstatsplot [MEDIUM];
     section 13). Checks: (1) dual-channel analyses writing to two notice outputs; (2) bare English
     severity prefixes in notice renderers; (3) in a single-module tree (--root), mixing >=2 notice
-    mechanisms across shipped analyses."""
+    mechanisms across shipped analyses. A panel is found by name or title (_notice_panels)."""
     channels = {'native': [], 'preformatted': [], 'html': []}
     dual, bare = [], []
     for p, name, src in _b_sources():
         shipped = _shipped(name)
-        rp = 'jamovi/%s.r.yaml' % name
-        r = _safe_yaml(rp) or {}
-        items = {d['name']: d['type'] for d in _dicts(r) if isinstance(d, dict) and d.get('name') and d.get('type')}
         has_nat = bool(re.search(r'jmvcore::Notice\$new|\.renderNativeNotices\s*\(', src))
-        has_pre = items.get('notices') == 'Preformatted' and bool(re.search(r'\$notices\$setContent', src))
-        has_html = (
-            (items.get('notices') == 'Html' and bool(re.search(r'\$notices\$setContent', src))) or
-            (items.get('analysisNotes') == 'Html' and bool(re.search(r'\$analysisNotes\$setContent', src))) or
-            (items.get('warnings') == 'Html' and bool(re.search(r'\$warnings\$setContent', src)))
-        )
+        pre, html = _notice_panels(name, src, 'Preformatted'), _notice_panels(name, src, 'Html')
+        has_pre, has_html = bool(pre), bool(html)
         if shipped:
             if has_nat:
                 channels['native'].append(name)
@@ -2314,7 +2338,7 @@ def check_notice_channels():
             if has_html:
                 channels['html'].append(name)
         if (has_pre and has_html) or (has_nat and (has_pre or has_html)):
-            dual.append((shipped, name))
+            dual.append((shipped, '%s (%s)' % (name, ', '.join((['native'] if has_nat else []) + pre + html))))
         for pat in (_BARE_SEV_SWITCH, _BARE_SEV_HTML):
             for m in pat.finditer(src):
                 bare.append((shipped, '%s:%d' % (name, src.count('\n', 0, m.start()) + 1)))

@@ -988,21 +988,22 @@ options:
     # META-ANALYSIS OPTIONS
     # ==========================================
 
-    # Retained for saved analyses and R-call compatibility. No within-cohort pooling is valid.
-    # Hidden: the panel no longer offers it (library-audit 2026-10-23 meddecide [LOW]).
+    # Pools each test variable across the levels of the group variable, read as independent
+    # cohorts (2026-12-19). Markers of one cohort are never pooled with each other: that was
+    # the pre-2026-10 behaviour, and it is still refused when no group variable is chosen.
     - name: metaAnalysis
-      hidden: true
-      title: Meta-analysis limitation
+      title: Pool AUC across cohorts (group variable levels)
       type: Bool
       default: false
       description:
           R: >
-            Shows why marker columns from one cohort cannot be pooled as independent studies.
-            No pooled estimate or inference is computed, including with the legacy override.
+            Pools the AUC of each test variable across the levels of the group variable, which
+            must identify independent cohorts (no patient in more than one). Needs a group
+            variable; without one nothing is pooled, because the test variables of a single
+            cohort are not independent studies.
 
     - name: metaAnalysisMethod
-      hidden: true
-      title: Legacy meta-analysis method (inactive)
+      title: Pooling model
       type: List
       options:
         - name: fixed
@@ -1013,7 +1014,9 @@ options:
           title: Both fixed and random effects
       default: both
       description:
-          R: Deprecated compatibility option. Within-cohort meta-analysis is unavailable.
+          R: >
+            Fixed effect, DerSimonian-Laird random effects, or both. Cohort AUCs are pooled on
+            the logit scale with inverse-variance weights from their DeLong standard errors.
 
     - name: heterogeneityTest
       hidden: true
@@ -1024,12 +1027,13 @@ options:
           R: Deprecated compatibility option. No heterogeneity inference is computed.
 
     - name: forestPlot
-      hidden: true
-      title: Legacy forest plot (inactive)
+      title: Forest plot of cohort and pooled AUCs
       type: Bool
       default: false
       description:
-          R: Deprecated compatibility option. No pooled forest plot is computed.
+          R: >
+            One forest plot per test variable: the AUC and 95 percent interval of every pooled
+            cohort, and the pooled estimate(s) underneath.
 
     - name: overrideMetaAnalysisWarning
       hidden: true

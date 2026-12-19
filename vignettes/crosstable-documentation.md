@@ -40,8 +40,7 @@
 | Output ID | Type | Title | Visibility |
 | :--- | :--- | :--- | :--- |
 | `notices` | `Preformatted` | `Important Information` | Dynamic (`ERROR`/`WARNING` notices) |
-| `errorNotice` | `Html` | `Error` | Dynamic (runtime engine/empty-data errors) |
-| `dataQualityNotice` | `Html` | `Data Quality Warnings` | Dynamic (sample size, expected counts, unequal variance, missingness) |
+| (native banners) | `jmvcore::Notice` | none | Errors (engine failure, empty data) and data-quality warnings (sample size, expected counts, unequal variance, missingness); not declared in `.r.yaml` |
 | `subtitle` | `Preformatted` | ``Cross Table - ${group}`` | Always visible (cleared with `vars`, `group`) |
 | `todo` | `Html` | `To Do` | Welcome guidance when `vars` or `group` is unset |
 | `todo2` | `Html` | `Method Note (finalfit)` | `(sty:finalfit)` when analysis runs |

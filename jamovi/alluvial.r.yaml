@@ -74,15 +74,8 @@ items:
           - labelNodes
 
 
-    - name: condensationWarning
-      title: Condensation Plot Information
-      type: Html
-      visible: (condensationvar)
-      clearWith:
-          - vars
-          - condensationvar
-          - excl
-          - maxvars
+    # A condensation plot that cannot be drawn says why in a native jmvcore::Notice
+    # banner; the Html item condensationWarning was removed on 2026-12-19.
 
     - title: '`Condensation Plot ${condensationvar}`'
       name: plot2

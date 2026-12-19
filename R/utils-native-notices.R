@@ -12,8 +12,16 @@
     if (is.null(x) || length(x) == 0L) return("")
     s <- paste(as.character(x), collapse = " ")
     s <- gsub("<br\\s*/?>|</p>|<hr\\s*/?>|</li>", " ", s, ignore.case = TRUE)
-    # Strip real HTML tags only (<letter, </letter, <!); preserve "<5" and "< 0.05".
-    s <- gsub("</?[A-Za-z!][^>]*>", "", s)
+    # Strip real HTML tags only: a known tag name with or without name=value attributes, or any
+    # name that carries at least one such attribute (<img src="x" onerror='...'>). Any other "<" is
+    # the user's text ("<pT2 (n = 4), >pT3", R's "<NA>") and is spaced out below, not removed; a
+    # looser pattern ran to the next ">" in the sentence and deleted the words in between.
+    attr <- "\\s+[A-Za-z:-]+\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s\"'>]+)"
+    tag <- paste0("</?(?:a|b|blockquote|body|br|button|code|dd|details|div|dl|dt|em|font|h[1-6]|head|",
+                  "hr|html|i|iframe|img|input|label|li|meta|ol|p|pre|script|section|small|span|strong|",
+                  "style|sub|summary|sup|svg|table|tbody|td|th|thead|title|tr|u|ul)(?:", attr, ")*\\s*/?>",
+                  "|<[A-Za-z][A-Za-z0-9]*(?:", attr, ")+\\s*/?>")
+    s <- gsub(tag, "", s, perl = TRUE)
     s <- gsub("&nbsp;", " ", s, fixed = TRUE)
     s <- gsub("&lt;", "<", s, fixed = TRUE)
     s <- gsub("&gt;", ">", s, fixed = TRUE)

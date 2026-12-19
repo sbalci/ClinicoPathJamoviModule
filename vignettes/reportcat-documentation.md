@@ -26,7 +26,7 @@ All 8 declared result items are `Html` panels whose visibility is managed proced
 | Output ID | Type | Title | Description |
 | :--- | :--- | :--- | :--- |
 | `todo` | `Html` | `To Do` | Welcome instructions when `vars` is empty |
-| `dataWarnings` | `Html` | `Data Warnings` | Non-fatal advisories (excluded all-missing variables, blank strings normalized to `NA`, numeric-like `Inf` advisory), placed near the top of `.r.yaml` |
+| (native banners) | `jmvcore::Notice` | none | Non-fatal advisories (excluded all-missing variables, blank strings normalized to `NA`, numeric-like `Inf` advisory); not declared in `.r.yaml` |
 | `clinicalSummary` | `Html` | `Clinical Interpretation` | Dataset overview (disclosing integer and fractional weights), data completeness range/mean/worst variable, excluded variable disclosure, and CI caveat |
 | `aboutAnalysis` | `Html` | `About This Analysis` | Static analysis scope, usage, and point-proportion disclaimer (`visible: true`) |
 | `assumptions` | `Html` | `Data Quality & Assumptions` | Static requirements (row-level independence, rule-of-thumb conventions citing Cochran 1954) and dynamic Statistical Guidance warnings |
@@ -55,7 +55,7 @@ flowchart TD
   end
 
   subgraph Res[Results Schema / .r.yaml]
-    R1["todo / aboutAnalysis / dataWarnings"]
+    R1["todo / aboutAnalysis / native banners"]
     R2["text / text1"]
     R3["clinicalSummary / reportSentences / assumptions"]
   end

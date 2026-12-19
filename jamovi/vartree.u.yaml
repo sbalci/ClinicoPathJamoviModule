@@ -82,7 +82,7 @@ children:
                     enable: (pct || (pattern && ptable))
                   - type: CheckBox
                     name: vp
-                    enable: (!excl)
+                    enable: (!excl && (pct || legend || useprunesmaller || (pattern && ptable)))
                   - type: CheckBox
                     name: varnames
                   - type: CheckBox

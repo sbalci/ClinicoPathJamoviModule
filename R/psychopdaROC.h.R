@@ -549,12 +549,10 @@ psychopdaROCOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             private$..metaAnalysis <- jmvcore::OptionBool$new(
                 "metaAnalysis",
                 metaAnalysis,
-                hidden=TRUE,
                 default=FALSE)
             private$..metaAnalysisMethod <- jmvcore::OptionList$new(
                 "metaAnalysisMethod",
                 metaAnalysisMethod,
-                hidden=TRUE,
                 options=list(
                     "fixed",
                     "random",
@@ -568,7 +566,6 @@ psychopdaROCOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             private$..forestPlot <- jmvcore::OptionBool$new(
                 "forestPlot",
                 forestPlot,
-                hidden=TRUE,
                 default=FALSE)
             private$..overrideMetaAnalysisWarning <- jmvcore::OptionBool$new(
                 "overrideMetaAnalysisWarning",
@@ -856,7 +853,6 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
         criterionPlot = function() private$.items[["criterionPlot"]],
         prevalencePlot = function() private$.items[["prevalencePlot"]],
         dotPlot = function() private$.items[["dotPlot"]],
-        dotPlotMessage = function() private$.items[["dotPlotMessage"]],
         precisionRecallPlot = function() private$.items[["precisionRecallPlot"]],
         idiTable = function() private$.items[["idiTable"]],
         nriTable = function() private$.items[["nriTable"]],
@@ -864,7 +860,6 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
         powerAnalysisTable = function() private$.items[["powerAnalysisTable"]],
         bayesianROCTable = function() private$.items[["bayesianROCTable"]],
         clinicalUtilityTable = function() private$.items[["clinicalUtilityTable"]],
-        metaAnalysisWarning = function() private$.items[["metaAnalysisWarning"]],
         metaAnalysisTable = function() private$.items[["metaAnalysisTable"]],
         decisionCurveTable = function() private$.items[["decisionCurveTable"]],
         partialAUCTable = function() private$.items[["partialAUCTable"]],
@@ -1529,11 +1524,6 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                         "seed",
                         "boot_runs",
                         "showDotPlot"))))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="dotPlotMessage",
-                title="Dot Plot Note",
-                visible="(showDotPlot && combinePlots)"))
             self$add(jmvcore::Array$new(
                 options=options,
                 name="precisionRecallPlot",
@@ -1871,29 +1861,15 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                 refs=list(
                     "Vickers2006",
                     "Steyerberg2010")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="metaAnalysisWarning",
-                title="Meta-Analysis Warning",
-                visible="(metaAnalysis)",
-                clearWith=list(
-                    "metaAnalysis",
-                    "dependentVars",
-                    "patientID",
-                    "analysisUnit",
-                    "classVar",
-                    "positiveClass",
-                    "negativeClass",
-                    "overrideMetaAnalysisWarning")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="metaAnalysisTable",
                 title="Meta-Analysis Results",
                 rows=0,
-                visible="(metaAnalysis && overrideMetaAnalysisWarning)",
+                visible="(metaAnalysis && length(subGroup) > 0)",
                 clearWith=list(
                     "metaAnalysis",
-                    "overrideMetaAnalysisWarning",
+                    "subGroup",
                     "dependentVars",
                     "patientID",
                     "analysisUnit",
@@ -1905,9 +1881,18 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "heterogeneityTest"),
                 columns=list(
                     list(
+                        `name`="marker", 
+                        `title`="Test Variable", 
+                        `type`="text", 
+                        `combineBelow`=TRUE),
+                    list(
                         `name`="model_type", 
                         `title`="Model Type", 
                         `type`="text"),
+                    list(
+                        `name`="k", 
+                        `title`="Cohorts", 
+                        `type`="integer"),
                     list(
                         `name`="pooled_auc", 
                         `title`="Pooled AUC", 
@@ -2236,10 +2221,10 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                 options=options,
                 name="metaAnalysisForestPlot",
                 title="Meta-Analysis Forest Plot",
-                visible="(metaAnalysis && forestPlot && overrideMetaAnalysisWarning)",
+                visible="(metaAnalysis && forestPlot && length(subGroup) > 0)",
                 clearWith=list(
                     "metaAnalysis",
-                    "overrideMetaAnalysisWarning",
+                    "subGroup",
                     "dependentVars",
                     "patientID",
                     "analysisUnit",
@@ -2257,7 +2242,7 @@ psychopdaROCResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     clearWith=list(
                         "run",
                         "metaAnalysis",
-                        "overrideMetaAnalysisWarning",
+                        "subGroup",
                         "dependentVars",
                         "patientID",
                         "analysisUnit",
@@ -2515,15 +2500,17 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param showFixedExplanation Display explanatory guide for fixed
 #'   sensitivity/specificity analysis including  clinical interpretation,
 #'   interpolation methods, and usage recommendations.
-#' @param metaAnalysis Shows why marker columns from one cohort cannot be
-#'   pooled as independent studies. No pooled estimate or inference is computed,
-#'   including with the legacy override.
-#' @param metaAnalysisMethod Deprecated compatibility option. Within-cohort
-#'   meta-analysis is unavailable.
+#' @param metaAnalysis Pools the AUC of each test variable across the levels
+#'   of the group variable, which must identify independent cohorts (no patient
+#'   in more than one). Needs a group variable; without one nothing is pooled,
+#'   because the test variables of a single cohort are not independent studies.
+#' @param metaAnalysisMethod Fixed effect, DerSimonian-Laird random effects,
+#'   or both. Cohort AUCs are pooled on the logit scale with inverse-variance
+#'   weights from their DeLong standard errors.
 #' @param heterogeneityTest Deprecated compatibility option. No heterogeneity
 #'   inference is computed.
-#' @param forestPlot Deprecated compatibility option. No pooled forest plot is
-#'   computed.
+#' @param forestPlot One forest plot per test variable: the AUC and 95 percent
+#'   interval of every pooled cohort, and the pooled estimate(s) underneath.
 #' @param overrideMetaAnalysisWarning Deprecated and ignored. An override
 #'   cannot correct dependence between markers.
 #' @return A results object containing:
@@ -2547,7 +2534,6 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$criterionPlot} \tab \tab \tab \tab \tab an array of images \cr
 #'   \code{results$prevalencePlot} \tab \tab \tab \tab \tab an array of images \cr
 #'   \code{results$dotPlot} \tab \tab \tab \tab \tab an array of images \cr
-#'   \code{results$dotPlotMessage} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$precisionRecallPlot} \tab \tab \tab \tab \tab an array of images \cr
 #'   \code{results$idiTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$nriTable} \tab \tab \tab \tab \tab a table \cr
@@ -2555,7 +2541,6 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$powerAnalysisTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$bayesianROCTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$clinicalUtilityTable} \tab \tab \tab \tab \tab a table \cr
-#'   \code{results$metaAnalysisWarning} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$metaAnalysisTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$decisionCurveTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$partialAUCTable} \tab \tab \tab \tab \tab a table \cr

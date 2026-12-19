@@ -72,8 +72,13 @@ IDI/NRI are descriptive comparisons of apparent risks from separately fitted log
 Percentile bootstrap intervals refit both models; no calibrated significance test is claimed.
 The exported helper field `p_value` remains for compatibility but is `NA`, and the analysis hides
 its legacy p column. See [Pepe et al. on NRI significance tests](https://pmc.ncbi.nlm.nih.gov/articles/PMC3982889/).
-Within-cohort meta-analysis is unavailable even with a saved legacy override; no pooled AUC,
-interval, heterogeneity test or pooled forest plot is emitted. Legacy arguments remain accepted.
+Pooling across cohorts (`metaAnalysis`, 2026-12-19): with a group variable, the AUC of each test
+variable is pooled across its levels, read as independent cohorts. Cohort AUCs are combined on the
+logit scale with inverse-variance weights from their DeLong standard errors (fixed effect and
+DerSimonian-Laird random effects), with Cochran's Q, I-squared and tau-squared; a cohort whose AUC
+is 0 or 1 is left out and named in a note. The test variables of one cohort are never pooled with
+each other: without a group variable nothing is computed and a strong-warning banner says why,
+with or without the saved legacy override.
 
 The 1.0.89 decision-curve repairs remain: centered/scaled logistic fitting, one shared risk fit,
 visible fitting diagnostics and removal of a preceding curve when fitting fails. Selected
@@ -94,15 +99,16 @@ validation. Prior-weighted bootstrap summaries are not Bayesian posterior infere
 - `maxThresholds` is a maximum per marker, including the Youden optimum and endpoints.
 - Power plots and table values use the same configuration. Degenerate correlation or target
   AUC leaves unavailable results blank with an explanation; another model is never substituted.
-- Within-cohort meta-analysis is blocked, including the legacy override; paired marker
-  comparisons remain available.
+- Pooling test variables of one cohort is blocked, including the legacy override; paired marker
+  comparisons remain available. Pooling one test variable across independent cohorts (the levels
+  of the group variable) is available.
 
 ## 2. Options Reference (`.a.yaml`)
 
 New in 1.0.90: `patientID` (optional variable, `NULL`), `analysisUnit` (`rows`,
 `patientMean`, `patientMedian`; default `rows`), and `aucInference` (`logit`, `delong`;
-default `logit`). Legacy meta-analysis method, heterogeneity, forest and override options
-are retained only for saved-analysis/R compatibility and hidden from the UI.
+default `logit`). The legacy heterogeneity and override options are retained only for
+saved-analysis/R compatibility and hidden from the UI.
 
 
 Analysis 1.0.89; all optional checkboxes default to false. `data` is supplied through the dataset, not a UI control. `positiveClass` and `negativeClass` are required arguments in R syntax; `refVar` is an optional numeric Variable.
@@ -189,10 +195,10 @@ Analysis 1.0.89; all optional checkboxes default to false. `data` is supplied th
 | `showFixedROC` | `Bool` | `FALSE` | Fixed point ROC curve |
 | `fixedInterpolation` | `List` | `linear` | Interpolation Method |
 | `showFixedExplanation` | `Bool` | `FALSE` | Analysis guide |
-| `metaAnalysis` | `Bool` | `FALSE` | Meta-analysis of ROC curves (`hidden: true`; retired) |
-| `metaAnalysisMethod` | `List` | `both` | Meta-Analysis Method (`hidden: true`; retired) |
+| `metaAnalysis` | `Bool` | `FALSE` | Pool AUC across cohorts (group variable levels) |
+| `metaAnalysisMethod` | `List` | `both` | Pooling model (fixed effect, DerSimonian-Laird random effects, both) |
 | `heterogeneityTest` | `Bool` | `FALSE` | Test for heterogeneity (`hidden: true`; retired) |
-| `forestPlot` | `Bool` | `FALSE` | Forest plot (`hidden: true`; retired) |
+| `forestPlot` | `Bool` | `FALSE` | Forest plot of cohort and pooled AUCs |
 | `overrideMetaAnalysisWarning` | `Bool` | `FALSE` | Deprecated, hidden and ignored; pooling is unavailable |
 
 ## 3. Results Definition (`.r.yaml`)
@@ -218,7 +224,6 @@ Analysis 1.0.89; all optional checkboxes default to false. `data` is supplied th
 | `criterionPlot` | `Array` | Sensitivity/Specificity vs. Threshold | `(showCriterionPlot)` |
 | `prevalencePlot` | `Array` | Predictive Values vs. Prevalence | `(showPrevalencePlot)` |
 | `dotPlot` | `Array` | Test Values Distribution | `(showDotPlot && !combinePlots)` |
-| `dotPlotMessage` | `Html` | Dot Plot Note | `(showDotPlot && combinePlots)` |
 | `precisionRecallPlot` | `Array` | Precision-Recall Curves | `(precisionRecallCurve)` |
 | `idiTable` | `Table` | Integrated Discrimination Improvement (IDI) | `(calculateIDI)` |
 | `nriTable` | `Table` | Net Reclassification Index (NRI) | `(calculateNRI)` |
@@ -226,8 +231,7 @@ Analysis 1.0.89; all optional checkboxes default to false. `data` is supplied th
 | `powerAnalysisTable` | `Table` | Power Analysis Results | `(powerAnalysis)` |
 | `bayesianROCTable` | `Table` | Bootstrap ROC Analysis with Prior Weighting | `(bayesianAnalysis)` |
 | `clinicalUtilityTable` | `Table` | Clinical Utility Analysis | `(clinicalUtilityAnalysis)` |
-| `metaAnalysisWarning` | `Html` | Meta-Analysis Warning | `(metaAnalysis)` |
-| `metaAnalysisTable` | `Table` | Meta-Analysis Results | `(metaAnalysis)` |
+| `metaAnalysisTable` | `Table` | Meta-Analysis Results | `(metaAnalysis && length(subGroup) > 0)` |
 | `decisionCurveTable` | `Table` | Decision Curve Analysis | `(clinicalUtilityAnalysis)` |
 | `partialAUCTable` | `Table` | Partial AUC Results | `(partialAUC)` |
 | `bootstrapCITable` | `Table` | Bootstrap Intervals (AUC and Youden Reference) | `(bootstrapCI)` |
@@ -236,7 +240,7 @@ Analysis 1.0.89; all optional checkboxes default to false. `data` is supplied th
 | `powerCurvePlot` | `Array` | Power Analysis Curves | `(powerAnalysis)` |
 | `bayesianTracePlot` | `Array` | Bootstrap AUC Traces | `(bayesianAnalysis)` |
 | `decisionCurvePlot` | `Array` | Decision Curve Analysis | `(clinicalUtilityAnalysis)` |
-| `metaAnalysisForestPlot` | `Array` | Meta-Analysis Forest Plot | `(metaAnalysis && forestPlot)` |
+| `metaAnalysisForestPlot` | `Array` | Meta-Analysis Forest Plot | `(metaAnalysis && forestPlot && length(subGroup) > 0)` |
 
 ## 4. Architecture & Data Flow Diagram
 

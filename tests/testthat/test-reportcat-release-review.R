@@ -127,7 +127,7 @@ test_that("panel visibility follows the populate state", {
   expect_false(res$todo$visible)
   for (item in c("text", "text1", "clinicalSummary", "reportSentences", "assumptions"))
     expect_true(res[[item]]$visible)
-  expect_false(res$dataWarnings$visible)
+  expect_false(.native_notice_has(res, NULL, "excluded"))
   expect_false("error" %in% names(res))
 
   # terminal path (every selected variable empty) is fatal: jmvcore::reject()
@@ -136,8 +136,7 @@ test_that("panel visibility follows the populate state", {
 
   # partial path: the empty variable is excluded and named, the rest runs
   res3 <- reportcat(data = d, vars = c("g", "allna"))
-  expect_true(res3$dataWarnings$visible)
-  expect_match(as.character(res3$dataWarnings$content), "allna")
+  expect_true(.native_notice_has(res3, "STRONG_WARNING", "allna"))
   expect_true(res3$text$visible)
 })
 

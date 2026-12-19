@@ -64,8 +64,8 @@ test_that("styles that ignore a setting say so", {
   d <- sparse_2x2()
 
   n <- crosstable(data = d, vars = "cat", group = "grp", sty = "nejm", pcat = "fisher")
-  expect_true(n$dataQualityNotice$visible)
-  msg <- ct_txt(n$dataQualityNotice$content)
+  expect_true(nzchar(.native_notice_text(n)))
+  msg <- ct_txt(.native_notice_text(n))
   expect_match(msg, "NEJM style does not apply")
   expect_match(msg, "Test for categorical variables")
   expect_match(msg, "built-in tests")
@@ -78,15 +78,15 @@ test_that("p-value adjustment is flagged outside gtsummary", {
   vars <- paste0("v", 1:6)
 
   for (sty in c("nejm", "arsenal", "finalfit")) {
-    msg <- ct_txt(crosstable(data = d, vars = !!vars, group = "grp",
-                             sty = sty, p_adjust = "BH")$dataQualityNotice$content)
+    msg <- ct_txt(.native_notice_text(crosstable(data = d, vars = !!vars, group = "grp",
+                             sty = sty, p_adjust = "BH")))
     expect_match(msg, "P-value adjustment", info = sty)
   }
 
   # gtsummary supports it, so no warning there
   g <- crosstable(data = d, vars = !!vars, group = "grp",
                   sty = "gtsummary", p_adjust = "BH")
-  expect_false(grepl("does not apply", ct_txt(g$dataQualityNotice$content)))
+  expect_false(grepl("does not apply", ct_txt(.native_notice_text(g))))
 })
 
 test_that("no notice appears when every selected setting is honoured", {
@@ -94,13 +94,13 @@ test_that("no notice appears when every selected setting is honoured", {
   # defaults: pcat = chisq, cont = mean, p_adjust = none -> nothing requested
   for (sty in c("nejm", "arsenal", "finalfit", "gtsummary")) {
     res <- crosstable(data = d, vars = "cat", group = "grp", sty = sty)
-    expect_false(grepl("does not apply", ct_txt(res$dataQualityNotice$content)),
+    expect_false(grepl("does not apply", ct_txt(.native_notice_text(res))),
                  info = sty)
   }
   # and a setting a style DOES honour raises nothing
   expect_false(grepl("does not apply", ct_txt(
-    crosstable(data = d, vars = "cat", group = "grp",
-               sty = "arsenal", pcat = "fisher")$dataQualityNotice$content)))
+    .native_notice_text(crosstable(data = d, vars = "cat", group = "grp",
+               sty = "arsenal", pcat = "fisher")))))
 })
 
 test_that("arsenal p-values match the tests it claims to run", {
@@ -126,10 +126,11 @@ test_that("supplying only one of vars/group shows the welcome panel", {
                "Welcome to Cross Table Analysis")
 })
 
-# --- Notices written to dataQualityNotice must compose, not overwrite ---------
+# --- The style notice and the data-quality warnings must both be shown --------
 # The per-style "honours" notice added during this review used setContent(),
 # which REPLACED the data-quality warnings the same .run() had already written
-# to that identical output element. The lost warnings were not cosmetic: the
+# to that identical output element (an Html panel then; each message is a
+# native banner of its own since 2026-12-19, so neither can overwrite the other). The lost warnings were not cosmetic: the
 # earlier block escalates for small samples, so exactly the caution a
 # pathologist most needs disappeared whenever they also picked a style that
 # ignores one of their statistical settings.
@@ -144,7 +145,7 @@ test_that("style-honours notice does not erase the data-quality warnings", {
     # n = 12 -> also emits the small-sample data-quality warning.
     res <- crosstable(data = d, vars = c("v1", "v2"), group = "grp",
                       sty = "nejm", pcat = "fisher")
-    notice <- ct_txt(res$dataQualityNotice$content)
+    notice <- ct_txt(.native_notice_text(res))
 
     expect_match(notice, "does not apply the following setting")   # honours
     expect_match(notice, "small sample size")                      # data quality

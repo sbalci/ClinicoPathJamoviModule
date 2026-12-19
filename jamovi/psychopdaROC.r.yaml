@@ -638,10 +638,8 @@ items:
           - boot_runs
           - showDotPlot
 
-    - name: dotPlotMessage
-      title: Dot Plot Note
-      type: Html
-      visible: (showDotPlot && combinePlots)
+    # Why dot plots are missing in combined mode is said in a native jmvcore::Notice;
+    # the Html item dotPlotMessage was removed on 2026-12-19.
 
     - name: precisionRecallPlot
       type: Array
@@ -956,28 +954,18 @@ items:
         - Vickers2006
         - Steyerberg2010
 
-    - name: metaAnalysisWarning
-      title: Meta-Analysis Warning
-      type: Html
-      visible: (metaAnalysis)
-      clearWith:
-        - metaAnalysis
-        - dependentVars
-        - patientID
-        - analysisUnit
-        - classVar
-        - positiveClass
-        - negativeClass
-        - overrideMetaAnalysisWarning
+    # Pooled AUC of each test variable across the levels of the group variable (independent
+    # cohorts). Without a group variable nothing is pooled and a native jmvcore::Notice says
+    # why; the Html item metaAnalysisWarning repeated it and was removed on 2026-12-19.
 
     - name: metaAnalysisTable
       title: Meta-Analysis Results
       type: Table
       rows: 0
-      visible: (metaAnalysis && overrideMetaAnalysisWarning)
+      visible: (metaAnalysis && length(subGroup) > 0)
       clearWith:
         - metaAnalysis
-        - overrideMetaAnalysisWarning
+        - subGroup
         - dependentVars
         - patientID
         - analysisUnit
@@ -988,9 +976,16 @@ items:
         - metaAnalysisMethod
         - heterogeneityTest
       columns:
+        - name: marker
+          title: Test Variable
+          type: text
+          combineBelow: true
         - name: model_type
           title: Model Type
           type: text
+        - name: k
+          title: Cohorts
+          type: integer
         - name: pooled_auc
           title: Pooled AUC
           type: number
@@ -1296,10 +1291,10 @@ items:
     - name: metaAnalysisForestPlot
       title: Meta-Analysis Forest Plot
       type: Array
-      visible: (metaAnalysis && forestPlot && overrideMetaAnalysisWarning)
+      visible: (metaAnalysis && forestPlot && length(subGroup) > 0)
       clearWith:
         - metaAnalysis
-        - overrideMetaAnalysisWarning
+        - subGroup
         - dependentVars
         - patientID
         - analysisUnit
@@ -1317,7 +1312,7 @@ items:
         clearWith:
           - run
           - metaAnalysis
-          - overrideMetaAnalysisWarning
+          - subGroup
           - dependentVars
           - patientID
           - analysisUnit

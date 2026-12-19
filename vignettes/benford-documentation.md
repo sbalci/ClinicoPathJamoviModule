@@ -32,7 +32,7 @@
 | `welcome` | `Html` | `Getting Started` |  |
 | `notices` | `Preformatted` | `Important Information` |  |
 | `explanation` | `Html` | `About Benford's Law in Clinical Data` |  |
-| `dataWarning` | `Html` | `Data Validation` |  |
+| (native banners) | `jmvcore::Notice` | none | Stops (no rows, too few values, non-positive values) and data warnings; not declared in `.r.yaml` |
 | `summary` | `Table` | `Analysis Summary` |  |
 | `todo` | `Html` | `Guidelines` |  |
 | `text` | `Preformatted` | `Detailed Analysis Results` |  |

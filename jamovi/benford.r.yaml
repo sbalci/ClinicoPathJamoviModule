@@ -24,13 +24,8 @@ items:
           - var
           - digits
 
-    - name: dataWarning
-      title: Data Validation
-      type: Html
-      visible: true
-      clearWith:
-          - var
-          - digits
+    # Stops and data warnings are native jmvcore::Notice banners; the Html item
+    # dataWarning repeated each of them and was removed on 2026-12-19.
 
     - name:  summary
       title: Analysis Summary

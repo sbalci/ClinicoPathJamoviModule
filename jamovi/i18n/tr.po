@@ -2407,8 +2407,7 @@ msgstr ""
 
 #: R/reportcat.b.R
 msgid ""
-"{n} additional selected variables were 100.0% missing and excluded (see Data "
-"Warnings)."
+"{n} additional selected variables were 100.0% missing and excluded."
 msgstr ""
 
 #: R/wsiaccuracy.b.R
@@ -18010,12 +18009,12 @@ msgstr ""
 
 #: R/psychopdaROC.b.R
 msgid ""
-"<p>Dot plots aren't available in combined plot mode. Please uncheck 'Combine "
-"plots' to view individual dot plots.</p>"
+"Dot plots aren't available in combined plot mode. Please uncheck 'Combine "
+"plots' to view individual dot plots."
 msgstr ""
-"<p>Nokta grafikleri birleştirilmiş grafik modunda kullanılamaz. Bireysel "
+"Nokta grafikleri birleştirilmiş grafik modunda kullanılamaz. Bireysel "
 "nokta grafiklerini görüntülemek için lütfen 'Grafikleri birleştir' işaretini "
-"kaldırın.</p>"
+"kaldırın."
 
 #: R/lassologistic.b.R
 msgid ""
@@ -23522,8 +23521,7 @@ msgstr ""
 
 #: R/reportcat.b.R
 msgid ""
-"1 additional selected variable was 100.0% missing and excluded (see Data "
-"Warnings)."
+"1 additional selected variable was 100.0% missing and excluded."
 msgstr ""
 
 #: R/venn.b.R
@@ -70059,6 +70057,20 @@ msgstr "Kriter Karşılandı mı?"
 #: likelihoodratio/results/optimalCutpoint.columns.title
 msgid "Criterion Value"
 msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"Criterion: normal deviate at the chosen significance level (±%.3f here). In "
+"a 2x2 table the four residuals are equal in size and make one test, the "
+"chi-square test without continuity correction, so no correction for the "
+"number of cells is applied. Switch the 'Residual significance criterion' to "
+"'Fixed cutoff' to use the value in the cutoff box instead."
+msgstr ""
+"Ölçüt: seçilen anlamlılık düzeyindeki normal sapma (burada ±%.3f). 2x2 "
+"tabloda dört artık büyüklükçe eşittir ve tek bir test oluşturur (süreklilik "
+"düzeltmesi olmayan ki-kare testi); bu nedenle hücre sayısı için düzeltme "
+"uygulanmaz. Bunun yerine eşik kutusundaki değeri kullanmak için 'Artık "
+"anlamlılık ölçütü' ayarını 'Sabit eşik' yapın."
 
 #: R/chisqposttest.b.R
 msgid ""
@@ -141405,13 +141417,13 @@ msgstr "Seçilen değişkenlerin hiçbirinde eksik değer yok."
 #: R/reportcat.b.R
 msgid ""
 "No missing values in the analyzed variable(s); however, {n} selected "
-"variables were 100.0% missing and were excluded (see Data Warnings)."
+"variables were 100.0% missing and were excluded."
 msgstr ""
 
 #: R/reportcat.b.R
 msgid ""
 "No missing values in the analyzed variable(s); however, 1 selected variable "
-"was 100.0% missing and was excluded (see Data Warnings)."
+"was 100.0% missing and was excluded."
 msgstr ""
 
 #: R/diagnosticmeta.b.R
@@ -249677,3 +249689,63 @@ msgstr "Veri en az iki sütun içermelidir."
 #: R/psychopdaROC.b.R
 msgid "Reference ref must be one of the markers (1 to {n})"
 msgstr "Referans ref, belirteçlerden biri olmalıdır (1 - {n})"
+
+#: R/psychopdaROC.b.R
+msgid "To pool one test variable across independent cohorts held in the same data, select the cohort variable as the Group Variable."
+msgstr "Bir test değişkenini aynı verideki bağımsız kohortlar arasında havuzlamak için kohort değişkenini Grup Değişkeni olarak seçin."
+
+#: R/psychopdaROC.b.R
+msgid "{marker}: nothing was pooled, because fewer than two cohorts have an AUC strictly between 0 and 1 with a usable standard error."
+msgstr "{marker}: havuzlama yapılmadı, çünkü AUC değeri 0 ile 1 arasında (sınırlar hariç) olan ve kullanılabilir standart hatası bulunan kohort sayısı ikiden az."
+
+#: R/psychopdaROC.b.R
+msgid "{marker}: left out of the pool because the AUC is 0 or 1 or has no usable standard error: {cohorts}."
+msgstr "{marker}: AUC değeri 0 veya 1 olduğu ya da kullanılabilir standart hatası bulunmadığı için havuz dışında bırakılan kohortlar: {cohorts}."
+
+#: R/psychopdaROC.b.R
+msgid "Each test variable is pooled across the levels of the group variable, read as independent cohorts. Cohort AUCs are combined on the logit scale with inverse-variance weights from their DeLong standard errors and back-transformed; the random-effects model uses the DerSimonian-Laird estimate of the between-cohort variance (tau-squared, on the logit scale). Cochran's Q, its p-value and I-squared describe heterogeneity between cohorts and are the same for both models."
+msgstr "Her test değişkeni, bağımsız kohortlar olarak kabul edilen grup değişkeni düzeyleri arasında havuzlanır. Kohort AUC değerleri, DeLong standart hatalarından elde edilen ters varyans ağırlıklarıyla logit ölçeğinde birleştirilir ve geri dönüştürülür; rastgele etkiler modeli, kohortlar arası varyans (tau-kare, logit ölçeğinde) için DerSimonian-Laird tahminini kullanır. Cochran Q, p-değeri ve I-kare kohortlar arası heterojenliği tanımlar ve her iki model için aynıdır."
+
+#: R/psychopdaROC.b.R
+msgid "Pooling assumes that no patient contributes to more than one cohort. Supply a Patient ID to have this checked."
+msgstr "Havuzlama, hiçbir hastanın birden fazla kohorta katkıda bulunmadığını varsayar. Bunun denetlenmesi için bir Hasta Kimliği belirtin."
+
+#: R/psychopdaROC.b.R
+msgid "Each patient contributes to one cohort only (checked with the Patient ID)."
+msgstr "Her hasta yalnızca bir kohorta katkıda bulunur (Hasta Kimliği ile denetlendi)."
+
+#: R/psychopdaROC.b.R
+msgid "Fewer than five cohorts were pooled. The between-cohort variance is then poorly estimated: the random-effects interval can be too narrow, I-squared is imprecise, and a non-significant Q does not show that the cohorts agree."
+msgstr "Beşten az kohort havuzlandı. Bu durumda kohortlar arası varyans iyi tahmin edilemez: rastgele etkiler aralığı fazla dar olabilir, I-kare kesin değildir ve anlamlı olmayan bir Q, kohortların uyumlu olduğunu göstermez."
+
+#: R/psychopdaROC.b.R
+msgid "Cohort"
+msgstr "Kohort"
+
+#: psychopdaROC/results/metaAnalysisTable.columns.title
+msgid "Cohorts"
+msgstr "Kohort sayısı"
+
+#: psychopdaROC/options/metaAnalysis.title
+msgid "Pool AUC across cohorts (group variable levels)"
+msgstr "AUC değerini kohortlar arasında havuzla (grup değişkeni düzeyleri)"
+
+#: psychopdaROC/options/metaAnalysisMethod.title
+msgid "Pooling model"
+msgstr "Havuzlama modeli"
+
+#: psychopdaROC/options/forestPlot.title
+msgid "Forest plot of cohort and pooled AUCs"
+msgstr "Kohort ve havuzlanmış AUC değerleri için orman grafiği"
+
+#: psychopdaROC/ui.label
+msgid "Pooling Across Cohorts"
+msgstr "Kohortlar Arasında Havuzlama"
+
+#: R/benford.b.R
+msgid "1 isolated value ({values}) lies far outside the rest and is set aside when the range is measured."
+msgstr "1 izole değer ({values}) diğerlerinin çok dışında kalıyor ve aralık ölçülürken dışarıda bırakılıyor."
+
+#: R/benford.b.R
+msgid "{k} isolated values ({values}) lie far outside the rest and are set aside when the range is measured."
+msgstr "{k} izole değer ({values}) diğerlerinin çok dışında kalıyor ve aralık ölçülürken dışarıda bırakılıyor."

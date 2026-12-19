@@ -274,7 +274,7 @@ test_that("no Html panel is truncated by a raw '<'", {
                 list(v = benford_data(600, 42), d = 1, tail = "observations using"))
   for (i in seq_along(cases)) {
     res <- benford(data = data.frame(v = cases[[i]]$v), var = "v", digits = cases[[i]]$d)
-    for (item in c("reportSentence", "explanation", "dataWarning", "todo"))
+    for (item in c("reportSentence", "explanation", "todo"))
       expect_false(grepl("<[0-9 =]", as.character(res[[item]]$content)),
                    info = paste("case", i, item, "has a raw comparison '<'"))
     expect_match(strip(res$reportSentence$content), cases[[i]]$tail, info = paste("case", i))

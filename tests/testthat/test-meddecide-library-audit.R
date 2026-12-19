@@ -457,8 +457,9 @@ test_that("psychopdaROC refuses a meta-analysis of markers from one cohort and d
   expect_false(ran$metaAnalysisForestPlot$visible)
   expect_false(ran$metaAnalysisTable$visible)
   expect_true(all(is.na(ran$metaAnalysisTable$asDF$pooled_auc)))
-  expect_match(ran$metaAnalysisWarning$content, "markers from the same cohort are not independent studies",
-               fixed = TRUE)
+  expect_true(.native_notice_has(ran, "STRONG_WARNING",
+                                 "markers from the same cohort are not independent studies"))
+  expect_null(ran$analysis$results$items[["metaAnalysisWarning"]])
 })
 
 # library-audit 2026-09-16 meddecide [MEDIUM] DONE: ROC overlays (smoothed curve, confidence bands,
@@ -976,7 +977,9 @@ test_that("fixed-row tables across meddecide are scaffolded before .run()", {
     pr <- after_init("psychopdaROC", data.frame(cls, m1 = stats::rnorm(n), m2 = stats::rnorm(n)),
                      dependentVars = c("m1", "m2"), classVar = "cls", positiveClass = "Positive", refVar = NULL,
                      metaAnalysis = TRUE, overrideMetaAnalysisWarning = TRUE, metaAnalysisMethod = "both")
-    expect_identical(pr("metaAnalysisTable"), c("fixed", "random"))
+    # one row per test variable and pooled model since cohort pooling (2026-12-19)
+    expect_identical(pr("metaAnalysisTable"),
+                     c("m1 ::: fixed", "m1 ::: random", "m2 ::: fixed", "m2 ::: random"))
   }
 
   if ("decision" %in% loaded) {
@@ -1522,9 +1525,21 @@ test_that("panels group controls by question and keep dependants beside their op
         expect_identical(box_of(nodes, shared), "General Options", label = shared)
     }
     if (name == "psychopdaROC") {
-      expect_false(any(vapply(nodes, function(x) identical(x$node$name, "metaAnalysis"), logical(1))))
+      # 2026-12-19: metaAnalysis is in the panel again because it computes again. It pools each
+      #   test variable across the levels of the group variable (independent cohorts). The
+      #   2026-10-23 round removed the control because all it did then was show a refusal.
+      #   It needs the group variable, and its two dependants sit beside it.
+      expect_identical(find(nodes, "metaAnalysis")$node$enable, "(subGroup)")
+      for (dependant in c("metaAnalysisMethod", "forestPlot")) {
+        expect_identical(parent_of(nodes, dependant), parent_of(nodes, "metaAnalysis"))
+        expect_identical(find(nodes, dependant)$node$enable, "(subGroup && metaAnalysis)")
+      }
       opts <- yaml::read_yaml(file.path(root, "jamovi", "psychopdaROC.a.yaml"))$options
-      expect_true(isTRUE(Filter(function(o) o$name == "metaAnalysis", opts)[[1]]$hidden))
+      # the two options that still do nothing stay out of the panel
+      for (legacy in c("heterogeneityTest", "overrideMetaAnalysisWarning")) {
+        expect_true(isTRUE(Filter(function(o) o$name == legacy, opts)[[1]]$hidden), label = legacy)
+        expect_false(any(vapply(nodes, function(x) identical(x$node$name, legacy), logical(1))), label = legacy)
+      }
       expect_identical(parent_of(nodes, "costratioFP"), parent_of(nodes, "method"))
     }
     if (name == "decisioncombine")

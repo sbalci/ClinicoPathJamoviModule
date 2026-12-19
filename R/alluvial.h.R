@@ -249,7 +249,6 @@ alluvialResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         todo = function() private$.items[["todo"]],
         flowTable = function() private$.items[["flowTable"]],
         plot = function() private$.items[["plot"]],
-        condensationWarning = function() private$.items[["condensationWarning"]],
         plot2 = function() private$.items[["plot2"]]),
     private = list(),
     public=list(
@@ -336,16 +335,6 @@ alluvialResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "flowDirection",
                     "engine",
                     "labelNodes")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="condensationWarning",
-                title="Condensation Plot Information",
-                visible="(condensationvar)",
-                clearWith=list(
-                    "vars",
-                    "condensationvar",
-                    "excl",
-                    "maxvars")))
             self$add(jmvcore::Image$new(
                 options=options,
                 title="`Condensation Plot ${condensationvar}`",
@@ -445,7 +434,6 @@ alluvialBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$flowTable} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$plot} \tab \tab \tab \tab \tab an image \cr
-#'   \code{results$condensationWarning} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$plot2} \tab \tab \tab \tab \tab an image \cr
 #' }
 #'

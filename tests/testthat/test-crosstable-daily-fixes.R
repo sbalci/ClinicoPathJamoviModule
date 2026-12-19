@@ -24,14 +24,14 @@ test_that("VAL-crosstable-01 genuine NA levels use the selected missing-data pol
     expect_equal(got$smdTable$asDF$smd, reference$smdTable$asDF$smd)
     expect_match(got$summary$content, "Cross table of 40 rows", fixed = TRUE)
     expect_match(got$summary$content, "1 of 41 rows", fixed = TRUE)
-    expect_false(got$errorNotice$visible)
+    expect_false(.native_notice_has(got, "ERROR"))
     expect_identical(dirty, before)
     expect_match(paste(got$notes$content, .native_notice_text(got)),
                  "removed 1 of 41 rows", fixed = TRUE)
     # Without listwise exclusion, x keeps the extra observation, but cat does not.
     kept <- ct_daily_run(dirty, excl = FALSE)
     expect_equal(kept$smdTable$asDF$smd[2], reference$smdTable$asDF$smd[2])
-    expect_false(kept$errorNotice$visible)
+    expect_false(.native_notice_has(kept, "ERROR"))
     expect_match(kept$summary$content, "Cross table of 41 rows", fixed = TRUE)
   }
   literal <- d

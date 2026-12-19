@@ -217,47 +217,12 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # previous results in place in jamovi.
                 private$.resetOutputs()
 
-                warning_blocks <- character(0)
-                if (length(empty_vars) > 0) {
-                    warning_blocks <- c(warning_blocks, glue::glue(
-                        "<div style='padding: 15px; background-color: rgba(255, 202, 33, 0.23); border: 1px solid #ffeaa7; border-radius: 4px; color: inherit;'><strong>{label}:</strong> {msg}</div>",
-                        label = .("Warning"),
-                        msg = glue::glue(
-                            .("Variables with no valid levels or all missing values were excluded from analysis: {vars}."),
-                            vars = paste(htmltools::htmlEscape(empty_vars), collapse = ", ")
-                        )
-                    ))
-                    myvars <- myvars[!myvars %in% empty_vars]
-                }
-
+                # Excluded, blank-recoded and 'Inf'-level variables are reported as
+                # native banners by .buildNotices(); the Html panel that repeated
+                # them (dataWarnings) was removed on 2026-12-19.
+                myvars <- myvars[!myvars %in% empty_vars]
                 kept_blank_vars <- intersect(blank_recoded_vars, myvars)
-                if (length(kept_blank_vars) > 0) {
-                    warning_blocks <- c(warning_blocks, glue::glue(
-                        "<div style='padding: 15px; background-color: rgba(255, 202, 33, 0.23); border: 1px solid #ffeaa7; border-radius: 4px; color: inherit; margin-top: 8px;'><strong>{label}:</strong> {msg}</div>",
-                        label = .("Note"),
-                        msg = glue::glue(
-                            .("Blank or whitespace-only strings were treated as missing values (NA) in: {vars}."),
-                            vars = paste(htmltools::htmlEscape(kept_blank_vars), collapse = ", ")
-                        )
-                    ))
-                }
-
                 kept_inf_vars <- intersect(inf_numeric_advisory, myvars)
-                if (length(kept_inf_vars) > 0) {
-                    warning_blocks <- c(warning_blocks, glue::glue(
-                        "<div style='padding: 15px; background-color: rgba(255, 202, 33, 0.23); border: 1px solid #ffeaa7; border-radius: 4px; color: inherit; margin-top: 8px;'><strong>{label}:</strong> {msg}</div>",
-                        label = .("Note"),
-                        msg = glue::glue(
-                            .("Observed level 'Inf' appeared alongside numeric-only levels in {vars}; if these originated from numeric infinity, recode non-finite values before summarizing."),
-                            vars = paste(htmltools::htmlEscape(kept_inf_vars), collapse = ", ")
-                        )
-                    ))
-                }
-
-                if (length(warning_blocks) > 0) {
-                    self$results$dataWarnings$setContent(paste(warning_blocks, collapse = ""))
-                    self$results$dataWarnings$setVisible(TRUE)
-                }
 
                 # Generate variable-by-variable text summaries
                 summaries <- purrr::map(
@@ -909,7 +874,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # prevents stray empty headings in jamovi.
         .resetOutputs = function() {
             for (item in c("todo", "text", "text1", "clinicalSummary",
-                           "reportSentences", "assumptions", "dataWarnings")) {
+                           "reportSentences", "assumptions")) {
                 self$results[[item]]$setContent("")
                 self$results[[item]]$setVisible(FALSE)
             }
@@ -1074,10 +1039,10 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 .("No missing values in any of the selected variables.")
             } else if (raw_max == 0 && n_excluded > 0L) {
                 if (n_excluded == 1L) {
-                    .("No missing values in the analyzed variable(s); however, 1 selected variable was 100.0% missing and was excluded (see Data Warnings).")
+                    .("No missing values in the analyzed variable(s); however, 1 selected variable was 100.0% missing and was excluded.")
                 } else {
                     glue::glue(
-                        .("No missing values in the analyzed variable(s); however, {n} selected variables were 100.0% missing and were excluded (see Data Warnings)."),
+                        .("No missing values in the analyzed variable(s); however, {n} selected variables were 100.0% missing and were excluded."),
                         n = n_excluded
                     )
                 }
@@ -1085,9 +1050,9 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 base_q <- glue::glue(.("Missing values: {rate} of cases."), rate = max_missing)
                 if (n_excluded > 0L) {
                     excl_note <- if (n_excluded == 1L) {
-                        .("1 additional selected variable was 100.0% missing and excluded (see Data Warnings).")
+                        .("1 additional selected variable was 100.0% missing and excluded.")
                     } else {
-                        glue::glue(.("{n} additional selected variables were 100.0% missing and excluded (see Data Warnings)."), n = n_excluded)
+                        glue::glue(.("{n} additional selected variables were 100.0% missing and excluded."), n = n_excluded)
                     }
                     paste(base_q, excl_note)
                 } else {
@@ -1100,9 +1065,9 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     var = worst_var)
                 if (n_excluded > 0L) {
                     excl_note <- if (n_excluded == 1L) {
-                        .("1 additional selected variable was 100.0% missing and excluded (see Data Warnings).")
+                        .("1 additional selected variable was 100.0% missing and excluded.")
                     } else {
-                        glue::glue(.("{n} additional selected variables were 100.0% missing and excluded (see Data Warnings)."), n = n_excluded)
+                        glue::glue(.("{n} additional selected variables were 100.0% missing and excluded."), n = n_excluded)
                     }
                     paste(base_q, excl_note)
                 } else {

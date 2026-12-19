@@ -51,8 +51,7 @@ test_that("diagnostic plots work with ROC curves unchecked", {
     expect_gt(nrow(result$criterionPlot$get(key = key)$state), 0)
     expect_gt(length(result$prevalencePlot$get(key = key)$state$optimal), 0)
     if (combined) {
-      expect_match(result$dotPlotMessage$content, "aren't available in combined plot mode",
-        fixed = TRUE)
+      expect_true(.native_notice_has(result, "INFO", "aren't available in combined plot mode"))
     } else {
       expect_equal(length(result$dotPlot$get(key = key)$state$value), nrow(.relROC_data()))
     }

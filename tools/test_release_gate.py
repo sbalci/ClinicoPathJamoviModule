@@ -1017,3 +1017,41 @@ with tempfile.TemporaryDirectory() as m:
     rg.check_i18n_umbrella_sync()
     assert not rg.WARN, rg.WARN
 print('scalar refs and umbrella translation sync: ok')
+
+# 2026-12-19: a notice panel is found by its name or its title, not by three fixed names. crosstable
+# shipped `errorNotice` and `dataQualityNotice` beside native banners and the module read "native 13".
+with tempfile.TemporaryDirectory() as m:
+    write(m, 'DESCRIPTION', 'Package: fake\n')
+    native = '.run = function() {\n        .renderNativeNotices(self, list())\n'
+    for name, body in (
+            ('byname', 'self$results$errorNotice$setContent(x)'),          # panel named for what it carries
+            ('bytitle', 'self$results$assumptions$setContent(x)'),         # neutral name, title says Warnings
+            ('byloop', 'for (out in c("strongWarnings")) self$results[[out]]$setContent(x)'),
+            ('waived', 'self$results$metaWarning$setContent(x)'),          # reviewed: # notice-panel:
+            ('helponly', 'self$results$ExplanationMessage$setContent(x)'), # help vocabulary is not a notice
+            ('unwritten', 'self$results$table$setRow(1, list())'),         # declared, never referred to
+            ('parked', 'self$results$errorNotice$setContent(x)')):
+        write(m, 'jamovi/%s.a.yaml' % name, 'name: %s\nmenuGroup: %s\noptions: []\n'
+              % (name, 'FakeD' if name == 'parked' else 'Fake'))
+        write(m, 'R/%s.b.R' % name, '%sClass <- R6::R6Class("%sClass", private = list(\n    %s        %s\n    }\n))\n'
+              % (name, name, native, body))
+    item = 'items:\n  - name: %s\n    title: %s\n    type: Html\n'
+    write(m, 'jamovi/byname.r.yaml', item % ('errorNotice', 'Problem'))
+    write(m, 'jamovi/bytitle.r.yaml', item % ('assumptions', 'Statistical Assumptions & Warnings'))
+    write(m, 'jamovi/byloop.r.yaml', item % ('strongWarnings', 'Strong'))
+    write(m, 'jamovi/waived.r.yaml', item % ('metaWarning', 'Meta-analysis warning')
+          + '    # notice-panel: metaWarning sits beside the table it qualifies\n')
+    write(m, 'jamovi/helponly.r.yaml', item % ('ExplanationMessage', 'Explanation'))
+    write(m, 'jamovi/unwritten.r.yaml', item % ('errorNotice', 'Error'))
+    write(m, 'jamovi/parked.r.yaml', item % ('errorNotice', 'Error'))
+    sys.argv = ['release_gate.py', '--root', m]
+    spec = importlib.util.spec_from_file_location('release_gate', GATE)
+    rg = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rg)
+    rg.check_notice_channels()
+    warns = '\n'.join(rg.WARN)
+    assert ('3 shipped analyses write notices to two separate channels (standardise on one): '
+            'byloop (native, strongWarnings), byname (native, errorNotice), bytitle (native, assumptions)') in warns, warns
+    assert 'module mixes 2 notice presentations across shipped analyses (html 3, native 6)' in warns, warns
+    assert rg.UNSHIPPED['notice_dual_channel'] == 1, rg.UNSHIPPED
+print('notice panels found by name or title: ok')

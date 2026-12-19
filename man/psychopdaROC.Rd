@@ -389,18 +389,20 @@ target; Stepwise meets or exceeds it.}
 sensitivity/specificity analysis including  clinical interpretation,
 interpolation methods, and usage recommendations.}
 
-\item{metaAnalysis}{Shows why marker columns from one cohort cannot be
-pooled as independent studies. No pooled estimate or inference is computed,
-including with the legacy override.}
+\item{metaAnalysis}{Pools the AUC of each test variable across the levels
+of the group variable, which must identify independent cohorts (no patient
+in more than one). Needs a group variable; without one nothing is pooled,
+because the test variables of a single cohort are not independent studies.}
 
-\item{metaAnalysisMethod}{Deprecated compatibility option. Within-cohort
-meta-analysis is unavailable.}
+\item{metaAnalysisMethod}{Fixed effect, DerSimonian-Laird random effects,
+or both. Cohort AUCs are pooled on the logit scale with inverse-variance
+weights from their DeLong standard errors.}
 
 \item{heterogeneityTest}{Deprecated compatibility option. No heterogeneity
 inference is computed.}
 
-\item{forestPlot}{Deprecated compatibility option. No pooled forest plot is
-computed.}
+\item{forestPlot}{One forest plot per test variable: the AUC and 95 percent
+interval of every pooled cohort, and the pooled estimate(s) underneath.}
 
 \item{overrideMetaAnalysisWarning}{Deprecated and ignored. An override
 cannot correct dependence between markers.}
@@ -427,7 +429,6 @@ A results object containing:
 \code{results$criterionPlot} \tab \tab \tab \tab \tab an array of images \cr
 \code{results$prevalencePlot} \tab \tab \tab \tab \tab an array of images \cr
 \code{results$dotPlot} \tab \tab \tab \tab \tab an array of images \cr
-\code{results$dotPlotMessage} \tab \tab \tab \tab \tab a html \cr
 \code{results$precisionRecallPlot} \tab \tab \tab \tab \tab an array of images \cr
 \code{results$idiTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$nriTable} \tab \tab \tab \tab \tab a table \cr
@@ -435,7 +436,6 @@ A results object containing:
 \code{results$powerAnalysisTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$bayesianROCTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$clinicalUtilityTable} \tab \tab \tab \tab \tab a table \cr
-\code{results$metaAnalysisWarning} \tab \tab \tab \tab \tab a html \cr
 \code{results$metaAnalysisTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$decisionCurveTable} \tab \tab \tab \tab \tab a table \cr
 \code{results$partialAUCTable} \tab \tab \tab \tab \tab a table \cr

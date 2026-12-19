@@ -119,8 +119,6 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "crosstableResults",
     inherit = jmvcore::Group,
     active = list(
-        errorNotice = function() private$.items[["errorNotice"]],
-        dataQualityNotice = function() private$.items[["dataQualityNotice"]],
         subtitle = function() private$.items[["subtitle"]],
         todo = function() private$.items[["todo"]],
         todo2 = function() private$.items[["todo2"]],
@@ -158,32 +156,6 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "HyndmanFan1996",
                     "kableExtra",
                     "MASS"))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="errorNotice",
-                title="Error",
-                visible=FALSE,
-                clearWith=list(
-                    "vars",
-                    "group",
-                    "excl",
-                    "sty",
-                    "cont",
-                    "pcat",
-                    "p_adjust")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="dataQualityNotice",
-                title="Data Quality Warnings",
-                visible=FALSE,
-                clearWith=list(
-                    "vars",
-                    "group",
-                    "sty",
-                    "cont",
-                    "pcat",
-                    "p_adjust",
-                    "excl")))
             self$add(jmvcore::Preformatted$new(
                 options=options,
                 name="subtitle",
@@ -443,8 +415,6 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   style).
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$errorNotice} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$dataQualityNotice} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$subtitle} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$todo2} \tab \tab \tab \tab \tab a html \cr

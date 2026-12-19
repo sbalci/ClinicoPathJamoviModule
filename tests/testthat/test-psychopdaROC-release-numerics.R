@@ -29,7 +29,9 @@ test_that("decision curves are invariant to affine changes of marker units", {
     expect_equal(result$decisionCurveTable$asDF$net_benefit, reference, tolerance = 1e-12)
     expect_equal(result$clinicalUtilityTable$asDF, original$clinicalUtilityTable$asDF)
     state <- result$decisionCurvePlot$get(key = "marker")$state
-    expect_equal(state$risk, as.numeric(risk), tolerance = 1e-8)
+    # the state carries the drawn curve, never the patient-level risks (state-payload rule)
+    expect_null(state$risk)
+    expect_equal(state$curve$net_benefit, reference, tolerance = 1e-12)
     expect_equal(state$threshold_range, threshold)
   }
 })
@@ -51,7 +53,7 @@ test_that("decision-curve fitting warnings reach native notices and clear on rec
     expect_no_warning(suppressMessages(private$.run()))
   })
   expect_gt(analysis$results$decisionCurveTable$rowCount, 0)
-  expect_match(analysis$results$runSummary$content, "net benefit may be unreliable", fixed = TRUE)
+  expect_match(.native_notice_text(analysis), "net benefit may be unreliable", fixed = TRUE)
   notices <- Filter(function(x) inherits(x, "Notice") && isTRUE(x$visible),
     analysis$results$items)
   expect_true(any(vapply(notices, function(x)
@@ -60,7 +62,7 @@ test_that("decision-curve fitting warnings reach native notices and clear on rec
     expect_true("fit_marker" %in% names(table$.__enclos_env__$private$.notes))
 
   suppressMessages(private$.run())
-  expect_false(grepl("net benefit may be unreliable", analysis$results$runSummary$content,
+  expect_false(grepl("net benefit may be unreliable", .native_notice_text(analysis),
     fixed = TRUE))
   for (table in list(analysis$results$clinicalUtilityTable, analysis$results$decisionCurveTable))
     expect_false("fit_marker" %in% names(table$.__enclos_env__$private$.notes))
@@ -84,12 +86,12 @@ test_that("a failed clinical-risk fit is disclosed instead of silently dropping 
   expect_equal(result$clinicalUtilityTable$rowCount, 0)
   expect_equal(result$decisionCurveTable$rowCount, 0)
   expect_length(result$decisionCurvePlot$itemKeys, 0)
-  expect_match(result$runSummary$content, "Clinical utility analysis", fixed = TRUE)
-  expect_match(result$runSummary$content, "fit unavailable", fixed = TRUE)
+  expect_match(.native_notice_text(result), "Clinical utility analysis", fixed = TRUE)
+  expect_match(.native_notice_text(result), "fit unavailable", fixed = TRUE)
   suppressMessages(private$.run())
   expect_gt(result$decisionCurveTable$rowCount, 0)
   expect_length(result$decisionCurvePlot$itemKeys, 1)
-  expect_false(grepl("fit unavailable", result$runSummary$content, fixed = TRUE))
+  expect_false(grepl("fit unavailable", .native_notice_text(result), fixed = TRUE))
 })
 
 test_that("multiple DeLong comparisons retain raw inference and add Holm adjustment", {

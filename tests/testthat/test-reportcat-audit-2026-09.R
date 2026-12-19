@@ -79,7 +79,6 @@ test_that("fatal validation rejects instead of hiding the results", {
 
   # not fatal: one usable variable remains, the empty one is named
   res <- ClinicoPath::reportcat(data = d, vars = c("allna", "g"))
-  expect_true(res$dataWarnings$visible)
-  expect_match(as.character(res$dataWarnings$content), "allna")
+  expect_true(.native_notice_has(res, "STRONG_WARNING", "allna"))
   expect_true(res$text1$visible)
 })

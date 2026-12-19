@@ -5,31 +5,10 @@ jrs:   '1.1'
 
 items:
 
-    - name: errorNotice
-      title: Error
-      type: Html
-      visible: false
-      clearWith:
-          - vars
-          - group
-          - excl
-          - sty
-          - cont
-          - pcat
-          - p_adjust
-
-    - name: dataQualityNotice
-      title: Data Quality Warnings
-      type: Html
-      visible: false
-      clearWith:
-          - vars
-          - group
-          - sty
-          - cont
-          - pcat
-          - p_adjust
-          - excl
+    # Errors and data-quality warnings are native jmvcore::Notice banners
+    # (.renderNativeNotices() in R/crosstable.b.R). The Html items errorNotice
+    # and dataQualityNotice were removed: they showed the same kind of message
+    # in a second presentation (check-module release pass, 2026-12-19).
 
     - name: subtitle
       title: '`Cross Table - ${group}`'

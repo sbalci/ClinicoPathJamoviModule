@@ -1540,7 +1540,6 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .prepareCondensationState = function() {
             cond_var <- self$options$condensationvar
             if (is.null(cond_var) || length(cond_var) == 0 || !nzchar(cond_var)) {
-                self$results$condensationWarning$setVisible(FALSE)
                 return(NULL)
             }
 
@@ -1557,18 +1556,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (is.numeric(cond_data) &&
                     (any(is.nan(cond_data)) ||
                      any(!is.finite(cond_data[!is.na(cond_data)])))) {
-                esc <- htmltools::htmlEscape
-                html <- paste0(
-                    "<div style='background-color: rgba(255, 202, 33, 0.23); border-left: 4px solid #ffc107; padding: 15px; margin: 10px 0; color: inherit;'>",
-                    "<h4 style='margin-top: 0; color: inherit;'>", esc(.("Non-finite Condensation Variable")), "</h4>",
-                    "<p>", esc(.fmt(
+                private$.addNotice("STRONG_WARNING", .("Non-finite Condensation Variable"), paste(
+                    .fmt(
                         .("Condensation variable '{variable}' contains non-finite numeric values (NaN or Inf), so no condensation plot was drawn."),
-                        variable = cond_var)), "</p>",
-                    "<p>", esc(.("Select a categorical variable, or clean the values before plotting.")), "</p>",
-                    "</div>"
-                )
-                self$results$condensationWarning$setContent(html)
-                self$results$condensationWarning$setVisible(TRUE)
+                        variable = cond_var),
+                    .("Select a categorical variable, or clean the values before plotting.")))
                 self$results$plot2$setVisible(FALSE)
                 return(NULL)
             }
@@ -1578,18 +1570,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # cutoff as the axis variables.
             unique_values <- private$.countCategories(cond_data)
             if (is.numeric(cond_data) && unique_values > private$.maxNumericCategories) {
-                esc <- htmltools::htmlEscape
-                html <- paste0(
-                    "<div style='background-color: rgba(255, 202, 33, 0.23); border-left: 4px solid #ffc107; padding: 15px; margin: 10px 0; color: inherit;'>",
-                    "<h4 style='margin-top: 0; color: inherit;'>", esc(.("Continuous Condensation Variable")), "</h4>",
-                    "<p>", esc(.fmt(
+                private$.addNotice("STRONG_WARNING", .("Continuous Condensation Variable"), paste(
+                    .fmt(
                         .("Condensation variable '{variable}' has {n} distinct numeric values and appears continuous, so no condensation plot was drawn."),
-                        variable = cond_var, n = unique_values)), "</p>",
-                    "<p>", esc(.("Select a categorical variable, or group the values with Data > Transform first.")), "</p>",
-                    "</div>"
-                )
-                self$results$condensationWarning$setContent(html)
-                self$results$condensationWarning$setVisible(TRUE)
+                        variable = cond_var, n = unique_values),
+                    .("Select a categorical variable, or group the values with Data > Transform first.")))
                 self$results$plot2$setVisible(FALSE)
                 return(NULL)
             }
@@ -1610,10 +1595,8 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
             }
             if (nrow(mydata) == 0) {
-                self$results$condensationWarning$setContent(
-                    htmltools::htmlEscape(.("No complete observations remain for the condensation plot."))
-                )
-                self$results$condensationWarning$setVisible(TRUE)
+                private$.addNotice("STRONG_WARNING", "",
+                                   .("No complete observations remain for the condensation plot."))
                 self$results$plot2$setVisible(FALSE)
                 return(NULL)
             }
@@ -1653,8 +1636,6 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             cond_data <- private$.computeCondensationData(mydata, cond_var)
-            self$results$condensationWarning$setContent("")
-            self$results$condensationWarning$setVisible(FALSE)
             self$results$plot2$setVisible(TRUE)
             list(
                 cond_data = cond_data,
@@ -1678,8 +1659,6 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.renderNotices()
             self$results$plot$setState(NULL)
             self$results$plot2$setState(NULL)
-            self$results$condensationWarning$setContent("")
-            self$results$condensationWarning$setVisible(FALSE)
 
             # Every user-visible string is wrapped in .(); HTML structure stays
             # outside the wrappers and translated text is escaped on the way in.

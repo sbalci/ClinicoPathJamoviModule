@@ -111,6 +111,48 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             sprintf("= %.4f", p)
         },
 
+        # Span of the data in orders of magnitude, for the two-decade precondition.
+        # The raw range let one stray value open the gate: 399 platelet-like values
+        # plus a single 2 read "Departure detected" in 60 of 60 simulated samples.
+        # The span is taken over the values within 3 interquartile ranges of the
+        # quartiles on the log10 scale. On data with no isolated values that IS the
+        # raw range (measured at n = 400: lognormal and log-uniform samples give the
+        # same span to two decimals), so the calibration quoted in .validate() holds.
+        # When more than 5% of the values fall outside the fences they are a second
+        # population, not strays (heaping at one value collapses the quartiles), and
+        # the raw range stands. Nothing is set aside either when the raw range is
+        # already below two decades: the verdict is the same and the text then
+        # reports the range as it is, without calling an ordinary tail value isolated.
+        .bulkSpan = function(x) {
+            x <- x[!is.na(x) & is.finite(x) & x > 0]
+            if (length(x) == 0L)
+                return(list(span = NA_real_, min = NA_real_, max = NA_real_, strays = numeric(0)))
+            lg <- log10(x)
+            q <- stats::quantile(lg, c(0.25, 0.75), names = FALSE)
+            reach <- 3 * (q[2] - q[1])
+            keep <- lg >= q[1] - reach & lg <= q[2] + reach
+            if (diff(range(lg)) < 2 || mean(!keep) > 0.05) keep <- rep(TRUE, length(lg))
+            list(span = diff(range(lg[keep])), min = min(x[keep]), max = max(x[keep]),
+                 strays = sort(x[!keep]))
+        },
+
+        # One sentence naming the values .bulkSpan() set aside; "" when there are none.
+        .straySentence = function(strays) {
+            if (length(strays) == 0L) return("")
+            shown <- paste(vapply(utils::head(strays, 5), private$.fmtVal, character(1)), collapse = ", ")
+            if (length(strays) > 5L) shown <- paste0(shown, ", ...")
+            if (length(strays) == 1L) {
+                .fmt(.("1 isolated value ({values}) lies far outside the rest and is set aside when the range is measured."),
+                     values = shown)
+            } else {
+                .fmt(.("{k} isolated values ({values}) lie far outside the rest and are set aside when the range is measured."),
+                     k = length(strays), values = shown)
+            }
+        },
+
+        # A span below two decades never prints as "2.00" (1 to 99 is 1.9956).
+        .fmtDecades = function(x) sprintf("%.2f", if (is.finite(x) && x < 2) min(x, 1.99) else x),
+
         # Format positive range endpoints without rounding concentrations below
         # 0.005 down to "0" (which previously printed "Values run from 0 to 0").
         .fmtVal = function(x) {
@@ -296,15 +338,6 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             if (nrow(self$data) == 0) {
-                html <- paste0(
-                    "<div style='background-color: rgba(216, 33, 50, 0.18); border-left: 4px solid #dc3545; padding: 15px; margin: 10px 0; color: inherit;'>",
-                    "<h4 style='margin-top: 0;'>", .("No Data Available"), "</h4>",
-                    "<p>", .("Data contains no (complete) rows."), "</p>",
-                    "<p>", .("Please check your data for missing values or filtering issues."), "</p>",
-                    "</div>"
-                )
-                self$results$dataWarning$setContent(html)
-                self$results$dataWarning$setVisible(TRUE)
                 private$.addNotice("ERROR", .("Analysis stopped: no rows to analyze"),
                     .("The dataset passed to this analysis contains zero rows, so no leading digits could be extracted and nothing below was computed. Check whether a row filter is excluding every case, or whether the selected variable is missing for all rows."))
                 return(FALSE)
@@ -339,13 +372,6 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (valid_count < 30) {
                 pos_count <- sum(non_na_data > 0)
                 nonpos_count <- valid_count - pos_count
-                nonpos_html <- if (nonpos_count > 0) {
-                    paste0("<p>", .fmt(
-                        .("Note: {nonpos} of those values are zero or negative, leaving {pos} strictly positive observations."),
-                        nonpos = nonpos_count, pos = pos_count), "</p>")
-                } else {
-                    ""
-                }
                 nonpos_notice <- if (nonpos_count > 0) {
                     paste0(" ", .fmt(
                         .("{nonpos} of these are zero or negative (only {pos} are strictly positive)."),
@@ -353,29 +379,6 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 } else {
                     ""
                 }
-                html <- paste0(
-                    "<div style='background-color: rgba(216, 33, 50, 0.18); border-left: 4px solid #dc3545; padding: 15px; margin: 10px 0; color: inherit;'>",
-                    "<h4 style='margin-top: 0;'>", .("Insufficient Data"), "</h4>",
-                    # Markup stays outside the .() literal: the threshold is
-                    # passed in already bolded, so the translator sees one
-                    # plain sentence with a {n} field.
-                    "<p>", .fmt(.("Benford's Law analysis requires at least {n} valid observations for meaningful results."),
-                                           n = "<strong>30</strong>"), "</p>",
-                    "<p><strong>", .fmt(.("Current data: {n} valid observations"),
-                                                   n = valid_count), "</strong></p>",
-                    nonpos_html,
-                    "<hr style='border-color: #dc3545;'>",
-                    "<p><strong>", .("Recommendations:"), "</strong></p>",
-                    "<ol style='margin-left: 20px;'>",
-                    "<li>", .("Combine data from multiple sources or time periods"), "</li>",
-                    "<li>", .("Use a different variable with more observations"), "</li>",
-                    "<li>", .("Consider alternative data quality checks for small samples"), "</li>",
-                    "</ol>",
-                    "<p style='margin-top: 10px;'><em>", .("Note: Ideally, 100-1000+ observations are recommended for reliable Benford's Law analysis."), "</em></p>",
-                    "</div>"
-                )
-                self$results$dataWarning$setContent(html)
-                self$results$dataWarning$setVisible(TRUE)
                 private$.addNotice("ERROR", .("Analysis stopped: too few valid observations"),
                     paste0(.fmt(.("Only {n} valid observations are available; a leading-digit distribution needs at least 30 (and 100 or more before the tests carry useful power), so nothing below was computed. Select a variable with more recorded values, or pool comparable measurements before running this analysis."),
                                 n = valid_count), nonpos_notice))
@@ -387,27 +390,6 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 zero_count <- sum(non_na_data == 0)
                 negative_count <- sum(non_na_data < 0)
 
-                html <- paste0(
-                    "<div style='background-color: rgba(216, 33, 50, 0.18); border-left: 4px solid #dc3545; padding: 15px; margin: 10px 0; color: inherit;'>",
-                    "<h4 style='margin-top: 0;'>", .("Invalid Values Detected"), "</h4>",
-                    "<p><strong>", .("Benford's Law only applies to positive numbers."), "</strong></p>",
-                    "<p>", .("Your data contains:"), "</p>",
-                    "<ul style='margin-left: 20px;'>",
-                    if (zero_count > 0) paste0("<li>", .fmt(.("{n} zero values"), n = zero_count), "</li>") else "",
-                    if (negative_count > 0) paste0("<li>", .fmt(.("{n} negative values"), n = negative_count), "</li>") else "",
-                    "</ul>",
-                    "<hr style='border-color: #dc3545;'>",
-                    "<p><strong>", .("Solutions:"), "</strong></p>",
-                    "<ol style='margin-left: 20px;'>",
-                    "<li><strong>", .("Filter data:"), "</strong> ", .("Remove or exclude zero/negative values before analysis"), "</li>",
-                    "<li><strong>", .("Transform data:"), "</strong> ", .("If analyzing deltas/changes, use absolute values or analyze increases separately from decreases"), "</li>",
-                    "<li><strong>", .("Select different variable:"), "</strong> ", .("Choose a naturally positive variable (e.g., lab values, measurements, counts)"), "</li>",
-                    "</ol>",
-                    "<p style='margin-top: 10px;'><em>", .("Example valid data: multi-decade lab biomarker levels (e.g., troponin, PSA, CRP), cell counts, gene expression counts"), "</em></p>",
-                    "</div>"
-                )
-                self$results$dataWarning$setContent(html)
-                self$results$dataWarning$setVisible(TRUE)
                 private$.addNotice("ERROR", .("Analysis stopped: non-positive values present"),
                     .fmt(.("The selected variable contains {zeros} zero and {negatives} negative values. A leading digit is undefined for these, so nothing below was computed. Filter them out, analyze increases and decreases separately if the variable is a change score, or choose a naturally positive measurement."),
                             zeros = zero_count, negatives = negative_count))
@@ -427,65 +409,23 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # confined to spans below about 2 decades, so that is the threshold.
             # Nigrini (2012) and Durtschi et al. (2004) likewise require several
             # orders of magnitude.
-            min_val <- min(non_na_data, na.rm = TRUE)
-            max_val <- max(non_na_data, na.rm = TRUE)
-            magnitude_range <- log10(max_val) - log10(min_val)
+            bulk <- private$.bulkSpan(non_na_data)
+            magnitude_range <- bulk$span
 
             if (magnitude_range < 2) {
-                html <- paste0(
-                    "<div style='background-color: rgba(255, 202, 33, 0.23); border-left: 4px solid #ffc107; padding: 15px; margin: 10px 0; color: inherit;'>",
-                    "<h4 style='margin-top: 0;'>", .("Limited Data Range"), "</h4>",
-                    "<p><strong>", .("Warning: Data spans less than two orders of magnitude."), "</strong></p>",
-                    "<p>", .("Benford's Law works best when data spans multiple orders of magnitude (e.g., values ranging from 10 to 1000+)."), "</p>",
-                    # One sentence, one .(). The range used to be assembled from
-                    # the fragments "to" and "orders of magnitude" glued
-                    # around bare numbers, which gives a translator three
-                    # unconnected pieces in fixed English word order.
-                    # The decade count is always rendered with two decimals: a
-                    # span of exactly one decade printed as the bare "1" read
-                    # "1 orders of magnitude". %.2f also matches the wording the
-                    # Assessment row already uses for the same quantity.
-                    "<p><strong>",
-                    .fmt(.("Your data range: {min} to {max} ({decades} orders of magnitude)"),
-                                    min = private$.fmtVal(min_val),
-                                    max = private$.fmtVal(max_val),
-                                    decades = sprintf("%.2f", magnitude_range)),
-                    "</strong></p>",
-                    "<hr style='border-color: #ffc107;'>",
-                    "<p><strong>", .("This analysis may not be meaningful because:"), "</strong></p>",
-                    "<ul style='margin-left: 20px;'>",
-                    "<li>", .("Over a narrow range the leading-digit frequencies are set by where the range starts and stops, not by Benford's Law"), "</li>",
-                    "<li>", .("Departures reported below can therefore be large without indicating anything about how the data were recorded"), "</li>",
-                    "<li>", .("Clinical interpretation will be unreliable"), "</li>",
-                    "</ul>",
-                    "<p><strong>", .("Recommendations:"), "</strong></p>",
-                    "<ol style='margin-left: 20px;'>",
-                    "<li>", .("Use variables that naturally vary widely (e.g., protein levels, gene expression, population counts)"), "</li>",
-                    "<li>", .("Combine data across different scales or contexts"), "</li>",
-                    "<li>", .("Consider alternative data quality checks for narrow-range data"), "</li>",
-                    "</ol>",
-                    "<p style='margin-top: 10px;'><em>", .("Proceeding with analysis, but results should be interpreted with caution."), "</em></p>",
-                    "</div>"
-                )
-                self$results$dataWarning$setContent(html)
-                self$results$dataWarning$setVisible(TRUE)
                 private$.addNotice("WARNING", .("Data span less than two orders of magnitude"),
+                    trimws(paste(private$.straySentence(bulk$strays),
                     .fmt(.("Values run from {min} to {max}, a range of {decades} orders of magnitude. Benford's Law describes data spanning several orders of magnitude; between one and two decades the leading-digit frequencies are dominated by where the range starts and stops rather than by Benford's Law, so the tests below are not calibrated and can report a large departure for data that were recorded perfectly (on simulated conforming data spanning 1.3 decades the chi-square test rejected in 38 percent of runs at a nominal 5 percent). The statistics are shown for completeness, but the leading-digit finding is reported as {finding} for this variable rather than being interpreted."),
-                            min = private$.fmtVal(min_val),
-                            max = private$.fmtVal(max_val),
-                            decades = sprintf("%.2f", magnitude_range),
+                            min = private$.fmtVal(bulk$min),
+                            max = private$.fmtVal(bulk$max),
+                            decades = private$.fmtDecades(magnitude_range),
                             # Curly quotes are non-ASCII, and a non-ASCII
                             # character inside a .() literal lands in the
                             # catalog as the literal "\u{201C}" escape, so the
                             # msgid never matches at run time. They wrap the
                             # (already translated) Assessment label here instead.
-                            finding = paste0("\u{201C}", .("Not assessable"), "\u{201D}")))
+                            finding = paste0("\u{201C}", .("Not assessable"), "\u{201D}")))))
                 # Continue with analysis but user is warned
-            } else {
-                # Clear warnings if validation passes. Hiding the item as well
-                # keeps an empty "Data Validation" heading off a clean run.
-                self$results$dataWarning$setContent("")
-                self$results$dataWarning$setVisible(FALSE)
             }
 
             TRUE
@@ -611,9 +551,8 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # creatinine (1.61) both produced the largest departure this analysis
             # can report. .validate() already warns; this makes the finding row
             # agree with that warning instead of contradicting it.
-            positive_vals <- var_data[!is.na(var_data) & is.finite(var_data) & var_data > 0]
-            magnitude_range <- if (length(positive_vals) > 0)
-                log10(max(positive_vals)) - log10(min(positive_vals)) else NA_real_
+            bulk <- private$.bulkSpan(var_data)
+            magnitude_range <- bulk$span
             range_ok <- is.finite(magnitude_range) && magnitude_range >= 2
 
             # Pearson's chi-square is a large-sample approximation and needs
@@ -640,8 +579,9 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 finding <- .("Not assessable")
                 clinical_interpretation <- .fmt(
                     .("The values span {decades} orders of magnitude. Benford's Law describes data spanning several orders of magnitude, so below two decades the leading-digit frequencies are determined by where the range starts and stops rather than by how the values were recorded. The measured MAD of {mad} and chi-square p {p} are reported above, but for this variable they carry no information about recording quality and are not interpreted here."),
-                    decades = sprintf("%.2f", magnitude_range),
+                    decades = private$.fmtDecades(magnitude_range),
                     mad = sprintf("%.4f", mad_value), p = private$.fmtPEq(chisq_pvalue))
+                clinical_interpretation <- trimws(paste(private$.straySentence(bulk$strays), clinical_interpretation))
                 considerations <- .("Leading-digit analysis is not informative for a variable with this range. Range, duplicate, precision and missingness checks address recording quality directly and do not depend on the data spanning multiple orders of magnitude.")
 
             } else if (n_total < 100) {
@@ -787,6 +727,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 mat_pvalue = mat_pvalue,
                 # Clinical interpretation (now evidence-based)
                 magnitude_range = magnitude_range,
+                range_strays = bulk$strays,
                 range_ok = range_ok,
                 clinical_interpretation = clinical_interpretation,
                 considerations = considerations,
@@ -837,9 +778,10 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 summary_text <- .fmt(
                     .("Benford's Law analysis of {n} observations spanning {decades} orders of magnitude (fewer than the two orders of magnitude required for Benford's Law). Finding: {level}."),
                     n = interpretation_results$total_observations,
-                    decades = sprintf("%.2f", interpretation_results$magnitude_range),
+                    decades = private$.fmtDecades(interpretation_results$magnitude_range),
                     level = interpretation_results$finding
                 )
+                summary_text <- trimws(paste(summary_text, private$.straySentence(interpretation_results$range_strays)))
             } else if (interpretation_results$total_observations < 100) {
                 summary_text <- .fmt(
                     .("Benford's Law analysis of {n} observations, fewer than the 100 this analysis treats as a working minimum. At this size the digit-frequency tests detect only very large departures, so this run does not establish either a departure or its absence. Finding: {level}."),
@@ -929,7 +871,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         .setComputedVisible = function(visible) {
             r <- self$results
-            for (item in list(r$summary, r$explanation, r$dataWarning, r$todo,
+            for (item in list(r$summary, r$explanation, r$todo,
                               r$text, r$text2, r$reportSentence, r$plot))
                 item$setVisible(visible)
         },
@@ -1102,7 +1044,7 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Validate inputs. Per jamovi Library Review Rule 5, setVisible(FALSE)
             # is strictly option-driven (var selected vs NULL) and never used as
             # an error mechanism; stale values were already blanked above, so the
-            # layout stays in place beside dataWarning and notices without
+            # layout stays in place beside the notices without
             # collapsing the results pane during live edits.
             if (!private$.validate()) {
                 private$.markNotComputed()
@@ -1196,15 +1138,6 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             private$.blankSummaryRows()
             private$.markNotComputed()
             self$results$plot$setState(NULL)
-            error_msg_html <- htmltools::htmlEscape(as.character(error_msg), attribute = TRUE)
-            error_html <- paste0(
-                "<div style='background-color: rgba(216, 33, 50, 0.18); border-left: 4px solid #dc3545; padding: 15px; margin: 10px 0; color: inherit;'>",
-                "<h4 style='margin-top: 0;'>", .("Analysis Error"), "</h4>",
-                "<p>", error_msg_html, "</p>",
-                "</div>"
-            )
-            self$results$dataWarning$setContent(error_html)
-            self$results$dataWarning$setVisible(TRUE)
             private$.addNotice("ERROR", .("Benford analysis could not be completed"),
                 paste0(as.character(error_msg), " ",
                        .("No results below were produced for this variable.")))
@@ -1426,9 +1359,8 @@ benfordClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Get plot data from state. State is only set when the analysis in
             # .run() succeeded, and clearWith invalidates it when var/digits
             # change, so a non-NULL state is a sufficient guard. We intentionally
-            # do NOT re-run .validate() here: it re-reads self$data and rewrites
-            # the dataWarning item as a side effect, which a render function
-            # should not do.
+            # do NOT re-run .validate() here: it re-reads self$data and raises
+            # notices as a side effect, which a render function should not do.
             plotData <- image$state
 
             # renderFun must return a logical: TRUE if something was drawn.

@@ -12,8 +12,8 @@
 | `group` | `VariablesListBox` (`group`) | `self$options$group` | `subtitle`, `tablestyle1..4`, `smdTable`, `summary`, `notices`, `notes` |
 | `sty` | `ComboBox` (`sty`, default `gtsummary`) | `self$options$sty` | `tablestyle1` (`arsenal`), `tablestyle2` + `todo2` (`finalfit`), `tablestyle3` (`gtsummary`), `tablestyle4` (`nejm`/`lancet`/`hmisc`) |
 | `excl` | `CheckBox` (`excl`, default `false`) | `self$options$excl` | All tables, `smdTable`, `summary`, `notices`/`notes` |
-| `cont` | `ComboBox` (`cont`, default `mean`) | `self$options$cont` | `tablestyle1..3`, `summary`, `dataQualityNotice`, `notes` |
-| `pcat` | `ComboBox` (`pcat`, default `chisq`) | `self$options$pcat` | `tablestyle1..3`, `summary`, `dataQualityNotice`, `notes` |
+| `cont` | `ComboBox` (`cont`, default `mean`) | `self$options$cont` | `tablestyle1..3`, `summary`, native warning banners, `notes` |
+| `pcat` | `ComboBox` (`pcat`, default `chisq`) | `self$options$pcat` | `tablestyle1..3`, `summary`, native warning banners, `notes` |
 | `p_adjust` | `ComboBox` (`p_adjust`, default `none`) | `self$options$p_adjust` | `tablestyle3`, `qvalueExplanation`, `testInformation`, `summary`, `notes` |
 | `showSMD` | `CheckBox` (`showSMD`, default `false`) | `self$options$showSMD` | `smdTable` |
 | `showSummary` | `CheckBox` (`showSummary`, default `false`) | `self$options$showSummary` | `summary` |

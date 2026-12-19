@@ -168,8 +168,7 @@ test_that("C01, C03, C04, C14, C21, C24: bundled ClinicoPath::reportcat_test par
   # Oracle: base R table() and sum(is.na()) on bundled ClinicoPath::reportcat_test (N=300)
   d_rt <- ClinicoPath::reportcat_test
   res <- val_rc_call(d_rt, c("sex", "stage", "biomarker_optional", "country_origin", "future_test"))
-  expect_true(res$dataWarnings$visible)
-  expect_match(as.character(res$dataWarnings$content), "future_test", fixed = TRUE)
+  expect_true(.native_notice_has(res, "STRONG_WARNING", "future_test"))
 
   parsed <- val_parse_text(res$text$content)
   expect_length(parsed, 4L)
@@ -481,8 +480,7 @@ test_that("C12 (REV-reportcat-02): blank strings '' and whitespace-only values a
   expect_identical(p$valid_n, 2L)
   expect_identical(p$levels$level, c("A", "B"))
   expect_identical(p$levels$pct, c("50.0%", "50.0%"))
-  expect_true(res$dataWarnings$visible)
-  expect_match(val_strip_html(res$dataWarnings$content), "Blank or whitespace-only strings")
+  expect_true(.native_notice_has(res, "INFO", "Blank or whitespace-only strings"))
 })
 
 test_that("C12 (REV-reportcat-03): legitimate 'Inf' factor levels are accepted while NaN/-Inf numeric coercion is rejected", {
@@ -490,16 +488,15 @@ test_that("C12 (REV-reportcat-03): legitimate 'Inf' factor levels are accepted w
   # numeric decimal columns trigger continuous-value Statistical Guidance advisory
   r1 <- val_rc_call(data.frame(site = factor(c("0", "1", "Inf"))), "site")
   expect_true(r1$text$visible)
-  expect_true(r1$dataWarnings$visible)
-  expect_match(val_strip_html(r1$dataWarnings$content), "Observed level 'Inf'")
+  expect_true(.native_notice_has(r1, "WARNING", "Observed level 'Inf'"))
 
   r2 <- val_rc_call(data.frame(site = factor(c("Inf", "Inf"))), "site")
   expect_true(r2$text$visible)
-  expect_false(r2$dataWarnings$visible)
+  expect_false(.native_notice_has(r2, NULL, "Observed level 'Inf'"))
 
   r3 <- val_rc_call(data.frame(site = factor(c("1", "2"), levels = c("1", "2", "Inf"))), "site")
   expect_true(r3$text$visible)
-  expect_false(r3$dataWarnings$visible)
+  expect_false(.native_notice_has(r3, NULL, "Observed level 'Inf'"))
 
   expect_error(val_rc_call(data.frame(x = c(1, 2, NaN)), "x"), "Non-finite numeric values")
   expect_error(val_rc_call(data.frame(x = c(1, 2, -Inf)), "x"), "Non-finite numeric values")
@@ -631,14 +628,13 @@ test_that("Full-audit: native jmvcore::Notice banners respect priority order, si
   expect_identical(sum(names(a$results) == "excludedVars"), 1L)
 })
 
-test_that("Full-audit: schema cleanup, top-placed dataWarnings, no dead .fmtPercent helper, and zero <<-", {
+test_that("Full-audit: schema cleanup, no Html warning panel, no dead .fmtPercent helper, and zero <<-", {
   src <- readLines(testthat::test_path("../../R/reportcat.b.R"), warn = FALSE)
   expect_false(any(grepl("\\.fmtPercent\\s*=", src)))
   expect_false(any(grepl("<<-", src, fixed = TRUE)))
   r_yaml <- readLines(testthat::test_path("../../jamovi/reportcat.r.yaml"), warn = FALSE)
-  dw_line <- grep("name:\\s*dataWarnings", r_yaml)[1]
-  cs_line <- grep("name:\\s*clinicalSummary", r_yaml)[1]
-  expect_lt(dw_line, cs_line)
+  # data warnings are native banners (always on top); the Html panel that repeated them is gone
+  expect_false(any(grepl("name:\\s*dataWarnings", r_yaml)))
 })
 
 test_that("Review refactor: extracted .summarizeVariable() and .buildNotices() handle fallback notice cleanly", {
@@ -703,7 +699,7 @@ test_that("Release review: A -> B protobuf restore matches fresh B byte-for-byte
 
   expect_identical(names(res_ab), names(res_fresh))
   for (nm in c("todo", "clinicalSummary", "aboutAnalysis", "assumptions",
-               "text", "text1", "reportSentences", "dataWarnings")) {
+               "text", "text1", "reportSentences")) {
     expect_identical(isTRUE(res_ab[[nm]]$visible), isTRUE(res_fresh[[nm]]$visible), label = nm)
     expect_identical(as.character(res_ab[[nm]]$content), as.character(res_fresh[[nm]]$content), label = nm)
   }

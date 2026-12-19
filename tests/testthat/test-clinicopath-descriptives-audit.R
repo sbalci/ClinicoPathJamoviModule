@@ -350,10 +350,14 @@ test_that("crosstable retains all data-quality messages when appending output", 
     sty = "gtsummary",
     p_adjust = "bonferroni"
   )
-  notice <- as.character(result$dataQualityNotice$content)
+  notice <- audit_native_notice_text(result)
   notes <- as.character(result$notes$content)
   expect_match(notice, "Very small sample size", fixed = TRUE)
   expect_match(notice, "Small group detected", fixed = TRUE)
+  # Warnings are native banners only: no Html notice panel beside them, and no
+  # severity code printed as text ("STRONG_WARNING: ...").
+  expect_false(any(c("errorNotice", "dataQualityNotice") %in% result$itemNames))
+  expect_false(grepl("(ERROR|WARNING):", notice))
   expect_match(notes, "P-value adjustment with one variable has no effect", fixed = TRUE)
 })
 
@@ -1338,4 +1342,117 @@ test_that("checkdata pattern rows follow the data, not the options", {
   expect_gt(length(holed), 0L)
   expect_false(setequal(clean, holed))
   expect_true(any(grepl("^Missing Data", holed)))
+})
+
+# Module audit 2026-12-19 [MEDIUM]. The shared notice sanitizer stripped a "tag" from any "<" followed
+# by a letter up to the next ">" anywhere in the sentence, so "<pT2 (n = 4), >pT3" lost the words in
+# between and R's "<NA>" vanished. Only real markup is stripped; every other "<" is spaced out.
+test_that("notice text keeps the words between '<name' and a later '>'", {
+  skip_if_not(audit_has(".noticeText"))
+  nt <- audit_get(".noticeText")
+  expect_identical(nt("Levels found: <pT2 (n = 4), >pT3 (n = 6)."), "Levels found: < pT2 (n = 4), >pT3 (n = 6).")
+  expect_identical(nt("Variable '<LOD group' has 12 missing values (>20% of rows)."),
+                   "Variable '< LOD group' has 12 missing values (>20% of rows).")
+  expect_identical(nt("Level <NA> has 3 cases; <a vs >b"), "Level < NA> has 3 cases; < a vs >b")
+  expect_identical(nt("<div style='color:red'><b>Note:</b> n <5<br/>done</div>"), "Note: n <5 done")
+  expect_identical(nt("<img src=\"x\" onerror='alert(1)'> & <script>x</script> check"), "& x check")
+})
+
+# Module audit 2026-12-19 [MEDIUM]. The native-notice conversion removed reportcat's "Data Warnings"
+# panel and six summary sentences still sent the reader to it. A sentence may name a panel only while
+# that panel exists.
+test_that("reportcat summary sends the reader to no panel that was removed", {
+  skip_if_not(audit_has("reportcatClass"))
+  d <- data.frame(g = factor(rep(c("a", "b"), 10)), h = factor(c(rep(c("x", "y"), 8), rep(NA, 4))),
+                  e = factor(rep(NA_character_, 20)), e2 = factor(rep(NA_character_, 20)))
+  for (v in list(c("g", "e"), c("g", "e", "e2"), c("h", "e"), c("h", "e", "e2"), c("g", "h", "e"), c("g", "h", "e", "e2"))) {
+    a <- audit_get("reportcatClass")$new(options = audit_get("reportcatOptions")$new(vars = v), data = d)
+    suppressWarnings(suppressMessages({ a$init(); a$run() }))
+    txt <- paste(unlist(lapply(a$results$items, function(it) if (inherits(it, "Html")) it$content)), collapse = " ")
+    expect_match(txt, "100.0% missing", fixed = TRUE)
+    expect_false(grepl("Data Warnings", txt, fixed = TRUE))
+  }
+})
+
+# Module audit 2026-12-19 [HIGH]. The two-decade precondition read the raw minimum and maximum, so one
+# stray value turned "Not assessable" into "Departure detected" for a variable confined to half a
+# decade (60 of 60 simulated samples). The span is taken over the values within three interquartile
+# ranges of the quartiles on the log10 scale; when more than 5% fall outside they are a second
+# population, not strays, and the raw range stands.
+test_that("benford: a few stray values do not make a narrow variable assessable", {
+  skip_if_not(audit_has("benfordClass"))
+  skip_if_not_installed("benford.analysis")
+  run <- function(x, digits = 1) {
+    a <- audit_get("benfordClass")$new(options = audit_get("benfordOptions")$new(var = "v", digits = digits),
+                                       data = data.frame(v = x))
+    suppressWarnings(suppressMessages({ a$init(); a$run() }))
+    a$results
+  }
+  finding <- function(r) as.character(r$summary$asDF$value[6])
+  set.seed(1); bulk <- round(stats::rnorm(399, 250, 60)); bulk <- bulk[bulk > 0]
+  r0 <- run(bulk)
+  expect_identical(finding(r0), "Not assessable")
+  expect_false(grepl("isolated value", audit_native_notice_text(r0), fixed = TRUE))
+  for (strays in list(2, c(2, 25000), c(0.5, 2, 2, 3, 25000, 30000))) for (dg in 1:2) {
+    r <- run(c(bulk, strays), dg)
+    info <- paste(length(strays), "strays, digits", dg)
+    expect_identical(finding(r), "Not assessable", info = info)
+    nt <- audit_native_notice_text(r)
+    expect_match(nt, "less than two orders of magnitude", fixed = TRUE, info = info)
+    expect_match(nt, "isolated value", fixed = TRUE, info = info)
+    expect_match(paste(r$reportSentence$content, collapse = " "), "isolated value", fixed = TRUE, info = info)
+  }
+  # No isolated values: the span is the raw range, with or without one far stray.
+  set.seed(2); wide <- 10^stats::runif(400, 0, 3)
+  expect_false(identical(finding(run(wide)), "Not assessable"))
+  expect_false(identical(finding(run(c(wide, 1e9))), "Not assessable"))
+  # 40 of 439 values outside the fences are a second population: the raw range stands.
+  expect_false(identical(finding(run(c(bulk, rep(c(2, 25000), 20)))), "Not assessable"))
+  # 1 to 99 is 1.9956 decades: the text must not print the threshold it fails.
+  r <- run(rep(1:99, 5))
+  expect_identical(finding(r), "Not assessable")
+  expect_false(grepl("2.00 orders", audit_native_notice_text(r), fixed = TRUE))
+})
+
+# independent audit 2026-12-19 [MEDIUM]: in a 2x2 table the four adjusted residuals are one test
+# (each equals the square root of the Pearson statistic), so the cell flags follow the overall
+# test. Corrected for four cells they read "As expected" beside a significant chi-square.
+test_that("chisqposttest: 2x2 residual flags agree with the overall test", {
+  skip_if_not(audit_has("chisqposttestClass"))
+  run <- function(data, ...) {
+    a <- audit_get("chisqposttestClass")$new(
+      options = audit_get("chisqposttestOptions")$new(rows = "r", cols = "c", showResiduals = TRUE,
+                                                      exportResults = TRUE, plot = TRUE, ...),
+      data = data)
+    suppressWarnings(suppressMessages({ a$init(); a$run() }))
+    a
+  }
+  flagged <- function(a) grepl("represented (|z|", a$results$residualsAnalysis$content, fixed = TRUE)
+  two <- data.frame(r = factor(rep(c("A", "B"), c(48, 52))),
+                    c = factor(c(rep(c("p", "q"), c(30, 18)), rep(c("p", "q"), c(20, 32)))))
+  expect_equal(stats::chisq.test(table(two$r, two$c), correct = FALSE)$p.value, 0.0163, tolerance = 5e-3)
+
+  a <- run(two)
+  html <- a$results$residualsAnalysis$content
+  expect_true(nzchar(html))
+  expect_match(html, "Over-represented (|z| 2-3)", fixed = TRUE)
+  expect_match(html, "Under-represented (|z| 2-3)", fixed = TRUE)
+  expect_false(grepl("As expected", html, fixed = TRUE))
+  expect_equal(a$results$plot$state$critical, stats::qnorm(0.975), tolerance = 1e-10)
+  expect_true(any(grepl("4 of 4 cells", a$results$exportTable$asDF$interpretation, fixed = TRUE)))
+  guidance <- a$results$residualsGuidance$content
+  expect_match(guidance, "one test", fixed = TRUE)
+  expect_false(grepl("number of cells tested", guidance, fixed = TRUE))
+
+  # p = 0.016 is not significant at 0.01, and the cells say the same
+  strict <- run(two, sig = 0.01)
+  expect_false(flagged(strict))
+  expect_equal(strict$results$plot$state$critical, stats::qnorm(0.995), tolerance = 1e-10)
+
+  # a larger table keeps the correction for its cells
+  three <- data.frame(r = factor(rep(c("A", "B"), each = 60)),
+                      c = factor(c(rep(c("p", "q", "s"), c(30, 20, 10)), rep(c("p", "q", "s"), c(10, 20, 30)))))
+  wide <- run(three)
+  expect_equal(wide$results$plot$state$critical, stats::qnorm(1 - 0.05 / (2 * 6)), tolerance = 1e-10)
+  expect_match(wide$results$residualsGuidance$content, "number of cells tested", fixed = TRUE)
 })

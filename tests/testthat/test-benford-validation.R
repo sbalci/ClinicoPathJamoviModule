@@ -294,7 +294,7 @@ test_that("VAL-benford-C13 Validation guards halt at n<30, zeros, negatives and 
   # Oracle: guard specifications (n=29/30, min_expected<1 at d=2 n=229/230, d=3 n=2301/2302)
   skip_if_not_installed("benford.analysis")
   set.seed(101); x31 <- 10^runif(31, 0, 4)
-  expect_true(grepl("Insufficient Data", bf_run(data.frame(v = x31[1:29]), "v", 1)$dataWarning$content, fixed = TRUE))
+  expect_true(.native_notice_has(bf_run(data.frame(v = x31[1:29]), "v", 1), "ERROR", "too few valid observations"))
   expect_identical(bf_row(bf_run(data.frame(v = x31[1:30]), "v", 1), "Assessment")$value, "Limited evidence")
 
   set.seed(104); x230 <- 10^runif(230, 0, 4)
@@ -458,10 +458,9 @@ test_that("VAL-benford-09 (C13) narrow-range warning does not round small positi
   skip_if_not_installed("benford.analysis")
   r <- bf_run(data = data.frame(v = seq(0.0001, 0.004, length.out = 100)), var = "v", digits = 2)
   expect_false(grepl("0 to 0", .native_notice_text(r), fixed = TRUE))
-  expect_false(grepl("0 to 0", bf_strip_html(r$dataWarning$content), fixed = TRUE))
 })
 
-test_that("VAL-benford-10 (C15) hard validation stops preserve layout (Rule 5), blank cells, and surface dataWarning + ERROR notice", {
+test_that("VAL-benford-10 (C15) hard validation stops preserve layout (Rule 5), blank cells, and surface an ERROR notice", {
   skip_if_not_installed("benford.analysis")
   check_hard_stop <- function(r) {
     # jamovi Library Review Rule 5: setVisible(FALSE) is option-driven only,
@@ -470,7 +469,6 @@ test_that("VAL-benford-10 (C15) hard validation stops preserve layout (Rule 5), 
     vals <- r$summary$asDF$value
     expect_true(all(is.na(vals) | !nzchar(trimws(as.character(vals)))))
     expect_null(r$plot$state)
-    expect_true(isTRUE(r$dataWarning$visible))
     expect_true(.native_notice_has(r, "ERROR"))
   }
   check_hard_stop(bf_run(data = data.frame(v = numeric(0)), var = "v", digits = 2))
@@ -590,7 +588,6 @@ test_that("IR-benford-06 narrow-range small sample does not emit contradictory 1
 test_that("IR-benford-09 small sample <30 discloses non-positive values and nonexistent column raises clear error", {
   skip_if_not_installed("benford.analysis")
   r_sm <- bf_run(data = data.frame(v = c(-5, -2, 0, seq(1, 1000, length.out = 20))), var = "v")
-  expect_match(r_sm$dataWarning$content, "zero or negative", ignore.case = TRUE)
   expect_match(.native_notice_text(r_sm), "zero or negative", ignore.case = TRUE)
 
   expect_error(
@@ -678,7 +675,6 @@ test_that("release-review: reused instance clears stale outputs on invalid edit 
   expect_true(all(is.na(sdf_inv$value) | sdf_inv$value == ""))
   expect_true(all(is.na(sdf_inv$interpretation) | sdf_inv$interpretation == ""))
   expect_true(isTRUE(ana$results$summary$visible))
-  expect_true(isTRUE(ana$results$dataWarning$visible))
   expect_true(.native_notice_has(ana$results, "ERROR"))
 
   # Invalid -> valid recovery must match a fresh run with zero duplicate notices
@@ -690,24 +686,23 @@ test_that("release-review: reused instance clears stale outputs on invalid edit 
   expect_identical(ana$results$text$content, fresh_ok$text$content)
   expect_identical(ana$results$text2$content, fresh_ok$text2$content)
   expect_identical(.native_notice_text(ana$results), .native_notice_text(fresh_ok))
-  expect_identical(ana$results$dataWarning$visible, fresh_ok$dataWarning$visible)
   expect_false(is.null(ana$results$plot$state))
 
-  # Valid -> narrow range -> valid must clear warning and hide dataWarning again
+  # Valid -> narrow range -> valid must raise the warning and then clear it again
   df_cur$population_size <- seq(10, 50, length.out = nrow(df_cur))
   ana$.__enclos_env__$private$.data <- NULL
   ana$run()
   expect_identical(ana$results$summary$asDF$value[6], "Not assessable")
-  expect_true(isTRUE(ana$results$dataWarning$visible))
+  expect_true(.native_notice_has(ana$results, "WARNING", "less than two orders of magnitude"))
 
   df_cur$population_size <- benford_test$population_size
   ana$.__enclos_env__$private$.data <- NULL
   ana$run()
   expect_identical(ana$results$summary$asDF, fresh_ok$summary$asDF)
-  expect_false(isTRUE(ana$results$dataWarning$visible))
+  expect_false(.native_notice_has(ana$results, NULL, "less than two orders of magnitude"))
 })
 
-test_that("security-audit #1: .handleRunError escapes HTML tags and quotes via htmltools::htmlEscape", {
+test_that("security-audit #1: a run error carrying markup reaches the banner as plain text", {
   ns <- asNamespace("ClinicoPath")
   opt_cls <- get("benfordOptions", envir = ns)
   ana_cls <- get("benfordClass", envir = ns)
@@ -716,9 +711,11 @@ test_that("security-audit #1: .handleRunError escapes HTML tags and quotes via h
   ana$init()
   payload <- "<img src=\"x\" onerror='alert(1)'> & check"
   ana$.__enclos_env__$private$.handleRunError(simpleError(payload))
-  html_out <- ana$results$dataWarning$content
-  expect_false(grepl("<img", html_out, fixed = TRUE))
-  expect_match(html_out, "&lt;img src=&quot;x&quot; onerror=&#39;alert\\(1\\)&#39;&gt; &amp; check")
+  # The banner is the only place the message goes; .renderNativeNotices() strips tags.
+  txt <- .native_notice_text(ana$results)
+  expect_true(.native_notice_has(ana$results, "ERROR", "Benford analysis could not be completed"))
+  expect_false(grepl("<img|onerror", txt))
+  expect_match(txt, "& check", fixed = TRUE)
 })
 
 test_that("security-audit #2: .sourcifyOption omits length-0 and NA option values cleanly", {

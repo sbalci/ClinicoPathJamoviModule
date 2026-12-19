@@ -265,7 +265,7 @@ test_that("variable names with spaces, punctuation and Unicode survive the name-
     res <- do.call(crosstable, list(data = d, vars = c(ki67, grade, size),
                                     group = grp, sty = sty))
     out <- txt(if (sty == "finalfit") crosstable_finalfit_text(res) else res[[item[[sty]]]]$content)
-    expect_false(res$errorNotice$visible, info = sty)
+    expect_false(.native_notice_has(res, "ERROR"), info = sty)
     expect_match(out, "Ki-67", fixed = TRUE, info = sty)
     expect_match(out, grade, fixed = TRUE, info = sty)
     expect_false(grepl("ki_67|tumor_grade|grosse_cm|sex_at_birth", out), info = sty)
@@ -288,7 +288,7 @@ test_that("missing-value exclusion reports the rows it removed; missingness is j
   expect_gt(length(.native_notices(res)), 0L)
   expect_match(.native_notice_text(res), "removed 6 of 20 rows")
   # the > 20% missing warning used to be computed AFTER naOmit, so it could never fire
-  expect_match(ct_text(res$dataQualityNotice$content), "High missing data in x")
+  expect_match(ct_text(.native_notice_text(res)), "High missing data in x")
   # a small exclusion is an INFO note below the table, not a warning above it
   d2 <- d; d2$x[15:20] <- 1; d2$x[1] <- NA
   res2 <- do.call(crosstable, list(data = d2, vars = "x", group = "grp", sty = "arsenal", excl = TRUE))
@@ -300,16 +300,16 @@ test_that("low expected counts escalate only when a chi-square will actually be 
   # smallest expected count 1.33
   d <- data.frame(g = factor(rep(c("A", "B"), c(4, 8))),
                   c = factor(c("y", "y", "n", "n", "y", "n", "n", "n", "n", "n", "n", "y")))
-  chi <- ct_text(crosstable(data = d, vars = "c", group = "g", sty = "arsenal", pcat = "chisq")$dataQualityNotice$content)
-  expect_match(chi, "STRONG_WARNING: Low expected counts")
-  fis <- ct_text(crosstable(data = d, vars = "c", group = "g", sty = "arsenal", pcat = "fisher")$dataQualityNotice$content)
+  chi <- crosstable(data = d, vars = "c", group = "g", sty = "arsenal", pcat = "chisq")
+  expect_true(.native_notice_has(chi, "STRONG_WARNING", "Low expected counts"))
+  fis <- ct_text(.native_notice_text(crosstable(data = d, vars = "c", group = "g", sty = "arsenal", pcat = "fisher")))
   expect_false(grepl("Low expected counts", fis))
-  gts <- ct_text(crosstable(data = d, vars = "c", group = "g", sty = "gtsummary")$dataQualityNotice$content)
-  expect_match(gts, "WARNING: Low expected counts")
-  expect_false(grepl("STRONG_WARNING: Low expected counts", gts))
-  expect_match(gts, "Fisher's exact test automatically")
-  nejm <- ct_text(crosstable(data = d, vars = "c", group = "g", sty = "nejm")$dataQualityNotice$content)
-  expect_match(nejm, "STRONG_WARNING: Low expected counts")
+  gts <- crosstable(data = d, vars = "c", group = "g", sty = "gtsummary")
+  expect_true(.native_notice_has(gts, "WARNING", "Low expected counts"))
+  expect_false(.native_notice_has(gts, "STRONG_WARNING", "Low expected counts"))
+  expect_match(ct_text(.native_notice_text(gts)), "Fisher's exact test automatically")
+  nejm <- crosstable(data = d, vars = "c", group = "g", sty = "nejm")
+  expect_true(.native_notice_has(nejm, "STRONG_WARNING", "Low expected counts"))
 })
 
 test_that("INFO notes render below the table, errors above it", {
@@ -406,7 +406,7 @@ test_that("all-missing and single-valued variables are reported, not surfaced as
                   gone = NA_real_, one = factor("only"))
   for (sty in names(ct_main)) {
     res <- crosstable(data = d, vars = c("x", "gone", "one"), group = "grp", sty = sty)
-    expect_false(res$errorNotice$visible, info = sty)
+    expect_false(.native_notice_has(res, "ERROR"), info = sty)
     expect_match(.native_notice_text(res), "no non-missing values", info = sty)
     expect_match(.native_notice_text(res), "single value", info = sty)
     expect_gt(nchar(ct_main_content(res, sty)), 0)
@@ -414,7 +414,7 @@ test_that("all-missing and single-valued variables are reported, not surfaced as
   # finalfit is the one engine that cannot hold the single-valued row
   only <- crosstable(data = d, vars = "one", group = "grp", sty = "finalfit")
   expect_match(.native_notice_text(only), "Nothing left to tabulate")
-  expect_false(only$errorNotice$visible)
+  expect_false(grepl("Table generation failed", .native_notice_text(only)))
   expect_gt(nchar(as.character(crosstable(data = d, vars = "one", group = "grp", sty = "arsenal")$tablestyle1$content)), 0)
 })
 

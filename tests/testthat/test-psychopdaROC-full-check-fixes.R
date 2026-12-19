@@ -45,14 +45,14 @@ test_that("F01 meta-analysis disables and revokes all dependent outputs", {
   .fullROC_change(r, "metaAnalysis", TRUE)
   expect_false(r$metaAnalysisForestPlot$visible)
   .fullROC_change(r, "overrideMetaAnalysisWarning", FALSE)
-  expect_true(r$metaAnalysisWarning$visible)
+  expect_true(.native_notice_has(r, "STRONG_WARNING", "not independent studies"))
   expect_false(r$metaAnalysisTable$visible)
   expect_false(r$metaAnalysisForestPlot$visible)
   expect_length(r$metaAnalysisForestPlot$itemKeys, 0)
   .fullROC_change(r, "overrideMetaAnalysisWarning", TRUE)
   .fullROC_change(r, "dependentVars", c("marker_a", "marker_b"))
   expect_false(r$metaAnalysisForestPlot$visible)
-  expect_match(r$runSummary$content, "not independent studies")
+  expect_match(.native_notice_text(r), "not independent studies")
 })
 
 test_that("F02 bootstrap traces invalidate changed seed and direction", {
@@ -75,7 +75,7 @@ test_that("F03 invalid power does not draw a substitute model", {
       expectedAUCDifference = 0.5)
     expect_true(all(is.na(r$powerAnalysisTable$asDF$required_n)))
     expect_false(.fullROC_capture(r, "powerCurvePlot", ".plotPowerCurves")$value)
-    expect_match(r$runSummary$content, "power curve.*unavailable")
+    expect_match(.native_notice_text(r), "power curve.*unavailable")
     .fullROC_change(r, "expectedAUCDifference", 0.1)
     expect_true(all(is.finite(r$powerAnalysisTable$asDF$required_n)))
     expect_true(.fullROC_capture(r, "powerCurvePlot", ".plotPowerCurves")$value)
@@ -134,7 +134,7 @@ test_that("F07 NRI canonicalizes duplicate and unsorted boundaries explicitly", 
   a <- .fullROC_run(calculateNRI = TRUE, nriThresholds = "0.7,0.2,0.2", idiNriBootRuns = 100)
   b <- .fullROC_run(calculateNRI = TRUE, nriThresholds = "0.2,0.7", idiNriBootRuns = 100)
   expect_equal(a$nriTable$asDF, b$nriTable$asDF)
-  expect_match(a$runSummary$content, "Repeated NRI")
+  expect_match(.native_notice_text(a), "Repeated NRI")
   expect_match(a$nriTable$notes$nri_variant$note, "0.2, 0.7", fixed = TRUE)
 })
 
@@ -184,7 +184,7 @@ test_that("F09 partial AUC requires a positive width range", {
 
 test_that("F10 invalid quantiles are disclosed and plot state has accepted values", {
   r <- .fullROC_run(plotROC = TRUE, quantileCIs = TRUE, quantiles = "-1,abc,2")
-  expect_match(r$runSummary$content, "Only 0 of 3 ROC quantiles")
+  expect_match(.native_notice_text(r), "Only 0 of 3 ROC quantiles")
   expect_false("roc_pointwise_ci" %in% names(r$aucSummaryTable$notes))
   notices <- lapply(.fullROC_notices(r), function(x) x$content)
   expect_true(.fullROC_capture(r, "plotROC", ".plotROC")$value)
@@ -192,14 +192,14 @@ test_that("F10 invalid quantiles are disclosed and plot state has accepted value
   .fullROC_change(r, "quantiles", "0.25,abc,0.75")
   expect_equal(unique(r$plotROC$get("marker_a")$state$quantiles$prob), c(0.25, 0.75))
   .fullROC_change(r, "quantiles", "0.25,0.75")
-  expect_false(grepl("Only .*ROC quantiles", r$runSummary$content))
+  expect_false(grepl("Only .*ROC quantiles", .native_notice_text(r)))
 })
 
 test_that("F11 one-marker effect sizes give an actionable notice", {
   r <- .fullROC_run(dependentVars = "marker_a", effectSizeAnalysis = TRUE)
-  expect_match(r$runSummary$content, "Effect size comparisons require at least two")
+  expect_match(.native_notice_text(r), "Effect size comparisons require at least two")
   .fullROC_change(r, "effectSizeAnalysis", FALSE)
-  expect_false(grepl("Effect size comparisons", r$runSummary$content))
+  expect_false(grepl("Effect size comparisons", .native_notice_text(r)))
 })
 
 test_that("F12 decision curve grids are bounded before allocation and preserved", {
@@ -239,8 +239,10 @@ test_that("F13 LOESS is explicit even above ggplot's automatic GAM boundary", {
   prediction <- stats::predict(reference, newdata = data.frame(fpr = saved$x), se = TRUE)
   margin <- stats::qt(.975, prediction$df) * prediction$se.fit
   expect_equal(saved$y, unname(prediction$fit), tolerance = 1e-10)
-  expect_equal(saved$ymin, unname(prediction$fit - margin), tolerance = 1e-10)
-  expect_equal(saved$ymax, unname(prediction$fit + margin), tolerance = 1e-10)
+  # sensitivity cannot leave [0, 1], and neither does the stored band
+  clamp <- function(v) pmax(0, pmin(1, unname(v)))
+  expect_equal(saved$ymin, clamp(prediction$fit - margin), tolerance = 1e-10)
+  expect_equal(saved$ymax, clamp(prediction$fit + margin), tolerance = 1e-10)
   plot <- .fullROC_capture(r, "plotROC", ".plotROC")$plot
   expect_false(any(vapply(plot$layers, function(layer)
     inherits(layer$stat, "StatSmooth"), logical(1))))

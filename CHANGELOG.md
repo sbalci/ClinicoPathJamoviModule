@@ -5,6 +5,60 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-19 — chisqposttest corrected a 2x2 table's residuals for four cells
+
+- **Failure mode:** the Bonferroni divisor was `length(table)`. In a 2x2 table the four adjusted residuals are one number with two signs (the square root of the Pearson statistic), so a table with p = 0.016 showed four cells "As expected" and "0 of 4 cells significant" under a critical value of 2.498.
+- **Detection signal:** a reviewer's probe in `/audit-module ClinicoPathDescriptives`; no fixture compared the cell flags with the overall test on a 2x2 table.
+- **Prevention rule:** before dividing alpha by a count, ask how many different tests the count holds. When a post-hoc statistic is a function of the overall statistic, test that the two give the same verdict at the same alpha.
+- **Slip while fixing it:** the new test's oracle for a 2x3 table was `qnorm(1 - 0.05 / 6)`; the two-sided value is `qnorm(1 - 0.05 / 12)`, as the option description already said (2.64). Derive an oracle from the documented number, then compare.
+
+---
+
+## 2026-12-19 — benford's two-decade precondition read the raw minimum and maximum
+
+- **Failure mode:** one stray value widened the range past two decades, so a platelet-like variable went from "Not assessable" to "Departure detected" (60 of 60 simulated samples) and the range warning vanished. Fixed: `.bulkSpan()` measures the range without values more than 3 interquartile ranges beyond the quartiles on the log10 scale, unless over 5% lie there or the raw range already fails.
+- **Detection signal:** a reviewer's probe in `/audit-module ClinicoPathDescriptives`; every existing fixture was clean data, where the raw range and the robust range agree to two decimals.
+- **Prevention rule:** a precondition computed from `min()`/`max()` is one observation away from the opposite answer. Test every such gate with the passing fixture plus one extreme value, and with the failing fixture plus one extreme value.
+- **Two slips while fixing it:** (1) the first sanitizer fix for `.noticeText()` was verified on the audit files only, and `test-benford-validation.R` (a markup payload in a run error) failed two tasks later. After changing a shared helper, run every test file that feeds it the kind of input it handles: `grep -l 'onerror\|<script\|<img' tests/testthat/*.R`. (2) `keep[] <- TRUE` put an empty argument in the parse tree and broke a test that walks `R/benford.b.R`; the suite for the analysis has to run after every edit, not only the new test.
+
+## 2026-12-19 — reportcat sentences still point to a notice panel the conversion removed
+
+- **Failure mode:** the native-notice conversion of `reportcat` removed the "Data Warnings" Html panel, and six sentences in `R/reportcat.b.R` (lines 1042 to 1070) still end "(see Data Warnings)". The gate, the module suite and the conversion's own checks were all green. Fixed the same day: the parenthesis is gone (the summary and the banner already name the excluded variables) and `test-clinicopath-descriptives-audit.R` runs six configurations.
+- **Detection signal:** the per-analysis reviewer in `/audit-module ClinicoPathDescriptives` read every sentence against the results tree.
+- **Prevention rule:** the rule already in `CLAUDE.md` (before removing a results item, grep every `.()` sentence for the panel's **title**) was applied to the item name only. After removing a panel run `grep -n '<Panel Title>' R/<fn>.b.R jamovi/i18n/*.po` and expect 0 lines outside comments.
+
+## 2026-12-19 — `.noticeText()` deletes the text between `<name` and a later `>`
+
+- **Failure mode:** `gsub("</?[A-Za-z!][^>]*>", "", s)` in `R/utils-native-notices.R` runs to the next `>` anywhere in the sentence, so "Levels found: <pT2 (n = 4), >pT3 (n = 6)." becomes "Levels found: pT3 (n = 6)." The step that spaces out a leading `<` runs after it. Ships in ClinicoPathDescriptives, meddecide and jjstatsplot. Fixed the same day in all four copies: only a known tag name followed by nothing or `name=value` attributes is stripped, so `<NA>` and `<a vs >b` stay.
+- **Detection signal:** a reviewer's probe in the same audit; four strings run through the helper, and agepyramid's waiting notice end to end.
+- **Prevention rule:** a sanitizer is tested with ordinary clinical text that contains both `<` and `>` (`<LOD`, `<pT2`, `>20%`), not only with markup. The three existing assertions (`test-jjstatsplot-library-audit.R`) use `<LOD` with no `>` after it.
+
+---
+
+## 2026-12-19 — 52 psychopdaROC test failures left behind by the 1.1.7 release review
+
+- **Failure mode:** eight tests in five umbrella files (`test-psychopdaROC-apply-fixes.R`, `-validation.R`, `-security.R`, `-release-numerics.R`, `-full-check-fixes.R`) failed on correct code for three weeks. Each asserted the design the 1.1.7 review replaced on 2026-11-30: power computed with the alternative standard error on both sides (now null SE for the rejection region, alternative SE for the tails, so 250 became 259); a metric score shown for a user-supplied cutpoint (now blank, with a note); an infinite row in the threshold table; `NaN` for an undefined predictive value (now a blank cell); a LOESS band allowed above 1; patient-level risks in the decision-curve plot state; and a note keyed by `make.names()` of the marker name.
+- **Detection signal:** a baseline run of all psychopdaROC test files before an unrelated change. The review commit added `test-meddecide-release-1-1-7-roc.R`, which pins every one of the new behaviours and ships to meddecide, so the sibling suite was green while the older umbrella-only files were red.
+- **Prevention rule:** after a release review changes a displayed number or a results contract, run every `tests/testthat/test-<analysis>*.R` file in the umbrella, not only the new release test and the sibling suite (`grep -l` for the old behaviour first). A failing test whose expectation contradicts a newer pinned test is stale: rewrite its oracle from the method, do not copy the code's formula into it.
+
+---
+
+## 2026-12-19 — crosstable notice panels and the vartree `vp` enable rule
+
+### The notice-channel gate reads item names, so two Html notice panels passed it
+
+- **Failure mode:** `crosstable` raised errors and data-quality warnings as native banners **and** in two Html panels (`errorNotice`, `dataQualityNotice`), with the severity code printed as text ("STRONG_WARNING: Low expected counts"). The sibling gate reported "notice channels (shipped): native 13" and 0 analyses on two channels, while the 1.2.0 NEWS said notices were native.
+- **Detection signal:** a release-profile run on a 28-row sample, reading the rendered results. `check_notice_channels` only recognises Html items named `notices`, `warnings` or `analysisNotes`.
+- **Prevention rule:** a clean channel count proves the three known names are absent, nothing more. When checking a module's notice presentation, list every Html item whose content is set from a message or a `conditionMessage()` (`grep -n 'setContent' R/<fn>.b.R`), whatever it is called. Fixed the same day: the check now finds a panel by its name or title and takes a `# notice-panel: <item> <why>` waiver in the `.r.yaml`. It then reported six shipped analyses it had been passing (`alluvial`, `benford`, `reportcat`, `psychopdaROC`, `jjbarstats`, `jjpiestats`). All six are closed: four converted to native banners, and the option-gated `assumptions` report of `jjbarstats` and `jjpiestats` waived in the `.r.yaml`. A panel with a neutral name and title (`tableone`'s `assumptions`) is still outside it.
+
+### An option reported as inert had a reader the effect matrix never switched on
+
+- **Failure mode:** the release check reported vartree's `vp` as "enabled but without effect while percentages are hidden" and the first fix narrowed its rule to `pct || legend || (pattern && ptable)`. `vp` also decides whether missing-value nodes are exempt from small-node pruning, so that rule would have greyed out a box the backend reads.
+- **Detection signal:** `test-vartree-audit-2026-09.R` pinned the old rule and said why in its comment; a probe with `useprunesmaller = TRUE` confirmed the effect.
+- **Prevention rule:** before calling an option inert in some state, grep every backend read of it (`grep -n '\bvp\b' R/<fn>.b.R`), put each reader's gate in the effect matrix, and grep the tests for the control's name. A test that pins a rule is a record of a decision: read its comment before changing the value.
+
+---
+
 ## 2026-12-19 — 13 meddecide-area tests that had been red since before the notice conversion
 
 ### Every one pinned behaviour a later, deliberate change had replaced

@@ -23,17 +23,13 @@ test_that("repaired number splices render as whole English sentences", {
   skip_if_not_installed("benford.analysis")
 
   few <- benford(data = data.frame(v = bf_benford_data(20, 12)), var = "v", digits = 1)
-  html <- as.character(few$dataWarning$content)
-  expect_match(html, "Insufficient Data", fixed = TRUE)
-  expect_match(html, "at least <strong>30</strong> valid observations", fixed = TRUE)
-  expect_match(html, "Current data: 20 valid observations", fixed = TRUE)
+  expect_true(.native_notice_has(few, "ERROR",
+    "Only 20 valid observations are available; a leading-digit distribution needs at least 30"))
 
   bad <- benford(data = data.frame(v = c(bf_benford_data(40, 13), 0, 0, 0, -1, -2)),
                  var = "v", digits = 1)
-  html <- as.character(bad$dataWarning$content)
-  expect_match(html, "Invalid Values Detected", fixed = TRUE)
-  expect_match(html, "<li>3 zero values</li>", fixed = TRUE)
-  expect_match(html, "<li>2 negative values</li>", fixed = TRUE)
+  expect_true(.native_notice_has(bad, "ERROR",
+    "The selected variable contains 3 zero and 2 negative values."))
 
   ok <- benford(data = data.frame(v = bf_benford_data(400, 14)), var = "v", digits = 1)
   for (item in c("explanation", "todo", "reportSentence", "text", "text2"))

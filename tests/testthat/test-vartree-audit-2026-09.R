@@ -139,6 +139,10 @@ test_that("the UI enables vp and legend exactly when the backend reads them", {
   # `vp` also decides the NA exemption from prunesmaller (read whatever `pct` is);
   # backend auto-enables vtree's showvarnames when legend is ticked so legend stays
   # usable independently of varnames.
+  # 2026-12-19: the rule was `(!excl)`, which left the box live while nothing read
+  # it. Measured readers: node percentages (pct), the legend, small-node pruning,
+  # and the Pattern Table. Each must stay in the rule; the behaviour test below
+  # fails if one is dropped while the backend still reads vp there.
   find_control <- function(node, name) {
     if (!is.list(node)) return(NULL)
     if (identical(node$name, name) && !is.null(node$type)) return(node)
@@ -149,10 +153,29 @@ test_that("the UI enables vp and legend exactly when the backend reads them", {
     NULL
   }
   uyaml <- yaml::read_yaml("../../jamovi/vartree.u.yaml")
-  expect_identical(find_control(uyaml$children, "vp")$enable, "(!excl)")
+  expect_identical(find_control(uyaml$children, "vp")$enable,
+                   "(!excl && (pct || legend || useprunesmaller || (pattern && ptable)))")
   expect_null(find_control(uyaml$children, "legend")$enable)
 
   ayaml <- yaml::read_yaml("../../jamovi/vartree.a.yaml")
   vars <- Filter(function(o) identical(o$name, "vars"), ayaml$options)[[1]]
   expect_true("default" %in% names(vars))
+})
+
+test_that("vp is read only where its enable rule says it is", {
+  skip_if_not_installed("vtree")
+  set.seed(3)
+  n <- 120
+  d <- data.frame(A = factor(sample(c("a1", "a2", "a3"), n, TRUE, c(.6, .35, .05))),
+                  B = factor(sample(c("b1", "b2"), n, TRUE)))
+  d$A[sample(n, 4)] <- NA
+  d$B[sample(n, 3)] <- NA
+  tree <- function(...) svg_text(vt(d, vars = c("A", "B"), ...)$text1$content)
+  same <- function(...) identical(tree(vp = TRUE, ...), tree(vp = FALSE, ...))
+  expect_true(nzchar(tree(pct = FALSE)))
+  # every reader off: the box is disabled, and ticking it changes nothing
+  expect_true(same(pct = FALSE))
+  # each term of the rule is a real reader
+  expect_false(same(pct = TRUE))
+  expect_false(same(pct = FALSE, useprunesmaller = TRUE, prunesmaller = 8))
 })

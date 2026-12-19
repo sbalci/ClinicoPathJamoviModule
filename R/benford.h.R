@@ -47,7 +47,6 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     active = list(
         welcome = function() private$.items[["welcome"]],
         explanation = function() private$.items[["explanation"]],
-        dataWarning = function() private$.items[["dataWarning"]],
         summary = function() private$.items[["summary"]],
         todo = function() private$.items[["todo"]],
         text = function() private$.items[["text"]],
@@ -77,14 +76,6 @@ benfordResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="explanation",
                 title="About Benford's Law in Clinical Data",
-                clearWith=list(
-                    "var",
-                    "digits")))
-            self$add(jmvcore::Html$new(
-                options=options,
-                name="dataWarning",
-                title="Data Validation",
-                visible=TRUE,
                 clearWith=list(
                     "var",
                     "digits")))
@@ -203,7 +194,6 @@ benfordBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' \tabular{llllll}{
 #'   \code{results$welcome} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$explanation} \tab \tab \tab \tab \tab a html \cr
-#'   \code{results$dataWarning} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$summary} \tab \tab \tab \tab \tab a table \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$text} \tab \tab \tab \tab \tab a preformatted \cr

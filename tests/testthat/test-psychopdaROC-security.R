@@ -116,7 +116,8 @@ test_that("bracketed marker names cannot truncate diagnostic notes", {
     refVar = "reference", calculateIDI = TRUE, calculateNRI = TRUE, run = TRUE)
   suppressMessages(suppressWarnings(a$run()))
   for (table in list(a$results$idiTable, a$results$nriTable)) {
-    note <- .secROC_note(table, paste0("insufficient_", make.names(names(small)[2])))
+    # keyed by the marker's own name: make.names() made "A B" and "A.B" share one note
+    note <- .secROC_note(table, paste0("insufficient_", names(small)[2]))
     expect_match(note, "assay (raw)", fixed = TRUE)
     expect_match(note, "fewer than 10 complete cases were available.", fixed = TRUE)
   }

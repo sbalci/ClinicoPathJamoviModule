@@ -61,53 +61,6 @@
 #' @noRd
 NULL
 
-# Helper function to create styled theme-safe HTML panels for errorNotice and dataQualityNotice
-# Security note: `message` is HTML-escaped via htmltools::htmlEscape() at the
-# interpolation site below, so a future caller passing a variable name or factor
-# label cannot inject markup. (Escaping is applied - do not remove it.)
-.crosstableNoticeHTML <- function(message, type = c("ERROR", "STRONG_WARNING", "WARNING", "INFO")) {
-    type <- match.arg(type)
-
-    # Define styles for each notice type.
-    # Backgrounds are translucent tints that composite to the original pastel
-    # over a white pane, and the text colour follows the pane ("color: inherit"),
-    # so the panel stays readable in jamovi's dark theme. The border-left colour
-    # is opaque because it carries the severity signal.
-    styles <- list(
-        ERROR = list(
-            bg = "rgba(216, 33, 50, 0.18)",
-            border = "#dc3545"
-        ),
-        STRONG_WARNING = list(
-            bg = "rgba(255, 202, 33, 0.23)",
-            border = "#ff9800"
-        ),
-        WARNING = list(
-            bg = "rgba(255, 202, 33, 0.23)",
-            border = "#ffc107"
-        ),
-        INFO = list(
-            bg = "rgba(33, 163, 188, 0.21)",
-            border = "#17a2b8"
-        )
-    )
-
-    style <- styles[[type]]
-
-    html <- paste0(
-        "<div style='background-color: ", style$bg, "; color: inherit; ",
-        "padding: 15px; margin: 10px 0; border-radius: 5px; ",
-        "border-left: 4px solid ", style$border, ";'>",
-        "<p style='margin: 0; color: inherit;'>",
-        "<strong>", type, ":</strong> ",
-        htmltools::htmlEscape(message),
-        "</p>",
-        "</div>"
-    )
-
-    return(html)
-}
-
 # Helper function to escape variable names with special characters.
 # Defensive only: the sole caller passes names that janitor::clean_names() has
 # already reduced to [a-z0-9_] in .labelData(), so nothing matches the pattern
@@ -199,10 +152,11 @@ crosstableClass <- if (requireNamespace("jmvcore"))
         inherit = crosstableBase,
         private = list(
 
-            # Notice collection helpers. Two Preformatted (plain-text) output items
-            # (`notices` on top for errors/warnings, `notes` below the tables for
-            # INFO methodology notes) keep plain-text messaging separate from styled
-            # HTML panels and avoid pushing tables off the first screen. ====
+            # Notice collection helpers. Every error and warning is a native
+            # jmvcore::Notice banner (.renderNativeNotices()); INFO methodology
+            # notes go to the `notes` Preformatted item below the tables. There is
+            # no HTML notice panel: the former errorNotice and dataQualityNotice
+            # items were a second presentation of the same messages. ====
             .noticeList = list(),
 
             .addNotice = function(type, title, content) {
@@ -281,16 +235,12 @@ crosstableClass <- if (requireNamespace("jmvcore"))
             },
 
             # .reportTableError ----
-            # Route a table-builder failure to the styled HTML error notice
-            # instead of surfacing a raw R error. conditionMessage(e) is
-            # HTML-escaped inside .crosstableNoticeHTML().
+            # Route a table-builder failure to an ERROR banner instead of
+            # surfacing a raw R error. The banner is plain text, so the engine's
+            # message cannot inject markup.
             .reportTableError = function(e) {
-                error_html <- .crosstableNoticeHTML(
-                    .fmt(.("Table generation failed: {err}"), err = conditionMessage(e)),
-                    type = "ERROR"
-                )
-                self$results$errorNotice$setContent(error_html)
-                self$results$errorNotice$setVisible(TRUE)
+                private$.addNotice("ERROR", "",
+                    .fmt(.("Table generation failed: {err}"), err = conditionMessage(e)))
             },
 
             # .validateAnalysisAssumptions ----
@@ -751,8 +701,6 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 # Reset notices so the same message is not appended once per run cycle
                 private$.noticeList <- list()
                 private$.renderNotices()
-                self$results$dataQualityNotice$setContent(" ")
-                self$results$dataQualityNotice$setVisible(FALSE)
 
                 sty <- self$options$sty
                 if (!is.character(sty) || length(sty) != 1L ||
@@ -772,8 +720,6 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     private$.clearComputedResults()
                     self$results$subtitle$setContent("")
                     # Initial state - no error, just show welcome message
-                    self$results$errorNotice$setVisible(FALSE)
-
                     todo <- paste0(
                         "<div style='background-color: rgba(138, 155, 172, 0.06); padding: 20px; margin: 15px 0; border-radius: 8px; border-left: 5px solid #007bff; color: inherit;'>",
                         "<h3 style='margin-top: 0; color: #007bff;'>", .("Welcome to Cross Table Analysis"), "</h3>",
@@ -807,8 +753,6 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     # Hide welcome message when analysis is running
                     self$results$todo$setContent("")
                     self$results$todo$setVisible(FALSE)
-                    self$results$errorNotice$setContent(" ")
-                    self$results$errorNotice$setVisible(FALSE)
                 }
 
                 # Set subtitle with grouping variable
@@ -841,13 +785,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 # Check if data has complete rows.
                 if (nrow(self$data) == 0) {
                     private$.clearComputedResults()
-                    # Render styled error banner in errorNotice
-                    error_html <- .crosstableNoticeHTML(
-                        .('Dataset contains no complete rows. Please check your data and filters.'),
-                        type = "ERROR"
-                    )
-                    self$results$errorNotice$setContent(error_html)
-                    self$results$errorNotice$setVisible(TRUE)
+                    private$.addNotice("ERROR", "",
+                        .('Dataset contains no complete rows. Please check your data and filters.'))
                     return()
                 }
 
@@ -1061,22 +1000,9 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     pcat = self$options$pcat,
                     cont = self$options$cont
                 )
-                validation_messages <- validation_results$messages
-                data_quality_html <- ""
-                if (length(validation_messages) > 0) {
-                    # Combine all data-quality warnings into the dataQualityNotice HTML panel
-                    warning_html_parts <- vapply(validation_messages, function(m) {
-                        .crosstableNoticeHTML(m$text, type = m$type)
-                    }, character(1))
-
-                    # Combine all warnings into single HTML output
-                    data_quality_html <- paste(warning_html_parts, collapse = "\n")
-                    self$results$dataQualityNotice$setContent(data_quality_html)
-                    self$results$dataQualityNotice$setVisible(TRUE)
-                } else {
-                    self$results$dataQualityNotice$setContent("")
-                    self$results$dataQualityNotice$setVisible(FALSE)
-                }
+                # Each data-quality message is one banner of its own severity.
+                for (m in validation_results$messages)
+                    private$.addNotice(m$type, "", m$text)
 
                 # A grouping variable with fewer than two non-empty levels produces
                 # a table with no p-values at all; arsenal and tangram both return
@@ -1139,7 +1065,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                     self$options$sty
                 )
 
-                data_quality_html <- private$.checkIgnoredOptions(style_display, data_quality_html)
+                private$.checkIgnoredOptions(style_display)
 
                 private$.addNotice(
                     "INFO",
@@ -1273,7 +1199,7 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                 }
             },
 
-            .checkIgnoredOptions = function(style_display, data_quality_html) {
+            .checkIgnoredOptions = function(style_display) {
                 sty_now <- self$options$sty
                 honours <- list(
                     arsenal   = c("pcat", "cont"),
@@ -1307,15 +1233,8 @@ crosstableClass <- if (requireNamespace("jmvcore"))
                             style_display, paste(unname(ignored), collapse = "; ")
                         )
                     }
-                    ignored_html <- .crosstableNoticeHTML(ignored_text, type = "WARNING")
-                    data_quality_html <- paste(
-                        Filter(nzchar, c(data_quality_html, ignored_html)),
-                        collapse = "\n"
-                    )
-                    self$results$dataQualityNotice$setContent(data_quality_html)
-                    self$results$dataQualityNotice$setVisible(TRUE)
+                    private$.addNotice("WARNING", "", ignored_text)
                 }
-                data_quality_html
             },
 
             # ----------------------------------------------------------------

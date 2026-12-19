@@ -55,7 +55,7 @@
 | `todo` | `Html` | `To Do` |  |
 | `plot` | `Image` | `Alluvial Diagrams` |  |
 | `flowTable` | `Table` | `Flow Table` | visible when Flow table is on |
-| `condensationWarning` | `Html` | `Condensation Plot Information` |  |
+| (native banners) | `jmvcore::Notice` | none | Errors, warnings and the reason a condensation plot was not drawn; not declared in `.r.yaml` |
 | `plot2` | `Image` | ``Condensation Plot ${condensationvar}`` |  |
 
 ## 4. Architecture & Data Flow Diagram

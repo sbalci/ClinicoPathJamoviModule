@@ -1675,6 +1675,24 @@ meddecide 3 presentations, 0 dual, 0 bare; ClinicoPathDescriptives 2 presentatio
 0 dual, 0 bare). `test-zzz-jmvcore-notice-run-cycle.R` runs the shared renderer over a warning,
 clean, warning cycle restored from ProtoBuf.
 
+**Those counts were too low (corrected 2026-12-19).** Until then the check knew three item names
+(`notices`, `warnings`, `analysisNotes`), so `crosstable` shipped two Html panels (`errorNotice`,
+`dataQualityNotice`) beside native banners and ClinicoPathDescriptives read "native 13, 0 dual".
+A panel is now found by its **name or its title** (`notice`, `warn`, `error`, `alert`, `caution`,
+a trailing `message(s)`; help-named items are exempt) when the backend refers to it by `$name` or
+a quoted `"name"`. Measured the same day: ClinicoPathDescriptives 3 dual (`alluvial`, `benford`,
+`reportcat`), meddecide 1 (`psychopdaROC`), jjstatsplot 2 (`jjbarstats`, `jjpiestats`), OncoPath
+html 5 and jsurvival html 8 with 0 dual. The three ClinicoPathDescriptives analyses were converted
+the same day (two of the three panels only repeated banners the analysis already raised), which
+returned that module to native 13, 0 dual. `psychopdaROC` followed (its dot-plot note became an
+INFO banner; its meta-analysis panel only repeated a banner), and the `assumptions` panel of
+`jjbarstats` and `jjpiestats` was waived as an option-gated report, so meddecide reads native 15
+and jjstatsplot native 19, 0 dual. `test-zzz-native-notice-serialization.R` restores and
+saves each converted analysis through every warning and stop. A panel that belongs beside the table it qualifies, or
+that the user opens with an option, is not a notice channel: record the decision in the `.r.yaml`
+as `# notice-panel: <item name> <why>` and the check stops counting it. Known ceiling: a warning
+panel whose name and title are both neutral (`tableone`'s `assumptions`) is still not seen.
+
 **Empirical `jmvcore::Group` hazards when updating native notices across reruns (2026-12-05):**
 - `jmvcore::Group$remove(name)` has an off-by-one bug (`after <- private$.items[index:length(private$.items)]` retains the target item instead of removing it). Do **not** call `$remove()` to clear stale `.notice*` slots on rerun; instead update existing slots in place via `Notice$set()` / `$setContent()` / `$setVisible(TRUE)` and hide unused slots via `$setVisible(FALSE)`.
 - `jmvcore::Group$insert(i, item)` duplicates items when `i > length(items)` (`i:length(items)` counts backwards). Always branch `if (i <= length(items)) insert(i, item) else add(item)`. See `R/utils-native-notices.R::.renderNativeNotices()`.

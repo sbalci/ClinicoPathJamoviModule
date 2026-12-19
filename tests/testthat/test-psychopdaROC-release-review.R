@@ -381,8 +381,8 @@ test_that("every active option is read and retired options are hidden", {
     a_yaml <- readLines("../../jamovi/psychopdaROC.a.yaml", warn = FALSE)
     declared <- sub("^    - name: ", "", grep("^    - name: [A-Za-z0-9_]+$", a_yaml, value = TRUE))
     schema <- yaml::read_yaml("../../jamovi/psychopdaROC.a.yaml")
-    retired <- c("correlationROCs", "metaAnalysisMethod", "heterogeneityTest",
-      "forestPlot", "overrideMetaAnalysisWarning")
+    # metaAnalysisMethod and forestPlot are active again since cohort pooling (2026-12-19)
+    retired <- c("correlationROCs", "heterogeneityTest", "overrideMetaAnalysisWarning")
     for (option in Filter(function(x) x$name %in% retired, schema$options))
         expect_true(isTRUE(option$hidden), info = option$name)
     declared <- setdiff(declared, c("data", retired))
@@ -497,10 +497,10 @@ test_that("a missing value in the subgroup variable drops that row, not the whol
                           positiveClass = "Disease", negativeClass = "Healthy", refVar = NULL, subGroup = "grp")
     expect_no_error(pr$p$.run())   # was: "Insufficient data ... found: 0" from a "biomarker ::: NA" stratum
     expect_setequal(pr$a$results$resultsTable$itemKeys, c("biomarker ::: A", "biomarker ::: B"))
-    expect_match(pr$a$results$runSummary$content, "1 row(s) with a missing value", fixed = TRUE)
+    expect_match(.native_notice_text(pr$a), "1 row(s) with a missing value", fixed = TRUE)
 })
 
-test_that("warnings raised after the Analysis Status box is built still reach it", {
+test_that("warnings raised late in the run still reach the user as banners", {
     pr <- ps_private(dependentVars = "biomarker", classVar = "disease_status", positiveClass = "Disease", negativeClass = "Healthy",
                      refVar = NULL, partialAUC = TRUE)
     env <- pr$p
@@ -509,17 +509,20 @@ test_that("warnings raised after the Analysis Status box is built still reach it
            function(...) { env$.warnUser("LATE-WARNING-PROBE"); FALSE }, envir = env)
     pr$p$.run()
     expect_true("LATE-WARNING-PROBE" %in% pr$p$.userWarnings)
-    expect_match(pr$a$results$runSummary$content, "LATE-WARNING-PROBE", fixed = TRUE)
+    expect_match(.native_notice_text(pr$a), "LATE-WARNING-PROBE", fixed = TRUE)
 })
 
-test_that("Analysis Status warnings are HTML-escaped once", {
+# The Analysis Status box used to repeat every warning in a list (removed 2026-12-19): a
+# warning is a native banner and nothing else.
+test_that("warnings are banners and never enter the Analysis Status box", {
     pr <- ps_private(dependentVars = "biomarker", classVar = "disease_status", positiveClass = "Disease", negativeClass = "Healthy", refVar = NULL)
     pr$p$.run()
-    pr$p$.warnUser("<b>x</b> & y")
-    pr$p$.renderRunSummary()
-    html <- pr$a$results$runSummary$content
-    expect_match(html, "&lt;b&gt;x&lt;/b&gt; &amp; y", fixed = TRUE)
-    expect_false(grepl("<b>x</b>", html, fixed = TRUE))
+    before <- pr$a$results$runSummary$content
+    pr$p$.warnUser("STATUS-BOX-PROBE")
+    expect_match(.native_notice_text(pr$a), "STATUS-BOX-PROBE", fixed = TRUE)
+    expect_identical(pr$a$results$runSummary$content, before)
+    expect_match(before, "Positive Class", fixed = TRUE)
+    expect_false(grepl("Warnings:", before, fixed = TRUE))
 })
 
 test_that("a cutpointr failure is disclosed, not silently replaced by the Youden fallback", {
@@ -613,7 +616,7 @@ test_that("subgroup analysis: DeLong runs within each level, IDI/NRI say they us
                           positiveClass = "Disease", negativeClass = "Healthy", refVar = NULL, subGroup = "sex",
                           calculateIDI = TRUE, calculateNRI = TRUE)
     expect_no_error(pr$p$.run())
-    html <- pr$a$results$runSummary$content
+    html <- .native_notice_text(pr$a)
     expect_match(html, "IDI/NRI are computed on the full sample", fixed = TRUE)
     expect_false(grepl("IDI/NRI disabled", html, fixed = TRUE))   # was: claimed disabled while computing them
     expect_gt(nrow(pr$a$results$idiTable$asDF), 0)
@@ -939,7 +942,7 @@ test_that("legacy meta-analysis overrides cannot emit invalid pooled inference",
     expect_false(res$metaAnalysisTable$visible)
     expect_true(all(is.na(res$metaAnalysisTable$asDF$pooled_auc)))
     expect_length(res$metaAnalysisForestPlot$itemKeys, 0)
-    expect_match(res$metaAnalysisWarning$content, "override is ignored")
+    expect_true(.native_notice_has(res, "STRONG_WARNING", "override is ignored"))
 })
 
 # --- 2026-10-09 (third pass): one regression test per fix ---

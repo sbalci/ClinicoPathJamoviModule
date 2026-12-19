@@ -2058,8 +2058,7 @@ msgstr ""
 
 #: R/reportcat.b.R
 msgid ""
-"{n} additional selected variables were 100.0% missing and excluded (see Data "
-"Warnings)."
+"{n} additional selected variables were 100.0% missing and excluded."
 msgstr ""
 
 #: R/wsiaccuracy.b.R
@@ -20729,8 +20728,7 @@ msgstr ""
 
 #: R/reportcat.b.R
 msgid ""
-"1 additional selected variable was 100.0% missing and excluded (see Data "
-"Warnings)."
+"1 additional selected variable was 100.0% missing and excluded."
 msgstr ""
 
 #: R/venn.b.R
@@ -64591,6 +64589,15 @@ msgstr ""
 
 #: likelihoodratio/results/optimalCutpoint.columns.title
 msgid "Criterion Value"
+msgstr ""
+
+#: R/chisqposttest.b.R
+msgid ""
+"Criterion: normal deviate at the chosen significance level (±%.3f here). In "
+"a 2x2 table the four residuals are equal in size and make one test, the "
+"chi-square test without continuity correction, so no correction for the "
+"number of cells is applied. Switch the 'Residual significance criterion' to "
+"'Fixed cutoff' to use the value in the cutoff box instead."
 msgstr ""
 
 #: R/chisqposttest.b.R
@@ -131981,13 +131988,13 @@ msgstr ""
 #: R/reportcat.b.R
 msgid ""
 "No missing values in the analyzed variable(s); however, {n} selected "
-"variables were 100.0% missing and were excluded (see Data Warnings)."
+"variables were 100.0% missing and were excluded."
 msgstr ""
 
 #: R/reportcat.b.R
 msgid ""
 "No missing values in the analyzed variable(s); however, 1 selected variable "
-"was 100.0% missing and was excluded (see Data Warnings)."
+"was 100.0% missing and was excluded."
 msgstr ""
 
 #: R/diagnosticmeta.b.R
@@ -229947,4 +229954,12 @@ msgstr ""
 
 #: R/psychopdaROC.b.R
 msgid "Reference ref must be one of the markers (1 to {n})"
+msgstr ""
+
+#: R/benford.b.R
+msgid "1 isolated value ({values}) lies far outside the rest and is set aside when the range is measured."
+msgstr ""
+
+#: R/benford.b.R
+msgid "{k} isolated values ({values}) lie far outside the rest and are set aside when the range is measured."
 msgstr ""

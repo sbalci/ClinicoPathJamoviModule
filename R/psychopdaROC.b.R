@@ -284,7 +284,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       .rocDataList = list(), # Store ROC curve data for each variable
       .optimalCriteriaList = list(), # Store optimal cutpoints
       # Conditions the USER needs to know about, collected during .run() and
-      # rendered into the runSummary warning box (which is always visible).
+      # raised as native notices by .warnUser().
       #
       # These were previously raised with bare warning(). jamovi does not surface
       # R warnings as analysis output - they land in the undifferentiated
@@ -292,6 +292,9 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       # feature (pROC missing -> partial AUC/bootstrap CI/smoothing quietly
       # skipped) looked identical to a feature the user had not switched on.
       .userWarnings = character(0),
+      # AUC and its standard error per analysed item ("marker" or "marker ::: level"), as used
+      # for the AUC table's interval; read by the cohort pooling in .calculateMetaAnalysis().
+      .aucStrata = list(),
       .varIdentity = list(),
       .quantileProbs = numeric(0),
       .smoothedRocDataList = list(),
@@ -304,7 +307,6 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       # contradicting this analysis's own fixedSensSpecTable.
       .samplePrevalenceList = list(),
       .aucList = list(), # Store AUC values for clinical interpretation
-      .runSummaryHead = NULL, # Fixed part of the Analysis Status box, built in .run(); see .renderRunSummary
       .delongUsedFallback = FALSE, # TRUE when the pROC DeLong path failed and the local fallback ran; the table note reports which
       .modeInstructionsHtml = "", # Guidance text built by .applyClinicalModeSettings() and
       # appended to Procedure Notes by .run(). It is NOT written to `instructions`: .init()
@@ -404,7 +406,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         invisible(NULL)
       },
 
-      # Native notices supplement the detailed HTML panel. Reuse names across reruns.
+      # Native notices are the only warning channel. Reuse names across reruns.
       .setNotice = function(key, msg, type = jmvcore::NoticeType$INFO) {
         name <- paste0("psychopdaROC_", key)
         notice <- self$results$items[[name]]
@@ -424,24 +426,6 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             notice$setVisible(FALSE)
           }
         }
-      },
-
-      # Writes the Analysis Status box: the header built in .run() plus every warning
-      # collected so far. Producers pass plain text; escaping happens here, once.
-      .renderRunSummary = function() {
-        head <- private$.runSummaryHead
-        if (is.null(head)) return(invisible(NULL))
-        warnings <- private$.userWarnings
-        box <- ""
-        if (length(warnings) > 0) {
-          box <- paste0(
-            "<div style='background-color: rgba(255, 202, 33, 0.23); color: inherit; padding: 10px; border-radius: 4px; margin-top: 10px;'>",
-            "<strong>", .("Warnings:"), "</strong><ul>",
-            paste0("<li>", jmvcore::htmlEscape(warnings), "</li>", collapse = ""),
-            "</ul></div>")
-        }
-        self$results$runSummary$setContent(paste0(head, box, "</div>"))
-        invisible(NULL)
       },
 
       .checkPackageDependencies = function(required_packages, feature_name = "this feature") {
@@ -2186,11 +2170,11 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         # (keyed on the CURRENT labels) would otherwise never clear.
         .deleteTableRows(self$results$metaAnalysisTable)
         metaLabels <- private$.metaAnalysisRowLabels()
-        for (key in names(metaLabels))
-          self$results$metaAnalysisTable$addRow(rowKey = key,
-            values = list(model_type = unname(metaLabels[[key]])))
+        for (marker in self$options$dependentVars) for (key in names(metaLabels))
+          self$results$metaAnalysisTable$addRow(rowKey = paste(marker, key, sep = " ::: "),
+            values = list(marker = .rocLabel(marker, note = FALSE),
+              model_type = unname(metaLabels[[key]])))
 
-        # Enable meta-analysis options only when sufficient variables are available
         private$.updateMetaAnalysisVisibility()
       },
 
@@ -2447,32 +2431,20 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
       # library-audit 2026-09-16 meddecide [LOW] DONE (same class): metaAnalysisTable has a fixed row set, so .init()
       # scaffolds the rows and .run() fills them with setRow()
-      # The pooled models reported are chosen by the Meta-Analysis Method option alone, so the
-      # rows are known before any data is seen.
+      # One row per test variable and pooled model, keyed "marker ::: model": both are options,
+      # so the rows are known before any data is seen.
       .metaAnalysisRowLabels = function() {
         labels <- c(fixed = .("Fixed Effects"), random = .("Random Effects"))
         method <- self$options$metaAnalysisMethod
         labels[c(method %in% c("fixed", "both"), method %in% c("random", "both"))]
       },
 
+      # "" and not NA: a double NA reaches jamovi as NaN, "" is a blank cell.
       .blankMetaAnalysisRows = function() {
-        for (key in names(private$.metaAnalysisRowLabels()))
+        for (key in self$results$metaAnalysisTable$rowKeys)
           self$results$metaAnalysisTable$setRow(rowKey = key, values = list(
-            pooled_auc = NA_real_, ci_lower = NA_real_, ci_upper = NA_real_,
-            heterogeneity_i2 = NA_real_, tau_squared = NA_real_,
-            cochran_q = NA_real_, q_p_value = NA_real_))
-      },
-
-      # 95% limits for an AUC, built on the logit scale with the delta-method SE (se / (a (1 - a)))
-      # and back-transformed, so they stay inside 0-1: the raw a +/- 1.96 se gave a pooled upper
-      # limit of 1.012. An AUC of 0 or 1, or a zero SE, has no logit; it keeps the raw limits,
-      # clamped to 0-1.
-      .aucLimits = function(a, se) {
-        ok <- is.finite(a) & is.finite(se) & a > 0 & a < 1 & se > 0
-        z <- stats::qnorm(.975)
-        w <- ifelse(ok, z * se / (a * (1 - a)), NA_real_)
-        list(lower = ifelse(ok, stats::plogis(stats::qlogis(a) - w), pmax(0, a - z * se)),
-             upper = ifelse(ok, stats::plogis(stats::qlogis(a) + w), pmin(1, a + z * se)))
+            k = "", pooled_auc = "", ci_lower = "", ci_upper = "",
+            heterogeneity_i2 = "", tau_squared = "", cochran_q = "", q_p_value = ""))
       },
 
       # ============================================================================
@@ -2520,7 +2492,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         }
 
         private$.userWarnings <- character(0)
-        private$.runSummaryHead <- NULL
+        private$.aucStrata <- list()
         private$.varIdentity <- list()
         private$.quantileProbs <- numeric(0)
         private$.resetNotices()
@@ -2567,7 +2539,6 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         # 1. INSTRUCTIONS AND PRELIMINARY CHECKS
         # -----------------------------------------------------------------------
 
-        # Update meta-analysis UI visibility based on variable count
         private$.updateMetaAnalysisVisibility()
 
         # Both selectors must name distinct observed levels; never infer a reference group.
@@ -2783,12 +2754,9 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           }
         }
 
-        # Analysis Status box. The header is fixed for this run; the warning box is
-        # rendered from private$.userWarnings now AND again when .run() exits (normally
-        # or through reject()), so warnings raised by later steps -- package checks,
-        # the DeLong fallback, the global test, subgroup handling -- reach the user
-        # instead of being collected after the box was already written.
-        private$.runSummaryHead <- paste0(
+        # Analysis Status box: the settings this run used. Warnings are native notices only
+        # (.warnUser()); the list this box used to repeat them in was removed on 2026-12-19.
+        self$results$runSummary$setContent(paste0(
           "<div style='padding: 10px; background-color: rgba(138, 155, 172, 0.06); border: 1px solid #dee2e6; border-radius: 4px; margin-bottom: 15px; color: inherit;'>",
           "<h4>", .("Analysis Status"), "</h4>",
           "<ul>",
@@ -2798,10 +2766,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           # "Analysis Mode" implied the option changed what was computed; it only chooses
           # which guidance paragraph appears in Procedure Notes.
           "<li><strong>", .("Guidance Level"), ":</strong> ", tools::toTitleCase(self$options$clinicalMode), "</li>",
-          "</ul>"
-        )
-        on.exit(private$.renderRunSummary(), add = TRUE)
-        private$.renderRunSummary()
+          "</ul></div>"))
 
         # Set up cutpoint method
         if (self$options$method == "oc_manual") {
@@ -3307,16 +3272,15 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             criterionImage$setState(combinedCriterionData)
           }
 
-          # Dot plots can't be combined meaningfully.
-          # Visibility of both items is declarative in the .r.yaml
-          # (dotPlotMessage: showDotPlot && combinePlots; dotPlot: showDotPlot &&
-          # !combinePlots). The imperative setVisible() calls that used to live here were
-          # one-way - nothing ever set dotPlot visible again - so the dot plots stayed
-          # hidden after the user left combined mode while the checkbox still read "on".
+          # Dot plots can't be combined meaningfully, and a native notice says so (the
+          # Html item dotPlotMessage was removed on 2026-12-19). The dotPlot item's
+          # visibility is declarative in the .r.yaml (showDotPlot && !combinePlots). The
+          # imperative setVisible() calls that used to live here were one-way - nothing
+          # ever set dotPlot visible again - so the dot plots stayed hidden after the user
+          # left combined mode while the checkbox still read "on".
           if (self$options$showDotPlot) {
-            self$results$dotPlotMessage$setContent(
-              .("<p>Dot plots aren't available in combined plot mode. Please uncheck 'Combine plots' to view individual dot plots.</p>")
-            )
+            private$.setNotice("dotPlotCombined",
+              .("Dot plots aren't available in combined plot mode. Please uncheck 'Combine plots' to view individual dot plots."))
           }
 
           # Combined prevalence plot if enabled
@@ -3592,6 +3556,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           auc_lci <- NA
           auc_uci <- NA
           p_val <- NA
+          auc_se_used <- NA_real_
 
           valid_sample_size <- !is.na(n_pos) && !is.na(n_neg) && n_pos > 0 && n_neg > 0
           valid_auc <- !is.na(auc_value) && is.finite(auc_value) && auc_value >= 0 && auc_value <= 1
@@ -3612,6 +3577,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   quiet = TRUE
                 )
                 auc_se_delong <- sqrt(pROC::var(roc_obj))
+                auc_se_used <- auc_se_delong
                 inference <- .psychopdaAUCInference(auc_value, auc_se_delong,
                   self$options$aucInference)
                 auc_lci <- inference$ci[1]
@@ -3627,6 +3593,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   (n_pos - 1) * (q1 - auc_value^2) +
                   (n_neg - 1) * (q2 - auc_value^2)) / (n_pos * n_neg))
                 if (!is.na(auc_se) && auc_se > 0) {
+                  auc_se_used <<- auc_se
                   inference <- .psychopdaAUCInference(auc_value, auc_se,
                     self$options$aucInference)
                   auc_lci <<- inference$ci[1]
@@ -3639,6 +3606,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               }
             )
           }
+
+          private$.aucStrata[[var]] <- list(auc = auc_value, se = auc_se_used)
 
           # Add or update row in AUC summary table
           row_values <- list(
@@ -4339,7 +4308,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         sgNote <- if (!is.null(self$options$subGroup)) .("Computed on the full sample: the subgroup variable is not applied to this table.")
         for (tbl in list(self$results$effectSizeTable, self$results$powerAnalysisTable,
                          self$results$bayesianROCTable, self$results$clinicalUtilityTable,
-                         self$results$decisionCurveTable, self$results$metaAnalysisTable))
+                         self$results$decisionCurveTable))
           tbl$setNote("subgroup_scope", sgNote)
 
         # Effect size analysis
@@ -6474,19 +6443,89 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         }
       },
 
-      # Calculate meta-analysis across multiple predictors
+      # Pools each test variable's AUC across the levels of the subgroup variable, read as
+      # independent cohorts (2026-12-19). Until 2026-10-10 this pooled the selected MARKERS
+      # of one cohort as if they were studies; that stays refused when no subgroup is chosen.
       .calculateMetaAnalysis = function() {
-        # This analysis has marker columns from one cohort, not independent studies.
-        # A legacy override cannot supply the missing study-level sampling design.
-        self$results$metaAnalysisTable$setVisible(FALSE)
         self$results$metaAnalysisForestPlot$clear()
-        self$results$metaAnalysisForestPlot$setVisible(FALSE)
-        message <- .("Meta-analysis is unavailable: markers from the same cohort are not independent studies. No pooled AUC, interval, heterogeneity statistic or forest plot is computed. Use paired DeLong comparisons for these markers, or a study-level meta-analysis with independent cohorts.")
-        if (isTRUE(self$options$overrideMetaAnalysisWarning)) message <- paste(message,
-          .("The saved legacy override is ignored because it cannot correct dependence between markers."))
-        self$results$metaAnalysisWarning$setContent(paste0("<p>", message, "</p>"))
-        self$results$metaAnalysisWarning$setVisible(TRUE)
-        private$.warnUser(message, type = jmvcore::NoticeType$STRONG_WARNING)
+        if (is.null(self$options$subGroup)) {
+          message <- paste(
+            .("Meta-analysis is unavailable: markers from the same cohort are not independent studies. No pooled AUC, interval, heterogeneity statistic or forest plot is computed. Use paired DeLong comparisons for these markers, or a study-level meta-analysis with independent cohorts."),
+            .("To pool one test variable across independent cohorts held in the same data, select the cohort variable as the Group Variable."))
+          if (isTRUE(self$options$overrideMetaAnalysisWarning)) message <- paste(message,
+            .("The saved legacy override is ignored because it cannot correct dependence between markers."))
+          private$.warnUser(message, type = jmvcore::NoticeType$STRONG_WARNING)
+          return(invisible(NULL))
+        }
+
+        table <- self$results$metaAnalysisTable
+        labels <- private$.metaAnalysisRowLabels()
+        identities <- private$.varIdentity
+        fewest <- Inf
+        for (marker in self$options$dependentVars) {
+          keys <- names(identities)[vapply(identities,
+            function(id) identical(id$marker, marker), logical(1))]
+          cohorts <- vapply(keys, function(key) identities[[key]]$group, character(1))
+          pick <- function(field) vapply(keys, function(key) {
+            value <- private$.aucStrata[[key]][[field]]
+            if (length(value) == 1L && is.finite(value)) as.numeric(value) else NA_real_
+          }, numeric(1))
+          auc <- pick("auc")
+          se <- pick("se")
+          pooled <- .psychopdaPoolAUC(auc, se)
+          if (is.null(pooled)) {
+            private$.warnUser(.fmt(
+              .("{marker}: nothing was pooled, because fewer than two cohorts have an AUC strictly between 0 and 1 with a usable standard error."),
+              marker = marker))
+            next
+          }
+          fewest <- min(fewest, pooled$k)
+          if (!all(pooled$used)) {
+            table$setNote(paste0("left_out_", marker), .fmt(
+              .("{marker}: left out of the pool because the AUC is 0 or 1 or has no usable standard error: {cohorts}."),
+              marker = .rocLabel(marker), cohorts = .rocLabel(paste(cohorts[!pooled$used], collapse = ", "))),
+              init = FALSE)
+          }
+          for (model in names(labels)) {
+            fit <- pooled[[model]]
+            table$setRow(rowKey = paste(marker, model, sep = " ::: "), values = list(
+              k = pooled$k, pooled_auc = fit$auc, ci_lower = fit$lower, ci_upper = fit$upper,
+              heterogeneity_i2 = pooled$i2,
+              tau_squared = if (identical(model, "random")) pooled$tau2 else "",
+              cochran_q = pooled$q, q_p_value = pooled$q_p))
+          }
+          if (isTRUE(self$options$forestPlot)) {
+            limits <- lapply(which(pooled$used), function(i)
+              .psychopdaAUCInference(auc[i], se[i], "logit")$ci)
+            rows <- data.frame(study = unname(cohorts[pooled$used]), auc = unname(auc[pooled$used]),
+              ci_lower = vapply(limits, `[`, numeric(1), 1L),
+              ci_upper = vapply(limits, `[`, numeric(1), 2L),
+              pooled = FALSE, stringsAsFactors = FALSE)
+            for (model in names(labels)) rows <- rbind(rows, data.frame(
+              study = unname(labels[[model]]), auc = pooled[[model]]$auc,
+              ci_lower = pooled[[model]]$lower, ci_upper = pooled[[model]]$upper,
+              pooled = TRUE, stringsAsFactors = FALSE))
+            rownames(rows) <- NULL
+            # addItem has no duplicate check - guard, or blank copies accumulate.
+            if (!marker %in% self$results$metaAnalysisForestPlot$itemKeys)
+              self$results$metaAnalysisForestPlot$addItem(key = marker)
+            self$results$metaAnalysisForestPlot$get(key = marker)$setState(list(data = rows))
+          }
+        }
+
+        table$setNote("method",
+          .("Each test variable is pooled across the levels of the group variable, read as independent cohorts. Cohort AUCs are combined on the logit scale with inverse-variance weights from their DeLong standard errors and back-transformed; the random-effects model uses the DerSimonian-Laird estimate of the between-cohort variance (tau-squared, on the logit scale). Cochran's Q, its p-value and I-squared describe heterogeneity between cohorts and are the same for both models."),
+          init = FALSE)
+        table$setNote("independence", if (is.null(self$options$patientID))
+          .("Pooling assumes that no patient contributes to more than one cohort. Supply a Patient ID to have this checked.")
+        else
+          .("Each patient contributes to one cohort only (checked with the Patient ID)."),
+          init = FALSE)
+        if (is.finite(fewest) && fewest < 5)
+          table$setNote("few_cohorts",
+            .("Fewer than five cohorts were pooled. The between-cohort variance is then poorly estimated: the random-effects interval can be too narrow, I-squared is imprecise, and a non-significant Q does not show that the cohorts agree."),
+            init = FALSE)
+        invisible(NULL)
       },
 
       # Enhanced input validation inspired by old testroc implementation
@@ -6889,60 +6928,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       },
 
       # ============================================================================
-      # META-ANALYSIS FOREST PLOT GENERATION
+      # META-ANALYSIS FOREST PLOT
       # ============================================================================
-
-      # Generate forest plot for meta-analysis results
-      .generateMetaAnalysisForestPlot = function(aucs, se_aucs, vars, combined_result) {
-        tryCatch(
-          {
-            # Create data frame for forest plot (limits as in the table, so none falls past the
-            # renderer's 0-1 scale and is silently dropped)
-            lim <- private$.aucLimits(aucs, se_aucs)
-            plot_data <- data.frame(
-              study = vars,
-              auc = aucs,
-              se = se_aucs,
-              ci_lower = lim$lower,
-              ci_upper = lim$upper,
-              stringsAsFactors = FALSE
-            )
-
-            # Add combined result
-            if (!is.null(combined_result)) {
-              combined_row <- data.frame(
-                study = "Combined",
-                auc = combined_result$auc,
-                se = combined_result$se,
-                ci_lower = combined_result$ci_lower,
-                ci_upper = combined_result$ci_upper,
-                stringsAsFactors = FALSE
-              )
-              plot_data <- rbind(plot_data, combined_row)
-            }
-
-            # library-audit 2026-09-16 meddecide [HIGH] DONE: the state is the renderer's only input;
-            #   export and .omv reopen redraw without .run(), so a private$ copy was NULL there
-            # jmvcore::Array$addItem has NO duplicate check, and this item's clearWith does
-            # not list metaAnalysisMethod / forestPlot / direction, so toggling one of those
-            # re-ran this block and stacked a second identical forest plot. Same guard as
-            # fixedSensSpecROC above.
-            if (!"forestPlot" %in% self$results$metaAnalysisForestPlot$itemKeys) {
-              self$results$metaAnalysisForestPlot$addItem(key = "forestPlot")
-            }
-            image <- self$results$metaAnalysisForestPlot$get(key = "forestPlot")
-            image$setState(list(data = plot_data))
-          },
-          error = function(e) {
-            # Say why the plot is missing; hiding it left the user with a silent gap.
-            self$results$metaAnalysisWarning$setContent(paste0(
-              "<p>", jmvcore::htmlEscape(.fmt(
-                .("The meta-analysis forest plot could not be built: {msg}"),
-                msg = conditionMessage(e))), "</p>"))
-            self$results$metaAnalysisWarning$setVisible(TRUE)
-          }
-        )
-      },
 
       # Forest plot render function (called by jamovi)
       .plotMetaAnalysisForest = function(image, ggtheme, theme, ...) {
@@ -6951,17 +6938,20 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           return(FALSE)
         }
         plot_data <- as.data.frame(plot_data)
+        # cohorts in data order from the top, the pooled model(s) underneath
+        plot_data$study <- factor(plot_data$study, levels = rev(unique(plot_data$study)))
 
         # Create forest plot
         p <- ggplot2::ggplot(plot_data, ggplot2::aes(x = auc, y = study)) +
-          ggplot2::geom_point(size = 3) +
+          ggplot2::geom_point(ggplot2::aes(shape = pooled), size = 3, show.legend = FALSE) +
+          ggplot2::scale_shape_manual(values = c(`FALSE` = 16, `TRUE` = 18)) +
           ggplot2::geom_errorbarh(ggplot2::aes(xmin = ci_lower, xmax = ci_upper), height = 0.2) +
           ggplot2::geom_vline(xintercept = 0.5, linetype = "dashed", color = "red", alpha = 0.7) +
           ggplot2::labs(
-            title = .("Meta-Analysis Forest Plot"),
+            title = as.character(image$key),
             subtitle = .("AUC values with 95% confidence intervals"),
             x = .("Area Under the Curve (AUC)"),
-            y = .("Test Variable")
+            y = .("Cohort")
           ) +
           # Was theme_minimal(); ggtheme is jamovi's global theme and replaces it. The
           # centring/grid tweaks below must follow ggtheme or they are discarded.
@@ -6986,15 +6976,11 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       # META-ANALYSIS UI CONTROL METHOD
       # ============================================================================
 
-      # Update meta-analysis visibility based on number of variables
+      # Visibility of the pooled table and forest plots is declarative in the .r.yaml
+      # (metaAnalysis with a group variable); only the plot array needs clearing here.
       .updateMetaAnalysisVisibility = function() {
-        enabled <- isTRUE(self$options$metaAnalysis)
-        self$results$metaAnalysisWarning$setVisible(enabled)
-        self$results$metaAnalysisTable$setVisible(FALSE)
-        self$results$metaAnalysisForestPlot$setVisible(FALSE)
         self$results$metaAnalysisForestPlot$clear()
-        if (!enabled) self$results$metaAnalysisWarning$setContent("")
-        enabled
+        invisible(NULL)
       }
     ), # End of private list
     public = list(

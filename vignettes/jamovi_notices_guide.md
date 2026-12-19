@@ -3209,5 +3209,8 @@ self$results$notices$setContent(paste(Filter(nzchar, private$.noticeList), colla
   threshold.
 - **Enforce it:** `tools/release_gate.py` `check_notice_channels` (WARN) flags dual-channel
   analyses, bare English severity prefixes, and (on single-module trees) mixing ≥2 notice
-  presentations across shipped analyses.
+  presentations across shipped analyses. Since 2026-12-19 it finds an Html or Preformatted notice
+  panel by its name or title (`errorNotice`, `dataWarnings`, "Statistical Assumptions & Warnings"),
+  not by three fixed names. A panel kept on purpose beside the table it qualifies is waived in
+  the `.r.yaml` with `# notice-panel: <item name> <why>`.
 

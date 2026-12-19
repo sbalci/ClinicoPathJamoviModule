@@ -490,12 +490,12 @@ test_that("C06/C22 (VAL-alluvial-19): onboarding todo and guarded condensation p
     d <- .val_tiny_clean()
     r_ok <- .val_al(d, vars = c("Stage", "Grade", "Resp"), condensationvar = "Stage", showFlowTable = TRUE)
     expect_false(isTRUE(r_ok$todo$visible))
-    expect_false(isTRUE(r_ok$condensationWarning$visible))
+    expect_false(.native_notice_has(r_ok, NULL, "condensation plot was drawn"))
     expect_true(isTRUE(r_ok$plot2$visible))
 
     d_bad <- data.frame(A = factor(rep(c("a", "b"), 13)), B = factor(rep(c("x", "y"), 13)), cont = 1:26)
     r_bad <- .val_al(d_bad, vars = c("A", "B"), condensationvar = "cont")
-    expect_true(isTRUE(r_bad$condensationWarning$visible))
+    expect_true(.native_notice_has(r_bad, "STRONG_WARNING", "no condensation plot was drawn"))
     expect_false(isTRUE(r_bad$plot2$visible))
 })
 
@@ -639,13 +639,15 @@ test_that("REV-alluvial-09: ggalluvial labelNodes + showCounts separate vertical
     expect_gte(abs(lbl_vjust - cnt_vjust), 1.5)
 })
 
-test_that("REV-alluvial-10 & 11: ggalluvial software DOI is distinct from JOSS article DOI and condensationWarning clears on maxvars", {
+test_that("REV-alluvial-10 & 11: ggalluvial software DOI is distinct from JOSS article DOI and the condensation plot clears on maxvars", {
     skip_if_not_installed("yaml")
     refs <- yaml::read_yaml(testthat::test_path("..", "..", "jamovi", "00refs.yaml"))$refs
     expect_equal(refs$ggalluvialJOSS$doi, "10.21105/joss.02017")
     expect_false(identical(refs$ggalluvial$doi, "10.21105/joss.02017"))
 
     ry <- yaml::read_yaml(testthat::test_path("..", "..", "jamovi", "alluvial.r.yaml"))
-    cw <- Filter(function(i) identical(i$name, "condensationWarning"), ry$items)[[1]]$clearWith
+    # The warning that used to sit in an Html item is a banner rebuilt on every run;
+    # the plot it explains is the item that must not survive a maxvars change.
+    cw <- Filter(function(i) identical(i$name, "plot2"), ry$items)[[1]]$clearWith
     expect_true("maxvars" %in% unlist(cw))
 })

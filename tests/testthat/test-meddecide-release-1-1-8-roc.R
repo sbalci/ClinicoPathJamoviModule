@@ -262,3 +262,140 @@ test_that("notes name subgroup items as 'marker (level)' and the below-0.5 sente
     dl1 <- .r118roc_notes(r1$delongComparisonTable)
     expect_match(dl1, "a has an AUC below 0.5", fixed = TRUE)
 })
+
+# ---- Pooling across cohorts (added 2026-12-19) ----
+# metaAnalysis pools each test variable's AUC across the levels of the group variable, read as
+# independent cohorts. It never pools the test variables of one cohort with each other.
+
+.r118roc_cohorts <- function(seed = 41, per = 90, shifts = c(Ankara = 1.4, Izmir = 0.9, Bursa = 0.5, Konya = 1.1)) {
+    set.seed(seed)
+    site <- factor(rep(names(shifts), each = per), levels = names(shifts))
+    y <- factor(rep(rep(c("D", "H"), each = per / 2), length(shifts)), levels = c("H", "D"))
+    data.frame(y = y, site = site,
+        x = rnorm(length(y), ifelse(y == "D", shifts[as.character(site)], 0)),
+        z = rnorm(length(y), ifelse(y == "D", 0.6, 0)))
+}
+
+# asDF quotes the row keys in its row names; strip them so rows can be picked by key.
+.r118roc_df <- function(table) {
+    df <- table$asDF
+    rownames(df) <- gsub('"', "", rownames(df), fixed = TRUE)
+    df
+}
+
+# Independent reference: per-cohort AUC and DeLong variance from pROC, pooled by hand.
+.r118roc_reference <- function(d, marker) {
+    est <- vapply(levels(d$site), function(s) {
+        part <- d[d$site == s, ]
+        roc <- pROC::roc(part$y, part[[marker]], levels = c("H", "D"), direction = "<", quiet = TRUE)
+        c(auc = as.numeric(pROC::auc(roc)), var = pROC::var(roc))
+    }, numeric(2))
+    yi <- stats::qlogis(est["auc", ])
+    vi <- est["var", ] / (est["auc", ] * (1 - est["auc", ]))^2
+    wi <- 1 / vi
+    fixed <- stats::weighted.mean(yi, wi)
+    q <- sum(wi * (yi - fixed)^2)
+    tau2 <- max(0, (q - (length(yi) - 1)) / (sum(wi) - sum(wi^2) / sum(wi)))
+    list(yi = yi, vi = vi, q = q, tau2 = tau2, auc = est["auc", ],
+        fixed = stats::plogis(fixed + c(0, -1, 1) * stats::qnorm(.975) / sqrt(sum(wi))),
+        random = stats::plogis(stats::weighted.mean(yi, 1 / (vi + tau2)) +
+            c(0, -1, 1) * stats::qnorm(.975) / sqrt(sum(1 / (vi + tau2)))))
+}
+
+test_that("cohort pooling reproduces a hand calculation from pROC, and metafor", {
+    skip_if_not_installed("pROC")
+    d <- .r118roc_cohorts()
+    r <- .r118roc_run(d, vars = c("x", "z"), subGroup = "site", metaAnalysis = TRUE, forestPlot = TRUE)
+    expect_true(r$metaAnalysisTable$visible)
+    tab <- .r118roc_df(r$metaAnalysisTable)
+    expect_identical(rownames(tab), c("x ::: fixed", "x ::: random", "z ::: fixed", "z ::: random"))
+    expect_identical(tab$k, rep(4L, 4))
+    for (marker in c("x", "z")) {
+        ref <- .r118roc_reference(d, marker)
+        for (model in c("fixed", "random")) {
+            row <- tab[paste(marker, model, sep = " ::: "), ]
+            expect_equal(c(row$pooled_auc, row$ci_lower, row$ci_upper), ref[[model]], tolerance = 1e-10)
+            expect_equal(row$cochran_q, ref$q, tolerance = 1e-10)
+            expect_equal(row$q_p_value, stats::pchisq(ref$q, 3, lower.tail = FALSE), tolerance = 1e-10)
+            expect_equal(row$heterogeneity_i2, max(0, (ref$q - 3) / ref$q), tolerance = 1e-10)
+        }
+        expect_equal(tab[paste(marker, "random", sep = " ::: "), "tau_squared"], ref$tau2, tolerance = 1e-10)
+        # tau-squared belongs to the random-effects model: the fixed-effect cell is blank, not NaN
+        expect_identical(r$metaAnalysisTable$getCell(rowKey = paste(marker, "fixed", sep = " ::: "),
+            col = "tau_squared")$value, "")
+        # the pooled cohorts are the ones the AUC table shows
+        shown <- .r118roc_df(r$aucSummaryTable)
+        expect_equal(shown[paste(marker, levels(d$site), sep = " ::: "), "auc"], unname(ref$auc), tolerance = 1e-10)
+        # forest plot: one image per test variable, cohorts then the pooled models, nothing per patient
+        state <- r$metaAnalysisForestPlot$get(key = marker)$state$data
+        expect_identical(state$study, c(levels(d$site), "Fixed Effects", "Random Effects"))
+        expect_identical(state$pooled, rep(c(FALSE, TRUE), c(4, 2)))
+        expect_equal(state$auc, c(unname(ref$auc), ref$fixed[1], ref$random[1]), tolerance = 1e-10)
+        expect_true(all(state$ci_lower < state$auc & state$auc < state$ci_upper))
+        if (requireNamespace("metafor", quietly = TRUE)) {
+            fe <- metafor::rma(ref$yi, ref$vi, method = "FE")
+            re <- metafor::rma(ref$yi, ref$vi, method = "DL")
+            expect_equal(tab[paste(marker, "fixed", sep = " ::: "), "pooled_auc"], stats::plogis(as.numeric(fe$b)), tolerance = 1e-8)
+            expect_equal(tab[paste(marker, "random", sep = " ::: "), "ci_upper"], stats::plogis(re$ci.ub), tolerance = 1e-8)
+            expect_equal(tab[paste(marker, "random", sep = " ::: "), "tau_squared"], re$tau2, tolerance = 1e-8)
+        }
+    }
+    expect_identical(unlist(r$metaAnalysisForestPlot$itemKeys), c("x", "z"))
+    notes <- .r118roc_notes(r$metaAnalysisTable)
+    expect_match(notes, "logit scale", fixed = TRUE)
+    expect_match(notes, "Supply a Patient ID to have this checked", fixed = TRUE)
+    expect_match(notes, "Fewer than five cohorts", fixed = TRUE)
+    expect_false(grepl("Computed on the full sample", notes, fixed = TRUE))
+    expect_false(grepl("not independent studies", .native_notice_text(r), fixed = TRUE))
+    # the heterogeneous marker (cohort effects 0.5 to 1.4) is the one with a wider random interval
+    width <- tab$ci_upper - tab$ci_lower
+    expect_gt(width[2], width[1])
+})
+
+test_that("cohort pooling honours the model option and the patient check", {
+    skip_if_not_installed("pROC")
+    d <- .r118roc_cohorts()
+    d$id <- seq_len(nrow(d))
+    r <- .r118roc_run(d, subGroup = "site", metaAnalysis = TRUE, metaAnalysisMethod = "random", patientID = "id")
+    expect_identical(rownames(.r118roc_df(r$metaAnalysisTable)), "x ::: random")
+    expect_match(.r118roc_notes(r$metaAnalysisTable), "checked with the Patient ID", fixed = TRUE)
+    expect_length(r$metaAnalysisForestPlot$itemKeys, 0L)          # forest plot not requested
+    five <- .r118roc_cohorts(shifts = c(A = 1, B = 1, C = 1, D = 1, E = 1))
+    r5 <- .r118roc_run(five, subGroup = "site", metaAnalysis = TRUE)
+    expect_identical(.r118roc_df(r5$metaAnalysisTable)$k, c(5L, 5L))
+    expect_false(grepl("Fewer than five cohorts", .r118roc_notes(r5$metaAnalysisTable), fixed = TRUE))
+})
+
+test_that("cohort pooling leaves out a cohort with no finite logit and refuses a pool of one", {
+    skip_if_not_installed("pROC")
+    d <- .r118roc_cohorts()
+    perfect <- d$site == "Ankara"
+    d$x[perfect] <- ifelse(d$y[perfect] == "D", 10, -10) + seq_len(sum(perfect)) / 1000   # AUC exactly 1
+    r <- .r118roc_run(d, subGroup = "site", metaAnalysis = TRUE, forestPlot = TRUE)
+    tab <- .r118roc_df(r$metaAnalysisTable)
+    expect_identical(tab$k, c(3L, 3L))
+    ref <- .r118roc_reference(droplevels(d[!perfect, ]), "x")
+    expect_equal(tab$pooled_auc, c(ref$fixed[1], ref$random[1]), tolerance = 1e-10)
+    expect_match(.r118roc_notes(r$metaAnalysisTable), "left out of the pool", fixed = TRUE)
+    expect_match(.r118roc_notes(r$metaAnalysisTable), "Ankara", fixed = TRUE)
+    expect_false("Ankara" %in% r$metaAnalysisForestPlot$get(key = "x")$state$data$study)
+
+    two <- droplevels(d[d$site %in% c("Ankara", "Izmir"), ])   # one usable cohort left
+    r1 <- .r118roc_run(two, subGroup = "site", metaAnalysis = TRUE, forestPlot = TRUE)
+    expect_true(.native_notice_has(r1, "WARNING", "nothing was pooled"))
+    expect_true(all(is.na(.r118roc_df(r1$metaAnalysisTable)$pooled_auc)))
+    expect_identical(r1$metaAnalysisTable$getCell(rowKey = "x ::: fixed", col = "pooled_auc")$value, "")
+    expect_length(r1$metaAnalysisForestPlot$itemKeys, 0L)
+})
+
+test_that("test variables of one cohort are still never pooled", {
+    skip_if_not_installed("pROC")
+    d <- .r118roc_cohorts()
+    r <- .r118roc_run(d, vars = c("x", "z"), metaAnalysis = TRUE, forestPlot = TRUE)
+    expect_false(r$metaAnalysisTable$visible)
+    expect_false(r$metaAnalysisForestPlot$visible)
+    expect_length(r$metaAnalysisForestPlot$itemKeys, 0L)
+    expect_true(all(is.na(.r118roc_df(r$metaAnalysisTable)$pooled_auc)))
+    expect_true(.native_notice_has(r, "STRONG_WARNING", "markers from the same cohort are not independent studies"))
+    expect_true(.native_notice_has(r, "STRONG_WARNING", "select the cohort variable as the Group Variable"))
+})

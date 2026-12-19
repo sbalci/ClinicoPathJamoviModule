@@ -265,7 +265,7 @@ test_that("benfordClass warns about small sample sizes", {
     )
 
     expect_true(!is.null(result))
-    expect_match(result$dataWarning$content, "Insufficient Data")
+    expect_true(.native_notice_has(result, "ERROR", "too few valid observations"))
 
     # Run analysis on small dataset (30 <= N < 100) -> runs with Unreliable concern level
     set.seed(42)
@@ -300,8 +300,8 @@ test_that("benfordClass correctly handles zeros (should be excluded)", {
 
     # ASSERTION: Result object exists and validation warns about zeros
     expect_true(!is.null(result))
-    expect_match(result$dataWarning$content, "Invalid Values Detected")
-    expect_match(result$dataWarning$content, "zero values")
+    expect_true(.native_notice_has(result, "ERROR", "non-positive values present"))
+    expect_match(.native_notice_text(result), "[1-9][0-9]* zero and 0 negative values")
 })
 
 
@@ -320,8 +320,8 @@ test_that("benfordClass correctly handles negative numbers (should be excluded)"
 
     # ASSERTION: Result object exists and validation warns about negative numbers
     expect_true(!is.null(result))
-    expect_match(result$dataWarning$content, "Invalid Values Detected")
-    expect_match(result$dataWarning$content, "negative values")
+    expect_true(.native_notice_has(result, "ERROR", "non-positive values present"))
+    expect_match(.native_notice_text(result), "0 zero and [1-9][0-9]* negative values")
 })
 
 

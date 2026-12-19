@@ -128,7 +128,7 @@ test_that("ROC requires a declared positive level and guards non-independent poo
   expect_match(r$runSummary$content, "Choose the positive and negative classes")
   d <- .valROC_data(); d$w <- -d$x
   r <- .valROC_run(d, c("x", "z", "w"), metaAnalysis = TRUE)
-  expect_match(r$metaAnalysisWarning$content, "independent studies")
+  expect_true(.native_notice_has(r, "STRONG_WARNING", "independent studies"))
 })
 
 test_that("ROC bootstrap is seeded and restores the calling RNG", {
@@ -266,16 +266,26 @@ test_that("VAL-psychopdaROC-09 required N is symmetric for a two-sided contrast"
 })
 
 test_that("VAL-psychopdaROC-10 a chi-squared statistic is not its p-value", {
+  d <- .valROC_data()
+  row <- .valROC_run(method = "maximize_metric", metric = "p_chisquared")$resultsTable$get("x")$asDF
+  test <- suppressWarnings(chisq.test(table(d$x >= row$cutpoint, d$status), correct = FALSE))
+  expect_equal(row$metricValue, unname(test$statistic))
+  expect_gt(abs(row$metricValue - test$p.value), 1)
+  # A cutpoint the user supplies was not optimised, so it has no metric score: the cell is
+  # blank and a note says why (release 1.1.7; it used to show the statistic at that cutpoint).
   r <- .valROC_run(method = "oc_manual", specifyCutScore = "3", metric = "p_chisquared")
-  expected <- suppressWarnings(chisq.test(matrix(c(4, 2, 3, 3), 2), correct = FALSE)$statistic)
-  expect_equal(r$resultsTable$get("x")$asDF$cutpoint, 3)
-  expect_false(grepl("built-in Youden", r$runSummary$content, fixed = TRUE))
-  expect_equal(r$resultsTable$get("x")$asDF$metricValue, unname(expected))
+  manual <- r$resultsTable$get("x")
+  expect_equal(manual$asDF$cutpoint, 3)
+  expect_false(grepl("built-in Youden", .native_notice_text(r), fixed = TRUE))
+  expect_true(is.na(manual$asDF$metricValue))
+  expect_true("metric_score_scope" %in% names(manual$notes))
 })
 
 test_that("VAL-psychopdaROC-11 empty predicted groups have undefined predictive values", {
   r <- .valROC_run(showThresholdTable = TRUE, maxThresholds = 100)$thresholdTable$asDF
-  expect_true(is.na(r$ppv[is.infinite(r$threshold)]))
+  # The +/-Inf end of the curve ("call nobody positive") is not an operating point and is no
+  # longer listed (release 1.1.7), so the empty group left to check is "nobody negative".
+  expect_false(any(is.infinite(r$threshold)))
   expect_true(is.na(r$npv[r$threshold == min(.valROC_data()$x)]))
 })
 
@@ -337,7 +347,7 @@ test_that("bootstrap coordinate limits are scalar percentile limits with declare
     expect_true(all(is.finite(tab$ci_upper)))
     expect_true(all(tab$ci_lower <= tab$ci_upper))
     expect_match(.valROC_note(r$bootstrapCITable, "estimand"), "separate Youden reference")
-    expect_false(grepl("value is not atomic", r$runSummary$content, fixed = TRUE))
+    expect_false(grepl("value is not atomic", .native_notice_text(r), fixed = TRUE))
   }
 })
 
@@ -354,8 +364,10 @@ test_that("fixed-cutoff rules agree with counts for either direction", {
         expect_equal(t$achieved_sensitivity, unname(ex["sensitivity"]))
         expect_equal(t$achieved_specificity, unname(ex["specificity"]))
         expect_equal(t$accuracy, unname(ex["accuracy"]))
-        expect_equal(t$ppv, unname(ex["ppv"]))
-        expect_equal(t$npv, unname(ex["npv"]))
+        # an undefined predictive value is a blank cell (NA), where the count formula gives NaN
+        blank <- function(v) if (is.nan(v)) NA_real_ else unname(v)
+        expect_equal(as.numeric(t$ppv), blank(ex["ppv"]))
+        expect_equal(as.numeric(t$npv), blank(ex["npv"]))
       }
     }
   }
@@ -367,10 +379,12 @@ test_that("power tails are coherent away from the null in imbalanced samples", {
     r <- .valROC_run(d, powerAnalysis = TRUE, significanceLevel = alpha)
     a <- r$aucSummaryTable$asDF$auc
     np <- sum(d$status == "pos"); nn <- sum(d$status == "neg")
-    v <- (a * (1 - a) + (np - 1) * (a / (2 - a) - a^2) +
+    # null standard error for the rejection region, alternative one for the tails (1.1.7 F-02)
+    v <- function(a) (a * (1 - a) + (np - 1) * (a / (2 - a) - a^2) +
       (nn - 1) * (2 * a^2 / (1 + a) - a^2)) / (np * nn)
-    mu <- abs(a - .5) / sqrt(v); z <- qnorm(1 - alpha / 2)
-    expect_equal(r$powerAnalysisTable$asDF$observed_power, pnorm(mu - z) + pnorm(-mu - z))
+    delta <- abs(a - .5); edge <- qnorm(1 - alpha / 2) * sqrt(v(.5)); se1 <- sqrt(v(a))
+    expect_equal(r$powerAnalysisTable$asDF$observed_power,
+      pnorm((delta - edge) / se1) + pnorm((-delta - edge) / se1))
   }
 })
 

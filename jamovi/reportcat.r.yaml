@@ -19,12 +19,9 @@ items:
       clearWith:
           - vars
 
-    - name:  dataWarnings
-      title: 'Data Warnings'
-      type:  Html
-      visible: false
-      clearWith:
-          - vars
+    # Data warnings are native jmvcore::Notice banners (.buildNotices() in
+    # R/reportcat.b.R); the Html item dataWarnings repeated three of them and
+    # was removed on 2026-12-19.
 
     - name:  clinicalSummary
       title: 'Clinical Interpretation'

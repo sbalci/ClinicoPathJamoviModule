@@ -52,7 +52,7 @@ test_that("S1-NEW: oc_cost_ratio, oc_equal_sens_spec, and oc_closest_01 run clea
       positiveClass = "Positive", negativeClass = "Negative",
       method = meth, costratioFP = 2.5, refVar = NULL, plotROC = FALSE, run = TRUE
     )))
-    expect_false(grepl("cutpointr could not analyze", r$runSummary$content, fixed = TRUE), info = meth)
+    expect_false(grepl("cutpointr could not analyze", .native_notice_text(r), fixed = TRUE), info = meth)
     expect_equal(nrow(r$resultsTable$get("m1")$asDF), 1L, info = meth)
     expect_true(is.finite(r$resultsTable$get("m1")$asDF$cutpoint[1]), info = meth)
 
@@ -61,7 +61,7 @@ test_that("S1-NEW: oc_cost_ratio, oc_equal_sens_spec, and oc_closest_01 run clea
       positiveClass = "Positive", negativeClass = "Negative",
       method = meth, costratioFP = 2.5, refVar = NULL, plotROC = FALSE, run = TRUE
     )))
-    expect_false(grepl("cutpointr could not analyze", rs$runSummary$content, fixed = TRUE), info = paste(meth, "subGroup"))
+    expect_false(grepl("cutpointr could not analyze", .native_notice_text(rs), fixed = TRUE), info = paste(meth, "subGroup"))
     expect_true(all(c("m1 ::: SiteA", "m1 ::: SiteB") %in% rs$resultsTable$itemKeys), info = meth)
     for (k in c("m1 ::: SiteA", "m1 ::: SiteB")) {
       expect_true(is.finite(rs$resultsTable$get(k)$asDF$cutpoint[1]), info = paste(meth, k))

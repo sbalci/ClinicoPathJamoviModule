@@ -2234,6 +2234,11 @@ test_that("notice text never carries a '<' that opens an HTML tag", {
   expect_equal(.noticeText("'<LOD' in 'y'"), "'< LOD' in 'y'")
   expect_equal(.noticeText("&lt;b&gt;G1&lt;/b&gt; p < 0.05, n <5"), "< b>G1< /b> p < 0.05, n <5")
   expect_equal(.noticeText(.noticeText("<b>Done:</b> '<LOD'")), "Done: '< LOD'")
+  # Module audit 2026-12-19 [MEDIUM]: a "<" followed by a letter is markup only when it is a real tag;
+  # the old pattern ran to the next ">" in the sentence and deleted the words in between.
+  expect_equal(.noticeText("Levels found: <pT2 (n = 4), >pT3 (n = 6)."), "Levels found: < pT2 (n = 4), >pT3 (n = 6).")
+  expect_equal(.noticeText("Level <NA> has 3 cases; <a vs >b"), "Level < NA> has 3 cases; < a vs >b")
+  expect_equal(.noticeText("<div style='color:red'><b>Note:</b> n <5<br/>done</div>"), "Note: n <5 done")
 })
 
 # These plots keep a look of their own by default. The jamovi choice must follow the document's

@@ -47,6 +47,9 @@ items:
       title: Statistical Assumptions & Warnings
       type: Html
       visible: (showAssumptions || showexplanations)
+      # notice-panel: assumptions is a report the user opens with a checkbox (assumption
+      # checks with recommendation lists), not an unsolicited notice; errors and
+      # warnings of this analysis are native banners (user decision, 2026-12-19).
 
     - name: interpretation
       title: Results Interpretation

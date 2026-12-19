@@ -464,6 +464,30 @@ children:
             enable: (powerAnalysis)
 
   # ==============================================
+  # POOLING ACROSS COHORTS (levels of the group variable)
+  # ==============================================
+  - type: CollapseBox
+    label: Pooling Across Cohorts
+    margin: normal
+    collapsed: true
+    children:
+      - type: LayoutBox
+        margin: large
+        children:
+          - type: CheckBox
+            name: metaAnalysis
+            label: Pool AUC across cohorts (group variable levels)
+            enable: (subGroup)
+          - type: ComboBox
+            name: metaAnalysisMethod
+            label: Pooling model
+            enable: (subGroup && metaAnalysis)
+          - type: CheckBox
+            name: forestPlot
+            label: Forest plot of cohort and pooled AUCs
+            enable: (subGroup && metaAnalysis)
+
+  # ==============================================
   # 11. BOOTSTRAP ROC WITH PRIOR WEIGHTING
   # ==============================================
   - type: CollapseBox

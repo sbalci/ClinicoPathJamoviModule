@@ -119,7 +119,7 @@ test_that("axis and condensation variables share one continuous-variable cutoff"
   # 25 distinct numbers: refused in both roles
   res25 <- al(dc, vars = c("A", "B"), condensationvar = "k25")
   expect_null(res25$plot2$state)
-  expect_match(al_txt(res25$condensationWarning$content), "appears continuous")
+  expect_true(.native_notice_has(res25, "STRONG_WARNING", "appears continuous"))
   expect_null(al(dc, vars = c("A", "k25"))$plot$state)
 })
 

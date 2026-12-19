@@ -252,9 +252,8 @@ test_that("NaN in a numeric condensation variable hides plot2 with warning while
   res <- al(d, vars = c("A", "B"), condensationvar = "CondNum", showFlowTable = TRUE)
   expect_false(is.null(res$plot$state))
   expect_null(res$plot2$state)
-  expect_true(isTRUE(res$condensationWarning$visible))
   expect_false(isTRUE(res$plot2$visible))
-  expect_match(res$condensationWarning$content, "Non-finite Condensation Variable")
+  expect_true(.native_notice_has(res, "STRONG_WARNING", "Non-finite Condensation Variable"))
 })
 
 test_that("state transitions A -> B match a fresh B instance and round-trip render needs zero data reads", {
@@ -271,7 +270,7 @@ test_that("state transitions A -> B match a fresh B instance and round-trip rend
   )
   an <- ClinicoPath:::alluvialClass$new(options = opts_a, data = d)
   an$run()
-  expect_true(isTRUE(an$results$condensationWarning$visible))
+  expect_true(.native_notice_has(an$results, "STRONG_WARNING", "Continuous Condensation Variable"))
   expect_false(isTRUE(an$results$plot2$visible))
   expect_true(isTRUE(an$results$flowTable$getColumn("w")$visible))
 
@@ -284,7 +283,7 @@ test_that("state transitions A -> B match a fresh B instance and round-trip rend
   fresh_b <- al(d, vars = c("Stage", "Grade", "Resp"), condensationvar = "Stage",
                 weight = "Wt", engine = "easyalluvial", showFlowTable = TRUE)
   expect_true(isTRUE(an$results$plot2$visible))
-  expect_false(isTRUE(an$results$condensationWarning$visible))
+  expect_false(.native_notice_has(an$results, NULL, "Condensation Variable"))
   expect_false(isTRUE(an$results$flowTable$getColumn("w")$visible))
   expect_equal(an$results$flowTable$asDF, fresh_b$flowTable$asDF)
   expect_equal(an$results$plot2$state$cond_data, fresh_b$plot2$state$cond_data)

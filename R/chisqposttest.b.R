@@ -260,9 +260,12 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 return(custom_cutoff)
             }
             
-            # Calculate Bonferroni-corrected critical value
-            num_cells <- length(contingency_table)
-            corrected_alpha <- alpha / num_cells
+            # Bonferroni-corrected critical value: alpha divided by the number of tests the cells
+            # make. In a 2x2 table that is one - the four adjusted residuals are equal in size
+            # (each is the square root of the Pearson chi-square statistic) - and dividing alpha
+            # by four labelled every cell "As expected" beside a significant overall test.
+            num_tests <- if (all(dim(contingency_table) == 2L)) 1L else length(contingency_table)
+            corrected_alpha <- alpha / num_tests
             critical_z <- qnorm(1 - (corrected_alpha / 2))
             
             return(critical_z)
@@ -1462,9 +1465,11 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
         
         # Create detailed guidance HTML for residuals interpretation
-        .createResidualsGuidanceHTML = function(cutoff, criterion = "bonferroni") {
+        .createResidualsGuidanceHTML = function(cutoff, criterion = "bonferroni", single_test = FALSE) {
             criterion_text <- if (identical(criterion, "fixed")) {
                 sprintf(.("Criterion: fixed cutoff, taken from the 'Residual significance cutoff' box (\u00b1%.3f)."), cutoff)
+            } else if (single_test) {
+                sprintf(.("Criterion: normal deviate at the chosen significance level (\u00b1%.3f here). In a 2x2 table the four residuals are equal in size and make one test, the chi-square test without continuity correction, so no correction for the number of cells is applied. Switch the 'Residual significance criterion' to 'Fixed cutoff' to use the value in the cutoff box instead."), cutoff)
             } else {
                 sprintf(.("Criterion: Bonferroni-corrected normal deviate, which accounts for the number of cells tested (\u00b1%.3f here). Switch the 'Residual significance criterion' to 'Fixed cutoff' to use the value in the cutoff box instead."), cutoff)
             }
@@ -1892,7 +1897,8 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             # Create residuals guidance panel and results using htmltools
             residuals_guidance <- private$.createResidualsGuidanceHTML(
-                residuals_analysis$critical_value, self$options$residualsCriterion)
+                residuals_analysis$critical_value, self$options$residualsCriterion,
+                single_test = all(dim(contTable) == 2L))
             
             # Create residuals interpretation panel and results using htmltools
             residuals_panel <- private$.createEducationalPanel("residuals")
