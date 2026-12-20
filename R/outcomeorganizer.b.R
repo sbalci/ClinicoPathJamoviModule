@@ -542,7 +542,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     no = 0
                 )
 
-                if (analysistype == 'dfs' && multievent)
+                if (analysistype %in% c('dfs', 'rfs') && multievent)
                     private$.noteDiseaseConflicts(input_mydata[[outcome_var]], recurrence_events,
                                                   recurrence_level)
 
@@ -988,6 +988,9 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                         # leave strictly earlier records as coded.
                                         myoutcome == highest_priority & is.na(.hier_t) ~ 0,
                                         !is.na(.hier_t) & .hier_t >= .first_pri ~ 0,
+                                        # In competing-risks mode, a patient cannot die of two mutually
+                                        # exclusive causes; retain only the priority death event.
+                                        isTRUE(identical(self$options$analysistype, "compete")) & myoutcome %in% c(1, 2) ~ 0,
                                         TRUE                                    ~ myoutcome
                                     )
                                 ) %>%
@@ -1298,7 +1301,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             n_trunc <- sum(keep & fu > cut)
                             n_reset <- sum(keep & fu > cut & !is.na(mydata[["myoutcome"]]) &
                                            mydata[["myoutcome"]] > 0)
-                            n_events_before <- sum(!is.na(mydata[["myoutcome"]]) &
+                            n_events_before <- sum(keep & !is.na(mydata[["myoutcome"]]) &
                                                    mydata[["myoutcome"]] > 0)
                             n_na_reset <- sum(keep & fu > cut & is.na(mydata[["myoutcome"]]))
 
@@ -1340,8 +1343,13 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 .("%d patient(s) were left untouched because they have no follow-up time or no cut-off value; they keep their full follow-up and their original event status, so the cut-off applies to only part of the cohort. Supply the missing values, or exclude those rows, before comparing groups."),
                                 n_exempt)) else ""
 
-                            wipes_all_events <- n_events_before > 0 && n_reset == n_events_before
-                            truncates_everyone <- sum(keep) > 0 && n_trunc == sum(keep)
+                            med_fu_k <- stats::median(fu[keep], na.rm = TRUE)
+                            med_cut_k <- stats::median(cut[keep], na.rm = TRUE)
+                            unit_ratio_extreme <- !is.finite(med_cut_k) || med_cut_k <= 0 ||
+                                (is.finite(med_fu_k) && med_fu_k / med_cut_k >= 10) ||
+                                (med_cut_k > 10000 && max(fu[keep], na.rm = TRUE) < 1000)
+                            wipes_all_events <- n_events_before > 0 && n_reset == n_events_before && unit_ratio_extreme
+                            truncates_everyone <- sum(keep) > 0 && n_trunc == sum(keep) && unit_ratio_extreme
                             truncates_nobody <- sum(keep) > 0 && n_trunc == 0
 
                             if (truncates_nobody) {
@@ -1565,8 +1573,12 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         .getOutcomeLabel = function(value, analysistype, multievent, codes_present = NULL) {
             val_str <- as.character(value)
 
-            # A 2-level branch cannot describe a vector containing 2 or 3, whatever
-            # the options say. Widen on the evidence.
+            # A 2-level branch cannot describe a vector containing 2 or 3, or a
+            # competing-risks hand-off whose competing events were censored away.
+            if (!is.null(private$.causeFactor) && !analysistype %in% c('multistate', 'compete')) {
+                multievent <- TRUE
+                analysistype <- 'compete'
+            }
             if (!is.null(codes_present)) {
                 mx <- suppressWarnings(max(as.numeric(codes_present), na.rm = TRUE))
                 if (is.finite(mx) && mx > 1) {
@@ -1902,7 +1914,9 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # parses cleanly and then fails at runtime the same way.
             .mo_here <- mydata[["myoutcome"]]
             .codes_here <- unique(.mo_here[!is.na(.mo_here)])
-            handoff_coded <- length(.codes_here) > 0 && any(!.codes_here %in% c(0, 1))
+            handoff_coded <- !is.null(private$.causeFactor) ||
+                isTRUE(private$.eventRecode$has_competing) ||
+                (length(.codes_here) > 0 && any(!.codes_here %in% c(0, 1)))
 
             if (self$options$multievent && !analysistype %in% c('rfs', 'pfs', 'dfs', 'ttp')) {
                 if (analysistype == 'os') {
@@ -2325,7 +2339,9 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 composite_built <- analysistype %in% c("rfs", "pfs", "dfs", "ttp") &&
                                    !is.null(self$options$recurrence)
-                multi_coded <- any(!codes_present %in% c("0", "1"))
+                multi_coded <- !is.null(private$.causeFactor) ||
+                    isTRUE(private$.eventRecode$has_competing) ||
+                    any(!codes_present %in% c("0", "1"))
 
                 if (!self$options$multievent || composite_built || analysistype == "dfs") {
                     # Single-event mode codes ONE chosen level as 1 and every other level

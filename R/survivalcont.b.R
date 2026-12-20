@@ -657,7 +657,16 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     c(internal_names, original_names)
                 )[-seq_along(internal_names)]
                 corrected_labels <- setNames(original_names, names(mydata))
-                mydata$row_names <- rownames(mydata)
+                rn_int <- suppressWarnings(as.integer(rownames(mydata)))
+                mydata$row_names <- if (!is.null(rownames(mydata)) &&
+                                        length(rn_int) == nrow(mydata) &&
+                                        !anyNA(rn_int) &&
+                                        all(rn_int > 0L) &&
+                                        anyDuplicated(rn_int) == 0L) {
+                    rn_int
+                } else {
+                    seq_len(nrow(mydata))
+                }
 
                 mydata <- labelled::set_variable_labels(
                     .data = mydata,
@@ -1558,10 +1567,10 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 # Clinical Assumption Checking ----
-            private$.publishContinuousModels(results, p)
+            private$.publishContinuousModels(results)
         },
 
-        .publishContinuousModels = function(results, p) {
+        .publishContinuousModels = function(results) {
                 if (!is.null(results) && !is.null(results$cleanData)) {
                     clinical_warnings <- private$.checkClinicalAssumptions(
                         results$cleanData,
@@ -1703,10 +1712,10 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # landmark active that column is time FROM the landmark and rows
                 # below the landmark are gone, so the exported "time from dxdate
                 # to fudate" silently became a different quantity.
-            private$.publishContinuousCutoff(results, p)
+            private$.publishContinuousCutoff(results)
         },
 
-        .publishContinuousCutoff = function(results, p) {
+        .publishContinuousCutoff = function(results) {
                 if (self$options$tint && self$options$calculatedtime && self$results$calculatedtime$isNotFilled()) {
                     self$results$calculatedtime$setRowNums(results$calculated_time$row_names)
                     self$results$calculatedtime$setValues(results$calculated_time$mytime)
@@ -1860,6 +1869,9 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # Add calculatedcutoff to Data ----
 
                 cutoffgr <- cutoffdata[[results$name3contexpl]]
+                if (!is.factor(cutoffgr)) {
+                    cutoffgr <- factor(cutoffgr, levels = c("low", "high"))
+                }
 
                 if (self$options$calculatedcutoff &&
                         self$results$calculatedcutoff$isNotFilled()) {
@@ -1872,10 +1884,10 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
             # Analysis Completion INFO Notices ----
             # Add completion notices at the bottom (high position numbers)
-            private$.finishContinuousRun(results, p)
+            private$.finishContinuousRun(results)
         },
 
-        .finishContinuousRun = function(results, p) {
+        .finishContinuousRun = function(results) {
             if (!is.null(results$cleanData) && !is.null(results$name3contexpl)) {
                 # List completed analyses
                 completed_analyses <- c()
@@ -1955,6 +1967,17 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                     mydata[[mytime]] <-
                         jmvcore::toNumeric(mydata[[mytime]])
+
+                    # Guard against zero-event cohorts or constant markers before Cox fitting
+                    n_ev <- sum(mydata[[myoutcome]] == 1, na.rm = TRUE)
+                    x_vals <- jmvcore::toNumeric(mydata[[myfactor]])
+                    x_fin <- x_vals[is.finite(x_vals)]
+                    if (is.na(n_ev) || n_ev == 0L) {
+                        stop(.("No events occurred in the analyzed cohort, so a Cox hazard ratio cannot be estimated."))
+                    }
+                    if (length(unique(x_fin)) < 2L || isTRUE(stats::sd(x_fin) == 0)) {
+                        stop(.("The continuous explanatory variable is constant (zero variance), so a Cox hazard ratio cannot be estimated."))
+                    }
 
                     myformula <-
                         paste("Surv(", private$.escapeVariableNames(mytime), ",", private$.escapeVariableNames(myoutcome), ")")
@@ -3351,7 +3374,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     # deleting cut-points. Deleting merges neighbours unevenly - 4 cuts
                     # at a 25% minimum ended as one 80/20 split, though tertiles
                     # (~33% each) satisfy it.
-                    if (identical(actual_method, "quantile")) {
+                    if (startsWith(actual_method, "quantile")) {
                         group_sizes <- function(cuts) as.integer(table(cut(
                             mydata[[mycontexpl]], breaks = c(-Inf, cuts, Inf))))
                         while (length(cutoff_values) > 1 &&
@@ -3570,11 +3593,29 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     formula_str <- paste0("survival::Surv(", escaped_time, ", ", escaped_outcome, ") ~ ", escaped_contexpl)
                     formula <- .asSurvivalFormula(formula_str)
 
+                    # rpart(..., method = "exp") requires strictly positive survival times.
+                    # If any row has time == 0 and positive times exist, shift only the tree-fit
+                    # copy by a tiny offset so ordering is preserved without altering model data.
+                    tree_data <- mydata
+                    t_vals <- jmvcore::toNumeric(tree_data[[mytime]])
+                    if (any(!is.na(t_vals) & t_vals == 0)) {
+                        pos_t <- t_vals[is.finite(t_vals) & t_vals > 0]
+                        if (length(pos_t) == 0L) {
+                            return(quantile_fallback(.("all observed times are zero")))
+                        }
+                        tree_data[[mytime]][!is.na(t_vals) & t_vals == 0] <- min(pos_t) * 1e-6
+                        private$.addHtmlMessage(
+                            "info",
+                            .("Zero-time adjustment for survival tree"),
+                            .("Observations with follow-up time 0 were shifted by a negligible positive offset only inside the survival-tree split search; all reported Kaplan-Meier, Cox, and RMST calculations use the original unmodified times.")
+                        )
+                    }
+
                     # Fit survival tree with minbucket enforcing the user's minimum group size
-                    min_bucket <- max(5L, as.integer(ceiling(nrow(mydata) * private$.minGroupPct() / 100)))
+                    min_bucket <- max(5L, as.integer(ceiling(nrow(tree_data) * private$.minGroupPct() / 100)))
                     tree_fit <- rpart::rpart(
                         formula,
-                        data = mydata,
+                        data = tree_data,
                         method = "exp",
                         control = rpart::rpart.control(
                             maxdepth = num_cuts + 1,

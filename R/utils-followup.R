@@ -91,8 +91,9 @@
     # `reason` is spliced into a sentence by .medianFollowUpExplanation() and by several
     # callers, so it is translated here with the caller's translator; `reason_code` stays
     # for callers that choose their own wording.
-    fallback <- function(reason, n_total = 0L, n_censored = 0L, code = "other") {
-        list(value = suppressWarnings(stats::median(time, na.rm = TRUE)),
+    fallback <- function(reason, n_total = 0L, n_censored = 0L, code = "other",
+                         values = time) {
+        list(value = suppressWarnings(stats::median(values, na.rm = TRUE)),
              ci_lower = NA_real_, ci_upper = NA_real_,
              reverse = FALSE, method = "observed_median", reason = reason,
              reason_code = code,
@@ -130,13 +131,13 @@
         return(fallback(.("no usable (finite, non-negative) times were available")))
     if (n_censored == 0L)
         return(fallback(code = "no_censoring", .("no subject was censored, so the reversed curve has no events and never reaches 50%. Every subject was observed to the terminal outcome, so the observed times ARE the complete follow-up"),
-            n_total = n_total, n_censored = 0L))
+            n_total = n_total, n_censored = 0L, values = time_u))
 
     fit <- try(survival::survfit(survival::Surv(time_u, cens_u) ~ 1,
                                  conf.int = conf_level), silent = TRUE)
     if (inherits(fit, "try-error"))
         return(fallback(.("the reverse Kaplan-Meier fit could not be computed"),
-                        n_total = n_total, n_censored = n_censored))
+                        n_total = n_total, n_censored = n_censored, values = time_u))
 
     # summary()$table carries the median and its interval under names that
     # differ between survival versions ("0.95LCL" vs "lower 95% CI"), so index
@@ -144,7 +145,7 @@
     tbl <- try(summary(fit)$table, silent = TRUE)
     if (inherits(tbl, "try-error") || is.null(tbl))
         return(fallback(.("the reverse Kaplan-Meier fit returned no summary table"),
-                        n_total = n_total, n_censored = n_censored))
+                        n_total = n_total, n_censored = n_censored, values = time_u))
 
     pick <- function(nm) {
         hit <- grep(nm, names(tbl), ignore.case = TRUE, value = TRUE)
@@ -154,7 +155,7 @@
     m <- pick("^median$")
     if (length(m) != 1L || is.na(m))
         return(fallback(code = "never_reaches_50", .pasteT(.("the reversed Kaplan-Meier curve never falls to 50%, so its median is undefined. This depends on WHEN subjects were still under observation, not merely how many: here {nCensored} of {nTotal} were censored, but they left early relative to the rest of the cohort. A small number of subjects censored late can make the median estimable, while many censored early cannot"), nCensored = n_censored, nTotal = n_total),
-            n_total = n_total, n_censored = n_censored))
+            n_total = n_total, n_censored = n_censored, values = time_u))
 
     list(value = m,
          ci_lower = pick("LCL|lower"), ci_upper = pick("UCL|upper"),

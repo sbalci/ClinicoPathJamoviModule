@@ -190,7 +190,8 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 success_rate = mean(!is.na(p[[1]])), parsed = p[[1]], input = sample_dates))
 
             top_fmt <- top_order[1]
-            second_fmt <- top_order[2]
+            tied_fmts <- ranking$tied
+            second_fmt <- if (length(tied_fmts) > 1L) setdiff(tied_fmts, top_fmt)[1] else NA_character_
 
             # Require top format to clear 0.8; if close competitor disagrees, mark ambiguous
             # >= not >. At exactly 0.8 the old test converted NOTHING: 32 of 40 valid
@@ -254,7 +255,7 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             parsed_inputs <- trimws(as.character(primary$input[!is.na(primary$parsed)]))
             if (identical(primary_fmt, "ymd") && identical(alt_fmt, "ydm") &&
                 length(parsed_inputs) > 0L &&
-                all(grepl("^[0-9]{4}[-/. ]", parsed_inputs)))
+                all(grepl("^[0-9]{4}[-/. ]|^[0-9]{8}$", parsed_inputs)))
                 return(character())
 
             disagree <- any(!is.na(primary$parsed) & !is.na(alternate$parsed) & primary$parsed != alternate$parsed)
@@ -338,7 +339,9 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             v <- as.character(x)
             v <- v[!is.na(v) & nzchar(trimws(v))]
             if (length(v) == 0) return(FALSE)
-            !any(grepl(private$.fourDigitYearPattern, v, perl = TRUE))
+            # Strip trailing clock/offset suffix so HHMM (1430) or +0300 is not read as a 4-digit year.
+            v_date <- sub("[ T][0-9]{2}:?[0-9]{2}(:?[0-9]{2})?(\\.[0-9]+)? ?(Z|[+-][0-9]{2}(:?[0-9]{2})?)?$", "", trimws(v))
+            !any(grepl(private$.fourDigitYearPattern, v_date, perl = TRUE))
         },
 
         # Values with text after the date: lubridate reads a PREFIX, so
@@ -465,7 +468,7 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # "Excellent".
                 if (is.null(numeric_force) && !is.null(numeric_override) &&
                     !identical(numeric_override, 'auto')) {
-                    digits <- private$.numericAsDigitStrings(vector, numeric_override)
+                    digits <- private$.numericAsDigitStrings(vector, numeric_override, strict_manual = TRUE)
                     if (!is.null(digits))
                         return(list(
                             original_display = digits$strings,
@@ -569,7 +572,7 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # not parse (10-digit Unix seconds under ymdhms) -- keeps the numeric
         # serial path, where the misuse notice says a text format met a numeric
         # column and the implausible-year check now applies.
-        .numericAsDigitStrings = function(x, fmt) {
+        .numericAsDigitStrings = function(x, fmt, strict_manual = FALSE) {
             ok <- !is.na(x) & is.finite(x)
             if (!any(ok) || any(x[ok] < 0) || any(x[ok] != floor(x[ok])))
                 return(NULL)
@@ -588,9 +591,15 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     count = length(short), before = strings[short[1]], after = padded[short[1]]))
                 strings <- padded
             }
-            # ponytail: same 80% bar as the compact-date test it replaces.
-            if (parse_rate(strings[ok]) < 0.8)
+            # When the user explicitly picked a text format, honor it on packed digit strings
+            # (5-8 digits) even if >20% fail, rather than reinterpreting typos as Excel serials.
+            pr <- parse_rate(strings[ok])
+            if (pr < 0.8) {
+                if (isTRUE(strict_manual) && pr > 0 && all(nchar(strings[ok]) %in% 5:8)) {
+                    return(list(strings = strings, notes = notes))
+                }
                 return(NULL)
+            }
             list(strings = strings, notes = notes)
         },
 
@@ -640,6 +649,19 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # format" -- when the selected format was the correct one. The auto path
             # needs no exemption: unix_like requires >= 1e9, so a negative can never
             # reach it.
+            # Detect mixed pre-1970 (negative) and post-1973 (positive >= 1e8) Unix epoch
+            # seconds BEFORE masking negative Excel sentinels so pre-1970 DOBs are preserved.
+            raw_nm <- numeric_vector[!is.na(numeric_vector)]
+            auto_unix_mixed <- is.null(force_format) &&
+                length(raw_nm) > 0L &&
+                any(raw_nm >= 1e8 & raw_nm <= 4e9) &&
+                all(raw_nm >= -2.21e9 & raw_nm <= 4e9) &&
+                any(raw_nm < 0)
+            if (auto_unix_mixed) {
+                force_format <- 'unix_epoch'
+                notes <- c(notes, .("Detected mixed pre-1970 and post-1970 Unix epoch seconds; negative values were preserved as dates before 1970-01-01."))
+            }
+
             .neg <- !is.na(numeric_vector) & numeric_vector < 0 &
                     !identical(force_format, 'unix_epoch')
             if (any(.neg)) {

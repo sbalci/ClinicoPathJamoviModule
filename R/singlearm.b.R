@@ -2130,10 +2130,13 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             max_time  <- suppressWarnings(max(mydata[[mytime]], na.rm = TRUE))
             prev_est  <- if (median_idx > 1L) cif_est[median_idx - 1L] else 0
             n_at_risk <- sum(mydata[[mytime]] >= candidate, na.rm = TRUE)
+            n_events_at_tail <- sum(mydata[[mytime]] == candidate & mydata[[myoutcome]] == 1, na.rm = TRUE)
 
-            # prev_est is below 50% by construction (median_idx is the first crossing), so
-            # the rule is simply: a crossing at the last observed time is not reported.
-            if (is.finite(max_time) && candidate >= max_time) {
+            # Only suppress a tail crossing driven by a tiny final risk set or single
+            # final event. Discrete-visit cohorts can validly cross 50% at the last
+            # scheduled visit with many subjects still at risk and multiple events.
+            if (is.finite(max_time) && candidate >= max_time &&
+                (n_at_risk <= 1L || n_events_at_tail <= 1L)) {
               reached_at_tail <- TRUE
               private$.cifReachedAtTail <- TRUE
               private$.cifTailPct <- 100 * cif_est[median_idx]

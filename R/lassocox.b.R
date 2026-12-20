@@ -298,10 +298,13 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 self$results[[name]]$setState(NULL)
             }
             if (!is.null(self$results$riskScore) && !is.null(self$data)) {
-                # Row numbers must travel with the values: jmvcore sends them only for a
-                # data.frame, and without them jamovi writes value i to row i, so an
-                # active row filter attaches every score to the wrong patient.
-                self$results$riskScore$setRowNums(rownames(self$data))
+                rn_int <- suppressWarnings(as.integer(rownames(self$data)))
+                row_nums <- if (!is.null(rownames(self$data)) &&
+                                length(rn_int) == nrow(self$data) &&
+                                !anyNA(rn_int) &&
+                                all(rn_int > 0L) &&
+                                anyDuplicated(rn_int) == 0L) rn_int else seq_len(nrow(self$data))
+                self$results$riskScore$setRowNums(row_nums)
                 self$results$riskScore$setValues(rep(NA_real_, nrow(self$data)))
             }
         },
@@ -622,6 +625,16 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # Explicit treatment contrasts avoid dependence on global contrast options,
             # ordered-factor polynomial defaults, or custom factor contrast attributes.
             predictors_cc <- predictors[complete, , drop = FALSE]
+            # Coerce logical predictors to 2-level factors (FALSE reference, TRUE level)
+            # so encoding and coefficient tables report "flag: TRUE (vs FALSE)".
+            for (var_name in names(predictors_cc)) {
+                if (is.logical(predictors_cc[[var_name]])) {
+                    predictors_cc[[var_name]] <- factor(
+                        ifelse(predictors_cc[[var_name]], "TRUE", "FALSE"),
+                        levels = c("FALSE", "TRUE")
+                    )
+                }
+            }
             factor_predictors <- names(predictors_cc)[vapply(predictors_cc, function(x) {
                 is.factor(x) || is.character(x)
             }, logical(1))]
@@ -884,42 +897,39 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 for (m in cached$warnings) warning(m, call. = FALSE)
             } else {
                 cv_warnings <- character(0)
+                eta_unresolved <- FALSE
                 withCallingHandlers({
                 # Outside any tryCatch: .checkpoint() signals its restart as an error.
                 private$.checkpoint()
                 cv_fit <- run_cv(cv_args)
 
-                # glmnet 5.0 evaluates the Cox likelihood with exp(eta) capped at eta = 30 but
-                # eta itself uncapped, so past 30 the deviance is wrong and can go negative,
-                # and the solver follows the wrong gradient. With few events per column the
-                # fold fits can reach 30 anywhere in the cohort. Grouped CV evaluates each
-                # fold on both the full cohort and its training rows, but cv.glmnet only
-                # returns held-out predictions. Refit every fold on its original grid to
-                # check all scores. Repeat because a supplied lambda makes every fold fit that
-                # exact grid, where the first pass interpolated each fold's own grid. glmnet 4.x
-                # has no such cap and needs no stop.
                 lambda_searched <- length(cv_fit$lambda)
                 while (utils::packageVersion("glmnet") >= "5.0") {
                     eta_max <- apply(as.matrix(x_fit %*% cv_fit$glmnet.fit$beta), 2, max)
                     for (k in seq_len(nfolds)) {
                         private$.checkpoint()
                         train <- foldid != k
-                        fold_fit <- .quietly(glmnet::glmnet(x_fit[train, , drop = FALSE],
+                        x_tr <- x_fit[train, , drop = FALSE]
+                        x_tr_c <- sweep(x_tr, 2, colMeans(x_tr), "-")
+                        fold_fit <- .quietly(glmnet::glmnet(x_tr,
                             y[train, ], family = "cox", cox.ties = "breslow", alpha = 1,
                             standardize = cv_args$standardize, lambda = cv_args$lambda))
                         fold_beta <- as.matrix(stats::coef(fold_fit, s = cv_fit$lambda))
-                        eta_max <- pmax(eta_max, apply(x_fit %*% fold_beta, 2, max))
+                        eta_max <- pmax(
+                            eta_max,
+                            apply(x_fit %*% fold_beta, 2, max),
+                            apply(x_tr_c %*% fold_beta, 2, max)
+                        )
                     }
                     stop_at <- which(eta_max > 30)[1]
                     if (is.na(stop_at)) break
-                    # glmnet::cv.glmnet requires at least 2 lambda values; if eta > 30 already
-                    # occurs at the first or second penalty value, stop truncating and warn.
                     if (stop_at <= 2L) {
+                        eta_unresolved <- TRUE
                         warning(.("Extreme linear predictor values (eta > 30) occurred at the start of the lambda path; cross-validation could not be truncated further. Check predictor scaling or separation."), call. = FALSE)
                         break
                     }
-                    # lambda[1] is the exact edge of the empty model; refitted as given, rounding
-                    # can admit a column with a zero-sized coefficient, so step just above it.
+                    # Discard warnings raised by the unclipped pass before refitting.
+                    cv_warnings <- character(0)
                     kept <- cv_fit$lambda[seq_len(stop_at - 1L)]
                     cv_args$lambda <- c(1.001 * kept[1], kept[-1])
                     private$.checkpoint()
@@ -927,10 +937,17 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 }
                 }, warning = function(w) cv_warnings <<- c(cv_warnings, conditionMessage(w)))
                 .lassocoxCvCache$entry <- list(key = cv_key, cv_fit = cv_fit,
-                    lambda_searched = lambda_searched, warnings = cv_warnings)
+                    lambda_searched = lambda_searched, warnings = cv_warnings,
+                    eta_unresolved = eta_unresolved)
             }
-            if (length(cv_fit$lambda) < lambda_searched)
-                private$.warnInstability(private$.lambdaStopNote(cv_fit, lambda_searched))
+            if (isTRUE(.lassocoxCvCache$entry$eta_unresolved) || length(cv_fit$lambda) < lambda_searched) {
+                note_msg <- if (isTRUE(.lassocoxCvCache$entry$eta_unresolved)) {
+                    .("Linear predictor values exceeded 30 at the start of the lambda grid, so the glmnet 5.0+ clipping guard could not retain a clean prefix. Results from this fit may be numerically unstable; check predictor scaling or separation.")
+                } else {
+                    private$.lambdaStopNote(cv_fit, lambda_searched)
+                }
+                private$.warnInstability(note_msg)
+            }
 
             # Check if cross-validation succeeded
             if (is.null(cv_fit$lambda.min) || is.na(cv_fit$lambda.min)) {
@@ -1211,11 +1228,13 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 "    eta_max <- apply(as.matrix(X_fit %*% cv_fit$glmnet.fit$beta), 2, max)",
                 "    for (k in seq_len(nfolds)) {",
                 "      train <- foldid != k",
-                "      fold_fit <- glmnet::glmnet(X_fit[train, , drop = FALSE], y[train, ],",
+                "      x_tr <- X_fit[train, , drop = FALSE]",
+                "      x_tr_c <- sweep(x_tr, 2, colMeans(x_tr), '-')",
+                "      fold_fit <- glmnet::glmnet(x_tr, y[train, ],",
                 paste0("        family = 'cox', cox.ties = 'breslow', alpha = 1, standardize = ",
                     literal(isTRUE(self$options$standardize)), ", lambda = checked_lambda)"),
                 "      fold_beta <- as.matrix(stats::coef(fold_fit, s = cv_fit$lambda))",
-                "      eta_max <- pmax(eta_max, apply(X_fit %*% fold_beta, 2, max))",
+                "      eta_max <- pmax(eta_max, apply(X_fit %*% fold_beta, 2, max), apply(x_tr_c %*% fold_beta, 2, max))",
                 "    }",
                 "    stop_at <- which(eta_max > 30)[1]",
                 "    if (is.na(stop_at) || stop_at <= 2L) break",
@@ -1381,7 +1400,9 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             if (is.null(state)) return(FALSE)
             tick_idx <- unique(round(seq(1, length(state$lambda), length.out = 6)))
             p <- ggplot2::ggplot(state$paths,
-                ggplot2::aes(x = log_lambda, y = coefficient, group = column, color = column)) +
+                ggplot2::aes(x = log_lambda, y = coefficient,
+                    group = if ("series_id" %in% names(state$paths)) series_id else column,
+                    color = column)) +
                 ggtheme +
                 ggplot2::geom_line(linewidth = 0.6) +
                 ggplot2::geom_vline(xintercept = log(state$lambda_min),
@@ -1585,11 +1606,16 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 path_beta <- as.matrix(beta[shown, , drop = FALSE])
                 path_beta[, results$cv_fit$glmnet.fit$df == 0] <- 0
                 path_lambda <- as.numeric(results$cv_fit$glmnet.fit$lambda)
+                path_labels <- private$.columnLabels(results$data, shown)
+                if (anyDuplicated(path_labels)) {
+                    path_labels <- make.unique(path_labels, sep = " #")
+                }
                 self$results$path_plot$setState(list(
                     paths = data.frame(
                         log_lambda = rep(log(path_lambda), times = length(shown)),
                         coefficient = as.numeric(t(path_beta)),
-                        column = rep(private$.columnLabels(results$data, shown), each = length(path_lambda)),
+                        series_id = rep(as.character(results$data$variable_names[shown]), each = length(path_lambda)),
+                        column = rep(path_labels, each = length(path_lambda)),
                         stringsAsFactors = FALSE),
                     lambda = path_lambda,
                     nzero = as.integer(results$cv_fit$glmnet.fit$df),
@@ -1656,11 +1682,15 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
             # Add risk scores to dataset if requested
             if (!is.null(self$results$riskScore)) {
-                # Full-length vector, missing for excluded rows, addressed by row number
-                # (see .clearAnalysisOutputs): position alone is wrong under a filter.
                 full_risk_scores <- rep(NA_real_, nrow(self$data))
                 full_risk_scores[results$data$complete_cases] <- results$risk_scores
-                self$results$riskScore$setRowNums(rownames(self$data))
+                rn_int <- suppressWarnings(as.integer(rownames(self$data)))
+                row_nums <- if (!is.null(rownames(self$data)) &&
+                                length(rn_int) == nrow(self$data) &&
+                                !anyNA(rn_int) &&
+                                all(rn_int > 0L) &&
+                                anyDuplicated(rn_int) == 0L) rn_int else seq_len(nrow(self$data))
+                self$results$riskScore$setRowNums(row_nums)
                 self$results$riskScore$setValues(full_risk_scores)
             }
         },

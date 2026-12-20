@@ -169,6 +169,7 @@ children:
         children:
           - type: Output
             name: outcomeredefined
+            enable: (outcome && multievent)
   - type: CollapseBox
     label: Plots
     collapsed: true

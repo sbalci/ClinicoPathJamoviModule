@@ -34,6 +34,33 @@
   })
 }
 
+# Expand higher-order interaction terms to satisfy statistical marginality
+# (e.g. A:B:C adds A:B, A:C, B:C) so model.matrix uses reference-level coding.
+.expandHierarchicalInteractions <- function(real_terms) {
+  if (length(real_terms) == 0) return(list(terms = list(), added = list()))
+  key_of <- function(v) paste(sort(unique(v)), collapse = ":")
+  existing <- vapply(real_terms, key_of, character(1))
+  out <- real_terms
+  added <- list()
+  for (tm in real_terms) {
+    tm_u <- unique(tm)
+    if (length(tm_u) >= 3L) {
+      for (k in 2L:(length(tm_u) - 1L)) {
+        cmbs <- utils::combn(tm_u, k, simplify = FALSE)
+        for (cmb in cmbs) {
+          ky <- key_of(cmb)
+          if (!(ky %in% existing)) {
+            existing <- c(existing, ky)
+            out[[length(out) + 1L]] <- cmb
+            added[[length(added) + 1L]] <- cmb
+          }
+        }
+      }
+    }
+  }
+  list(terms = out, added = added)
+}
+
 # Escaped, colon-joined interaction terms for the Cox model formula RHS.
 .interactionTermsForFormula <- function(real_terms) {
   if (length(real_terms) == 0) return(character(0))

@@ -262,9 +262,9 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Example values: 42370"), both of which told the user to choose a format
             # manually when no format on the list can parse "42370".
             serial <- if (is.numeric(v))
-                          v >= 10000 & v < 100000 & v == trunc(v)
+                          v >= 10000 & v < 100000
                       else
-                          grepl("^[0-9]{5}$", trimws(as.character(v)))
+                          grepl("^[0-9]{5}(\\.[0-9]+)?$", trimws(as.character(v)))
             if (mean(serial) < 0.8)
                 return(invisible(NULL))
 
@@ -342,7 +342,7 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # about one time in a thousand rather than one in twenty; a material effect
         # size is required as well, so a trivial difference in a large cohort stays
         # quiet; and both groups need a real size before the test runs at all.
-        .checkMixedDateOrder = function(start_raw, end_raw, fmt, start_dates, end_dates) {
+        .checkMixedDateOrder = function(start_raw, end_raw, fmt, start_dates, end_dates, tz = "UTC") {
             private$.mixedOrderNote <- NULL
             private$.ambiguousExposure <- NULL
             # Only day/month orders can be confused this way. ymd/ydm text is
@@ -353,15 +353,16 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (!is.character(start_raw)) start_raw <- as.character(start_raw)
             if (!is.character(end_raw))   end_raw   <- as.character(end_raw)
 
-            sw_start <- private$.tryParse(start_raw, swap)
-            sw_end   <- private$.tryParse(end_raw, swap)
+            tz_cmp <- if (is.null(tz) || !nzchar(tz)) Sys.timezone() else tz
+            sw_start <- suppressWarnings(.parseDateText(start_raw, swap, tz = tz_cmp))
+            sw_end   <- suppressWarnings(.parseDateText(end_raw, swap, tz = tz_cmp))
 
             usable <- !is.na(start_dates) & !is.na(end_dates)
-            # A row is ambiguous when BOTH its dates also parse under the swapped
-            # order AND at least one of them lands on a different day.
+            # Compare calendar dates in the SAME timezone so evening/morning local
+            # timestamps with day == month are not shifted across midnight by UTC default.
             amb <- usable & !is.na(sw_start) & !is.na(sw_end) &
-                   (as.Date(sw_start) != as.Date(start_dates) |
-                    as.Date(sw_end)   != as.Date(end_dates))
+                   (as.Date(sw_start, tz = tz_cmp) != as.Date(start_dates, tz = tz_cmp) |
+                    as.Date(sw_end,   tz = tz_cmp) != as.Date(end_dates,   tz = tz_cmp))
             # Rows that prove the order: the swapped reading is not a date for at least one of
             # the two values. A row whose day equals its month reads the same either way and
             # proves nothing, so it is neither ambiguous nor a reference.
@@ -637,25 +638,16 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 jmvcore::reject(.("Landmark time must be a finite non-negative number"))
             }
 
-            if (landmark_time == 0) {
-                return(list(
-                    time = calculated_time,
-                    data = data,
-                    excluded_count = 0,
-                    landmark_time = 0
-                ))
-            }
-
-            # Identify cases before landmark time
-            # Handle NAs by treating them as excluded from valid set (FALSE)
-            valid_cases <- calculated_time >= landmark_time
+            # Align strictly with .applyLandmark() in survival/singlearm/multisurvival/survivalcont:
+            # keep T > L strictly (including when landmark_time == 0).
+            valid_cases <- calculated_time > landmark_time
             valid_cases[is.na(valid_cases)] <- FALSE
             excluded_count <- sum(!valid_cases)
 
             # Distinguish the two reasons for exclusion so downstream reporting
-            # does not conflate missing follow-up with follow-up < landmark.
+            # does not conflate missing follow-up with follow-up <= landmark.
             na_excluded <- sum(is.na(calculated_time))
-            below_excluded <- sum(!is.na(calculated_time) & calculated_time < landmark_time)
+            below_excluded <- sum(!is.na(calculated_time) & calculated_time <= landmark_time)
 
             # Filter and adjust times
             input_median <- if (any(!is.na(calculated_time))) {
@@ -897,6 +889,17 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 }
 
                 # Trust boundary: both date columns are `permitted: [factor, numeric]`,
+                # Support numeric Unix epoch seconds (matching datetimeconverter's corrected_datetime_numeric
+                # and .classifyNumericDates() in survival analyses).
+                is_unix_dx <- is.numeric(data[[dx_date]]) && .classifyNumericDates(data[[dx_date]])$accepted
+                is_unix_fu <- is.numeric(data[[fu_date]]) && .classifyNumericDates(data[[fu_date]])$accepted
+                if (is_unix_dx && is_unix_fu) {
+                    tz_out <- if (is.null(tz) || !nzchar(tz)) Sys.timezone() else tz
+                    start_dates <- as.POSIXct(data[[dx_date]], origin = "1970-01-01", tz = tz_out)
+                    end_dates   <- as.POSIXct(data[[fu_date]], origin = "1970-01-01", tz = tz_out)
+                    detected_format <- "unix_epoch"
+                    private$.formatDetectionNote <- .("Detected numeric Unix epoch seconds (seconds since 1970-01-01 UTC).")
+                } else {
                 # so a raw spreadsheet export can arrive as day-count serials. Checked
                 # before format detection so the guard covers an explicitly chosen
                 # (mis)format too, not just auto-detect.
@@ -962,7 +965,8 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # positive, so nothing downstream can catch them. Check here, on the
                 # raw strings, while both readings are still recoverable.
                 private$.checkMixedDateOrder(data[[dx_date]], data[[fu_date]],
-                                             detected_format, start_dates, end_dates)
+                                             detected_format, start_dates, end_dates, tz = tz)
+                }
             }
 
             # (An all-NA guard used to sit here. It was dead code: .validateParsedDates()

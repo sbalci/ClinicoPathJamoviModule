@@ -62,7 +62,9 @@
 # How many clock fields the text shows: 2 for HH:MM, 3 for HH:MM:SS, NA for a packed digit run,
 # where nothing separates them.
 .dateClockFields <- function(x) {
-    clock <- sub("[+-][0-9]{2}:[0-9]{2}$", "", x)  # a zone offset brings a colon of its own
+    # Strip trailing ISO-8601 Z or numeric UTC offset so basic times like
+    # "2020-01-15T143000Z" match [ T][0-9]{6}$ cleanly.
+    clock <- sub(" ?(Z|[+-][0-9]{2}(:?[0-9]{2})?)$", "", x)
     fields <- nchar(gsub("[^:]", "", clock)) + 1L
     fields[grepl("[ T][0-9]{4}$", clock)] <- 2L
     fields[grepl("[ T][0-9]{6}$", clock)] <- 3L
@@ -70,15 +72,17 @@
     fields
 }
 
-# A standalone 18xx-21xx token is the year as written, so the reading must keep it. Any token
-# may match, because 15/01/2020 2030 also has a clock in it. A value carrying a zone offset is
-# skipped: it is converted, and 2020-12-31T23:30-05:00 is honestly in 2021.
+# A standalone 18xx-21xx token is the year as written, so the reading must keep it.
+# Strip trailing clock/offset suffix when checking so military HHMM times (1800-2159)
+# are never mistaken for 4-digit years, and exempt trailing ISO Z / UTC offsets that
+# legitimately shift across a year boundary in another timezone.
 .dateYearKept <- function(x, parsed) {
-    tokens <- regmatches(x, gregexpr(.dateYearPattern, x, perl = TRUE))
+    date_part <- sub("[ T][0-9]{2}:?[0-9]{2}(:?[0-9]{2})?(\\.[0-9]+)? ?(Z|[+-][0-9]{2}(:?[0-9]{2})?)?$", "", x)
+    tokens <- regmatches(date_part, gregexpr(.dateYearPattern, date_part, perl = TRUE))
     years <- base::format(parsed, "%Y")
     kept <- as.logical(mapply(function(t, y) length(t) == 0L || is.na(y) || y %in% t,
                               tokens, years, USE.NAMES = FALSE))
-    kept | grepl(":[0-9]{2}(\\.[0-9]+)? ?[+-][0-9]{2}(:?[0-9]{2})?$", x)
+    kept | grepl("([ T][0-9]{2}:?[0-9]{2}(:?[0-9]{2})?(\\.[0-9]+)? ?)?(Z|[+-][0-9]{2}(:?[0-9]{2})?)$", x)
 }
 
 # TRUE where the text can be a value of `fmt`, FALSE where `parsed` could only have come from
@@ -90,7 +94,7 @@
     partial <- grepl(.datePartialPattern, x)
     fits <- if (fmt %in% c("ym", "my")) partial | grepl(.datePackedMonthPattern, x) else !partial
     if (fmt %in% c("ydm", "myd", "dym"))
-        fits <- fits & !grepl("^[0-9]{5,6}$", x)  # nobody packs a date with the year inside
+        fits <- fits & !grepl("^[0-9]{5,8}$", x)  # nobody packs a date with the year inside
     if (.dateHasTime(fmt)) {
         fields <- .dateClockFields(x)
         fits <- fits & (is.na(fields) | fields == (if (endsWith(fmt, "hms")) 3L else 2L))
@@ -125,9 +129,8 @@
     if (!any(ok)) return(list(n = 0L, raw = NULL, parsed = NULL))
     txt <- as.character(raw[ok])
     year <- base::format(parsed[ok], "%Y")
-    # A value with a zone offset is converted: 2020-12-31T23:30-05:00 is honestly in 2021
-    # (the same carve-out as .dateYearKept()).
-    offset <- grepl(":[0-9]{2}(\\.[0-9]+)? ?[+-][0-9]{2}(:?[0-9]{2})?$", txt)
+    # A value with a zone offset or Z is converted: 2020-12-31T23:30Z in UTC+3 is honestly in 2021.
+    offset <- grepl("([ T][0-9]{2}:?[0-9]{2}(:?[0-9]{2})?(\\.[0-9]+)? ?)?(Z|[+-][0-9]{2}(:?[0-9]{2})?)$", txt)
     hit <- which(!offset & !mapply(grepl, year, txt, MoreArgs = list(fixed = TRUE), USE.NAMES = FALSE))
     list(n = length(hit),
          raw = if (length(hit)) txt[hit[1]] else NULL,
@@ -151,8 +154,11 @@
     digits <- !is.na(x) & grepl("^[0-9]+$", x)
     if (!all(digits[!is.na(x)]) || !any(digits)) return(x)
     width <- nchar(x[digits])
-    # three digits: YYMMDD 000105 in a column that crosses 2000
-    target <- if (all(width %in% 3:6)) 6L else if (all(width %in% 7:8)) 8L else return(x)
+    # three digits: YYMMDD 000105 in a column that crosses 2000; require at least one
+    # value already at the full width so plain 3-4 digit integers are never fabricated into dates.
+    target <- if (all(width %in% 3:6) && any(width == 6L)) 6L
+              else if (all(width %in% 7:8) && any(width == 8L)) 8L
+              else return(x)
     if (target == 6L && mean(width == 5L) >= serial_share) return(x)
     x[digits] <- paste0(strrep("0", target - width), x[digits])
     x

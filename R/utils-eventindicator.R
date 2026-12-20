@@ -312,13 +312,17 @@
             !identical(as.character(outcomeLevel), "")) {
 
             lvl <- suppressWarnings(as.numeric(as.character(outcomeLevel)))
-            if (is.na(lvl) || !any(observed == lvl))
+            if (is.na(lvl))
+                return(fail(.pasteT(.("Selected Event Level '{outcomeLevel}' is not numeric for '{outcomeName}'. Values found: {v1}."), outcomeLevel = outcomeLevel, outcomeName = outcome_name, v1 = paste(sort(observed), collapse = ", "))))
+            # Accept an explicit 0 or 1 event level on a 0/1 numeric column even
+            # when no event occurred (matching outcomeLevel = NULL and factors).
+            if (!any(observed == lvl) && !(lvl %in% c(0, 1) && all(observed %in% c(0, 1))))
                 return(fail(.pasteT(.("Selected Event Level '{outcomeLevel}' does not occur in the data. Values found in '{outcomeName}': {v1}."), outcomeLevel = outcomeLevel, outcomeName = outcome_name, v1 = paste(sort(observed), collapse = ", "))))
 
             status <- ifelse(outcome == lvl, 1L, 0L)
             return(ok(status,
                       event_label     = as.character(lvl),
-                      censored_labels = as.character(sort(setdiff(observed, lvl))),
+                      censored_labels = as.character(sort(setdiff(unique(c(observed, if (lvl %in% c(0, 1) && all(observed %in% c(0, 1))) c(0, 1))), lvl))),
                       estimand        = "Kaplan-Meier survival for the selected event",
                       n_levels        = length(observed)))
         }

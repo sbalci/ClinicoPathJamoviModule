@@ -1444,7 +1444,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           private$.addHtmlMessage(
             "info",
             .("Time unit"),
-            sprintf(.('Pre-calculated elapsed time is used exactly as supplied; no unit conversion is performed. The analysis assumes "%s" is the unit "%s" is already recorded in, and scales cutpoints, thresholds and axis labels accordingly. If that is not the unit of your data, change "Time Type in Output".'),
+            sprintf(.('Pre-calculated elapsed time is used exactly as supplied; no unit conversion is performed. The analysis assumes "%s" is the unit "%s" is already recorded in. Typed time points (cut-off times, intervals) are read in that same unit and are not rescaled automatically. If that is not the unit of your data, change "Time type in output".'),
                     self$options$timetypeoutput, self$options$elapsedtime))
 
           mydata[["mytime"]] <-
@@ -1881,6 +1881,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
             "cleanData" = cleanData,
             "n_missing_rows" = n_missing_rows,
+            "n_landmark_excluded" = as.integer(sum(is_pre_landmark)),
             "n_missing_cov_time" = n_missing_cov_time,
             "n_missing_cov_time_events" = n_missing_cov_time_events,
             "mydata_labelled" = mydata_labelled,
@@ -2476,9 +2477,23 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         if (length(mystratvar) > 0)
           formula_parts <- setdiff(formula_parts, mystratvar)
 
-        # Map interaction terms (display labels -> real names) and build the
-        # escaped, colon-joined terms for the Cox formula RHS.
+        # Map interaction terms (display labels -> real names), enforce marginality
+        # so higher-order interactions include constituent lower-order terms, and build
+        # the escaped, colon-joined terms for the Cox formula RHS.
         real_interactions <- .mapInteractionTerms(self$options$interactions, all_labels)
+        hier_res <- .expandHierarchicalInteractions(real_interactions)
+        real_interactions <- hier_res$terms
+        if (length(hier_res$added) > 0) {
+          added_lbls <- vapply(hier_res$added, function(v) {
+            paste(.displayTerm(v, all_labels), collapse = " \u00d7 ")
+          }, character(1))
+          private$.addHtmlMessage(
+            "info",
+            .("Lower-order interaction terms added"),
+            .fmt(.("To preserve standard reference-level coding and valid conditioning labels, lower-order interaction term(s) were included automatically: {terms}."),
+                 terms = paste(added_lbls, collapse = ", "))
+          )
+        }
         interaction_terms_cox <- .interactionTermsForFormula(real_interactions)
 
         # If every selected predictor is also in stratvar (and no interaction terms
@@ -2556,7 +2571,13 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             # subject id has to be carried on the right-hand side for it to
             # survive into the expanded data. It is dropped again from the
             # modelling formula below, which is rebuilt from the original.
-            fg_data <- survival::finegray(update(coxformula, . ~ . + fgid),
+            # Bind survival::strata in a child env so finegray()'s model.frame()
+            # resolves strata() even when survival is not attached (jamovi / --vanilla).
+            fg_formula_in <- update(coxformula, . ~ . + fgid)
+            fg_env <- new.env(parent = environment(coxformula))
+            fg_env$strata <- survival::strata
+            environment(fg_formula_in) <- fg_env
+            fg_data <- survival::finegray(fg_formula_in,
                                           data = mydata, etype = "Event", id = fgid)
             # finegray() uses strata() for the censoring weights and then drops the
             # column, which the stratified fit below needs.
@@ -3608,7 +3629,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         interact_list <- list()
         if (length(self$options$interactions) > 0) {
           .all_labels_nom <- labelled::var_label(cleaneddata$mydata_labelled)
-          .mapped_nom <- .mapInteractionTerms(self$options$interactions, .all_labels_nom)
+          .mapped_nom <- .expandHierarchicalInteractions(
+            .mapInteractionTerms(self$options$interactions, .all_labels_nom))$terms
           interaction_terms_nom <- .interactionTermsForFormula(.mapped_nom)
           for (.it in .mapped_nom) {
             .cont_in_it <- intersect(.it, mycontexpl_labelled)
@@ -3633,8 +3655,11 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
         # Fit the model using rms::cph
         if (is_finegray) {
-             # Re-create Fine-Gray data
+             # Re-create Fine-Gray data (bind strata for --vanilla / jamovi)
              fg_formula_obj <- base_formula
+             fg_env_nom <- new.env(parent = environment(base_formula))
+             fg_env_nom$strata <- survival::strata
+             environment(fg_formula_obj) <- fg_env_nom
              fg_data <- survival::finegray(fg_formula_obj, data = mydata, etype = "Event")
              
              # Keep the patient-level datadist (dd, set above from mydata[, var_names]):
@@ -3688,6 +3713,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         pred_times <- sort(unique(pred_times[valid_pred]))
         if (length(pred_times) == 0) {
           pred_times <- stats::median(mydata$mytime[mydata$mytime > 0], na.rm = TRUE)
+          pred_times <- signif(pred_times, 3)
           private$.addHtmlMessage(
             "info",
             .("Nomogram timepoint selected from follow-up"),
@@ -3713,11 +3739,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           if (!any(keep)) stop(.("no estimable baseline survival at the requested timepoints"))
           pred_times <- pred_times[keep]; s0 <- s0[keep]
           mean_lp <- mean(f$linear.predictors)
-          lp_patient <- if (is_finegray && "fgcount" %in% names(fg_data)) {
-            f$linear.predictors[!duplicated(fg_data$fgcount)]
-          } else {
-            f$linear.predictors
-          }
+          lp_patient <- f$linear.predictors
           lp_c <- lp_patient - mean_lp
 
           # Label each risk axis only where the model can actually reach. A
@@ -4593,7 +4615,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         thefactor <- jmvcore::constructFormula(terms = myexplanatory)
 
 
-        title2 <- paste(.displayTerm(myexplanatory, private$.displayNames(results)), collapse = " + ")
+        title2 <- paste(.displayTerm(myexplanatory, private$.displayNames(plotData)), collapse = " + ")
 
         plotKM <- .quietly(mydata %>%
           finalfit::surv_plot(
@@ -5243,10 +5265,31 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       # that the old table code risked.
       lv <- sort(unique(mydata[[adj_var]]))
 
+      # Guard against g-computation silently substituting 0 for aliased (NA)
+      # interaction coefficients in unobserved cross-cells.
+      has_aliased_exposure <- function(nd) {
+        cf <- stats::coef(cox_model)
+        na_cols <- which(is.na(cf))
+        if (length(na_cols) == 0L) return(FALSE)
+        tt_nd <- stats::delete.response(stats::terms(cox_model))
+        mm_nd <- tryCatch(
+          stats::model.matrix(tt_nd, data = nd, xlev = cox_model$xlevels),
+          error = function(e) NULL
+        )
+        if (is.null(mm_nd)) return(FALSE)
+        # Drop intercept / strata columns if present to align with coef(cox_model)
+        mm_names <- intersect(names(cf)[na_cols], colnames(mm_nd))
+        if (length(mm_names) == 0L) return(FALSE)
+        any(abs(mm_nd[, mm_names, drop = FALSE]) > 0)
+      }
+
       # Standardised (g-computation) curve for one target population: predict
       # every row of `nd` and average the predicted survival across rows. This
       # is the same shape as the Fine-Gray CIF branch of .plot_adj().
       standardised <- function(nd, label) {
+        if (has_aliased_exposure(nd)) {
+          stop("aliased_interaction_cell")
+        }
         sf <- survival::survfit(cox_model, newdata = nd)
         cm <- private$.survfitCurveMatrix(sf)
         data.frame(time  = c(0, cm$time),
@@ -5300,13 +5343,19 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # "average" and printed the result under the requested name; that kind
         # of silent substitution is how this whole defect stayed invisible.
         err_txt <- if (inherits(out, "error")) conditionMessage(out) else ""
-        strata_interaction <- grepl("interaction without the lower order effect", err_txt, fixed = TRUE)
-        detail <- if (strata_interaction) {
+        aliased_cell <- grepl("aliased_interaction_cell", err_txt, fixed = TRUE)
+        strata_interaction <- isTRUE(self$options$use_stratify) &&
+          grepl("interaction without the lower order effect", err_txt, fixed = TRUE)
+        detail <- if (aliased_cell) {
+          .("Standardized adjusted curves (g-computation) are withheld because the model contains an aliased (unobserved) interaction cell. Evaluating counterfactuals for that cell would silently substitute zero effect modification.")
+        } else if (strata_interaction) {
           .("Adjusted survival curves cannot be evaluated by survfit() when a stratification variable also enters an interaction term (the lower-order main effect is absorbed into strata).")
         } else {
           .("The model could not be evaluated under this adjustment method.")
         }
-        advice <- if (strata_interaction) {
+        advice <- if (aliased_cell) {
+          .("Remove the interaction term with empty cross-cells, collapse sparse categories, or choose 'At reference covariate profile' if the reference cell is observed.")
+        } else if (strata_interaction) {
           .("No adjusted curve or table is shown. Remove the stratification variable from the interaction term, or enter it as an ordinary covariate instead of stratifying on it.")
         } else {
           .("No adjusted curve or table is shown; nothing was substituted for it. Choose 'Standardized over cohort (g-computation)' or 'At reference covariate profile' instead.")
@@ -5587,6 +5636,18 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
       # Clear existing rows (jmvcore Table has no setRows(); deleteRows() clears all)
       .deleteTableRows(self$results$adjustedSurvTable)
+
+      unit_now <- self$options$timetypeoutput
+      cutp_trim <- gsub("\\s+", "", self$options$cutp %||% "")
+      if (!identical(unit_now, "months") && identical(cutp_trim, "12,36,60")) {
+        self$results$adjustedSurvTable$setNote(
+          "unit_default",
+          .fmt(.("The default time points (12, 36, 60) are read as {unit}, not months. For 1, 3, and 5 years in days enter 365, 1095, 1825; in weeks 52, 156, 260; in years 1, 3, 5."),
+               unit = unit_now)
+        )
+      } else {
+        self$results$adjustedSurvTable$setNote("unit_default", NULL)
+      }
 
       if (length(all_results) > 0) {
         for (i in seq_along(all_results)) {
@@ -6434,25 +6495,37 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
     cleaneddata <- private$.cleandata()
     display <- private$.displayNames(cleaneddata)
     term_info <- private$.coefTerms(fg_model, display)
-    term_labels <- vapply(term_info, function(tt) switch(
-      tt$kind,
-      level = sprintf("%s: %s (vs %s)", tt$var, tt$level, tt$ref),
-      continuous = .fmt(.("{variable} (per 1-unit increase)"), variable = tt$var),
-      contrast = sprintf("%s (%s contrast)", tt$var, tt$suffix),
-      interaction = sprintf("%s (interaction)", tt$var),
-      tt$var
-    ), character(1))
+    cond <- .coefConditions(fg_model, cleaneddata$cleanData, display)
+    term_labels <- vapply(seq_along(term_info), function(i) {
+      tt <- term_info[[i]]
+      paste0(switch(
+        tt$kind,
+        level = sprintf("%s: %s (vs %s)", tt$var, tt$level, tt$ref),
+        continuous = .fmt(.("{variable} (per 1-unit increase)"), variable = tt$var),
+        contrast = sprintf("%s (%s contrast)", tt$var, tt$suffix),
+        interaction = sprintf("%s (interaction)", tt$var),
+        tt$var
+      ), if (nzchar(cond$coef[i])) paste0(", at ", cond$coef[i]))
+    }, character(1))
 
     beta <- cf[, coef_col]
     se <- cf[, se_col]
+    p_vals <- cf[, p_col]
+    ok_fg <- is.finite(beta) & is.finite(se)
+    shr_col <- ifelse(ok_fg, sprintf("%.2f (%.2f-%.2f)", exp(beta), exp(beta - z * se), exp(beta + z * se)), "")
+    p_str <- ifelse(ok_fg & is.finite(p_vals), format.pval(p_vals, digits = 3, eps = 0.001), "")
     fg_table <- data.frame(
       term_labels,
-      sprintf("%.2f (%.2f-%.2f)", exp(beta), exp(beta - z * se), exp(beta + z * se)),
-      format.pval(cf[, p_col], digits = 3, eps = 0.001),
+      shr_col,
+      p_str,
       stringsAsFactors = FALSE
     )
     names(fg_table) <- c(.("Variable"), .("sHR (95% CI)"), .("p-value"))
     .populateSurvivalTable(self$results$fittedTable, fg_table)
+    self$results$fittedTable$setNote(
+      "fg_aliased",
+      if (any(!ok_fg)) .("Blank rows are aliased (redundant or empty combinations of levels) and are not estimable.")
+    )
     self$results$text$setContent(private$.mainTableNote(fg_model, cleaneddata))
     self$results$text2$setContent(paste0(
       "<p><b>", .("Fine-Gray subdistribution hazards model."), "</b> ",
@@ -6616,12 +6689,15 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
     # "Number in dataframe = <N_complete>, Number in model = <N_complete>, Missing = 0".
     # Restore the actual pre-naOmit count and missing count when rows were dropped.
     n_miss <- cleaneddata$n_missing_rows
-    if (!is.null(n_miss) && !is.na(n_miss) && n_miss > 0L) {
+    n_lm_excl <- cleaneddata$n_landmark_excluded %||% 0L
+    if (!is.null(n_miss) && !is.na(n_miss) && (n_miss > 0L || n_lm_excl > 0L)) {
       n_mod <- nrow(mydata)
-      n_df  <- n_mod + n_miss
+      n_df  <- n_mod + (if (is.na(n_miss)) 0L else n_miss) + n_lm_excl
+      lm_part <- if (n_lm_excl > 0L) sprintf(", Excluded by landmark = %d", n_lm_excl) else ""
       metrics_text <- sub(
         "Number in dataframe = [0-9]+, Number in model = [0-9]+, Missing = [0-9]+",
-        sprintf("Number in dataframe = %d, Number in model = %d, Missing = %d", n_df, n_mod, n_miss),
+        sprintf("Number in dataframe = %d, Number in model = %d, Missing = %d%s",
+                n_df, n_mod, if (is.na(n_miss)) 0L else n_miss, lm_part),
         metrics_text
       )
     }
@@ -6691,10 +6767,15 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         # Generate summary text
         summary_parts <- list()
 
-        # Overview
+        # Overview (exclude stratification variables so count agrees with findings & Clinical Summary)
+        non_strata_expl <- if (isTRUE(self$options$use_stratify) && !is.null(self$options$stratvar)) {
+          setdiff(self$options$explanatory, self$options$stratvar)
+        } else {
+          self$options$explanatory
+        }
         summary_parts$overview <- .fmt(
           .("This multivariable Cox regression analysis examined {nvars} potential risk factors in patients with {events} events observed during follow-up."),
-          nvars = length(c(self$options$explanatory, self$options$contexpl)), events = n_events)
+          nvars = length(c(non_strata_expl, self$options$contexpl)), events = n_events)
 
         # Key findings
         if (n_vars == 0) {

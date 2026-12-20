@@ -1211,6 +1211,7 @@ items:
     - name: calculatedcutoff
       title: Add Calculated Cut-off Group to Data
       type: Output
+      measureType: nominal
       varTitle: '`Calculated Cut-off Group - from ${ contexpl }`'
       varDescription: Calculated Cut-off Group from given Cut-off in Continuous Survival Function
       clearWith:

@@ -644,6 +644,9 @@ items:
       clearWith:
           - age_time_scale
           - age_variable
+          - age_adjustment
+          - stratified_cox
+          - strata_variable
           - explanatory
           - outcome
           - elapsedtime
@@ -669,6 +672,9 @@ items:
       clearWith:
           - age_time_scale
           - age_variable
+          - age_adjustment
+          - stratified_cox
+          - strata_variable
           - explanatory
           - outcome
           - elapsedtime
@@ -698,20 +704,20 @@ items:
           title: "Group"
           type: text
         - name: observed
-          title: "Observed Deaths"
+          title: "Observed Events"
           type: integer
         - name: expected
-          title: "Expected Deaths"
+          title: "Expected Events"
           type: number
           format: zto
         - name: smr
           title: "SMR / Standardized Rate"
           type: number
         - name: smr_ci_lower
-          title: "SMR 95% CI Lower"
+          title: "95% CI Lower"
           type: number
         - name: smr_ci_upper
-          title: "SMR 95% CI Upper"
+          title: "95% CI Upper"
           type: number
         - name: pvalue
           title: "p-value"
@@ -721,7 +727,9 @@ items:
           - age_standardization
           - age_standardization_method
           - age_variable
+          - age_adjustment
           - age_group_cutpoints
+          - rate_multiplier
           - explanatory
           - outcome
           - outcomeLevel
@@ -1134,6 +1142,8 @@ items:
       clearWith:
           - explanatory
           - outcome
+          - multievent
+          - analysistype
 
 
 
@@ -1704,6 +1714,8 @@ items:
           - byplot
           - ybegin_plot
           - yend_plot
+          - ci95
+          - risktable
           - explanatory
           - outcome
           - outcomeLevel
@@ -1739,6 +1751,8 @@ items:
           - loglog
           - explanatory
           - outcome
+          - multievent
+          - analysistype
 
 
 

@@ -131,7 +131,7 @@ utils::globalVariables(c(
 # Placeholder names are letters and digits. Written by tools/i18n_wrap_templates.py.
 .pasteT <- function(template, ...) {
     values <- list(...)
-    found <- gregexpr("\\{[A-Za-z][A-Za-z0-9]*\\}", template)
+    found <- gregexpr("\\{[A-Za-z][A-Za-z0-9_]*\\}", template)
     keys <- regmatches(template, found)[[1]]
     text <- regmatches(template, found, invert = TRUE)[[1]]
     parts <- list()
