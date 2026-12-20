@@ -630,6 +630,13 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     return(list(valid = FALSE, message = .("Please select at least one variable for histogram analysis.")))
                 }
                 
+                # Validate random seed (32-bit signed integer range required by set.seed)
+                seed_val <- self$options$seed
+                if (!is.numeric(seed_val) || length(seed_val) != 1L || !is.finite(seed_val) ||
+                    seed_val < -2147483647 || seed_val > 2147483647 || seed_val != floor(seed_val)) {
+                    return(list(valid = FALSE, message = .("Random seed must be an integer between -2147483647 and 2147483647.")))
+                }
+
                 # Check if data exists and has rows
                 if (is.null(self$data) || nrow(self$data) == 0) {
                     return(list(valid = FALSE, message = .("The dataset contains no complete rows.")))
@@ -1546,7 +1553,12 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
             .plot = function(image, ggtheme, theme, ...) {
                 # Seed the sampling-based paths (Bayesian MCMC, bootstrap CIs) so a
                 # re-render of an unchanged analysis reports the same numbers.
-                withr::local_seed(self$options$seed)
+                seed_val <- self$options$seed
+                if (!is.numeric(seed_val) || length(seed_val) != 1L || !is.finite(seed_val) ||
+                    seed_val < -2147483647 || seed_val > 2147483647 || seed_val != floor(seed_val)) {
+                    seed_val <- 20250101L
+                }
+                withr::local_seed(as.integer(seed_val))
 
                 # Main plot generation function
                 # Defensive: repopulate clinical-preset overrides in case this render
@@ -1641,7 +1653,12 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
             .plot2 = function(image, ggtheme, theme, ...) {
                 # Seed the sampling-based paths (Bayesian MCMC, bootstrap CIs) so a
                 # re-render of an unchanged analysis reports the same numbers.
-                withr::local_seed(self$options$seed)
+                seed_val <- self$options$seed
+                if (!is.numeric(seed_val) || length(seed_val) != 1L || !is.finite(seed_val) ||
+                    seed_val < -2147483647 || seed_val > 2147483647 || seed_val != floor(seed_val)) {
+                    seed_val <- 20250101L
+                }
+                withr::local_seed(as.integer(seed_val))
 
                 # Grouped plot generation function
                 # Defensive: repopulate clinical-preset overrides in case this render

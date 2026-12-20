@@ -5,6 +5,7 @@ menuGroup: JJStatsPlot
 menuSubgroup: Categorical vs Continuous
 version: '1.2.0'
 jas: '1.2'
+weightsSupport: none
 
 description:
   main: >
@@ -178,8 +179,10 @@ options:
 
     - name: jitter_seed
       title: Jitter seed
-      type: Number
+      type: Integer
       default: 42
+      min: 1
+      max: 2147483647
       description:
         R: >
           Random seed for consistent point jittering across plot updates.

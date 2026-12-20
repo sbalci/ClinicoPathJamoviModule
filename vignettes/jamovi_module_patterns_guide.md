@@ -95,6 +95,53 @@ analyses:
   Keep only `jamovi/icon.svg` and delete any duplicate `inst/jamovi/icon.svg`. Older jamovi
   versions safely ignore `menuIcons:`, so `minApp` does not need to change (2026-12-05 jjstatsplot
   [LOW]; enforced by `tools/release_gate.py` `check_menu_icons`, review guide §30).
+  Upstream documented this on 2026-12-17 ([`api_module-icons.md`](../development-documentations-dev.jamovi.org-master/api_module-icons.md),
+  jamovi **28.21+**, which confirms "no `minApp` needed"). Its examples keep SVGs in a `jamovi/icons/`
+  subfolder (`SuperAwesome: icons/superawesome.svg`; any path inside `jamovi/` works), so
+  `jamovi/icon.svg` is our convention, not a requirement. Extra upstream rules: flat shapes with
+  `stroke-width` 2-4 and white fill; Analyses palette `#6B9DE8` / `#E6AC40` / `#9F9F9F` / `#FFFFFF`;
+  Plots-ribbon palette `#DE8787`, `#E39A9A`, `#8FBC8F`, `#ABCCAB`; analyses with `menuGroup: More` land
+  in the shared "Other plots" menu, which always keeps the generic icon; `jmvtools::install()` prints
+  `copied icons/<file>.svg`; a missing, non-`.svg` or out-of-`jamovi/` file stops the build naming the
+  menu group (jmvtools 29.x `index.js`).
+
+### jmv 29.0 patterns (checked 2026-12-20)
+
+Source: the official `jamovi/jmv` fork `main` (186 commits since the old `master`, tip `f108f51`, `Version 29`,
+2026-12-17); details and hashes in `vignettes/jamovi_docs_sync_2026-12.md`. None of this is required by jamovi;
+it shows how the jamovi team builds analyses now.
+
+- **Help documents in `jamovi/docs/`** (`0baf4ea`, `1d05ed4`): one lower-case markdown file per analysis
+  (`jamovi/docs/ttestis.md`: Overview / When to use it / Assumptions / Options / Output / References), cross-topic
+  pages in `jamovi/docs/topics/` (`assumption-checks.md`) and an `index.md` module page. jmvtools 29.x copies the
+  folder into the built module (`copied: docs/...` in the install log). Not yet on dev.jamovi.org: treat as
+  experimental, opt-in. Candidate for a future ClinicoPath help-page project (recommendation only).
+- **Notices:** `setAnalysisNotice(self, message, name, type)` in `R/utils.R` now really passes `name` and `type`
+  (`f18f9a8`; before, every notice was a `STRONG_WARNING` named `warningMessage`). Use a distinct `name` per
+  notice, and `jmvcore::NoticeType$WARNING` for plain warnings (`R/cfa.b.R`, `tests/testthat/testcfa.R`).
+  See the [notices guide](jamovi_notices_guide.md#notice-names-and-types-jmv-290).
+- **Tests:** `Config/testthat/edition: 3` (`d56807b`) because edition 2 `expect_equal()` silently falls back to
+  absolute tolerance on small values such as p < .001; one test file per analysis named by behaviour
+  ("test each behaviour against references", e.g. `tests/testthat/testttestis.R`); shared helpers in
+  `tests/testthat/helper-results.R` (`cellValue()`, `expectRenders()` which saves the image as PNG and checks the
+  file is non-empty, `9c786b6`); examples must not leak data into the global env (`767da49`).
+- **Fewer dependencies:** jmv dropped `multcomp`, `vcdExtra`, `GGally`, `ROCR`, `Hmisc` and `semPlot` from
+  `Imports`/`Suggests` by reimplementing the small piece it used (`59327fb` ROC/AUC, `5c4e68a` weighted
+  quantiles, `cb77252` gamma, `f108fec` correlation plot, `68634f0` path diagram) and declared `reshape2` and
+  `rlang` it already used (`ccfc958`). Lesson: declare every namespace actually used, drop packages used for one
+  helper.
+- **Contrasts and options are restored after use:** `2df509a`, `ce0256b`, `2ba9d87` set treatment contrasts on the
+  factors instead of `options(contrasts=)` globally and restore `emmeans` options.
+- **`clearWith` is kept minimal and exact:** `anovarm.r.yaml` (`b8c0e99..main`) removed `dependent`,
+  `rmcModelTerms`, `bscModelTerms` from tables that do not need them and replaced the stale names `dep`/`factors`
+  with `bs`/`rmCells` (`8c45ba8`: "clear results on existing options only"); `logregbin.r.yaml` shows a fit table
+  for the Tjur R-squared option via `visible: (... || pseudoR2:r2t ...)` (`365cae1`). Check every `clearWith` entry
+  names a real option.
+- **Option hygiene:** unused options are deleted outright (`descriptives.a.yaml` `barCounts`, `61e9775`;
+  `logregbin.a.yaml` Box-Tidwell / Cook's, `eb26af4`) and new related options are added as a set with `R:`
+  descriptions (`descriptives.a.yaml` `freqTotal`, `freqGroupTotals`, `freqPc`, `freqCumPc`, `25b02ca`).
+- **CI:** `R-CMD-check` also runs weekly on `main` (cron), cancels superseded runs, has a 20-minute timeout and
+  skips recommended system packages (`69d917f`, `e98f7f1`, `28caa1f`, `85b39f6`).
 
 ### DESCRIPTION: Dependencies (`Imports` vs `Remotes`)
 
@@ -362,6 +409,8 @@ ignore `mode`, and render the image as raster". (Earlier snapshots of these page
 | jamovi 28.11 (2026-10-12) | `Text` results element now documented as requiring 28.11 | module-wide `minApp: 28.11.0` if used |
 | jamovi 28.14 (2026-10-21) | `Color` option (`ColorPicker` control), documented upstream 2026-11-10; needs jmvtools 28.17+ to compile | optional, needs `minApp: 28.14.0`: [`Color`](jamovi_a_yaml_guide.md#color-input-type) |
 | 28.9, 28.12, 28.13, 28.15-28.17 (to 2026-11-02) | fixes; no further developer-facing change | none |
+| jamovi 28.21 (2026-12-05) | `menuIcons` in `0000.yaml` (module ribbon icons); documented upstream 2026-12-17 as `api/module-icons` | already adopted, no `minApp` needed: see the `menuIcons` bullet above |
+| jamovi / jmv 29.0 (2026-12-17) | jmv switches to jamovi's version number (was 2.8.0); help documents in `jamovi/docs/`; jmvtools 29.x copies `jamovi/docs/` into the build and adds addon, remote-build and `jamovi` UI-API features | none required; see [jmv 29 patterns](#jmv-290-patterns-checked-2026-12-20) (not yet documented on dev.jamovi.org) |
 | `api/svg`, `Image` `mode` / `setMode()` | `Svg` results element documented (2026-10-10) | optional, none adopted |
 | 28.5, 28.6, 28.8 | NA handling in computed variables, language selection, bug fixes | none |
 | jamovi 2.7.16 | `setSize2` responsive image sizing | optional, guarded: [plots guide](jamovi_plots_guide.md#responsive-sizing-with-setsize2-jamovi-2716) |

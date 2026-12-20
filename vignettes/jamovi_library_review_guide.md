@@ -3849,6 +3849,9 @@ Rules:
 - **Exact `menuGroup` keys:** every key must match a shipped `menuGroup` in the module's
   `.a.yaml` files (`JJStatsPlot`, `OncoPath`, `Exploration`, `Survival`; note `meddecide` ships
   both `meddecide` and `Power`).
+- **Upstream now documents it (2026-12-17):** `api_module-icons.md` (jamovi 28.21+; icons may also live in a
+  `jamovi/icons/` subfolder; jmvtools 29.x fails the build with a message naming the menu group when the file
+  is missing, not `.svg` or outside `jamovi/`).
 - **`minApp` does not need to change:** `jamovi-compiler` (`0.3.5`) deep-copies top-level keys in
   `0000.yaml` into `jamovi.yaml` and `jamovi-full.yaml`, and older jamovi builds (verified against
   local jamovi `28.19.0.0` `modules.py`) safely ignore `menuIcons:`.

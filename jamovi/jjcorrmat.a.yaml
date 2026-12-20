@@ -6,6 +6,7 @@ menuSubgroup: Continuous vs Continuous
 # menuSubtitle: Correlation Matrix
 version: '1.2.0'
 jas: '1.2'
+weightsSupport: none
 
 
 
@@ -106,17 +107,16 @@ options:
             'bayes' reports the median posterior estimate and BF10.
 
     - name: bayesseed
-      title: Bayesian seed
+      title: Random seed
       type: Integer
       default: 20250101
       min: 1
-      max: 999999999
+      max: 2147483647
       description:
           R: >
-            Seed for the Bayesian sampler. The Bayes factor and the median
-            posterior estimate come from an MCMC draw, so a fixed seed keeps the
-            table, the plot and repeat runs identical. Change it to confirm the
-            result is stable across draws.
+            Seed for Bayesian posterior sampling and robust bootstrap confidence
+            intervals. Keeping the seed fixed ensures the table, plot, and repeat
+            runs are reproducible. Change it to verify stability across draws.
 
     - name: matrixtype
       title: Matrix type

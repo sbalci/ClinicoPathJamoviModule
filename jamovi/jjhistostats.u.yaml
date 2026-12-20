@@ -70,7 +70,7 @@ children:
                 name: bfMessage
                 events:
                   change: ./jjhistostats.events::onChange_bfMessage
-                enable: (resultssubtitle)
+                enable: (resultssubtitle && typestatistics:parametric)
               - type: TextBox
                 name: digits
                 format: number

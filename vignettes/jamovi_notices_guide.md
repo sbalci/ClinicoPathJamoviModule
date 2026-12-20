@@ -109,6 +109,17 @@ setAnalysisNotice <- function(self, message, name, type) {
 }
 ```
 
+#### Notice names and types (jmv 29.0)
+
+The official jmv package uses the same helper (`R/utils.R`), and until jmv commit `f18f9a8` (2026-12-01) it had a
+bug our copy must not repeat: the helper ignored its `name` and `type` arguments, so every notice was a
+`STRONG_WARNING` named `warningMessage`, and two notices in one analysis collided on the same name. The fixed
+version passes both through (`name = name, type = type`), singularity notices are named `singularityWarning`, and
+CFA's lavaan notices are plain `jmvcore::NoticeType$WARNING` named `lavaanWarning` (`R/cfa.b.R`).
+Its test (`tests/testthat/testcfa.R`) asserts that notice names are unique (`anyDuplicated(names) == 0`) and
+that each type is the intended one. Audit our helpers for the same pattern: every notice needs a unique `name`
+and a deliberately chosen `type`.
+
 ---
 
 ## 2. Notice Types and When to Use Them

@@ -1395,7 +1395,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
         # Enhanced plot theme with accessibility improvements
         .getPlotTheme = function(ggtheme = NULL) {
             theme_name <- self$options$theme
-            default_theme <- if (!is.null(ggtheme)) ggtheme else ggplot2::theme_gray()
+            default_theme <- .extractThemeOnly(ggtheme, fallback = ggplot2::theme_gray())
 
             base_theme <- switch(theme_name,
                 "jamovi" = default_theme,
@@ -1856,9 +1856,10 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 # Add grouping aesthetics
                 p <- p + ggplot2::aes(color = .data[[groupby]], group = .data[[groupby]])
 
-                # Get colors
-                n_groups <- length(unique(plot_data[[groupby]]))
-                colors <- private$.getColorPalette(n_groups, theme = theme)
+                # Get colors keyed to factor level order so split smooth/fallback layers never permute colors or legend order
+                grp_lvls <- levels(droplevels(as.factor(plot_data[[groupby]])))
+                n_groups <- length(grp_lvls)
+                colors <- stats::setNames(private$.getColorPalette(n_groups, theme = theme), grp_lvls)
 
                 # Determine which groups can actually fit LOESS (>= 4 unique X on continuous X)
                 can_smooth_all <- isTRUE(self$options$smooth) && x_cont
@@ -1876,7 +1877,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                                 data = smooth_df,
                                 ggplot2::aes(fill = .data[[groupby]]),
                                 method = "loess", se = TRUE, alpha = 0.2, linewidth = 1.2
-                            ) + ggplot2::scale_fill_manual(values = colors, guide = "none")
+                            ) + ggplot2::scale_fill_manual(values = colors, breaks = grp_lvls, guide = "none")
                         } else {
                             p <- p + ggplot2::geom_smooth(
                                 data = smooth_df,
@@ -1896,13 +1897,13 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                                 ggplot2::aes(fill = .data[[groupby]]),
                                 method = "lm", formula = y ~ stats::poly(x, 1L),
                                 se = TRUE, alpha = 0.2, colour = NA
-                            ) + ggplot2::scale_fill_manual(values = colors, guide = "none")
+                            ) + ggplot2::scale_fill_manual(values = colors, breaks = grp_lvls, guide = "none")
                         } else if (repeated_x) {
                             p <- p + ggplot2::stat_summary(
                                 ggplot2::aes(fill = .data[[groupby]]),
                                 fun.data = mean_t_ci, geom = "ribbon",
                                 alpha = 0.2, colour = NA, na.rm = TRUE
-                            ) + ggplot2::scale_fill_manual(values = colors, guide = "none")
+                            ) + ggplot2::scale_fill_manual(values = colors, breaks = grp_lvls, guide = "none")
                         }
                     }
                     p <- p + line_layer(linewidth = 1.2)
@@ -1914,7 +1915,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 }
 
                 # Set colors
-                p <- p + ggplot2::scale_color_manual(values = colors)
+                p <- p + ggplot2::scale_color_manual(values = colors, breaks = grp_lvls)
 
             } else {
                 # Single group: set group = 1 so discrete/factor X levels connect into one line

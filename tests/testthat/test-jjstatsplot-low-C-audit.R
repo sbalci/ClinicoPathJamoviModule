@@ -129,7 +129,9 @@ test_that("jjdotplotstats: the effect-size fallback path does not claim the test
 })
 
 test_that("jjdotplotstats bfmessage description no longer limits the caption to two groups", {
-  y <- yaml::read_yaml(file.path(testthat::test_path("..", ".."), "jamovi", "jjdotplotstats.a.yaml"))
+  p <- file.path(testthat::test_path("..", ".."), "jamovi", "jjdotplotstats.a.yaml")
+  skip_if_not(file.exists(p), "a.yaml not available in this layout")
+  y <- yaml::read_yaml(p)
   skip_if(is.null(y$options), "a.yaml not available in this layout")
   bf <- Filter(function(o) identical(o$name, "bfmessage"), y$options)[[1]]
   expect_false(grepl("exactly two", bf$description$R, fixed = TRUE))

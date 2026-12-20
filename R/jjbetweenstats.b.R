@@ -1246,11 +1246,11 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 for (si in seq_along(plot_obj$scales$scales)) {
                     sc <- plot_obj$scales$scales[[si]]
                     if (!is.null(sc$secondary.axis) && !inherits(sc$secondary.axis, "waiver")) {
-                        sc$secondary.axis$name <- bquote(list(
+                        sc$secondary.axis$name <- as.expression(bquote(list(
                             "Pairwise test:" ~ bold(.(test_name)),
                             "Bars shown:" ~ bold(.(bars_lbl)),
                             "p-value adjustment:" ~ bold("none")
-                        ))
+                        )))
                         plot_obj$scales$scales[[si]] <- sc
                     }
                 }
@@ -2157,7 +2157,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "ETI"
                 }
                 if (n_lev == 2L) {
-                    return(.fmt(
+                    res_line <- .fmt(
                         .("{method} comparing {var} across {nGroups} groups (n = {nObs}) yielded log_e(BF_01) = {logBf01}, posterior difference = {est} ({ci}% {ciMethod}: {ciLo} to {ciHi})."),
                         method = method_lbl,
                         var = var_esc,
@@ -2169,9 +2169,11 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         ciMethod = ci_method,
                         ciLo = private$.fmtStatVal(ci_lo, opts$k),
                         ciHi = private$.fmtStatVal(ci_hi, opts$k)
-                    ))
+                    )
+                    attr(res_line, "conf_method") <- as.character(ci_method)
+                    return(res_line)
                 }
-                return(.fmt(
+                res_line <- .fmt(
                     .("{method} comparing {var} across {nGroups} groups (n = {nObs}) yielded log_e(BF_01) = {logBf01}, posterior Bayesian R\u00b2 = {est} ({ci}% {ciMethod}: {ciLo} to {ciHi})."),
                     method = method_lbl,
                     var = var_esc,
@@ -2183,7 +2185,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     ciMethod = ci_method,
                     ciLo = private$.fmtStatVal(ci_lo, opts$k),
                     ciHi = private$.fmtStatVal(ci_hi, opts$k)
-                ))
+                )
+                attr(res_line, "conf_method") <- as.character(ci_method)
+                return(res_line)
             }
 
             stat_val <- if ("statistic" %in% names(row1)) as.numeric(row1$statistic[1]) else NA_real_
@@ -2235,14 +2239,18 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
             ci_lo_str <- if (is.finite(ci_lo)) private$.fmtStatVal(ci_lo, opts$k) else as.character(ci_lo)
             ci_hi_str <- if (is.finite(ci_hi)) private$.fmtStatVal(ci_hi, opts$k) else as.character(ci_hi)
-            # >= 3 decimals: p = 0.0548 printed as "0.05" beside "no significant difference" reads as a contradiction
-            p_str <- private$.fmtStatVal(pval, if (pval >= 0.01) max(opts$k, 3L) else opts$k)
+            # >= 3 decimals and preserve side of alpha = 0.05 cutoff so p = 0.0499 never prints as "0.050" beside "statistically significant"
+            p_digits <- if (pval >= 0.01) max(opts$k, 3L) else opts$k
+            p_near <- .jjPValueNearCutoff(pval, 0.05, p_digits)
+            p_str <- if (!is.null(p_near)) p_near else private$.fmtStatVal(pval, p_digits)
             p_verdict <- pval
             if (!is.null(p_adj) && is.finite(p_adj)) {
                 p_verdict <- p_adj
+                padj_digits <- max(opts$k, 3L)
+                padj_near <- .jjPValueNearCutoff(p_adj, 0.05, padj_digits)
+                padj_str <- if (!is.null(padj_near)) padj_near else private$.fmtStatVal(p_adj, padj_digits)
                 p_str <- .fmt(.("{p}; {method}-adjusted p = {padj}"),
-                              # at least 3 decimals: 0.0548 shown as "0.05" beside "not significant" reads as a contradiction
-                              p = p_str, method = adj_label, padj = private$.fmtStatVal(p_adj, max(opts$k, 3L)))
+                              p = p_str, method = adj_label, padj = padj_str)
             }
 
             line <- if (p_verdict < 0.05) {
@@ -2328,18 +2336,71 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                                 fdr = "Benjamini-Hochberg", NULL)
             adjust_endpoints <- !is_bayes && length(deps) > 1L && !is.null(adj_method)
 
+            # Compute auto-filled lines first so Bayesian Methods text matches actual conf.method (HDI vs ETI)
+            auto_lines <- character()
+            bayes_ci_methods <- character()
+            if (show_omnibus) {
+                lines <- lapply(seq_along(deps), function(i)
+                    private$.formatAutoFilledReportLine(deps[i], subs[[i]], opts))
+                if (adjust_endpoints) {
+                    p_raw <- vapply(lines, function(l) {
+                        pr <- attr(l, "p_raw")
+                        if (is.null(pr)) NA_real_ else pr
+                    }, numeric(1))
+                    # n = every endpoint tested, matching the guidance panel's 0.05 / k
+                    p_adj <- stats::p.adjust(p_raw, method = adj_method, n = length(deps))
+                    lines <- lapply(seq_along(deps), function(i) {
+                        if (is.na(p_adj[i])) return(lines[[i]])
+                        private$.formatAutoFilledReportLine(deps[i], subs[[i]], opts,
+                                                            p_adj = p_adj[i], adj_label = adj_label)
+                    })
+                }
+                for (line_v in lines) {
+                    if (!is.null(line_v) && nzchar(line_v)) {
+                        cm <- attr(line_v, "conf_method")
+                        if (!is.null(cm) && nzchar(cm)) bayes_ci_methods <- c(bayes_ci_methods, cm)
+                        auto_lines <- c(auto_lines, paste0("<p>", line_v, "</p>"))
+                    }
+                }
+            }
+            bayes_ci_methods <- unique(toupper(bayes_ci_methods))
+            bayes_ci_kind <- if (length(bayes_ci_methods) == 1L && identical(bayes_ci_methods, "HDI")) {
+                "HDI"
+            } else if (length(bayes_ci_methods) == 1L && identical(bayes_ci_methods, "ETI")) {
+                "ETI"
+            } else if (length(bayes_ci_methods) > 1L) {
+                "MIXED"
+            } else if (n_groups >= 3L) {
+                "HDI"
+            } else {
+                "ETI"
+            }
+            bayes_ci_short <- if (identical(bayes_ci_kind, "MIXED")) "CI" else bayes_ci_kind
+
             methods_tail <- if (!show_omnibus) {
                 ""
             } else if (is_bayes && n_groups <= 2L) {
-                .fmt(
-                    .("Posterior difference estimates are reported with {ci}% equal-tailed credible intervals (ETI) and natural-log Bayes factors (log_e BF_01)."),
-                    ci = round(100 * self$options$conflevel)
-                )
+                if (identical(bayes_ci_kind, "HDI")) {
+                    .fmt(.("Posterior difference estimates are reported with {ci}% highest density credible intervals (HDI) and natural-log Bayes factors (log_e BF_01)."),
+                         ci = round(100 * self$options$conflevel))
+                } else if (identical(bayes_ci_kind, "ETI")) {
+                    .fmt(.("Posterior difference estimates are reported with {ci}% equal-tailed credible intervals (ETI) and natural-log Bayes factors (log_e BF_01)."),
+                         ci = round(100 * self$options$conflevel))
+                } else {
+                    .fmt(.("Posterior difference estimates are reported with {ci}% credible intervals and natural-log Bayes factors (log_e BF_01)."),
+                         ci = round(100 * self$options$conflevel))
+                }
             } else if (is_bayes) {
-                .fmt(
-                    .("Posterior Bayesian R\u00b2 estimates are reported with {ci}% equal-tailed credible intervals (ETI) and natural-log Bayes factors (log_e BF_01)."),
-                    ci = round(100 * self$options$conflevel)
-                )
+                if (identical(bayes_ci_kind, "HDI")) {
+                    .fmt(.("Posterior Bayesian R\u00b2 estimates are reported with {ci}% highest density credible intervals (HDI) and natural-log Bayes factors (log_e BF_01)."),
+                         ci = round(100 * self$options$conflevel))
+                } else if (identical(bayes_ci_kind, "ETI")) {
+                    .fmt(.("Posterior Bayesian R\u00b2 estimates are reported with {ci}% equal-tailed credible intervals (ETI) and natural-log Bayes factors (log_e BF_01)."),
+                         ci = round(100 * self$options$conflevel))
+                } else {
+                    .fmt(.("Posterior Bayesian R\u00b2 estimates are reported with {ci}% credible intervals and natural-log Bayes factors (log_e BF_01)."),
+                         ci = round(100 * self$options$conflevel))
+                }
             } else if (adjust_endpoints) {
                 .fmt(
                     .("Effect sizes are reported with {ci}% confidence intervals; two-sided statistical significance was evaluated at \u03b1 = 0.05 after {method} adjustment of the p-values across the {k} dependent variables."),
@@ -2361,30 +2422,6 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("For comparisons of three or more groups, the {ci}% confidence interval of the effect size is one-sided, with its upper bound fixed at 1."),
                     ci = round(100 * self$options$conflevel)))
 
-            auto_lines <- character()
-            if (show_omnibus) {
-                lines <- lapply(seq_along(deps), function(i)
-                    private$.formatAutoFilledReportLine(deps[i], subs[[i]], opts))
-                if (adjust_endpoints) {
-                    p_raw <- vapply(lines, function(l) {
-                        pr <- attr(l, "p_raw")
-                        if (is.null(pr)) NA_real_ else pr
-                    }, numeric(1))
-                    # n = every endpoint tested, matching the guidance panel's 0.05 / k
-                    p_adj <- stats::p.adjust(p_raw, method = adj_method, n = length(deps))
-                    lines <- lapply(seq_along(deps), function(i) {
-                        if (is.na(p_adj[i])) return(lines[[i]])
-                        private$.formatAutoFilledReportLine(deps[i], subs[[i]], opts,
-                                                            p_adj = p_adj[i], adj_label = adj_label)
-                    })
-                }
-                for (line_v in lines) {
-                    if (!is.null(line_v) && nzchar(line_v)) {
-                        auto_lines <- c(auto_lines, paste0("<p>", line_v, "</p>"))
-                    }
-                }
-            }
-
             results_fill <- if (!show_omnibus) {
                 paste0("<p>", .("The plots summarize the distributions by group."), "</p>")
             } else if (length(auto_lines) > 0L) {
@@ -2393,20 +2430,22 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 paste0(
                     "<p>", .fmt(.("Insert Bayesian summary from {src}: log_e(BF_01), posterior difference, and credible interval."), src = stats_source), "</p>",
                     "<p>", .fmt(
-                        .("Template: \"{method} comparing (dependent variable) across {nGroups} groups yielded log_e(BF_01) = (value), posterior difference = (value) ({ci}% ETI: lower to upper).\""),
+                        .("Template: \"{method} comparing (dependent variable) across {nGroups} groups yielded log_e(BF_01) = (value), posterior difference = (value) ({ci}% {ciShort}: lower to upper).\""),
                         method = htmltools::htmlEscape(test_method),
                         nGroups = n_groups,
-                        ci = round(100 * self$options$conflevel)
+                        ci = round(100 * self$options$conflevel),
+                        ciShort = bayes_ci_short
                     ), "</p>"
                 )
             } else if (is_bayes) {
                 paste0(
                     "<p>", .fmt(.("Insert Bayesian summary from {src}: log_e(BF_01), posterior Bayesian R\u00b2, and credible interval."), src = stats_source), "</p>",
                     "<p>", .fmt(
-                        .("Template: \"{method} comparing (dependent variable) across {nGroups} groups yielded log_e(BF_01) = (value), posterior Bayesian R\u00b2 = (value) ({ci}% ETI: lower to upper).\""),
+                        .("Template: \"{method} comparing (dependent variable) across {nGroups} groups yielded log_e(BF_01) = (value), posterior Bayesian R\u00b2 = (value) ({ci}% {ciShort}: lower to upper).\""),
                         method = htmltools::htmlEscape(test_method),
                         nGroups = n_groups,
-                        ci = round(100 * self$options$conflevel)
+                        ci = round(100 * self$options$conflevel),
+                        ciShort = bayes_ci_short
                     ), "</p>"
                 )
             } else if (one_sided_ci && all(valid_ng >= 3L)) {

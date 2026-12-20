@@ -10,7 +10,10 @@
 # raincloud's .safeCellText().
 .noticeText <- function(x) {
     if (is.null(x) || length(x) == 0L) return("")
-    s <- paste(as.character(x), collapse = " ")
+    x <- as.character(x)
+    x <- x[!is.na(x)]
+    if (length(x) == 0L) return("")
+    s <- paste(x, collapse = " ")
     s <- gsub("<br\\s*/?>|</p>|<hr\\s*/?>|</li>", " ", s, ignore.case = TRUE)
     # Strip real HTML tags only: a known tag name with or without name=value attributes, or any
     # name that carries at least one such attribute (<img src="x" onerror='...'>). Any other "<" is
@@ -76,7 +79,8 @@
             title_txt <- if (!is.null(item$title)) clean_text(item$title) else ""
             raw_body <- if (!is.null(item$content)) item$content else item$message
             body_txt <- clean_text(raw_body)
-            refs <- as.character(unlist(item$refs))
+            raw_refs <- as.character(unlist(item$refs))
+            refs <- unique(raw_refs[!is.na(raw_refs) & nzchar(raw_refs)])
         } else {
             next
         }
@@ -108,7 +112,19 @@
     entries <- entries[order(ranks, seq_along(ranks))]
 
     dedup_keys <- vapply(entries, function(e) paste0(e$type, "|", e$text), character(1))
-    entries <- entries[!duplicated(dedup_keys)]
+    merged <- list()
+    seen <- character(0)
+    for (i in seq_along(entries)) {
+        k <- dedup_keys[[i]]
+        idx <- match(k, seen)
+        if (is.na(idx)) {
+            seen <- c(seen, k)
+            merged[[length(merged) + 1L]] <- entries[[i]]
+        } else {
+            merged[[idx]]$refs <- unique(c(merged[[idx]]$refs, entries[[i]]$refs))
+        }
+    }
+    entries <- merged
 
     to_notice_type <- function(type_key) {
         switch(type_key,

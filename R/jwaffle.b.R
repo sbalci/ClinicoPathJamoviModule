@@ -205,7 +205,9 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # its own severity). module audit 2026-12-07 [LOW]: the .messages / .max_severity fields
         # were written and never read after the native-notice migration, and a failing addNotice
         # was swallowed, so a STRONG_WARNING could vanish without trace; it now raises.
+        .suppress_notices = FALSE,
         .accumulateMessage = function(message, notice_type = "WARNING") {
+            if (isTRUE(private$.suppress_notices)) return(invisible(NULL))
             private$.addNotice(notice_type, "", message)
         },
 
@@ -1522,12 +1524,10 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
-            # Reset messages first: .plot runs as a separate render pass from .run, so
-            # re-validating without a reset would append the same data-quality notices a
-            # second time (duplicated Messages / notices). Resetting keeps it idempotent.
-            private$.resetMessages()
-
-            # Validate inputs and prepare data using cached method
+            # Re-validate without mutating notices or results during rendering.
+            old_suppress <- private$.suppress_notices
+            private$.suppress_notices <- TRUE
+            on.exit(private$.suppress_notices <- old_suppress, add = TRUE)
             private$.validateInputs()
             mydata <- private$.prepareData()
 

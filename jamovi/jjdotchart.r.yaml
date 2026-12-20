@@ -67,6 +67,9 @@ items:
           - trimprop
           - ciresamples
           - mapresamples
+          - resultssubtitle
+          - bfprior
+          - nboot
       columns:
           - name: scheme
             title: Weighting scheme

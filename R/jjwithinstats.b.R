@@ -303,11 +303,11 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             .deleteTableRows(table)
             table$setVisible(isTRUE(self$options$pairedEffects))
             for (key in c("scope", "intervals", "testing", "ratios", "unavailable", "warnings"))
-                table$setNote(key, "")
+                table$setNote(key, NULL, init = FALSE)
             if (!isTRUE(self$options$pairedEffects)) return()
-            table$setNote("scope", .("Each row must be an independent case. Do not stack multiple readers of the same cases. Changes are later selected measurement minus earlier; all contrasts use the same complete cases across every selected measurement. A fixed measurement order cannot separate modality from period effects."))
+            table$setNote("scope", .("Each row must be an independent case. Do not stack multiple readers of the same cases. Changes are later selected measurement minus earlier; all contrasts use the same complete cases across every selected measurement. A fixed measurement order cannot separate modality from period effects."), init = FALSE)
             if (is.null(prepared)) {
-                table$setNote("unavailable", .("Paired changes require at least three complete independent cases. See Messages for data exclusions."))
+                table$setNote("unavailable", .("Paired changes require at least three complete independent cases. See Messages for data exclusions."), init = FALSE)
                 return()
             }
             vars <- levels(prepared$measurement)
@@ -328,7 +328,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (inherits(effects, "error")) {
                 table$setNote("unavailable", sprintf(
                     .("Paired changes could not be calculated: %s"),
-                    private$.safeHtmlOutput(conditionMessage(effects))))
+                    .safeNoteText(conditionMessage(effects))), init = FALSE)
                 return()
             }
             pvalues <- .jjWithinPairedPValues(
@@ -367,18 +367,18 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             else ""
             table$setNote("intervals", paste0(sprintf(
                 .("Intervals are pointwise %.1f%% intervals, without multiplicity adjustment. Bootstrap intervals (when selected or for medians) use %d whole-case resamples (seed %d); a constant resampling distribution does not provide an interval. The median paired change differs from the difference of marginal medians. The Hodges-Lehmann estimate is the median Walsh average of paired differences; its shift interpretation assumes symmetry."),
-                100 * self$options$conflevel, self$options$pairedBootstrap, self$options$seed), boot_caution))
+                100 * self$options$conflevel, self$options$pairedBootstrap, self$options$seed), boot_caution), init = FALSE)
             table$setNote("testing", sprintf(
                 .("The p column reuses the selected paired test, not a separate test of the displayed estimator or time ratio. With three or more measurements it is available only when Pairwise comparisons is enabled, with adjustment '%s' across all measurement pairs; nonparametric post-hoc tests are Durbin-Conover. With two measurements it is the unadjusted paired t or signed-rank test. Robust/Bayesian tests remain in the plots; their p-values are not supplied here."),
-                self$options$padjustmethod))
+                self$options$padjustmethod), init = FALSE)
             if (isTRUE(self$options$pairedTimeRatios))
-                table$setNote("ratios", .("The time ratio is exp(mean(log(later) - log(earlier))), the geometric mean of within-case ratios. It is not the ratio of arithmetic means. Ratios below 1 indicate shorter later measurements. Each contrast must contain only positive values; no additional pairs are dropped to obtain a ratio."))
+                table$setNote("ratios", .("The time ratio is exp(mean(log(later) - log(earlier))), the geometric mean of within-case ratios. It is not the ratio of arithmetic means. Ratios below 1 indicate shorter later measurements. Each contrast must contain only positive values; no additional pairs are dropped to obtain a ratio."), init = FALSE)
             if (!is.null(pvalues) && length(attr(pvalues, "warnings")) > 0L)
-                table$setNote("warnings", private$.safeHtmlOutput(
-                    paste(attr(pvalues, "warnings"), collapse = " ")))
+                table$setNote("warnings", .safeNoteText(
+                    paste(attr(pvalues, "warnings"), collapse = " ")), init = FALSE)
             if (is.null(pvalues) && self$options$typestatistics %in% c("parametric", "nonparametric") &&
                 (length(vars) == 2L || isTRUE(self$options$pairwisecomparisons)))
-                table$setNote("unavailable", .("The selected paired test could not be evaluated; p-values are unavailable. Effect estimates and confidence intervals are reported independently."))
+                table$setNote("unavailable", .("The selected paired test could not be evaluated; p-values are unavailable. Effect estimates and confidence intervals are reported independently."), init = FALSE)
             invisible(p_reported)
         },
         

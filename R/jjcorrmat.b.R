@@ -1577,7 +1577,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     .deleteTableRows(table)
     # Bayesian and robust bootstrap estimates depend on the random seed
     table$setNote("seed", if (options_data$typestatistics %in% c("bayes", "robust"))
-        .fmt(.("Random seed: {seed}"), seed = private$.bayesSeed()))
+        .fmt(.("Random seed: {seed}"), seed = private$.bayesSeed()), init = FALSE)
     private$.pair_n <- integer(0)
     private$.n_valid_pairs <- 0L
 
@@ -1709,7 +1709,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             "")
         if (nzchar(extra_txt)) paste(padj_txt, extra_txt) else padj_txt
     }
-    table$setNote("padj", method_note)
+    table$setNote("padj", method_note, init = FALSE)
 },
 
 # Human-readable name for a stats::p.adjust method.
@@ -1831,7 +1831,7 @@ jjcorrmatClass <- if (requireNamespace('jmvcore')) R6::R6Class(
     plot_theme <- if (isTRUE(self$options$originaltheme)) {
         ggstatsplot::theme_ggstatsplot()
     } else if (!is.null(ggtheme)) {
-        ggtheme
+        .extractThemeOnly(ggtheme, fallback = ggplot2::theme_bw())
     } else {
         ggplot2::theme_bw()
     }

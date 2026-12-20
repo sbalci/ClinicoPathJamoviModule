@@ -6,6 +6,7 @@ menuSubgroup: All-In-One
 menuSubtitle: Automatic Plot Selection Based on Variable Types
 version: '1.2.0'
 jas: '1.2'
+weightsSupport: none
 
 description:
     main: 'Automatically selects and generates the most appropriate statistical visualization based on variable data types. Features enhanced error messages with contextual guidance, robust data validation, and comprehensive fallback options. Supports both independent and repeated measures designs with various plot types including violin plots, scatter plots, bar charts, and alluvial diagrams.'

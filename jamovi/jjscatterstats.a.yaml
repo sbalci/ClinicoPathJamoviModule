@@ -6,6 +6,7 @@ menuSubgroup: Continuous vs Continuous
 # menuSubtitle: Scatter Plot
 version: '1.2.0'
 jas: '1.2'
+weightsSupport: none
 
 
 

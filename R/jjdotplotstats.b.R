@@ -1770,6 +1770,17 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             panel_i <- panel_i + ggplot2::labs(subtitle = sub_i)
                         }
                     }
+                    if (isTRUE(opts$bfmessage) &&
+                        identical(opts$typestatistics, "parametric") &&
+                        is.null(panel_i$labels$caption) &&
+                        !is.na(k_pan) && k_pan >= 3L) {
+                        cap_i <- private$.bayesAnovaSubtitle(
+                            panel_i$data, group_var, dep_var, opts, seed_val
+                        )
+                        if (is.null(attr(cap_i, "error_msg", exact = TRUE))) {
+                            panel_i <- panel_i + ggplot2::labs(caption = cap_i)
+                        }
+                    }
                 }
                 panel_i
             }

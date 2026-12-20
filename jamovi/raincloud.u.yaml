@@ -59,6 +59,7 @@ children:
           - type: ComboBox
             name: dots_side
             label: "Dots position"
+            enable: (show_dots)
           - type: ComboBox
             name: orientation
             label: "Plot orientation"
@@ -74,14 +75,17 @@ children:
             name: violin_width
             format: number
             label: "Violin width"
+            enable: (show_violin)
           - type: TextBox
             name: box_width
             format: number
             label: "Box plot width"
+            enable: (show_boxplot)
           - type: TextBox
             name: dots_size
             format: number
             label: "Dots size"
+            enable: (show_dots)
       - type: LayoutBox
         margin: large
         children:
@@ -89,10 +93,12 @@ children:
             name: alpha_violin
             format: number
             label: "Violin transparency"
+            enable: (show_violin)
           - type: TextBox
             name: alpha_dots
             format: number
             label: "Dots transparency"
+            enable: (show_dots)
 
   - type: CollapseBox
     label: Colors & Themes

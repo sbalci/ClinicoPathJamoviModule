@@ -121,8 +121,12 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 private$.validate_numeric_range(self$options$point_size, .("Point size"), 0.1, 10)
                 private$.validate_numeric_range(self$options$boxplot_width, .("Boxplot width"), 0.01, 1)
 
-                # Validate jitter seed is numeric
+                # Validate jitter seed is a 32-bit signed integer
                 private$.validate_numeric_type(self$options$jitter_seed, .("Jitter seed"))
+                jseed_val <- self$options$jitter_seed
+                if (!is.finite(jseed_val) || jseed_val < -2147483647 || jseed_val > 2147483647 || jseed_val != floor(jseed_val)) {
+                    jmvcore::reject(.("Jitter seed must be an integer between -2147483647 and 2147483647."))
+                }
 
                 # Validate responder threshold only when change scores are enabled
                 if (self$options$show_change_scores) {
@@ -279,7 +283,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     .deleteTableRows(table)
                     for (variable in variables)
                         table$addRow(rowKey = unname(variable), values = list(
-                            variable = variable, n = "", percent = ""))
+                            variable = .safeCellText(variable), n = "", percent = ""))
                 }
             },
             # library-audit 2026-12-05 jjstatsplot [HIGH] follow-up (2026-12-06): placeholder percent is ""
@@ -298,7 +302,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     # Clear every existing row, including a variable just deselected.
                     for (variable in table$rowKeys)
                         table$setRow(rowKey = unname(variable), values = list(
-                            variable = variable, n = "", percent = ""))
+                            variable = .safeCellText(variable), n = "", percent = ""))
                 } else if (table$rowCount > 0L) {
                     .deleteTableRows(table)
                 }
@@ -1919,7 +1923,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 self$results$effectSizeTable$getColumn("ci_upper")$setTitle(paste0(.("95% CI Upper"), es_suffix))
                 self$results$effectSizeTable$setNote("scale", if (nzchar(es_suffix))
                     .("Log transform Y-axis is on: effect sizes, their confidence intervals and the magnitude bands are computed on the log-transformed values, not on the original measurement scale.")
-                    else NULL)
+                    else NULL, init = FALSE)
                 html <- paste0("<p>Effect size type: <strong>", htmltools::htmlEscape(paste0(effect_type_label, es_suffix)), "</strong></p>")
                 effect_rows <- list()
                 total_comparisons <- (n_groups * (n_groups - 1)) / 2
@@ -2117,14 +2121,14 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                                                  arm_var = NULL) {
                 private$.resetNativeTable("changeSummaryTable")
                 private$.resetNativeTable("responseTable")
-                self$results$changeSummaryTable$setNote("followup", NULL)
+                self$results$changeSummaryTable$setNote("followup", NULL, init = FALSE)
                 # Change scores keep the original scale (prep$change_y) even with the log transform
                 # on, unlike every other table; say which scale (module audit 2026-12-07).
                 scale_note <- if (isTRUE(self$options$log_transform))
                     .("Log transform Y-axis is on, but change scores and responder percentages use the original (untransformed) values.")
                     else NULL
-                self$results$changeSummaryTable$setNote("scale", scale_note)
-                self$results$responseTable$setNote("scale", scale_note)
+                self$results$changeSummaryTable$setNote("scale", scale_note, init = FALSE)
+                self$results$responseTable$setNote("scale", scale_note, init = FALSE)
                 if (is.null(id_var) || id_var == "" || is.null(baseline_group) || baseline_group == "") {
                     return(list(
                         html = paste0(
@@ -2297,7 +2301,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 direction_label <- if (threshold >= 0) "increase" else "decrease"
-                threshold_fraction <- (abs(threshold) - 1e-9) / 100
+                threshold_fraction <- if (threshold == 0) 0 else (abs(threshold) - 1e-9) / 100
 
                 responders <- dplyr::mutate(
                     paired_data,
@@ -2361,7 +2365,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 arm_of_id <- NULL
                 if (".arm" %in% names(complete_data)) {
-                    arms_per_id <- tapply(complete_data$.arm, as.character(complete_data$.id),
+                    paired_arms <- complete_data[as.character(complete_data$.id) %in% as.character(responders$.id), , drop = FALSE]
+                    arms_per_id <- tapply(paired_arms$.arm, as.character(paired_arms$.id),
                                           function(a) length(unique(a)))
                     if (any(arms_per_id > 1L)) {
                         private$.addAnalysisNote(sprintf(
@@ -2388,10 +2393,10 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     .("Responder: a value that increased by at least {t}% of the absolute baseline. Where a decrease is the response (e.g. tumor size, most biomarkers), enter a negative threshold such as -30 to count decreases."),
                     t = threshold) else .fmt(
                     .("Responder: a value that decreased by at least {t}% of the absolute baseline."),
-                    t = abs(threshold)))
+                    t = abs(threshold)), init = FALSE)
                 self$results$changeSummaryTable$setNote("followup", sprintf(
                     .("Change = follow-up minus baseline ('%s'). Follow-up level(s) used: %s."),
-                    htmltools::htmlEscape(baseline_group), htmltools::htmlEscape(fu_text)))
+                    .safeNoteText(baseline_group), .safeNoteText(fu_text)), init = FALSE)
                 overall <- response_rows(responders)
                 private$.writeNativeRows("responseTable",
                     unname(lapply(overall, function(r) c(arm_label, r))), keys = names(overall))
@@ -2686,13 +2691,13 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 missing_rows <- lapply(names(missing_info), function(variable) {
                     info <- missing_info[[variable]]
-                    list(variable = variable, n = info$n_missing, percent = info$pct_missing)
+                    list(variable = .safeCellText(variable), n = info$n_missing, percent = info$pct_missing)
                 })
                 private$.writeNativeRows("missingDataTable", missing_rows, keys = names(missing_info))
                 unused_vars <- setdiff(names(missing_info), required_vars)
                 self$results$missingDataTable$setNote("unused", if (length(unused_vars) > 0L)
                     .fmt(.("Not required by the selected outputs, so its missing values excluded no rows: {vars}."),
-                         vars = paste(.safeCellText(unused_vars), collapse = ", ")) else NULL)
+                         vars = paste(.safeNoteText(unused_vars), collapse = ", ")) else NULL, init = FALSE)
 
                 html <- paste0(
                     html,
@@ -2748,8 +2753,9 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 if (p_value < 0.001) {
                     return("< 0.001")
                 }
-                if (p_value < 0.05 && round(p_value, 3) >= 0.05) {
-                    return(round(p_value, 4))
+                near05 <- .jjPValueNearCutoff(p_value, 0.05, 3L)
+                if (!is.null(near05)) {
+                    return(as.numeric(near05))
                 }
                 round(p_value, 3)
             }

@@ -1,4 +1,4 @@
-<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/22489b0/src/content/docs/resources/misc/updates.md (fetched 2026-12-01; published at https://dev.jamovi.org). -->
+<!-- Vendored verbatim from https://github.com/jamovi/dev.jamovi.org/blob/1ccf514/src/content/docs/resources/misc/updates.md (fetched 2026-12-20; published at https://dev.jamovi.org). -->
 
 ---
 layout: ../layouts/BaseLayout.astro
@@ -8,6 +8,13 @@ description: "Stay informed about the latest changes, ecosystem improvements, an
 ---
 
 Welcome to the jamovi developer updates page. Here we track important changes to the jamovi API and ecosystem improvements.
+
+## December 2026
+
+### 🏷️ Module Icons (05-12-2026)
+The 28.21 version of jamovi lets modules supply their own icons for the Analyses and Plots ribbons, using the `menuIcons` property in `0000.yaml`. Older versions of jamovi ignore it, and show the generic icon. See [Module Icons](/api/module-icons).
+
+---
 
 ## November 2026
 
@@ -87,7 +94,7 @@ The 2.7.12 version of jamovi introduces the new **analysis action system**, prov
 The 2.5 series of jamovi is out. This updates the **R version to 4.3.2**, and moves the snapshot forward to 2024-01-09.
 
 **Key Highlights:**
-- **ARM / Apple Silicon Support**: Improved support for computers using ARM CPUs such as Chromebooks and the new "Apple Silicon" Macs. 
+- **ARM / Apple Silicon Support**: Improved support for computers using ARM CPUs such as Chromebooks and the new "Apple Silicon" Macs.
 - **Architecture Specifics**: Note that modules are (typically) not portable between operating systems or architectures, so separate modules will need to be built for each.
 
 **Update dev tools:**

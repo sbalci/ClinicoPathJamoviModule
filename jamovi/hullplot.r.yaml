@@ -71,6 +71,7 @@ items:
             superTitle: Y-Axis
             type: number
       clearWith:
+          - show_statistics
           - x_var
           - y_var
           - group_var
@@ -82,6 +83,7 @@ items:
       type: Html
       visible: (outlier_detection)
       clearWith:
+          - outlier_detection
           - x_var
           - y_var
           - group_var
@@ -105,6 +107,7 @@ items:
       type: Html
       visible: (show_summary)
       clearWith:
+          - show_summary
           - x_var
           - y_var
           - group_var
@@ -116,6 +119,7 @@ items:
       type: Html
       visible: (show_assumptions)
       clearWith:
+          - show_assumptions
           - x_var
           - y_var
           - group_var

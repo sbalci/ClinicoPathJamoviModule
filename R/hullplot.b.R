@@ -271,7 +271,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                     n_nonfinite <- n_nonfinite + sum(!is.na(v) & !is.finite(v))
                     keep <- keep & is.finite(v)
                 } else {
-                    keep <- keep & !is.na(v) & !is.na(as.character(v))
+                    keep <- keep & !is.na(v) & !is.na(as.character(v)) & nzchar(trimws(as.character(v)))
                 }
             }
             plot_data <- plot_data[keep, , drop = FALSE]
@@ -869,12 +869,13 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                         n = nrow(data),
                         k = nrow(group_stats)
                     )
-                }
+                },
+                init = FALSE
             )
             if (any(group_stats$n < 2L)) {
-                table$setNote("n1_sd", .("SD is not estimable for groups with n = 1 (left blank)."))
+                table$setNote("n1_sd", .("SD is not estimable for groups with n = 1 (left blank)."), init = FALSE)
             } else {
-                table$setNote("n1_sd", NULL)
+                table$setNote("n1_sd", NULL, init = FALSE)
             }
         },
 
@@ -1152,7 +1153,7 @@ hullplotClass <- if (requireNamespace("jmvcore")) R6::R6Class("hullplotClass",
                                 .("The descriptor '{descriptor}' is based on a descriptive heuristic (discriminability index = {index}; cutoffs: \u2264 1.5 overlapping, > 1.5 to 3.0 moderately separated, > 3.0 well-separated), defined as the smallest centroid distance between any two groups, after dividing each axis by its pooled (degrees-of-freedom-weighted) within-group SD; groups with fewer than 2 observations are excluded."),
                                 descriptor = separation_quality,
                                 index = sprintf("%.2f", discrim_index)
-                            ),
+                            ), " ",
                             .("It therefore describes the worst-separated pair, not the average pair, and ignores X-Y correlation."), " ",
                             "<strong>", .("This is NOT a formal statistical test."), "</strong> ",
                             .("Thresholds are arbitrary descriptive categories, not validated clinical cutoffs."), " ",

@@ -134,6 +134,16 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             checkData <- private$.prepData()
             private$.warnShapeLevels(checkData)
             private$.warnGGPubrPalette()
+            if (identical(self$options$smoothMethod, "gam")) {
+                xv_gam <- checkData[[self$options$dep]]
+                ok_gam <- private$.completePairs(checkData)
+                n_ux_gam <- if (!is.null(xv_gam)) length(unique(xv_gam[ok_gam])) else 0L
+                if (n_ux_gam > 0L && n_ux_gam < 4L) {
+                    private$.appendWarning(.fmt(
+                        .("<b>GAM smoothing needs more unique x values:</b> '{var}' has only {n} unique values, so a linear trend line is drawn instead."),
+                        var = htmltools::htmlEscape(self$options$dep), n = n_ux_gam), type = "WARNING")
+                }
+            }
             bad_cols <- Filter(function(nm) {
                 val <- self$options[[nm]]
                 !identical(private$.safeColor(nm, NA_character_), val)
@@ -1232,14 +1242,11 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             xtitle <- labels$xtitle
             ytitle <- labels$ytitle
 
-            # Smoothing formula: only "gam" needs an explicit spline formula;
-            # otherwise the default y ~ x linear form is used. Without this a
-            # method="gam" fit collapses to a straight line (identical to lm).
-            smooth_formula <- if (identical(self$options$smoothMethod, "gam")) {
-                y ~ s(x, bs = "cs")
-            } else {
-                y ~ x
-            }
+            # Adaptive smoothing method/formula: mgcv's default k=10 fails when x has
+            # fewer than 10 unique values, silently dropping the smooth line.
+            sm_spec <- private$.resolveSmoothSpec(plotData[[self$options$dep]], self$options$smoothMethod)
+            smooth_method <- sm_spec$method
+            smooth_formula <- sm_spec$formula
 
             ty <- as.character(private$.option("typestatistics"))
             show_sub <- isTRUE(private$.option("resultssubtitle"))
@@ -1268,7 +1275,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 smooth.line.args = list(
                     linewidth = self$options$smoothlinesize,
                     color = private$.safeColor("smoothlinecolor", "blue"),
-                    method = self$options$smoothMethod,
+                    method = smooth_method,
                     formula = smooth_formula
                 )
             )
@@ -1347,12 +1354,10 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             xtitle <- labels$xtitle
             ytitle <- labels$ytitle
 
-            # Smoothing formula: only "gam" needs an explicit spline formula.
-            smooth_formula <- if (identical(self$options$smoothMethod, "gam")) {
-                y ~ s(x, bs = "cs")
-            } else {
-                y ~ x
-            }
+            # Adaptive smoothing method/formula for grouped panels.
+            sm_spec <- private$.resolveSmoothSpec(plotData[[self$options$dep]], self$options$smoothMethod)
+            smooth_method <- sm_spec$method
+            smooth_formula <- sm_spec$formula
 
             ty <- as.character(private$.option("typestatistics"))
             show_sub <- isTRUE(private$.option("resultssubtitle"))
@@ -1392,7 +1397,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     smooth.line.args = !!list(
                         linewidth = self$options$smoothlinesize,
                         color = private$.safeColor("smoothlinecolor", "blue"),
-                        method = self$options$smoothMethod,
+                        method = smooth_method,
                         formula = smooth_formula
                     ),
                     !!!extra_marg
@@ -1543,19 +1548,16 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             p <- p + do.call(ggplot2::geom_point, pt_fixed)
 
             # Add smooth line with selected method and conflevel
-            smooth_method <- switch(
+            req_method <- switch(
                 self$options$smoothMethod,
                 "lm" = "lm",
                 "loess" = "loess",
                 "gam" = "gam",
                 "lm"
             )
-
-            smooth_formula <- if (identical(smooth_method, "gam")) {
-                y ~ s(x, bs = "cs")
-            } else {
-                y ~ x
-            }
+            sm_spec <- private$.resolveSmoothSpec(plotData[[self$options$dep]], req_method)
+            smooth_method <- sm_spec$method
+            smooth_formula <- sm_spec$formula
 
             p <- p + ggplot2::geom_smooth(
                 method = smooth_method,
@@ -1640,10 +1642,10 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 y = ytitle
             )
 
-            # Apply theme. jamovi's `ggtheme`, matching .plot/.plot2 -- a hardcoded
-            # theme_bw() here made this panel ignore the user's jamovi theme setting.
+            # Apply theme only (stripping jamovi's discrete colour/fill manuals so
+            # continuous or >9-level discrete colorvar never crashes plot3).
             if (!private$.option("originaltheme")) {
-                p <- p + ggtheme
+                p <- p + .extractThemeOnly(ggtheme)
             } else {
                 p <- p + ggstatsplot::theme_ggstatsplot()
             }
@@ -1847,6 +1849,22 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         }
 
         ,
+        .resolveSmoothSpec = function(x_vals, method) {
+            if (!identical(method, "gam")) {
+                return(list(method = method, formula = y ~ x))
+            }
+            ux <- x_vals[is.finite(x_vals)]
+            n_ux <- length(unique(ux))
+            if (n_ux >= 10L) {
+                list(method = "gam", formula = y ~ s(x, bs = "cs"))
+            } else if (n_ux >= 4L) {
+                k_val <- max(3L, as.integer(n_ux - 1L))
+                list(method = "gam", formula = stats::as.formula(sprintf("y ~ s(x, bs = 'cs', k = %d)", k_val)))
+            } else {
+                list(method = "lm", formula = y ~ x)
+            }
+        },
+
         .plotGGPubr2 = function(image, ...) {
             # Validate inputs
             if (is.null(self$options$dep) || is.null(self$options$group) || is.null(self$options$grvar))
@@ -1883,6 +1901,14 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             sn <- private$.ggpubrSafeNames(mydata)
             mydata <- sn$data
+            # When grvar is the same ordinal-numeric variable as dep or group, keep
+            # x/y numeric and bind color/facet.by to a separate factor column so
+            # ggpubr's discrete palette does not crash.
+            gr_col <- sn$safe[[grvar]]
+            if (grvar %in% c(dep, group)) {
+                gr_col <- "..jj_grvar_fac"
+                mydata[[gr_col]] <- factor(mydata[[sn$safe[[grvar]]]])
+            }
 
             dp <- max(0L, min(5L, as.integer(self$options$k)))
             p_dp <- max(dp, 3L)
@@ -1892,9 +1918,9 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 data = mydata,
                 x = sn$safe[[dep]],
                 y = sn$safe[[group]],
-                color = sn$safe[[grvar]],
+                color = gr_col,
                 palette = private$.option("ggpubrPalette"),
-                facet.by = sn$safe[[grvar]]
+                facet.by = gr_col
             )
 
             add_element <- NULL

@@ -315,7 +315,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 if (self$options$originaltheme) {
                     return(ggstatsplot::theme_ggstatsplot())
                 } else {
-                    return(ggtheme)
+                    return(.extractThemeOnly(ggtheme))
                 }
             },
 
@@ -638,7 +638,10 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         if (!is.null(self$options$grvar) && self$options$grvar %in% names(analysis_data)) {
                             strata <- split(analysis_data, analysis_data[[self$options$grvar]], drop = TRUE)
                             sparse_strata <- names(Filter(function(st_df) {
-                                isTRUE(private$.computeFisherDecision(st_df, dep_var_check)$assumption_violated)
+                                observed <- private$.splitAssociationData(st_df, dep_var_check)
+                                nlevels(observed[[dep_var_check]]) >= 2L &&
+                                    nlevels(observed[[self$options$group]]) >= 2L &&
+                                    isTRUE(private$.computeFisherDecision(observed, dep_var_check)$assumption_violated)
                             }, strata))
                             if (length(sparse_strata) > 0) {
                                 warnings <- c(warnings, paste0(
@@ -1256,6 +1259,20 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
 
                 is_paired_freq <- isTRUE(private$.option("paired")) &&
                     !identical(private$.option("typestatistics"), "bayes")
+                if (is_paired_freq && !is.null(self$options$counts) && self$options$counts %in% names(mydata) &&
+                    !is.null(self$options$group) && self$options$group %in% names(mydata) &&
+                    length(self$options$dep) == 1L && self$options$dep %in% names(mydata)) {
+                    wt_p <- mydata[[self$options$counts]]
+                    d_v <- self$options$dep
+                    g_v <- self$options$group
+                    active_dep <- names(which(tapply(wt_p, as.character(mydata[[d_v]]), sum, na.rm = TRUE) > 0))
+                    active_grp <- names(which(tapply(wt_p, as.character(mydata[[g_v]]), sum, na.rm = TRUE) > 0))
+                    active_all <- union(active_dep, active_grp)
+                    mydata <- mydata[as.character(mydata[[d_v]]) %in% active_all &
+                                     as.character(mydata[[g_v]]) %in% active_all, , drop = FALSE]
+                    if (is.factor(mydata[[d_v]])) mydata[[d_v]] <- droplevels(mydata[[d_v]])
+                    if (is.factor(mydata[[g_v]])) mydata[[g_v]] <- droplevels(mydata[[g_v]])
+                }
                 for (v in cat_vars) {
                     if (!is_paired_freq && !is.null(self$options$counts) && self$options$counts %in% names(mydata)) {
                         wt_sums <- tapply(mydata[[self$options$counts]], mydata[[v]], sum, na.rm = TRUE)
@@ -1348,6 +1365,28 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                 ))
             },
 
+            .callGGBarStats = function(args_list, dep_var) {
+                grp_var <- self$options$group
+                cnt_var <- self$options$counts
+                cols <- c(dep_var, grp_var, if (!is.null(cnt_var) && nzchar(cnt_var)) cnt_var)
+                al <- .aliasReservedCols(args_list$data, cols)
+                args_list$data <- al$data
+                x_nm <- al$map[[dep_var]]
+                y_nm <- al$map[[grp_var]]
+                args_list$x <- rlang::sym(x_nm)
+                args_list$y <- rlang::sym(y_nm)
+                if (!identical(x_nm, dep_var) && is.null(args_list$legend.title)) {
+                    args_list$legend.title <- dep_var
+                }
+                if (!identical(y_nm, grp_var) && is.null(args_list$xlab)) {
+                    args_list$xlab <- grp_var
+                }
+                if (!is.null(cnt_var) && nzchar(cnt_var) && cnt_var %in% names(al$map)) {
+                    args_list$counts <- rlang::sym(al$map[[cnt_var]])
+                }
+                do.call(ggstatsplot::ggbarstats, args_list)
+            },
+
             .createGroupedBarPlot = function(args, dep_var) {
                 group_var <- self$options$group
                 paired <- isTRUE(args$paired) && !identical(args$type, "bayes")
@@ -1370,7 +1409,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     panel_args$results.subtitle <- isTRUE(args$results.subtitle) && can_test
 
                     if (all(outcome_levels %in% levels(observed[[dep_var]])))
-                        return(do.call(ggstatsplot::ggbarstats, panel_args))
+                        return(private$.callGGBarStats(panel_args, dep_var))
 
                     # Whole-analysis levels keep colors consistent and define the scope
                     # of both default and supplied goodness-of-fit nulls. They must not
@@ -1378,11 +1417,11 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                     display_args <- panel_args
                     display_args$data[[dep_var]] <- factor(observed[[dep_var]], levels = outcome_levels)
                     display_args$results.subtitle <- FALSE
-                    plot <- do.call(ggstatsplot::ggbarstats, display_args)
+                    plot <- private$.callGGBarStats(display_args, dep_var)
                     if (panel_args$results.subtitle) {
                         panel_args["ratio"] <- list(NULL)
                         panel_args$proportion.test <- FALSE
-                        omnibus <- do.call(ggstatsplot::ggbarstats, panel_args)
+                        omnibus <- private$.callGGBarStats(panel_args, dep_var)
                         plot <- plot + ggplot2::labs(subtitle = omnibus$labels$subtitle,
                                                     caption = omnibus$labels$caption)
                         for (field in c("subtitle_df", "caption_df", "mpc_df")) {
@@ -1476,7 +1515,7 @@ jjbarstatsClass <- if (requireNamespace("jmvcore"))
                         # Standard bar chart
                         # Checkpoint before expensive ggbarstats call
                         private$.checkpoint()
-                        plot <- do.call(ggstatsplot::ggbarstats, base_args)
+                        plot <- private$.callGGBarStats(base_args, dep_var)
                         if (!is.null(exact_sub))
                             plot <- plot + ggplot2::labs(subtitle = exact_sub)
                         return(plot + private$.selectTheme(ggtheme))

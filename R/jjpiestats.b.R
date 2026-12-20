@@ -319,7 +319,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     "</p>"))
             }
             if (identical(opts$typestatistics, "bayes"))
-                return("<p>Bayesian contingency analysis assumes independent observations and valid case frequencies. Interpret the Bayes factor with its prior; Pearson expected-count diagnostics do not determine Bayesian validity.</p>")
+                return(paste0("<p>", .("Bayesian contingency analysis assumes independent observations and valid case frequencies. Interpret the Bayes factor with its prior; Pearson expected-count diagnostics do not determine Bayesian validity."), "</p>"))
             warnings_list <- c()
 
             # Check for small sample sizes
@@ -734,6 +734,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(group) && identical(dep, group)) {
                 jmvcore::reject(.('Select different outcome and grouping variables.'))
             }
+            counts_var <- self$options$counts
+            if (!is.null(counts_var) && nzchar(counts_var) &&
+                counts_var %in% c(dep, group, grvar)) {
+                jmvcore::reject(.('Select a counts variable different from the outcome, grouping, and split-by variables.'))
+            }
 
             # Validate that variables are appropriate for pie charts (categorical)
             for (var in all_vars) {
@@ -769,8 +774,8 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(TRUE)
         },
         
-        .validateStatisticalRequirements = function(dep, group) {
-            df <- self$data
+        .validateStatisticalRequirements = function(dep, group, data = NULL) {
+            df <- if (!is.null(data)) data else self$data
             if (!is.null(dep) && dep != "" && dep %in% names(df)) {
                 df[[dep]] <- private$.normalizeFactorCol(df[[dep]])
             }
@@ -780,7 +785,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             counts_var <- self$options$counts
             has_valid_counts <- !is.null(counts_var) && counts_var != "" &&
                 counts_var %in% names(df) && is.numeric(df[[counts_var]])
-            if (has_valid_counts && !isTRUE(self$options$paired)) {
+            if (has_valid_counts && !private$.isMcNemar()) {
                 df <- df[!is.na(df[[counts_var]]) & df[[counts_var]] > 0, , drop = FALSE]
             }
 
@@ -1283,7 +1288,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     )
                 }
                 mydata[[counts_var]] <- as.integer(rounded_counts)
-                if (!isTRUE(self$options$paired)) {
+                if (!private$.isMcNemar()) {
                     mydata <- mydata[mydata[[counts_var]] > 0L, , drop = FALSE]
                 } else if (!is.null(self$options$group) && nzchar(self$options$group) &&
                            self$options$group %in% names(mydata)) {
@@ -1321,6 +1326,9 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     mydata[[grp_col]] <- droplevels(as.factor(mydata[[grp_col]]))
                 }
             }
+
+            # Re-validate after complete-case NA filtering so collapsed single-level outcomes are caught.
+            private$.validateStatisticalRequirements(dep_col, grp_col, data = mydata)
 
             return(mydata)
         },
@@ -1522,7 +1530,8 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 !identical(opts$typestatistics, "bayes")) {
 
                 show_omnibus <- isTRUE(opts$resultssubtitle)
-                lines <- character()
+                lines_2x2 <- character()
+                lines_large <- character()
                 for (lv in levels(droplevels(as.factor(prepared_data[[grvar]])))) {
                     sub_df <- prepared_data[!is.na(prepared_data[[grvar]]) &
                                             prepared_data[[grvar]] == lv, , drop = FALSE]
@@ -1542,23 +1551,34 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             fp <- if (show_omnibus && prod(dim(tb)) <= 30) {
                                 tryCatch(stats::fisher.test(tb)$p.value, error = function(e) NA_real_)
                             } else NA_real_
-                            if (is.finite(fp))
+                            txt <- if (is.finite(fp))
                                 sprintf("%s: %s", lv, private$.fmtP(fp, html = FALSE))
                             else
                                 sprintf(.("%s: sparse contingency table (expected cell counts < 5)"), lv)
+                            list(is_2x2 = identical(dim(tb), c(2L, 2L)), text = txt)
                         }
                     }, error = function(e) NULL)
-                    if (!is.null(r)) lines <- c(lines, r)
+                    if (!is.null(r)) {
+                        if (isTRUE(r$is_2x2)) lines_2x2 <- c(lines_2x2, r$text)
+                        else lines_large <- c(lines_large, r$text)
+                    }
                 }
 
-                if (length(lines) && show_omnibus)
+                if (length(lines_2x2) && show_omnibus)
+                    private$.addNotice("INFO", .("Fisher's exact test used in sparse 2x2 Split By panels"),
+                        paste0(sprintf(.('In %d sparse 2x2 Split By panel(s) (expected cell counts < 5), the chart subtitle displays Fisher\'s exact test instead of Pearson\'s chi-squared test:'),
+                                       length(lines_2x2)),
+                               " ", paste(lines_2x2, collapse = "; "), "."))
+                if (length(lines_large) && show_omnibus)
                     private$.addNotice("WARNING", .('Split By panels: use these exact p-values'),
-                        paste0(sprintf(.('In %d of the Split By panels the expected cell counts are below 5, so a chi-square test is unreliable there. Fisher\'s exact test gives:'),
-                                       length(lines)),
-                               " ", paste(lines, collapse = "; "), "."))
-                else if (length(lines))
+                        paste0(sprintf(.('In %d larger Split By panel(s) the expected cell counts are below 5, so the chi-square test on the chart is unreliable there. Fisher\'s exact test gives:'),
+                                       length(lines_large)),
+                               " ", paste(lines_large, collapse = "; "), "."))
+                else if ((length(lines_2x2) || length(lines_large)) && !show_omnibus) {
+                    all_lines <- c(lines_2x2, lines_large)
                     private$.addNotice("WARNING", .('Low expected cell counts in Split By panels'),
-                        paste0(paste(lines, collapse = "; "), "."))
+                        paste0(paste(all_lines, collapse = "; "), "."))
+                }
             }
 
             # paired disables the single-variable chart; say so where it is seen.
@@ -1861,12 +1881,16 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Checkpoint before expensive statistical computation
             private$.checkpoint()
 
+            al1 <- .aliasReservedCols(mydata, c(dep, if (!is.null(counts_var)) counts_var))
+            x1_col <- al1$map[[dep]]
+            c1_sym <- if (!is.null(counts_var) && counts_var %in% names(al1$map)) rlang::sym(al1$map[[counts_var]]) else NULL
+
             plot1 <-
                 ggstatsplot::ggpiestats(
-                    data = mydata,
-                    x = !!rlang::sym(dep),
+                    data = al1$data,
+                    x = !!rlang::sym(x1_col),
                     y = NULL,
-                    counts = !!counts_sym,
+                    counts = !!c1_sym,
                     ratio = ratio_vec,
                     paired = FALSE,  # Always FALSE for single variable
                     type = options_data$typestatistics,
@@ -1877,7 +1901,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     subtitle = NULL,
                     caption = NULL,
                     conf.level = options_data$conflevel,
-                    legend.title = NULL,
+                    legend.title = if (!identical(x1_col, dep)) dep else NULL,
                     digits = options_data$digits,
                     digits.perc = options_data$digits,
                     proportion.test = options_data$proportiontest,
@@ -1979,12 +2003,17 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.exactSubtitle(mydata, dep, group, counts_var,
                                        options_data$conflevel, options_data$digits) else NULL
 
+            al2 <- .aliasReservedCols(mydata, c(dep, group, if (!is.null(counts_var)) counts_var))
+            x2_col <- al2$map[[dep]]
+            y2_col <- al2$map[[group]]
+            c2_sym <- if (!is.null(counts_var) && counts_var %in% names(al2$map)) rlang::sym(al2$map[[counts_var]]) else NULL
+
             plot2 <-
                 ggstatsplot::ggpiestats(
-                    data = mydata,
-                    x = !!rlang::sym(dep),
-                    y = !!rlang::sym(group),
-                    counts = !!counts_sym,
+                    data = al2$data,
+                    x = !!rlang::sym(x2_col),
+                    y = !!rlang::sym(y2_col),
+                    counts = !!c2_sym,
                     ratio = ratio_vec,  # Use enhanced parsed ratio
                     paired = options_data$paired,
                     type = override_type,  # Use potentially overridden type
@@ -1995,7 +2024,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     subtitle = NULL,
                     caption = NULL,
                     conf.level = options_data$conflevel,
-                    legend.title = NULL,
+                    legend.title = if (!identical(x2_col, dep)) dep else NULL,
                     digits = options_data$digits,
                     digits.perc = options_data$digits,
                     proportion.test = options_data$proportiontest,
@@ -2132,12 +2161,17 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     exact_sub <- if (has_group && isTRUE(options_data$resultssubtitle))
                         private$.exactSubtitle(sub_df, dep, group, counts_var,
                                                options_data$conflevel, options_data$digits) else NULL
+                    al4 <- .aliasReservedCols(sub_df, c(dep, if (has_group) group, if (!is.null(counts_var)) counts_var))
+                    x4_col <- al4$map[[dep]]
+                    y4_col <- if (has_group) al4$map[[group]] else NULL
+                    c4_sym <- if (!is.null(counts_var) && counts_var %in% names(al4$map)) rlang::sym(al4$map[[counts_var]]) else NULL
+                    lt4 <- if (!identical(x4_col, dep)) dep else NULL
                     p_sub <- if (has_group) {
                         p_tmp <- ggstatsplot::ggpiestats(
-                            data = sub_df,
-                            x = !!rlang::sym(dep),
-                            y = !!rlang::sym(group),
-                            counts = !!counts_sym,
+                            data = al4$data,
+                            x = !!rlang::sym(x4_col),
+                            y = !!rlang::sym(y4_col),
+                            counts = !!c4_sym,
                             type = override_type,
                             ratio = ratio_sub,
                             paired = options_data$paired,
@@ -2145,6 +2179,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             digits = options_data$digits,
                             digits.perc = options_data$digits,
                             conf.level = options_data$conflevel,
+                            legend.title = lt4,
                             proportion.test = proportion_test,
                             bf.message = options_data$bfmessage,
                             results.subtitle = options_data$resultssubtitle && (is.null(exact_sub) || isTRUE(options_data$bfmessage)),
@@ -2156,10 +2191,10 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         p_tmp
                     } else {
                         ggstatsplot::ggpiestats(
-                            data = sub_df,
-                            x = !!rlang::sym(dep),
+                            data = al4$data,
+                            x = !!rlang::sym(x4_col),
                             y = NULL,
-                            counts = !!counts_sym,
+                            counts = !!c4_sym,
                             type = override_type,
                             ratio = ratio_sub,
                             paired = FALSE,
@@ -2167,6 +2202,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             digits = options_data$digits,
                             digits.perc = options_data$digits,
                             conf.level = options_data$conflevel,
+                            legend.title = lt4,
                             proportion.test = options_data$proportiontest,
                             bf.message = options_data$bfmessage,
                             results.subtitle = options_data$resultssubtitle,

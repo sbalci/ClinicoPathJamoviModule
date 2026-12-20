@@ -6,6 +6,7 @@ menuSubgroup: 'Categorical vs Categorical'
 # menuSubtitle: 'Pie Charts'
 version: '1.2.0'
 jas: '1.2'
+weightsSupport: none
 
 
 

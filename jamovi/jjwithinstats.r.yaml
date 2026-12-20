@@ -191,6 +191,10 @@ items:
         - dep3
         - dep4
         - typestatistics
+        - effsizetype
+        - resultssubtitle
+        - bfmessage
+        - addGGPubrPlot
         - seed
         - ggpubrPlotType
         - ggpubrPalette

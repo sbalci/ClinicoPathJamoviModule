@@ -1077,6 +1077,22 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 box(paste0(sentences_html, dir_html, mult_html, omitted_html))
             },
 
+            .init = function() {
+                dims <- private$.PLOT_DIMENSIONS
+                grvar <- self$options$grvar
+                if (!is.null(grvar) && nzchar(grvar) && !is.null(self$data) && grvar %in% names(self$data)) {
+                    n_lvl <- length(unique(stats::na.omit(self$data[[grvar]])))
+                    if (n_lvl > 0L) {
+                        rows <- ceiling(n_lvl / 2)
+                        new_width <- dims$grouped_manual$width
+                        new_height <- max(dims$default$height, min(rows * dims$grouped_manual$height_per_row, dims$grouped_manual$max_height))
+                        self$results$plot$setSize(new_width, new_height)
+                        return(invisible(NULL))
+                    }
+                }
+                self$results$plot$setSize(dims$default$width, dims$default$height)
+            },
+
             .run = function() {
 
                 private$.noticeList <- list()
@@ -2065,10 +2081,18 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 # Checkpoint before expensive plot generation
                 private$.checkpoint()
 
+                # Alias columns colliding with ggstatsplot internal summary names ("perc", "counts", etc.)
+                al <- .aliasReservedCols(prepared_data$data, c(prepared_data$dep, prepared_data$group))
+                bar_data <- al$data
+                x_col <- al$map[[prepared_data$dep]]
+                y_col <- al$map[[prepared_data$group]]
+
                 plot <- ggstatsplot::ggbarstats(
-                    data = prepared_data$data,
-                    x = !!rlang::sym(prepared_data$dep),
-                    y = !!rlang::sym(prepared_data$group),
+                    data = bar_data,
+                    x = !!rlang::sym(x_col),
+                    y = !!rlang::sym(y_col),
+                    xlab = prepared_data$group,
+                    legend.title = prepared_data$dep,
                     type = prepared_data$distribution
                 )
                 # release review 2026-12-06 [MEDIUM]: a sparse 2x2 showed Pearson chi-squared
@@ -2247,6 +2271,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         expand = c(.1, .05)
                     ) +
                     ggplot2::xlab(prepared_data$group) +
+                    ggplot2::ylab(.("Count")) +
+                    ggplot2::labs(fill = prepared_data$group, colour = prepared_data$group) +
                     ggalluvial::geom_alluvium(ggplot2::aes(fill = .data$gr, colour = .data$gr)) +
                     ggalluvial::geom_stratum() +
                     ggplot2::geom_label(stat = ggalluvial::StatStratum,
@@ -2520,9 +2546,10 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 # with `&`, not `+`; anything that is not a ggplot at all (a
                 # gtable, a grob) is left untouched.
                 if (!is.null(plot) && !isTRUE(self$options$originaltheme)) {
+                    plot_th <- .extractThemeOnly(ggtheme)
                     plot <- tryCatch({
-                        if (inherits(plot, "patchwork")) plot & ggtheme
-                        else if (inherits(plot, "ggplot")) plot + ggtheme
+                        if (inherits(plot, "patchwork")) plot & plot_th
+                        else if (inherits(plot, "ggplot")) plot + plot_th
                         else plot
                     }, error = function(e) plot)
                 }

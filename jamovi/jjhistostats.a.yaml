@@ -6,6 +6,7 @@ menuSubgroup: Distribution
 # menuSubtitle: Histogram
 version: '1.2.0'
 jas: '1.2'
+weightsSupport: none
 
 
 description:
@@ -124,6 +125,8 @@ options:
       title: Random seed
       type: Integer
       default: 20250101
+      min: 1
+      max: 2147483647
       description:
           R: >
             Random seed for statistics computed by resampling or posterior sampling (robust

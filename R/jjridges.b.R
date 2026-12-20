@@ -251,6 +251,27 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
             }
 
+            # Validate random seed (32-bit signed integer range required by set.seed)
+            seed_val <- private$.option("seed")
+            if (!is.numeric(seed_val) || length(seed_val) != 1L || !is.finite(seed_val) ||
+                seed_val < -2147483647 || seed_val > 2147483647 || seed_val != floor(seed_val)) {
+                jmvcore::reject(.("Random seed must be an integer between -2147483647 and 2147483647."))
+            }
+
+            # Validate gradient colors when density_ridges_gradient is selected
+            if (identical(private$.option("plot_type"), "density_ridges_gradient")) {
+                is_valid_col <- function(col) {
+                    if (!is.character(col) || length(col) != 1L || !nzchar(col)) return(FALSE)
+                    tryCatch({ grDevices::col2rgb(col); TRUE }, error = function(e) FALSE)
+                }
+                if (!is_valid_col(private$.option("gradient_low"))) {
+                    warnings <- c(warnings, .fmt(.("Invalid gradient low color '{col}'; using '#0000FF' instead."), col = private$.option("gradient_low")))
+                }
+                if (!is_valid_col(private$.option("gradient_high"))) {
+                    warnings <- c(warnings, .fmt(.("Invalid gradient high color '{col}'; using '#FF0000' instead."), col = private$.option("gradient_high")))
+                }
+            }
+
             # Check basic variability of X
             n_unique_x <- length(unique(x_col[is.finite(x_col)]))
             if (n_unique_x < 3) {
@@ -1485,10 +1506,14 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 quantiles = private$.quantileValues()
             )
             
-            # Apply gradient colors
+            # Apply validated gradient colors
+            safe_grad_col <- function(col, fallback) {
+                if (!is.character(col) || length(col) != 1L || !nzchar(col)) return(fallback)
+                tryCatch({ grDevices::col2rgb(col); col }, error = function(e) fallback)
+            }
             p <- p + scale_fill_gradient(
-                low = self$options$gradient_low,
-                high = self$options$gradient_high,
+                low = safe_grad_col(self$options$gradient_low, "#0000FF"),
+                high = safe_grad_col(self$options$gradient_high, "#FF0000"),
                 name = self$options$x_var
             )
             
@@ -1894,7 +1919,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             # module audit 2026-12-07 [LOW]: say why an n = 1 SD cell is blank.
             stats_table$setNote("n1_sd", if (any(stats$n < 2L))
-                .("SD is not estimable for groups with n = 1 (left blank).") else NULL)
+                .("SD is not estimable for groups with n = 1 (left blank).") else NULL, init = FALSE)
         },
 
         # Helper method: Perform a single statistical test with proper warnings
@@ -2497,7 +2522,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 .("Effect Size")))
             tests_table$setNote("seed", if (identical(eff_type, "cliff_delta"))
                 .fmt(.("Cliff's delta 95% CI: stratified BCa bootstrap (R=1000; Newcombe 2006 Method 5 score bound on complete separation). Random seed: {seed}"),
-                     seed = self$options$seed))
+                     seed = self$options$seed), init = FALSE)
             tests_table$setNote("effsize_method",
                 if (eff_type %in% c("d", "g"))
                     .("Standardized mean difference uses unpooled SD (Welch-compatible; Delacre et al., 2021) with two-sided 95% non-central t CI.")
@@ -2505,7 +2530,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     .("Variance-explained uses Welch unequal-variance one-way F (t_Welch^2, Welch df) with two-sided 95% non-central F CI (effectsize package; note that two-sided 95% CIs on non-negative F effect sizes can touch 0 when 0.025 < p < 0.05).")
                 else if (identical(eff_type, "hodges_lehmann"))
                     .("Hodges-Lehmann shift is the median of all pairwise differences between the two groups, in the units of the measured variable (not standardized), with the Wilcoxon-based 95% CI.")
-                else NULL)
+                else NULL,
+                init = FALSE)
 
             # Reset the assumption-switch accumulator for this run
             private$.assumptionSwitches <- character(0)
@@ -2532,7 +2558,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(self$options$fill_var) && "fill" %in% names(data)) {
                 if (identical(self$options$fill_var, y_var))
                     redundant_strata <- c(redundant_strata, "Fill")
-                else
+                else if (!identical(self$options$fill_var, self$options$facet_var))
                     strata_vars <- c(strata_vars, "fill")
             }
             if (length(redundant_strata) > 0) {

@@ -1326,7 +1326,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # release review 2026-12-06 [LOW]: the seed is named only when a shown number depends on it
             #   (here, the bootstrap group intervals); parametric runs used to print it too.
             t$setNote("seed", if (private$.seedShown())
-                .fmt(.("Random seed: {seed}"), seed = self$options$seed))
+                .fmt(.("Random seed: {seed}"), seed = self$options$seed), init = FALSE)
             scope_prefix <- if (is.null(self$options$grvar)) {
                 .("Each row is one plotted point on the main chart.")
             } else {
@@ -1340,7 +1340,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 cp       = base::format(100 * private$.confVal(), trim = TRUE),
                 cimethod = private$.ciMethodLabel(),
                 tv       = base::format(self$options$testvalue)
-            ))
+            ), init = FALSE)
 
             private$.clearTableRows(t)
             for (i in seq_len(nrow(tab))) {
@@ -1369,7 +1369,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # release review 2026-12-06 [LOW]: with two groups the main test is refused (it needs three
             #   summaries), so no benchmark test is reported here either; it used to print p on df = 1.
             if (k < 3L) {
-                wt$setNote("method", .("Not computed: the weighting comparison, like the main test, needs at least three groups."))
+                wt$setNote("method", .("Not computed: the weighting comparison, like the main test, needs at least three groups."), init = FALSE)
                 # module audit 2026-12-07 [LOW]: the NULL cells left by .resetWeightedTable() render
                 # as "."; write "" so they are blank (the note above says why).
                 for (rk in c("unweighted", "obs_weighted", "re_meta"))
@@ -1501,7 +1501,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         i2    = sprintf("%.1f", i2_pct)
                     ),
                     excl_note, " ", unw_note
-                ))
+                ), init = FALSE)
             } else {
                 wt$setRow(rowKey = "re_meta", values = list(
                     scheme   = .("Precision-weighted random-effects (DerSimonian-Laird)"),
@@ -1517,7 +1517,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("Compares unweighted (1/k) and caseload-weighted (n_g / N, cluster-robust CR1 SE, df = {dfk}) syntheses against the Reference Value ({tv}). Precision-weighted random-effects synthesis requires at least 2 groups with n >= 2 and positive within-group dispersion."),
                     dfk = k - 1L,
                     tv  = base::format(tv)
-                ), unw_note))
+                ), unw_note), init = FALSE)
             }
             invisible(NULL)
         },

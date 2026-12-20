@@ -6,6 +6,7 @@ menuSubgroup: Lines
 menuSubtitle: 'Time Series and Trend Analysis'
 version: '1.2.0'
 jas: '1.2'
+weightsSupport: none
 
 description:
     main: Creates line charts for time series analysis and trend visualization, with support for multiple groups, confidence intervals, and statistical overlays.

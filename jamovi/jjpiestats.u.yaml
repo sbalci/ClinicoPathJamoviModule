@@ -80,6 +80,7 @@ children:
               - type: CheckBox
                 name: bfmessage
                 label: Bayes factor caption
+                enable: (!typestatistics:bayes)
       - type: Label
         label: Advanced Parameters
         fitToGrid: true

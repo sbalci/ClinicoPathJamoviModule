@@ -870,7 +870,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 # module audit 2026-12-07 [LOW]: the note says why an n = 1 SD cell is blank.
                 table$setNote(
                     "definitions",
-                    .("IQR = Interquartile Range, SD = Standard Deviation (requires n \u2265 2; blank for a group with one value), MAD = Median Absolute Deviation (scaled by 1.4826 for normal-distribution consistency). Skewness: 0 = symmetric, > 0 = right-skewed, < 0 = left-skewed (requires n \u2265 3 and SD > 0). Kurtosis: 3 = normal-tailed (excess 0; requires n \u2265 4 and SD > 0).")
+                    .("IQR = Interquartile Range, SD = Standard Deviation (requires n \u2265 2; blank for a group with one value), MAD = Median Absolute Deviation (scaled by 1.4826 for normal-distribution consistency). Skewness: 0 = symmetric, > 0 = right-skewed, < 0 = left-skewed (requires n \u2265 3 and SD > 0). Kurtosis: 3 = normal-tailed (excess 0; requires n \u2265 4 and SD > 0)."),
+                    init = FALSE
                 )
             }
 
@@ -1030,7 +1031,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
             table$setNote(
                 "shapiro",
-                .("Shapiro-Wilk test, valid for sample sizes 3-5000. A p above 0.05 means the test did not detect a departure from normality - it does not establish that the data ARE normal, and the test has little power at small n. One test is run per group, with no adjustment for the number of groups.")
+                .("Shapiro-Wilk test, valid for sample sizes 3-5000. A p above 0.05 means the test did not detect a departure from normality - it does not establish that the data ARE normal, and the test has little power at small n. One test is run per group, with no adjustment for the number of groups."),
+                init = FALSE
             )
 
             invisible(NULL)
@@ -1040,9 +1042,10 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
         .fmtPText = function(p) {
             if (is.null(p) || length(p) == 0 || is.na(p) || !is.finite(p)) return(.("not estimable"))
             if (p < 0.001) return("< 0.001")
-            if ((p >= 0.0095 && p < 0.01) || (p >= 0.0495 && p < 0.05)) {
-                return(formatC(p, format = "f", digits = 4))
-            }
+            near05 <- .jjPValueNearCutoff(p, 0.05, 3L)
+            if (!is.null(near05)) return(near05)
+            near01 <- .jjPValueNearCutoff(p, 0.01, 3L)
+            if (!is.null(near01)) return(near01)
             formatC(p, format = "f", digits = 3)
         },
 
@@ -1068,12 +1071,12 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
             if (!is.null(comp_tbl)) {
                 for (nk in c("variance", "auto", "independence", "adjust_info")) {
-                    comp_tbl$setNote(nk, NULL)
+                    comp_tbl$setNote(nk, NULL, init = FALSE)
                 }
             }
             if (!is.null(pw_tbl)) {
                 private$.clearTable(pw_tbl)
-                pw_tbl$setNote("adjust", NULL)
+                pw_tbl$setNote("adjust", NULL, init = FALSE)
             }
 
             set_comp_row <- function(values) {
@@ -1389,7 +1392,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     comp_tbl$addFootnote(rowKey = "test", col = "effect_size", note = es_footnote)
                 }
                 if (!is.null(variance_note)) {
-                    comp_tbl$setNote("variance", variance_note)
+                    comp_tbl$setNote("variance", variance_note, init = FALSE)
                 }
                 if (comparison_method == "auto") {
                     auto_note <- if (n_groups == 2) {
@@ -1403,11 +1406,12 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                             method = test_method
                         )
                     }
-                    comp_tbl$setNote("auto", auto_note)
+                    comp_tbl$setNote("auto", auto_note, init = FALSE)
                 }
                 comp_tbl$setNote(
                     "independence",
-                    .("Group comparison tests assume independent observations (one measurement per subject/unit); do not use them for paired before/after or clustered repeated-measures data.")
+                    .("Group comparison tests assume independent observations (one measurement per subject/unit); do not use them for paired before/after or clustered repeated-measures data."),
+                    init = FALSE
                 )
             }
 
@@ -1466,7 +1470,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                             .("P-values adjusted using the {method} method ({posthoc})."),
                             method = adjust_label,
                             posthoc = pw_method_label
-                        )
+                        ),
+                        init = FALSE
                     )
                 } else if (!is.null(pw_tbl)) {
                     pw_tbl$setVisible(FALSE)
@@ -1476,7 +1481,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 if (!is.null(comp_tbl)) {
                     comp_tbl$setNote(
                         "adjust_info",
-                        .("A p-value adjustment was requested, but only one comparison is being made, so there is nothing to adjust for. Adjustment applies to the pairwise comparisons shown when there are three or more groups.")
+                        .("A p-value adjustment was requested, but only one comparison is being made, so there is nothing to adjust for. Adjustment applies to the pairwise comparisons shown when there are three or more groups."),
+                        init = FALSE
                     )
                 }
             } else if (!is.null(pw_tbl)) {

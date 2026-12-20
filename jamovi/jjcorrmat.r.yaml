@@ -38,21 +38,29 @@ items:
       title: Clinical Interpretation
       type: Html
       visible: (showexplanations)
+      clearWith:
+          - showexplanations
 
     - name:  about
       title: About
       type:  Html
       visible: (showexplanations)
+      clearWith:
+          - showexplanations
 
     - name:  summary
       title: Analysis Summary
       type:  Html
       visible: (showexplanations)
+      clearWith:
+          - showexplanations
 
     - name:  assumptions
       title: Statistical Assumptions
       type:  Html
       visible: (showexplanations)
+      clearWith:
+          - showexplanations
 
     - name: plot2
       title: Chart

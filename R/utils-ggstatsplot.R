@@ -136,14 +136,22 @@ fixRobustPairedAKP <- function(res, data, x, y, subject, digits = 2L, tr = 0.2, 
                 function(v) v[1L])
     m <- m[stats::complete.cases(m), , drop = FALSE]
     if (ncol(m) < 3L || nrow(m) < 2L) return(res)
-    akp <- WRS2::wmcpAKP(unclass(m), tr = tr, nboot = nboot)
-    res$estimate  <- unname(akp[["Effect.Size"]])
-    res$conf.low  <- unname(akp[["ci.low"]])
-    res$conf.high <- unname(akp[["ci.up"]])
-    res$expression <- NULL
-    statsExpressions::add_expression_col(
-        data = res, paired = TRUE, n = res$n.obs[1L], digits = digits,
-        digits.df = digits, digits.df.error = digits)
+    akp <- tryCatch(
+        WRS2::wmcpAKP(unclass(m), tr = tr, nboot = nboot),
+        error = function(e) NULL
+    )
+    if (is.null(akp) || !is.finite(akp[["Effect.Size"]])) return(res)
+    res_new <- res
+    res_new$estimate  <- unname(akp[["Effect.Size"]])
+    res_new$conf.low  <- unname(akp[["ci.low"]])
+    res_new$conf.high <- unname(akp[["ci.up"]])
+    res_new$expression <- NULL
+    tryCatch(
+        statsExpressions::add_expression_col(
+            data = res_new, paired = TRUE, n = res_new$n.obs[1L], digits = digits,
+            digits.df = digits, digits.df.error = digits),
+        error = function(e) res
+    )
 }
 
 #' Fisher's exact test for a sparse 2x2 table, as a ggstatsplot-style subtitle and result row
@@ -303,6 +311,37 @@ addSeedCaption <- function(plot, self, seed) {
 # Table cells and superTitles are HTML-parsed by the jamovi client: break any "<" that could
 # open a tag so a level such as "<LOD" is shown, not swallowed (module audit 2026-12-07 C3).
 .safeCellText <- function(x) gsub("<(?=[A-Za-z/!?])", "< ", as.character(x), perl = TRUE)
+
+# Plain text for Table$setNote(): breaks "<tag" via .safeCellText() and converts
+# "[" / "]" to "(" / ")" so jmvcore::Translator never truncates notes at " [...]".
+.safeNoteText <- function(x) {
+    chartr("[]", "()", .safeCellText(x))
+}
+
+# Extract only ggplot2::theme objects from jamovi's ggtheme (which bundles
+# discrete scale_fill/scale_colour manuals alongside the theme).
+.extractThemeOnly <- function(ggtheme, fallback = ggplot2::theme_minimal()) {
+    if (inherits(ggtheme, "theme")) return(ggtheme)
+    if (is.null(ggtheme)) return(fallback)
+    th <- Filter(function(el) inherits(el, "theme"), as.list(ggtheme))
+    if (length(th) > 0L) Reduce(`+`, th) else fallback
+}
+
+# Rename user columns that collide with ggstatsplot internal summary columns
+# (e.g. "perc", "counts", ".label", ".p.label", "n") before calling ggbarstats/ggpiestats.
+.aliasReservedCols <- function(df, cols, reserved = c("perc", "counts", ".label", ".p.label", "n")) {
+    map <- stats::setNames(cols, cols)
+    for (i in seq_along(cols)) {
+        nm <- cols[[i]]
+        if (!is.null(nm) && nzchar(nm) && nm %in% names(df) && nm %in% reserved) {
+            safe <- paste0("..jj_col_", i)
+            while (safe %in% names(df)) safe <- paste0(safe, "_")
+            names(df)[names(df) == nm] <- safe
+            map[[nm]] <- safe
+        }
+    }
+    list(data = df, map = map)
+}
 
 # .noticeText() and .renderNativeNotices() live in R/utils-native-notices.R so
 # all submodules can share one native jmvcore::Notice renderer without pulling

@@ -37,7 +37,7 @@ children:
               - type: TextBox
                 name: bayesseed
                 format: number
-                enable: (typestatistics:bayes)
+                enable: (typestatistics:bayes || typestatistics:robust)
       - type: Label
         label: Statistical Options
         fitToGrid: true

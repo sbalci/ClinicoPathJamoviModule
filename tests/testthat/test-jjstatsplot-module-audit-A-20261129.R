@@ -45,6 +45,16 @@
   if (is.function(x)) { environment(x) <- env; x } else eval(x, env)
 }
 
+.audit_a_util <- function(name) {
+  root <- .audit_a_root()
+  if (!is.null(root)) {
+    e <- new.env(parent = baseenv())
+    sys.source(file.path(root, "R", "utils-ggstatsplot.R"), envir = e)
+    return(e[[name]])
+  }
+  getFromNamespace(name, testthat::testing_package())
+}
+
 .audit_a_catches <- function(analysis, method, helper) {
   fun <- .audit_a_methods(analysis)[[method]]
   code <- if (is.function(fun)) body(fun) else fun[[3L]]
@@ -93,6 +103,7 @@ testthat::test_that("A2 unavailable pairs remain missing at the actual plot boun
   env$private$.winsor_collapsed <- character()
   env$private$.effective_partial <- FALSE
   env$. <- identity
+  env$.extractThemeOnly <- .audit_a_util(".extractThemeOnly")
   for (nm in c(".computeCorrelations", ".resolveName", ".methodName", ".padjustLabel"))
     env$private[[nm]] <- .audit_a_method("jjcorrmat", nm, env)
   res <- env$private$.computeCorrelations(df, opts)
@@ -271,6 +282,9 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
   # library-audit 2026-12-05 jjstatsplot [MEDIUM] DONE: advancedraincloud .renderAnalysisNotes() emits native jmvcore::Notice
   env$private$.addAnalysisNote <- function(...) NULL
   env$private$.renderAnalysisNotes <- function(...) NULL
+  env$.jjPValueNearCutoff <- .audit_a_util(".jjPValueNearCutoff")
+  env$.safeCellText <- .audit_a_util(".safeCellText")
+  env$.safeNoteText <- .audit_a_util(".safeNoteText")
   env$private$.initNativeTables()
   testthat::expect_equal(env$self$results$comparisonTable$rowCount, 1L)
   testthat::expect_equal(env$self$results$changeSummaryTable$rowCount, 1L)

@@ -1045,10 +1045,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             # Returns a ggplot2 theme object based on chart style
 
             if (identical(style, "jamovi")) {
-                if (!is.null(ggtheme)) {
-                    return(ggtheme)
-                }
-                return(ggplot2::theme_minimal())
+                return(.extractThemeOnly(ggtheme, fallback = ggplot2::theme_minimal()))
             } else if (style == "clean") {
                 return(ggplot2::theme_minimal() +
                     ggplot2::theme(
@@ -1459,9 +1456,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 ggplot2::geom_col(position = "fill", width = self$options$bar_width) +
                 ggplot2::scale_y_continuous(labels = scales::percent)
 
-            # Orientation & faceting: under coord_flip() the categorical axis becomes y,
-            # so free the category axis ("free_y" when horizontal, "free_x" when vertical)
-            # and keep the 0-100% value axis fixed across panels.
+            # Orientation & faceting: in ggplot2, facet_wrap(scales = ...) refers to
+            # pre-flip aesthetics (x = category, y = numeric), so always free x to
+            # keep the 0-100% value axis fixed across panels even under coord_flip().
             is_horiz <- identical(self$options$orientation, "horizontal")
             if (is_horiz)
                 p <- p + ggplot2::coord_flip()
@@ -1469,7 +1466,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             if (!is.null(facet_col)) {
                 p <- p + ggplot2::facet_wrap(
                     ggplot2::vars(!!rlang::sym(facet_col)),
-                    scales = if (is_horiz) "free_y" else "free_x"
+                    scales = "free_x"
                 )
             }
 
@@ -1737,7 +1734,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 if (!is.null(facet_col)) {
                     p <- p + ggplot2::facet_wrap(
                         ggplot2::vars(!!rlang::sym(facet_col)),
-                        scales = if (is_horiz_fl) "free_y" else "free_x"
+                        scales = "free_x"
                     )
                 }
                 if (is_horiz_fl) {
@@ -2543,7 +2540,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     df = NA_integer_,
                     p_value = NA_real_,
                     cramers_v = NA_real_,
-                    interpretation = private$.safeLabel(paste("Test failed:", e$message), note = FALSE)
+                    interpretation = private$.safeLabel(.fmt(.("Test failed: {msg}"), msg = e$message), note = FALSE)
                 )
 
                 # module audit 2026-12-07 [LOW]: a fixed key 1 duplicated (and accumulated

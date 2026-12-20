@@ -63,6 +63,7 @@ items:
       type: Html
       visible: (showStats)
       clearWith:
+          - showStats
           - source
           - target
           - weight
@@ -77,6 +78,7 @@ items:
       type: Html
       visible: (showAssumptions)
       clearWith:
+          - showAssumptions
           - source
           - target
           - weight
@@ -91,6 +93,7 @@ items:
       type: Html
       visible: (showSummary)
       clearWith:
+          - showSummary
           - source
           - target
           - weight
@@ -106,6 +109,7 @@ items:
       type: Html
       visible: (showGlossary)
       clearWith:
+          - showGlossary
           - source
           - target
           - weight

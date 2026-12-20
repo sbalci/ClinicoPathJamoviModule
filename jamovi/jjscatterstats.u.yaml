@@ -230,6 +230,7 @@ children:
             children:
               - type: ComboBox
                 name: marginalType
+                enable: (colorvar || sizevar || shapevar || alphavar || labelvar)
   - type: CollapseBox
     label: Publication Scatter Plots
     collapsed: true

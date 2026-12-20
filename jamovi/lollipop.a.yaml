@@ -5,6 +5,7 @@ menuGroup: JJStatsPlot
 menuSubgroup: Categorical vs Continuous
 version: '1.2.0'
 jas: '1.2'
+weightsSupport: none
 
 description:
     main: Creates lollipop charts for categorical data visualization following R Graph Gallery best practices, with emphasis on clinical applications like patient timelines, treatment outcomes, and biomarker comparisons. Uses geom_segment() and geom_point() for optimal visual presentation.

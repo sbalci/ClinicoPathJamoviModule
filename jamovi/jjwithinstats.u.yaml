@@ -63,6 +63,7 @@ children:
                 format: number
               - type: ComboBox
                 name: effsizetype
+                enable: (typestatistics:parametric)
       - type: Label
         label: Pairwise Comparisons
         fitToGrid: true
@@ -93,6 +94,7 @@ children:
           - type: TextBox
             name: pairedBootstrap
             format: number
+            enable: (pairedCIMethod:bootstrap || pairedEstimator:median)
           - type: TextBox
             name: pairedUnits
             format: string
@@ -151,6 +153,7 @@ children:
                 name: originaltheme
               - type: CheckBox
                 name: bfmessage
+                enable: (typestatistics:parametric && resultssubtitle)
       - type: Label
         label: Plot Labels
         fitToGrid: true
@@ -218,7 +221,7 @@ children:
                 enable: (addGGPubrPlot)
               - type: ComboBox
                 name: ggpubrPalette
-                enable: (addGGPubrPlot)
+                enable: (addGGPubrPlot && !ggpubrPlotType:line)
       - type: Label
         label: Display Options
         fitToGrid: true
@@ -231,7 +234,7 @@ children:
                 enable: (addGGPubrPlot)
               - type: CheckBox
                 name: ggpubrShowLines
-                enable: (addGGPubrPlot)
+                enable: (addGGPubrPlot && ggpubrPlotType:paired)
               - type: CheckBox
                 name: ggpubrAddPoints
                 enable: (addGGPubrPlot)

@@ -343,7 +343,9 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             
             # Validate grouping variable
             group_data <- data[[group_var]]
-            if (is.character(group_data)) {
+            if (inherits(group_data, "haven_labelled")) {
+                data[[group_var]] <- haven::as_factor(group_data)
+            } else if (is.character(group_data)) {
                 data[[group_var]] <- factor(group_data)
             } else if (!is.factor(group_data)) {
                 data[[group_var]] <- factor(group_data)
@@ -882,10 +884,11 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     "aggregation",
                     .fmt(agg_template,
                         n = summary_stats$n_observations,
-                        raw = summary_stats$source_n)
+                        raw = summary_stats$source_n),
+                    init = FALSE
                 )
             } else {
-                table$setNote("aggregation", NULL)
+                table$setNote("aggregation", NULL, init = FALSE)
             }
 
             # Data characteristics
@@ -927,12 +930,12 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             table$setRow(rowKey = "highest", values = list(
                 count = "",
                 value = "",
-                details = as.character(summary_stats$groups_with_highest)))
+                details = .safeCellText(summary_stats$groups_with_highest)))
 
             table$setRow(rowKey = "lowest", values = list(
                 count = "",
                 value = "",
-                details = as.character(summary_stats$groups_with_lowest)))
+                details = .safeCellText(summary_stats$groups_with_lowest)))
         },
         
         # Get color scheme
@@ -1071,9 +1074,8 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             }
             
             # Add segments and points
-            p <- p + ggplot2::geom_segment(segment_aes, linewidth = line_width, linetype = line_type)
-            
             if (use_color_mapping) {
+                p <- p + ggplot2::geom_segment(segment_aes, linewidth = line_width, linetype = line_type)
                 # Apply custom colors. use_color_mapping is TRUE only when
                 # conditional_color or has_highlight is TRUE, so these two branches
                 # are exhaustive (no dead trailing else).
@@ -1087,8 +1089,10 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     ggplot2::geom_point(point_aes, size = point_size) +
                     ggplot2::scale_color_manual(values = colors, guide = "none")
             } else {
-                # No special coloring - use default color
-                p <- p + ggplot2::geom_point(color = color_scheme$colors[1], size = point_size)
+                # No special coloring - apply colorScheme to both stems and points
+                p <- p +
+                    ggplot2::geom_segment(segment_aes, linewidth = line_width, linetype = line_type, color = color_scheme$colors[1]) +
+                    ggplot2::geom_point(point_aes, color = color_scheme$colors[1], size = point_size)
             }
             
             return(p)

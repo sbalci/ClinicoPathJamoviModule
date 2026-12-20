@@ -36,6 +36,9 @@ clearWith:
     - showInterpretation
     - clinicalPreset
     - addDistributionDiagnostics
+    - addGGPubrPlot
+    - ggpubrPalette
+    - ggpubrDensityColor
     - originaltheme
 
 
