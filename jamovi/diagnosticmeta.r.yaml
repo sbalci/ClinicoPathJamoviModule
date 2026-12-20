@@ -111,7 +111,6 @@ items:
           - true_negatives
           - method
           - zero_cell_correction
-          - confidence_level
       columns:
         - name: parameter
           title: Parameter
@@ -367,7 +366,7 @@ items:
       title: Likelihood Ratios for Clinical Decision-Making
       type: Table
       visible: (show_interpretation)
-      rows: 6
+      rows: 12
       columns:
         - name: lr_type
           title: Likelihood Ratio

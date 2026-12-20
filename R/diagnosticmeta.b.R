@@ -49,6 +49,7 @@ diagnosticmetaClass <- R6::R6Class(
         # DOR are set by the continuity correction. The summary then does not
         # grade that likelihood ratio.
         .zero_margin = list(fp = FALSE, fn = FALSE),
+        .zero_cell_note = NULL,
         # TRUE when two or more rows share a study identifier.
         .repeated_ids = FALSE,
         # Accumulated user-facing notices for the current run; reset at the top
@@ -723,7 +724,9 @@ diagnosticmetaClass <- R6::R6Class(
                 # shows no change and reads as robustness.
                 if (identical(private$.correction_method_used, "constant"))
                     zero_note <- paste(zero_note, .("This setting fits the same models as the default, which also adds 0.5 to all four cells of each zero-cell study; only the study points of the forest and SROC plots differ. To see how sensitive the result is to the correction, compare with '+0.5 to the zero cells only'."))
-                self$results$bivariateresults$setNote("zero_cell_warning", zero_note)
+                private$.zero_cell_note <- zero_note
+            } else {
+                private$.zero_cell_note <- NULL
             }
 
             private$.checkpoint()
@@ -1323,7 +1326,7 @@ diagnosticmetaClass <- R6::R6Class(
             n_dis <- sum(raw_data$tp + raw_data$fn, na.rm = TRUE)
             n_non <- sum(raw_data$fp + raw_data$tn, na.rm = TRUE)
             scope_note <- sprintf(
-                .("Pooled from %d studies comprising %s participants (%s with the target condition, %s without). Intervals are %d%% confidence intervals; sensitivity and specificity are percentages, the likelihood ratios and the diagnostic odds ratio are ratios."),
+                .("Pooled from %d studies comprising %s participants (%s with the target condition, %s without). Intervals are %d%% confidence intervals."),
                 nrow(mada_data),
                 # base:: is required: the package imports jmvcore, whose format()
                 # masks base::format() and silently ignores big.mark.
@@ -1335,6 +1338,9 @@ diagnosticmetaClass <- R6::R6Class(
                 scope_note <- paste(scope_note,
                     .("Rows that share a study identifier are counted as separate studies, so participants they share are counted more than once."))
             bivariate_table$setNote("scope", scope_note)
+            if (!is.null(private$.zero_cell_note) && nzchar(private$.zero_cell_note)) {
+                bivariate_table$setNote("zero_cell_warning", private$.zero_cell_note)
+            }
 
             bivariate_table$setNote("pvalue_meaning",
                 .("P-values on the sensitivity and specificity rows test the null hypothesis that the parameter equals 50% for that margin, not that the test meets any clinical threshold. They are significant for essentially any usable assay and should not be read as evidence of adequate accuracy - use the confidence and prediction intervals for that. Sensitivity and specificity rows are percentages; likelihood ratios and the diagnostic odds ratio are ratios."))
@@ -1405,9 +1411,31 @@ diagnosticmetaClass <- R6::R6Class(
                                 .("The prediction interval spans a wide range of accuracy (sensitivity %.0f%%-%.0f%%, specificity %.0f%%-%.0f%%). A single pooled sensitivity and specificity may not usefully describe this body of evidence: studies differ more than sampling error explains, commonly because of differing positivity thresholds, patient spectrum or reference standards. Prefer the SROC curve and the prediction region over the pooled point, and investigate the source of heterogeneity before applying these figures to your own practice."),
                                 sens_pi[1], sens_pi[2], spec_pi[1], spec_pi[2]))
                         } else if (wide(sens_pi) || wide(spec_pi)) {
-                            pred_note <- paste(pred_note, sprintf(
-                                .("This interval is wide, but the estimated between-study variance (tau-squared = %.3f for logit sensitivity, %.3f for logit false-positive rate) is smaller than the uncertainty in the pooled mean itself: most of the width comes from having only %d studies, not from the studies disagreeing. More studies would narrow it."),
-                                Psi_m[1, 1], Psi_m[2, 2], k_studies))
+                            w_sens <- wide(sens_pi) && het_share(1) <= 0.5
+                            w_spec <- wide(spec_pi) && het_share(2) <= 0.5
+                            if (w_sens && w_spec) {
+                                pred_note <- paste(pred_note, sprintf(
+                                    .("This interval is wide mainly because the estimated between-study variance (tau-squared = %.3f for logit sensitivity, %.3f for logit false-positive rate) is smaller than the uncertainty in the pooled mean itself (only %d studies); more studies would narrow it."),
+                                    Psi_m[1, 1], Psi_m[2, 2], k_studies))
+                            } else if (w_sens) {
+                                pred_note <- paste(pred_note, sprintf(
+                                    .("For logit sensitivity (tau-squared = %.3f), the interval is wide mainly because the estimated between-study variance is smaller than the uncertainty in the pooled mean itself (only %d studies); more studies would narrow it."),
+                                    Psi_m[1, 1], k_studies))
+                            } else if (w_spec) {
+                                pred_note <- paste(pred_note, sprintf(
+                                    .("For logit false-positive rate (tau-squared = %.3f), the interval is wide mainly because the estimated between-study variance is smaller than the uncertainty in the pooled mean itself (only %d studies); more studies would narrow it."),
+                                    Psi_m[2, 2], k_studies))
+                            }
+                            if (het_share(1) > 0.5) {
+                                pred_note <- paste(pred_note, sprintf(
+                                    .("Note: for logit sensitivity, tau-squared (%.3f) exceeds the variance of the pooled mean."),
+                                    Psi_m[1, 1]))
+                            }
+                            if (het_share(2) > 0.5) {
+                                pred_note <- paste(pred_note, sprintf(
+                                    .("Note: for logit false-positive rate, tau-squared (%.3f) exceeds the variance of the pooled mean."),
+                                    Psi_m[2, 2]))
+                            }
                         }
                         if (isTRUE(self$options$sroc_plot)) {
                             # Which of the two is wider depends on k AND the
@@ -1867,7 +1895,7 @@ diagnosticmetaClass <- R6::R6Class(
 
                     hsroc_table$setNote(
                         "method",
-                        .("Holling proportional-hazards SROC model fitted with adjusted profile maximum likelihood. The p-value for theta tests H0: theta = 1 (accuracy no better than chance); theta < 1 indicates discrimination and theta near 0 a near-perfect test (AUC = 1/(1 + theta)). No p-value is shown for the between-study variance: a Wald test of a variance against zero is invalid at the boundary of its parameter space.")
+                        .("Holling proportional-hazards SROC model fitted with adjusted profile maximum likelihood (always random-effects APMLE, independent of the Estimation method and Confidence level options). It reports global AUC = 1/(1 + theta) extrapolated over FPR 0 to 1, unlike the bivariate SROC curve which is restricted to the observed FPR range. The p-value for theta tests H0: theta = 1 (accuracy no better than chance); theta < 1 indicates discrimination and theta near 0 a near-perfect test. No p-value is shown for the between-study variance: a Wald test of a variance against zero is invalid at the boundary of its parameter space.")
                     )
                 } else {
                     self$results$hsrocresults$setNote(
@@ -2246,20 +2274,19 @@ diagnosticmetaClass <- R6::R6Class(
                     }
 
                     fit_mr_once <- function(ctrl = list()) {
-                        metafor::rma(
+                        suppressWarnings(metafor::rma(
                             yi = data[[effect]],
                             vi = data[[variance]],
                             mods = ~ covariate,
                             data = data,
                             method = rma_method,
                             level = rma_level,
-                            # Knapp-Hartung adjustment: t-based inference is
-                            # materially less anticonservative than Wald z at
-                            # the small k typical of DTA meta-regression. Not
-                            # defined for fixed-effect models.
-                            test = if (identical(rma_method, "FE")) "z" else "knha",
+                            # Modified Knapp-Hartung adjustment (adhoc): prevents
+                            # anticonservative SE shrinkage below fixed-effect SEs
+                            # when residual Q_E < k - p. Not defined for fixed-effect models.
+                            test = if (identical(rma_method, "FE")) "z" else "adhoc",
                             control = ctrl
-                        )
+                        ))
                     }
                     model <- tryCatch(
                         fit_mr_once(),
@@ -2331,7 +2358,7 @@ diagnosticmetaClass <- R6::R6Class(
                         if (is_fe)
                             .("Two separate UNIVARIATE meta-regression models were fitted (logit sensitivity and logit specificity), not a joint bivariate meta-regression, using %s estimation.")
                         else
-                            .("Two separate UNIVARIATE meta-regression models were fitted (logit sensitivity and logit specificity), not a joint bivariate meta-regression, using %s estimation with the Knapp-Hartung adjustment (test statistics are t, not z)."),
+                            .("Two separate UNIVARIATE meta-regression models were fitted (logit sensitivity and logit specificity), not a joint bivariate meta-regression, using %s estimation with the modified Knapp-Hartung adjustment (test statistics are t, not z; residual variance factor truncated at 1)."),
                         private$.methodTitle(self$options$method)
                     )
                 )
@@ -2343,7 +2370,7 @@ diagnosticmetaClass <- R6::R6Class(
                     if (is.null(model) || isTRUE(model$oncopath_degenerate) ||
                         is.null(model$QM) || !is.finite(model$QM))
                         return(NULL)
-                    if (identical(model$test, "knha") || identical(model$test, "t")) {
+                    if (model$test %in% c("knha", "adhoc", "t")) {
                         sprintf(.("%s: F(%d, %.0f) = %.2f, p = %.4g"), measure,
                                 model$QMdf[1], model$QMdf[2], model$QM, model$QMp)
                     } else {
@@ -3425,7 +3452,7 @@ diagnosticmetaClass <- R6::R6Class(
                 "</li>\n                    <li>",
                 .("<strong>Maximum Likelihood:</strong> Alternative estimation approach when maximum likelihood estimation is specifically preferred or required by study protocol."),
                 "</li>\n                    <li>",
-                .("<strong>Fixed Effects:</strong> Use when between-study heterogeneity is minimal or you want to assume all studies estimate the same underlying effect size."),
+                .("<strong>Fixed Effects:</strong> Use only when a common sensitivity and specificity are substantively justified across all studies, not merely because observed heterogeneity appears small."),
                 "</li>\n                    <li>",
                 .("<strong>Method of Moments:</strong> Classical moment-based estimation method, useful for comparison with older meta-analyses or when computational resources are limited."),
                 "</li>\n                    <li>",
@@ -3548,7 +3575,7 @@ diagnosticmetaClass <- R6::R6Class(
                 "</li>\n                    <li>",
                 .("<strong>I[[SUP2]] 25-50%:</strong> Moderate heterogeneity - investigate potential sources"),
                 "</li>\n                    <li>",
-                .("<strong>I[[SUP2]] 50-75%:</strong> Substantial heterogeneity - pooling questionable"),
+                .("<strong>I[[SUP2]] 50-75%:</strong> Substantial heterogeneity - investigate sources via SROC and meta-regression rather than relying on the pooled point estimate alone"),
                 "</li>\n                    <li>",
                 .("<strong>I[[SUP2]] &gt; 75%:</strong> Considerable heterogeneity - a single pooled point is unlikely to describe the evidence; investigate thresholds, spectrum and reference standards, and report the SROC curve and prediction region"),
                 "</li>\n                </ul>\n            </div>\n            \n            <h4>",
@@ -3638,9 +3665,15 @@ diagnosticmetaClass <- R6::R6Class(
                 list(type = .("Positive LR"), range = ">10", interp = .("Strong evidence FOR disease when test positive")),
                 list(type = .("Positive LR"), range = "5-10", interp = .("Moderate evidence for disease")),
                 list(type = .("Positive LR"), range = "2-5", interp = .("Weak evidence for disease")),
+                list(type = .("Positive LR"), range = "1-2", interp = .("Minimal evidence for disease")),
+                list(type = .("Positive LR"), range = "=1", interp = .("Uninformative (leaves post-test odds unchanged)")),
+                list(type = .("Positive LR"), range = "<1", interp = .("Reversed direction (check coding and test direction)")),
                 list(type = .("Negative LR"), range = "<0.1", interp = .("Strong evidence AGAINST disease when test negative")),
                 list(type = .("Negative LR"), range = "0.1-0.2", interp = .("Moderate evidence against disease")),
-                list(type = .("Negative LR"), range = "0.2-0.5", interp = .("Weak evidence against disease"))
+                list(type = .("Negative LR"), range = "0.2-0.5", interp = .("Weak evidence against disease")),
+                list(type = .("Negative LR"), range = "0.5-1", interp = .("Minimal evidence against disease")),
+                list(type = .("Negative LR"), range = "=1", interp = .("Uninformative (leaves post-test odds unchanged)")),
+                list(type = .("Negative LR"), range = ">1", interp = .("Reversed direction (check coding and test direction)"))
             )
             for (i in seq_along(lr_guide)) {
                 table$setRow(rowNo = i, values = private$.tableValues(list(
@@ -3683,7 +3716,7 @@ diagnosticmetaClass <- R6::R6Class(
 
             if (has_estimates) {
                 table$setNote("explanation", sprintf(
-                    .("Sensitivity and specificity are test characteristics; predictive values depend on disease prevalence. Values calculated from pooled sensitivity (%s%%) and specificity (%s%%)."),
+                    .("Sensitivity and specificity are test characteristics; predictive values depend on disease prevalence. Values are plug-in estimates from pooled sensitivity (%s%%) and specificity (%s%%) without propagating uncertainty or establishing local calibration."),
                     private$.fmtPct(sens * 100),
                     private$.fmtPct(spec * 100)
                 ))
@@ -3751,8 +3784,12 @@ diagnosticmetaClass <- R6::R6Class(
 
             # library-audit 2026-09-16 OncoPath [INFO] DONE: no " [" inside .() - jmvcore's translator reads
             #   " [..]" as a context marker and cut these sentences short in any language without a catalog
+            zm <- private$.zero_margin
             plr_text <- if (is.finite(lr_pos)) {
-                if (lr_pos >= 1) {
+                if (isTRUE(zm$fp)) {
+                    paste0("<p>", sprintf(.("<strong>Positive Likelihood Ratio:</strong> %s - Largely set by the continuity correction (most studies report no false positives); not graded."),
+                            private$.fmtRatio(lr_pos)), "</p>")
+                } else if (lr_pos >= 1) {
                     paste0("<p>", sprintf(.("<strong>Positive Likelihood Ratio:</strong> %s - A positive test is %sx more likely in disease than healthy"),
                             private$.fmtRatio(lr_pos), private$.fmtRatio(lr_pos)), "</p>")
                 } else {
@@ -3764,7 +3801,10 @@ diagnosticmetaClass <- R6::R6Class(
             }
 
             nlr_text <- if (is.finite(lr_neg)) {
-                if (is.finite(inv_lr_neg) && lr_neg <= 1) {
+                if (isTRUE(zm$fn)) {
+                    paste0("<p>", sprintf(.("<strong>Negative Likelihood Ratio:</strong> %s - Largely set by the continuity correction (most studies report no false negatives); not graded."),
+                            private$.fmtRatio(lr_neg)), "</p>")
+                } else if (is.finite(inv_lr_neg) && lr_neg <= 1) {
                     paste0("<p>", sprintf(.("<strong>Negative Likelihood Ratio:</strong> %s - A negative test is %sx more likely in healthy than disease"),
                             private$.fmtRatio(lr_neg), private$.fmtRatio(inv_lr_neg)), "</p>")
                 } else if (is.finite(inv_lr_neg) && lr_neg > 1) {
@@ -3820,6 +3860,28 @@ diagnosticmetaClass <- R6::R6Class(
                     .("%s Positive LR %s%s and negative LR %s%s."),
                     copy_text, private$.fmtRatio(lr_pos), lr_fragment(lr_ci$plr),
                     private$.fmtRatio(lr_neg), lr_fragment(lr_ci$nlr)
+                )
+            }
+            if (identical(self$options$method, "fixed")) {
+                copy_text <- sprintf(
+                    .("%s Fixed-effects pooling was used; between-study heterogeneity was not modeled and no prediction interval is reported."),
+                    copy_text
+                )
+            }
+            if (isTRUE(zm$fn) && isTRUE(zm$fp)) {
+                copy_text <- sprintf(
+                    .("%s Most studies reported no false negatives and no false positives, so pooled sensitivity, specificity, and likelihood ratios are largely determined by the continuity correction."),
+                    copy_text
+                )
+            } else if (isTRUE(zm$fn)) {
+                copy_text <- sprintf(
+                    .("%s Most studies reported no false negatives, so pooled sensitivity and negative LR are largely determined by the continuity correction."),
+                    copy_text
+                )
+            } else if (isTRUE(zm$fp)) {
+                copy_text <- sprintf(
+                    .("%s Most studies reported no false positives, so pooled specificity and positive LR are largely determined by the continuity correction."),
+                    copy_text
                 )
             }
 
@@ -3897,13 +3959,17 @@ diagnosticmetaClass <- R6::R6Class(
             .("Meta-Analysis Summary"),
             sprintf(.("<strong>Analysis Type:</strong> Diagnostic test accuracy meta-analysis of %d studies"), private$.n_studies),
             .("Pooled Test Performance"),
-            if (under_1_in_1000(sens_pct))
+            if (isTRUE(zm$fn))
+                sprintf(.("<strong>Sensitivity:</strong> %s%% - Largely set by the continuity correction (most studies report no false negatives)"), sens_txt)
+            else if (under_1_in_1000(sens_pct))
                 sprintf(.("<strong>Sensitivity:</strong> %s%% - The test misses fewer than 1 in 1,000 patients with disease"), sens_txt)
             else if (per_1000(sens_pct))
                 sprintf(.("<strong>Sensitivity:</strong> %s%% - The test correctly identifies %.0f out of 1,000 patients with disease"), sens_txt, 10 * sens_pct)
             else
                 sprintf(.("<strong>Sensitivity:</strong> %s%% - The test correctly identifies %.0f out of 100 patients with disease"), sens_txt, sens_pct),
-            if (under_1_in_1000(spec_pct))
+            if (isTRUE(zm$fp))
+                sprintf(.("<strong>Specificity:</strong> %s%% - Largely set by the continuity correction (most studies report no false positives)"), spec_txt)
+            else if (under_1_in_1000(spec_pct))
                 sprintf(.("<strong>Specificity:</strong> %s%% - Fewer than 1 in 1,000 healthy individuals test positive"), spec_txt)
             else if (per_1000(spec_pct))
                 sprintf(.("<strong>Specificity:</strong> %s%% - The test correctly identifies %.0f out of 1,000 healthy individuals"), spec_txt, 10 * spec_pct)
@@ -4134,8 +4200,12 @@ diagnosticmetaClass <- R6::R6Class(
                         not_estimable = .("Rule-out power is governed by the negative likelihood ratio rather than by sensitivity alone, and LR- is not estimable here."),
                         correction = sprintf(.("Rule-out power is governed by the negative likelihood ratio rather than by sensitivity alone; here LR- = %s, but with no false negatives in most studies this value and its interval are set by the continuity correction rather than by the data, so it is not graded."), private$.fmtRatio(lr_neg))
                     ),
-                    if (nlr_key != "correction" && lr_spans(lr_ci$nlr, nlr_band)) lr_note(lr_ci$nlr)
+                    if (!(nlr_key %in% c("correction", "reversed", "neutral")) && lr_spans(lr_ci$nlr, nlr_band)) lr_note(lr_ci$nlr)
                 )
+            } else if (nlr_key == "correction") {
+                parts <- c(parts,
+                    sprintf(.("The pooled sensitivity (%s%%) and LR- (%s) are largely set by the continuity correction because most studies report no false negatives, so sensitivity is not translated into missed-patient counts and LR- is not graded."),
+                            sens_txt, private$.fmtRatio(lr_neg)))
             } else if (sens >= 80) {
                 parts <- c(parts,
                     sprintf(.("Pooled sensitivity of %s%% corresponds to about %.0f positive results per 100 people with disease."),
@@ -4185,8 +4255,12 @@ diagnosticmetaClass <- R6::R6Class(
                         not_estimable = .("Rule-in power is governed by the positive likelihood ratio rather than by specificity alone, and LR+ is not estimable here."),
                         correction = sprintf(.("Rule-in power is governed by the positive likelihood ratio rather than by specificity alone; here LR+ = %s, but with no false positives in most studies this value and its interval are set by the continuity correction rather than by the data, so it is not graded."), private$.fmtRatio(lr_pos))
                     ),
-                    if (plr_key != "correction" && lr_spans(lr_ci$plr, plr_band)) lr_note(lr_ci$plr)
+                    if (!(plr_key %in% c("correction", "reversed", "neutral")) && lr_spans(lr_ci$plr, plr_band)) lr_note(lr_ci$plr)
                 )
+            } else if (plr_key == "correction") {
+                parts <- c(parts,
+                    sprintf(.("The pooled specificity (%s%%) and LR+ (%s) are largely set by the continuity correction because most studies report no false positives, so specificity is not translated into false-alarm counts and LR+ is not graded."),
+                            spec_txt, private$.fmtRatio(lr_pos)))
             } else {
                 parts <- c(parts,
                     sprintf(.("Pooled specificity of %s%% corresponds to about %.0f positive results per 100 people without disease."),
@@ -4207,7 +4281,7 @@ diagnosticmetaClass <- R6::R6Class(
                         neutral  = .("<br><br><strong>The pooled positive LR of %s</strong> leaves the post-test odds of disease unchanged after a positive result."),
                         minimal  = .("<br><br><strong>Your positive LR of %s</strong> provides <em>minimal</em> evidence FOR disease when test is positive.")),
                         lr_pos_txt),
-                    if (!(spec >= 90) && lr_spans(lr_ci$plr, plr_band)) lr_note(lr_ci$plr),
+                    if ((!(spec >= 90) || plr_key %in% c("reversed", "neutral")) && lr_spans(lr_ci$plr, plr_band)) lr_note(lr_ci$plr),
                     if (lr_pos > 10) {
                         sprintf(.("A positive result increases disease probability substantially (multiplies pre-test odds by %sx)."),
                                 lr_pos_txt)
@@ -4231,7 +4305,7 @@ diagnosticmetaClass <- R6::R6Class(
                         neutral  = .("<strong>The pooled negative LR of %s</strong> leaves the post-test odds of disease unchanged after a negative result."),
                         minimal  = .("<strong>Your negative LR of %s</strong> provides <em>minimal</em> evidence AGAINST disease when test is negative.")),
                         lr_neg_txt),
-                    if (!(sens >= 90) && lr_spans(lr_ci$nlr, nlr_band)) lr_note(lr_ci$nlr),
+                    if ((!(sens >= 90) || nlr_key %in% c("reversed", "neutral")) && lr_spans(lr_ci$nlr, nlr_band)) lr_note(lr_ci$nlr),
                     if (lr_neg < 0.1 && lr_neg > 0) {
                         sprintf(.("A negative result substantially decreases disease probability (divides pre-test odds by %sx)."),
                                 private$.fmtRatio(1 / lr_neg))
@@ -4325,9 +4399,9 @@ diagnosticmetaClass <- R6::R6Class(
                 "</li>\n                        <li>",
                 .("Directly interpretable for clinical decision-making"),
                 "</li>\n                        <li>",
-                .("Preferred for meta-analyses with <em>homogeneous thresholds</em>"),
+                .("Models threshold variation across studies through the correlation between sensitivity and specificity (equivalent to Rutter-Gatsonis HSROC; Harbord et al. 2007)"),
                 "</li>\n                        <li>",
-                .("<strong>Use this when:</strong> Studies use the same diagnostic threshold"),
+                .("<strong>Use this when:</strong> Pooling diagnostic accuracy studies with either a common or varying diagnostic threshold (read the SROC curve and prediction region when thresholds vary)"),
                 "</li>\n                    </ul>\n\n                    <p>",
                 .("<strong>Holling Proportional-Hazards SROC Model:</strong>"),
                 "</p>\n                    <ul>\n                        <li>",
@@ -4337,7 +4411,7 @@ diagnosticmetaClass <- R6::R6Class(
                 "</li>\n                        <li>",
                 .("Reports tau<sup>2</sup> as between-study variation in diagnostic accuracy"),
                 "</li>\n                        <li>",
-                .("Uses adjusted profile maximum likelihood and is suitable for smaller study sets"),
+                .("Uses adjusted profile maximum likelihood (can be sensitive to convergence in small or sparse high-accuracy study sets)"),
                 "</li>\n                        <li>",
                 .("Is distinct from the Rutter-Gatsonis HSROC model"),
                 "</li>\n                    </ul>\n\n                    <p>",

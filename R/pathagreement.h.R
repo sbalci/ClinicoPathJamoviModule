@@ -582,7 +582,8 @@ pathagreementOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 default=NULL,
                 suggested=list(
                     "nominal",
-                    "ordinal"))
+                    "ordinal",
+                    "continuous"))
             private$..baselineModality <- jmvcore::OptionString$new(
                 "baselineModality",
                 baselineModality,
@@ -2045,7 +2046,11 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "agreementStabilityAnalysis",
                     "bootstrapCIType",
                     "bootstrapSamples",
-                    "seed"),
+                    "seed",
+                    "multiraterMethod",
+                    "krippMethod",
+                    "wght",
+                    "exct"),
                 columns=list(
                     list(
                         `name`="statistic", 
@@ -2325,6 +2330,7 @@ pathagreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "nStyleGroups",
                     "autoSelectGroups",
                     "referenceStandard",
+                    "referenceType",
                     "identifyDiscordant",
                     "discordantThreshold",
                     "raterCharacteristics",

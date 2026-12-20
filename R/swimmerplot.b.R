@@ -237,7 +237,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             }
 
             # Check if data appears to be numeric when Date/Time is selected
-            sample_data <- as.character(utils::head(dates[!is.na(dates)], 5))
+            non_blank <- dates[!is.na(dates) & nzchar(trimws(as.character(dates)))]
+            sample_data <- as.character(utils::head(non_blank, 5))
             is_numeric_like <- length(sample_data) > 0 && all(grepl("^-?\\d*\\.?\\d+$", sample_data))
             # Compact 8-digit dates (20230115) look numeric but are dates, and
             # lubridate reads them with the selected format. Refusing them sent
@@ -383,7 +384,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # Check for zero-duration events
             n_zero <- sum(spans == 0, na.rm = TRUE)
             if (n_zero > 0) {
-                private$.addNotice("WARNING", .("Implausible follow-up"), sprintf(
+                private$.addNotice("WARNING", .("Zero-duration follow-up"), sprintf(
                     .("Zero follow-up time for %d of %d patients. These may represent same-day events."),
                     n_zero, n_patients
                 ))
@@ -854,7 +855,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         ev_t <- en_x[!is.na(st_x) & st_x == "event"]
                         ce_t <- en_x[!is.na(st_x) & st_x == "censored"]
                         if (length(ev_t) > 0L && length(ce_t) > 0L &&
-                            max(ce_t, na.rm = TRUE) > min(ev_t, na.rm = TRUE)) {
+                            max(ce_t, na.rm = TRUE) >= min(ev_t, na.rm = TRUE)) {
                             n_ev_over <- n_ev_over + 1L
                         }
                     }
@@ -863,7 +864,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                             "WARNING",
                             .("Conflicting censoring status across episodes"),
                             sprintf(
-                                .("%d patient(s) have an event recorded on an earlier episode and a censored status on a later episode. The status at the latest episode is used for reverse Kaplan-Meier follow-up and status arrows; verify that follow-up coding is terminal."),
+                                .("%d patient(s) have conflicting event and censored statuses at the same or earlier episode end time. The status at the latest episode is used for reverse Kaplan-Meier follow-up and status arrows (with event taking precedence at ties); verify that follow-up coding is terminal."),
                                 n_ev_over))
                     }
                 }
@@ -964,14 +965,27 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             blank <- assigned & !nzchar(slot_names)
             slot_names[blank] <- slot_vars[blank]
 
-            # Colliding names are qualified by the variable they came from.
-            labels <- slot_names
-            dup <- assigned & nzchar(slot_names) &
-                   slot_names %in% slot_names[assigned][duplicated(slot_names[assigned])]
-            labels[dup] <- paste0(slot_names[dup], " (", slot_vars[dup], ")")
-
+            # Colliding names and duplicate variables are checked only among
+            # active slots (<= maxMilestones).
             max_ms <- self$options$maxMilestones
+            active <- assigned & seq_len(n_slots) <= max_ms
             ignored <- which(assigned & seq_len(n_slots) > max_ms)
+            labels <- slot_names
+            dup <- active & nzchar(slot_names) &
+                   slot_names %in% slot_names[active][duplicated(slot_names[active])]
+            labels[dup] <- paste0(slot_names[dup], " (", slot_vars[dup], ")")
+            # Guard against assigning the exact same column to multiple active slots.
+            dup_var <- active & nzchar(slot_vars) & duplicated(slot_vars)
+            if (any(dup_var)) {
+                dup_idx <- which(dup_var)
+                private$.addNotice(
+                    "WARNING",
+                    .("Duplicate milestone variable ignored"),
+                    sprintf(
+                        .("Milestone slot(s) %s use a variable already assigned to an earlier milestone slot and were skipped to avoid double-counting."),
+                        paste(dup_idx, collapse = ", ")))
+                labels[dup_var] <- paste0(slot_names[dup_var], " (slot ", dup_idx, ")")
+            }
             if (length(ignored) > 0) {
                 private$.addNotice(
                     "INFO",
@@ -980,19 +994,20 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         .("Milestone slot(s) %s have a variable assigned but 'Maximum milestones' is set to %d, so they are not shown. Raise it to include them."),
                         paste(ignored, collapse = ", "), max_ms))
             }
-            if (any(dup)) {
+            if (any(dup & !dup_var)) {
                 private$.addNotice(
                     "INFO",
                     .("Milestone names repeated"),
                     sprintf(
                         .("Milestone slot(s) %s share a name, so each is labeled with the variable it came from to keep them apart in the summary."),
-                        paste(which(dup), collapse = ", ")))
+                        paste(which(dup & !dup_var), collapse = ", ")))
             }
 
             for (i in 1:max_ms) {
                 date_opt <- paste0("milestone", i, "Date")
                 milestone_label <- labels[i]
 
+                if (dup_var[i]) next
                 if (!is.null(self$options[[date_opt]]) && nzchar(milestone_label)) {
 
                     # Read milestone values aligned 1-to-1 with `episodes` via .src_row,
@@ -1106,6 +1121,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         }
 
                         milestone_dates <- suppressWarnings(as.numeric(as.character(milestone_dates)))
+                        milestone_dates[!is.finite(milestone_dates)] <- NA_real_
 
                         # Adjust for relative display. Shift by original_start:
                         # start_time has already been zeroed by the relative
@@ -2056,8 +2072,11 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                             method = if (identical(kind, "pending")) "pending" else "unusable"))
             if (identical(kind, "empty")) return(observed)
 
-            status <- patient_summary$censor_status
-            if (is.null(status)) status <- rep(NA_character_, nrow(patient_summary))
+            status <- if ("censor_status" %in% names(patient_summary)) {
+                patient_summary$censor_status
+            } else {
+                rep(NA_character_, nrow(patient_summary))
+            }
             status <- status[valid_idx]
 
             # A patient with NO censoring value is left out of the reverse
@@ -2073,7 +2092,14 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         n_missing_status, length(status)))
                 fu <- fu[!is.na(status)]
                 status <- status[!is.na(status)]
-                if (length(fu) == 0) return(observed)
+                if (length(fu) == 0) {
+                    return(list(
+                        value = observed$value,
+                        method = "not_estimable",
+                        reason = .("No patient had a recorded censoring/event status at the latest episode."),
+                        reason_code = "missing_endpoint"
+                    ))
+                }
             }
 
             # Reverse KM: censored patients become the "events". The estimator
@@ -2183,7 +2209,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # One distinct number in {0, 1, 2} cannot show its coding: an all-1
             # column is all events under 0/1 and all censored under 1/2 (SW-7).
             # Any other single number (e.g., all 99) has no matching coding option.
-            if (!anyNA(num) && length(vals) == 1 && all(num %in% c(0, 1, 2))) return(done("pending", status))
+            if (!anyNA(num) && length(unique(num)) == 1 && all(num %in% c(0, 1, 2))) return(done("pending", status))
             if (!anyNA(num) && all(num %in% c(0, 1))) {
                 n <- suppressWarnings(as.numeric(raw))
                 status[!is.na(n)] <- ifelse(n[!is.na(n)] == 1, "event", "censored")
@@ -2300,6 +2326,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
 
             # Person-time analysis
             stats$total_person_time <- sum(patient_summary$person_time, na.rm = TRUE)
+            stats$mean_person_time <- if (nrow(patient_summary) > 0) mean(patient_summary$person_time, na.rm = TRUE) else NA_real_
             stats$mean_follow_up <- if (length(valid_follow_up) > 0) mean(valid_follow_up) else NA_real_
 
             # Response analysis if available
@@ -2386,10 +2413,10 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             
             # Person-time analysis
             interpretation$person_time <- sprintf(
-                .("Total person-time: %.1f %s. Average follow-up per patient: %.1f %s."),
+                .("Total person-time: %.1f %s. Mean person-time per patient: %.1f %s."),
                 stats$total_person_time,
                 private$.timeUnitWord(),
-                stats$mean_follow_up,
+                stats$mean_person_time %||% stats$mean_follow_up,
                 private$.timeUnitWord()
             )
             
@@ -2496,8 +2523,9 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         # this method does not know, so a new code degrades rather than vanishes.
         .followUpReasonText = function(code, fallback_text = "") {
             switch(as.character(code),
-                no_censoring = .("No patient was censored, so the reversed curve has no events and never reaches 50%. Every patient was observed to the terminal outcome, so the observed times are the complete follow-up."),
-                no_censoring_known = .("No patient with a recorded censoring status was censored, so the reversed curve has no events and never reaches 50%. The observed median shown covers every patient, including those with no recorded status."),
+                no_censoring = .("No patient was censored, so the reversed Kaplan-Meier curve has no events and never reaches 50%. Because every patient reached the terminal outcome, potential study follow-up is not identifiable from event times alone; the value shown is the median observed time to event."),
+                no_censoring_known = .("No patient with a recorded censoring status was censored, so the reversed Kaplan-Meier curve has no events and never reaches 50%. Potential study follow-up is not identifiable from event times alone; the observed median shown covers every patient, including those with no recorded status."),
+                missing_endpoint = .("No patient had a recorded censoring/event status at the latest episode, so reverse Kaplan-Meier follow-up could not be estimated."),
                 never_reaches_50 = .("The reversed Kaplan-Meier curve never falls to 50%, so its median is undefined. That depends on WHEN patients were still under observation, not merely how many: a few censored late can make the median estimable while many censored early cannot."),
                 fallback_text)
         },
@@ -2717,7 +2745,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                     )
                     private$.addNotice('INFO', .("Keep going - a few variables to add"),
                         paste(c(still_empty,
-                                .("Fill them in under Core Data Variables and the plot will appear.")),
+                                .("Fill them in at the top of the panel and the plot will appear.")),
                               collapse = " "))
                 }
 
@@ -2822,16 +2850,16 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 # This used to be gated on dates alone, so raw numeric times with
                 # Relative off drew the median and protocol lines at duration
                 # values on a study-time axis and said nothing.
-                is_date_scale <- inherits(patient_data$start_time, c("Date", "POSIXct"))
+                is_date_scale <- inherits(patient_data$start_time, c("Date", "POSIXct", "POSIXlt"))
                 if (!private$.isDurationAxis(patient_data) &&
                     self$options$referenceLines %in% c("median", "protocol")) {
                     advice <- if (is_date_scale)
-                        .("Use 'Custom time' with 'Custom Reference Date' or a time offset instead.")
+                        .("Use 'Custom time' with 'Custom reference date' or a time offset instead.")
                     else
-                        .("Switch Time Display to 'Relative (all start from 0)' to show them, or use 'Custom time'.")
+                        .("Switch 'Time display mode' to 'Relative (all start from 0)' to show them, or use 'Custom time'.")
                     private$.addNotice("WARNING",
                         .("Reference lines on an absolute axis"),
-                        paste(.("Median/Protocol reference lines measure a duration from each patient's own start, so they cannot be placed on an absolute axis where patients begin at different points."),
+                        paste(.("Median/Protocol reference lines measure a duration from each patient's own start, so they cannot be placed on an absolute axis whose origin is not shared at zero."),
                               advice))
                 }
                 if (is_date_scale && identical(self$options$timeDisplay, "absolute")) {
@@ -3116,6 +3144,13 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 return()
             }
 
+            known_resp <- c("CR", "PR", "SD", "PD", "NE")
+            present_resp <- unique(as.character(patient_summary$response))
+            patient_summary$response <- factor(
+                as.character(patient_summary$response),
+                levels = c(known_resp[known_resp %in% present_resp],
+                           sort(setdiff(present_resp, known_resp)))
+            )
             person_time_data <- patient_summary %>%
                 dplyr::group_by(response) %>%
                 dplyr::summarise(
@@ -3329,7 +3364,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         # contradict the reason printed after it.
                         trimws(paste(
                             if (identical(stats$median_followup_reason_code, "no_censoring"))
-                                .("Plain median of the observed durations, because no patient was censored.")
+                                .("Plain median of the observed times to event, because no patient was censored.")
                             else
                                 .("Plain median of the observed durations, because the reverse Kaplan-Meier estimate was not available. Read it as the median time to event-or-censoring, not as the length of follow-up."),
                             private$.followUpReasonText(
@@ -3509,7 +3544,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # read "OR = Inf" with no interval while fisher.test had returned
             # (1.20, Inf). .followUpCIText solved this for the reverse-KM median;
             # format each bound independently here too.
-            fmt <- function(x) if (is.finite(x)) sprintf("%.2f", x) else .("NR")
+            fmt <- function(x) if (is.finite(x)) sprintf("%.2f", x) else "Inf"
             est_txt <- if (is.finite(est)) sprintf("%.2f", est) else .("not estimable (a zero cell)")
             # Level names come from the user's data and this string is a table
             # CELL, which jamovi renders with renderMode = "rich".
@@ -3872,7 +3907,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         ))
                         summary_export <- rbind(summary_export, data.frame(
                             metric = .rocLabel(paste0(response, "_percent"), note = FALSE),
-                            value = stats$response_percentages[[response]],
+                            value = round(stats$response_percentages[[response]], 1),
                             stringsAsFactors = FALSE
                         ))
                     }
@@ -4124,7 +4159,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         xend = xend,
                         y = patient_id
                     ),
-                    colour = "darkgreen",
+                    colour = if (identical(opts$theme, "ggswim_dark")) "#66CC66" else "darkgreen",
                     linewidth = 1.5,
                     alpha = 0.7
                 )
@@ -4152,6 +4187,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
 
             # Apply color palette (colorblind-safe options)
             color_pal <- opts$colorPalette %||% self$options$colorPalette
+            na_col <- if (identical(opts$theme, "ggswim_dark")) "grey65" else "grey50"
             if (!is.null(color_pal) && color_pal != "default") {
                 # Suppress ggplot2's "Scale for colour/fill is already present"
                 # message when overriding ggtheme's built-in scales.
@@ -4161,26 +4197,27 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         n_lv <- if ("response" %in% names(patient_data))
                             length(unique(stats::na.omit(as.character(patient_data$response)))) else 1L
                         cols <- jmvcore::colorPalette(max(n_lv, 1L), pal %||% "jmv", "color")
-                        p + ggplot2::scale_color_manual(values = unname(cols)) +
-                            ggplot2::scale_fill_manual(values = unname(cols))
+                        p + ggplot2::scale_color_manual(values = unname(cols), na.value = na_col) +
+                            ggplot2::scale_fill_manual(values = unname(cols), na.value = na_col)
                     } else if (color_pal == "viridis") {
-                        p + ggplot2::scale_color_viridis_d(option = "D", end = 0.9) +
-                            ggplot2::scale_fill_viridis_d(option = "D", end = 0.9)
+                        p + ggplot2::scale_color_viridis_d(option = "D", end = 0.9, na.value = na_col) +
+                            ggplot2::scale_fill_viridis_d(option = "D", end = 0.9, na.value = na_col)
                     } else if (color_pal == "contrast") {
-                        contrast_colors <- c("#000000", "#E69F00", "#56B4E9", "#009E73",
+                        first_c <- if (identical(opts$theme, "ggswim_dark")) "#FFFFFF" else "#000000"
+                        contrast_colors <- c(first_c, "#E69F00", "#56B4E9", "#009E73",
                                             "#F0E442", "#0072B2", "#D55E00", "#CC79A7")
                         n_lvl <- if ("response" %in% names(patient_data))
                             length(unique(stats::na.omit(as.character(patient_data$response)))) else 0
                         if (n_lvl > length(contrast_colors)) {
-                            p + ggplot2::scale_color_viridis_d(option = "D", end = 0.9) +
-                                ggplot2::scale_fill_viridis_d(option = "D", end = 0.9)
+                            p + ggplot2::scale_color_viridis_d(option = "D", end = 0.9, na.value = na_col) +
+                                ggplot2::scale_fill_viridis_d(option = "D", end = 0.9, na.value = na_col)
                         } else {
-                            p + ggplot2::scale_color_manual(values = contrast_colors) +
-                                ggplot2::scale_fill_manual(values = contrast_colors)
+                            p + ggplot2::scale_color_manual(values = contrast_colors, na.value = na_col) +
+                                ggplot2::scale_fill_manual(values = contrast_colors, na.value = na_col)
                         }
                     } else if (color_pal == "monochrome") {
-                        p + ggplot2::scale_color_grey(start = 0.2, end = 0.8) +
-                            ggplot2::scale_fill_grey(start = 0.2, end = 0.8)
+                        p + ggplot2::scale_color_grey(start = 0.2, end = 0.8, na.value = na_col) +
+                            ggplot2::scale_fill_grey(start = 0.2, end = 0.8, na.value = na_col)
                     } else {
                         p
                     }
@@ -4188,7 +4225,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             }
 
             # Add labels with clinical context
-            is_date_scale <- inherits(patient_data$start_time, c("Date", "POSIXct"))
+            is_date_scale <- inherits(patient_data$start_time, c("Date", "POSIXct", "POSIXlt"))
             x_label <- if (is_date_scale) .("Date") else .fmt(.("Time ({unit})"), unit = private$.timeUnitWord(opts$timeUnit))
             p <- p + ggplot2::labs(
                 title = .("Patient Timeline Analysis"),
@@ -4218,7 +4255,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         },
         
         .addReferenceLines = function(p, opts, stats, patient_data) {
-            is_date_scale <- inherits(patient_data$start_time, c("Date", "POSIXct"))
+            is_date_scale <- inherits(patient_data$start_time, c("Date", "POSIXct", "POSIXlt"))
             duration_axis <- private$.isDurationAxis(patient_data)
             if (opts$referenceLines == "median") {
                 if (duration_axis) {
@@ -4361,7 +4398,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                         "INFO",
                         .("Sort order overridden"),
                         sprintf(
-                            .("Patients are ordered by the Sort Variable '%s'. The Sort Order setting is not applied while a Sort Variable is selected; clear it to sort by duration, patient ID or response."),
+                            .("Patients are ordered by 'Sort by Variable (optional)' ('%s'). The 'Sort order' setting is not applied while a sort variable is selected; clear it to sort by duration, patient ID or response."),
                             sv))
                 }
             } else if (self$options$sortOrder == "patient_id") {
@@ -4535,21 +4572,20 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             fu_method <- stats$median_followup_method %||% "observed"
             fu_value  <- if (identical(fu_method, "reverse_km"))
                 stats$median_followup_km else stats$median_duration
-            # library-audit 2026-09-16 OncoPath [LOW] DEFERRED: the follow-up label is spliced into sentences via %s;
-            #   revisit when these sentences are next rewritten or translated (guide section 9)
-            # A reverse-KM median that could not be estimated is not follow-up:
-            # the pasted text must not call the observed median "follow-up"
-            # (release review SW-2). With no patient censored it is.
             if (identical(fu_method, "not_estimable") &&
-                !identical(stats$median_followup_reason_code, "no_censoring"))
+                identical(stats$median_followup_reason_code, "no_censoring")) {
+                fu_method <- "no_censoring_fu"
+            } else if (identical(fu_method, "not_estimable")) {
                 fu_method <- "not_estimable_fu"
+            }
             fu_label  <- switch(
                 fu_method,
+                no_censoring_fu  = .("median observed time to event (all patients had the event; reverse Kaplan-Meier follow-up is undefined)"),
                 not_estimable_fu = .("median observed time (the reverse Kaplan-Meier median follow-up could not be estimated, so this is not the length of follow-up)"),
-                reverse_km   = .("median follow-up (reverse Kaplan-Meier)"),
-                pending      = .("median observed follow-up duration (censoring coding not chosen)"),
-                unusable     = .("median observed follow-up duration (censoring variable not readable with this coding)"),
-                .("median observed follow-up duration")
+                reverse_km       = .("median follow-up (reverse Kaplan-Meier)"),
+                pending          = .("median observed duration (censoring coding not chosen; censoring not accounted for)"),
+                unusable         = .("median observed duration (censoring variable not readable with this coding; censoring not accounted for)"),
+                .("median observed duration (censoring not accounted for)")
             )
 
             # The interval belongs in the pasted sentence too - it was computed,
@@ -4575,17 +4611,19 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             n_pat_text <- if (isTRUE(stats$n_patients == 1)) .("1 patient")
                           else sprintf(.("%d patients"), stats$n_patients)
 
+            pt_text <- if (isTRUE(self$options$personTimeAnalysis))
+                sprintf(.("Total person-time was %.1f %s."), stats$total_person_time, private$.timeUnitWord())
+                else ""
             basic_text <- sprintf(
-                .("Patient timelines were analyzed using swimmer plots to visualize treatment courses and clinical outcomes. The study included %s with a %s of %s; observed durations ranged from %.1f to %.1f %s. Total person-time was %.1f %s."),
+                .("Patient timelines were analyzed using swimmer plots to visualize treatment courses and clinical outcomes. The study included %s with a %s of %s; observed durations ranged from %.1f to %.1f %s."),
                 n_pat_text,
                 fu_label,
                 fu_value_text,
                 stats$min_duration,
                 stats$max_duration,
-                private$.timeUnitWord(),
-                stats$total_person_time,
                 private$.timeUnitWord()
             )
+            if (nzchar(pt_text)) basic_text <- paste(basic_text, pt_text)
 
             # Add response analysis if available
             response_text <- ""

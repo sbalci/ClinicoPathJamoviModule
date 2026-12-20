@@ -1664,7 +1664,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 options=options,
                 name="calculatedtime",
                 title="Add Calculated Time to Data",
-                varTitle="`Calculated Time in Multivariable Survival Function - from ${ dxdate } to { fudate }`",
+                varTitle="`Calculated Time in Multivariable Survival Function - from ${ dxdate } to ${ fudate }`",
                 varDescription="Calculated Time from given Dates in Multivariable Survival Analysis",
                 clearWith=list(
                     "calculatedtime",
@@ -1693,7 +1693,7 @@ multisurvivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 name="outcomeredefined",
                 title="Add Redefined Outcome to Data",
                 measureType="nominal",
-                varTitle="`Redefined Outcome in Multivariable Survival Function - from ${ outcome } for analysis { analysistype }`",
+                varTitle="`Redefined Outcome in Multivariable Survival Function - from ${ outcome } for analysis ${ analysistype }`",
                 varDescription="Redefined Outcome from Outcome based on Analysis Type in Multivariable Survival Analysis",
                 clearWith=list(
                     "outcomeredefined",

@@ -107,7 +107,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           values <- values[ord]
 
           burden <- 100 + values
-          nadir_burden <- cummin(burden)
+          nadir_burden <- pmin(100, cummin(burden))
           # After a complete response the nadir is zero, so a relative increase is
           # undefined; any burden above zero is then the lesion reappearing, which
           # RECIST v1.1 counts as progression. (Returning NA here censored every
@@ -179,12 +179,13 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             patient_ids <- unique(ids[keep_id])
             patient_groups <- split(kept, factor(match(ids[keep_id], patient_ids),
                                                 levels = seq_along(patient_ids)))
-            # Detect per-visit categories at the dataset level (post-baseline rows)
-            # so a patient whose post-baseline visits happen to share one category
-            # (e.g. PD then PD) is still treated consistently with the rest of the cohort.
+            # Detect per-visit categories at the dataset level from distinct
+            # evaluable post-baseline categories (CR/PR/SD/PD), so a static BOR
+            # repeated across visits is not flipped by a single NE row.
+            eval_cats <- c("CR", "PR", "SD", "PD")
             dataset_per_visit <- any(vapply(patient_groups, function(i) {
               ti <- times_all[i]; ci <- cats_all[i]
-              ok_c <- !is.na(ti) & ti > 0 & !is.na(ci) & ci %in% recognised_cats
+              ok_c <- !is.na(ti) & ti > 0 & !is.na(ci) & ci %in% eval_cats
               length(unique(ci[ok_c])) > 1L
             }, logical(1)))
             one_patient <- function(t, v, m, c_vec) {
@@ -194,21 +195,37 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               o <- order(t, ifelse(is.na(v), Inf, -v))
               t <- t[o]; v <- v[o]; c_vec <- c_vec[o]   # same tie rule as .progressionTimes
               per_visit_cats <- dataset_per_visit
-              has_visit_cat <- per_visit_cats & c_vec %in% recognised_cats
-              supplied_visit_times <- t[t > 0 & has_visit_cat]
-              num_first_pd <- private$.firstProgression(t[!is.na(v)], v[!is.na(v)], m,
+              has_visit_cat <- per_visit_cats & !is.na(c_vec) & c_vec %in% recognised_cats
+              # An NE/UNKNOWN visit (even if it carries a partial measurement)
+              # is not an adequate assessment and must not affect nadir,
+              # progression, best response, or censoring time.
+              is_ne_visit <- !is.na(c_vec) & c_vec == "UNKNOWN"
+              t_adq <- t[!is_ne_visit]
+              v_adq <- v[!is_ne_visit]
+              c_adq <- c_vec[!is_ne_visit]
+              supplied_visit_times <- if (per_visit_cats) {
+                t_adq[t_adq > 0 & !is.na(c_adq) & c_adq %in% eval_cats]
+              } else {
+                numeric(0)
+              }
+              num_first_pd <- private$.firstProgression(t_adq[!is.na(v_adq)], v_adq[!is.na(v_adq)], m,
                                                         supplied_visit_times)
-              cat_first_pd <- if (per_visit_cats && any(t > 0 & !is.na(c_vec) & c_vec == "PD"))
-                min(t[t > 0 & !is.na(c_vec) & c_vec == "PD"]) else Inf
+              cat_first_pd <- if (per_visit_cats && any(t_adq > 0 & !is.na(c_adq) & c_adq == "PD"))
+                min(t_adq[t_adq > 0 & !is.na(c_adq) & c_adq == "PD"]) else Inf
               first_pd <- min(num_first_pd, cat_first_pd)
-              post <- t > 0 & t <= first_pd
+              post <- t > 0 & !is_ne_visit & t <= first_pd
+              # When a progression (supplied or numeric) occurs at a duplicated
+              # timestamp, PD takes precedence over a conflicting row at that visit.
+              if (is.finite(first_pd)) {
+                post <- post & t < first_pd
+              }
               post_v <- post & !is.na(v)
               best <- if (any(post_v)) min(v[post_v]) else NA_real_
               ttb <- if (any(post_v)) t[post_v][which.min(v[post_v])] else NA_real_
-              t_meas <- t[!is.na(v) & t >= 0]
-              # An NE/unknown visit without a measurement is not an adequate
-              # assessment, so it cannot extend censoring or follow-up.
-              t_nonneg <- t[t >= 0 & (!is.na(v) | (!is.na(c_vec) & c_vec %in% c("CR", "PR", "SD", "PD")))]
+              t_meas <- t_adq[!is.na(v_adq) & t_adq >= 0]
+              # An NE/unknown visit (with or without a measurement) is not an
+              # adequate assessment, so it cannot extend censoring or follow-up.
+              t_nonneg <- t_adq[t_adq >= 0 & (!is.na(v_adq) | (!is.na(c_adq) & c_adq %in% eval_cats))]
               last <- if (per_visit_cats && length(t_nonneg) > 0L) {
                 max(t_nonneg)
               } else if (length(t_meas) > 0L) {
@@ -219,26 +236,26 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 NA_real_
               }
               # Use the numeric threshold only at visits with no supplied
-              # category. A conflicting response at a supplied PD visit cannot
-              # start a response, even when it appears on an earlier row.
-              numeric_response <- !(t %in% supplied_visit_times) & !is.na(v) & v <= pr_thr
-              supplied_response <- has_visit_cat & c_vec %in% c("CR", "PR")
-              resp <- post & t < cat_first_pd & (supplied_response | numeric_response)
+              # category. A conflicting response at a supplied or numeric PD
+              # visit cannot start a response, even when it appears on an earlier row.
+              numeric_response <- !is_ne_visit & !(t %in% supplied_visit_times) & !is.na(v) & v <= pr_thr
+              supplied_response <- has_visit_cat & !is_ne_visit & c_vec %in% c("CR", "PR")
+              resp <- post & (supplied_response | numeric_response)
               if (!any(resp)) {
                 return(c(ttr = NA_real_, dor = NA_real_, event = NA_real_,
                          best = best, ttb = ttb, last = last))
               }
               first <- min(t[resp])
               if (is.na(last) || last < first) last <- first
-              t_num <- t[!is.na(v)]
-              v_num <- v[!is.na(v)]
+              t_num <- t_adq[!is.na(v_adq)]
+              v_num <- v_adq[!is.na(v_adq)]
               # Match .firstProgression(): inject implicit (0, 0) baseline when absent
               if (length(t_num) > 0L && !any(t_num == 0)) {
                 t_num <- c(0, t_num)
                 v_num <- c(0, v_num)
               }
               prog_num <- private$.progressionTimes(t_num, v_num, first, m, supplied_visit_times)
-              prog_cat <- if (per_visit_cats) t[t > first & !is.na(c_vec) & c_vec == "PD"] else numeric(0)
+              prog_cat <- if (per_visit_cats) t_adq[t_adq > first & !is.na(c_adq) & c_adq == "PD"] else numeric(0)
               prog <- sort(unique(c(prog_num, prog_cat)))
               if (length(prog) > 0)
                 c(ttr = first, dor = min(prog) - first, event = 1, best = best, ttb = ttb, last = last)
@@ -281,7 +298,12 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               km <- tryCatch({
                 fit <- survival::survfit(
                   survival::Surv(metrics$duration_of_response, metrics$duration_censored) ~ 1)
-                summary(fit)$table[c("median", "0.95LCL", "0.95UCL")]
+                tbl <- summary(fit)$table
+                pick_col <- function(pat) {
+                  hit <- grep(pat, names(tbl), ignore.case = TRUE, value = TRUE)
+                  if (length(hit) == 0L) NA_real_ else suppressWarnings(as.numeric(unname(tbl[[hit[[1]]]])))
+                }
+                c(pick_col("^median$"), pick_col("LCL|lower"), pick_col("UCL|upper"))
               }, error = function(e) c(NA_real_, NA_real_, NA_real_))
               km_median_dor <- unname(km[1]); km_lcl <- unname(km[2]); km_ucl <- unname(km[3])
             }
@@ -432,7 +454,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           seq_times <- if (has_time) {
             split(tv_num[o], factor(match(ids_all[o], u), levels = seq_along(u)))
           } else NULL
-          multi <- vapply(seqs, function(s) length(unique(s)) > 1L, logical(1))
+          multi <- vapply(seqs, function(s) length(unique(s[s %in% c("CR", "PR", "SD", "PD")])) > 1L, logical(1))
           num_first_pd <- attr(wdf, "num_first_pd")
           ranks <- c("CR", "PR", "SD", "PD")
           derive <- function(s) {
@@ -624,7 +646,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 ystart = df$response[on_idx],
                 stringsAsFactors = FALSE
               )
-              on_df$yend <- on_df$ystart + ifelse(on_df$ystart >= 0, 8, -8)
+              on_df$yend <- on_df$ystart + ifelse(on_df$ystart >= 0, 1, -1) *
+                max(diff(range(df$response, na.rm = TRUE)) * 0.05, 8)
               plot <- plot +
                 ggplot2::geom_segment(
                   data = on_df,
@@ -967,7 +990,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           if (raw_like) {
             # Fatal: every category and rate computed from raw sizes read as
             # percentages is wrong (an example saved this way showed ORR 0%).
-            private$.rejectRun(.("The data input type is Percentage changes, but the time = 0 values are not 0%: these look like raw tumor measurements. Set Data Input Type to Raw measurements so percent changes are computed from the baseline."))
+            private$.rejectRun(.("The data input type is Percentage changes, but the time = 0 values are not 0%: these look like raw tumor measurements. Set Input type to Raw measurements so percent changes are computed from the baseline."))
           } else {
             if (!is.null(timeVar) && timeVar %in% names(df)) {
               tv <- jmvcore::toNumeric(df[[timeVar]])
@@ -975,7 +998,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               if (any(at0_nonzero)) {
                 nz_ids <- unique(.patientIDLabels(df[[patientID]][at0_nonzero]))
                 private$.addNotice("WARNING", .("Non-zero values at time = 0"),
-                  sprintf(.("%d patient(s) have a non-zero percent change at time = 0 (%s). In percentage mode, time = 0 is the baseline (0%% by definition); non-zero values at time = 0 are excluded from post-baseline best response but still anchor the progression nadir, which can trigger premature progression."),
+                  sprintf(.("%d patient(s) have a non-zero percent change at time = 0 (%s). In percentage mode, time = 0 is the baseline (0%% by definition); non-zero values at time = 0 are excluded from post-baseline best response. Negative values can lower the progression nadir and trigger premature progression; positive values are capped at the 100%% baseline nadir."),
                           length(nz_ids), paste(utils::head(nz_ids, 10), collapse = ", ")))
               }
             }
@@ -985,7 +1008,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               # change) made every patient PD with nothing said.
               # (>= 0: raw sizes include 0 mm for a complete response)
               private$.addNotice("STRONG_WARNING", .("No value below zero"),
-                .("Every response value is 0 or above. Read as percent changes, no tumor shrank, so no patient can be a complete or partial response. If 100 means no change (tumor size as a percent of baseline), subtract 100 from every value. If these are raw tumor sizes, set Data input type to Raw measurements with a time variable whose baseline is 0. If they are genuine percent changes, the categories stand."))
+                .("Every response value is 0 or above. Read as percent changes, no tumor shrank, so no patient can be a complete or partial response. If 100 means no change (tumor size as a percent of baseline), subtract 100 from every value. If these are raw tumor sizes, set Input type to Raw measurements with a time variable whose baseline is 0. If they are genuine percent changes, the categories stand."))
             }
           }
           invisible(NULL)
@@ -1253,9 +1276,29 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           }
         }
 
-        # For percentage data, handle invalid shrinkage and large growth
+        # For percentage data, handle invalid shrinkage, duplicate time=0, and large growth
         if (inputType == "percentage") {
           df[[responseVar]] <- jmvcore::toNumeric(df[[responseVar]])
+
+          if (!is.null(timeVar) && timeVar %in% names(df)) {
+            pid_vec <- df[[patientID]]
+            tv_vec <- jmvcore::toNumeric(df[[timeVar]])
+            pid_levels <- unique(pid_vec)
+            is_base_row <- !is.na(tv_vec) & tv_vec == 0
+            base_counts <- vapply(pid_levels, function(p) {
+              sum(is_base_row[if (is.na(p)) is.na(pid_vec) else (!is.na(pid_vec) & pid_vec == p)])
+            }, integer(1))
+            dup_baseline <- pid_levels[base_counts > 1L]
+            if (length(dup_baseline) > 0) {
+              validation_messages <- c(validation_messages, paste0(
+                "<br>",
+                sprintf(.("Error: %d patient(s) have more than one baseline (time = 0) row: %s. Each patient must have exactly one baseline row. Keep a single time = 0 value per patient."),
+                        length(dup_baseline),
+                        paste(htmltools::htmlEscape(.patientIDLabels(utils::head(dup_baseline, 10))), collapse = ", "))
+              ))
+              data_valid <- FALSE
+            }
+          }
 
           # Check for invalid shrinkage (< RECIST CR threshold)
           invalid_shrinkage <- df %>%
@@ -1558,24 +1601,29 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           unique_pids <- unique(processed_df[[patientID]])
           patient_group <- match(processed_df[[patientID]], unique_pids)
           recognised_cats <- c("CR", "PR", "SD", "PD", "UNKNOWN")
+          eval_cats <- c("CR", "PR", "SD", "PD")
           dataset_per_visit <- FALSE
+          bad_ids <- attr(processed_df, "bad_raw_ids")
           if (!is.null(cv_df)) {
-            post_c_ok <- !is.na(tv) & tv > 0 & !is.na(cv_df) & cv_df %in% recognised_cats
+            in_valid_pt <- if (length(bad_ids) > 0) !(processed_df[[patientID]] %in% bad_ids) else rep(TRUE, nrow(processed_df))
+            post_c_ok <- in_valid_pt & !is.na(tv) & tv > 0 & !is.na(cv_df) & cv_df %in% eval_cats
             if (any(post_c_ok)) {
               per_pt_n <- vapply(split(cv_df[post_c_ok], patient_group[post_c_ok]),
                                  function(x) length(unique(x)), integer(1))
               dataset_per_visit <- any(per_pt_n > 1L)
             }
           }
+          is_ne_visit <- if (!is.null(cv_df)) !is.na(cv_df) & cv_df == "UNKNOWN" else rep(FALSE, nrow(processed_df))
           grp_splits <- split(seq_len(nrow(processed_df)), patient_group)
           num_pd_vec <- vapply(grp_splits, function(i) {
+            i_adq <- i[!is_ne_visit[i]]
             # Supplied categories take precedence at their own visits. Keep
             # using the numerical rule where no recognized category is supplied.
             supplied_visit_times <- if (dataset_per_visit) {
-              tv[i][!is.na(tv[i]) & tv[i] > 0 & cv_df[i] %in% recognised_cats]
+              tv[i_adq][!is.na(tv[i_adq]) & tv[i_adq] > 0 & cv_df[i_adq] %in% eval_cats]
             } else numeric(0)
-            private$.firstProgression(tv[i], processed_df$response[i],
-                                      processed_df$min_abs_pct[i][!is.na(processed_df$min_abs_pct[i])][1],
+            private$.firstProgression(tv[i_adq], processed_df$response[i_adq],
+                                      processed_df$min_abs_pct[i_adq][!is.na(processed_df$min_abs_pct[i_adq])][1],
                                       supplied_visit_times)
           }, numeric(1))
           num_pd_by_id <- list(id = unique_pids[as.integer(names(num_pd_vec))], time = unname(num_pd_vec))
@@ -1590,7 +1638,29 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             pd_t
           }, numeric(1))
           names(first_pd) <- names(grp_splits)
-          post <- post & tv <= first_pd[as.character(patient_group)]
+          fpd_row <- first_pd[as.character(patient_group)]
+          # Exclude NE visits carrying measurements from competing for the best bar.
+          post <- post & !is_ne_visit & tv <= fpd_row
+          # At a duplicated timestamp where numeric PD occurs, keep only the
+          # largest value at first_pd when no earlier post-baseline visit exists;
+          # otherwise drop conflicting rows at first_pd so PD takes precedence.
+          if (any(is.finite(fpd_row) & post & tv == fpd_row)) {
+            keep_tie <- rep(TRUE, length(post))
+            for (gn in names(grp_splits)) {
+              fpd_g <- first_pd[[gn]]
+              if (!is.finite(fpd_g)) next
+              i <- grp_splits[[gn]]
+              i_post <- i[post[i]]
+              if (any(tv[i_post] < fpd_g)) {
+                keep_tie[i_post[tv[i_post] == fpd_g]] <- FALSE
+              } else if (sum(tv[i_post] == fpd_g) > 1L) {
+                i_at <- i_post[tv[i_post] == fpd_g]
+                max_pos <- which.max(processed_df$response[i_at])
+                keep_tie[i_at[-max_pos]] <- FALSE
+              }
+            }
+            post <- post & keep_tie
+          }
         }
         df_waterfall <- processed_df[post, , drop = FALSE] %>%
           dplyr::group_by(!!rlang::sym(patientID)) %>%
@@ -1916,8 +1986,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           "<br><br>",
           "<b>", .("Required Variables:"), "</b>",
           "<br>- <b>", .("Patient ID:"), "</b> ", .("Unique identifier for each patient"),
-          "<br>- <b>", .("Response Value:"), "</b> ", .("Either percentage change or raw measurements"),
-          "<br>- <b>", .("Time Variable:"), "</b> ", .("Required for raw measurements, for several rows per patient (visits), and for the spider plot (e.g., months from baseline)"),
+          "<br>- <b>", .("Response Measurement:"), "</b> ", .("Either percentage change or raw measurements"),
+          "<br>- <b>", .("Time Variable (if used):"), "</b> ", .("Required for raw measurements, for several rows per patient (visits), and for the spider plot (e.g., months from baseline)"),
           "<br><br>",
           "<b>", .("Data Format Examples:"), "</b>
         <pre>
@@ -1964,7 +2034,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           if (!is.null(self$options$patientID) || !is.null(self$options$responseVar)) {
             still_empty <- c(
               if (is.null(self$options$patientID)) .("Patient ID is still empty."),
-              if (is.null(self$options$responseVar)) .("Response Value is still empty.")
+              if (is.null(self$options$responseVar)) .("Response Measurement is still empty.")
             )
             private$.addNotice("INFO", .("Keep going - a few variables to add"),
               paste(c(still_empty,
@@ -1974,7 +2044,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           if (!isTRUE(self$options$enableGuidedMode)) {
             todo <- paste0(todo,
                            paste0("<br><br>",
-                           .("To start analysis select <b>Patient ID</b> and <b>Response Value</b>"))
+                           .("To start analysis select <b>Patient ID</b> and <b>Response Measurement</b>"))
             )
             self$results$todo$setContent(todo)
           }
@@ -2565,12 +2635,15 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               rdt$setRow(rowKey = "ttr", values = private$.tableValues(list(
                 metric = .("Median time to first response (TTR)"),
                 value = s$median_time_to_response,
-                detail = sprintf(.("RECIST PR or better; n=%d responders"), s$n_responders))))
+                detail = sprintf(.("RECIST PR or better; %s; n=%d responders"), unit, s$n_responders))))
               rdt$setRow(rowKey = "dor_naive", values = private$.tableValues(list(
                 metric = .("Median duration of response (naive)"),
-                value = s$median_duration_of_response,
-                detail = sprintf(.("Ignores censoring; n=%d with duration data"),
-                                 s$n_with_duration_data))))
+                value = if (no_followup) "" else s$median_duration_of_response,
+                detail = if (no_followup)
+                  .("Not estimable: no responder has an assessment after the first response")
+                else
+                  sprintf(.("Ignores censoring; %s; n=%d with duration data"),
+                          unit, s$n_with_duration_data))))
               rdt$setRow(rowKey = "dor_km", values = private$.tableValues(list(
                 metric = .("Median duration of response (Kaplan-Meier)"),
                 value = s$km_median_duration_of_response,
@@ -2585,7 +2658,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                   sprintf(.("Censoring-aware; %d progression events; %s"),
                           s$n_duration_events, ci_text))))
               rdt$setNote("dor",
-                .("DoR is measured from first response to progression over the nadir (reappearance after a complete response counts as progression); responders still in response are censored at their last measured assessment. There is no death input, so deaths without progression are censored rather than counted as events, and DoR can be longer than under the standard progression-or-death definition. The Kaplan-Meier median accounts for this censoring and is the preferred summary."))
+                sprintf(.("Time values are in %s. DoR is measured from first response to progression over the nadir (reappearance after a complete response counts as progression); responders still in response are censored at their last measured assessment. There is no death input, so deaths without progression are censored rather than counted as events, and DoR can be longer than under the standard progression-or-death definition. The Kaplan-Meier median accounts for this censoring and is the preferred summary."), unit))
             }
             if (s$n_responders_without_time > 0) {
               rdt$setNote("override",
@@ -2676,7 +2749,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
               median_duration = ""
             )))
             pt$setNote("dor",
-              .("Categories are the final response categories (same as the Response Categories table). Person-time is follow-up to the last measured assessment. The DoR column is the Kaplan-Meier median duration of response within the category."))
+              sprintf(.("Time values are in %s. Categories are the final response categories (same as the Response Categories table). Person-time is follow-up to the last measured assessment. The DoR column is the Kaplan-Meier median duration of response within the category."), unit))
             if (person_time_metrics$summary$n_excluded > 0) {
               pt$setNote("excluded",
                 sprintf(.("%d patient(s) not evaluable for response are not included."),
@@ -2764,6 +2837,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           spider_frame <- as.data.frame(processed_data$spider)[, s_cols, drop = FALSE]
         }
 
+        n_excluded_pre <- max(0L, as.integer((processed_data$n_supplied %||% nrow(waterfall_frame)) - nrow(waterfall_frame)))
         plotData <- list(
           "data" = list(waterfall = waterfall_frame),
           options = list(
@@ -2772,6 +2846,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             "sourceTimeVar" = self$options$timeVar,
             "response" = safe_responseVar,
             "timeVar" = safe_timeVar,
+            "nExcludedPre" = n_excluded_pre,
             "sortBy" = self$options$sortBy,
             "sortDirection" = self$options$sortDirection,
             "showThresholds" = self$options$showThresholds,
@@ -3045,8 +3120,9 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         cat_chr <- if ("recist_category" %in% names(df)) as.character(df$recist_category) else rep(NA_character_, nrow(df))
         unk <- !is.na(cat_chr) & cat_chr == "Unknown"
         drop_bar <- na_resp | unk
-        n_not_shown <- sum(unk | (na_resp & is.na(cat_chr)))
-        n_supplied_nobar <- sum(drop_bar) - n_not_shown
+        n_excluded_pre <- as.integer(plotData$options$nExcludedPre %||% 0L)
+        n_not_shown <- sum(unk | (na_resp & is.na(cat_chr))) + n_excluded_pre
+        n_supplied_nobar <- sum(drop_bar) - (n_not_shown - n_excluded_pre)
         df <- df[!drop_bar, , drop = FALSE]
         if (nrow(df) == 0) return(FALSE)
 
@@ -3313,13 +3389,18 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # already in bar order here, so the two panels line up patient for patient.
         track <- private$.annotationTrack(df, plotData)
         if (!is.null(track)) {
-            p <- p + ggplot2::theme(axis.title.x = ggplot2::element_blank())
+            fig_caption <- p$labels$caption
+            p <- p + ggplot2::labs(caption = NULL) +
+                ggplot2::theme(axis.title.x = ggplot2::element_blank())
             n_tracks <- length(plotData$options$annotationVars)
             p <- patchwork::wrap_plots(
                 p, track,
                 ncol = 1,
                 heights = c(1, min(0.5, 0.09 * n_tracks))
             )
+            if (!is.null(fig_caption) && nzchar(fig_caption)) {
+                p <- p + patchwork::plot_annotation(caption = fig_caption)
+            }
         }
 
         print(p)
@@ -4331,20 +4412,20 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           },
           "</li>",
 
-          # Step 2: Response Variable
+          # Step 2: Response Measurement
           "<li style='margin: 5px 0;'>",
           if (has_response) tag_done else tag_todo,
-          " <strong>", .("Select Response Variable"), "</strong>",
+          " <strong>", .("Select Response Measurement"), "</strong>",
           if (!has_response) {
             paste0("<br><small style='color: #dc2626;'>", .("Required: Choose tumor measurements or percentage changes"), "</small>")
           } else {
-            paste0("<br><small style='color: inherit;'>", .("Response variable selected"), "</small>")
+            paste0("<br><small style='color: inherit;'>", .("Response measurement selected"), "</small>")
           },
           "</li>",
 
           # Step 3: Input Type
           "<li style='margin: 5px 0;'>",
-          tag_info, " <strong>", .("Choose Input Type"), "</strong>",
+          tag_info, " <strong>", .("Choose Input type"), "</strong>",
           "<br><small>",
           if (input_type == "percentage") {
             .("Percentage changes selected - good for most analyses")
@@ -4358,7 +4439,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           if (input_type == "raw" || !is.null(self$options$timeVar)) {
             if (has_time) tag_done else tag_todo
           } else tag_optional,
-          " <strong>", .("Time Variable (if needed)"), "</strong>",
+          " <strong>", .("Time Variable (if used)"), "</strong>",
           if (input_type == "raw" && !has_time) {
             paste0("<br><small style='color: #dc2626;'>", .("Required for raw measurements: Select time variable with baseline = 0"), "</small>")
           } else if (has_time) {

@@ -711,12 +711,13 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
                 # well under a second, so five seconds is ample; the time-out arrives as an error and
                 # lands in the branch below. Same guard as R/kappaSizeCI.b.R.
                 engine_props <- if (outcome == 2) min(props_used) else props_used
+                private$.checkpoint()
                 engine <- tryCatch({
                     setTimeLimit(elapsed = 5, transient = TRUE)
+                    on.exit(setTimeLimit(elapsed = Inf, transient = TRUE), add = TRUE)
                     kappa_fn(kappa0 = kappa0, n = as.integer(n), props = engine_props, alpha = alpha,
                              raters = raters)
                 }, error = function(e) e)
-                setTimeLimit(elapsed = Inf, transient = TRUE)
 
                 if (inherits(engine, "error")) {
                     summary_txt <- private$.wrap(.fmt(

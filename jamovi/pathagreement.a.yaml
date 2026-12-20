@@ -930,6 +930,7 @@ options:
       suggested:
       - nominal
       - ordinal
+      - continuous
     - name: baselineModality
       title: Baseline modality label
       type: String

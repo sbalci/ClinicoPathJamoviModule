@@ -167,7 +167,16 @@ items:
       type: Table
       rows: 0
       visible: (showPairedComparison && length(test2) > 0)
-      clearWith: *analysisInputs
+      clearWith:
+        - gold
+        - goldPositive
+        - test1
+        - test1Positive
+        - test2
+        - test2Positive
+        - test3
+        - test3Positive
+        - showPairedComparison
       refs:
         - newcombe1998paired
         - mcnemar1947
@@ -287,6 +296,7 @@ items:
           title: 'Contingency Table'
           type: Table
           rows: 0
+          visible: (showIndividual && length(test1) > 0)
           columns:
             - name: testResult
               title: ''
@@ -304,6 +314,7 @@ items:
           title: 'Diagnostic Statistics'
           type: Table
           rows: 0
+          visible: (showIndividual && length(test1) > 0)
           columns:
             - name: statistic
               title: 'Statistic'
@@ -323,6 +334,7 @@ items:
           title: 'Contingency Table'
           type: Table
           rows: 0
+          visible: (showIndividual && length(test2) > 0)
           columns:
             - name: testResult
               title: ''
@@ -340,6 +352,7 @@ items:
           title: 'Diagnostic Statistics'
           type: Table
           rows: 0
+          visible: (showIndividual && length(test2) > 0)
           columns:
             - name: statistic
               title: 'Statistic'
@@ -352,13 +365,14 @@ items:
     - name: individualTest3
       title: 'Test 3 Performance'
       type: Group
-      visible: (showIndividual)
+      visible: (showIndividual && length(test3) > 0)
       clearWith: *analysisInputs
       items:
         - name: test3Contingency
           title: 'Contingency Table'
           type: Table
           rows: 0
+          visible: (showIndividual && length(test3) > 0)
           columns:
             - name: testResult
               title: ''
@@ -376,6 +390,7 @@ items:
           title: 'Diagnostic Statistics'
           type: Table
           rows: 0
+          visible: (showIndividual && length(test3) > 0)
           columns:
             - name: statistic
               title: 'Statistic'

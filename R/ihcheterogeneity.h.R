@@ -376,6 +376,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 visible="(showSummary)",
                 clearWith=list(
                     "showSummary",
+                    "showInterpretation",
                     "wholesection",
                     "biopsy1",
                     "biopsy2",
@@ -539,6 +540,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 title="Variance Component Analysis",
                 visible="(variance_components || analysis_type:variability || analysis_type:comprehensive)",
                 clearWith=list(
+                    "variance_components",
                     "wholesection",
                     "biopsy1",
                     "biopsy2",
@@ -572,6 +574,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 title="Sample Size for ICC Precision",
                 visible="(sample_size_planning || analysis_type:comprehensive)",
                 clearWith=list(
+                    "sample_size_planning",
                     "wholesection",
                     "biopsy1",
                     "biopsy2",
@@ -649,6 +652,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 title="Compartment Heterogeneity Comparison",
                 visible="(compareCompartments && length(spatial_id) > 0)",
                 clearWith=list(
+                    "compareCompartments",
                     "wholesection",
                     "biopsy1",
                     "biopsy2",
@@ -692,6 +696,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 title="Statistical Tests for Compartment Differences",
                 visible="(compartmentTests && length(spatial_id) > 0)",
                 clearWith=list(
+                    "compartmentTests",
                     "wholesection",
                     "biopsy1",
                     "biopsy2",
@@ -735,6 +740,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 height=500,
                 visible="(show_variability_plots || analysis_type:variability || analysis_type:comprehensive)",
                 clearWith=list(
+                    "show_variability_plots",
                     "wholesection",
                     "biopsy1",
                     "biopsy2",
@@ -752,6 +758,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 height=400,
                 visible="(show_variability_plots || analysis_type:variability || analysis_type:comprehensive)",
                 clearWith=list(
+                    "show_variability_plots",
                     "wholesection",
                     "biopsy1",
                     "biopsy2",
@@ -770,6 +777,7 @@ ihcheterogeneityResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
                 height=400,
                 visible="(length(spatial_id) > 0 && (show_variability_plots || analysis_type:variability || analysis_type:comprehensive))",
                 clearWith=list(
+                    "show_variability_plots",
                     "wholesection",
                     "biopsy1",
                     "biopsy2",

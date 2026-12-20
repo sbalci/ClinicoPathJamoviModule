@@ -939,6 +939,10 @@ items:
         - bootstrapCIType
         - bootstrapSamples
         - seed
+        - multiraterMethod
+        - krippMethod
+        - wght
+        - exct
       columns:
         - name: statistic
           title: 'Statistic'
@@ -1193,6 +1197,7 @@ items:
         - nStyleGroups
         - autoSelectGroups
         - referenceStandard
+        - referenceType
         - identifyDiscordant
         - discordantThreshold
         - raterCharacteristics

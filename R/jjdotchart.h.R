@@ -355,7 +355,10 @@ jjdotchartResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "conflevel",
                     "trimprop",
                     "ciresamples",
-                    "mapresamples"),
+                    "mapresamples",
+                    "resultssubtitle",
+                    "bfprior",
+                    "nboot"),
                 columns=list(
                     list(
                         `name`="scheme", 
@@ -471,7 +474,7 @@ jjdotchartBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 pause = NULL,
                 completeWhenFilled = FALSE,
                 requiresMissings = FALSE,
-                weightsSupport = 'auto')
+                weightsSupport = 'none')
         }))
 
 #' Dot Chart (Summary vs Reference Value)

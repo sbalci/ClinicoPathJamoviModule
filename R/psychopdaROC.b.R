@@ -467,10 +467,10 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         jmvcore::reject(full_message)   # reported once (library-audit 2026-10-23 meddecide [LOW])
       },
 
-      # A double NA is sent as a number and jamovi prints "NaN"; "" is a blank cell. Used on every
-      # addRow() whose values can be undefined (0/0 predictive values, Brier, normalized pAUC, ...).
+      # A double NA is sent as a number and jamovi prints "NaN"; a logical NA prints ".".
+      # "" is a blank cell. Used on every addRow() whose values can be undefined.
       .blankNA = function(values) {
-        lapply(values, function(v) if (is.numeric(v) && length(v) == 1L && is.na(v)) "" else v)
+        lapply(values, function(v) if ((is.numeric(v) || is.logical(v)) && length(v) == 1L && is.na(v)) "" else v)
       },
 
       # Safe variable name handling for data frame bracket access
@@ -1319,9 +1319,17 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           identity <- private$.varIdentity[[var]]
           varName <- identity$marker
           varNameEscaped <- private$.escapeVar(varName)
-          groupName <- identity$group
-          dependentVar <- jmvcore::toNumeric(data[[varNameEscaped]][subGroup %in% groupName])
-          classVar <- data[[classVarEscaped]][subGroup %in% groupName]
+          # Match by native value so large numeric IDs (e.g. 1e15+1 vs 1e15+2) do not
+          # collide through as.character() formatting and pool the same cohort twice.
+          rawGroup <- identity$raw_group
+          group_match <- if (!is.null(rawGroup)) {
+            if (is.factor(subGroup)) as.character(subGroup) == as.character(rawGroup)
+            else !is.na(subGroup) & subGroup == rawGroup
+          } else {
+            !is.na(subGroup) & (as.character(subGroup) %in% identity$group)
+          }
+          dependentVar <- jmvcore::toNumeric(data[[varNameEscaped]][group_match])
+          classVar <- data[[classVarEscaped]][group_match]
         }
 
         # Complete cases. An explicit NA level (addNA) is a missing class, not a negative one,
@@ -2956,16 +2964,31 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               .("%1$d row(s) with a missing value in the subgroup variable (%2$s) were excluded from the subgroup analysis."),
               n_na_subgroup, self$options$subGroup))
           }
-          uniqueGroups <- unique(subGroup[!is.na(subGroup)])
+          uniqueGroups <- if (is.factor(subGroup)) {
+            levels(droplevels(subGroup))
+          } else {
+            unique(subGroup[!is.na(subGroup)])
+          }
           if (length(uniqueGroups) == 0L) {
             private$.throwError("insufficient_data",
               .("The subgroup variable has no observed levels. Remove it or provide nonmissing subgroup values."))
           }
-          identities <- expand.grid(marker = vars, group = as.character(uniqueGroups),
+          groupLabels <- if (is.numeric(uniqueGroups)) {
+            fmt <- base::format(uniqueGroups, scientific = FALSE, trim = TRUE, digits = 15)
+            make.unique(fmt)
+          } else {
+            as.character(uniqueGroups)
+          }
+          identities <- expand.grid(marker = vars, group_idx = seq_along(uniqueGroups),
             stringsAsFactors = FALSE)
+          identities$group <- groupLabels[identities$group_idx]
           vars <- make.unique(paste(identities$marker, identities$group, sep = " ::: "))
           private$.varIdentity <- stats::setNames(lapply(seq_len(nrow(identities)),
-            function(i) as.list(identities[i, , drop = FALSE])), vars)
+            function(i) list(
+              marker = identities$marker[i],
+              group = identities$group[i],
+              raw_group = uniqueGroups[identities$group_idx[i]]
+            )), vars)
         } else {
           subGroup <- NULL
         }
@@ -3576,7 +3599,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   ci = FALSE,
                   quiet = TRUE
                 )
-                auc_se_delong <- sqrt(pROC::var(roc_obj))
+                auc_se_delong <- suppressWarnings(sqrt(pROC::var(roc_obj)))
                 auc_se_used <- auc_se_delong
                 inference <- .psychopdaAUCInference(auc_value, auc_se_delong,
                   self$options$aucInference)
@@ -3607,16 +3630,20 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             )
           }
 
-          private$.aucStrata[[var]] <- list(auc = auc_value, se = auc_se_used)
+          private$.aucStrata[[var]] <- list(
+            auc = auc_value,
+            se = auc_se_used,
+            se_source = if (!is.null(ci_methods_used[[var]])) ci_methods_used[[var]] else "none"
+          )
 
           # Add or update row in AUC summary table
-          row_values <- list(
+          row_values <- private$.blankNA(list(
             variable = .rocLabel(var, note = FALSE),
             auc = auc_value,
-            ci_lower = if (is.finite(auc_lci)) auc_lci else NA,
-            ci_upper = if (is.finite(auc_uci)) auc_uci else NA,
-            p = if (is.finite(p_val)) p_val else NA
-          )
+            ci_lower = if (is.finite(auc_lci)) auc_lci else NA_real_,
+            ci_upper = if (is.finite(auc_uci)) auc_uci else NA_real_,
+            p = if (is.finite(p_val)) p_val else NA_real_
+          ))
           tryCatch(
             aucSummaryTable$setRow(rowKey = var, values = row_values),
             error = function(e) {
@@ -5730,6 +5757,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
                 n_pos <- length(pos1)
                 n_neg <- length(neg1)
+                if (n_pos < 2L || n_neg < 2L) next
 
                 # Cohen's d for each variable: dir_sign * (mean_pos - mean_neg) / pooled_sd
                 pooled_sd1 <- sqrt(((n_pos - 1) * var(pos1) +
@@ -5739,35 +5767,39 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
                   (n_neg - 1) * var(neg2)) /
                   (n_pos + n_neg - 2))
 
-                d1 <- if (pooled_sd1 > 0) dir_sign * (mean(pos1) - mean(neg1)) / pooled_sd1 else NA
-                d2 <- if (pooled_sd2 > 0) dir_sign * (mean(pos2) - mean(neg2)) / pooled_sd2 else NA
+                d1 <- if (is.finite(pooled_sd1) && pooled_sd1 > 0) dir_sign * (mean(pos1) - mean(neg1)) / pooled_sd1 else NA_real_
+                d2 <- if (is.finite(pooled_sd2) && pooled_sd2 > 0) dir_sign * (mean(pos2) - mean(neg2)) / pooled_sd2 else NA_real_
 
                 # Difference in discriminative ability between the two tests
-                cohens_d <- if (!is.na(d1) && !is.na(d2)) d2 - d1 else NA
+                cohens_d <- if (!is.na(d1) && !is.na(d2)) d2 - d1 else NA_real_
 
                 # Glass's delta: difference using negative-class (control) SD
                 sd_neg1 <- sd(neg1)
                 sd_neg2 <- sd(neg2)
-                glass_delta1 <- if (sd_neg1 > 0) dir_sign * (mean(pos1) - mean(neg1)) / sd_neg1 else NA
-                glass_delta2 <- if (sd_neg2 > 0) dir_sign * (mean(pos2) - mean(neg2)) / sd_neg2 else NA
-                glass_delta <- glass_delta2 - glass_delta1
+                glass_delta1 <- if (is.finite(sd_neg1) && sd_neg1 > 0) dir_sign * (mean(pos1) - mean(neg1)) / sd_neg1 else NA_real_
+                glass_delta2 <- if (is.finite(sd_neg2) && sd_neg2 > 0) dir_sign * (mean(pos2) - mean(neg2)) / sd_neg2 else NA_real_
+                glass_delta <- if (!is.na(glass_delta1) && !is.na(glass_delta2)) glass_delta2 - glass_delta1 else NA_real_
 
                 # Hedges' g: bias-corrected Cohen's d, J = 1 - 3/(4*df - 1). Both markers share
                 # n_pos/n_neg after complete-case filtering, so J*(d2 - d1) == g2 - g1.
                 df <- n_pos + n_neg - 2
                 correction <- 1 - 3 / (4 * df - 1)
-                hedges_g <- cohens_d * correction
+                hedges_g <- if (is.finite(cohens_d)) cohens_d * correction else NA_real_
 
                 # Effect magnitude based on absolute difference in d
                 abs_d <- abs(cohens_d)
                 # Displayed cell: wrap the literals so it is not an English word in an
                 # otherwise translated table.
-                effect_magnitude <- if (abs_d < 0.2) .("Negligible") else if (abs_d < 0.5) .("Small") else if (abs_d < 0.8) .("Medium") else .("Large")
+                effect_magnitude <- if (!is.finite(abs_d)) {
+                  .("Not estimable (zero variance)")
+                } else if (abs_d < 0.2) .("Negligible") else if (abs_d < 0.5) .("Small") else if (abs_d < 0.8) .("Medium") else .("Large")
 
                 # Describe the size of the observed difference only: no interval and no test
                 # accompanies it, so "not meaningful" would be accepting the null from a point
                 # estimate.
-                clinical_importance <- if (abs_d < 0.2) {
+                clinical_importance <- if (!is.finite(abs_d)) {
+                  .("At least one marker is constant within the compared cases, so Cohen's d is undefined")
+                } else if (abs_d < 0.2) {
                   .("Observed difference in Cohen's d under 0.20")
                 } else if (abs_d < 0.5) {
                   .("Observed difference in Cohen's d of 0.20 to 0.50")
@@ -6462,6 +6494,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         labels <- private$.metaAnalysisRowLabels()
         identities <- private$.varIdentity
         fewest <- Inf
+        n_pooled <- 0L
+        used_hm <- FALSE
         for (marker in self$options$dependentVars) {
           keys <- names(identities)[vapply(identities,
             function(id) identical(id$marker, marker), logical(1))]
@@ -6472,6 +6506,10 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           }, numeric(1))
           auc <- pick("auc")
           se <- pick("se")
+          se_src <- vapply(keys, function(key) {
+            s <- private$.aucStrata[[key]]$se_source
+            if (is.character(s) && length(s) == 1L) s else "none"
+          }, character(1))
           pooled <- .psychopdaPoolAUC(auc, se)
           if (is.null(pooled)) {
             private$.warnUser(.fmt(
@@ -6479,11 +6517,17 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               marker = marker))
             next
           }
+          n_pooled <- n_pooled + 1L
+          if (any(se_src[pooled$used] == "hanley_mcneil")) used_hm <- TRUE
           fewest <- min(fewest, pooled$k)
           if (!all(pooled$used)) {
-            table$setNote(paste0("left_out_", marker), .fmt(
+            left_out_auc <- auc[!pooled$used]
+            bias_clause <- if (any(is.finite(left_out_auc) & left_out_auc == 1))
+              paste0(" ", .("Leaving out cohorts with AUC = 1 can bias the pooled estimate downward."))
+            else ""
+            table$setNote(paste0("left_out_", marker), paste0(.fmt(
               .("{marker}: left out of the pool because the AUC is 0 or 1 or has no usable standard error: {cohorts}."),
-              marker = .rocLabel(marker), cohorts = .rocLabel(paste(cohorts[!pooled$used], collapse = ", "))),
+              marker = .rocLabel(marker), cohorts = .rocLabel(paste(cohorts[!pooled$used], collapse = ", "))), bias_clause),
               init = FALSE)
           }
           for (model in names(labels)) {
@@ -6505,6 +6549,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               study = unname(labels[[model]]), auc = pooled[[model]]$auc,
               ci_lower = pooled[[model]]$lower, ci_upper = pooled[[model]]$upper,
               pooled = TRUE, stringsAsFactors = FALSE))
+            rows$row_id <- paste0(ifelse(rows$pooled, "pooled_", "cohort_"), seq_len(nrow(rows)))
             rownames(rows) <- NULL
             # addItem has no duplicate check - guard, or blank copies accumulate.
             if (!marker %in% self$results$metaAnalysisForestPlot$itemKeys)
@@ -6513,9 +6558,25 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           }
         }
 
-        table$setNote("method",
-          .("Each test variable is pooled across the levels of the group variable, read as independent cohorts. Cohort AUCs are combined on the logit scale with inverse-variance weights from their DeLong standard errors and back-transformed; the random-effects model uses the DerSimonian-Laird estimate of the between-cohort variance (tau-squared, on the logit scale). Cochran's Q, its p-value and I-squared describe heterogeneity between cohorts and are the same for both models."),
-          init = FALSE)
+        if (n_pooled == 0L) {
+          table$setNote("method", NULL)
+          table$setNote("independence", NULL)
+          table$setNote("few_cohorts", NULL)
+          table$setNote("no_pool",
+            .("No test variable had at least two cohorts with an AUC strictly between 0 and 1 and a usable standard error, so nothing was pooled."),
+            init = FALSE)
+          return(invisible(NULL))
+        }
+        table$setNote("no_pool", NULL)
+        se_desc <- if (used_hm)
+          .("Each test variable is pooled across the levels of the group variable, read as independent cohorts. Cohort AUCs are combined on the logit scale with inverse-variance weights from their DeLong (or Hanley-McNeil fallback) standard errors and back-transformed; the random-effects model uses the DerSimonian-Laird estimate of the between-cohort variance (tau-squared, on the logit scale). Cochran's Q, its p-value and I-squared describe heterogeneity between cohorts and are the same for both models.")
+        else
+          .("Each test variable is pooled across the levels of the group variable, read as independent cohorts. Cohort AUCs are combined on the logit scale with inverse-variance weights from their DeLong standard errors and back-transformed; the random-effects model uses the DerSimonian-Laird estimate of the between-cohort variance (tau-squared, on the logit scale). Cochran's Q, its p-value and I-squared describe heterogeneity between cohorts and are the same for both models.")
+        if (identical(self$options$aucInference, "delong")) {
+          se_desc <- paste(se_desc,
+            .("Individual cohort intervals in the forest plot use the logit scale to match the pooling scale, so they can differ slightly from Wald intervals in the AUC table."))
+        }
+        table$setNote("method", se_desc, init = FALSE)
         table$setNote("independence", if (is.null(self$options$patientID))
           .("Pooling assumes that no patient contributes to more than one cohort. Supply a Patient ID to have this checked.")
         else
@@ -6525,6 +6586,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           table$setNote("few_cohorts",
             .("Fewer than five cohorts were pooled. The between-cohort variance is then poorly estimated: the random-effects interval can be too narrow, I-squared is imprecise, and a non-significant Q does not show that the cohorts agree."),
             init = FALSE)
+        else
+          table$setNote("few_cohorts", NULL)
         invisible(NULL)
       },
 
@@ -6938,15 +7001,21 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
           return(FALSE)
         }
         plot_data <- as.data.frame(plot_data)
-        # cohorts in data order from the top, the pooled model(s) underneath
-        plot_data$study <- factor(plot_data$study, levels = rev(unique(plot_data$study)))
+        # cohorts in data order from the top, the pooled model(s) underneath; use unique
+        # row_id keys so a cohort literally named "Fixed Effects" never collides with pooled rows.
+        if (!"row_id" %in% names(plot_data)) {
+          plot_data$row_id <- paste0(ifelse(isTRUE(plot_data$pooled), "pooled_", "cohort_"), seq_len(nrow(plot_data)))
+        }
+        plot_data$row_id <- factor(plot_data$row_id, levels = rev(plot_data$row_id))
+        y_labels <- stats::setNames(plot_data$study, as.character(plot_data$row_id))
 
         # Create forest plot
-        p <- ggplot2::ggplot(plot_data, ggplot2::aes(x = auc, y = study)) +
+        p <- ggplot2::ggplot(plot_data, ggplot2::aes(x = auc, y = row_id)) +
           ggplot2::geom_point(ggplot2::aes(shape = pooled), size = 3, show.legend = FALSE) +
           ggplot2::scale_shape_manual(values = c(`FALSE` = 16, `TRUE` = 18)) +
           ggplot2::geom_errorbarh(ggplot2::aes(xmin = ci_lower, xmax = ci_upper), height = 0.2) +
           ggplot2::geom_vline(xintercept = 0.5, linetype = "dashed", color = "red", alpha = 0.7) +
+          ggplot2::scale_y_discrete(labels = y_labels) +
           ggplot2::labs(
             title = as.character(image$key),
             subtitle = .("AUC values with 95% confidence intervals"),
@@ -6961,7 +7030,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
             plot.subtitle = ggplot2::element_text(hjust = 0.5),
             panel.grid.minor = ggplot2::element_blank()
           ) +
-          ggplot2::scale_x_continuous(limits = c(0, 1), breaks = seq(0, 1, 0.1))
+          ggplot2::scale_x_continuous(breaks = seq(0, 1, 0.1)) +
+          ggplot2::coord_cartesian(xlim = c(0, 1))
 
         # Add text annotations for AUC values
         p <- p + ggplot2::geom_text(ggplot2::aes(label = sprintf("%.3f", auc)),

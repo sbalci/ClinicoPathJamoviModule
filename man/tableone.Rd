@@ -31,17 +31,19 @@ Actual NA factor levels are normalized to missing values before exclusion
 and tabulation; literal text categories such as NA or Unknown remain
 unchanged.}
 
-\item{sty}{Specify the descriptive table style. 'tableone' reports mean
-(SD), or median (Q1, Q3) when nonnormal is TRUE, and categorical N
-(percent); only the second level of binary factors is displayed.
-'gtsummary' reports median (Q1, Q3) for continuous variables and may treat
-numeric variables with fewer than 10 distinct values as categorical.
-'arsenal' reports mean (SD) and range. 'janitor' tabulates factors,
+\item{sty}{Specify the descriptive table style using "t1", "t2", "t3", or
+"t4". "t1" (Standard medical format; tableone) reports mean (SD), or median
+(Q1, Q3) when nonnormal is TRUE, and categorical N (percent); only the
+second level of binary factors is displayed. "t2" (Publication-ready
+descriptives; gtsummary) reports median (Q1, Q3) for continuous variables
+and may treat numeric variables with fewer than 10 distinct values as
+categorical. "t3" (Comprehensive descriptive table; arsenal) reports mean
+(SD) and range. "t4" (Simple frequency tables; janitor) tabulates factors,
 characters and logicals with at most 20 recorded categories; numeric
 measurements are skipped. Convert numeric category codes with factor()
-before using janitor. Omitted variables do not enter listwise exclusion or
-supplementary summaries. Dichotomous gtsummary rows explicitly name the
-counted level. Janitor does not display unused factor levels.}
+before using "t4". Omitted variables do not enter listwise exclusion or
+supplementary summaries. Dichotomous "t2" rows explicitly name the counted
+level. "t4" does not display unused factor levels.}
 
 \item{excl}{Exclude every case missing any variable included in the
 selected table style (listwise deletion). All retained variables then use

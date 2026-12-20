@@ -53,7 +53,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     for (key in names(table$notes)) table$setNote(key, NULL)
                     for (column in table$columns) if (column$type %in% c("number", "integer")) {
                         for (i in seq_len(table$rowCount))
-                            table$setCell(col = column$name, rowNo = i, value = NA_real_)
+                            table$setCell(col = column$name, rowNo = i, value = "")
                     }
                 }
                 raw_labels <- private$.rawContingencyLabels()
@@ -1279,8 +1279,8 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     n = sprintf("%d", as.integer(n_total)),
                     npos = sprintf("%d", as.integer(n_diseased)),
                     nneg = sprintf("%d", as.integer(n_healthy)),
-                    sens = sprintf("%.1f%%", sens * 100),
-                    spec = sprintf("%.1f%%", spec * 100),
+                    sens = private$.fmtPct(sens),
+                    spec = private$.fmtPct(spec),
                     ci = ci_text,
                     # Predictive values are meaningless without the prevalence they
                     # were computed at; the sentence quoted them bare.
@@ -2028,7 +2028,7 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     for (key in names(raw_labels))
                         raw_contingency$setRow(rowKey = key, values = list(
                             test_level = unname(raw_labels[[key]]),
-                            gold_pos = NA_real_, gold_neg = NA_real_, row_total = NA_real_))
+                            gold_pos = "", gold_neg = "", row_total = ""))
 
                     if (!is.null(test_levels) && length(test_levels) > 0 &&
                         !is.null(gold_levels) && length(gold_levels) > 0) {
@@ -2625,11 +2625,11 @@ decisionClass <- if (requireNamespace("jmvcore"))
                     for (key in private$.epirRatioStats())
                         self$results$epirTable_ratio$setRow(rowKey = key,
                             values = list(statsnames = unname(epir_labels[[key]]),
-                                          est = NA_real_, lower = NA_real_, upper = NA_real_))
+                                          est = "", lower = "", upper = ""))
                     for (key in private$.epirNumberStats())
                         self$results$epirTable_number$setRow(rowKey = key,
                             values = list(statsnames = unname(epir_labels[[key]]),
-                                          est = NA_real_, lower = NA_real_, upper = NA_real_))
+                                          est = "", lower = "", upper = ""))
                     # Conditional notes are re-derived below on every run; a note from a
                     # previous run must not outlive the numbers it explained.
                     for (key in c("nndx_undefined", "nndx_unbounded", "zero_ratio", "undefined_ratio"))
@@ -3199,6 +3199,8 @@ decisionClass <- if (requireNamespace("jmvcore"))
                         note_text <- .fmt(.("Showing first {shown} of {total} false positive cases"),
                                            shown = max_show, total = nrow(fp_cases))
                         fp_table$setNote("truncated", note_text)
+                    } else {
+                        fp_table$setNote("truncated", NULL)
                     }
                 }
 
@@ -3225,6 +3227,8 @@ decisionClass <- if (requireNamespace("jmvcore"))
                         note_text <- .fmt(.("Showing first {shown} of {total} false negative cases"),
                                            shown = max_show, total = nrow(fn_cases))
                         fn_table$setNote("truncated", note_text)
+                    } else {
+                        fn_table$setNote("truncated", NULL)
                     }
                 }
 

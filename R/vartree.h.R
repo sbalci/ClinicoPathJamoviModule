@@ -67,7 +67,8 @@ vartreeOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             private$..percvarLevel <- jmvcore::OptionLevel$new(
                 "percvarLevel",
                 percvarLevel,
-                variable="(percvar)")
+                variable="(percvar)",
+                allowNone=TRUE)
             private$..summaryvar <- jmvcore::OptionVariable$new(
                 "summaryvar",
                 summaryvar,
@@ -543,10 +544,11 @@ vartreeBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 
 #' Variable Tree
 #'
-#' Enhanced function for generating comprehensive tree summaries of variables. 
-#' Supports current CRAN vtree package with advanced styling, statistical 
-#' summaries, and interpretation features. Consolidates functionality from 
-#' legacy versions with modern vtree capabilities.
+#' Generates hierarchical variable trees summarizing counts, percentages, 
+#' optional continuous variable summaries (mean/SD or median/IQR), and ordered 
+#' pattern or sequence tables across categorical variables. Supports pruning 
+#' small subgroups, following or pruning below specific levels, 
+#' reference-level percentages, and plain-language interpretation.
 #' 
 #'
 #' @examples

@@ -130,7 +130,7 @@
     if (n_total == 0L)
         return(fallback(.("no usable (finite, non-negative) times were available")))
     if (n_censored == 0L)
-        return(fallback(code = "no_censoring", .("no subject was censored, so the reversed curve has no events and never reaches 50%. Every subject was observed to the terminal outcome, so the observed times ARE the complete follow-up"),
+        return(fallback(code = "no_censoring", .("no subject was censored, so the reversed Kaplan-Meier curve has no events and never reaches 50%. Because every subject reached the terminal outcome, potential study follow-up is not identifiable from event times alone; the value shown is the median observed time to event"),
             n_total = n_total, n_censored = 0L, values = time_u))
 
     fit <- try(survival::survfit(survival::Surv(time_u, cens_u) ~ 1,

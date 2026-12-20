@@ -862,7 +862,7 @@ test_that("diagnosticmeta clinical interpretation tables are Table elements, not
   # likelihoodRatioGuide table checks
   expect_true(!is.null(dm$results$likelihoodRatioGuide),
               info = "likelihoodRatioGuide result is NULL")
-  expect_equal(dm$results$likelihoodRatioGuide$rowCount, 6L)
+  expect_equal(dm$results$likelihoodRatioGuide$rowCount, 12L)
   expect_equal(as.character(dm$results$likelihoodRatioGuide$getCell(rowNo = 1, "range")$value), ">10")
 
   # predictiveValues table checks
@@ -1361,7 +1361,7 @@ test_that("the pathagreement heatmap can take its colour from jamovi's palette",
     expect_true(isTRUE(drawn), info = choice)
     ggplot2::last_plot()$scales$get_scales("fill")$palette(1)
   }
-  jamovi_top <- scales::seq_gradient_pal("white", jmvcore::colorPalette(1, "jmv", "color"))(1)
+  jamovi_top <- ggplot2::scale_fill_gradient(low = "white", high = jmvcore::colorPalette(1, "jmv", "color"))$palette(1)
   expect_identical(top_colour("jamovi"), jamovi_top)
   expect_false(identical(top_colour("viridis"), jamovi_top))
   expect_identical(pathagreementOptions$new(vars = names(d))$heatmapTheme, "viridis")

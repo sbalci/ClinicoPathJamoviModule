@@ -252,7 +252,11 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     per_strategy_threshold
                 )
                 keys <- private$.tableRowKeys(nm, length(models), length(thr))
-                for (k in seq_along(keys)) table$addRow(rowKey = keys[k], values = labels[[k]])
+                existing <- table$rowKeys
+                for (k in seq_along(keys)) {
+                    if (!keys[k] %in% existing)
+                        table$addRow(rowKey = keys[k], values = labels[[k]])
+                }
             }
             invisible(NULL)
         },
@@ -635,18 +639,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .fmt(.('Reduce the step size to {maxstep}% or less, or widen the range.'),
                          maxstep = pct(max(0.001, (range_hi - range_lo))))
                 )
-                private$.addNotice(
-                    type = "ERROR",
-                    title = .("Threshold Range Too Narrow"),
-                    content = narrow_msg
-                )
-                private$.renderNotices()
-                # jmvcore::reject() rather than a bare stop(): it is the documented entry
-                # point and is what the rest of the module uses. It is NOT a behaviour change
-                # -- reject() IS stop(createError(...)) and createError() ends with
-                # error$code <- NULL, so the two conditions are identical (measured:
-                # simpleError/error/condition, same message, conditionCall NULL in both,
-                # same field names). The bare stop() already carried this message verbatim.
+                # jmvcore::reject() surfaces the error directly; avoid a duplicate ERROR banner.
                 jmvcore::reject(narrow_msg)
             }
 
@@ -988,8 +981,6 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                          n1 = length(predictions), n2 = length(outcomes)),
                     .('This indicates a data processing error; please report it.')
                 )
-                private$.addNotice(type = "ERROR", title = .("Bootstrap CI Calculation Error"), content = msg)
-                private$.renderNotices()
                 jmvcore::reject(msg)
             }
 
@@ -1361,7 +1352,7 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # which is usually the non-event ("No", "0"), so this is the state every new analysis
             # starts in: unconfigured, not an error (review guide section 25). List the levels and stop.
             if (private$.levelUnset(self$options$outcomePositive)) {
-                lv <- table(self$data[[self$options$outcome]])
+                lv <- table(droplevels(as.factor(self$data[[self$options$outcome]])))
                 private$.addNotice(
                     type = "INFO",
                     title = .("Choose the Positive Outcome Level"),
@@ -1645,8 +1636,14 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # The values a rule can take: its two declared levels when it has them, so a rule
                 # that recommends the same action for every analyzed patient - after filtering,
                 # say - is still a strategy (treat-all or treat-none) rather than a refused run.
-                rule_domain <- if (is.factor(rule_data) && nlevels(rule_data) == 2)
-                    levels(rule_data) else as.character(rule_levels)
+                rule_domain <- if (is.factor(rule_data) && nlevels(rule_data) == 2) {
+                    levels(rule_data)
+                } else if (length(rule_levels) == 1 && !is.null(rule_positive) && nzchar(as.character(rule_positive))) {
+                    # Constant numeric/character binary rule after filtering: accept as treat-all/none.
+                    c(as.character(rule_levels), paste0("not_", as.character(rule_levels)))
+                } else {
+                    as.character(rule_levels)
+                }
                 if (length(rule_levels) > 2 || length(rule_domain) != 2) {
                     private$.fatal(
                         .("Rule Not Binary"),

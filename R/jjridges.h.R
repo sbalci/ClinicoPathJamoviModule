@@ -198,7 +198,9 @@ jjridgesOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             private$..seed <- jmvcore::OptionInteger$new(
                 "seed",
                 seed,
-                default=20250101)
+                default=20250101,
+                min=1,
+                max=2147483647)
             private$..alpha <- jmvcore::OptionNumber$new(
                 "alpha",
                 alpha,
@@ -801,7 +803,7 @@ jjridgesBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 pause = NULL,
                 completeWhenFilled = FALSE,
                 requiresMissings = FALSE,
-                weightsSupport = 'auto')
+                weightsSupport = 'none')
         }))
 
 #' Advanced Ridge Plot

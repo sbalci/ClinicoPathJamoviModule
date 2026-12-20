@@ -322,11 +322,11 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                     cont <- group[[paste0("test", i, "Contingency")]]
                     stats <- group[[paste0("test", i, "Stats")]]
                     cont$setRow(rowKey = "Positive", values = list(
-                        goldPos = NA_integer_, goldNeg = NA_integer_, total = NA_integer_))
+                        goldPos = "", goldNeg = "", total = ""))
                     cont$setRow(rowKey = "Negative", values = list(
-                        goldPos = NA_integer_, goldNeg = NA_integer_, total = NA_integer_))
+                        goldPos = "", goldNeg = "", total = ""))
                     cont$setRow(rowKey = "Total", values = list(
-                        goldPos = NA_integer_, goldNeg = NA_integer_, total = NA_integer_))
+                        goldPos = "", goldNeg = "", total = ""))
                     for (key in c("sens", "spec", "ppv", "npv")) {
                         stats$setRow(rowKey = key, values = list(estimate = ""))
                     }
@@ -351,15 +351,15 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                 self$results$recommendationTable$setNote("seed", NULL)
                 self$results$recommendationTable$setRefs(character(0))
                 self$results$recommendationTable$setRow(rowNo = 1, values = list(
-                    pattern = NA_character_,
-                    method = NA_character_,
-                    youden = NA_real_,
-                    youdenCorrected = NA_real_,
-                    optimism = NA_real_,
-                    sens = NA_real_,
-                    spec = NA_real_,
-                    acc = NA_real_,
-                    rationale = NA_character_
+                    pattern = "",
+                    method = "",
+                    youden = "",
+                    youdenCorrected = "",
+                    optimism = "",
+                    sens = "",
+                    spec = "",
+                    acc = "",
+                    rationale = ""
                 ))
 
                 # Rows from .init(), so reset rather than deleted: jamovi restores an
@@ -2279,13 +2279,17 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                         sens <- private$.pairedChange(flag[diseased], positive[diseased, i], way)
                         spec <- private$.pairedChange(!flag[!diseased], !positive[!diseased, i],
                                                       -way)
-                        paired$setRow(rowKey = paste0(def$key, "_", i), values = private$.blankNA(list(
+                        rk <- paste0(def$key, "_", i)
+                        vals <- private$.blankNA(list(
+                            rule = def$label, comparator = private$.singleTestLabel(i),
                             sensGained = sens$gained, sensLost = sens$lost,
                             sensChange = sens$change, sensLower = sens$lower,
                             sensUpper = sens$upper, sensP = sens$p,
                             specGained = spec$gained, specLost = spec$lost,
                             specChange = spec$change, specLower = spec$lower,
-                            specUpper = spec$upper, specP = spec$p)))
+                            specUpper = spec$upper, specP = spec$p))
+                        if (rk %in% paired$rowKeys) paired$setRow(rowKey = rk, values = vals)
+                        else paired$addRow(rowKey = rk, values = vals)
                     }
                 }
                 paired$setNote("method", .fmt(

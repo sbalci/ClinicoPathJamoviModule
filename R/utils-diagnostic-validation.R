@@ -143,10 +143,14 @@
                                       error = function(e) NULL))
       citl <- suppressWarnings(tryCatch(stats::glm(y ~ 1, offset = logits,
                                    family = stats::binomial()), error = function(e) NULL))
-      valid <- function(f) !is.null(f) && isTRUE(f$converged) &&
-        all(is.finite(stats::coef(f))) && !any(f$fitted.values < 1e-8 | f$fitted.values > 1-1e-8)
-      if (valid(fit)) ans[c('calibration_intercept', 'calibration_slope')] <- stats::coef(fit)
-      if (valid(citl)) ans['calibration_in_large'] <- stats::coef(citl)[1]
+      fit_valid <- !is.null(fit) && isTRUE(fit$converged) &&
+        all(is.finite(stats::coef(fit))) &&
+        length(unique(logits)) > 1L &&
+        !(max(logits[y == 0]) <= min(logits[y == 1]) || max(logits[y == 1]) <= min(logits[y == 0]))
+      citl_valid <- !is.null(citl) && isTRUE(citl$converged) &&
+        all(is.finite(stats::coef(citl)))
+      if (fit_valid) ans[c('calibration_intercept', 'calibration_slope')] <- stats::coef(fit)
+      if (citl_valid) ans['calibration_in_large'] <- stats::coef(citl)[1]
     }
   }
   ans

@@ -183,7 +183,8 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "showPatterns",
                     "mcarTest",
                     "clinicalValidation",
-                    "cvMinMean")))
+                    "cvMinMean",
+                    "rareCategoryThreshold")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="missingVals",
@@ -362,7 +363,8 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "showSummary",
                     "showOutliers",
                     "outlierTransform",
-                    "clinicalValidation")))
+                    "clinicalValidation",
+                    "rareCategoryThreshold")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="aboutAnalysis",

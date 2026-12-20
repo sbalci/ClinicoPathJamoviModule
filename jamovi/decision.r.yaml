@@ -354,6 +354,8 @@ items:
         - referenceType
         - referenceDescription
         - targetDefinition
+        - pp
+        - pprob
         - gold
         - newtest
         - goldPositive
@@ -375,6 +377,8 @@ items:
         - referenceType
         - referenceDescription
         - targetDefinition
+        - pp
+        - pprob
         - gold
         - newtest
         - goldPositive
@@ -398,6 +402,8 @@ items:
         - referenceType
         - referenceDescription
         - targetDefinition
+        - pp
+        - pprob
         - gold
         - newtest
         - goldPositive
@@ -509,6 +515,7 @@ items:
         - testPositive
         - goldNegative
         - testNegative
+        - maxCasesShow
 
     - name: falseNegativeTable
       title: 'False Negative Cases (Test- but Disease+)'
@@ -535,6 +542,7 @@ items:
         - testPositive
         - goldNegative
         - testNegative
+        - maxCasesShow
 
     - name: misclassificationInterpretation
       title: 'Interpretation of Misclassified Cases'
@@ -669,7 +677,7 @@ items:
       type: Table
       visible: (referenceType:consensus && (showMisclassified) || referenceType:method && (showMisclassified))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications]
+      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, ci, pp, pprob, newtest, testPositive, testNegative, showMisclassified, saveClassifications, maxCasesShow]
       columns:
         - name: row
           title: "Row"

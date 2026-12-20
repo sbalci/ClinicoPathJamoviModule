@@ -250,5 +250,26 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 \code{as.data.frame(results$summary)}
 }
 \description{
-Venn Diagram
+Visualizes set overlaps across two to seven categorical variables using
+classic and advanced Venn diagrams and UpSet plots (UpSetR and
+ComplexUpset). Reports per-set positive counts, inclusive and exclusive
+intersection tables, case-level membership patterns, and optional saved
+membership group assignments.
+}
+\examples{
+\donttest{
+data("histopathology", package = "ClinicoPath")
+venn(
+    data = histopathology,
+    var1 = "LVI",
+    var1true = "Present",
+    var2 = "PNI",
+    var2true = "Present",
+    var3 = NULL, var3true = NULL,
+    var4 = NULL, var4true = NULL,
+    var5 = NULL, var5true = NULL,
+    var6 = NULL, var6true = NULL,
+    var7 = NULL, var7true = NULL
+)
+}
 }

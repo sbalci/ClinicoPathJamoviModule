@@ -85,6 +85,11 @@
 # gives NULL: one cohort is not a pool.
 .psychopdaPoolAUC <- function(auc, se) {
   used <- is.finite(auc) & is.finite(se) & auc > 0 & auc < 1 & se > 0
+  if (any(used)) {
+    v_all <- rep(NA_real_, length(auc))
+    v_all[used] <- (se[used] / (auc[used] * (1 - auc[used])))^2
+    used <- used & is.finite(v_all) & v_all > 0
+  }
   k <- sum(used)
   if (k < 2L) return(NULL)
   y <- stats::qlogis(auc[used])
@@ -93,7 +98,8 @@
   fixed <- sum(w * y) / sum(w)
   q <- sum(w * (y - fixed)^2)
   df <- k - 1L
-  tau2 <- max(0, (q - df) / (sum(w) - sum(w^2) / sum(w)))
+  c_denom <- sum(w) - sum(w^2) / sum(w)
+  tau2 <- if (is.finite(c_denom) && c_denom > 0) max(0, (q - df) / c_denom) else 0
   wr <- 1 / (v + tau2)
   z <- stats::qnorm(.975)
   model <- function(estimate, se) list(auc = stats::plogis(estimate),

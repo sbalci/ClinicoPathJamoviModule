@@ -251505,3 +251505,430 @@ msgstr "Klasik ve gelişmiş Venn diyagramları ile UpSet grafikleri (UpSetR ve 
 
 msgid "Weights must be finite and non-negative. Check the weight variable for negative, infinite, or NaN values."
 msgstr "Ağırlıklar sonlu ve negatif olmayan değerler olmalıdır. Ağırlık değişkenini negatif, sonsuz veya NaN değerler açısından kontrol edin."
+
+msgid "{scale} Krippendorff's alpha requires numeric categories with an ordering; these rating variables are unordered text categories, so nominal alpha is reported."
+msgstr "{scale} Krippendorff alfası sıralı sayısal kategoriler gerektirir; bu değerlendirme değişkenleri sırasız metin kategorileridir, bu nedenle nominal alfa raporlanmaktadır."
+
+msgid "%d patient(s) have a non-zero percent change at time = 0 (%s). In percentage mode, time = 0 is the baseline (0%% by definition); non-zero values at time = 0 are excluded from post-baseline best response. Negative values can lower the progression nadir and trigger premature progression; positive values are capped at the 100%% baseline nadir."
+msgstr "%d hastada zaman = 0 anında sıfır olmayan yüzde değişimi var (%s). Yüzde modunda zaman = 0 başlangıçtır (tanım gereği %%0); zaman = 0 anındaki sıfır olmayan değerler başlangıç sonrası en iyi yanıttan hariç tutulur. Negatif değerler progresyon nadirini düşürüp erken progresyonu tetikleyebilir; pozitif değerler %%100 başlangıç nadirinde sınırlandırılır."
+
+msgid "%d patient(s) have conflicting event and censored statuses at the same or earlier episode end time. The status at the latest episode is used for reverse Kaplan-Meier follow-up and status arrows (with event taking precedence at ties); verify that follow-up coding is terminal."
+msgstr "%d hastada aynı veya daha önceki bölüm bitiş zamanında çelişkili olay ve sansür durumları var. Ters Kaplan-Meier izlem süresi ve durum okları için en son bölümdeki durum kullanılır (eşitlik durumunda olay önceliklidir); izlem kodlamasının sonlanım durumu olduğunu doğrulayın."
+
+msgid "%s Fixed-effects pooling was used; between-study heterogeneity was not modeled and no prediction interval is reported."
+msgstr "%s Sabit etkiler birleştirmesi kullanıldı; çalışmalar arası heterojenite modellenmedi ve öngörü aralığı raporlanmamaktadır."
+
+msgid "%s Most studies reported no false negatives and no false positives, so pooled sensitivity, specificity, and likelihood ratios are largely determined by the continuity correction."
+msgstr "%s Çalışmaların çoğunda yanlış negatif ve yanlış pozitif bildirilmediğinden birleştirilmiş duyarlılık, özgüllük ve olasılık oranları büyük ölçüde süreklilik düzeltmesi tarafından belirlenmektedir."
+
+msgid "%s Most studies reported no false negatives, so pooled sensitivity and negative LR are largely determined by the continuity correction."
+msgstr "%s Çalışmaların çoğunda yanlış negatif bildirilmediğinden birleştirilmiş duyarlılık ve negatif LR büyük ölçüde süreklilik düzeltmesi tarafından belirlenmektedir."
+
+msgid "%s Most studies reported no false positives, so pooled specificity and positive LR are largely determined by the continuity correction."
+msgstr "%s Çalışmaların çoğunda yanlış pozitif bildirilmediğinden birleştirilmiş özgüllük ve pozitif LR büyük ölçüde süreklilik düzeltmesi tarafından belirlenmektedir."
+
+msgid "<strong>Fixed Effects:</strong> Use only when a common sensitivity and specificity are substantively justified across all studies, not merely because observed heterogeneity appears small."
+msgstr "<strong>Sabit Etkiler:</strong> Yalnızca tüm çalışmalar arasında ortak bir duyarlılık ve özgüllük esas olarak gerekçelendirilebildiğinde kullanın; gözlenen heterojenite küçük göründüğü için tek başına kullanmayın."
+
+msgid "<strong>I[[SUP2]] 50-75%:</strong> Substantial heterogeneity - investigate sources via SROC and meta-regression rather than relying on the pooled point estimate alone"
+msgstr "<strong>I[[SUP2]] %%50-75:</strong> Önemli heterojenite - yalnızca birleştirilmiş nokta tahmine güvenmek yerine SROC ve meta-regresyon ile kaynakları araştırın"
+
+msgid "<strong>Negative Likelihood Ratio:</strong> %s - Largely set by the continuity correction (most studies report no false negatives); not graded."
+msgstr "<strong>Negatif Olasılık Oranı:</strong> %s - Büyük ölçüde süreklilik düzeltmesi tarafından belirlenmiştir (çalışmaların çoğunda yanlış negatif yoktur); derecelendirilmedi."
+
+msgid "<strong>Positive Likelihood Ratio:</strong> %s - Largely set by the continuity correction (most studies report no false positives); not graded."
+msgstr "<strong>Pozitif Olasılık Oranı:</strong> %s - Büyük ölçüde süreklilik düzeltmesi tarafından belirlenmiştir (çalışmaların çoğunda yanlış pozitif yoktur); derecelendirilmedi."
+
+msgid "<strong>Sensitivity:</strong> %s%% - Largely set by the continuity correction (most studies report no false negatives)"
+msgstr "<strong>Duyarlılık:</strong> %%%s - Büyük ölçüde süreklilik düzeltmesi tarafından belirlenmiştir (çalışmaların çoğunda yanlış negatif yoktur)"
+
+msgid "<strong>Specificity:</strong> %s%% - Largely set by the continuity correction (most studies report no false positives)"
+msgstr "<strong>Özgüllük:</strong> %%%s - Büyük ölçüde süreklilik düzeltmesi tarafından belirlenmiştir (çalışmaların çoğunda yanlış pozitif yoktur)"
+
+msgid "<strong>Use this when:</strong> Pooling diagnostic accuracy studies with either a common or varying diagnostic threshold (read the SROC curve and prediction region when thresholds vary)"
+msgstr "<strong>Ne zaman kullanılır:</strong> Ortak veya değişken tanısal eşiğe sahip tanı doğruluğu çalışmalarını birleştirirken (eşikler değiştiğinde SROC eğrisini ve öngörü bölgesini okuyun)"
+
+msgid "A blank slope p-value with a reported slope indicates a deterministic (exact linear) relation with zero residual variance, so no standard error or p-value is computed."
+msgstr "Raporlanan bir eğimle birlikte boş eğim p-değeri, sıfır artık varyansa sahip deterministik (tam doğrusal) bir ilişkiyi gösterir; bu nedenle standart hata veya p-değeri hesaplanmaz."
+
+msgid "A systematic difference was neither ruled out nor shown: although the fitted difference between region '%s' and the reference stays within ±%s at both ends (%s at %s and %s at %s), the overall percentage difference is %s%% (%s%% CI %s%% to %s%%), which is inconclusive at the %s%% margin."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' bölgesi ile referans arasındaki uyumlanan fark her iki uçta da ±%s içinde kalsa da (%s düzeyinde %s ve %s düzeyinde %s), genel yüzde fark %%%s (%%%s GA %%%s ile %%%s arası) olup %%%s sınırında kesin değildir."
+
+msgid "A systematic difference was neither ruled out nor shown: although the fitted difference between regions '%s' and '%s' stays within ±%s at both ends (%s at %s and %s at %s), the overall percentage difference is %s%% (%s%% CI %s%% to %s%%), which is inconclusive at the %s%% margin."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' ve '%s' bölgeleri arasındaki uyumlanan fark her iki uçta da ±%s içinde kalsa da (%s düzeyinde %s ve %s düzeyinde %s), genel yüzde fark %%%s (%%%s GA %%%s ile %%%s arası) olup %%%s sınırında kesin değildir."
+
+msgid "A systematic difference was neither ruled out nor shown: region '%s' differs by an estimated %s%% of the comparison mean (%s%% CI %s%% to %s%%), which straddles the %s%% margin after multiplicity adjustment."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' bölgesi karşılaştırma ortalamasından tahminen %%%s farklıdır (%%%s GA %%%s ile %%%s arası) ve çoklu karşılaştırma düzeltmesinden sonra %%%s sınırını kesmektedir."
+
+msgid "A systematic difference was neither ruled out nor shown: regions '%s' and '%s' differ by an estimated %s%% of their mean (%s%% CI %s%% to %s%%), which straddles the %s%% margin after multiplicity adjustment."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' ve '%s' bölgeleri kendi ortalamalarından tahminen %%%s farklıdır (%%%s GA %%%s ile %%%s arası) ve çoklu karşılaştırma düzeltmesinden sonra %%%s sınırını kesmektedir."
+
+msgid "A systematic difference was neither ruled out nor shown: the difference between region '%s' and the reference changes with the level, an estimated %s where the mean of the two measurements is %s (90%% CI %s to %s) and %s at %s (90%% CI %s to %s); agreement within the ±%s margin needs both CIs inside it."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' bölgesi ile referans arasındaki fark düzeye bağlı olarak değişmektedir; iki ölçümün ortalaması %s iken tahmini %s (%%90 GA %s ile %s arası) ve %s düzeyinde %s (%%90 GA %s ile %s arası) olup ±%s sınırı içinde uyum için her iki GA'nın da bu aralıkta olması gerekir."
+
+msgid "A systematic difference was neither ruled out nor shown: the difference between region '%s' and the reference follows an exact linear relation with the level (%s at %s and %s at %s, no residual variance; margin ±%s)."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' bölgesi ile referans arasındaki fark düzeyle tam doğrusal bir ilişki izlemektedir (%s düzeyinde %s ve %s düzeyinde %s, artık varyans yok; sınır ±%s)."
+
+msgid "A systematic difference was neither ruled out nor shown: the difference between regions '%s' and '%s' changes with the level, an estimated %s where the mean of the two measurements is %s (90%% CI %s to %s) and %s at %s (90%% CI %s to %s); agreement within the ±%s margin needs both CIs inside it."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' ve '%s' bölgeleri arasındaki fark düzeye bağlı olarak değişmektedir; iki ölçümün ortalaması %s iken tahmini %s (%%90 GA %s ile %s arası) ve %s düzeyinde %s (%%90 GA %s ile %s arası) olup ±%s sınırı içinde uyum için her iki GA'nın da bu aralıkta olması gerekir."
+
+msgid "A systematic difference was neither ruled out nor shown: the difference between regions '%s' and '%s' follows an exact linear relation with the level (%s at %s and %s at %s, no residual variance; margin ±%s)."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' ve '%s' bölgeleri arasındaki fark düzeyle tam doğrusal bir ilişki izlemektedir (%s düzeyinde %s ve %s düzeyinde %s, artık varyans yok; sınır ±%s)."
+
+msgid "A systematic difference was neither ruled out nor shown: the difference between the mean of all regions and the reference follows an exact linear relation with the level (%s at %s and %s at %s, no residual variance; margin ±%s)."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: tüm bölgelerin ortalaması ile referans arasındaki fark düzeyle tam doğrusal bir ilişki izlemektedir (%s düzeyinde %s ve %s düzeyinde %s, artık varyans yok; sınır ±%s)."
+
+msgid "A systematic difference was neither ruled out nor shown: the difference is an exact constant proportion of the comparison value across cases (estimate %s%%), so the Fieller percentage CI is degenerate."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: fark tüm olgularda karşılaştırma değerinin tam sabit bir oranıdır (tahmin %%%s), bu nedenle Fieller yüzde GA yozlaşmıştır."
+
+msgid "A systematic difference was neither ruled out nor shown: the mean of all regions differs by an estimated %s%% of the reference mean (%s%% CI %s%% to %s%%), which straddles the %s%% margin after multiplicity adjustment."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: tüm bölgelerin ortalaması referans ortalamasından tahminen %%%s farklıdır (%%%s GA %%%s ile %%%s arası) ve çoklu karşılaştırma düzeltmesinden sonra %%%s sınırını kesmektedir."
+
+msgid "Change 'Time input type' from 'Date/time' to 'Raw values (numeric)'"
+msgstr "'Zaman giriş türü'nü 'Tarih/saat' seçeneğinden 'Ham değerler (sayısal)' seçeneğine değiştirin"
+
+msgid "Change 'Time input type' from 'Raw values (numeric)' to 'Date/time'"
+msgstr "'Zaman giriş türü'nü 'Ham değerler (sayısal)' seçeneğinden 'Tarih/saat' seçeneğine değiştirin"
+
+msgid "Changes linearly with the level (exact relation, no residual): %s at %s, %s at %s; inconclusive at the ±%s margin"
+msgstr "Düzeyle doğrusal değişir (tam ilişki, artık yok): %s düzeyinde %s, %s düzeyinde %s; ±%s sınırında kesin değil"
+
+msgid "Choose Input type"
+msgstr "Giriş Türünü Seçin"
+
+msgid "Choose your preferred 'Time display mode'"
+msgstr "Tercih ettiğiniz 'Zaman Gösterimi' modunu seçin"
+
+msgid "Choose your preferred 'Time display mode' (Relative or Absolute)"
+msgstr "Tercih ettiğiniz 'Zaman Gösterimi' modunu seçin (Göreceli veya Mutlak)"
+
+msgid "Comparator"
+msgstr "Karşılaştırıcı"
+
+msgid "Concordance Level"
+msgstr "Uyum Düzeyi"
+
+msgid "Continuous percentage-margin bias testing was not applied because the measurements are ordinal or coarsely binned."
+msgstr "Ölçümler sıralı veya kaba gruplanmış olduğundan sürekli yüzde-sınır yanlılık testi uygulanmadı."
+
+msgid "Duplicate milestone variable ignored"
+msgstr "Yinelenen dönüm noktası değişkeni atlandı"
+
+msgid "Error: %d patient(s) have more than one baseline (time = 0) row: %s. Each patient must have exactly one baseline row. Keep a single time = 0 value per patient."
+msgstr "Hata: %d hastada birden fazla başlangıç (zaman = 0) satırı var: %s. Her hasta için yalnızca tek bir başlangıç satırı bulunmalıdır. Her hasta için tek bir zaman = 0 değeri bırakın."
+
+msgid "Every response value is 0 or above. Read as percent changes, no tumor shrank, so no patient can be a complete or partial response. If 100 means no change (tumor size as a percent of baseline), subtract 100 from every value. If these are raw tumor sizes, set Input type to Raw measurements with a time variable whose baseline is 0. If they are genuine percent changes, the categories stand."
+msgstr "Her yanıt değeri 0 veya üzerindedir. Yüzde değişim olarak okunduğunda hiçbir tümör küçülmemiştir; bu nedenle hiçbir hasta tam veya kısmi yanıt olamaz. 100 değeri değişim olmadığı anlamına geliyorsa (başlangıç yüzdesi olarak tümör boyutu) her değerden 100 çıkarın. Bunlar ham tümör boyutlarıysa Giriş türünü Ham ölçümler olarak ayarlayın ve başlangıcı 0 olan bir zaman değişkeni seçin. Gerçek yüzde değişimlerse kategoriler geçerlidir."
+
+msgid "Fill them in at the top of the panel and the plot will appear."
+msgstr "Bunları panelin üst kısmında doldurduğunuzda grafik görünecektir."
+
+msgid "First rater against the comparator"
+msgstr "Karşılaştırıcıya göre ilk değerlendirici"
+
+msgid "For logit false-positive rate (tau-squared = %.3f), the interval is wide mainly because the estimated between-study variance is smaller than the uncertainty in the pooled mean itself (only %d studies); more studies would narrow it."
+msgstr "Logit yanlış pozitif oranı (tau-kare = %.3f) için aralık esas olarak tahmini çalışmalar arası varyansın birleştirilmiş ortalamanın kendi belirsizliğinden küçük olması nedeniyle geniştir (yalnızca %d çalışma); daha fazla çalışma aralığı daraltacaktır."
+
+msgid "For logit sensitivity (tau-squared = %.3f), the interval is wide mainly because the estimated between-study variance is smaller than the uncertainty in the pooled mean itself (only %d studies); more studies would narrow it."
+msgstr "Logit duyarlılık (tau-kare = %.3f) için aralık esas olarak tahmini çalışmalar arası varyansın birleştirilmiş ortalamanın kendi belirsizliğinden küçük olması nedeniyle geniştir (yalnızca %d çalışma); daha fazla çalışma aralığı daraltacaktır."
+
+msgid "For numeric cutoff workflows, the nondiagnostic code must be a single finite number (got '{level}')."
+msgstr "Sayısal eşik iş akışlarında tanısal olmayan kod tek bir sonlu sayı olmalıdır ('{level}' alındı)."
+
+msgid "Group kappa values in this table use unweighted Cohen's (2 raters) or Fleiss' (3+ raters) kappa regardless of the weighting, Conger, or Krippendorff options selected."
+msgstr "Bu tablodaki grup kappa değerleri, seçilen ağırlıklandırma, Conger veya Krippendorff seçeneklerinden bağımsız olarak ağırlıksız Cohen (2 değerlendirici) veya Fleiss (3+ değerlendirici) kappasını kullanır."
+
+msgid "Holling proportional-hazards SROC model fitted with adjusted profile maximum likelihood (always random-effects APMLE, independent of the Estimation method and Confidence level options). It reports global AUC = 1/(1 + theta) extrapolated over FPR 0 to 1, unlike the bivariate SROC curve which is restricted to the observed FPR range. The p-value for theta tests H0: theta = 1 (accuracy no better than chance); theta < 1 indicates discrimination and theta near 0 a near-perfect test. No p-value is shown for the between-study variance: a Wald test of a variance against zero is invalid at the boundary of its parameter space."
+msgstr "Holling orantılı tehlikeler SROC modeli düzeltilmiş profil maksimum olabilirliği ile uyumlandı (Tahmin yöntemi ve Güven düzeyi seçeneklerinden bağımsız olarak her zaman rastgele etkiler APMLE). Gözlenen FPR aralığıyla sınırlı olan iki değişkenli SROC eğrisinin aksine FPR 0 ile 1 arasında dışsallaştırılmış küresel AUC = 1/(1 + theta) değerini raporlar. Theta için p-değeri H0: theta = 1 hipotezini test eder (şans düzeyinden iyi olmayan doğruluk); theta < 1 ayırt ediciliği ve 0'a yakın theta mükemmele yakın testi gösterir. Çalışmalar arası varyans için p-değeri gösterilmez: bir varyansın sıfıra karşı Wald testi parametre uzayının sınırında geçersizdir."
+
+msgid "Ignores censoring; %s; n=%d with duration data"
+msgstr "Sansürlemeyi yok sayar; %s; süre verisi olan n=%d"
+
+msgid "Kappa vs Comparator"
+msgstr "Karşılaştırıcıya Göre Kappa"
+
+msgid "Kappa vs reference in this table uses unweighted Cohen's kappa regardless of the weighting, Conger, or Krippendorff options selected for the primary table."
+msgstr "Bu tablodaki referansa göre kappa, birincil tablo için seçilen ağırlıklandırma, Conger veya Krippendorff seçeneklerinden bağımsız olarak ağırlıksız Cohen kappasını kullanır."
+
+msgid "Kappa vs reference uses unweighted Cohen's kappa regardless of the weighting, Conger, or Krippendorff options selected."
+msgstr "Referansa göre kappa, seçilen ağırlıklandırma, Conger veya Krippendorff seçeneklerinden bağımsız olarak ağırlıksız Cohen kappasını kullanır."
+
+msgid "median observed duration (censoring coding not chosen; censoring not accounted for)"
+msgstr "ortanca gözlenen süre (sansür kodlaması seçilmedi; sansürleme hesaba katılmadı)"
+
+msgid "median observed duration (censoring not accounted for)"
+msgstr "ortanca gözlenen süre (sansürleme hesaba katılmadı)"
+
+msgid "median observed duration (censoring variable not readable with this coding; censoring not accounted for)"
+msgstr "ortanca gözlenen süre (sansür değişkeni bu kodlamayla okunamadı; sansürleme hesaba katılmadı)"
+
+msgid "median observed time to event (all patients had the event; reverse Kaplan-Meier follow-up is undefined)"
+msgstr "ortanca gözlenen olaya kadar geçen süre (tüm hastalarda olay görüldü; ters Kaplan-Meier izlemi tanımlı değil)"
+
+msgid "Median/Protocol reference lines measure a duration from each patient's own start, so they cannot be placed on an absolute axis whose origin is not shared at zero."
+msgstr "Ortanca/Protokol referans çizgileri her hastanın kendi başlangıcından itibaren bir süreyi ölçer; başlangıç noktası sıfırda ortak olmayan mutlak bir eksene yerleştirilemez."
+
+msgid "Milestone slot(s) %s use a variable already assigned to an earlier milestone slot and were skipped to avoid double-counting."
+msgstr "%s numaralı dönüm noktası yuvası/yuvaları daha önceki bir yuvaya zaten atanmış bir değişkeni kullanıyor ve çift sayımı önlemek için atlandı."
+
+msgid "Models threshold variation across studies through the correlation between sensitivity and specificity (equivalent to Rutter-Gatsonis HSROC; Harbord et al. 2007)"
+msgstr "Duyarlılık ve özgüllük arasındaki korelasyon aracılığıyla çalışmalar arası eşik değişimini modeller (Rutter-Gatsonis HSROC ile eşdeğerdir; Harbord ve ark. 2007)"
+
+msgid "No patient had a recorded censoring/event status at the latest episode, so reverse Kaplan-Meier follow-up could not be estimated."
+msgstr "En son bölümde hiçbir hastada kayıtlı sansür/olay durumu olmadığından ters Kaplan-Meier izlemi tahmin edilemedi."
+
+msgid "No patient had a recorded censoring/event status at the latest episode."
+msgstr "En son bölümde hiçbir hastada kayıtlı sansür/olay durumu yoktu."
+
+msgid "No patient was censored, so the reversed Kaplan-Meier curve has no events and never reaches 50%. Because every patient reached the terminal outcome, potential study follow-up is not identifiable from event times alone; the value shown is the median observed time to event."
+msgstr "Hiçbir hasta sansürlenmediğinden ters Kaplan-Meier eğrisinde olay yoktur ve %%50'ye ulaşmaz. Her hasta sonlanım noktasına ulaştığı için olası çalışma izlem süresi tek başına olay zamanlarından belirlenemez; gösterilen değer ortanca gözlenen olaya kadar geçen süredir."
+
+msgid "No patient with a recorded censoring status was censored, so the reversed Kaplan-Meier curve has no events and never reaches 50%. Potential study follow-up is not identifiable from event times alone; the observed median shown covers every patient, including those with no recorded status."
+msgstr "Kayıtlı sansür durumu olan hiçbir hasta sansürlenmediğinden ters Kaplan-Meier eğrisinde olay yoktur ve %%50'ye ulaşmaz. Olası çalışma izlem süresi tek başına olay zamanlarından belirlenemez; gösterilen gözlenen ortanca, kayıtlı durumu olmayanlar dahil tüm hastaları kapsar."
+
+msgid "no subject was censored, so the reversed Kaplan-Meier curve has no events and never reaches 50%. Because every subject reached the terminal outcome, potential study follow-up is not identifiable from event times alone; the value shown is the median observed time to event"
+msgstr "hiçbir denek sansürlenmediğinden ters Kaplan-Meier eğrisinde olay yoktur ve %%50'ye ulaşmaz. Her denek sonlanım noktasına ulaştığı için olası çalışma izlem süresi tek başına olay zamanlarından belirlenemez; gösterilen değer ortanca gözlenen olaya kadar geçen süredir"
+
+msgid "Not estimable (< 2 overlapping cases)"
+msgstr "Tahmin edilemiyor (< 2 örtüşen olgu)"
+
+msgid "Not graded: continuous percentage-margin bias testing was not applied because the measurements are ordinal or coarsely binned. Use weighted kappa or category agreement instead."
+msgstr "Derecelendirilmedi: ölçümler sıralı veya kaba gruplanmış olduğundan sürekli yüzde-sınır yanlılık testi uygulanmadı. Bunun yerine ağırlıklı kappa veya kategori uyumunu kullanın."
+
+msgid "Note: for logit false-positive rate, tau-squared (%.3f) exceeds the variance of the pooled mean."
+msgstr "Not: logit yanlış pozitif oranı için tau-kare (%.3f), birleştirilmiş ortalamanın varyansını aşmaktadır."
+
+msgid "Note: for logit sensitivity, tau-squared (%.3f) exceeds the variance of the pooled mean."
+msgstr "Not: logit duyarlılık için tau-kare (%.3f), birleştirilmiş ortalamanın varyansını aşmaktadır."
+
+msgid "pairwise coefficient for this rater pair only; see table for all pairs."
+msgstr "yalnızca bu değerlendirici çifti için ikili katsayı; tüm çiftler için tabloya bakın."
+
+msgid "Patient timelines were analyzed using swimmer plots to visualize treatment courses and clinical outcomes. The study included %s with a %s of %s; observed durations ranged from %.1f to %.1f %s."
+msgstr "Hasta zaman çizelgeleri tedavi süreçlerini ve klinik sonuçları görselleştirmek için swimmer grafikleri kullanılarak analiz edildi. Çalışmaya %s dahil edildi; %s %s idi; gözlenen süreler %.1f ile %.1f %s arasında değişti."
+
+msgid "Patients are ordered by 'Sort by Variable (optional)' ('%s'). The 'Sort order' setting is not applied while a sort variable is selected; clear it to sort by duration, patient ID or response."
+msgstr "Hastalar 'Sıralama Değişkeni (isteğe bağlı)' ('%s') ile sıralanmıştır. Bir sıralama değişkeni seçiliyken 'Sıralama düzeni' ayarı uygulanmaz; süreye, hasta kimliğine veya yanıta göre sıralamak için bu değişkeni temizleyin."
+
+msgid "Plain median of the observed times to event, because no patient was censored."
+msgstr "Hiçbir hasta sansürlenmediği için gözlenen olaya kadar geçen sürelerin düz ortancası."
+
+msgid "Pooled from %d studies comprising %s participants (%s with the target condition, %s without). Intervals are %d%% confidence intervals."
+msgstr "%d çalışmadan toplam %s katılımcı (%s hedef durumlu, %s hedef durumsuz) birleştirildi. Aralıklar %%%d güven aralıklarıdır."
+
+msgid "Ratio Krippendorff's alpha requires non-negative values; negative category values were found, so ratio alpha is not defined."
+msgstr "Oransal Krippendorff alfası negatif olmayan değerler gerektirir; negatif kategori değerleri bulunduğundan oransal alfa tanımlı değildir."
+
+msgid "RECIST PR or better; %s; n=%d responders"
+msgstr "RECIST PR veya daha iyisi; %s; n=%d yanıt veren"
+
+msgid "Response Measurement is still empty."
+msgstr "Yanıt Ölçümü henüz boş."
+
+msgid "Response measurement selected"
+msgstr "Yanıt ölçümü seçildi"
+
+msgid "Response Measurement:"
+msgstr "Yanıt Ölçümü:"
+
+msgid "Reversed direction (check coding and test direction)"
+msgstr "Ters yön (kodlamayı ve test yönünü kontrol edin)"
+
+msgid "Select 'Date format in data':"
+msgstr "'Verideki tarih formatı'nı seçin:"
+
+msgid "Select Response Measurement"
+msgstr "Yanıt Ölçümünü Seçin"
+
+msgid "Select the appropriate 'Time unit' (Days, Weeks, Months, or Years)"
+msgstr "Uygun 'Zaman Birimi'ni seçin (Gün, Hafta, Ay veya Yıl)"
+
+msgid "Selected Event Level '{outcomeLevel}' is not numeric for '{outcomeName}'. Values found: {v1}."
+msgstr "Seçilen Olay Düzeyi '{outcomeLevel}', '{outcomeName}' için sayısal değil. Bulunan değerler: {v1}."
+
+msgid "Sensitivity and specificity are test characteristics; predictive values depend on disease prevalence. Values are plug-in estimates from pooled sensitivity (%s%%) and specificity (%s%%) without propagating uncertainty or establishing local calibration."
+msgstr "Duyarlılık ve özgüllük test özellikleridir; öngörü değerleri hastalık prevalansına bağlıdır. Değerler, belirsizlik yayılmadan veya yerel kalibrasyon kurulmadan birleştirilmiş duyarlılık (%%%s) ve özgüllükten (%%%s) elde edilen yerine koyma (plug-in) tahminleridir."
+
+msgid "Standard kappa in this table is unweighted Cohen's (2 raters) or Fleiss' (3+ raters) kappa regardless of the weighting, Conger, or Krippendorff options selected."
+msgstr "Bu tablodaki standart kappa, seçilen ağırlıklandırma, Conger veya Krippendorff seçeneklerinden bağımsız olarak ağırlıksız Cohen (2 değerlendirici) veya Fleiss (3+ değerlendirici) kappasıdır."
+
+msgid "Switch 'Time display mode' to 'Relative (all start from 0)' to show them, or use 'Custom time'."
+msgstr "Bunları göstermek için 'Zaman gösterim modu'nu 'Göreceli (tümü 0'dan başlar)' olarak değiştirin veya 'Özel zaman' kullanın."
+
+msgid "The data input type is Percentage changes, but the time = 0 values are not 0%: these look like raw tumor measurements. Set Input type to Raw measurements so percent changes are computed from the baseline."
+msgstr "Veri giriş türü Yüzde değişimler olarak seçili ancak zaman = 0 değerleri %%0 değil: bunlar ham tümör ölçümlerine benziyor. Yüzde değişimlerin başlangıçtan hesaplanması için Giriş türünü Ham ölçümler olarak ayarlayın."
+
+msgid "The mean Spearman correlation between regional measurements was %s (range %s to %s across pairs), below the %s threshold set for this analysis."
+msgstr "Bölgesel ölçümler arasındaki ortalama Spearman korelasyonu %s (çiftler arasında %s ile %s arası) olup bu analiz için belirlenen %s eşiğinin altındadır."
+
+msgid "The mean Spearman correlation between regional measurements was %s (range %s to %s across pairs), which meets the %s threshold set for this analysis."
+msgstr "Bölgesel ölçümler arasındaki ortalama Spearman korelasyonu %s (çiftler arasında %s ile %s arası) olup bu analiz için belirlenen %s eşiğini karşılamaktadır."
+
+msgid "The measurements look like an ordinal score or coarsely binned values, so the continuous percentage-margin rules (90% equivalence CI and Bonferroni materiality CI) were not applied. Assess agreement with weighted kappa or category agreement."
+msgstr "Ölçümler sıralı bir skor veya kaba gruplanmış değerlere benziyor; bu nedenle sürekli yüzde-sınır kuralları (%%90 eşdeğerlik GA ve Bonferroni anlamlılık GA) uygulanmadı. Uyumu ağırlıklı kappa veya kategori uyumu ile değerlendirin."
+
+msgid "The pooled sensitivity (%s%%) and LR- (%s) are largely set by the continuity correction because most studies report no false negatives, so sensitivity is not translated into missed-patient counts and LR- is not graded."
+msgstr "Çalışmaların çoğunda yanlış negatif bildirilmediğinden birleştirilmiş duyarlılık (%%%s) ve LR- (%s) büyük ölçüde süreklilik düzeltmesi tarafından belirlenmektedir; bu nedenle duyarlılık kaçırılan hasta sayılarına çevrilmedi ve LR- derecelendirilmedi."
+
+msgid "The pooled specificity (%s%%) and LR+ (%s) are largely set by the continuity correction because most studies report no false positives, so specificity is not translated into false-alarm counts and LR+ is not graded."
+msgstr "Çalışmaların çoğunda yanlış pozitif bildirilmediğinden birleştirilmiş özgüllük (%%%s) ve LR+ (%s) büyük ölçüde süreklilik düzeltmesi tarafından belirlenmektedir; bu nedenle özgüllük yanlış alarm sayılarına çevrilmedi ve LR+ derecelendirilmedi."
+
+msgid "The Spearman correlation between the two regional measurements was %s (95%% CI %s to %s), below the %s threshold set for this analysis."
+msgstr "İki bölgesel ölçüm arasındaki Spearman korelasyonu %s (%%95 GA %s ile %s arası) olup bu analiz için belirlenen %s eşiğinin altındadır."
+
+msgid "The Spearman correlation between the two regional measurements was %s (95%% CI %s to %s), which meets the %s threshold set for this analysis."
+msgstr "İki bölgesel ölçüm arasındaki Spearman korelasyonu %s (%%95 GA %s ile %s arası) olup bu analiz için belirlenen %s eşiğini karşılamaktadır."
+
+msgid "The Spearman correlation between the two regional measurements was %s (95%% CI %s to %s); the point estimate meets the %s threshold set for this analysis, but the lower confidence limit does not."
+msgstr "İki bölgesel ölçüm arasındaki Spearman korelasyonu %s (%%95 GA %s ile %s arası); nokta tahmini bu analiz için belirlenen %s eşiğini karşılıyor ancak alt güven sınırı karşılamıyor."
+
+msgid "This interval is wide mainly because the estimated between-study variance (tau-squared = %.3f for logit sensitivity, %.3f for logit false-positive rate) is smaller than the uncertainty in the pooled mean itself (only %d studies); more studies would narrow it."
+msgstr "Bu aralık esas olarak tahmini çalışmalar arası varyansın (logit duyarlılık için tau-kare = %.3f, logit yanlış pozitif oranı için %.3f) birleştirilmiş ortalamanın kendi belirsizliğinden küçük olması nedeniyle geniştir (yalnızca %d çalışma); daha fazla çalışma aralığı daraltacaktır."
+
+msgid "Time values are in %s. Categories are the final response categories (same as the Response Categories table). Person-time is follow-up to the last measured assessment. The DoR column is the Kaplan-Meier median duration of response within the category."
+msgstr "Zaman değerleri %s birimindedir. Kategoriler son yanıt kategorileridir (Yanıt Kategorileri tablosuyla aynı). Kişi-zamanı son ölçülen değerlendirmeye kadar olan izlem süresidir. DoR sütunu kategori içindeki Kaplan-Meier ortanca yanıt süresidir."
+
+msgid "Time values are in %s. DoR is measured from first response to progression over the nadir (reappearance after a complete response counts as progression); responders still in response are censored at their last measured assessment. There is no death input, so deaths without progression are censored rather than counted as events, and DoR can be longer than under the standard progression-or-death definition. The Kaplan-Meier median accounts for this censoring and is the preferred summary."
+msgstr "Zaman değerleri %s birimindedir. DoR ilk yanıttan nadire göre progresyona kadar ölçülür (tam yanıt sonrası yeniden ortaya çıkma progresyon sayılır); yanıtta kalanlar son ölçülen değerlendirmede sansürlenir. Ayrı bir ölüm girdisi olmadığından progresyon olmadan ölümler olay olarak sayılmak yerine sansürlenir ve DoR standart progresyon-veya-ölüm tanımından daha uzun olabilir. Kaplan-Meier ortancası bu sansürlemeyi dikkate alır ve tercih edilen özettir."
+
+msgid "Time Variable (if used):"
+msgstr "Zaman Değişkeni (kullanılıyorsa):"
+
+msgid "To start analysis select <b>Patient ID</b> and <b>Response Measurement</b>"
+msgstr "Analizi başlatmak için <b>Hasta Kimliği</b> ve <b>Yanıt Ölçümü</b> seçin"
+
+msgid "Total person-time was %.1f %s."
+msgstr "Toplam kişi-zamanı %.1f %s idi."
+
+msgid "Total person-time: %.1f %s. Mean person-time per patient: %.1f %s."
+msgstr "Toplam kişi-zamanı: %.1f %s. Hasta başına ortalama kişi-zamanı: %.1f %s."
+
+msgid "Two separate UNIVARIATE meta-regression models were fitted (logit sensitivity and logit specificity), not a joint bivariate meta-regression, using %s estimation with the modified Knapp-Hartung adjustment (test statistics are t, not z; residual variance factor truncated at 1)."
+msgstr "Birleşik iki değişkenli meta-regresyon yerine %s tahmini ve değiştirilmiş Knapp-Hartung düzeltmesiyle (test istatistikleri z değil t'dir; artık varyans faktörü 1'de sınırlandırılır) iki ayrı TEK DEĞİŞKENLİ meta-regresyon modeli uyumlandı (logit duyarlılık ve logit özgüllük)."
+
+msgid "Uninformative (leaves post-test odds unchanged)"
+msgstr "Bilgilendirici değil (test sonrası olasılık oranını değiştirmez)"
+
+msgid "Use 'Custom time' with 'Custom reference date' or a time offset instead."
+msgstr "Bunun yerine 'Özel Referans Tarihi' veya bir zaman kayması ile 'Özel zaman' kullanın."
+
+msgid "Uses adjusted profile maximum likelihood (can be sensitive to convergence in small or sparse high-accuracy study sets)"
+msgstr "Düzeltilmiş profil maksimum olabilirliği kullanır (küçük veya seyrek yüksek doğruluklu çalışma kümelerinde yakınsamaya duyarlı olabilir)"
+
+msgid "Within-compartment spread of absolute deviations is zero (distinct constant spreads across compartments), so the F-test is undefined."
+msgstr "Kompartmanlar içinde mutlak sapmaların yayılımı sıfırdır (kompartmanlar arasında farklı sabit yayılımlar), bu nedenle F-testi tanımlı değildir."
+
+msgid "Zero-duration follow-up"
+msgstr "Sıfır süreli izlem"
+
+
+msgid "%1$d of %2$d cases excluded due to missing values (%3$.1f%%). Analysis based on %4$d complete cases."
+msgstr "Eksik değerler nedeniyle %2$d olgunun %1$d tanesi hariç tutuldu (%%%3$.1f). Analiz %4$d tam olguya dayanmaktadır."
+
+msgid "<div style='background-color: rgba(33, 149, 188, 0.1);padding:15px;border-left:4px solid #0077be;font-size:1.05em;line-height:1.6; color: inherit;'><strong>Illustrative Summary:</strong> Using a %1$s with %2$s, the combined test achieves %3$s sensitivity (detects %4$s of every 100 diseased individuals) and %5$s specificity (correctly rules out %6$s of every 100 healthy individuals). At your specified disease prevalence of %7$s, a positive result indicates a %8$s chance the person truly has the disease (PPV), while a negative result indicates a %9$s chance the person is truly disease-free (NPV). %10$s %11$s <em>These combined figures assume the two tests are conditionally independent given disease status, and they treat the sensitivity, specificity and prevalence you entered as exact, so they carry no confidence interval. If the two tests are positively dependent in both disease-status groups (for example, because they measure related biology), %12$s.</em></div>"
+msgstr "<div style='background-color: rgba(33, 149, 188, 0.1);padding:15px;border-left:4px solid #0077be;font-size:1.05em;line-height:1.6; color: inherit;'><strong>Örnek Özet:</strong> %2$s ile %1$s kullanıldığında, birleşik test %3$s duyarlılığa (her 100 hasta bireyden %4$s tanesini saptar) ve %5$s özgüllüğe (her 100 sağlıklı bireyden %6$s tanesini doğru şekilde dışlar) ulaşır. Belirttiğiniz %7$s hastalık prevalansında, pozitif bir sonuç kişinin gerçekten hasta olma olasılığının %8$s olduğunu (PPD), negatif bir sonuç ise gerçekten hastalıksız olma olasılığının %9$s olduğunu (NPD) gösterir. %10$s %11$s <em>Bu birleşik değerler, iki testin hastalık durumuna göre koşullu bağımsız olduğunu varsayar ve girdiğiniz duyarlılık, özgüllük ve prevalansı kesin kabul eder; bu nedenle güven aralığı içermezler. İki test her iki hastalık durumu grubunda pozitif bağımlıysa (örneğin ilişkili biyolojik süreçleri ölçtükleri için), %12$s.</em></div>"
+
+msgid "An imperfect reference standard can bias every estimated measure; document its limitations and consider latent-class, composite-reference, or sensitivity-analysis methods where appropriate. Avoid discrepant resolution, which can severely inflate estimated sensitivity and specificity."
+msgstr "Kusurlu bir referans standart tahmin edilen her ölçütü yanlı hale getirebilir; sınırlılıklarını belgelendirin ve uygun olduğunda gizli sınıf, bileşik referans veya duyarlılık analizi yöntemlerini değerlendirin. Tahmin edilen duyarlılık ve özgüllüğü ciddi biçimde şişirebilen uyuşmazlık çözümleme (discrepant resolution) yönteminden kaçının."
+
+msgid "At least one marker is constant within the compared cases, so Cohen's d is undefined"
+msgstr "Karşılaştırılan olgular içinde en az bir belirteç sabit olduğu için Cohen'in d değeri tanımsızdır"
+
+msgid "Bootstrap confidence intervals are left blank for rows whose resamples had zero variance (for example, perfect agreement); a zero-width interval does not quantify sampling uncertainty."
+msgstr "Yeniden örneklemleri sıfır varyansa sahip satırlarda (örneğin tam uyum) önyükleme güven aralıkları boş bırakılır; sıfır genişlikli bir aralık örnekleme belirsizliğini ölçmez."
+
+msgid "Constant predicted risk: calibration slope is not estimable because predicted risks do not vary"
+msgstr "Sabit öngörülen risk: öngörülen riskler değişmediği için kalibrasyon eğimi tahmin edilemez"
+
+msgid "Each test variable is pooled across the levels of the group variable, read as independent cohorts. Cohort AUCs are combined on the logit scale with inverse-variance weights from their DeLong (or Hanley-McNeil fallback) standard errors and back-transformed; the random-effects model uses the DerSimonian-Laird estimate of the between-cohort variance (tau-squared, on the logit scale). Cochran's Q, its p-value and I-squared describe heterogeneity between cohorts and are the same for both models."
+msgstr "Her test değişkeni, bağımsız kohortlar olarak yorumlanan grup değişkeninin düzeyleri boyunca birleştirilir. Kohort AUC değerleri, DeLong (veya Hanley-McNeil yedek) standart hatalarından elde edilen ters-varyans ağırlıklarıyla logit ölçeğinde birleştirilir ve geri dönüştürülür; rastgele etkiler modeli kohortlar arası varyansın (logit ölçeğinde tau-kare) DerSimonian-Laird tahminini kullanır. Cochran'ın Q değeri, p değeri ve I-kare kohortlar arası heterojenliği tanımlar ve her iki model için aynıdır."
+
+msgid "Every row participating in a rater pair must have a patient/cluster ID."
+msgstr "Bir değerlendirici çiftinde yer alan her satırın bir hasta/küme kimliği olmalıdır."
+
+msgid "Exploratory Receiver Operating Characteristic (ROC) curve analysis with optimal cutpoint determination and optional pooling of AUC across independent cohorts supplied via the group variable. Analyze independent rows or a prespecified mean or median per patient. Patient summaries require an ID and a consistent outcome within each patient; all calculations and resampling then use one summary per patient. Nominal coverage is not guaranteed in small or imbalanced samples. Cutpoints selected on these data report apparent performance and require validation in the intended setting."
+msgstr "Optimal kesim noktası belirleme ve grup değişkeni aracılığıyla sağlanan bağımsız kohortlar boyunca isteğe bağlı AUC birleştirme içeren keşifsel Alıcı İşletim Karakteristiği (ROC) eğrisi analizi. Bağımsız satırları veya hasta başına önceden belirlenmiş ortalama ya da medyanı analiz edin. Hasta özetleri bir kimlik (ID) ve her hasta içinde tutarlı bir sonuç gerektirir; tüm hesaplamalar ve yeniden örnekleme ardından hasta başına tek özet kullanır. Küçük veya dengesiz örneklemlerde nominal kapsama garanti edilmez. Bu veriler üzerinde seçilen kesim noktaları görünür performansı bildirir ve amaçlanan ortamda doğrulanmayı gerektirir."
+
+msgid "Formula: kappaSize power calculation for the common-marginal (intraclass) kappa of Donner and colleagues (Donner & Eliasziw 1992; Altaye, Donner & Klar 2001; Altaye, Donner & Eliasziw 2001; Donner & Rotondi 2010; Rotondi & Donner 2012). Assumes the raters share the same marginal proportions. Two-sided test."
+msgstr "Formül: Donner ve arkadaşlarının (Donner & Eliasziw 1992; Altaye, Donner & Klar 2001; Altaye, Donner & Eliasziw 2001; Donner & Rotondi 2010; Rotondi & Donner 2012) ortak marjinal (sınıf içi) kappa için kappaSize güç hesabı. Değerlendiricilerin aynı marjinal oranları paylaştığını varsayar. İki yönlü test."
+
+msgid "Individual cohort intervals in the forest plot use the logit scale to match the pooling scale, so they can differ slightly from Wald intervals in the AUC table."
+msgstr "Orman grafiğindeki tekil kohort aralıkları birleştirme ölçeğiyle uyumlu olması için logit ölçeğini kullanır; bu nedenle AUC tablosundaki Wald aralıklarından biraz farklı olabilir."
+
+msgid "Kendall's W is undefined when all raters give constant ratings (zero variance across cases)."
+msgstr "Tüm değerlendiriciler sabit puan verdiğinde (olgular arasında sıfır varyans) Kendall's W tanımsızdır."
+
+msgid "Leaving out cohorts with AUC = 1 can bias the pooled estimate downward."
+msgstr "AUC = 1 olan kohortların dışarıda bırakılması birleştirilmiş tahmini aşağı yönlü yanlı yapabilir."
+
+msgid "Negative agreement with the rule:"
+msgstr "Kural ile negatif uyum:"
+
+msgid "Negative-response probabilities in the low-positive class:"
+msgstr "Düşük pozitif sınıfta negatif yanıt olasılıkları:"
+
+msgid "No rater pair has at least 10 complete observations for Lin's CCC."
+msgstr "Lin'in CCC değeri için en az 10 tam gözleme sahip hiçbir değerlendirici çifti yok."
+
+msgid "No test variable had at least two cohorts with an AUC strictly between 0 and 1 and a usable standard error, so nothing was pooled."
+msgstr "Hiçbir test değişkeninde AUC değeri kesin olarak 0 ile 1 arasında ve kullanılabilir standart hataya sahip en az iki kohort bulunmadığından birleştirme yapılmadı."
+
+msgid "Not estimable (constant resamples)"
+msgstr "Tahmin edilemez (sabit yeniden örneklemler)"
+
+msgid "Not estimable (zero variance)"
+msgstr "Tahmin edilemez (sıfır varyans)"
+
+msgid "Not estimable: predicted risks do not vary, so no calibration slope exists."
+msgstr "Tahmin edilemez: öngörülen riskler değişmediği için kalibrasyon eğimi yoktur."
+
+msgid "Not estimable: the recalibration fit did not converge."
+msgstr "Tahmin edilemez: yeniden kalibrasyon uyumu yakınsamadı."
+
+msgid "Small sample size (n=%d). Test may have limited power to detect bias. Results should be interpreted cautiously."
+msgstr "Küçük örneklem büyüklüğü (n=%d). Testin yanlılığı saptama gücü sınırlı olabilir. Sonuçlar dikkatle yorumlanmalıdır."
+
+msgid "Small sample size (n=%d). Test may have limited power. Results should be interpreted cautiously. Recommend n >= 30 for reliable chi-square approximation."
+msgstr "Küçük örneklem büyüklüğü (n=%d). Testin gücü sınırlı olabilir. Sonuçlar dikkatle yorumlanmalıdır. Güvenilir ki-kare yaklaşımı için n >= 30 önerilir."
+
+msgid "Substantial rater bias detected: unequal rater margins inflate Cohen's kappa while PABAK hides both prevalence and bias. Investigate systematic threshold differences (e.g., marginal homogeneity tests) and report PI and BI alongside kappa rather than substituting PABAK."
+msgstr "Önemli değerlendirici yanlılığı saptandı: eşit olmayan değerlendirici marjinalleri Cohen'in kappa değerini şişirirken PABAK hem prevalansı hem yanlılığı gizler. Sistematik eşik farklılıklarını araştırın (örneğin marjinal homojenlik testleri) ve PABAK'ı kappa yerine kullanmak yerine PI ve BI değerlerini kappa ile birlikte raporlayın."
+
+msgid "Test 1 Low Discrimination"
+msgstr "Test 1 Düşük Ayırt Etme"
+
+msgid "Test 1 Uninformative or Inverted"
+msgstr "Test 1 Bilgi Vermeyen veya Tersine Dönmüş"
+
+msgid "Test 1 has low overall discrimination (Sensitivity=%.1f%%, Specificity=%.1f%%, Youden J=%.2f). Verify whether these assumptions are suitable for the intended illustrative comparison."
+msgstr "Test 1 düşük genel ayırt etme gücüne sahip (Duyarlılık=%%%.1f, Özgüllük=%%%.1f, Youden J=%.2f). Bu varsayımların amaçlanan örnek karşılaştırmaya uygun olup olmadığını doğrulayın."
+
+msgid "Test 1 has sensitivity + specificity <= 100%% (Sensitivity=%.1f%%, Specificity=%.1f%%), so a positive result does not raise disease probability. Check whether the test coding or values are reversed."
+msgstr "Test 1 için duyarlılık + özgüllük <= %%100 (Duyarlılık=%%%.1f, Özgüllük=%%%.1f); bu nedenle pozitif bir sonuç hastalık olasılığını artırmaz. Test kodlamasının veya değerlerinin ters çevrilip çevrilmediğini kontrol edin."
+
+msgid "Test 2 Low Discrimination"
+msgstr "Test 2 Düşük Ayırt Etme"
+
+msgid "Test 2 Uninformative or Inverted"
+msgstr "Test 2 Bilgi Vermeyen veya Tersine Dönmüş"
+
+msgid "Test 2 has low overall discrimination (Sensitivity=%.1f%%, Specificity=%.1f%%, Youden J=%.2f). Verify whether these assumptions are suitable for the intended illustrative comparison."
+msgstr "Test 2 düşük genel ayırt etme gücüne sahip (Duyarlılık=%%%.1f, Özgüllük=%%%.1f, Youden J=%.2f). Bu varsayımların amaçlanan örnek karşılaştırmaya uygun olup olmadığını doğrulayın."
+
+msgid "Test 2 has sensitivity + specificity <= 100%% (Sensitivity=%.1f%%, Specificity=%.1f%%), so a positive result does not raise disease probability. Check whether the test coding or values are reversed."
+msgstr "Test 2 için duyarlılık + özgüllük <= %%100 (Duyarlılık=%%%.1f, Özgüllük=%%%.1f); bu nedenle pozitif bir sonuç hastalık olasılığını artırmaz. Test kodlamasının veya değerlerinin ters çevrilip çevrilmediğini kontrol edin."
+
+msgid "With three or more raters and three to five categories, the published formula treats expected proportions as known and can achieve less power than stated when proportions are re-estimated. Confirm the sample size in kappaSizePower or by simulation."
+msgstr "Üç veya daha fazla değerlendirici ve üç ila beş kategori ile yayımlanmış formül beklenen oranları biliniyormuş gibi ele alır ve oranlar yeniden tahmin edildiğinde belirtilenden daha düşük güce ulaşabilir. Örneklem büyüklüğünü kappaSizePower içinde veya simülasyonla doğrulayın."
+
+msgid "all cases are discordant in one direction, making the Bhapkar denominator zero (statistic diverges to infinity); refer to the Stuart-Maxwell test for a finite marginal homogeneity statistic"
+msgstr "tüm olgular tek yönde uyumsuz olduğundan Bhapkar paydası sıfır olmaktadır (istatistik sonsuza ıraksar); sonlu bir marjinal homojenlik istatistiği için Stuart-Maxwell testine başvurun"
+
+msgid "not reported - specificity and PPV are fixed at 100% by construction"
+msgstr "raporlanmadı - özgüllük ve PPD yapı gereği %100 olarak sabitlenmiştir"
+
+msgid "{tag1}Kappa (2-5 categories){tag2}: kappaSize power calculation for the common-marginal (intraclass) kappa (Donner & Eliasziw 1992; Altaye et al. 2001; Rotondi & Donner 2012)"
+msgstr "{tag1}Kappa (2-5 kategori){tag2}: ortak marjinal (sınıf içi) kappa için kappaSize güç hesabı (Donner & Eliasziw 1992; Altaye ve ark. 2001; Rotondi & Donner 2012)"
+
+msgid "• Holding the category proportions at their anticipated values (the published calculation, and kappaSize's) would need {fixed}; re-estimating them at each value of κ, as the analysis of the study should, needs {n}, raised to the minimum {floor} reported above"
+msgstr "• Kategori oranlarını öngörülen değerlerinde sabit tutmak (yayımlanmış hesap ve kappaSize hesabı) {fixed} gerektirirdi; çalışmanın analizinin yapması gerektiği gibi her κ değerinde yeniden tahmin etmek {n} gerektirir ve yukarıda bildirilen en küçük {floor} değerine yükseltilmiştir"

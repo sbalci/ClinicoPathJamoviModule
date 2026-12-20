@@ -9,7 +9,8 @@ jas: '1.2'
 
 description:
     main: >
-        Exploratory Receiver Operating Characteristic (ROC) curve analysis with optimal cutpoint determination.
+        Exploratory Receiver Operating Characteristic (ROC) curve analysis with optimal cutpoint determination
+        and optional pooling of AUC across independent cohorts supplied via the group variable.
         Analyze independent rows or a prespecified mean or median per patient.
         Patient summaries require an ID and a consistent outcome within each patient;
         all calculations and resampling then use one summary per patient.

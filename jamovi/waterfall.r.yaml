@@ -16,6 +16,7 @@ items:
          - timeVar
          - inputType
          - measurementUnit
+         - responseCategoryVar
          - enableGuidedMode
 
 
@@ -28,6 +29,7 @@ items:
          - timeVar
          - inputType
          - measurementUnit
+         - responseCategoryVar
          - enableGuidedMode
       visible: (enableGuidedMode:FALSE)
 
@@ -40,6 +42,7 @@ items:
          - timeVar
          - inputType
          - measurementUnit
+         - responseCategoryVar
          - enableGuidedMode
       visible: (enableGuidedMode:FALSE)
 

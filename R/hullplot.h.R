@@ -339,6 +339,7 @@ hullplotResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `superTitle`="Y-Axis", 
                         `type`="number")),
                 clearWith=list(
+                    "show_statistics",
                     "x_var",
                     "y_var",
                     "group_var",
@@ -350,6 +351,7 @@ hullplotResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="Outlier Analysis",
                 visible="(outlier_detection)",
                 clearWith=list(
+                    "outlier_detection",
                     "x_var",
                     "y_var",
                     "group_var",
@@ -373,6 +375,7 @@ hullplotResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="Natural Language Summary",
                 visible="(show_summary)",
                 clearWith=list(
+                    "show_summary",
                     "x_var",
                     "y_var",
                     "group_var",
@@ -384,6 +387,7 @@ hullplotResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 title="Assumptions & Guidelines",
                 visible="(show_assumptions)",
                 clearWith=list(
+                    "show_assumptions",
                     "x_var",
                     "y_var",
                     "group_var",
@@ -408,7 +412,7 @@ hullplotBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 pause = NULL,
                 completeWhenFilled = FALSE,
                 requiresMissings = FALSE,
-                weightsSupport = 'auto')
+                weightsSupport = 'none')
         }))
 
 #' Hull Plot

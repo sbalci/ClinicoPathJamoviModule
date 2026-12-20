@@ -452,6 +452,7 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "timeVar",
                     "inputType",
                     "measurementUnit",
+                    "responseCategoryVar",
                     "enableGuidedMode")))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -463,6 +464,7 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "timeVar",
                     "inputType",
                     "measurementUnit",
+                    "responseCategoryVar",
                     "enableGuidedMode"),
                 visible="(enableGuidedMode:FALSE)"))
             self$add(jmvcore::Html$new(
@@ -475,6 +477,7 @@ waterfallResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "timeVar",
                     "inputType",
                     "measurementUnit",
+                    "responseCategoryVar",
                     "enableGuidedMode"),
                 visible="(enableGuidedMode:FALSE)"))
             self$add(jmvcore::Html$new(

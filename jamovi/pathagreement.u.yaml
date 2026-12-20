@@ -13,7 +13,7 @@ children:
         children:
           - type: VariablesListBox
             name: vars
-            enable: (readerWorkflow:off || readerWorkflow:binary || readerWorkflow:ordinal_cutoff)
+            enable: (readerFormat:wide && (readerWorkflow:off || readerWorkflow:binary || readerWorkflow:ordinal_cutoff))
             isTarget: true
             itemDropBehaviour: emptyspace
       - type: TargetLayoutBox
@@ -45,7 +45,7 @@ children:
           - type: VariablesListBox
             name: readerScores
             isTarget: true
-            enable: (readerWorkflow:numeric_cutoff)
+            enable: (readerFormat:wide && readerWorkflow:numeric_cutoff)
       - type: TargetLayoutBox
         label: Patient/Cluster ID (optional)
         children:
@@ -165,7 +165,7 @@ children:
         format: string
       - type: ComboBox
         name: positiveRule
-        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+        enable: (readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
       - type: TextBox
         name: nearCutoffWidth
         enable: (readerWorkflow:numeric_cutoff)
@@ -180,18 +180,18 @@ children:
         format: string
       - type: ComboBox
         name: readerPairs
-        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+        enable: (readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
       - type: TextBox
         name: readerPair1
-        enable: (readerPairs:selected)
+        enable: (readerFormat:wide && readerPairs:selected)
         format: string
       - type: TextBox
         name: readerPair2
-        enable: (readerPairs:selected)
+        enable: (readerFormat:wide && readerPairs:selected)
         format: string
       - type: TextBox
         name: readerCaseLimit
-        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+        enable: (readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
         format: number
       - type: CheckBox
         name: readerIntervals
@@ -205,10 +205,10 @@ children:
         format: number
       - type: CheckBox
         name: showKappaBalanced
-        enable: (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff)
+        enable: (readerFormat:wide && (readerWorkflow:binary || readerWorkflow:ordinal_cutoff || readerWorkflow:numeric_cutoff))
       - type: TextBox
         name: compositeReader
-        enable: (showKappaBalanced)
+        enable: (readerFormat:wide && showKappaBalanced)
         format: string
       - type: CheckBox
         name: readerCode

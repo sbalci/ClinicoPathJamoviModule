@@ -402,8 +402,7 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                     "false_negatives",
                     "true_negatives",
                     "method",
-                    "zero_cell_correction",
-                    "confidence_level"),
+                    "zero_cell_correction"),
                 columns=list(
                     list(
                         `name`="parameter", 
@@ -693,7 +692,7 @@ diagnosticmetaResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                 name="likelihoodRatioGuide",
                 title="Likelihood Ratios for Clinical Decision-Making",
                 visible="(show_interpretation)",
-                rows=6,
+                rows=12,
                 columns=list(
                     list(
                         `name`="lr_type", 
@@ -811,9 +810,9 @@ diagnosticmetaBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   gives the Hedges estimator in those two tables. 'Method of Moments' is the
 #'   multivariate extension of DerSimonian-Laird (via mvmeta), so choosing it
 #'   gives a DerSimonian-Laird-type estimator in the bivariate model as well;
-#'   REML is preferred for diagnostic accuracy data because the moment
-#'   estimators are non-iterative and truncate negative variance components to
-#'   zero.
+#'   REML is preferred for diagnostic accuracy data because 'mm' is
+#'   non-iterative (while 'vc' is iterative) and both truncate negative variance
+#'   components to zero.
 #' @param zero_cell_correction Method for handling zero cells in 2x2 tables,
 #'   applied to the pooled models (bivariate, proportional-hazards SROC,
 #'   heterogeneity and meta-regression) and to the forest and SROC plots. 'none'

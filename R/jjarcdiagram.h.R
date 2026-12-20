@@ -359,6 +359,7 @@ jjarcdiagramResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                 title="Network Statistics",
                 visible="(showStats)",
                 clearWith=list(
+                    "showStats",
                     "source",
                     "target",
                     "weight",
@@ -373,6 +374,7 @@ jjarcdiagramResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                 title="Analysis Assumptions & Guidelines",
                 visible="(showAssumptions)",
                 clearWith=list(
+                    "showAssumptions",
                     "source",
                     "target",
                     "weight",
@@ -387,6 +389,7 @@ jjarcdiagramResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                 title="Copy-Ready Summary",
                 visible="(showSummary)",
                 clearWith=list(
+                    "showSummary",
                     "source",
                     "target",
                     "weight",
@@ -402,6 +405,7 @@ jjarcdiagramResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                 title="Network Analysis Glossary",
                 visible="(showGlossary)",
                 clearWith=list(
+                    "showGlossary",
                     "source",
                     "target",
                     "weight",
@@ -429,7 +433,7 @@ jjarcdiagramBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 pause = NULL,
                 completeWhenFilled = FALSE,
                 requiresMissings = FALSE,
-                weightsSupport = 'auto')
+                weightsSupport = 'none')
         }))
 
 #' Arc Diagram

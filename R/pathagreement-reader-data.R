@@ -80,6 +80,13 @@
   }
   if (isTRUE(o[["readerNondiagnostic"]])) {
     if (!nzchar(o$readerNondiagnosticLevel)) return(pending(.("Enter the exact nondiagnostic label.")))
+    if (numeric_mode) {
+      nd_num <- suppressWarnings(as.numeric(trimws(o$readerNondiagnosticLevel)))
+      if (length(nd_num) != 1L || is.na(nd_num) || !is.finite(nd_num)) {
+        stop(.pasteT(.("For numeric cutoff workflows, the nondiagnostic code must be a single finite number (got '{level}')."),
+                     level = o$readerNondiagnosticLevel))
+      }
+    }
     # One label is shared by every reader column, which a LevelSelector cannot list, so the
     # typed label is checked here: with factor readers it must be one of their levels. A
     # mistyped label would otherwise leave the real nondiagnostic level in the severity scale.
@@ -102,12 +109,12 @@
       }
     }
   }
-  # Binary metadata labels can be removed, but an ordinal scale is declared by
-  # the user: an unobserved boundary category must retain its position.
+  # Remove metadata-only factor labels across all workflows (including
+  # ordinal_cutoff) while preserving the declared order of case categories.
   only_meta <- setdiff(unlist(lapply(data[meta, vars, drop = FALSE], as.character)),
                        unlist(lapply(raw, as.character)))
   for (v in vars) {
-    if (is.factor(raw[[v]]) && any(meta) && o$readerWorkflow != "ordinal_cutoff") {
+    if (is.factor(raw[[v]]) && any(meta)) {
       raw[[v]] <- factor(as.character(raw[[v]]),
                         levels = setdiff(levels(raw[[v]]), only_meta),
                         ordered = is.ordered(raw[[v]]))

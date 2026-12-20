@@ -1552,6 +1552,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     Spec = plotData1$Spec,
                     Detail = TRUE,
                     NullLine = TRUE,
+                    PercentAccuracy = 0.1,
                     LabelSize = (14 / 5),
                     # Verbose only cat()s a summary block to stdout, which jamovi never
                     # shows; that reading is rendered as faganSummary instead.
@@ -1586,13 +1587,17 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     youden = sprintf("%.3f", Youden),
                     accuracy = fmtPct(Accuracy)
                 )
+                fmtLR <- function(lr) {
+                    sub("\\.$", "", formatC(signif(lr, 3), digits = 3, format = "fg", flag = "#",
+                                            decimal.mark = "."))
+                }
                 positive_update <- if (is.finite(LRP)) .fmt(
                     .("A positive result multiplies pre-test odds by {lr}."),
-                    lr = sprintf("%.2f", LRP)
+                    lr = fmtLR(LRP)
                 ) else .("The positive likelihood ratio is not estimable for this table; the notices above say why.")
                 negative_update <- if (is.finite(LRN)) .fmt(
                     .("A negative result multiplies pre-test odds by {lr}."),
-                    lr = sprintf("%.3f", LRN)
+                    lr = fmtLR(LRN)
                 ) else .("The negative likelihood ratio is not estimable for this table; the notices above say why.")
 
                 paste0(
@@ -1741,7 +1746,7 @@ decisioncalculatorClass <- if (requireNamespace("jmvcore")) {
                     "</h3></div><div style='font-size: 14px;'><p><strong>",
                     .("Key assumptions:"),
                     "</strong></p><ul style='margin: 10px 0; padding-left: 25px;'><li>",
-                    .("An imperfect reference standard can bias every estimated measure; document its limitations and consider latent-class or discrepant-resolution methods where appropriate."),
+                    .("An imperfect reference standard can bias every estimated measure; document its limitations and consider latent-class, composite-reference, or sensitivity-analysis methods where appropriate. Avoid discrepant resolution, which can severely inflate estimated sensitivity and specificity."),
                     "</li><li>",
                     .("Interpret the index test and reference standard independently and use blinding where possible."),
                     "</li><li>",

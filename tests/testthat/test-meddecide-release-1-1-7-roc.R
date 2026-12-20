@@ -268,7 +268,8 @@ test_that("F-08: calibration clamping is monotone on probability scale and discl
   # Non-separated clamped case carries a clamping footnote on calibration_in_large
   expect_true(length(cal_ov$getCell("calibration_in_large", rowKey = "p")$footnotes) > 0L)
 
-  # Complete separation blanks calibration_in_large as well as slope and intercept
+  # Complete separation blanks slope and intercept (infinite MLEs), but retains the
+  # offset-only calibration-in-the-large MLE (finite whenever 0 < sum(y) < n; here 0).
   d_sep <- data.frame(
     y = factor(rep(c("Neg", "Pos"), each = 25), levels = c("Neg", "Pos")),
     p = rep(c(0.1, 0.9), each = 25)
@@ -277,7 +278,8 @@ test_that("F-08: calibration clamping is monotone on probability scale and discl
     predictionScale = "probability", calibrationAnalysis = TRUE, calibrationMetrics = TRUE)
   cal_sep <- r_sep$results$calibrationSummary
   expect_identical(cal_sep$getCell("calibration_slope", rowKey = "p")$value, "")
-  expect_identical(cal_sep$getCell("calibration_in_large", rowKey = "p")$value, "")
+  expect_identical(cal_sep$getCell("calibration_intercept", rowKey = "p")$value, "")
+  expect_equal(cal_sep$getCell("calibration_in_large", rowKey = "p")$value, 0, tolerance = 1e-6)
 })
 
 # ---- F-09: enhancedROC frozen-model validation 4 defects ----

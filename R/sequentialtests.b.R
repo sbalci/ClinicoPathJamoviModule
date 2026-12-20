@@ -153,12 +153,18 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                 if (is.null(test2_name) || !nzchar(trimws(test2_name)))
                     test2_name <- .("Test 2")
 
-                # Clinical plausibility warnings (STRONG_WARNING for serious concerns)
-                if (test1_sens < 0.50 || test1_spec < 0.50) {
-                    private$.addNotice('STRONG_WARNING', .('Test 1 Low Performance'), sprintf(.('Test 1 performance is unusually low (Sensitivity=%.1f%%, Specificity=%.1f%%). Verify whether these assumptions are suitable for the intended illustrative comparison.'), test1_sens*100, test1_spec*100))
+                # Clinical plausibility warnings based on Youden's J (Se + Sp - 1) rather than
+                # raw marginal cutoffs, so high-specificity confirmatory tests (e.g. Se=0.45,
+                # Sp=0.99) are not falsely flagged while chance/inverted tests are caught.
+                if (test1_sens + test1_spec <= 1) {
+                    private$.addNotice('STRONG_WARNING', .('Test 1 Uninformative or Inverted'), sprintf(.('Test 1 has sensitivity + specificity <= 100%% (Sensitivity=%.1f%%, Specificity=%.1f%%), so a positive result does not raise disease probability. Check whether the test coding or values are reversed.'), test1_sens*100, test1_spec*100))
+                } else if (test1_sens + test1_spec < 1.1) {
+                    private$.addNotice('WARNING', .('Test 1 Low Discrimination'), sprintf(.('Test 1 has low overall discrimination (Sensitivity=%.1f%%, Specificity=%.1f%%, Youden J=%.2f). Verify whether these assumptions are suitable for the intended illustrative comparison.'), test1_sens*100, test1_spec*100, test1_sens + test1_spec - 1))
                 }
-                if (test2_sens < 0.50 || test2_spec < 0.50) {
-                    private$.addNotice('STRONG_WARNING', .('Test 2 Low Performance'), sprintf(.('Test 2 performance is unusually low (Sensitivity=%.1f%%, Specificity=%.1f%%). Verify whether these assumptions are suitable for the intended illustrative comparison.'), test2_sens*100, test2_spec*100))
+                if (test2_sens + test2_spec <= 1) {
+                    private$.addNotice('STRONG_WARNING', .('Test 2 Uninformative or Inverted'), sprintf(.('Test 2 has sensitivity + specificity <= 100%% (Sensitivity=%.1f%%, Specificity=%.1f%%), so a positive result does not raise disease probability. Check whether the test coding or values are reversed.'), test2_sens*100, test2_spec*100))
+                } else if (test2_sens + test2_spec < 1.1) {
+                    private$.addNotice('WARNING', .('Test 2 Low Discrimination'), sprintf(.('Test 2 has low overall discrimination (Sensitivity=%.1f%%, Specificity=%.1f%%, Youden J=%.2f). Verify whether these assumptions are suitable for the intended illustrative comparison.'), test2_sens*100, test2_spec*100, test2_sens + test2_spec - 1))
                 }
 
                 if (prevalence >= 0.90) {
@@ -354,12 +360,12 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                              second = private$.safeHtmlOutput(test2_name)))
 
                     summary <- sprintf(
-                        .("<div style='background-color: rgba(33, 149, 188, 0.1);padding:15px;border-left:4px solid #0077be;font-size:1.05em;line-height:1.6; color: inherit;'><strong>Illustrative Summary:</strong> Using a %1$s with %2$s, the combined test achieves %3$s sensitivity (detects %4$s of every 100 diseased individuals) and %5$s specificity (correctly rules out %6$s of every 100 healthy individuals). At your specified disease prevalence of %7$.1f%%, a positive result indicates a %8$s chance the person truly has the disease (PPV), while a negative result indicates a %9$s chance the person is truly disease-free (NPV). %10$s %11$s <em>These combined figures assume the two tests are conditionally independent given disease status, and they treat the sensitivity, specificity and prevalence you entered as exact, so they carry no confidence interval. If the two tests are positively dependent in both disease-status groups (for example, because they measure related biology), %12$s.</em></div>"),
+                        .("<div style='background-color: rgba(33, 149, 188, 0.1);padding:15px;border-left:4px solid #0077be;font-size:1.05em;line-height:1.6; color: inherit;'><strong>Illustrative Summary:</strong> Using a %1$s with %2$s, the combined test achieves %3$s sensitivity (detects %4$s of every 100 diseased individuals) and %5$s specificity (correctly rules out %6$s of every 100 healthy individuals). At your specified disease prevalence of %7$s, a positive result indicates a %8$s chance the person truly has the disease (PPV), while a negative result indicates a %9$s chance the person is truly disease-free (NPV). %10$s %11$s <em>These combined figures assume the two tests are conditionally independent given disease status, and they treat the sensitivity, specificity and prevalence you entered as exact, so they carry no confidence interval. If the two tests are positively dependent in both disease-status groups (for example, because they measure related biology), %12$s.</em></div>"),
                         strategy_desc,
                         tests_phrase,
                         format_percent(combined_sens), private$.formatPer100(combined_sens),
                         format_percent(combined_spec), private$.formatPer100(combined_spec),
-                        prevalence*100,
+                        format_percent(prevalence),
                         format_percent(combined_ppv),
                         format_percent(combined_npv),
                         nnt_text,
@@ -445,12 +451,12 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                         total_n = pop_size,
                         disease_pos = diseased,
                         disease_neg = healthy,
-                        test_pos = NA,
-                        test_neg = NA,
-                        true_pos = NA,
-                        false_pos = NA,
-                        false_neg = NA,
-                        true_neg = NA
+                        test_pos = "",
+                        test_neg = "",
+                        true_pos = "",
+                        false_pos = "",
+                        false_neg = "",
+                        true_neg = ""
                     )
                 )
 
@@ -597,7 +603,7 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                     
                     costTable$setRow(rowKey = "total", values = list(
                         item = .("Total Protocol Cost"),
-                        unit_cost = NA,
+                        unit_cost = "",
                         number_tests = n_test1 + n_test2,
                         total_cost = total_combined
                     ))
@@ -1557,7 +1563,7 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                             .("Strategy: {strategy} | Prevalence: {prevalence}"),
                             list(
                                 strategy = if (is.null(plotData$StrategyLabel)) plotData$Strategy else plotData$StrategyLabel,
-                                prevalence = sprintf("%.1f%%", plotData$Prevalence * 100))),
+                                prevalence = private$.formatPercent(plotData$Prevalence))),
                         x = .("Testing Stage"), y = .("Disease Probability (%)"),
                         color = "", linetype = "",
                         caption = truncation_note
@@ -1756,7 +1762,7 @@ sequentialtestsClass <- if (requireNamespace('jmvcore'))
                     ggplot2::annotate("text", x = plotData$Prevalence, y = 0.95,
                                      label = private$.wrapLabel(private$.formatTranslated(
                                          .("Your prevalence ({value})"),
-                                         list(value = sprintf("%.1f%%", plotData$Prevalence * 100))), 16),
+                                         list(value = private$.formatPercent(plotData$Prevalence))), 16),
                                      size = 3, hjust = ifelse(plotData$Prevalence > 0.5, 1.1, -0.1)) +
                     ggplot2::labs(
                         title = .("Sensitivity Analysis: How Prevalence Affects Predictive Values"),

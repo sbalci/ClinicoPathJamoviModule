@@ -133,14 +133,13 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 \code{as.data.frame(results$outlier_table)}
 }
 \description{
-Outlier detection using multiple statistical methods from the easystats
-performance package. This module provides comprehensive outlier detection
-through univariate methods (Z-scores, IQR, confidence intervals),
-multivariate methods (Mahalanobis distance, MCD, OPTICS, LOF), and
-composite scoring across multiple algorithms. Complements existing data
-quality assessment modules with state-of-the-art outlier detection
-capabilities. Perfect for clinical research data quality control and
-preprocessing.
+Screen continuous variables for univariate, multivariate, and composite
+outliers using standard and robust Z-scores (MAD), IQR fences, interval
+cut-offs (ETI and HDI), classical and robust Mahalanobis distance (OGK),
+minimum covariance determinant (MCD), invariant coordinate selection (ICS),
+OPTICS, and local outlier factor (LOF). Combines methods through composite
+voting and reports flagged observations, diagnostic plots, and row-aligned
+exclusion flags or scores.
 }
 \examples{
 \donttest{

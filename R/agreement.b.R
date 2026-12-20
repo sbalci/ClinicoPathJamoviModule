@@ -29,7 +29,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     notice <- jmvcore::Notice$new(self$options, name = name, type = jmvcore::NoticeType$WARNING)
                     self$results$insert(1, notice)
                 }
-                text <- trimws(gsub("<[^>]+>", "", gsub("[\r\n]+", " ", message)))
+                # library-audit 2026-10-23 meddecide [LOW] DONE: reuse .noticeText() so category labels
+                #   like "<1%, >50%" survive while real HTML tags are stripped safely.
+                text <- trimws(.noticeText(gsub("[\r\n]+", " ", message)))
                 notice$set(jmvcore::NoticeType$WARNING, sprintf(.("%1$s: %2$s"), table$title, text))
                 notice$setVisible(TRUE)
                 invisible(NULL)
@@ -557,10 +559,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 if (!any(keep)) return(NULL)
                 sm <- sum(drop(crossprod(ev$vectors[, keep, drop = FALSE], d))^2 / ev$values[keep])
                 if (!is.finite(sm)) return(NULL)
-                bh <- if (sm < n * (1 - 1e-10)) sm / (1 - sm / n) else NA_real_
+                bh_unidir <- sm >= n * (1 - 1e-10)
+                bh <- if (!bh_unidir) sm / (1 - sm / n) else NA_real_
                 df <- as.integer(sum(keep))
                 list(sm = sm, sm_p = stats::pchisq(sm, df, lower.tail = FALSE),
                      bhapkar = bh,
+                     bhapkar_unidirectional = isTRUE(bh_unidir),
                      bhapkar_p = if (is.finite(bh)) stats::pchisq(bh, df, lower.tail = FALSE) else NA_real_,
                      df = df, n = n)
             },
@@ -2168,8 +2172,15 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # Calculate Kendall's W
                 tryCatch(
                     {
-                        # irr::kendall returns W coefficient, Chisq, p.value
+                        # Calculate Kendall's W
                         kendall_result <- irr::kendall(ratings_matrix, correct = TRUE)
+                        if (!is.finite(kendall_result$value) || !is.finite(kendall_result$p.value)) {
+                            private$.subAnalysisFailed(
+                                self$results$lightKappaTableGroup$kendallWTable,
+                                .("Kendall's W is undefined when all raters give constant ratings (zero variance across cases).")
+                            )
+                            return()
+                        }
 
                         # Populate table
                         self$results$lightKappaTableGroup$kendallWTable$setRow(rowNo = 1, values = list(
@@ -3503,8 +3514,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 # variance product, which overflows for values near 1e80.
                                 u <- (mean_x - mean_y) / sqrt(sd_x * sd_y * (n_pair - 1) / n_pair)
 
-                                # Bias correction factor (accuracy)
+                                # Bias correction factor (accuracy); preserve finite Cb because
+                                # DescTools::CCC computes C.b = rho.c / r = 0/0 = NaN when r == 0.
                                 Cb <- 2 / (v + 1 / v + u^2)
+                                Cb_exact <- Cb
 
                                 # Lin's CCC
                                 ccc <- pearson_r * Cb
@@ -3526,7 +3539,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                         ccc <- ccc_result$rho.c$est[1]
                                         ci_lower <- ccc_result$rho.c$lwr.ci[1]
                                         ci_upper <- ccc_result$rho.c$upr.ci[1]
-                                        Cb <- ccc_result$C.b
+                                        Cb <- if (is.finite(ccc_result$C.b)) ccc_result$C.b else Cb_exact
                                         # Only an interval that exists counts: at CCC = 1
                                         # atanh(1) is infinite and DescTools returns NaN
                                         # limits, which used to raise this flag AND the
@@ -3537,18 +3550,23 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     }
                                 }
 
-                                # Fallback CI approximation if DescTools is unavailable
+                                # Fallback CI approximation if DescTools is unavailable or r == 0
                                 if (is.na(ci_lower) || is.na(ci_upper)) {
                                     n <- n_pair
                                     conf <- self$options$confLevel
-                                    if (is.finite(pearson_r) && abs(pearson_r) > .Machine$double.eps && is.finite(ccc)) {
-                                        # Lin's (1989; corrected 2000) asymptotic variance, as in
-                                        # DescTools::CCC(ci = "asymptotic"). The first term alone,
-                                        # over n, left out the location-shift terms, so an offset
-                                        # pair's interval had the wrong width.
-                                        var_ccc <- ((1 - pearson_r^2) * ccc^2 * (1 - ccc^2) / pearson_r^2 +
-                                                    2 * ccc^3 * (1 - ccc) * u^2 / pearson_r -
-                                                    ccc^4 * u^4 / (2 * pearson_r^2)) / (n - 2)
+                                    if (is.finite(pearson_r) && is.finite(ccc) && n > 2) {
+                                        if (abs(pearson_r) <= .Machine$double.eps && is.finite(Cb_exact)) {
+                                            # Exact Lin (1989/2000) asymptotic variance limit as r -> 0
+                                            var_ccc <- Cb_exact^2 / (n - 2)
+                                        } else {
+                                            # Lin's (1989; corrected 2000) asymptotic variance, as in
+                                            # DescTools::CCC(ci = "asymptotic"). The first term alone,
+                                            # over n, left out the location-shift terms, so an offset
+                                            # pair's interval had the wrong width.
+                                            var_ccc <- ((1 - pearson_r^2) * ccc^2 * (1 - ccc^2) / pearson_r^2 +
+                                                        2 * ccc^3 * (1 - ccc) * u^2 / pearson_r -
+                                                        ccc^4 * u^4 / (2 * pearson_r^2)) / (n - 2)
+                                        }
                                         # > 0, not >= 0: a zero variance (|r| = 1, e.g.
                                         # identical ratings) printed the point interval
                                         # [1, 1] as though it were a measured one.
@@ -3570,7 +3588,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 # McBride's (2005) published CCC scale; the boundaries
                                 # actually used are stated in the table note so the
                                 # reader is not misled by an attribution.
-                                if (ccc < 0.40) {
+                                if (!is.finite(ccc)) {
+                                    interp <- .("Not estimable")
+                                } else if (ccc < 0.40) {
                                     # The verdict a clinician actually reads was a bare English literal spliced
                                     # into an otherwise translated sentence, so a Turkish user got a Turkish
                                     # sentence with an English conclusion in it. The msgid is the literal itself.
@@ -3600,6 +3620,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             }
                         }
 
+                        if (cccTable$rowCount == 0L && n_omitted > 0L) {
+                            private$.subAnalysisFailed(
+                                cccTable,
+                                .("No rater pair has at least 10 complete observations for Lin's CCC.")
+                            )
+                        }
                         if (used_ztransform && used_wald) {
                             cccTable$setNote(
                                 "ci_method",
@@ -4723,8 +4749,14 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             if (nrow(ratings) != nrow(self$data) || !cluster_var %in% names(self$data))
                                 stop(.("Cluster IDs cannot be aligned to reader rows."))
                             all_clusters <- as.character(self$data[[cluster_var]])
-                            if (anyNA(all_clusters) || any(!nzchar(all_clusters)))
-                                stop(.("Every row must have a patient/cluster ID."))
+                            used_rows <- rep(FALSE, nrow(ratings))
+                            for (i in 1:(n_raters - 1)) {
+                                for (j in (i + 1):n_raters) {
+                                    used_rows <- used_rows | (!is.na(ratings[[i]]) & !is.na(ratings[[j]]))
+                                }
+                            }
+                            if (any(used_rows) && (anyNA(all_clusters[used_rows]) || any(!nzchar(all_clusters[used_rows]))))
+                                stop(.("Every row participating in a rater pair must have a patient/cluster ID."))
                             if (include_ci && self$options$specificCIMethod != "bootstrap")
                                 stop(.("Select bootstrap intervals when a patient/cluster ID is supplied."))
                         }
@@ -6183,7 +6215,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 # Use ICC for continuous data
                                 if (requireNamespace("irr", quietly = TRUE)) {
                                     icc_result <- private$.guardICCResult(tryCatch(irr::icc(sub_ratings, model = "twoway", type = "agreement",
-                                                                                                        conf.level = self$options$confLevel), error = function(e) NULL))
+                                                                                                        conf.level = self$options$confLevel), error = function(e) NULL),
+                                                                          ratings = sub_ratings)
                                     if (!is.null(icc_result)) {
                                         if (!is.null(icc_result$guardNote))
                                             icc_guard_msg <- icc_result$guardNote
@@ -8770,7 +8803,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         if (nrow(ratings_clean) < 30) {
                             self$results$raterBiasGroup$raterBiasTable$setNote(
                                 "power",
-                                sprintf(.("Note: Small sample size (n=%d). Test may have limited power to detect bias. Results should be interpreted cautiously."), nrow(ratings_clean))
+                                sprintf(.("Small sample size (n=%d). Test may have limited power to detect bias. Results should be interpreted cautiously."), nrow(ratings_clean))
                             )
                         }
                     },
@@ -8989,7 +9022,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 # Check if more than 2 categories exist
-                n_categories <- length(unique(c(ratings_clean[[1]], ratings_clean[[2]])))
+                n_categories <- length(unique(c(as.character(ratings_clean[[1]]), as.character(ratings_clean[[2]]))))
 
                 if (n_categories == 2) {
                     self$results$raterBiasGroup$bhapkarTable$setNote(
@@ -9019,8 +9052,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 tryCatch(
                     {
                         mh <- private$.marginalHomogeneity(ratings_clean)
-                        if (is.null(mh) || !is.finite(mh$bhapkar))
+                        if (is.null(mh))
                             stop(.("fewer than two categories carry a discordant case, or they cannot be separated"))
+                        if (isTRUE(mh$bhapkar_unidirectional) || !is.finite(mh$bhapkar))
+                            stop(.("all cases are discordant in one direction, making the Bhapkar denominator zero (statistic diverges to infinity); refer to the Stuart-Maxwell test for a finite marginal homogeneity statistic"))
                         bhapkar_result <- list(statistic = mh$bhapkar, p.value = mh$bhapkar_p,
                                                subjects = nrow(ratings_clean), raters = 2L)
 
@@ -9078,7 +9113,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         if (nrow(ratings_clean) < 30) {
                             self$results$raterBiasGroup$bhapkarTable$setNote(
                                 "power",
-                                sprintf(.("Note: Small sample size (n=%d). Test may have limited power. Results should be interpreted cautiously. Recommend n >= 30 for reliable chi-square approximation."), nrow(ratings_clean))
+                                sprintf(.("Small sample size (n=%d). Test may have limited power. Results should be interpreted cautiously. Recommend n >= 30 for reliable chi-square approximation."), nrow(ratings_clean))
                             )
                         }
                     },
@@ -9289,7 +9324,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 # Check if more than 2 categories exist
-                n_categories <- length(unique(c(ratings_clean[[1]], ratings_clean[[2]])))
+                n_categories <- length(unique(c(as.character(ratings_clean[[1]]), as.character(ratings_clean[[2]]))))
 
                 if (n_categories == 2) {
                     self$results$raterBiasGroup$stuartMaxwellTable$setNote(
@@ -9379,7 +9414,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         if (nrow(ratings_clean) < 30) {
                             self$results$raterBiasGroup$stuartMaxwellTable$setNote(
                                 "power",
-                                sprintf(.("Note: Small sample size (n=%d). Test may have limited power. Results should be interpreted cautiously. Recommend n >= 30 for reliable chi-square approximation."), nrow(ratings_clean))
+                                sprintf(.("Small sample size (n=%d). Test may have limited power. Results should be interpreted cautiously. Recommend n >= 30 for reliable chi-square approximation."), nrow(ratings_clean))
                             )
                         } else if (nrow(ratings_clean) >= 50) {
                             self$results$raterBiasGroup$stuartMaxwellTable$setNote(
@@ -9923,7 +9958,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                      se = if (ok) se else NA_real_,
                      statistic = stat,
                      p.value = if (ok) 2 * stats::pt(-abs(stat), n - 1) else NA_real_,
-                     ci_lower = if (ok) kappa - crit * se else NA_real_,
+                     ci_lower = if (ok) max(-1, kappa - crit * se) else NA_real_,
                      ci_upper = if (ok) min(1, kappa + crit * se) else NA_real_,
                      subjects = n,
                      ratings = sum(!is.na(codes)),
@@ -11447,7 +11482,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             interp <- if (!is.na(prevalence_index) && prevalence_index > 0.5 && kappa < 0.4)
                                 .("Substantial rater bias and high prevalence imbalance: the raters' category totals differ, so low kappa is not only a prevalence effect")
                             else
-                                .("Substantial rater bias detected; PABAK may be more appropriate")
+                                .("Substantial rater bias detected: unequal rater margins inflate Cohen's kappa while PABAK hides both prevalence and bias. Investigate systematic threshold differences (e.g., marginal homogeneity tests) and report PI and BI alongside kappa rather than substituting PABAK.")
                         } else if (!is.na(prevalence_index) && prevalence_index > 0.5 && kappa < 0.4) {
                             interp <- .("Kappa paradox: low kappa likely due to high prevalence imbalance")
                         } else if (abs(pabak - ifelse(is.na(kappa), 0, kappa)) > 0.2) {
@@ -13251,7 +13286,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             {
                                 icc_res <- private$.guardICCResult(
                                     irr::icc(cl_ratings, model = "twoway", type = "agreement", unit = "single",
-                                             conf.level = self$options$confLevel))
+                                             conf.level = self$options$confLevel),
+                                    ratings = cl_ratings)
                                 kappa_val <- icc_res$value
                                 if (!is.null(icc_res$guardNote))
                                     icc_guard_msg <- icc_res$guardNote
@@ -14159,7 +14195,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                         icc_spec <- private$.iccSpecForBootstrap()
                                         icc_result <- private$.guardICCResult(irr::icc(boot_ratings,
                                             model = icc_spec$model, type = icc_spec$type,
-                                            unit = icc_spec$unit))
+                                            unit = icc_spec$unit), ratings = boot_ratings)
                                         result$icc <- icc_result$value
                                         # Carried out so the OBSERVED fit can disclose the
                                         # clamp once. Noting it per replicate would be noise;
@@ -14240,13 +14276,19 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         jack_msgs <- character(0)
 
                         # BCa CI helper with explicit metric_name parameter
+                        const_boot_note <- FALSE
                         bca_ci <- function(obs_val, boot_dist, metric_name, alpha = 1 - conf) {
-                            boot_dist <- boot_dist[!is.na(boot_dist)]
+                            boot_dist <- boot_dist[is.finite(boot_dist)]
                             if (length(boot_dist) < 50) {
-                                return(list(lower = NA, upper = NA, se = NA, bias = NA, method = "N/A"))
+                                return(list(lower = "", upper = "", se = "", bias = "", method = .("Not estimable")))
                             }
                             boot_se <- sd(boot_dist)
                             boot_bias <- mean(boot_dist) - obs_val
+                            if (!is.finite(boot_se) || boot_se <= 0) {
+                                const_boot_note <<- TRUE
+                                return(list(lower = "", upper = "", se = 0, bias = boot_bias,
+                                            method = .("Not estimable (constant resamples)")))
+                            }
                             z0 <- qnorm(mean(boot_dist < obs_val))
                             if (is.infinite(z0)) z0 <- 0
 
@@ -14311,13 +14353,20 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         }
 
                         pct_ci <- function(obs_val, boot_dist) {
-                            boot_dist <- boot_dist[!is.na(boot_dist)]
+                            boot_dist <- boot_dist[is.finite(boot_dist)]
                             if (length(boot_dist) < 50) {
-                                return(list(lower = NA, upper = NA, se = NA, bias = NA, method = "N/A"))
+                                return(list(lower = "", upper = "", se = "", bias = "", method = .("Not estimable")))
+                            }
+                            boot_se <- sd(boot_dist)
+                            boot_bias <- mean(boot_dist) - obs_val
+                            if (!is.finite(boot_se) || boot_se <= 0) {
+                                const_boot_note <<- TRUE
+                                return(list(lower = "", upper = "", se = 0, bias = boot_bias,
+                                            method = .("Not estimable (constant resamples)")))
                             }
                             alpha <- 1 - conf
                             ci <- quantile(boot_dist, probs = c(alpha / 2, 1 - alpha / 2), na.rm = TRUE)
-                            list(lower = ci[1], upper = ci[2], se = sd(boot_dist), bias = mean(boot_dist) - obs_val, method = "Percentile")
+                            list(lower = ci[1], upper = ci[2], se = boot_se, bias = boot_bias, method = "Percentile")
                         }
 
                         table <- self$results$advancedGroup$bootstrapCITable
@@ -14378,6 +14427,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         }
 
                         table$setNote("boot", sprintf(.("Based on %1$s bootstrap resamples (case resampling). Seed: %2$s for reproducibility."), n_boot, seed_val))
+                        if (isTRUE(const_boot_note)) {
+                            table$setNote("const_boot",
+                                .("Bootstrap confidence intervals are left blank for rows whose resamples had zero variance (for example, perfect agreement); a zero-width interval does not quantify sampling uncertainty."))
+                        } else {
+                            table$setNote("const_boot", NULL)
+                        }
 
                         # A replicate whose metric failed came back NA and was dropped
                         # inside bca_ci()/pct_ci(), so an interval built on a fraction
@@ -14830,24 +14885,23 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 mean(as.character(mat[[p[1]]]) == as.character(mat[[p[2]]]), na.rm = TRUE)))
                         }
 
-                        compute_kappa <- function(mat) {
+                        lv_info_A <- if (both_cohen && is_ordinal && !paired_scale_ambiguous) private$.orderedLevelsInfo(ratings_A) else NULL
+                        lv_info_B <- if (both_cohen && is_ordinal && !paired_scale_ambiguous) private$.orderedLevelsInfo(ratings_B) else NULL
+
+                        compute_kappa <- function(mat, lv_info = NULL) {
                             tryCatch(
                                 {
                                     # .kappa2Ordered() recodes both columns against ONE
-                                    # declared-order scale, as the headline table and
-                                    # .calculateAgreementBySubgroup already do. No
-                                    # lv_info is passed, so the scale is re-derived per
-                                    # call and a resample is scored on the categories it
-                                    # contains - as irr itself does. (.calculateBootstrapCI
-                                    # now pins its scale to the original columns instead;
-                                    # for ordered factors, which is the only case that
-                                    # reaches weights, subsetting keeps every declared
-                                    # level and the two behave identically.)
-                                    if (ncol(mat) == 2) {
-                                        private$.kappa2Ordered(mat, irr_weight)$value
+                                    # declared-order scale, pinning lv_info from the full
+                                    # sample so bootstrap resamples missing an interior
+                                    # ordinal grade preserve spacing. Non-finite Fleiss
+                                    # kappa (-Inf/Inf on a single category) becomes NA.
+                                    val <- if (ncol(mat) == 2) {
+                                        private$.kappa2Ordered(mat, irr_weight, lv_info = lv_info)$value
                                     } else {
                                         irr::kappam.fleiss(private$.normalizeCategoricalFrame(mat), exact = paired_exact)$value
                                     }
+                                    if (length(val) == 1L && is.finite(val)) as.numeric(val) else NA_real_
                                 },
                                 error = function(e) NA_real_
                             )
@@ -14855,8 +14909,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                         pct_A <- compute_pct_agree(ratings_A)
                         pct_B <- compute_pct_agree(ratings_B)
-                        kappa_A <- if (same_panel) compute_kappa(ratings_A) else NA_real_
-                        kappa_B <- if (same_panel) compute_kappa(ratings_B) else NA_real_
+                        kappa_A <- if (same_panel) compute_kappa(ratings_A, lv_info_A) else NA_real_
+                        kappa_B <- if (same_panel) compute_kappa(ratings_B, lv_info_B) else NA_real_
 
                         n_boot <- self$options$pairedBootN
                         seed_val <- self$options$seed
@@ -14880,7 +14934,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             boot_B <- ratings_B[idx, , drop = FALSE]
                             boot_pct_diff[b] <- compute_pct_agree(boot_B) - compute_pct_agree(boot_A)
                             if (same_panel)
-                                boot_kappa_diff[b] <- compute_kappa(boot_B) - compute_kappa(boot_A)
+                                boot_kappa_diff[b] <- compute_kappa(boot_B, lv_info_B) - compute_kappa(boot_A, lv_info_A)
                         }
 
                         # A bootstrap p-value can never be 0: its resolution is bounded
@@ -14891,7 +14945,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # supply. Use the conventional (1 + #as extreme)/(B + 1) floor:
                         # at B = 2000 that is 0.001 rather than 0 (verified).
                         boot_p <- function(d) {
-                            d <- d[!is.na(d)]
+                            d <- d[is.finite(d)]
                             if (length(d) == 0) {
                                 return(NA_real_)
                             }
@@ -14930,7 +14984,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             table$setNote("kappa_panel", sprintf(.("Kappa is not reported. Condition A has %1$s rater columns and Condition B has %2$s: two raters give Cohen's kappa and three or more give Fleiss' kappa, which assume different models of chance agreement, so the difference between them measures nothing. The proportion of exact agreement above is the mean over all rater pairs and stays comparable across panel sizes. Give both conditions the same number of rater columns to compare kappa."), ncol(ratings_A), ncol(ratings_B)))
                         } else {
                             table$setNote("kappa_panel", NULL)
-                            if (is.na(kappa_A) || is.na(kappa_B)) {
+                            if (!is.finite(kappa_A) || !is.finite(kappa_B)) {
                                 # The row used to vanish: tryCatch(error = NA) plus
                                 # `if (!is.na(kappa_A) && !is.na(kappa_B))` removed the
                                 # whole line with no message, so the output looked as
@@ -14943,7 +14997,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             } else {
                                 table$setNote("kappa_na", NULL)
                                 kappa_diff <- kappa_B - kappa_A
-                                kappa_ci <- quantile(boot_kappa_diff, c(alpha / 2, 1 - alpha / 2), na.rm = TRUE)
+                                kappa_ci <- quantile(boot_kappa_diff[is.finite(boot_kappa_diff)], c(alpha / 2, 1 - alpha / 2), na.rm = TRUE)
                                 kappa_p <- boot_p(boot_kappa_diff)
                                 table$addRow(rowKey = "kappa", values = list(
                                     metric = stat_name, condition_a = kappa_A, condition_b = kappa_B,
@@ -15132,7 +15186,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 )$N[1]
                             )
 
-                            n_required <- max(ceiling(n_est), 2 * n_raters)
+                            n_required <- max(1L, as.integer(ceiling(n_est)))
                             metric_label <- private$.ssMetricLabel()
                         } else {
                             # ICC: Walter, Eliasziw & Donner (1998)
@@ -15209,7 +15263,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                     .("Formula: Walter, Eliasziw & Donner (1998). Assumes {raters} raters. Two-sided test."),
                                     raters = n_raters)
                             } else {
-                                .("Formula: kappaSize power calculation for the common-marginal (intraclass) kappa of Donner and colleagues (Donner & Eliasziw 1987; Donner & Rotondi 2010; Rotondi & Donner 2012). Assumes the raters share the same marginal proportions. Two-sided test.")
+                                .("Formula: kappaSize power calculation for the common-marginal (intraclass) kappa of Donner and colleagues (Donner & Eliasziw 1992; Altaye, Donner & Klar 2001; Altaye, Donner & Eliasziw 2001; Donner & Rotondi 2010; Rotondi & Donner 2012). Assumes the raters share the same marginal proportions. Two-sided test.")
                             })
 
                         # State the direction of the error, not just the assumption.
@@ -15257,13 +15311,25 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             }
                             e_cells <- gof_cells * n_required
                             if (any(e_cells < 1) || mean(e_cells < 5) > 0.2) {
+                                min_e <- min(e_cells)
+                                min_s <- signif(min_e, 2)
+                                if (min_e < 5 && min_s >= 5) {
+                                    min_s <- signif(min_e, 3)
+                                    if (min_s >= 5) min_s <- floor(min_e * 100) / 100
+                                }
                                 table$setNote("sparse", paste0(
                                     .fmt(
                                         .("At the required sample size the goodness-of-fit cells (all raters agreeing on one category, or the single pooled cell for any disagreement) are too sparse: the smallest expected count is {min} and {below} of {total} cells are below 5. The calculation rests on a large-sample chi-square approximation, so the sample size shown is less dependable here."),
-                                        min = base::format(signif(min(e_cells), 2), scientific = FALSE, trim = TRUE),
+                                        min = base::format(min_s, scientific = FALSE, trim = TRUE),
                                         below = sum(e_cells < 5), total = length(e_cells)),
                                     " ",
                                     .("Fewer raters, fewer rating categories, or a larger study would each leave more cases in every agreement pattern.")))
+                            }
+                            if (n_raters >= 3L && n_cat >= 3L) {
+                                table$setNote("power_shortfall",
+                                    .("With three or more raters and three to five categories, the published formula treats expected proportions as known and can achieve less power than stated when proportions are re-estimated. Confirm the sample size in kappaSizePower or by simulation."))
+                            } else {
+                                table$setNote("power_shortfall", NULL)
                             }
                         }
                     },
@@ -15281,7 +15347,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</p>\n                <h4>",
                     .("Formulas"),
                     "</h4>\n                <ul>\n                    <li>",
-                    jmvcore::format(.("{tag1}Kappa (2-5 categories){tag2}: kappaSize power calculation for the common-marginal (intraclass) kappa (Donner & Eliasziw 1987; Rotondi & Donner 2012)"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Kappa (2-5 categories){tag2}: kappaSize power calculation for the common-marginal (intraclass) kappa (Donner & Eliasziw 1992; Altaye et al. 2001; Rotondi & Donner 2012)"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                    <li>",
                     jmvcore::format(.("{tag1}ICC{tag2}: Based on Walter, Eliasziw & Donner (1998)"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                </ul>\n                <div style='background-color: rgba(155, 155, 155, 0.06); padding: 12px; border-left: 4px solid #333; margin-top: 15px; color: inherit;'>",
@@ -16339,7 +16405,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     selected <- unique(c(self$options$vars, self$options$referenceRater,
                         self$options$conditionBVars, self$options$clusterVariable,
                         self$options$conditionVariable, self$options$caseIdVariable,
-                        self$options$subgroupVariable))
+                        self$options$subgroupVariable, self$options$specificCluster,
+                        self$options$predictionRater))
                     for (nm in intersect(names(mydata), selected)) {
                         x <- mydata[[nm]]
                         if (is.factor(x) && anyNA(levels(x))) {
@@ -16384,7 +16451,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                         self$results$irrtable$setNote(
                             "missing",
-                            sprintf(.("Note: %1$d of %2$d cases excluded due to missing values (%3$.1f%%). Analysis based on %4$d complete cases."), n_missing, n_total, pct_missing, n_complete)
+                            sprintf(.("%1$d of %2$d cases excluded due to missing values (%3$.1f%%). Analysis based on %4$d complete cases."), n_missing, n_total, pct_missing, n_complete)
                         )
                     }
 

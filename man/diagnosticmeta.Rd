@@ -71,9 +71,9 @@ so 'Method of Moments' gives DerSimonian-Laird and 'Variance components'
 gives the Hedges estimator in those two tables. 'Method of Moments' is the
 multivariate extension of DerSimonian-Laird (via mvmeta), so choosing it
 gives a DerSimonian-Laird-type estimator in the bivariate model as well;
-REML is preferred for diagnostic accuracy data because the moment
-estimators are non-iterative and truncate negative variance components to
-zero.}
+REML is preferred for diagnostic accuracy data because 'mm' is
+non-iterative (while 'vc' is iterative) and both truncate negative variance
+components to zero.}
 
 \item{zero_cell_correction}{Method for handling zero cells in 2x2 tables,
 applied to the pooled models (bivariate, proportional-hazards SROC,

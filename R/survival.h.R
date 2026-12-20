@@ -1481,6 +1481,9 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 clearWith=list(
                     "age_time_scale",
                     "age_variable",
+                    "age_adjustment",
+                    "stratified_cox",
+                    "strata_variable",
                     "explanatory",
                     "outcome",
                     "elapsedtime",
@@ -1506,6 +1509,9 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 clearWith=list(
                     "age_time_scale",
                     "age_variable",
+                    "age_adjustment",
+                    "stratified_cox",
+                    "strata_variable",
                     "explanatory",
                     "outcome",
                     "elapsedtime",
@@ -1536,11 +1542,11 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `type`="text"),
                     list(
                         `name`="observed", 
-                        `title`="Observed Deaths", 
+                        `title`="Observed Events", 
                         `type`="integer"),
                     list(
                         `name`="expected", 
-                        `title`="Expected Deaths", 
+                        `title`="Expected Events", 
                         `type`="number", 
                         `format`="zto"),
                     list(
@@ -1549,11 +1555,11 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `type`="number"),
                     list(
                         `name`="smr_ci_lower", 
-                        `title`="SMR 95% CI Lower", 
+                        `title`="95% CI Lower", 
                         `type`="number"),
                     list(
                         `name`="smr_ci_upper", 
-                        `title`="SMR 95% CI Upper", 
+                        `title`="95% CI Upper", 
                         `type`="number"),
                     list(
                         `name`="pvalue", 
@@ -1564,7 +1570,9 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "age_standardization",
                     "age_standardization_method",
                     "age_variable",
+                    "age_adjustment",
                     "age_group_cutpoints",
+                    "rate_multiplier",
                     "explanatory",
                     "outcome",
                     "outcomeLevel",
@@ -1959,7 +1967,9 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 visible="(showExplanations)",
                 clearWith=list(
                     "explanatory",
-                    "outcome")))
+                    "outcome",
+                    "multievent",
+                    "analysistype")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="personTimeTable",
@@ -2521,6 +2531,8 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "byplot",
                     "ybegin_plot",
                     "yend_plot",
+                    "ci95",
+                    "risktable",
                     "explanatory",
                     "outcome",
                     "outcomeLevel",
@@ -2553,7 +2565,9 @@ survivalResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "kmunicate",
                     "loglog",
                     "explanatory",
-                    "outcome")))
+                    "outcome",
+                    "multievent",
+                    "analysistype")))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot7",

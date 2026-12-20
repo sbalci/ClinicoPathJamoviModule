@@ -102,16 +102,21 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
             },
             .init = function() {
                 # Laid down before any guard below, because .run() fills these rows by key
-                # whether or not the inputs are complete.
+                # whether or not the inputs are complete. Guard against duplicate rows when
+                # jamovi re-runs .init() on the same R6 instance after a non-clearWith toggle.
                 fixed <- private$.fixedRowTables()
                 for (nm in names(fixed)) {
                     spec <- fixed[[nm]]
+                    tbl <- self$results[[nm]]
+                    if (is.null(tbl)) next
+                    existing <- tbl$rowKeys
                     for (key in names(spec$rows)) {
+                        if (key %in% existing) next
                         values <- list(unname(spec$rows[[key]]))
                         names(values) <- spec$label
                         for (col in names(spec$static))
                             values[[col]] <- unname(spec$static[[col]][[key]])
-                        self$results[[nm]]$addRow(rowKey = key, values = values)
+                        tbl$addRow(rowKey = key, values = values)
                     }
                 }
 
@@ -183,7 +188,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # blanked, so a run that stops early cannot leave the previous run's numbers.
                 fixed <- private$.fixedRowTables()
                 for (nm in names(fixed)) {
-                    blank <- rep(list(NA), length(fixed[[nm]]$fill))
+                    blank <- rep(list(""), length(fixed[[nm]]$fill))
                     names(blank) <- fixed[[nm]]$fill
                     for (key in names(fixed[[nm]]$rows))
                         self$results[[nm]]$setRow(rowKey = key, values = blank)
@@ -537,7 +542,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 status_cc <- status[complete]
                 id_var <- self$options$patientID
                 if (!is.null(id_var)) {
-                    if (id_var %in% c(outcome_var, explanatory_vars))
+                    if (id_var %in% c(outcome_var, self$options$explanatory))
                         jmvcore::reject(.("The patient ID must be a separate identifier, not an outcome or predictor."))
                     ids <- data[[id_var]][complete]
                     # Test native values: formatting large numeric IDs as text can
@@ -1133,7 +1138,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 add_intercept <- function() {
                     table$addRow(rowKey = "intercept", values = list(
                         variable = .("(Intercept)"),
-                        coefficient = b0, oddsRatio = NA, importance = NA
+                        coefficient = b0, oddsRatio = "", importance = ""
                     ))
                     table$setNote("intercept",
                         .("The intercept is the log-odds of the event when every selected predictor is 0 (or at its reference level); with the coefficients above it reproduces the model's predicted probability as plogis(intercept + sum(coefficient x value)). No odds ratio or importance applies to it."))
@@ -1141,7 +1146,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 if (length(fit$selected) == 0) {
                     table$addRow(rowKey = 1, values = list(
                         variable = .("No variables selected"),
-                        coefficient = NA, oddsRatio = NA, importance = NA
+                        coefficient = "", oddsRatio = "", importance = ""
                     ))
                     add_intercept()
                     table$setNote("ci_note", NULL)
@@ -2385,7 +2390,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                     # Full model as reference row
                     comp_table$setRow(rowKey = "full", values = list(
                         auc = full_auc,
-                        accuracy = NA,
+                        accuracy = "",
                         info_loss = 0
                     ))
                 }
@@ -2437,12 +2442,13 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # bundled PanNEN data, printed as if they were calibration slopes.
                 if (max(lp[y == 0]) <= min(lp[y == 1]) || max(lp[y == 1]) <= min(lp[y == 0]))
                     return(structure(NA_real_, separated = TRUE))
-                tryCatch(
-                    suppressWarnings(
-                        as.numeric(coef(stats::glm(y ~ lp, family = stats::binomial))[2])
-                    ),
-                    error = function(e) NA_real_
-                )
+                fit <- suppressWarnings(tryCatch(
+                    stats::glm(y ~ lp, family = stats::binomial),
+                    error = function(e) NULL
+                ))
+                if (is.null(fit) || !isTRUE(fit$converged)) return(NA_real_)
+                slope <- unname(stats::coef(fit)[2])
+                if (length(slope) == 1L && is.finite(slope)) slope else NA_real_
             },
 
             # ==================================================================
@@ -2534,11 +2540,11 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                         corrected = rows[[key]][[3]]
                     )
                     table$setRow(rowKey = key, values = values)
-                    # A double NA is printed "NaN" by jamovi; "" is the blank cell, and the
-                    # slope_na / boot notes above say why it is blank.
+                    # A double NA is printed "NaN" and a logical NA as "." by jamovi; "" is
+                    # the blank cell, and the slope_na / boot notes above say why it is blank.
                     for (col in names(values))
-                        if (is.double(values[[col]]) && length(values[[col]]) == 1L &&
-                            is.na(values[[col]]))
+                        if ((is.double(values[[col]]) || is.logical(values[[col]])) &&
+                            length(values[[col]]) == 1L && is.na(values[[col]]))
                             table$setCell(col = col, value = "", rowKey = key)
                 }
 
@@ -2781,7 +2787,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                             model_type = sprintf(.("%s (penalized)"), private$.penaltyLabel()),
                             n_variables = length(fit$selected),
                             auc = auc_lasso,
-                            aic = NA,
+                            aic = "",
                             brier = brier_lasso
                         ))
                     },

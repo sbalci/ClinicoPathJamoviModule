@@ -151,10 +151,12 @@ advancedraincloudOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R
                 min=0.01,
                 max=1,
                 default=0.1)
-            private$..jitter_seed <- jmvcore::OptionNumber$new(
+            private$..jitter_seed <- jmvcore::OptionInteger$new(
                 "jitter_seed",
                 jitter_seed,
-                default=42)
+                default=42,
+                min=1,
+                max=2147483647)
             private$..color_palette <- jmvcore::OptionList$new(
                 "color_palette",
                 color_palette,
@@ -858,7 +860,7 @@ advancedraincloudBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cl
                 pause = NULL,
                 completeWhenFilled = FALSE,
                 requiresMissings = FALSE,
-                weightsSupport = 'auto')
+                weightsSupport = 'none')
         }))
 
 #' Advanced Raincloud Plot

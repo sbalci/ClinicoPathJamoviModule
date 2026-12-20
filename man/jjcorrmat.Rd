@@ -45,10 +45,9 @@ uses Winsorized Pearson correlation (the most extreme 20 percent of
 observations in each tail are pulled in rather than removed), 'bayes'
 reports the median posterior estimate and BF10.}
 
-\item{bayesseed}{Seed for the Bayesian sampler. The Bayes factor and the
-median posterior estimate come from an MCMC draw, so a fixed seed keeps the
-table, the plot and repeat runs identical. Change it to confirm the result
-is stable across draws.}
+\item{bayesseed}{Seed for Bayesian posterior sampling and robust bootstrap
+confidence intervals. Keeping the seed fixed ensures the table, plot, and
+repeat runs are reproducible. Change it to verify stability across draws.}
 
 \item{matrixtype}{Display upper triangular, lower triangular or full
 matrix.}

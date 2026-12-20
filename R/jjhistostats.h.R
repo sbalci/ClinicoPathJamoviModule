@@ -81,7 +81,9 @@ jjhistostatsOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
             private$..seed <- jmvcore::OptionInteger$new(
                 "seed",
                 seed,
-                default=20250101)
+                default=20250101,
+                min=1,
+                max=2147483647)
             private$..centralityline <- jmvcore::OptionBool$new(
                 "centralityline",
                 centralityline,
@@ -453,6 +455,9 @@ jjhistostatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                     "showInterpretation",
                     "clinicalPreset",
                     "addDistributionDiagnostics",
+                    "addGGPubrPlot",
+                    "ggpubrPalette",
+                    "ggpubrDensityColor",
                     "originaltheme"))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -567,7 +572,7 @@ jjhistostatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 pause = NULL,
                 completeWhenFilled = FALSE,
                 requiresMissings = FALSE,
-                weightsSupport = 'auto')
+                weightsSupport = 'none')
         }))
 
 #' Histogram

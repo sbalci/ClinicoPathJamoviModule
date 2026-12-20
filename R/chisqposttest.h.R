@@ -120,7 +120,8 @@ chisqposttestOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                 "seed",
                 seed,
                 default=42,
-                min=1)
+                min=1,
+                max=2147483647)
             private$..testSelection <- jmvcore::OptionList$new(
                 "testSelection",
                 testSelection,
@@ -298,6 +299,7 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     "counts",
                     "excl",
                     "testSelection",
+                    "sig",
                     "seed")))
             self$add(jmvcore::Html$new(
                 options=options,
@@ -496,7 +498,8 @@ chisqposttestResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
                     list(
                         `name`="phi_ci", 
                         `title`="Bootstrap 95% CI (Cram\u00E9r's V)", 
-                        `type`="text"),
+                        `type`="text", 
+                        `visible`="(phiCI)"),
                     list(
                         `name`="sig", 
                         `title`="Significant", 

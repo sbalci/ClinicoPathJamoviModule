@@ -418,6 +418,7 @@ cotestClass <- if (requireNamespace("jmvcore"))
                     Nlr = plotData$Nlr_NegativeRule,
                     Detail = TRUE,
                     NullLine = TRUE,
+                    PercentAccuracy = 0.1,
                     LabelSize = private$NOMOGRAM_LABEL_SIZE,
                     # Verbose printed "Sensitivity = 94% / Specificity = 86%" to the console.
                     # Those are the operating characteristics nomogrammer back-derives for the

@@ -97,6 +97,7 @@ items:
       description: Natural-language summary of heterogeneity analysis results
       clearWith:
         - showSummary
+        - showInterpretation
         - wholesection
         - biopsy1
         - biopsy2
@@ -243,6 +244,7 @@ items:
       visible: (variance_components || analysis_type:variability || analysis_type:comprehensive)
       description: Sources of measurement variability
       clearWith:
+        - variance_components
         - wholesection
         - biopsy1
         - biopsy2
@@ -273,6 +275,7 @@ items:
       visible: (sample_size_planning || analysis_type:comprehensive)
       description: Cases needed to estimate the ICC with a chosen 95 percent CI width (Bonett 2002)
       clearWith:
+        - sample_size_planning
         - wholesection
         - biopsy1
         - biopsy2
@@ -342,6 +345,7 @@ items:
       visible: (compareCompartments && length(spatial_id) > 0)
       description: Statistical comparison of heterogeneity metrics between compartments
       clearWith:
+        - compareCompartments
         - wholesection
         - biopsy1
         - biopsy2
@@ -380,6 +384,7 @@ items:
       visible: (compartmentTests && length(spatial_id) > 0)
       description: Formal statistical tests comparing heterogeneity across compartments
       clearWith:
+        - compartmentTests
         - wholesection
         - biopsy1
         - biopsy2
@@ -418,6 +423,7 @@ items:
       height: 500
       visible: (show_variability_plots || analysis_type:variability || analysis_type:comprehensive)
       clearWith:
+        - show_variability_plots
         - wholesection
         - biopsy1
         - biopsy2
@@ -436,6 +442,7 @@ items:
       height: 400
       visible: (show_variability_plots || analysis_type:variability || analysis_type:comprehensive)
       clearWith:
+        - show_variability_plots
         - wholesection
         - biopsy1
         - biopsy2
@@ -455,6 +462,7 @@ items:
       height: 400
       visible: (length(spatial_id) > 0 && (show_variability_plots || analysis_type:variability || analysis_type:comprehensive))
       clearWith:
+        - show_variability_plots
         - wholesection
         - biopsy1
         - biopsy2

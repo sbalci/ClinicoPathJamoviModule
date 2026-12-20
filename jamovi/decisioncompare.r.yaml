@@ -95,7 +95,7 @@ items:
       type: Table
       visible: (referenceType:legacy && (ci && !is.null(test1) && test1 != "") || referenceType:disease && (ci && !is.null(test1) && test1 != ""))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, excludeIndeterminate, ci]
+      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test1, test1Positive, test1Negative, excludeIndeterminate, ci, pp, pprob]
       columns:
         - name: statsnames
           title: "Decision Statistics"
@@ -141,7 +141,7 @@ items:
       type: Table
       visible: (referenceType:legacy && (ci && !is.null(test2) && test2 != "") || referenceType:disease && (ci && !is.null(test2) && test2 != ""))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test2, test2Positive, test2Negative, excludeIndeterminate, ci]
+      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test2, test2Positive, test2Negative, excludeIndeterminate, ci, pp, pprob]
       columns:
         - name: statsnames
           title: "Decision Statistics"
@@ -187,7 +187,7 @@ items:
       type: Table
       visible: (referenceType:legacy && (ci && !is.null(test3) && test3 != "") || referenceType:disease && (ci && !is.null(test3) && test3 != ""))
       rows: 0
-      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test3, test3Positive, test3Negative, excludeIndeterminate, ci]
+      clearWith: [referenceType, referenceDescription, targetDefinition, gold, goldPositive, goldNegative, test3, test3Positive, test3Negative, excludeIndeterminate, ci, pp, pprob]
       columns:
         - name: statsnames
           title: "Decision Statistics"

@@ -1317,7 +1317,7 @@ enhancedROCClass <- R6::R6Class(
         .aucIntervalIssue = function(roc_obj) {
             ci <- suppressWarnings(as.numeric(roc_obj$ci))
             boot <- identical(attr(roc_obj$ci, "method"), "bootstrap")
-            se <- if (boot) NA_real_ else tryCatch(sqrt(pROC::var(roc_obj)), error = function(e) NA_real_)
+            se <- if (boot) NA_real_ else suppressWarnings(tryCatch(sqrt(pROC::var(roc_obj)), error = function(e) NA_real_))
             # A finite interval of zero width (every resample gave the same AUC) is no interval either.
             if (length(ci) == 3 && all(is.finite(ci[c(1, 3)])) && ci[3] > ci[1] &&
                 (boot || (is.finite(se) && se > 0))) return(NULL)
@@ -1677,14 +1677,14 @@ enhancedROCClass <- R6::R6Class(
                         # Create ROC object - always use DeLong CI initially
                         # Bootstrap CI is computed separately via pROC::ci.auc() so
                         # the user's bootstrap method choice (BCa/percentile/basic) takes effect
-                        roc_obj <- .quietly(pROC::roc(
+                        roc_obj <- suppressWarnings(.quietly(pROC::roc(
                             response = response_var,
                             predictor = data[[predictor]],
                             direction = direction,
                             ci = TRUE,
                             conf.level = self$options$confidenceLevel / 100,
                             quiet = TRUE
-                        ))
+                        )))
 
                         # If a bootstrap CI was requested, recompute it with the interval type the
                         # user actually chose. See .bootstrapAucCi() for why pROC cannot do this.
@@ -2333,7 +2333,7 @@ enhancedROCClass <- R6::R6Class(
                     auc = auc_value,
                     auc_lower = if (!is.null(roc_obj$ci)) roc_obj$ci[1] else NA,
                     auc_upper = if (!is.null(roc_obj$ci)) roc_obj$ci[3] else NA,
-                    std_error = if (use_boot) NA_real_ else tryCatch(sqrt(pROC::var(roc_obj)), error = function(e) NA_real_),
+                    std_error = if (use_boot) NA_real_ else suppressWarnings(tryCatch(sqrt(pROC::var(roc_obj)), error = function(e) NA_real_)),
                     auc_interpretation = auc_interp,
                     clinical_utility = clinical_utility
                 )
@@ -2345,7 +2345,11 @@ enhancedROCClass <- R6::R6Class(
                 if (!is.null(result$ci_issue)) {
                     private$.blankCells(aucTable, key, c("auc_lower", "auc_upper", if (!use_boot) "std_error"), result$ci_issue$blank)
                 }
-                if (use_boot) private$.blankCells(aucTable, key, "std_error")
+                if (use_boot) {
+                    private$.blankCells(aucTable, key, "std_error")
+                } else if (!is.finite(row$std_error)) {
+                    private$.blankCells(aucTable, key, "std_error")
+                }
             }
 
             # Ties count one half in the AUC (VAL-14). Report the share of tied case-control pairs
@@ -5618,10 +5622,16 @@ enhancedROCClass <- R6::R6Class(
                                 # separation (Albert & Anderson 1984).
                                 lp0 <- logit_probs[y_binary == 0]
                                 lp1 <- logit_probs[y_binary == 1]
-                                separated <- max(lp0, na.rm = TRUE) <= min(lp1, na.rm = TRUE) ||
-                                             max(lp1, na.rm = TRUE) <= min(lp0, na.rm = TRUE)
+                                constant_risk <- length(unique(logit_probs[!is.na(logit_probs)])) <= 1L
+                                separated <- !constant_risk && (
+                                    max(lp0, na.rm = TRUE) <= min(lp1, na.rm = TRUE) ||
+                                    max(lp1, na.rm = TRUE) <= min(lp0, na.rm = TRUE)
+                                )
                                 s <- round(slope, 3)
-                                interpretation <- if (is.null(cal_model) || !isTRUE(cal_model$converged) || !is.finite(slope) || separated) {
+                                interpretation <- if (constant_risk) {
+                                    slope_note <- .("Not estimable: predicted risks do not vary, so no calibration slope exists.")
+                                    .("Constant predicted risk: calibration slope is not estimable because predicted risks do not vary")
+                                } else if (is.null(cal_model) || !isTRUE(cal_model$converged) || !is.finite(slope) || separated) {
                                     # the slope and intercept cells are blanked after addRow()
                                     slope_note <- .("Not estimable: the recalibration fit did not converge or the predicted risks separate the outcomes, so no finite slope exists.")
                                     .("No reading: the recalibration fit did not converge or the predicted risks separate the outcomes")
@@ -5635,8 +5645,10 @@ enhancedROCClass <- R6::R6Class(
                                 } else {
                                     .("Below 1: predictions too extreme, suggesting over-fitting (Van Calster et al. 2019)")
                                 }
-                                if (separated || is.null(cal_large_model) || !isTRUE(cal_large_model$converged) || !is.finite(cal_in_large)) {
-                                    citl_note <- .("Not estimable: the recalibration fit did not converge or the predicted risks separate the outcomes.")
+                                # Calibration-in-the-large (offset-only intercept) has a unique finite MLE
+                                # whenever 0 < sum(y) < n, including under constant risk or separation.
+                                if (is.null(cal_large_model) || !isTRUE(cal_large_model$converged) || !is.finite(cal_in_large)) {
+                                    citl_note <- .("Not estimable: the recalibration fit did not converge.")
                                 }
                             }
                         }
@@ -5718,9 +5730,13 @@ enhancedROCClass <- R6::R6Class(
                         if (isTRUE(self$options$eoRatio) && !is.finite(eo)) {
                             private$.blankCells(calTable, key, "eo_ratio",
                                                 if (!isTRUE(risk$assumed_probability)) .("Not an estimate: E/O is exactly 1 for risks from a model fitted to these data."))
+                        } else if (!isTRUE(self$options$eoRatio)) {
+                            private$.blankCells(calTable, key, "eo_ratio")
                         }
                         if (isTRUE(self$options$splineCalibration) && is.null(sp)) {
                             private$.blankCells(calTable, key, c("ici", "e50", "e90", "emax"), .("Not estimable; see the notice above the results."))
+                        } else if (!isTRUE(self$options$splineCalibration)) {
+                            private$.blankCells(calTable, key, c("ici", "e50", "e90", "emax"))
                         }
 
                         # Risk groups shared by the Hosmer-Lemeshow test and the plot, so
@@ -6310,7 +6326,7 @@ enhancedROCClass <- R6::R6Class(
                             avgTable$addRow(rowKey = private$.escapeVar(predictor), values = list(
                                 averaging_method = paste0(.rocLabel(predictor, note = FALSE), ": ", .("One-vs-One Pairwise")),
                                 macro_auc = ht_auc,
-                                weighted_auc = NA,
+                                weighted_auc = "",
                                 # The bucket word describes the unweighted mean, which collapses
                                 # toward 0.5 for a non-monotone marker; the range is what tells
                                 # the reader whether that is what happened. See .pairwiseAUCs().

@@ -177,7 +177,7 @@ children:
   # === EVENT MARKERS ===
   - type: CollapseBox
     label: "Event Markers"
-    collapsed: true
+    collapsed: false
     children:
       - type: LayoutBox
         margin: large

@@ -1750,6 +1750,7 @@ survivalcontResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Clas
                 options=options,
                 name="calculatedcutoff",
                 title="Add Calculated Cut-off Group to Data",
+                measureType="nominal",
                 varTitle="`Calculated Cut-off Group - from ${ contexpl }`",
                 varDescription="Calculated Cut-off Group from given Cut-off in Continuous Survival Function",
                 clearWith=list(

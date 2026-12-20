@@ -397,13 +397,17 @@ agreement_rho_ci <- function(fit, conf = 0.95) {
     V <- fit$vcov_sd[comps, comps]
     g <- c(case = 2 * sqrt(s2u) / num, rater = -2 * sqrt(s2v) / (s2v + 1),
            cluster = 2 * sqrt(s2c) / num)[comps]
-    se_logit <- sqrt(as.numeric(t(g) %*% V %*% g))
     reason <- if (isTRUE(fit$boundary)) "boundary"
         else if (!isTRUE(fit$hessian_pd)) "hessian_not_pd"
         else if (!isTRUE(fit$converged)) "not_converged"
-        else if (!is.finite(se_logit)) "se_unavailable"
     if (!is.null(reason)) {
         res$reason <- reason
+        return(res)
+    }
+    quad <- as.numeric(t(g) %*% V %*% g)
+    se_logit <- if (length(quad) == 1L && is.finite(quad) && quad >= 0) sqrt(quad) else NA_real_
+    if (!is.finite(se_logit)) {
+        res$reason <- "se_unavailable"
         return(res)
     }
     z <- stats::qnorm(1 - (1 - conf) / 2)

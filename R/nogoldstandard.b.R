@@ -322,7 +322,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                                 "<p><strong>", .("Scenario"), ":</strong> ", private$.presetLabel(self$options$clinicalPreset), "</p>",
                                 "<p><strong>", .("Description"), ":</strong> ", private$.preset_info$description, "</p>",
                                 "<p><strong>", .("Example context"), ":</strong> ", private$.preset_info$guidance, "</p>",
-                                "<p><strong>", .("Example method"), ":</strong> ", private$.preset_info$method, "</p>",
+                                "<p><strong>", .("Example method"), ":</strong> ", private$.methodLabel(private$.preset_info$method), "</p>",
                                 "</div>"
                             )
                         } else {
@@ -1241,8 +1241,11 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
 
                 # Rows and their translated labels are built in .init().
                 for (name in names(fit_stats)) {
-                    if (!is.null(fit_stats[[name]]))
-                        table$setRow(rowKey = name, values = list(value = fit_stats[[name]]))
+                    val <- fit_stats[[name]]
+                    if (!is.null(val)) {
+                        if ((is.numeric(val) || is.logical(val)) && length(val) == 1L && is.na(val)) val <- ""
+                        table$setRow(rowKey = name, values = list(value = val))
+                    }
                 }
             },
             .lcaConverged = function(model, maxiter = 1000L) {
@@ -1576,7 +1579,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
             # `bayesian` for compatibility, but this is not posterior sampling.
             # start_par: a bootstrap replicate starts from the full-sample solution plus
             # two standard starts instead of the full search (as .runLCA's probs_start).
-            .runBayesian = function(binary_data, start_par = NULL) {
+            .runBayesian = function(binary_data, start_par = NULL, allow_opposite = FALSE) {
                 num_tests <- ncol(binary_data)
 
                 # A two-class model over k binary tests has 2k + 1 free parameters and
@@ -1675,7 +1678,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 }
                 class_orientation <- nogoldstandard_orientation(sensitivities, 1 - specificities)
                 orientation <- !class_orientation$tied && class_orientation$contrast > 0
-                if (!orientation && !class_orientation$tied) {
+                if (!orientation && !class_orientation$tied && !isTRUE(allow_opposite)) {
                     private$.addNotice("STRONG_WARNING", .("Prior and class orientation conflict"),
                         .("The fixed-prior solution does not assign the higher average selected-positive probability to the positive class. Relabeling would change the asymmetric prior objective. Latent estimates and intervals are left blank; reconsider the selected positive levels or use the unpenalized model."))
                 }
@@ -1688,7 +1691,8 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 private$.checkLatentEstimate(list(prevalence = par[1], par = par, sensitivities = sensitivities,
                      specificities = specificities, data = binary_data,
                      converged = fit$converged, iterations = fit$iterations,
-                     identification = identification, orientation = orientation,
+                     identification = identification,
+                     orientation = if (isTRUE(allow_opposite)) !class_orientation$tied else orientation,
                      orientation_tied = class_orientation$tied,
                      objective = fit$objective,
                      # Dependence is a property of the model, not the prior: check it on
@@ -1853,7 +1857,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                         } else if (method == "any_positive") {
                             private$.runAnyPositive(boot_data)
                         } else if (method == "bayesian") {
-                            private$.runBayesian(boot_data, start_par = warm_start)
+                            private$.runBayesian(boot_data, start_par = warm_start, allow_opposite = can_align)
                         } else {
                             NULL
                         }
@@ -2412,6 +2416,7 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                 }
                 degenerate_sens <- identical(method, "all_positive") ||
                     (identical(method, "composite") && n_tests == 2)
+                degenerate_spec <- identical(method, "any_positive")
                 method_label <- switch(method,
                     latent_class = .("Latent class analysis"),
                     bayesian = .("Penalized EM (MAP-like; fixed priors)"),
@@ -2433,6 +2438,16 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                         maximum = base::format(round(max(finite_sens) * 100, 1), nsmall = 1)
                     )
                 }
+                finite_spec <- results$specificities[is.finite(results$specificities)]
+                spec_range <- if (length(finite_spec) == 0) {
+                    .("not estimable")
+                } else {
+                    .fmt(
+                        .("Range from {minimum}% to {maximum}%"),
+                        minimum = base::format(round(min(finite_spec) * 100, 1), nsmall = 1),
+                        maximum = base::format(round(max(finite_spec) * 100, 1), nsmall = 1)
+                    )
+                }
 
                 response_label <- if (rule_based) {
                     .("Positive agreement with the rule:")
@@ -2443,6 +2458,16 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     .("not reported - fixed at 100% by construction")
                 } else {
                     sens_range
+                }
+                neg_response_label <- if (rule_based) {
+                    .("Negative agreement with the rule:")
+                } else {
+                    .("Negative-response probabilities in the low-positive class:")
+                }
+                neg_response_value <- if (degenerate_spec) {
+                    .("not reported - specificity and PPV are fixed at 100% by construction")
+                } else {
+                    spec_range
                 }
 
                 summary_html <- paste0(
@@ -2455,6 +2480,9 @@ nogoldstandardClass <- if (requireNamespace("jmvcore")) {
                     "</p>",
                     "<p><strong>", response_label, "</strong> ",
                     if (degenerate_sens) paste0("<em>", response_value, "</em>") else response_value,
+                    "</p>",
+                    "<p><strong>", neg_response_label, "</strong> ",
+                    if (degenerate_spec) paste0("<em>", neg_response_value, "</em>") else neg_response_value,
                     "</p>",
                     if (rule_based)
                         paste0("<p><strong>", .("Caution:"), "</strong> ",

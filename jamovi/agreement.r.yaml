@@ -1287,6 +1287,7 @@ items:
           visible: (showBootstrapCIGuide)
           clearWith:
               - showBootstrapCIGuide
+              - confLevel
 
         - name: concordanceF1Table
           title: "Multi-Annotator Concordance Metrics"
@@ -1825,6 +1826,7 @@ items:
       clearWith:
           - showAbout
           - wght
+          - vars
 
     - name: specificAgreementGroup
       title: Category-Specific Agreement

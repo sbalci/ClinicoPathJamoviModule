@@ -741,10 +741,18 @@ kappaSizeCIClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             # When re-estimating the proportions is what sets n, show the published figure beside it
             # so the difference from kappaSize and the RD2012 tables is explained where it appears.
             n_fixed <- private$.minimumN(params, "fixed")
-            if (isTRUE(is.finite(n_min) && is.finite(n_fixed) && n_min > n_fixed))
-                ci_text <- paste0(ci_text, "\n", .fmt(
-                    .("\u2022 Holding the category proportions at their anticipated values (the published calculation, and kappaSize's) would need {fixed}; re-estimating them at each value of \u03ba, as the analysis of the study should, needs {n}, and that is the figure reported"),
-                    fixed = private$.fmtN(n_fixed), n = private$.fmtN(n_min)))
+            if (isTRUE(is.finite(n_min) && is.finite(n_fixed) && n_min > n_fixed)) {
+                if (n_min < private$ENGINE_MIN_N) {
+                    ci_text <- paste0(ci_text, "\n", .fmt(
+                        .("\u2022 Holding the category proportions at their anticipated values (the published calculation, and kappaSize's) would need {fixed}; re-estimating them at each value of \u03ba, as the analysis of the study should, needs {n}, raised to the minimum {floor} reported above"),
+                        fixed = private$.fmtN(n_fixed), n = private$.fmtN(n_min),
+                        floor = private$ENGINE_MIN_N))
+                } else {
+                    ci_text <- paste0(ci_text, "\n", .fmt(
+                        .("\u2022 Holding the category proportions at their anticipated values (the published calculation, and kappaSize's) would need {fixed}; re-estimating them at each value of \u03ba, as the analysis of the study should, needs {n}, and that is the figure reported"),
+                        fixed = private$.fmtN(n_fixed), n = private$.fmtN(n_min)))
+                }
+            }
 
             explanation <- paste0(
                 .("Sample Size Calculation for Interobserver Agreement Study"), "\n\n",

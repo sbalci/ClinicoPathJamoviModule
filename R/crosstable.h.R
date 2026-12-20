@@ -359,16 +359,16 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' Cross Tables
 #'
 #' Generate publication-ready cross tables comparing continuous and 
-#' categorical variables across groups in six styles (gtsummary, arsenal, 
-#' finalfit, NEJM, Lancet, and Hmisc) with style-appropriate hypothesis tests 
-#' (chi-square, Fisher's exact, ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and 
-#' rank-based F), optional multiple-testing correction in gtsummary 
-#' (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), unweighted 
-#' two-group standardized mean differences, plain-language summaries, and 
-#' data-quality warnings. Runs unweighted per row assuming independent 
-#' observations (dataset weights are not applied; clustered multi-core or 
-#' repeated-measure data require patient-level aggregation or mixed-effects 
-#' models).
+#' categorical variables across groups in six styles (Comprehensive 
+#' comparison, Clinical summary, Publication-ready, NEJM, Lancet, and hmisc) 
+#' with style-appropriate hypothesis tests (chi-square, Fisher's exact, ANOVA, 
+#' Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), optional 
+#' multiple-testing correction in Publication-ready style (Bonferroni, Holm, 
+#' Benjamini-Hochberg, Benjamini-Yekutieli), unweighted two-group standardized 
+#' mean differences, plain-language summaries, and data-quality warnings. Runs 
+#' unweighted per row assuming independent observations (dataset weights are 
+#' not applied; clustered multi-core or repeated-measure data require 
+#' patient-level aggregation or mixed-effects models).
 #' 
 #'
 #' @examples

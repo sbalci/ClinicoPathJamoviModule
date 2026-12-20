@@ -1991,9 +1991,9 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                             concordant = as.integer(concordant),
                             total = as.integer(total),
                             excluded = result$n_excluded,
-                            opa = ci$est,
-                            lower = ci$lower,
-                            upper = ci$upper,
+                            opa = if (length(ci$est) == 1L && is.finite(ci$est)) ci$est else "",
+                            lower = if (length(ci$lower) == 1L && is.finite(ci$lower)) ci$lower else "",
+                            upper = if (length(ci$upper) == 1L && is.finite(ci$upper)) ci$upper else "",
                             niMargin = if (use_criterion) opa_criterion else "",  # NA renders "NaN"
                             niResult = criterion_result
                         )
@@ -2216,7 +2216,8 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     epirTable$setNote("not_estimable", NULL)
                     # The comparison table's PPV/NPV are at the supplied prior; these rows are
                     # exact binomial quantities of the sample, so the two disagree by design.
-                    epirTable$setNote("pv_prevalence", if (isTRUE(self$options$pp))
+                    epirTable$setNote("pv_prevalence",
+                        if (isTRUE(self$options$pp) && sum(conf_table) > 0)
                         .fmt(jmvcore::.("The predictive values, false discovery and false omission rates in this table are computed at the prevalence observed in this sample ({observed}), not at the population prevalence of {prior} used for PPV and NPV in the comparison table. The intervals here belong to these estimates, not to those."),
                             observed = paste0(private$.pctAdaptive(
                                 sum(conf_table[, "Positive"]) / sum(conf_table)), "%"),
@@ -2586,7 +2587,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                         exact <- k == 3 && n_informative <= 30
                         if (exact) {
                             p_value <- private$.cochranExactP(all_tests_matrix)
-                            df <- NA_integer_
+                            df <- ""
                             private$.cochran_method_note <- .fmt(jmvcore::.("Cochran's Q used an exact conditional p-value based on {n} informative cases, conditioning on each case's number of correct tests and assuming exchangeability of test labels under the null. The statistic column reports Q; no chi-square degrees of freedom apply."), n = n_informative)
                         } else {
                             p_value <- stats::pchisq(Q, df, lower.tail = FALSE)
@@ -2631,11 +2632,11 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                             rowKey = "cochran_q_global",
                             values = list(
                                 comparison = sprintf(jmvcore::.("Overall (%d tests) - ERROR"), n_tests),
-                                n = NA,
+                                n = "",
                                 method = jmvcore::.("Cochran's Q"),
-                                stat = NA,
-                                df = NA,
-                                p = NA,
+                                stat = "",
+                                df = "",
+                                p = "",
                                 # Leading separator kept OUTSIDE the msgid: padding inside a
                                 # msgid is routinely lost in translation.
                                 interpretation = paste0(" ", sprintf(
@@ -3778,18 +3779,27 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 if (nrow(df) == 0)
                     return(FALSE)
 
-                # Ensure factor ordering for consistent radar plot. Same translated
-                # label vector the data builder used -- English literals here would drop
-                # every point in a translated session.
-                df$metric <- factor(df$metric, levels = private$.radarMetricLabels())
+                # Ensure factor ordering and repeat spoke 1 at k + 1 so coord_polar closes the polygon.
+                metric_levels <- private$.radarMetricLabels()
+                df$metric <- factor(df$metric, levels = metric_levels)
+                df$x_pos <- as.numeric(df$metric)
+                k_spokes <- length(metric_levels)
+                df_close <- df[df$x_pos == 1L, , drop = FALSE]
+                df_close$x_pos <- k_spokes + 1
+                df_line <- rbind(df, df_close)
 
                 # Create radar plot using ggplot2
                 plot <- ggplot2::ggplot(df, ggplot2::aes(
-                    x = metric, y = scaled_value,
+                    x = x_pos, y = scaled_value,
                     group = test, color = test
                 )) +
-                    ggplot2::geom_line(linewidth = 1.2) +
+                    ggplot2::geom_line(data = df_line, linewidth = 1.2) +
                     ggplot2::geom_point(size = 3) +
+                    ggplot2::scale_x_continuous(
+                        limits = c(1, k_spokes + 1),
+                        breaks = seq_len(k_spokes),
+                        labels = metric_levels
+                    ) +
                     ggplot2::coord_polar() +
                     ggplot2::scale_y_continuous(
                         limits = c(0, 100),

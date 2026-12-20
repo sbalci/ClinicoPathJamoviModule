@@ -65,7 +65,7 @@ jjcorrmatOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 bayesseed,
                 default=20250101,
                 min=1,
-                max=999999999)
+                max=2147483647)
             private$..matrixtype <- jmvcore::OptionList$new(
                 "matrixtype",
                 matrixtype,
@@ -298,22 +298,30 @@ jjcorrmatResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 options=options,
                 name="interpretation",
                 title="Clinical Interpretation",
-                visible="(showexplanations)"))
+                visible="(showexplanations)",
+                clearWith=list(
+                    "showexplanations")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="about",
                 title="About",
-                visible="(showexplanations)"))
+                visible="(showexplanations)",
+                clearWith=list(
+                    "showexplanations")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="summary",
                 title="Analysis Summary",
-                visible="(showexplanations)"))
+                visible="(showexplanations)",
+                clearWith=list(
+                    "showexplanations")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="assumptions",
                 title="Statistical Assumptions",
-                visible="(showexplanations)"))
+                visible="(showexplanations)",
+                clearWith=list(
+                    "showexplanations")))
             self$add(jmvcore::Image$new(
                 options=options,
                 name="plot2",
@@ -424,7 +432,7 @@ jjcorrmatBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 pause = NULL,
                 completeWhenFilled = FALSE,
                 requiresMissings = FALSE,
-                weightsSupport = 'auto')
+                weightsSupport = 'none')
         }))
 
 #' Correlation Matrix
@@ -481,10 +489,9 @@ jjcorrmatBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   uses Winsorized Pearson correlation (the most extreme 20 percent of
 #'   observations in each tail are pulled in rather than removed), 'bayes'
 #'   reports the median posterior estimate and BF10.
-#' @param bayesseed Seed for the Bayesian sampler. The Bayes factor and the
-#'   median posterior estimate come from an MCMC draw, so a fixed seed keeps the
-#'   table, the plot and repeat runs identical. Change it to confirm the result
-#'   is stable across draws.
+#' @param bayesseed Seed for Bayesian posterior sampling and robust bootstrap
+#'   confidence intervals. Keeping the seed fixed ensures the table, plot, and
+#'   repeat runs are reproducible. Change it to verify stability across draws.
 #' @param matrixtype Display upper triangular, lower triangular or full
 #'   matrix.
 #' @param matrixmethod The visualization method of correlation matrix to be
