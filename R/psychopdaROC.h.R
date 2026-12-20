@@ -2277,12 +2277,14 @@ psychopdaROCBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' Advanced ROC Analysis
 #'
 #' Exploratory Receiver Operating Characteristic (ROC) curve analysis with 
-#' optimal cutpoint determination. Analyze independent rows or a prespecified 
-#' mean or median per patient. Patient summaries require an ID and a 
-#' consistent outcome within each patient; all calculations and resampling 
-#' then use one summary per patient. Nominal coverage is not guaranteed in 
-#' small or imbalanced samples. Cutpoints selected on these data report 
-#' apparent performance and require validation in the intended setting.
+#' optimal cutpoint determination and optional pooling of AUC across 
+#' independent cohorts supplied via the group variable. Analyze independent 
+#' rows or a prespecified mean or median per patient. Patient summaries 
+#' require an ID and a consistent outcome within each patient; all 
+#' calculations and resampling then use one summary per patient. Nominal 
+#' coverage is not guaranteed in small or imbalanced samples. Cutpoints 
+#' selected on these data report apparent performance and require validation 
+#' in the intended setting.
 #' 
 #' @param manualRun When TRUE, results are only computed after clicking the
 #'   Run button. Intensive options and datasets with more than 10000 selected

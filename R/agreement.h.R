@@ -3013,7 +3013,8 @@ agreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                             title="About Bootstrap Confidence Intervals",
                             visible="(showBootstrapCIGuide)",
                             clearWith=list(
-                                "showBootstrapCIGuide")))
+                                "showBootstrapCIGuide",
+                                "confLevel")))
                         self$add(jmvcore::Table$new(
                             options=options,
                             name="concordanceF1Table",
@@ -3679,7 +3680,8 @@ agreementResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 visible="(showAbout && (wght:unweighted == FALSE))",
                 clearWith=list(
                     "showAbout",
-                    "wght")))
+                    "wght",
+                    "vars")))
             self$add(R6::R6Class(
                 inherit = jmvcore::Group,
                 active = list(

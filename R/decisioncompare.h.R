@@ -624,7 +624,9 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "test1Positive",
                     "test1Negative",
                     "excludeIndeterminate",
-                    "ci"),
+                    "ci",
+                    "pp",
+                    "pprob"),
                 columns=list(
                     list(
                         `name`="statsnames", 
@@ -698,7 +700,9 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "test2Positive",
                     "test2Negative",
                     "excludeIndeterminate",
-                    "ci"),
+                    "ci",
+                    "pp",
+                    "pprob"),
                 columns=list(
                     list(
                         `name`="statsnames", 
@@ -772,7 +776,9 @@ decisioncompareResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "test3Positive",
                     "test3Negative",
                     "excludeIndeterminate",
-                    "ci"),
+                    "ci",
+                    "pp",
+                    "pprob"),
                 columns=list(
                     list(
                         `name`="statsnames", 

@@ -500,7 +500,8 @@ decisioncombineResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                     "test2",
                     "test2Positive",
                     "test3",
-                    "test3Positive"),
+                    "test3Positive",
+                    "showPairedComparison"),
                 refs=list(
                     "newcombe1998paired",
                     "mcnemar1947",
@@ -669,6 +670,7 @@ decisioncombineResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                             name="test1Contingency",
                             title="Contingency Table",
                             rows=0,
+                            visible="(showIndividual && length(test1) > 0)",
                             columns=list(
                                 list(
                                     `name`="testResult", 
@@ -691,6 +693,7 @@ decisioncombineResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                             name="test1Stats",
                             title="Diagnostic Statistics",
                             rows=0,
+                            visible="(showIndividual && length(test1) > 0)",
                             columns=list(
                                 list(
                                     `name`="statistic", 
@@ -727,6 +730,7 @@ decisioncombineResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                             name="test2Contingency",
                             title="Contingency Table",
                             rows=0,
+                            visible="(showIndividual && length(test2) > 0)",
                             columns=list(
                                 list(
                                     `name`="testResult", 
@@ -749,6 +753,7 @@ decisioncombineResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                             name="test2Stats",
                             title="Diagnostic Statistics",
                             rows=0,
+                            visible="(showIndividual && length(test2) > 0)",
                             columns=list(
                                 list(
                                     `name`="statistic", 
@@ -785,6 +790,7 @@ decisioncombineResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                             name="test3Contingency",
                             title="Contingency Table",
                             rows=0,
+                            visible="(showIndividual && length(test3) > 0)",
                             columns=list(
                                 list(
                                     `name`="testResult", 
@@ -807,6 +813,7 @@ decisioncombineResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6C
                             name="test3Stats",
                             title="Diagnostic Statistics",
                             rows=0,
+                            visible="(showIndividual && length(test3) > 0)",
                             columns=list(
                                 list(
                                     `name`="statistic", 

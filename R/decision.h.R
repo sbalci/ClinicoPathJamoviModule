@@ -693,6 +693,8 @@ decisionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "referenceType",
                     "referenceDescription",
                     "targetDefinition",
+                    "pp",
+                    "pprob",
                     "gold",
                     "newtest",
                     "goldPositive",
@@ -714,6 +716,8 @@ decisionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "referenceType",
                     "referenceDescription",
                     "targetDefinition",
+                    "pp",
+                    "pprob",
                     "gold",
                     "newtest",
                     "goldPositive",
@@ -737,6 +741,8 @@ decisionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "referenceType",
                     "referenceDescription",
                     "targetDefinition",
+                    "pp",
+                    "pprob",
                     "gold",
                     "newtest",
                     "goldPositive",
@@ -851,7 +857,8 @@ decisionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "goldPositive",
                     "testPositive",
                     "goldNegative",
-                    "testNegative")))
+                    "testNegative",
+                    "maxCasesShow")))
             self$add(jmvcore::Table$new(
                 options=options,
                 name="falseNegativeTable",
@@ -880,7 +887,8 @@ decisionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "goldPositive",
                     "testPositive",
                     "goldNegative",
-                    "testNegative")))
+                    "testNegative",
+                    "maxCasesShow")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="misclassificationInterpretation",
@@ -1116,7 +1124,8 @@ decisionResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "testPositive",
                     "testNegative",
                     "showMisclassified",
-                    "saveClassifications"),
+                    "saveClassifications",
+                    "maxCasesShow"),
                 columns=list(
                     list(
                         `name`="row", 
