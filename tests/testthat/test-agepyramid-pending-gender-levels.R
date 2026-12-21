@@ -40,7 +40,7 @@ pg_bands <- function(res) {
 pg_expected <- data.frame(
     Pop = c("20-29", "10-19", "0-9", "Total"),
     Female = c(0, 0, 30, 30), Male = c(20, 20, 0, 40),
-    Female_Pct = c(0, 0, 100, 100), Male_Pct = c(50, 50, 0, 100),
+    Female_Pct = c(0, 0, 1, 1), Male_Pct = c(0.5, 0.5, 0, 1),
     stringsAsFactors = FALSE)
 
 test_that("female and male allow none and carry no default (schema)", {

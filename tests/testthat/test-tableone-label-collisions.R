@@ -13,7 +13,7 @@ tableone_frequency_rows <- function(results) {
 }
 
 test_that("janitor preserves real categories when summary labels collide", {
-  labels <- c("Total", "Total (all cases)", "NA", "Missing (NA)", "Unknown", NA)
+  labels <- c("Total", "Total (all cases)", "Missing", "Missing (NA)", "Unknown", NA)
   for (kind in c("factor", "ordered", "character")) {
     value <- rep(labels, each = 4)
     if (kind != "character") value <- factor(value, ordered = kind == "ordered")
@@ -78,7 +78,7 @@ test_that("collision labels use the compiled Turkish translations", {
   # The engine row labels (Unknown / N-Miss / Total) are translated too, so a
   # collision happens when a category equals the TRANSLATED label, and a
   # non-colliding table shows that translated label.
-  engine_labels <- vapply(c("Total", "Unknown", "N-Miss"), translator$translate, "")
+  engine_labels <- vapply(c("Total", "Unknown", "N-Miss", "Missing"), translator$translate, "")
   run <- function(levels, style) {
     d <- data.frame(g = factor(rep(c(levels, NA), 4)))
     opts <- get("tableoneOptions", ns)$new(vars = "g", sty = style)

@@ -5,6 +5,267 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-21 — ClinicoPathDescriptives 1.2.0 second pass (reading the rendered output)
+
+The first pass ended with every test green. Opening the nine old example `.omv` files in the
+current jamovi and reading each table, sentence and plot as a user would still found about forty
+defects: none a wrong statistic on a default path, all of them things a pathologist would see.
+
+### Plot text under 8 px is not drawn at 72 ppi (jamovi 28.19, macOS)
+
+- **Failure mode.** The `benford` diagnostic plot showed bars and titles but no tick labels, axis
+  titles or legend entries, and two panels were empty boxes: their points are drawn as the letter
+  "x". jamovi renders at 72 ppi on a standard-resolution display (144 on Retina) through
+  `ragg::agg_png`, and that device, with Helvetica on macOS, draws no plain-face text below 8 px.
+  `par(mfrow = c(2, 3))` scales base-graphics text to 0.66, which is 7.92 px. Bold text is drawn,
+  so the titles survived and the plot looked half-finished, not broken.
+- **Detection signal.** Opening the old example file in the current jamovi through a headless
+  browser, which has a device pixel ratio of 1. The image stored by jamovi 2.7.13 was complete,
+  `saveAs()` (always 144 ppi) was complete, and every test passed. Reproduced in jamovi's own R:
+  `ragg::agg_png(f, 700, 500, res = 72); text(..., cex = 0.66)` draws nothing, `cex = 0.67` draws.
+- **Prevention rule.** Keep every plot label at 8 px or more at 72 ppi: 12 pt times `par("cex")`
+  in base graphics, theme sizes in pt and `geom_text(size =)` in mm times 2.845 for ggplot
+  (`size = 3` is 8.5 pt). With
+  `par(mfrow)` of three or more rows or columns, set `par(cex = 0.75)` after it. Review plots at
+  72 ppi, not from `saveAs()` and not on a Retina screen.
+
+### Rotated axis labels ran off the image when the legend moved to the bottom
+
+- **Failure mode.** `dataquality` draws three visdat plots with 45-degree column labels. Two have a
+  legend on the right, which leaves room for the last labels; the Missing Patterns plot has its
+  legend below, and the last columns' labels were cut ("smoking_histo", "patient").
+- **Detection signal.** Looking at the stored image. The element screenshot was also clipped by the
+  results pane, so only the image inside the `.omv` settled it.
+- **Prevention rule.** A rotated label needs margin on the side it runs towards; compute it from
+  the label lengths (`.labelOverhang()`), a fixed margin fits one dataset. Judge clipping on the
+  stored image, not on a screenshot of the pane.
+
+### `format: dp:N` printed two percentage columns as proportions
+
+- **Failure mode.** `agepyramid` rounded its percentages in R and declared `format: dp:1`. The
+  jamovi client ignores `dp:`, so the table showed its own decimals on a rounded number.
+- **Detection signal.** The saved example printed "12.500" beside a count of 3 of 24.
+- **Prevention rule.** A percentage column is an unrounded proportion with `format: pc`. Never
+  round in R to control what jamovi prints; `dp:N` is not a display instruction.
+
+### `toupper()` on a translated string
+
+- **Failure mode.** `checkdata` built 15 section headings as `toupper(.("..."))`. In Turkish that
+  turns "değişken özellikleri" into "DEĞIŞKEN ÖZELLIKLERI", a dotless I where a dotted İ belongs, and the
+  English shouted.
+- **Detection signal.** Reading the Turkish report panel.
+- **Prevention rule.** Case is part of the message. Write the string in the case it should have
+  and translate it; never transform a translated string.
+
+### A source-string transformation was run over the test files
+
+- **Failure mode.** After sentence-casing 73 literals in 14 backends with a script, the same
+  script was run over `tests/testthat/`. It rewrote file paths (`"DESCRIPTION"`), data values
+  (`"NSTEMI"`), a `(TODO|FIXME)` regex and test names.
+- **Detection signal.** `test_path("..", "..", "Description")` failed to open.
+- **Prevention rule.** A transformation written for user-facing strings is applied to source
+  literals only. In tests, change by hand the assertions that quote output, and save the change
+  list before writing so it can be reversed.
+
+### Assertions that pass because the old text is gone
+
+- **Failure mode.** After the rewording, `expect_false(grepl("PATTERN MODE:", ...))` and
+  `expect_lt(regexpr("HEURISTIC GRADE", qt), ...)` still passed: the first can no longer fail, the
+  second compared -1 with a position.
+- **Detection signal.** Grepping the tests for the old wording after the run was green.
+- **Prevention rule.** After rewording output, grep the tests for the OLD text. A green negative
+  assertion on text that no longer exists is not coverage.
+
+### `res$removedItem` raises, it does not return NULL
+
+- **Failure mode.** A test for the removed `crosstable` `subtitle` item used `expect_null(res$subtitle)`.
+  jmvcore results raise "'subtitle' does not exist in this results element".
+- **Detection signal.** The test errored only after the yaml change reached the sibling; the
+  scratch overlay build keeps the sibling's `.h.R`, so yaml changes are not testable there.
+- **Prevention rule.** Assert absence with `"name" %in% res$itemNames`. Run tests that depend on a
+  yaml change against the regenerated module, not an R-only overlay.
+
+### A translation with the right placeholders in the wrong order
+
+- **Failure mode.** Three `venn` sentences, "%d of %d selected variables ...", were translated
+  "Seçilen %d değişkenden %d tanesi", so Turkish printed the count as the total and the total as
+  the count. Placeholder counts matched, so `check_i18n_po_formats` passed.
+- **Detection signal.** A translator agent given the old Turkish as a model flagged it.
+- **Prevention rule.** `sprintf()` conversions are positional. A translation may reorder words,
+  never values; when the grammar needs the other order, restructure the sentence.
+
+---
+
+### The 8 px defect was fixed in the plot that showed it, and not looked for elsewhere
+
+- **Failure mode.** After the `benford` fix, the `venn` UpSetR plot still had the same defect. With
+  annotations on it had no numbers on the set-size axis and no counts above the bars (the one thing
+  the option exists to show); with annotations off it had no set names and no axis text at all.
+  `UpSetR::upset(text.scale = )` multiplies base sizes the caller never sees: 8.3 pt titles, 7 pt
+  tick labels and set names, 2.2 mm counts. A scale of 1 already leaves three of the six under 8 px.
+- **Detection signal.** None of the example files holds an UpSet plot. It was found only by
+  rendering every plot type of the module at 72 ppi in jamovi's own R
+  (`development-scripts/audit_clinicopathdescriptives_2026-12-20/render72.R`) and looking at each.
+- **Prevention rule.** A device-level defect is a class: after fixing one plot, render every other
+  plot of the module on the same device. For a wrapper with a scale argument, read the package's
+  base sizes and assert `base * scale >= 8` in a test (trace the call to capture the argument).
+  Then list every literal size in the plot code as well: the render sheet was read twice before
+  anyone noticed that the `alluvial` counts (2.5 mm, 7.1 pt) were simply absent, and the dense
+  UpSet labels (2.8 mm is 7.97 pt) need more than 32 bars to appear at all. A grep for
+  `size = <number>` misses `size = if (...) 2.2 else 2.8`.
+
+### jamovi 28.19 misreads text ID columns, and re-saving an example bakes it in
+
+- **Failure mode.** Opening an `.omv` in jamovi 28.19 shows wrong values in the last rows of a
+  column of type Text with measure type ID: row 418 of `agepyramid_test.omv` showed id "454", and
+  the `int` column of `histopathologyDescriptives.omv` showed a surname and a date taken from other
+  columns. The affected cells differ from one opening to the next. Reproduced with no module
+  loaded, so it is jamovi's reader and not this module. Saving writes the wrong values to disk:
+  the examples re-saved in the first pass carried 7 and 5 altered cells and would have shipped.
+- **Detection signal.** A byte comparison of `data.bin` and `strings.bin` with the committed file.
+  The first pass planned that comparison and did not run it; it only checked that the file opened
+  and the results were new.
+- **Prevention rule.** After re-saving an example through jamovi, compare every cell with the
+  committed file (`cmp_ids.py <new> <old>`), and put the original data table back when a text ID
+  column differs (`restore_ids.py`, which first proves that every other column is stored byte for
+  byte the same). Integer ID columns and files without `strings.bin` are not affected.
+
+### A test file name pushed the package path past 100 bytes
+
+- **Failure mode.** `tests/testthat/test-clinicopath-descriptives-release-1-2-0-followup-quality.R`
+  is 101 bytes with the package directory in front, and `R CMD check` answered with a NOTE on
+  portable file names. The other three follow-up files were at 99 and 100.
+- **Detection signal.** `R CMD check` on the built sibling. The first pass ended `Status: OK`, and
+  the check was not repeated after the new files were copied in until the very end.
+- **Prevention rule.** `<Package>/tests/testthat/<file>` must stay within 100 bytes. Re-run
+  `R CMD check` after adding files, not only after changing code.
+
+### Nine new test files could not start under `R CMD check`
+
+- **Failure mode.** Every release-1.2.0 test file opened with
+  `read.dcf(testthat::test_path("..", "..", "DESCRIPTION"), "Package")`. `R CMD check` runs the
+  installed tests from `<pkg>.Rcheck/tests/testthat`, where `../../DESCRIPTION` does not exist, so
+  all nine files stopped with `cannot open the connection` before their first block
+  (`FAIL 9 | PASS 866`, and none of the 9 files' own assertions ran).
+- **Detection signal.** `R CMD check` with tests, run by `/check-module --profile release`. Every
+  earlier check in the session used `--no-tests` or ran the files from the source tree, where the
+  file is there. `tools/check_test_namespaces.R` reads 0 foreign resolutions either way.
+- **Prevention rule.** A test preamble reads the local `DESCRIPTION` when it exists and falls back
+  to `testthat::testing_package()`, as CLAUDE.md already says and the audit test already does.
+  A test-file change is verified by `R CMD check` with tests, not by `--no-tests` plus a source run.
+- **Second defect behind the first.** With the preamble repaired, two blocks failed in the same
+  layout only: `format(x, digits = 4)` in a test resolved to `jmvcore::format`, because
+  `test_check()` evaluates tests in an environment that inherits the package's imports and the
+  namespace has `import(jmvcore)`. The analyses were right (`32.69 of 60.62`); the oracle string
+  was wrong (`32.6921161822043`). Write `base::format()` in a test oracle.
+
+### Two "jamovi defects" were described before their cause was known
+
+- **Failure mode.** The notes above say that jamovi's image device drops text under 8 px and that
+  jamovi misreads text ID columns. Both were written from the symptom. Measured for the report to
+  the jamovi team: (1) the missing text is `ragg` 1.5.2 with the regular face of macOS
+  `Helvetica.ttc`, and it reproduces in R outside jamovi (Arial, Helvetica Neue, bold and italic
+  all draw; the quartz device draws); (2) the ID misread is a module-level 512-byte buffer in
+  `server/formatio/omv.py` (`_read_string_from_table`) shared between threads: one read at a time
+  is right 50 times out of 50, two at once are wrong 93 times out of 100, and only strings that
+  start in the last 512 bytes of `strings.bin` are exposed.
+- **Detection signal.** Writing a reproduction that a third party can run. The control (system R;
+  a single-threaded read) was the step that had been skipped.
+- **Prevention rule.** Before naming a product as the owner of a defect, run the smallest
+  reproduction outside it and one control inside it. Report and scripts:
+  `development-scripts/audit_clinicopathdescriptives_2026-12-20/jamovi-team-report/`.
+
+### A label fix has to follow the label everywhere it is printed
+
+- **Failure mode (avoided).** "Missing" instead of "NA" was asked for in the `vartree` Pattern
+  Table. The table takes its words from the tree: vtree prints `NA` on missing nodes and builds
+  strings such as `x NA` on the pattern layer, and the hidden-branch notice repeats them. Changing
+  the table alone would have left three places saying NA.
+- **Detection signal.** A probe that printed every string containing `NA` or `Missing` from all
+  result items, run after the first edit: the pattern layer still said `NA NA`.
+- **Prevention rule.** For a wording change, dump every visible string of the analysis before and
+  after and search for the old word. vtree relabels a missing node with
+  `labelnode = list(<var> = c(Missing = "NA"))`; counts, percentages and fill are unchanged
+  (checked on nine option sets). A saved example keeps the old word until it is re-run and saved.
+
+## 2026-12-20 — ClinicoPathDescriptives 1.2.0 pre-release review (execution against oracles)
+
+The module had 0 blocking gate findings and 1,078 passing audit assertions that morning. Running
+every analysis, vignette chunk and example file still found two HIGH defects and about forty
+smaller ones. Harnesses: `development-scripts/audit_clinicopathdescriptives_2026-12-20/`.
+
+### Underscored placeholders printed raw in four sentences
+
+- **Failure mode.** `jmvcore::format()` does not fill a placeholder whose name contains an
+  underscore. `checkdata` (`{min_mean}`, two sites), `alluvial` (`{total_w}`) and
+  `outlierdetection` (`{n_out}`, `{n_norm}`, `{n_norm_tot}`) showed the braces to the user.
+- **Detection signal.** Reviewers rendered the branch (tiny mean; a missing plotted variable with
+  positive weight). No test reached those branches, and a grep is drowned by `glue()` templates.
+- **Prevention rule.** `.fmt()` in `R/utils.R` now fills underscored names itself, so the class is
+  closed for every caller. When asserting on generated text, also assert it contains no `{`.
+
+### Benford multi-digit analysis read missing digits as zeros
+
+- **Failure mode.** A value recorded as 7 or 0.4 was analysed at two digits as 70 or 40, so
+  fixed-precision laboratory data piled into the bins ending in zero and read "Departure detected".
+- **Detection signal.** PSA rounded to one decimal departed at 2 digits and conformed at 1 digit.
+- **Prevention rule.** A digit-based method must first ask how many digits the data were recorded
+  with. Test every method on the same data at its recorded precision, not only on simulated doubles.
+
+### A group level named like an engine's reserved label
+
+- **Failure mode.** With a grouping level "Total", arsenal printed whole-cohort statistics under
+  that group and finalfit failed. Ten more labels collide ("label", "levels", "p", ...).
+- **Detection signal.** A reviewer renamed a level to "Total" and compared with `tapply()`.
+- **Prevention rule.** Before handing user levels to a third-party table engine, mask the ones it
+  reserves and restore them in the output. Measure the reserved set; do not guess it.
+
+### An argument that exists only in the newer dependency
+
+- **Failure mode.** `alluvial` passed `flow_border_size` to `easyalluvial::alluvial_wide()`. The
+  development library has 0.4.1; jamovi installs 0.4.0, where the plot became an error panel.
+- **Detection signal.** An existing test failed only when run against jamovi's module library.
+- **Prevention rule.** Run the tests against the module as jamovi installs it
+  (`build/fix_test.sh` with `OLD=1`, or `build/sibling_tests.R`), not only the development library.
+
+### Vignette chunks had never been executed
+
+- **Failure mode.** Most chunks are `eval = FALSE`. 50 failed when run: five datasets that do not
+  exist, functions from other modules, options that were renamed or never existed. The prose around
+  them described features the module does not have (unit auto-detection, a compliance check).
+- **Detection signal.** `docs/run_chunks.R` executes every fenced chunk against the installed build.
+- **Prevention rule.** Run it before a release. A knit that succeeds proves nothing for `eval = FALSE`.
+
+### The updater's `new_date` was three weeks old
+
+- **Failure mode.** `_updateModules_config.yaml` still said `2026-12-05`, so the last sync moved the
+  sibling's DESCRIPTION, CITATION.cff and 0000.yaml back from 2026-12-19 while NEWS said 2026-12-19.
+- **Detection signal.** The four dates were compared by hand during the release check.
+- **Prevention rule.** Set `new_date` in the same edit as `new_version`, and compare the NEWS heading
+  date with DESCRIPTION after every updater run.
+
+### Bundled example files showed output from three versions ago
+
+- **Failure mode.** All nine `.omv` examples (24 analyses) displayed pre-1.2.0 output: jamovi
+  restores saved results and never re-runs them after a module update.
+- **Detection signal.** Opening each file in the local jamovi server and reading the results text.
+- **Prevention rule.** Re-run and save the examples as the last step of a release (`gui/refresh.mjs`).
+- **A mistake of the fix itself.** The first refresh script reported success while re-running only
+  the first analysis of each file: jamovi keeps one hidden options iframe per analysis and the
+  script used the first frame it found. The log gave it away (eight analyses, all titled "Table
+  One"). The script now takes the visible iframe and compares its title with the results heading.
+
+### Two harness artifacts that looked like defects
+
+- **Failure mode.** (1) Redrawing a `requiresData: true` image after reload failed with "attempt
+  to apply non-function": the harness had not set the dataset read source. (2) A full test run
+  "passed" with one file, because `"${=FILES}"` inside `zsh -c "..."` handed over one argument.
+- **Detection signal.** (1) The same images drew in jamovi. (2) The totals line listed one file.
+- **Prevention rule.** Reproduce a harness-only failure in the real engine before filing it
+  (`engine/redraw_req.R`), and read the file count of a test run, not only its exit status.
+
+---
+
 ## 2026-12-19 — library audit round 4 (ClinicoPathDescriptives) revisited
 
 ### Turkish summaries and a warning plot still contain English

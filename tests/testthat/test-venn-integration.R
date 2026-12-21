@@ -48,7 +48,7 @@ test_that("venn only excludes cases with NAs in SELECTED variables", {
 
     # var1/var2 are complete, so all 100 cases survive and nothing is excluded
     expect_equal(result$summary$asDF$totalCount, c(100L, 100L))
-    expect_false(grepl("CASE EXCLUSION",
+    expect_false(grepl("Case exclusion",
                        paste(as.character(.native_notice_text(result)), collapse = " ")))
 
     # The membership table should have 100 rows, not 20
@@ -94,7 +94,7 @@ test_that("venn reports exclusion warning when selected variables have NAs", {
 
     # 30 of 100 cases are missing on var1
     txt <- paste(as.character(.native_notice_text(result)), collapse = " ")
-    expect_match(txt, "CASE EXCLUSION")
+    expect_match(txt, "Case exclusion")
     expect_match(txt, "Original N=100")
     expect_match(txt, "Final N=70")
     expect_equal(result$summary$asDF$totalCount, c(70L, 70L))
@@ -134,7 +134,7 @@ test_that("venn with NO missing values shows no exclusion warning", {
     # No warning should be displayed when no cases excluded
     expect_s3_class(result, "vennResults")
 
-    expect_false(grepl("CASE EXCLUSION",
+    expect_false(grepl("Case exclusion",
                        paste(as.character(.native_notice_text(result)), collapse = " ")))
     expect_equal(result$summary$asDF$totalCount, c(80L, 80L))
 })

@@ -196,8 +196,11 @@ test_that("C16 C17 C18 C19 SMD matches closed-form hand arithmetic, tableone, an
   res <- suppressWarnings(crosstable(data = d, vars = c("x_cont", "x_bin", "x_cat3"),
                                      group = "grp", sty = "gtsummary", showSMD = TRUE))
   expect_equal(val_ct_smd(res, "x_cont")$smd, 6 / sqrt(13.4), tolerance = 1e-10)
-  expect_equal(val_ct_smd(res, "x_bin")$smd,  4 / sqrt(5),    tolerance = 1e-10)
-  expect_equal(val_ct_smd(res, "x_cat3")$smd, 2 / sqrt(5),    tolerance = 1e-10)
+  # A categorical SMD has no direction: its size is under |SMD|, the SMD cell is blank.
+  expect_equal(val_ct_smd(res, "x_bin")$absSMD,  4 / sqrt(5), tolerance = 1e-10)
+  expect_equal(val_ct_smd(res, "x_cat3")$absSMD, 2 / sqrt(5), tolerance = 1e-10)
+  expect_identical(res$smdTable$getCell(rowKey = "x_bin", "smd")$value, "")
+  expect_identical(res$smdTable$getCell(rowKey = "x_cat3", "smd")$value, "")
 
   # All 6 permutations of 3-level reference category give identical multinomial SMD
   perms <- list(c("Low","Med","High"), c("Low","High","Med"), c("Med","Low","High"),
@@ -205,7 +208,7 @@ test_that("C16 C17 C18 C19 SMD matches closed-form hand arithmetic, tableone, an
   vals <- vapply(perms, function(lv) {
     dd <- d; dd$x_cat3 <- factor(dd$x_cat3, levels = lv)
     val_ct_smd(suppressWarnings(crosstable(data = dd, vars = "x_cat3", group = "grp",
-                                           sty = "arsenal", showSMD = TRUE)), "x_cat3")$smd
+                                           sty = "arsenal", showSMD = TRUE)), "x_cat3")$absSMD
   }, numeric(1))
   expect_equal(vals, rep(2 / sqrt(5), 6), tolerance = 1e-10)
 
@@ -250,13 +253,14 @@ test_that("C16 C17 C18 metamorphic invariants: permutation, group swap, affine s
   perm_r <- suppressWarnings(crosstable(data = d[sample(nrow(d)), ], vars = c("x_cont", "x_bin", "x_cat3"),
                                         group = "grp", sty = "gtsummary", showSMD = TRUE))
   expect_equal(perm_r$smdTable$asDF$smd, base_r$smdTable$asDF$smd, tolerance = 1e-12)
+  expect_equal(perm_r$smdTable$asDF$absSMD, base_r$smdTable$asDF$absSMD, tolerance = 1e-12)
 
   d_sw <- d; d_sw$grp <- factor(d$grp, levels = c("Control", "Treat"))
   sw_r <- suppressWarnings(crosstable(data = d_sw, vars = c("x_cont", "x_bin", "x_cat3"),
                                       group = "grp", sty = "gtsummary", showSMD = TRUE))
   expect_equal(val_ct_smd(sw_r, "x_cont")$smd, -val_ct_smd(base_r, "x_cont")$smd, tolerance = 1e-12)
-  expect_equal(val_ct_smd(sw_r, "x_bin")$smd,  -val_ct_smd(base_r, "x_bin")$smd,  tolerance = 1e-12)
-  expect_equal(val_ct_smd(sw_r, "x_cat3")$smd,  val_ct_smd(base_r, "x_cat3")$smd, tolerance = 1e-12)
+  expect_equal(val_ct_smd(sw_r, "x_bin")$absSMD,  val_ct_smd(base_r, "x_bin")$absSMD,  tolerance = 1e-12)
+  expect_equal(val_ct_smd(sw_r, "x_cat3")$absSMD, val_ct_smd(base_r, "x_cat3")$absSMD, tolerance = 1e-12)
 
   d_sc <- d; d_sc$x_cont <- 4.2 * d$x_cont - 17
   sc_r <- suppressWarnings(crosstable(data = d_sc, vars = "x_cont", group = "grp",
@@ -273,6 +277,7 @@ test_that("C20 C21 excl=TRUE ignores unselected NA columns and normalizes NA fac
   r1 <- suppressWarnings(crosstable(data = d_ext, vars = c("x_cont", "x_bin"), group = "grp",
                                     sty = "gtsummary", excl = TRUE, showSMD = TRUE))
   expect_equal(r1$smdTable$asDF$smd, r0$smdTable$asDF$smd, tolerance = 1e-12)
+  expect_equal(r1$smdTable$asDF$absSMD, r0$smdTable$asDF$absSMD, tolerance = 1e-12)
 
   d_dirty <- d
   d_dirty$x_bin <- factor(c(as.character(d$x_bin)[-12], NA),
@@ -285,6 +290,7 @@ test_that("C20 C21 excl=TRUE ignores unselected NA columns and normalizes NA fac
                                       sty = sty, excl = TRUE, showSMD = TRUE))
     expect_false(.native_notice_has(rd, "ERROR"), info = sty)
     expect_equal(rd$smdTable$asDF$smd, rc$smdTable$asDF$smd, tolerance = 1e-12, info = sty)
+    expect_equal(rd$smdTable$asDF$absSMD, rc$smdTable$asDF$absSMD, tolerance = 1e-12, info = sty)
   }
 })
 
@@ -304,7 +310,7 @@ test_that("C25 C27 guard thresholds fire cleanly at threshold-1, threshold, thre
   expect_false(grepl("High missing data",
                      val_ct_text(.native_notice_text(suppressWarnings(crosstable(data = d_m20, vars = "x", group = "grp", sty = "arsenal"))))))
   expect_match(val_ct_text(.native_notice_text(suppressWarnings(crosstable(data = d_m21, vars = "x", group = "grp", sty = "arsenal")))),
-               "High missing data in x \\(21%\\)")
+               "High missing data in x \\(21.0%\\)")
 })
 
 test_that("C32 asSource() generates executable R syntax reproducing identical SMDs and summary", {
@@ -349,7 +355,7 @@ test_that("C09 VAL-crosstable-01 arsenal honours pcat on ordered factors instead
                                     sty = "arsenal", pcat = "fisher", showSummary = TRUE))
   expect_equal(trimws(val_ct_table(rc$tablestyle1$content)[1, "p value"]), "< 0.001")
   expect_equal(trimws(val_ct_table(rf$tablestyle1$content)[1, "p value"]), "< 0.001")
-  expect_match(val_ct_text(rf$summary$content), "1 of 1 variables differed")
+  expect_match(val_ct_text(rf$summary$content), "the one variable tested differed")
 })
 
 test_that("C17 VAL-crosstable-02 binary SMD preserves factor level order and sign when Arm 1 lacks level 1", {
@@ -360,7 +366,9 @@ test_that("C17 VAL-crosstable-02 binary SMD preserves factor level order and sig
   )
   res <- suppressWarnings(crosstable(data = d, vars = "biomarker", group = "grp",
                                      sty = "gtsummary", showSMD = TRUE))
-  expect_equal(val_ct_smd(res, "biomarker")$smd, -0.4 / sqrt(0.12), tolerance = 1e-10)
+  # Release 1.2.0: a categorical SMD is reported unsigned, with the signed cell left empty.
+  expect_equal(val_ct_smd(res, "biomarker")$absSMD, 0.4 / sqrt(0.12), tolerance = 1e-10)
+  expect_identical(res$smdTable$getCell(rowKey = "biomarker", "smd")$value, "")
 })
 
 test_that("C06 VAL-crosstable-03 logical columns are treated as categorical in gtsummary", {
@@ -465,7 +473,7 @@ test_that("C24 VAL-crosstable-11 finalfit summary preserves unrounded p < 0.05 w
   d <- data.frame(grp = factor(rep(c("A", "B"), each = 20)), y = c(x1, x1 + delta))
   rf <- suppressWarnings(crosstable(data = d, vars = "y", group = "grp",
                                     sty = "finalfit", cont = "mean", showSummary = TRUE))
-  expect_match(val_ct_text(rf$summary$content), "1 of 1 variables differed")
+  expect_match(val_ct_text(rf$summary$content), "the one variable tested differed")
 })
 
 test_that("C01 VAL-crosstable-12 gtsummary column headers include % unit after style_percent(p)", {
@@ -496,7 +504,7 @@ test_that("C19 VAL-crosstable-15 SMD table note explains complete-separation NA 
   )
   res <- suppressWarnings(crosstable(data = d, vars = "cat3_sep", group = "grp",
                                      sty = "gtsummary", showSMD = TRUE))
-  expect_true(is.na(val_ct_smd(res, "cat3_sep")$smd))
+  expect_true(is.na(val_ct_smd(res, "cat3_sep")$absSMD))
   expect_match(res$smdTable$notes$smd$note, "separat|rank|undefined|zero", ignore.case = TRUE)
 })
 
@@ -599,7 +607,7 @@ test_that("R reserved-word column names (In, Repeat, Function) succeed across al
     res <- suppressWarnings(crosstable(data = d, vars = c("Repeat", "Function"),
                                        group = "In", sty = sty, showSMD = TRUE, showSummary = TRUE))
     expect_false(.native_notice_has(res, "ERROR"), info = sty)
-    expect_true(all(is.finite(res$smdTable$asDF$smd)), info = sty)
+    expect_true(all(is.finite(res$smdTable$asDF$absSMD)), info = sty)
     expect_equal(as.character(res$smdTable$asDF$variable), c("Repeat", "Function"), info = sty)
     expect_match(val_ct_text(res$summary$content), "Repeat", info = sty)
   }
@@ -614,7 +622,7 @@ test_that("Completion note counts analyzed variables after omitting all-NA colum
   )
   res <- suppressWarnings(crosstable(data = d, vars = c("valid", "all_na"),
                                      group = "grp", sty = "gtsummary"))
-  expect_match(res$notes$content, "1 variable\\(s\\) compared across the levels of grp")
+  expect_match(res$notes$content, "1 variable compared across the levels of grp")
   expect_true(.native_notice_has(res, "WARNING", "Variables with no values were left out"))
 
   # Verify RNG state is untouched across a Monte Carlo Fisher fallback

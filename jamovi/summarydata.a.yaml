@@ -49,8 +49,8 @@ options:
           R: >
             A character vector naming the numeric variables from `data` to
             summarize. At least one selected numeric variable must contain an observed
-            value. jmvcore rejects a zero-column selection on non-empty data.
-            Use `data = data.frame(), vars = NULL` to view the welcome instructions.
+            value. With no variables selected (`vars = NULL`, the default) the
+            welcome instructions are shown.
 
     - name: distr
       title: "Distribution diagnostics"

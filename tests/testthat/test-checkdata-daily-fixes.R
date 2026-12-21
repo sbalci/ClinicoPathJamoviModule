@@ -43,7 +43,8 @@ test_that('VAL-checkdata-02 removing selection clears previous computed outputs 
   ns <- asNamespace('ClinicoPath')
   opts <- get('checkdataOptions',ns)$new(var='x',showDistribution=TRUE,
     showDuplicates=TRUE,showPatterns=TRUE,showSummary=TRUE,showAbout=TRUE,showCaveats=TRUE)
-  d <- data.frame(x=c(rep(1,6),2,10))
+  # not more than two thirds tied, so the single-method IQR/MAD flags still apply at n = 8
+  d <- data.frame(x=c(rep(1,4),2,2,3,10))
   a <- get('checkdataClass',ns)$new(options=opts,data=d); a$run()
   first <- a$results$outliers$asDF
   expect_gt(nrow(first),0)

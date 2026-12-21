@@ -153,7 +153,7 @@ test_that("outlier bounds match a hand-computed IQR fence", {
 
   expect_match(out, formatC(lo, format = "f", digits = 2), fixed = TRUE)
   expect_match(out, formatC(hi, format = "f", digits = 2), fixed = TRUE)
-  expect_match(out, "1 observation(s) flagged", fixed = TRUE)
+  expect_match(out, "1 observation flagged", fixed = TRUE)
   expect_match(out, formatC(100, format = "f", digits = 2), fixed = TRUE)
 })
 
@@ -218,7 +218,7 @@ test_that("high missingness and very small samples produce strong notices", {
   small <- summarydata(data = data.frame(marker = c(1, 2, NA)), vars = "marker")
   small_notice <- as.character(.native_notice_text(small))
   expect_true(.native_notice_has(small, "STRONG_WARNING", "Very small sample"))
-  expect_match(small_notice, "only 2 non-missing observation(s)", fixed = TRUE)
+  expect_match(small_notice, "only 2 non-missing observations", fixed = TRUE)
 })
 
 test_that("a simplified visual summary is disclosed", {

@@ -114,7 +114,15 @@ utils::globalVariables(c(
             v <- gsub("{", "(", v, fixed = TRUE)
             gsub("}", ")", v, fixed = TRUE)
         })
-        return(do.call(jmvcore::format, c(list(.format_string), values)))
+    }
+
+    # jmvcore::format() does not recognise a placeholder whose name contains an
+    # underscore: "{min_mean}" is left in the text as typed, with no warning. Fill those
+    # here (after the brace neutralising above, so a value cannot open a new placeholder).
+    for (nm in grep("_", names(values), fixed = TRUE, value = TRUE)) {
+        .format_string <- gsub(paste0("{", nm, "}"), paste(as.character(values[[nm]]), collapse = ", "),
+                               .format_string, fixed = TRUE)
+        values[[nm]] <- NULL
     }
 
     do.call(jmvcore::format, c(list(.format_string), values))

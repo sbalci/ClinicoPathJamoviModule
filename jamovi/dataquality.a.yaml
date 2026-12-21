@@ -49,7 +49,7 @@ options:
             whole dataset).
 
     - name: check_duplicates
-      title: "Duplicate values"
+      title: "Duplicate detection"
       type: Bool
       default: false
       description:
@@ -69,7 +69,7 @@ options:
     # complete-case restriction it never performed. Saved analyses that used the
     # old key fall back to the default (value-level duplicates).
     - name: row_level_duplicates
-      title: "Duplicate rows"
+      title: "Compare whole rows"
       type: Bool
       default: false
       description:

@@ -114,11 +114,11 @@ test_that("percentages are within-sex column percentages summing to 100", {
   expect_equal(sum(b$Female), 6)
   expect_equal(sum(b$Male), 4)
   # each sex's percentages are of that sex's own total
-  expect_equal(sum(b$Female_Pct), 100, tolerance = 0.05)
-  expect_equal(sum(b$Male_Pct), 100, tolerance = 0.05)
+  expect_equal(sum(b$Female_Pct), 1, tolerance = 1e-12)
+  expect_equal(sum(b$Male_Pct), 1, tolerance = 1e-12)
   for (i in seq_len(nrow(b))) {
-    expect_equal(b$Female_Pct[i], 100 * b$Female[i] / 6, tolerance = 0.05)
-    expect_equal(b$Male_Pct[i], 100 * b$Male[i] / 4, tolerance = 0.05)
+    expect_equal(b$Female_Pct[i], b$Female[i] / 6, tolerance = 1e-12)
+    expect_equal(b$Male_Pct[i], b$Male[i] / 4, tolerance = 1e-12)
   }
 })
 
@@ -373,7 +373,7 @@ test_that("unusable ages raise a warning even when few rows are affected", {
   # crossed 20%; a negative age is always a data error.
   d <- data.frame(age = c(-3, -1, rep(0:19, each = 2)), gender = rep(c("Female", "Male"), 21))
   res <- ap(d, bin_width = 5)
-  expect_match(.native_notice_text(res), "2 observation\\(s\\) had an age that is negative")
+  expect_match(.native_notice_text(res), "2 observations had an age that is negative")
   expect_equal(bands(res)$Female + bands(res)$Male, rep(10, 4))
 })
 
@@ -396,15 +396,15 @@ test_that("pct_base = 'total' gives gender shares that sum to 100 across both co
   tab <- res$pyramidTable$asDF
   tot <- tab[tab$Pop == "Total", , drop = FALSE]
   b <- bands(res)
-  expect_equal(tot$Female_Pct, 33.3)
-  expect_equal(tot$Male_Pct, 66.7)
-  expect_equal(sum(b$Female_Pct) + sum(b$Male_Pct), 100, tolerance = 0.2)
+  expect_equal(tot$Female_Pct, 20 / 60, tolerance = 1e-12)
+  expect_equal(tot$Male_Pct, 40 / 60, tolerance = 1e-12)
+  expect_equal(sum(b$Female_Pct) + sum(b$Male_Pct), 1, tolerance = 1e-12)
   expect_match(res$pyramidTable$notes$pct$note, "of all 60 analyzed observations")
   # the default keeps each column at 100
   res2 <- ap(d, bin_width = 5)
   tot2 <- res2$pyramidTable$asDF
   tot2 <- tot2[tot2$Pop == "Total", , drop = FALSE]
-  expect_equal(c(tot2$Female_Pct, tot2$Male_Pct), c(100, 100))
+  expect_equal(c(tot2$Female_Pct, tot2$Male_Pct), c(1, 1))
 })
 
 test_that("plot_values = 'percent' carries per-band percentages into both plot states and renders", {

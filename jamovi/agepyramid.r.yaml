@@ -64,11 +64,11 @@ items:
         - name: Female_Pct
           title: "Female (%)"
           type: number
-          format: dp:1
+          format: pc
         - name: Male_Pct
           title: "Male (%)"
           type: number
-          format: dp:1
+          format: pc
       clearWith:
           - age
           - gender

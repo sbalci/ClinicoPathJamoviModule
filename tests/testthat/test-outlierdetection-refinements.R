@@ -61,8 +61,8 @@ test_that("skewness warning triggers for standard methods on skewed data", {
     
     warnings_html <- .native_notice_text(analysis$results)
     expect_true(grepl("highly skewed", warnings_html))
-    # the backend's wording is "Consider Robust Z-score." - assert on the part
-    # that carries the meaning rather than on an exact phrasing
+    # the notice compares the rules by name (the Robust Z-score flags more tail
+    # values than the standard one) - assert on that rather than exact phrasing
     expect_true(grepl("Robust Z-score", warnings_html))
 })
 

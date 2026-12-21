@@ -710,7 +710,7 @@ test_that("Release check: empty variable selection initializes safely and full-o
     r_empty <- chisqposttest(data = df_empty_vars)
   })
   r_empty <- chisqposttest(data = df_empty_vars)
-  expect_match(as.character(r_empty$todo$content), "Welcome to ClinicoPath Chi-Square Post-Hoc Tests", fixed = TRUE)
+  expect_match(as.character(r_empty$todo$content), "Welcome to Chi-Square Post-Hoc Tests", fixed = TRUE)
   expect_true(is.na(r_empty$chisqTable$asDF$stat[1]))
 
   # Full-options run on aggregated counts data populates every result item

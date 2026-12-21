@@ -499,7 +499,7 @@ test_that("C17 VAL-outlierdetection-14 & IR-06 outlier_summary never prints 1 ou
   d2001 <- data.frame(v = c(pmax(pmin(stats::rnorm(2000), 3), -3), 100))
   r1 <- od_call(data = d2001, vars = "v", method_category = "univariate",
                 univariate_methods = "zscore", zscore_threshold = 4.0, show_outlier_table = TRUE)
-  expect_false(grepl("1 potential outlier\\(s\\) \\(0(\\.0)?%\\)", od_strip(r1$outlier_summary$content)))
+  expect_false(grepl("1 potential outlier \\(0(\\.0)?%\\)", od_strip(r1$outlier_summary$content)))
   expect_match(od_strip(r1$outlier_summary$content), "&lt;0\\.1%\\) using Z-score")
 
   # On clean MVN(p=3, n=200, z=2.0), observed ~13% matches expected ~13.02% -> NOT warned as "substantial proportion"

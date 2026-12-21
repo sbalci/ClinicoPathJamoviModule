@@ -148,5 +148,7 @@ test_that("a high-cardinality variable is not lumped into '(Other)'", {
 
   expect_false(grepl("(Other)", out, fixed = TRUE))
   expect_match(out, "150 levels")
-  expect_match(out, "L150: n = 1")
+  # Since the 2026-12 audit the first 100 levels are listed and the rest counted.
+  expect_match(out, "L100: n = 1")
+  expect_match(out, "50 further categories are not listed.", fixed = TRUE)
 })

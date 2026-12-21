@@ -335,12 +335,14 @@ test_that("C20-C29, C31, C36: metamorphic invariants, degenerate refusals, and g
   expect_equal(rp$breakpointsTable$asDF$value, r0$breakpointsTable$asDF$value, tolerance = 1e-12)
   expect_equal(rp$freqTable$asDF$n, r0$freqTable$asDF$n)
 
-  # Jamovi integer-valued nominal factor with 'values' attribute is refused cleanly (never silently coerced to level codes)
+  # Jamovi integer-valued nominal factor with 'values' attribute is categorized on its recorded
+  # values, never silently coerced to level codes: the break points span 10..40, not 1..4
   f_nom <- factor(c("10", "20", "30", "40"))
   attr(f_nom, "values") <- c(10L, 20L, 30L, 40L)
   r_nom <- .val_quiet(categorize_fn(data = data.frame(x = f_nom), var = "x", showplot = FALSE))
-  expect_equal(r_nom$freqTable$rowCount, 0L)
-  expect_match(.val_strip(.native_notice_text(r_nom)), "not numeric")
+  expect_equal(range(r_nom$breakpointsTable$asDF$value), c(10, 40))
+  expect_equal(sum(r_nom$freqTable$asDF$n), 4)
+  expect_false(grepl("not numeric", .val_strip(.native_notice_text(r_nom))))
 
   # Missingness > 20% strict boundary: 20/100 off, 21/100 on
   r_m20 <- .val_quiet(categorize_fn(data = data.frame(x = c(1:80, rep(NA_real_, 20))), var = "x", method = "equal", nbins = 2, showplot = FALSE))
@@ -521,7 +523,7 @@ test_that("MC-1/MC-2/MC-5: quantile type-7 note, manual boundary-tie notice, and
 
   r_m <- .val_quiet(categorize_fn(data = data.frame(ki67 = c(5, 14, 20, 35)), var = "ki67",
                                   method = "manual", breaks = "14, 20", rightclosed = TRUE, showplot = FALSE))
-  expect_match(.val_strip(.native_notice_text(r_m)), "Boundary ties: 2 observation\\(s\\).*lower interval")
+  expect_match(.val_strip(.native_notice_text(r_m)), "Boundary ties: 2 observations equal.*lower interval")
 
   r_oor <- .val_quiet(categorize_fn(data = data.frame(x = 1:20), var = "x", method = "manual",
                                     breaks = "5, 15", excludeoutofrange = TRUE, showplot = TRUE))
@@ -656,7 +658,7 @@ test_that("F06/F07/F08: boundaryDropped, summaryText spread precision, and narra
   r_bd <- .val_quiet(categorize_fn(data = data.frame(x = 1:10), var = "x", method = "equal",
                                    nbins = 2, rightclosed = FALSE, includelowest = FALSE, showplot = FALSE))
   bd_txt <- .val_strip(.native_notice_text(r_bd))
-  expect_match(bd_txt, "maximum.*10")
+  expect_match(bd_txt, "highest break point, 10,", fixed = TRUE)
   expect_false(grepl("Lowest value in first bin", bd_txt))
 
   # F07: high-offset narrow summaryText range
@@ -676,7 +678,7 @@ test_that("F06/F07/F08: boundaryDropped, summaryText spread precision, and narra
 
   r_c1 <- .val_quiet(categorize_fn(data = data.frame(x = c(1, 150, 300)), var = "x", method = "manual",
                                    breaks = "100, 200", excludeoutofrange = TRUE, showplot = FALSE))
-  expect_match(.val_strip(.native_notice_text(r_c1)), "1 observation placed")
+  expect_match(.val_strip(.native_notice_text(r_c1)), "observations categorized: 1;", fixed = TRUE)
 
   r_ms_u <- .val_quiet(categorize_fn(data = data.frame(x = 1:10), var = "x", method = "meansd",
                                      sdmult = 2, showplot = FALSE))
@@ -805,9 +807,9 @@ test_that("Report summary toggle: default-off hidden, opt-in accurate, escaped, 
   expect_true(r_on$reportSentence$visible)
   expect_match(r_on$reportSentence$content, "Age &lt;yrs&gt;", fixed = TRUE)
   txt <- .val_strip(r_on$reportSentence$content)
-  expect_match(txt, "categorized into 2 groups using the Equal intervals method across 6 observations")
+  expect_match(txt, "categorized using the Equal intervals method (groups: 2; observations categorized: 6;", fixed = TRUE)
   expect_match(txt, "Low \\(n = 3, 50\\.0%\\); High \\(n = 3, 50\\.0%\\)")
-  expect_match(txt, "Missing values excluded from categorization: 1 observation\\(s\\)")
+  expect_match(txt, "Missing values excluded from categorization: 1 observation\\.")
 
   # Zero valid categorized observations (all excluded OOR) renders zero-valid prose without NaN
   r_z <- .val_quiet(categorize_fn(data = data.frame(x = 1:10), var = "x", method = "manual",

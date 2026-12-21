@@ -11,7 +11,7 @@ description:
     main: >
         Generate publication-ready cross tables comparing continuous and categorical
         variables across groups in six styles (Comprehensive comparison, Clinical
-        summary, Publication-ready, NEJM, Lancet, and hmisc) with style-appropriate
+        summary, Publication-ready, NEJM, Lancet, and Hmisc) with style-appropriate
         hypothesis tests (chi-square, Fisher's exact, ANOVA, Kruskal-Wallis,
         Wilcoxon rank-sum, and rank-based F), optional multiple-testing correction
         in Publication-ready style (Bonferroni, Holm, Benjamini-Hochberg,
@@ -64,7 +64,7 @@ options:
           name: nejm
         - title: Lancet
           name: lancet
-        - title: hmisc
+        - title: Hmisc
           name: hmisc
       default: gtsummary
       description:
@@ -74,9 +74,10 @@ options:
             that apply their own built-in tests. P-value adjustment is available in
             "gtsummary" only.
           jamovi: >
-            Layout of the table. arsenal, finalfit and gtsummary apply the test and
-            statistic settings below; NEJM, Lancet and hmisc use their own built-in
-            tests. P-value adjustment is available with gtsummary only.
+            Layout of the table. Comprehensive comparison, Clinical summary and
+            Publication-ready apply the test and statistic settings below; NEJM, Lancet
+            and Hmisc use their own built-in tests. P-value adjustment is available with
+            Publication-ready only.
     - name: excl
       title: Missing-value exclusion (NA)
       type: Bool
@@ -88,9 +89,9 @@ options:
       title: Mean vs median
       type: List
       options:
-        - title: mean
+        - title: Mean (SD)
           name: mean
-        - title: median
+        - title: Median (Q1, Q3)
           name: median
       default: mean
       description:
@@ -101,15 +102,16 @@ options:
             gtsummary always tests continuous variables with a rank-based test.
           jamovi: >
             Whether continuous variables are summarized as mean (SD) or median (Q1, Q3).
-            In the arsenal and finalfit styles this also selects the test (ANOVA vs
-            Kruskal-Wallis); in gtsummary it changes the displayed statistic only.
+            In the Comprehensive comparison and Clinical summary styles this also selects
+            the test (ANOVA vs Kruskal-Wallis); in Publication-ready it changes the
+            displayed statistic only.
     - name: pcat
       title: Chi-square vs Fisher's exact test
       type: List
       options:
-        - title: chisq
+        - title: Chi-square test
           name: chisq
-        - title: fisher
+        - title: Fisher's exact test
           name: fisher
       default: chisq
       description:
@@ -122,11 +124,12 @@ options:
             finalfit style and the uncorrected Pearson chi-square in the arsenal and
             gtsummary styles, so those p-values differ between styles.
           jamovi: >
-            Test used for categorical variables. Applied by the arsenal, finalfit and
-            gtsummary styles only. With chi-square selected, gtsummary still switches to
-            Fisher's exact test automatically when an expected cell count falls below 5.
-            On 2x2 tables, finalfit applies Yates' continuity correction while arsenal
-            and gtsummary report the uncorrected Pearson chi-square.
+            Test used for categorical variables. Applied by the Comprehensive comparison,
+            Clinical summary and Publication-ready styles only. With chi-square selected,
+            Publication-ready still switches to Fisher's exact test automatically when an
+            expected cell count falls below 5. On 2x2 tables, Clinical summary applies
+            Yates' continuity correction while Comprehensive comparison and
+            Publication-ready report the uncorrected Pearson chi-square.
 
     - name: p_adjust
       title: P-value adjustment method
@@ -145,7 +148,7 @@ options:
       default: none
       description: >
             Method for adjusting p-values for multiple comparisons across variables.
-            Only available with gtsummary table style.
+            Only available with the Publication-ready (gtsummary) table style.
 
     - name: showSMD
       title: Standardized mean differences (balance)

@@ -14,7 +14,7 @@ test_that("NaN is counted by the non-finite notice, not folded into missing", {
                  var = "v", digits = 1)
   txt <- as.character(.native_notice_text(res))
   expect_match(txt, "Non-finite values excluded", fixed = TRUE)
-  expect_match(txt, "2 value(s)", fixed = TRUE)
+  expect_match(txt, "2 values in the selected variable are infinite", fixed = TRUE)
 })
 
 test_that("repaired number splices render as whole English sentences", {

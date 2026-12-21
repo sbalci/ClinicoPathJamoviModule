@@ -270,9 +270,15 @@ test_that("C23-C29: missing labels, numeric categorical coercion, and guard boun
 
     f_nom <- factor(c(10, 20, 30, 40)); attr(f_nom, "values") <- c(10L, 20L, 30L, 40L)
     d_nom <- data.frame(A = factor(c("a", "b", "a", "b")), B = factor(c("x", "y", "y", "x")), w = f_nom)
+    # A Nominal integer column (factor with recorded values) is used with those values,
+    # never its level codes; a plain factor is still refused.
     r_nom <- .val_al(d_nom, vars = c("A", "B"), engine = "ggalluvial", weight = "w")
-    expect_null(r_nom$plot$state)
-    expect_true(.native_notice_has(r_nom, "ERROR", "Invalid Weight Variable"))
+    expect_false(is.null(r_nom$plot$state))
+    expect_false(.native_notice_has(r_nom, "ERROR", "Invalid Weight Variable"))
+    expect_equal(sum(r_nom$plot$state$data$w), 100)
+    d_plain <- d_nom; d_plain$w <- factor(c(10, 20, 30, 40))
+    expect_error(.val_al(d_plain, vars = c("A", "B"), engine = "ggalluvial", weight = "w"),
+                 "requires a numeric variable", fixed = TRUE)
 
     d10 <- data.frame(V = factor(sprintf("L%02d", 1:10)), B = factor(rep(c("x", "y"), 5)))
     d11 <- data.frame(V = factor(sprintf("L%02d", 1:11)), B = factor(rep(c("x", "y"), length.out = 11)))
@@ -312,7 +318,7 @@ test_that("C20 (VAL-alluvial-02): condensation facet matches its unit label (0-1
     cap <- .val_capture_plot(d, item = "plot2", render_fn = ".plot2",
                              vars = c("Stage", "Grade", "Resp"), condensationvar = "Stage")
     cd <- attr(cap$plot, "data")
-    pct_rows <- cd[cd$key != "Number of flows", ]
+    pct_rows <- cd[cd$key != "Number of distinct paths", ]
     expect_equal(sort(pct_rows$value), c(30, 50), tolerance = 1e-8)
     expect_equal(unique(pct_rows$hline), 50, tolerance = 1e-8)
 })
@@ -327,7 +333,7 @@ test_that("C20 (VAL-alluvial-03): condensation plot with 2 total variables does 
     cd <- attr(cap$plot, "data")
     expect_false(anyNA(cd$value))
     expect_equal(nrow(cd), 2L)
-    expect_equal(cd$value[cd$key == "Number of flows"], 4, tolerance = 1e-8)
+    expect_equal(cd$value[cd$key == "Number of distinct paths"], 4, tolerance = 1e-8)
     expect_equal(cd$value[cd$key == "Distinct paths per 100 rows"], 40, tolerance = 1e-8)
 })
 
@@ -338,7 +344,7 @@ test_that("C32/C25 (VAL-alluvial-04): missing notices do not double-count overla
                     w = c(5, 3, 2, 4, NA, NA))
     r_keep <- .val_al(d, vars = c("A", "B"), excl = FALSE, engine = "ggalluvial", weight = "w", showFlowTable = TRUE)
     expect_false(grepl("Those cells are shown as a '\\(Missing\\)' category", .native_notice_text(r_keep)))
-    expect_false(grepl("A further 2 row\\(s\\)", .native_notice_text(r_keep)))
+    expect_false(grepl("Further rows removed", .native_notice_text(r_keep), fixed = TRUE))
 
     r_excl <- .val_al(d, vars = c("A", "B"), excl = TRUE, engine = "ggalluvial", weight = "w", showFlowTable = TRUE)
     expect_match(.native_notice_text(r_keep), "2 of 6 input rows (33.3%)", fixed = TRUE)
@@ -549,7 +555,7 @@ test_that("REV-alluvial-01: 4-variable condensation with redundant variable adva
                              condensationvar = "Stage")
     expect_false(cap$fell_back)
     cd <- attr(cap$plot, "data")
-    cd_n <- cd[cd$key == "Number of flows", ]
+    cd_n <- cd[cd$key == "Number of distinct paths", ]
     cd_p <- cd[cd$key == "Distinct paths per 100 rows", ]
     expect_equal(nrow(cd_n), 3L)
     expect_equal(length(unique(cd_n$comb_str)), 3L)
@@ -625,8 +631,9 @@ test_that("REV-alluvial-08 & 12: weighted flowTable/notice label rows accurately
                      engine = "ggalluvial", weight = "Freq", showFlowTable = FALSE)
     expect_true(grepl("Switch on 'Flow table'", .native_notice_text(r_off), fixed = TRUE))
 
-    r_ea <- .val_al(.val_tiny_clean(), vars = c("Stage", "Grade"), engine = "easyalluvial")
-    expect_match(.native_notice_text(r_ea), "Fill by \\(GG Alluvial\\)")
+    r_ea <- .val_al(.val_tiny_clean(), vars = c("Stage", "Grade"), engine = "easyalluvial",
+                    fillGgalluvial = "Stage")
+    expect_match(.native_notice_text(r_ea), "Fill Variable \\(GG Alluvial\\)")
 })
 
 test_that("REV-alluvial-09: ggalluvial labelNodes + showCounts separate vertically without glyph overlap", {

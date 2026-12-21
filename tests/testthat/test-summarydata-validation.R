@@ -104,7 +104,7 @@ test_that("C01-C05, C09-C11, C14-C15, C17 known answer on tiny odd dataset with 
 
   out_txt <- val_strip(res$outlierReport$content)
   expect_match(out_txt, "IQR fences: -8.5000 to 15.5000", fixed = TRUE)
-  expect_match(out_txt, "1 observation(s) flagged (values: 20.0000)", fixed = TRUE)
+  expect_match(out_txt, "1 observation flagged (value: 20.0000)", fixed = TRUE)
 
   sent_txt <- val_strip(res$reportSentences$content)
   expect_match(
@@ -132,7 +132,7 @@ test_that("C02, C04, C15 non-ASCII and space-containing column name handled fait
   p <- val_parse_var(res$text$content, "Gr\u00e9ade sc")
   expect_equal(p$mean, round(115 / 6, 3), tolerance = 1e-8)
   expect_equal(p$median, 3.5, tolerance = 1e-8)
-  expect_match(val_strip(res$outlierReport$content), "Gr\u00e9ade sc: 1 observation(s) flagged (values: 100.000)", fixed = TRUE)
+  expect_match(val_strip(res$outlierReport$content), "Gr\u00e9ade sc: 1 observation flagged (value: 100.000)", fixed = TRUE)
 })
 
 test_that("C02-C06, C09-C10 canonical datasets::iris parity with independent e1071 and stats oracles", {
@@ -239,10 +239,13 @@ test_that("C01, C06, C08, C14, C15, C19-C22 guard thresholds and degenerate inpu
   expect_equal(p_nan$missing, 1)
   expect_equal(p_nan$mean, 2.75, tolerance = 1e-8)
 
-  # Jamovi Nominal integer factor carrying values attribute must not be silently coerced to level codes
+  # Jamovi Nominal integer factor carrying values attribute is read through its
+  # recorded values, never its level codes (codes 1..5 would give mean 3, not 30)
   f_nom <- factor(c(10, 20, 30, 40, 50))
   attr(f_nom, "values") <- as.integer(levels(f_nom))
-  expect_error(val_run(data = data.frame(x = f_nom), vars = "x"), "No usable numeric")
+  p_nom <- val_parse_var(val_run(data = data.frame(x = f_nom), vars = "x", decimal_places = 4)$text$content, "x")
+  expect_equal(p_nom$n, 5)
+  expect_equal(p_nom$mean, 30, tolerance = 1e-8)
 
   # Sample size boundaries n = 2, 3, 4
   r_n2 <- val_run(data = data.frame(x = c(1, 5)), vars = "x", distr = TRUE, outliers = TRUE)
@@ -351,7 +354,7 @@ test_that("C15 VAL-summarydata-02: observation mathematically equal to Q3+1.5*IQ
   res <- val_run(data = d, vars = "x", outliers = TRUE, decimal_places = 4)
   out_txt <- val_strip(res$outlierReport$content)
   expect_match(out_txt, "No observations were flagged", fixed = TRUE)
-  expect_no_match(out_txt, "1 observation(s) flagged", fixed = TRUE)
+  expect_no_match(out_txt, "1 observation flagged", fixed = TRUE)
 })
 
 test_that("C23 VAL-summarydata-03: clinicalInterpretation missingness thresholds, average and worst variable use unrounded percentages", {
@@ -465,17 +468,25 @@ test_that("C26-C27 VAL-summarydata-13: welcome state hides empty outlierReport/r
   expect_false(isTRUE(r0$clinicalInterpretation$visible))
 
   a_yaml <- paste(readLines(testthat::test_path("..", "..", "jamovi", "summarydata.a.yaml"), warn = FALSE), collapse = " ")
-  expect_match(a_yaml, "zero-column selection on non-empty data", fixed = TRUE)
+  # needs compiled yaml (reads jamovi/summarydata.a.yaml; the sibling copy changes when regenerated)
+  expect_match(a_yaml, "With no variables selected (`vars = NULL`, the default) the", fixed = TRUE)
+  expect_match(a_yaml, "welcome instructions are shown.", fixed = TRUE)
+  # The help text describes what a call with no variables on non-empty data does.
+  r1 <- val_run(data = data.frame(x = 1:5), vars = NULL)
+  expect_match(val_strip(r1$todo$content), "Welcome", fixed = TRUE)
 })
 
-test_that("C02 VAL-summarydata-14: small negative mean formats consistently as 0.00 (no -0.00) across text and text1", {
+test_that("C02 VAL-summarydata-14: small negative mean never prints a negative zero (-0.00) in text, text1 or the report sentence", {
   skip_if_not_installed("xml2")
   skip_if_not_installed("rvest")
 
   r <- val_run(data = data.frame(x = rep(-0.0001, 4)), vars = "x", decimal_places = 2, report_sentences = TRUE)
-  expect_identical(val_parse_var(r$text$content, "x")$mean_str, "0.00")
-  expect_identical(val_parse_text1(r$text1$content)$body$Mean[1], "0.00")
-  expect_no_match(val_strip(r$reportSentences$content), "-0.00", fixed = TRUE)
+  # 1.2.0: a value below the display precision is printed with significant
+  # digits, in the text panels and in the summary table alike, instead of
+  # collapsing to "0.00" (the table writes the sign as U+2212, as gt does).
+  expect_identical(val_parse_var(r$text$content, "x")$mean_str, "-0.0001")
+  expect_identical(val_parse_text1(r$text1$content)$body$Mean[1], "\u22120.0001")
+  expect_no_match(val_strip(r$reportSentences$content), "-0\\.0+([^0-9]|$)")
 })
 
 test_that("C21 VAL-summarydata-15: excluded-variable notice preserves literal braces in column names", {
@@ -539,7 +550,7 @@ test_that("AUD-summarydata-04: excluded all-NA variable prevents false 'Each sel
   ci <- val_strip(r$clinicalInterpretation$content)
   expect_no_match(ci, "Each selected variable has no more than 5% missing values", fixed = TRUE)
   expect_no_match(ci, "no more than 5% missing values", fixed = TRUE)
-  expect_match(ci, "1 selected variable(s) excluded", fixed = TRUE)
+  expect_match(ci, "selected variables excluded: 1", fixed = TRUE)
 })
 
 test_that("AUD-summarydata-05: native notices clear when rerunning cleanly", {

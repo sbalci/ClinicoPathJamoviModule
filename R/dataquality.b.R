@@ -90,6 +90,15 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         lhs > rhs + eps
     },
 
+    # round(x, 1) with an exact tie taken upward. The Variable Quality Summary
+    # table is printed by the jamovi client, which shows 2/32 = 6.25% as 6.3;
+    # round() alone takes a tie to the even digit and the text said 6.2. A tie
+    # at one decimal is a value whose fractional part is exactly .25 (at .75
+    # both rules give .8).
+    .roundPct1 = function(x) {
+        round(if (is.finite(x) && (x * 4) %% 4 == 1) x + 0.01 else x, 1)
+    },
+
     # Format a variable's missing percentage so a value that strictly exceeds a
     # decision boundary (e.g., 12501/25000 = 50.004% > 50% or 251/2500 = 10.04%
     # > 10%) never rounds back down to the boundary in displayed prose.
@@ -97,7 +106,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         if (row$n <= 0)
             return("NA")
         pct <- as.numeric(row$missing) / as.numeric(row$n) * 100
-        disp <- if (fixed_1dp) sprintf("%.1f", pct) else as.character(round(pct, 1))
+        disp <- if (fixed_1dp) sprintf("%.1f", private$.roundPct1(pct)) else as.character(private$.roundPct1(pct))
         crossed <- boundaries[vapply(boundaries, function(b) {
             is.finite(b) && private$.missingAbove(row, b)
         }, logical(1))]
@@ -132,6 +141,26 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 return(themes)
         }
         NULL
+    },
+
+    # Right margin (pt) that keeps the 45-degree column labels of a visdat plot
+    # inside the image when there is no legend to their right. A label starts at
+    # its column centre and runs right by cos(45 deg) of its width, so the last
+    # columns' labels ran off the edge ("smoking_histo", "patient"). Widths are
+    # estimated at 0.52 em per character; `width` is the image width in px (72 ppi).
+    .labelOverhang = function(plot, width) {
+        labs <- tryCatch(
+            as.character(ggplot2::ggplot_build(plot)$layout$panel_params[[1]]$x$get_labels()),
+            error = function(e) character(0))
+        n <- length(labs)
+        if (n == 0L || !is.numeric(width) || length(width) != 1L || !is.finite(width))
+            return(5)
+        size <- tryCatch(ggplot2::calc_element("axis.text.x", ggplot2::theme_grey() + plot$theme)$size,
+                         error = function(e) NULL)
+        if (!is.numeric(size) || length(size) != 1L || !is.finite(size)) size <- 11
+        col_width <- 0.9 * (width - 70) / n
+        over <- 0.707 * 0.52 * size * nchar(labs) + 4 - (n - seq_len(n) + 0.5) * col_width
+        min(max(5, over, na.rm = TRUE), 0.3 * width)
     },
 
     .visdatTheme = function(ggtheme, legend_bottom = FALSE) {
@@ -228,8 +257,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
 
         excluded_note <- if (length(excluded_num) > 0L) {
             paste0(" ", .fmt(
-                .("Excluded {nExcl} all-missing or constant numeric variable(s) ({names}) from Little's MCAR test because they carry no testable variance."),
-                nExcl = length(excluded_num),
+                .("Excluded from Little's MCAR test because all-missing and constant numeric variables carry no testable variance: {names}."),
                 names = paste(excluded_num, collapse = ", ")
             ))
         } else {
@@ -240,7 +268,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         # so the scope is stated explicitly.
         scope_note <- if (n_non_numeric > 0L) {
             paste0(" ", .fmt(
-                .("Computed on the {nNum} numeric variable(s) ({names}); missingness in the {nNon} non-numeric variable(s) was not tested."),
+                .("Computed on numeric variables only ({nNum}: {names}); missingness in non-numeric variables ({nNon}) was not tested."),
                 nNum = ncol(numeric_data),
                 names = paste(names(numeric_data), collapse = ", "),
                 nNon = n_non_numeric
@@ -254,7 +282,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         if (ncol(numeric_data) < 2L) {
             return(paste0(
                 .fmt(
-                    .("Little's MCAR test was not run because it requires at least two numeric variables with non-zero variance; it is computed on numeric variables only, and the selection contains {n} eligible numeric variable(s)."),
+                    .("Little's MCAR test was not run because it requires at least two numeric variables with non-zero variance; it is computed on numeric variables only, and the number of eligible numeric variables in the selection is {n}."),
                     n = ncol(numeric_data)
                 ),
                 excluded_note
@@ -368,7 +396,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         }, logical(1))]
         skew_note <- if (length(skew_vars) > 0L) {
             paste0(" ", .fmt(
-                .("Caution: {names} show(s) pronounced skewness (|G1| > 2), which violates Little's multivariate normality assumption and may inflate false-positive rejections (heavy tails or multimodality can also inflate rejections)."),
+                .("Caution: pronounced skewness (|G1| > 2) in {names} violates Little's multivariate normality assumption and may inflate false-positive rejections (heavy tails or multimodality can also inflate rejections)."),
                 names = paste(skew_vars, collapse = ", ")
             ))
         } else {
@@ -540,10 +568,10 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         add_summary_row <- function(var, data_vec) {
             n_total <- length(data_vec)
             n_missing <- sum(is.na(data_vec))
-            missing_pct <- if (n_total > 0) round(n_missing / n_total * 100, 1) else NA
+            missing_pct <- if (n_total > 0) private$.roundPct1(n_missing / n_total * 100) else NA
             n_nonmiss <- n_total - n_missing
             n_unique <- length(unique(jmvcore::naOmit(data_vec)))
-            dup_pct <- if (n_nonmiss > 0) round((n_nonmiss - n_unique) / n_nonmiss * 100, 1) else NA
+            dup_pct <- if (n_nonmiss > 0) private$.roundPct1((n_nonmiss - n_unique) / n_nonmiss * 100) else NA
             vtype <- paste(class(data_vec), collapse = "/")
 
             near_zero_var <- FALSE
@@ -571,7 +599,15 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                     iqr <- q[2] - q[1]
                     if (!is.na(iqr) && is.finite(iqr)) {
                         iqr_zero <- (iqr == 0 && !near_zero_var)
-                        outlier_n <- sum(.outsideIqrFences(data_vec, 1.5, q), na.rm = TRUE)
+                        # With Q1 = Q3 both fences equal that quartile and every
+                        # differing value (all the non-zero counts of a
+                        # zero-inflated variable) would be an "outlier", so the
+                        # rule is not applied and the cells stay blank.
+                        outlier_n <- if (iqr_zero) {
+                            NA_integer_
+                        } else {
+                            sum(.outsideIqrFences(data_vec, 1.5, q), na.rm = TRUE)
+                        }
                     } else {
                         outlier_n <- NA_integer_
                     }
@@ -598,7 +634,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 # it: Tukey's 1.5xIQR rule has an asymptotic Normal outside rate
                 # of 0.698%, rising in finite samples (~2% at n=30, ~3.5% at n=11).
                 outlier_pct = if (!is.na(outlier_n) && n_nonmiss > 0) {
-                    round(outlier_n / n_nonmiss * 100, 1)
+                    private$.roundPct1(outlier_n / n_nonmiss * 100)
                 } else {
                     NA
                 },
@@ -663,8 +699,13 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             private$.addNotice(
                 "STRONG_WARNING",
                 .("High missingness (>50%)"),
-                .fmt(.("{count} variable(s) exceed 50% missingness: {vars}. Complete-case analysis may be severely biased."),
-                     count = length(high_missing_vars), vars = paste(high_missing_vars, collapse = ", "))
+                if (length(high_missing_vars) == 1L) {
+                    .fmt(.("1 variable exceeds 50% missingness: {vars}. Complete-case analysis may be severely biased."),
+                         vars = high_missing_vars)
+                } else {
+                    .fmt(.("{count} variables exceed 50% missingness: {vars}. Complete-case analysis may be severely biased."),
+                         count = length(high_missing_vars), vars = paste(high_missing_vars, collapse = ", "))
+                }
             )
         }
         if (length(near_zero_vars) > 0) {
@@ -824,7 +865,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                     paste0(
                         "<p style='margin-top: 8px; font-size: 0.9em; color: inherit; opacity: 0.85;'>",
                         "<em>", h(.("Missing-Value Duplicate Note:")), "</em> ",
-                        h(.("{naDups} of the {dups} duplicate row(s) contain missing values (NA). Distinct patients who share the same unmeasured fields match as duplicate rows; verify patient identifiers before deduplicating."),
+                        h(.("Duplicate rows that contain missing values (NA): {naDups} of {dups}. Distinct patients who share the same unmeasured fields match as duplicate rows; verify patient identifiers before deduplicating."),
                           naDups = na_dup_rows, dups = duplicate_rows),
                         "</p>"
                     )
@@ -894,7 +935,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 private$.addNotice(
                     "WARNING",
                     .("Visual plots unavailable"),
-                    .("The requested visual data quality plots cannot be drawn because the visdat package is not installed on this computer. All numeric checks above - missing values, duplicates, constant variables and outliers - are complete and unaffected. To get the plots, install the package with install.packages('visdat') and re-run the analysis; otherwise switch the plot options off to hide the empty plot areas.")
+                    .("The requested visual data quality plots cannot be drawn because the visdat package is not installed on this computer. All other checks - missing values, duplicates, constant variables and outliers - are complete and unaffected. To get the plots, install the package with install.packages('visdat') and re-run the analysis; otherwise switch the plot options off to hide the empty plot areas.")
                 )
             }
             # One argument: .generate_visdat_analysis() builds its narrative from the
@@ -939,6 +980,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             }
             qs$setVisible(TRUE)
             qs$setNote("flags", paste(
+                .("The Rows column counts every row, including those with a missing value; %Duplicates and %Outliers are percentages of the non-missing values."),
                 .("Flags: constant (zero-variance) variables, high cardinality (many unique values), and IQR-based outlier counts for numeric variables."),
                 .("The constant flag identifies variables with no variation at all; it does not screen for the broader near-zero variance case (very low but non-zero variation), for which caret::nearZeroVar() is the appropriate tool."),
                 .("The high-cardinality flag is applied to categorical and text variables only (>50 unique values and >50% of non-missing observations); numeric, date/time, and logical variables are deliberately not flagged."),
@@ -947,8 +989,9 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             ), init = FALSE)
             if (length(iqr_zero_vars) > 0L) {
                 qs$setNote("iqr_zero", .fmt(
-                    .("Zero-IQR variables ({vars}): the first and third quartiles coincide. Both Tukey fences equal that quartile, so the table counts every differing value as an outlier. These variables are excluded from the >5% elevated-outlier warning."),
-                    vars = paste(.descriptivesCellText(iqr_zero_vars), collapse = ", ")
+                    .("Zero-IQR variables ({vars}): the first and third quartiles coincide, so both Tukey fences equal that quartile and every differing value would count as an outlier. The rule is not applied to these variables and their outlier cells are blank."),
+                    # setNote() re-translates the note; older jmvcore cuts it at " [".
+                    vars = paste(chartr("[]", "()", .descriptivesCellText(iqr_zero_vars)), collapse = ", ")
                 ), init = FALSE)
             }
         }
@@ -1145,8 +1188,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
 
             type_items <- paste0(
                 "<li>", h(.("Character variables: {count} (may need conversion)"), count = char_vars), "</li>",
-                "<li>", h(.("Numeric variables: {count} (ready for analysis)"), count = numeric_vars), "</li>",
-                "<li>", h(.("Factor variables: {count} (categorical analysis ready)"), count = factor_vars), "</li>",
+                "<li>", h(.("Numeric variables: {count}"), count = numeric_vars), "</li>",
+                "<li>", h(.("Factor variables: {count}"), count = factor_vars), "</li>",
                 "<li>", h(.("Date/Time variables: {count}"), count = date_vars), "</li>",
                 "<li>", h(.("Logical variables: {count}"), count = logical_vars), "</li>",
                 if (other_vars > 0L) paste0("<li>", h(.("Other variable types: {count}"), count = other_vars), "</li>") else ""
@@ -1156,7 +1199,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 "<p><strong>", h(.("Type Detection Results (Storage Types; see vis_guess plot below for cell-level inference):")), "</strong></p>",
                 "<ul>",
                 type_items,
-                "</ul>"
+                "</ul>",
+                "<p>", h(.("How to read the Data Types plot: each cell is classified from its printed text, so in a column coded F/M or T/F the F and T cells are shown as logical, and decimal values that happen to be whole numbers are shown as integer. Stripes of this kind within one column are expected and do not indicate corrupted data.")), "</p>"
             )
         }
 
@@ -1165,7 +1209,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             "<p><strong>", h(.("Recommendations:")), "</strong></p>",
             "<ul>",
             lip(.("Review visual plots below for detailed patterns")),
-            lip(.("Address missing value issues before analysis")),
+            if (anyNA(data)) lip(.("Address missing value issues before analysis")) else "",
             lip(.("Validate data types match analysis requirements")),
             "</ul>",
             "</div>"
@@ -1211,7 +1255,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
 
         }, error = function(e) {
             private$.placeholderPlot(.fmt(
-                .("The data overview plot could not be drawn for the {n} selected variable(s). Every other data quality check above is unaffected - only this picture is missing. This usually means the selection exceeds visdat's 900,000-cell display limit or contains a variable type the overview cannot display (such as a list column). Try selecting fewer variables, filtering rows, or turning off 'Data overview plot' and reading the Variable Quality Summary table instead. Technical detail: {detail}"),
+                .("The data overview plot could not be drawn for this selection (variables selected: {n}). Every other data quality check above is unaffected - only this picture is missing. This usually means the selection exceeds visdat's 900,000-cell display limit or contains a variable type the overview cannot display (such as a list column). Try selecting fewer variables, filtering rows, or turning off 'Data overview plot' and reading the Variable Quality Summary table instead. Technical detail: {detail}"),
                 n = ncol(plotFrame), detail = conditionMessage(e)
             ))
         })
@@ -1267,13 +1311,15 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                     subtitle = .fmt(.("Missing value patterns (threshold for warnings: {threshold}%)"), threshold = plotData$threshold)
                 ) +
                 private$.visdatTheme(ggtheme, legend_bottom = TRUE)
+            plot <- plot + ggplot2::theme(plot.margin = ggplot2::margin(
+                t = 5, r = private$.labelOverhang(plot, image$width), b = 40, l = 5))
 
             print(plot)
             return(TRUE)
 
         }, error = function(e) {
             private$.placeholderPlot(.fmt(
-                .("The missing-values pattern plot could not be drawn for the {n} selected variable(s). The missing-value counts and percentages in the summary table above are unaffected - only this picture is missing, so you cannot see how the gaps line up across variables. This usually means the selection exceeds visdat's 900,000-cell display limit or a selected variable has an unsupported type. Try selecting fewer variables or filtering rows and running again. Technical detail: {detail}"),
+                .("The missing-values pattern plot could not be drawn for this selection (variables selected: {n}). The missing-value counts and percentages in the summary table above are unaffected - only this picture is missing, so you cannot see how the gaps line up across variables. This usually means the selection exceeds visdat's 900,000-cell display limit or a selected variable has an unsupported type. Try selecting fewer variables or filtering rows and running again. Technical detail: {detail}"),
                 n = ncol(plotFrame), detail = conditionMessage(e)
             ))
         })
@@ -1313,7 +1359,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
 
         }, error = function(e) {
             private$.placeholderPlot(.fmt(
-                .("The data types plot could not be drawn for the {n} selected variable(s). The 'Type' column of the Variable Quality Summary table above still reports each variable's storage type - only this value-by-value guess is missing. Guessing types cell by cell is also slow on large tables, so this can fail on very wide or very long data. Try selecting fewer variables, or turn off 'Data types plot' and use the summary table instead. Technical detail: {detail}"),
+                .("The data types plot could not be drawn for this selection (variables selected: {n}). The 'Type' column of the Variable Quality Summary table above still reports each variable's storage type - only this value-by-value guess is missing. Guessing types cell by cell is also slow on large tables, so this can fail on very wide or very long data. Try selecting fewer variables, or turn off 'Data types plot' and use the summary table instead. Technical detail: {detail}"),
                 n = ncol(plotFrame), detail = conditionMessage(e)
             ))
         })
@@ -1388,6 +1434,13 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             h(.("No quality flags raised by the checks that were run"))
         } else if (isTRUE(mcar$rejected)) {
             h(mcar$advice)
+        } else if (!isTRUE(self$options$showRecommendations)) {
+            # The Recommended Actions panel is switched off: do not point at it.
+            if (eff_n < 20 || length(high_missing_vars) > 0) {
+                h(.("Quality flags raised - see the Key Findings above"))
+            } else {
+                h(.("Minor quality flags raised - see the Key Findings above"))
+            }
         } else if (eff_n < 20 || length(high_missing_vars) > 0) {
             h(.("Quality flags raised - see Recommended Actions below"))
         } else {
@@ -1457,6 +1510,11 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                     h(.("{n} duplicate values detected"), n = dup_count)
                 } else if (dup_count == 1L) {
                     h(.("{n} duplicate value detected - expected for categorical variables; only diagnostic for identifier variables"), n = dup_count)
+                } else if (length(summary_rows) > 1L) {
+                    # The count is a sum over variables; say so, or it reads as
+                    # a number of duplicated records.
+                    h(.("{n} duplicate values detected across the {k} selected variables combined - expected for categorical variables; only diagnostic for identifier variables"),
+                      n = dup_count, k = length(summary_rows))
                 } else {
                     h(.("{n} duplicate values detected - expected for categorical variables; only diagnostic for identifier variables"), n = dup_count)
                 }
@@ -1507,10 +1565,10 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         if (length(iqr_zero_vars) > 0L) {
             iz_em <- paste0("<em>", paste(esc(iqr_zero_vars), collapse = ", "), "</em>")
             iz_body <- if (length(iqr_zero_vars) == 1L) {
-                h(.("{n} numeric variable ({vars}) has IQR = 0 (typical for 0/1 binary indicators or zero-inflated counts); Tukey fences collapse to the single point Q1 (Q1 = Q3), so it is excluded from the >5% outlier warning"),
+                h(.("{n} numeric variable ({vars}) has IQR = 0 (typical for 0/1 binary indicators or zero-inflated counts); Tukey fences collapse to the single point Q1 (Q1 = Q3), so the outlier rule is not applied to it"),
                   n = length(iqr_zero_vars), vars = iz_em)
             } else {
-                h(.("{n} numeric variables ({vars}) have IQR = 0 (typical for 0/1 binary indicators or zero-inflated counts); Tukey fences collapse to the single point Q1 (Q1 = Q3), so they are excluded from the >5% outlier warning"),
+                h(.("{n} numeric variables ({vars}) have IQR = 0 (typical for 0/1 binary indicators or zero-inflated counts); Tukey fences collapse to the single point Q1 (Q1 = Q3), so the outlier rule is not applied to them"),
                   n = length(iqr_zero_vars), vars = iz_em)
             }
             iqr_zero_item <- paste0("<li><strong>", h(.("Zero-IQR Numeric Variables:")), "</strong> ", iz_body, "</li>")
@@ -1518,24 +1576,27 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
 
         # Sample size assessment bullet
         size_prefix <- if (eff_n < n_total) {
-            h(.("n={n} rows (complete cases: {complete}; minimum non-missing per variable: {minObs})"),
+            h(.("The data have {n} rows (complete cases: {complete}; minimum non-missing per variable: {minObs})."),
               n = n_total, complete = as.integer(n_complete), minObs = as.integer(min_obs))
+        } else if (n_total == 1L) {
+            h(.("The data have 1 row."))
         } else {
-            h(.("n={n} rows"), n = n_total)
+            h(.("The data have {n} rows."), n = n_total)
         }
+        # Each band is one whole sentence, so a translator sees it in full.
         size_band <- if (eff_n < 20) {
-            h(.("very small effective sample, estimates may be unstable"))
+            h(.("This is a very small effective sample, and estimates may be unstable."))
         } else if (eff_n < 30) {
-            h(.("small effective sample, use caution with complex analyses"))
+            h(.("This is a small effective sample; use caution with complex analyses."))
         } else if (eff_n < 100) {
-            h(.("moderate row count for basic descriptive comparisons; verify outcome event counts before multivariable modeling"))
+            h(.("This row count is moderate for basic descriptive comparisons; verify outcome event counts before multivariable modeling."))
         } else {
-            h(.("larger row count; statistical power and model feasibility still depend on outcome event counts, predictors, and independent patients"))
+            h(.("This is a larger row count; statistical power and model feasibility still depend on outcome event counts, predictors, and independent patients."))
         }
-        size_caveat <- h(.("counts rows; if multiple cores, slides, or visits exist per patient, effective sample size is the number of independent patients"))
+        size_caveat <- h(.("The count is of rows: if multiple cores, slides, or visits exist per patient, the effective sample size is the number of independent patients."))
         sample_size_item <- paste0(
             "<li><strong>", h(.("Sample Size:")), "</strong> ",
-            size_prefix, " - ", size_band, " (", size_caveat, ")</li>"
+            size_prefix, " ", size_band, " ", size_caveat, "</li>"
         )
 
         # Disabled optional checks bullet
@@ -1615,13 +1676,17 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
         # High missingness recommendations
         if (length(high_missing_vars) > 0L) {
             has_recommendations <- TRUE
-            pct_incomplete <- if (n_total > 0) ceiling((n_total - as.integer(n_complete)) / n_total * 100) else 60
+            pct_incomplete <- ceiling((n_total - as.integer(n_complete)) / n_total * 100)  # n_total > 0: empty data is rejected
             m_rec <- max(51L, as.integer(pct_incomplete))
             mice_code <- paste0("<code>mice::mice(data, m=", m_rec, ")</code>")
+            # A variable with no observed value has nothing to impute from.
+            empty_vars <- unlist(lapply(summary_rows, function(r) if (r$n > 0 && r$missing == r$n) r$variable))
             recs_html <- paste0(recs_html,
                 "<div style='background-color: rgba(127, 127, 127, 0.08); color: inherit; padding: 15px; border-radius: 5px; margin-bottom: 15px;'>",
                 "<h4 style='color: inherit; margin-top: 0;'>", h(.("High Missingness (>50%)")), "</h4>",
                 "<p><strong>", h(.("Variables affected:")), "</strong> ", paste(esc(high_missing_vars), collapse = ", "), "</p>",
+                if (length(empty_vars) > 0L) paste0("<p>", h(.("No observed values at all (cannot be imputed; exclude from the analysis): {vars}"),
+                                                             vars = esc(paste(empty_vars, collapse = ", "))), "</p>") else "",
                 "<p><strong>", h(.("Actions:")), "</strong></p>",
                 "<ol style='line-height: 1.8;'>",
                 li(.("Investigate root cause:"), .("Why is data missing? (not collected, measurement failure, data entry error)")),
@@ -1689,7 +1754,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 }
                 na_dup_li <- if (na_dup_rows > 0L) {
                     paste0("<li><strong>", h(.("Check missing-value matches:")), "</strong> ",
-                           h(.("{naDups} of the {dups} duplicate row(s) contain NA values; do not run {code} blindly or distinct patients with unmeasured fields will be dropped"),
+                           h(.("Duplicate rows that contain NA values: {naDups} of {dups}; do not run {code} blindly or distinct patients with unmeasured fields will be dropped"),
                              naDups = na_dup_rows, dups = dup_count, code = "<code>dplyr::distinct()</code>"),
                            "</li>")
                 } else {
@@ -1722,7 +1787,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                     "<ul style='line-height: 1.8;'>",
                     li(.("For categorical variables:"), .("High repetition is expected (e.g., many patients sharing 'Male' or 'Stage II')")),
                     li(.("For continuous variables:"), .("Check whether repeated values reflect normal rounding or sensor/entry artifacts")),
-                    li(.("For ID variables:"), .("Repeated identifiers likely indicate duplicate records - enable 'Duplicate rows' to audit row signatures")),
+                    li(.("For ID variables:"), .("Repeated identifiers likely indicate duplicate records - enable 'Compare whole rows' under duplicate detection to audit row signatures")),
                     "</ul>",
                     "</div>"
                 )
@@ -1943,7 +2008,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
                 if (self$options$plot_data_types) {
                     paste0("<li><strong>", h(.("Data Types (vis_guess):")), "</strong> ",
                            h(.("Uses {code} on each individual cell to infer scalar value types (such as integer, double, logical, date/datetime, or character; it does not predict R factors). Useful for spotting numeric or date columns accidentally imported as text, or mixed value formats within a column."),
-                             code = "<code>readr::guess_parser()</code>"), "</li>")
+                             code = "<code>readr::guess_parser()</code>"), " ",
+                           h(.("How to read the Data Types plot: each cell is classified from its printed text, so in a column coded F/M or T/F the F and T cells are shown as logical, and decimal values that happen to be whole numbers are shown as integer. Stripes of this kind within one column are expected and do not indicate corrupted data.")), "</li>")
                 } else {
                     ""
                 },
@@ -2034,7 +2100,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             "<p><strong>", h(.("What it means:")), "</strong> ",
             h(.("Every non-missing observation of the variable has the same value (standard deviation is zero when 2 or more values are observed, or undefined/NA when only 1 value is observed).")), "</p>",
 
-            "<p><strong>", h(.("What this check does NOT cover:")), "</strong> ",
+            "<p><strong>", h(.("What this check does not cover:")), "</strong> ",
             h(.("variables with very low but non-zero variation (\"near-zero variance\"). Those can destabilize a model just as badly but are not flagged here, because any absolute cut-off on the standard deviation depends on the measurement scale - the same quantity in meters and millimeters differs by a factor of 1000. Use caret::nearZeroVar(), which screens on the frequency ratio and percent-unique instead, if you need that wider check.")), "</p>",
 
             "<p><strong>", h(.("Why it matters:")), "</strong></p>",
@@ -2057,7 +2123,7 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             "<h4 style='color: inherit; margin-top: 0;'>", h(.("High Cardinality")), "</h4>",
 
             "<p><strong>", h(.("Definition:")), "</strong> ",
-            h(.("Variable has >50 unique non-missing values AND these represent >50% of non-missing observations. This flag is applied to categorical (factor) and text (character) variables only - many distinct values are expected and normal for continuous numeric measurements and dates, so numeric, date/time, and logical variables are deliberately never flagged and the High card column reads \"No\" for all of them.")), "</p>",
+            h(.("Variable has >50 unique non-missing values and these represent >50% of non-missing observations. This flag is applied to categorical (factor) and text (character) variables only - many distinct values are expected and normal for continuous numeric measurements and dates, so numeric, date/time, and logical variables are deliberately never flagged and the High card column reads \"No\" for all of them.")), "</p>",
 
             "<p><strong>", h(.("Examples that are flagged:")), "</strong></p>",
             "<ul style='line-height: 1.8;'>",
@@ -2095,8 +2161,8 @@ dataqualityClass <- if (requireNamespace("jmvcore")) R6::R6Class("dataqualityCla
             li(.("\u22641%:"), .("typical for a large approximately normal distribution")),
             li(.(">1% to \u22645%:"), .("common in small normal samples or mild skew / heavier tails")),
             li(.(">5% (with \u22652 flagged values and IQR > 0):"), .("suggests marked skew, a mixture of subpopulations, or a coding problem (e.g. 999 entered as a missing indicator)")),
-            li(.("Zero IQR (IQR = 0):"), .("the first and third quartiles coincide and both fences equal that value. The table counts every differing observation. These variables are excluded from the >5% elevated-outlier warning.")),
-            li(.("Blank cell (NA in R):"), .("the variable is non-numeric, or has 10 or fewer non-missing values, so the rule was not applied to it")),
+            li(.("Zero IQR (IQR = 0):"), .("the first and third quartiles coincide and both fences equal that value, so every differing observation would be flagged. The rule is not applied to these variables and their cells are blank.")),
+            li(.("Blank cell (NA in R):"), .("the variable is non-numeric, has 10 or fewer non-missing values, or has IQR = 0, so the rule was not applied to it")),
             "</ul>",
 
             "<p><strong>", h(.("Actions:")), "</strong></p>",

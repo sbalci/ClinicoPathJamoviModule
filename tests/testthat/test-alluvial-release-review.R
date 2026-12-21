@@ -141,7 +141,7 @@ test_that("the condensation plot handles special-character names and tied variab
   a <- get("alluvialClass", ns)$new(options = opts, data = d_tie)
   a$run()
   cd <- a$results$plot2$state$cond_data
-  cd_n <- cd[cd$key == "Number of flows", ]
+  cd_n <- cd[cd$key == "Number of distinct paths", ]
   expect_equal(nrow(cd_n), 3L)
   expect_equal(length(unique(cd_n$comb_str)), 3L)
   expect_equal(cd_n$value, c(3, 3, 5))

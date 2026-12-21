@@ -151,45 +151,57 @@ children:
         children:
           - type: ComboBox
             name: shapeType
+            enable: (show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7)))
           - type: ComboBox
             name: regionLabels
+            enable: (show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7)))
           - type: ComboBox
             name: labelGeometry
+            enable: (show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7)))
           - type: TextBox
             name: labelPrecisionDigits
             format: number
-            enable: (regionLabels:percent || regionLabels:both)
+            enable: ((show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7))) && (regionLabels:percent || regionLabels:both))
           - type: TextBox
             name: setNameSize
+            enable: (show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7)))
             format: number
           - type: TextBox
             name: labelSize
+            enable: (show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7)))
             format: number
           - type: TextBox
             name: edgeSize
+            enable: (show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7)))
             format: number
           - type: TextBox
             name: edgeColor
+            enable: (show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7)))
             format: string
           - type: ComboBox
             name: edgeLineType
+            enable: (show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7)))
           - type: TextBox
             name: edgeAlpha
+            enable: (show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7)))
             format: number
           - type: TextBox
             name: fillAlpha
+            enable: (show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7)))
             format: number
           - type: CheckBox
             name: showSetLabels
+            enable: (show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7)))
           - type: TextBox
             name: setLabelColor
             format: string
-            enable: (showSetLabels)
+            enable: ((show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7))) && (showSetLabels))
           - type: CheckBox
             name: fillColorMapping
+            enable: (show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7)))
           - type: ComboBox
             name: colorPalette
-            enable: (fillColorMapping)
+            enable: ((show_ggVennDiagram || ((!show_ggvenn && !show_upsetR && !show_complexUpset) && !(!var5 && !var6 && !var7))) && (fillColorMapping))
 
   - type: CollapseBox
     label: Set Calculations
@@ -227,9 +239,13 @@ children:
             name: explanatory
           - type: CheckBox
             name: aboutAnalysis
+            enable: (!explanatory)
           - type: CheckBox
             name: clinicalSummary
+            enable: (!explanatory)
           - type: CheckBox
             name: reportSentences
+            enable: (!explanatory)
           - type: CheckBox
             name: assumptions
+            enable: (!explanatory)

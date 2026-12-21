@@ -3,7 +3,7 @@
     Code
       statistic_sequence
     Output
-      [1] "Sample Size"                   "MAD (Mean Absolute Deviation)"
-      [3] "Chi-square Test"               "Mantissa Arc Test"            
-      [5] "Flagged Observations"          "Assessment"                   
+      [1] "Sample Size"                         "MAD (Mean Absolute Deviation)"      
+      [3] "Chi-square Test"                     "Mantissa Arc Test"                  
+      [5] "Observations in Most-Deviating Bins" "Assessment"                         
 

@@ -28,7 +28,7 @@ items:
           title: Type
           type: text
         - name: n
-          title: N
+          title: Rows
           type: integer
         - name: missing
           title: Missing

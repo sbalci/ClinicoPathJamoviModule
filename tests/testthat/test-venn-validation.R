@@ -154,7 +154,7 @@ test_that("C09-C10: ggVennDiagram counts, total-N percentages, original names, s
   pct <- stats::setNames(rd$percent, rd$id)
   expect_equal(as.integer(c(cnt[["1"]], cnt[["2"]], cnt[["3"]], cnt[["1/2"]], cnt[["1/3"]], cnt[["2/3"]], cnt[["1/2/3"]])),
                c(1L, 1L, 1L, 2L, 1L, 1L, 1L))
-  expect_identical(pct[["1/2"]], "20%")
+  expect_identical(pct[["1/2"]], sprintf("%.1f%%", 100 * 2 / sum(stats::complete.cases(d1[1:3]))))
   expect_identical(as.character(p$layers[[sl_idx]]$data$name), c("Marker A", "Gr\u00e9ade sc", "Biomarker C"))
   expect_true(all(p$layers[[sl_idx]]$data$color == "blue"))
   expect_true(all(p$layers[[ed_idx]]$data$color == "red"))
@@ -548,7 +548,7 @@ test_that("IND-venn-01: public wrapper excludes numeric NaN instead of scoring l
   expect_identical(as.integer(res$summary$asDF$totalCount), c(4L, 4L))
   expect_identical(as.integer(res$summary$asDF$trueCount), c(1L, 2L))
   expect_identical(as.integer(res$summary$asDF$falseCount), c(3L, 2L))
-  expect_match(as.character(.native_notice_text(res)), "CASE EXCLUSION: 1 case (20.0%)", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(res)), "Case exclusion: 1 case (20.0%)", fixed = TRUE)
 })
 
 test_that("IND-venn-02: ggVennDiagram colorPalette exposes only strictly monotonic sequential/viridis palettes with legend", {
@@ -656,7 +656,7 @@ test_that("IND-venn-07: runtime notices fire for UpSetR sortBy='none', ComplexUp
     d_cu15, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos",
     show_ggvenn = FALSE, show_upsetR = TRUE, sortBy = "none"
   )))
-  expect_match(as.character(.native_notice_text(ru)), "Unsorted Order Is Not Supported by UpSetR", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(ru)), "Unsorted Order Is Not Supported by the Classic UpSet Plot", fixed = TRUE)
 
   rc <- suppressWarnings(suppressMessages(vn_call(
     d_cu15, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos",
@@ -675,7 +675,7 @@ test_that("IND-venn-07: runtime notices fire for UpSetR sortBy='none', ComplexUp
   )))
   expect_true(isTRUE(r5$plotGgVennDiagram$visible))
   expect_false(isTRUE(r5$plotGgvenn$visible))
-  expect_match(as.character(.native_notice_text(r5)), "Defaulting to the ggVennDiagram Plot", fixed = TRUE)
+  expect_match(as.character(.native_notice_text(r5)), "Defaulting to the Advanced Venn Diagram", fixed = TRUE)
 })
 
 test_that("IND-venn-08a: venn uses native jmvcore::Notice instead of a legacy notices item", {

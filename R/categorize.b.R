@@ -1,4 +1,3 @@
-utils::globalVariables(c("x", "y", "label", "density"))
 
 #' @title Categorize Continuous Variables
 #' @return Categorized variable with frequency tables and distribution plots
@@ -201,13 +200,19 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             else
                 max(1L, as.integer(ceiling(-log10(d))) + 1L)
             # Preserve exact short-to-medium decimal cut-offs (up to 11 dp, e.g.
-            # manual 1.25, 0.123456789, or 1e10 + 0.125) without tolerating
+            # manual 1.25 or 0.123456789) without tolerating
             # half-unit rounding errors at large offsets.
+            # The search stops at 10 significant digits in total. Past that the
+            # k-decimal grid is as fine as the spacing of doubles, so every
+            # computed break "is" a short decimal: mean +/- SD on platelet counts
+            # printed (202735.1760483888, 259225.0000000000].
             exact_dp <- 0L
             for (b in breaks) {
                 if (!is.finite(b) || b == 0) next
                 ulp_tol <- 1e-14 * max(1, abs(b))
-                for (k in 0L:11L) {
+                k_max <- min(11L, 10L - max(0L, as.integer(floor(log10(abs(b)))) + 1L))
+                if (k_max < 0L) next
+                for (k in 0L:k_max) {
                     tol_b <- min(ulp_tol, 0.05 * 10^(-k))
                     if (abs(b - round(b, k)) <= tol_b) {
                         if (k > exact_dp) exact_dp <- k
@@ -520,6 +525,10 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 return(NULL)
             }
 
+            category_tpl <- .("Category {i}")
+            generic_labels <- function()
+                vapply(seq_len(n_categories), function(i) .fmt(category_tpl, i = i), character(1))
+
             labels <- switch(label_type,
                 "auto" = {
                     # Generate range labels with correct bracket notation
@@ -543,23 +552,28 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     })
                 },
                 "semantic" = {
+                    # Translated: the option offers these words in the user's
+                    # language, so the table and the saved column use them too.
+                    vl <- .("Very Low"); lo <- .("Low"); ml <- .("Medium-Low")
+                    md <- .("Medium"); mh <- .("Medium-High"); hi <- .("High")
+                    vh <- .("Very High")
                     if (n_categories == 1) {
-                        "All"
+                        .("All")
                     } else if (n_categories == 2) {
-                        c("Low", "High")
+                        c(lo, hi)
                     } else if (n_categories == 3) {
-                        c("Low", "Medium", "High")
+                        c(lo, md, hi)
                     } else if (n_categories == 4) {
-                        c("Low", "Medium-Low", "Medium-High", "High")
+                        c(lo, ml, mh, hi)
                     } else if (n_categories == 5) {
-                        c("Very Low", "Low", "Medium", "High", "Very High")
+                        c(vl, lo, md, hi, vh)
                     } else if (n_categories == 6) {
-                        c("Very Low", "Low", "Medium-Low", "Medium-High", "High", "Very High")
+                        c(vl, lo, ml, mh, hi, vh)
                     } else if (n_categories == 7) {
-                        c("Very Low", "Low", "Medium-Low", "Medium",
-                          "Medium-High", "High", "Very High")
+                        c(vl, lo, ml, md, mh, hi, vh)
                     } else {
-                        paste0("Level ", 1:n_categories)
+                        level_tpl <- .("Level {i}")
+                        vapply(seq_len(n_categories), function(i) .fmt(level_tpl, i = i), character(1))
                     }
                 },
                 "numbered" = {
@@ -570,14 +584,14 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     # more, and LETTERS[27] is NA, which cut() turns into an
                     # unlabelled (dropped) category.
                     if (n_categories > length(LETTERS))
-                        paste0("Category ", 1:n_categories)
+                        generic_labels()
                     else
                         LETTERS[1:n_categories]
                 },
                 "custom" = {
                     if (!is.character(custom_labels) || length(custom_labels) != 1L ||
                         is.na(custom_labels) || !nzchar(trimws(custom_labels))) {
-                        paste0("Category ", 1:n_categories)
+                        generic_labels()
                     } else {
                         custom <- private$.splitCSV(custom_labels)
                         if (length(custom) != n_categories ||
@@ -586,14 +600,14 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             # Fall back to generic Category 1..k when the count
                             # does not match, an entry is empty, or labels are
                             # not unique (duplicate/blank labels corrupt cut()).
-                            paste0("Category ", 1:n_categories)
+                            generic_labels()
                         } else {
                             custom
                         }
                     }
                 },
                 # Default
-                paste0("Category ", 1:n_categories)
+                generic_labels()
             )
 
             # Backstop: cut() accepts duplicate, blank or NA labels without
@@ -601,7 +615,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Never let a non-unique or empty label set reach cut().
             if (is.null(labels) || anyNA(labels) ||
                 any(!nzchar(labels)) || anyDuplicated(labels) > 0)
-                labels <- paste0("Category ", 1:n_categories)
+                labels <- generic_labels()
 
             return(labels)
         },
@@ -782,8 +796,13 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             self$results$rcode$setContent("<div></div>")
             self$results$plot$setState(NULL)
             if (self$results$addtodata$isFilled()) {
-                reset_name <- if (!is.null(self$options$var) && length(self$options$var) > 0)
-                    paste0(self$options$var, "_cat") else "var_cat"
+                # Same name rule as .run(): a run that stops early must not
+                # retitle the user's named column back to <var>_cat.
+                raw_new <- self$options$newvarname
+                reset_name <- if (is.character(raw_new) && length(raw_new) == 1L &&
+                                  !is.na(raw_new) && nzchar(trimws(raw_new))) trimws(raw_new)
+                    else if (!is.null(self$options$var) && length(self$options$var) > 0)
+                        paste0(self$options$var, "_cat") else "var_cat"
                 try(self$results$addtodata$set(
                         keys = 1L,
                         titles = reset_name,
@@ -853,7 +872,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Note the random seed only when classInt actually subsampled, and
             # disclose Hyndman-Fan type 7 explicitly for sample quantiles.
             breakTable$setNote("seed", if (method == "jenks" && isTRUE(private$.jenksSubsampled))
-                .fmt(.("Random seed: {seed}"), seed = self$options$seed), init = FALSE)
+                .fmt(.("Random seed: {seed}"), seed = as.integer(self$options$seed)), init = FALSE)
             breakTable$setNote("method", if (method == "quantile")
                 .("Sample quantiles computed using R's default Hyndman-Fan type 7 definition."), init = FALSE)
             for (i in seq_along(breaks)) {
@@ -958,7 +977,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (n_missing_obs > 0) {
                 freqTable$addRow(rowKey = row_idx, values = list(
                     category = .("Missing"),
-                    range = "NA",
+                    range = "",
                     n = as.integer(n_missing_obs),
                     percent = if (isTRUE(self$options$excl) || pct_denom <= 0)
                         "" else n_missing_obs / pct_denom,
@@ -1023,6 +1042,21 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             lo_str <- private$.fmtSummaryVal(x_min_s, x_min_s, x_max_s)
             hi_str <- private$.fmtSummaryVal(x_max_s, x_min_s, x_max_s)
             med_str <- private$.fmtSummaryVal(x_med_s, x_min_s, x_max_s)
+            # The sentence lists the break points at the precision of the category
+            # labels, so the median and the range are printed at that precision too
+            # ("range 25 to 73 ... break points: 25.0, 38.0" named one value twice).
+            # Scientific labels, and a precision that would print a non-zero value as
+            # zero or merge the two ends of the range, keep the summary format above.
+            lab <- freq_info$break_labels
+            vals <- c(x_min_s, x_max_s, x_med_s)
+            if (length(lab) > 0L && all(grepl("^-?[0-9]+\\.[0-9]+$", lab)) && all(is.finite(vals))) {
+                fixed <- sprintf(paste0("%.", nchar(sub("^[^.]*\\.", "", lab[1])), "f"), vals)
+                if (!any(vals != 0 & as.numeric(fixed) == 0) && fixed[1] != fixed[2]) {
+                    lo_str <- fixed[1]
+                    hi_str <- fixed[2]
+                    med_str <- fixed[3]
+                }
+            }
             var_esc <- htmltools::htmlEscape(varname)
             method_lbl <- private$.methodTitle(method)
 
@@ -1032,31 +1066,22 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     var = var_esc, n = length(x_clean), med = med_str,
                     lo = lo_str, hi = hi_str, method = method_lbl)
             } else {
-                obs_phrase <- if (freq_info$n_valid_obs == 1L) {
-                    .("1 observation")
-                } else {
-                    .fmt(.("{n} observations"), n = freq_info$n_valid_obs)
-                }
-                grp_phrase <- if (n_categories == 1L) {
-                    .("1 group")
-                } else {
-                    .fmt(.("{ncat} groups"), ncat = n_categories)
-                }
+                # Counts as "label: value" pairs, so the sentence needs no
+                # singular/plural noun phrase spliced into it.
                 has_denom_gap <- !isTRUE(self$options$excl) &&
-                    (freq_info$n_missing_obs > 0L || freq_info$n_oor_obs > 0L) &&
-                    freq_info$pct_denom > length(x_clean)
+                    freq_info$pct_denom > freq_info$n_valid_obs
                 main_sent <- if (has_denom_gap) {
                     .fmt(
-                        .("{var} (median {med}, range {lo} to {hi}) was categorized into {grp} using the {method} method across {obs} of {ntotal} total rows (break points: {breaks})."),
+                        .("{var} (median {med}, range {lo} to {hi}) was categorized using the {method} method (groups: {ncat}; observations categorized: {nobs} of {ntotal} total rows; break points: {breaks})."),
                         var = var_esc, med = med_str, lo = lo_str, hi = hi_str,
-                        grp = grp_phrase, method = method_lbl, obs = obs_phrase,
+                        ncat = n_categories, method = method_lbl, nobs = freq_info$n_valid_obs,
                         ntotal = freq_info$pct_denom,
                         breaks = paste(freq_info$break_labels, collapse = ", "))
                 } else {
                     .fmt(
-                        .("{var} (median {med}, range {lo} to {hi}) was categorized into {grp} using the {method} method across {obs} (break points: {breaks})."),
+                        .("{var} (median {med}, range {lo} to {hi}) was categorized using the {method} method (groups: {ncat}; observations categorized: {nobs}; break points: {breaks})."),
                         var = var_esc, med = med_str, lo = lo_str, hi = hi_str,
-                        grp = grp_phrase, method = method_lbl, obs = obs_phrase,
+                        ncat = n_categories, method = method_lbl, nobs = freq_info$n_valid_obs,
                         breaks = paste(freq_info$break_labels, collapse = ", "))
                 }
 
@@ -1082,15 +1107,15 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 sentences <- c(main_sent, dist_sent)
                 if (freq_info$n_missing_obs > 0L && freq_info$n_oor_obs > 0L) {
                     sentences <- c(sentences, .fmt(
-                        .("Excluded from categorization: {nmiss} missing and {noor} non-categorized observation(s)."),
+                        .("Excluded from categorization: {nmiss} missing and {noor} non-categorized observations."),
                         nmiss = freq_info$n_missing_obs, noor = freq_info$n_oor_obs))
                 } else if (freq_info$n_missing_obs > 0L) {
                     sentences <- c(sentences, .fmt(
-                        .("Missing values excluded from categorization: {nmiss} observation(s)."),
+                        if (freq_info$n_missing_obs == 1L) .("Missing values excluded from categorization: {nmiss} observation.") else .("Missing values excluded from categorization: {nmiss} observations."),
                         nmiss = freq_info$n_missing_obs))
                 } else if (freq_info$n_oor_obs > 0L) {
                     sentences <- c(sentences, .fmt(
-                        .("Non-categorized observations outside or on open outer break points: {noor} observation(s)."),
+                        if (freq_info$n_oor_obs == 1L) .("Non-categorized observations outside or on open outer break points: {noor} observation.") else .("Non-categorized observations outside or on open outer break points: {noor} observations."),
                         noor = freq_info$n_oor_obs))
                 }
                 body <- paste(sentences, collapse = " ")
@@ -1186,7 +1211,10 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 return()
             }
 
-            x <- self$data[[varname]]
+            # A whole-number column jamovi typed Nominal/Ordinal arrives as a
+            # factor with a `values` attribute; toNumeric() returns its recorded
+            # values (never level codes). Plain factors and text stay refused.
+            x <- jmvcore::toNumeric(self$data[[varname]])
 
             # Check if numeric
             if (!is.numeric(x)) {
@@ -1212,7 +1240,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Basic sanity checks: enough observations, then variability
             if (length(x_clean) < 2) {
                 .emitError(.fmt(
-                    .("Variable '{var}' has {n} non-missing observation(s). At least two are needed to form categories."),
+                    if (length(x_clean) == 1L) .("Variable '{var}' has {n} non-missing observation. At least two are needed to form categories.") else .("Variable '{var}' has {n} non-missing observations. At least two are needed to form categories."),
                     var = varname, n = length(x_clean)))
                 return()
             }
@@ -1367,7 +1395,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # WARNING: Inf/-Inf were set to missing above
             if (n_nonfinite > 0) {
                 notice_html$nonFinite <- .noticeBox("WARNING", .fmt(
-                    .("Infinite values: {n} observation(s) are Inf or -Inf and were treated as missing; they are included in the missing count."),
+                    if (n_nonfinite == 1L) .("Infinite values: {n} observation is Inf or -Inf and was treated as missing; it is included in the missing count.") else .("Infinite values: {n} observations are Inf or -Inf and were treated as missing; they are included in the missing count."),
                     n = n_nonfinite))
             }
 
@@ -1403,7 +1431,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ju_tpl <- if (n_uniq <= 2L) {
                     .("Natural breaks (Jenks) did not cluster the data: the variable has only {nuniq} distinct values for {nbins} requested categories, so each distinct value was placed in its own interval using midpoints between adjacent values anchored at the observed range. A variable with only 2 distinct values cannot be clustered into fewer categories; use manual break points or treat the variable as binary.")
                 } else {
-                    .("Natural breaks (Jenks) did not cluster the data: the variable has only {nuniq} distinct value(s) for {nbins} requested categories, so each distinct value was placed in its own interval using midpoints between adjacent values anchored at the observed range. Reduce the number of categories below {nuniq} to cluster values.")
+                    .("Natural breaks (Jenks) did not cluster the data: the variable has only {nuniq} distinct values for {nbins} requested categories, so each distinct value was placed in its own interval using midpoints between adjacent values anchored at the observed range. Reduce the number of categories below {nuniq} to cluster values.")
                 }
                 notice_html$jenksUnique <- .noticeBox("WARNING", .fmt(
                     ju_tpl, nuniq = n_uniq, nbins = nbins))
@@ -1546,7 +1574,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     below <- sum(!is.na(x) & is.na(x_cat) & x < min(breaks))
                     above <- n_outside - below
                     notice_html$outOfRange <- .noticeBox("WARNING", .fmt(
-                        .("Excluded {n} observation(s) ({pct}% of non-missing) that fall outside the break points ({lo} to {hi}): {below} below and {above} above. These are not counted in any category. Turn off 'Out-of-range value exclusion' to extend the outer breaks and keep every case."),
+                        if (n_outside == 1L) .("Excluded {n} observation ({pct}% of non-missing) that falls outside the break points ({lo} to {hi}): {below} below and {above} above. It is not counted in any category. Turn off 'Out-of-range value exclusion' to extend the outer breaks and keep every case.") else .("Excluded {n} observations ({pct}% of non-missing) that fall outside the break points ({lo} to {hi}): {below} below and {above} above. These are not counted in any category. Turn off 'Out-of-range value exclusion' to extend the outer breaks and keep every case."),
                         n = n_outside,
                         pct = round(100 * n_outside / sum(!is.na(x)), 1),
                         lo = base::format(min(breaks)), hi = base::format(max(breaks)),
@@ -1556,10 +1584,10 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (n_boundary > 0) {
                     if (isTRUE(self$options$rightclosed)) {
                         open_end <- base::format(min(breaks))
-                        bd_tpl <- .("Boundary values not categorized: {n} observation(s) ({pct}% of non-missing) at the minimum are exactly equal to {value} and fall outside every interval, because 'Extreme boundary inclusion' is switched off. They are not counted in any category. Switch that option on to keep them.")
+                        bd_tpl <- if (n_boundary == 1L) .("Boundary values not categorized: {n} observation ({pct}% of non-missing) is exactly equal to the lowest break point, {value}, and falls outside every interval, because 'Extreme boundary inclusion' is switched off. It is not counted in any category. Switch that option on to keep it.") else .("Boundary values not categorized: {n} observations ({pct}% of non-missing) are exactly equal to the lowest break point, {value}, and fall outside every interval, because 'Extreme boundary inclusion' is switched off. They are not counted in any category. Switch that option on to keep them.")
                     } else {
                         open_end <- base::format(max(breaks))
-                        bd_tpl <- .("Boundary values not categorized: {n} observation(s) ({pct}% of non-missing) at the maximum are exactly equal to {value} and fall outside every interval, because 'Extreme boundary inclusion' is switched off. They are not counted in any category. Switch that option on to keep them.")
+                        bd_tpl <- if (n_boundary == 1L) .("Boundary values not categorized: {n} observation ({pct}% of non-missing) is exactly equal to the highest break point, {value}, and falls outside every interval, because 'Extreme boundary inclusion' is switched off. It is not counted in any category. Switch that option on to keep it.") else .("Boundary values not categorized: {n} observations ({pct}% of non-missing) are exactly equal to the highest break point, {value}, and fall outside every interval, because 'Extreme boundary inclusion' is switched off. They are not counted in any category. Switch that option on to keep them.")
                     }
                     notice_html$boundaryDropped <- .noticeBox("STRONG_WARNING", .fmt(
                         bd_tpl,
@@ -1581,11 +1609,11 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (n_on_interior > 0L) {
                     if (isTRUE(self$options$rightclosed)) {
                         notice_html$manualBoundary <- .noticeBox("INFO", .fmt(
-                            .("Boundary ties: {n} observation(s) equal an interior manual break point and were placed in the lower interval (right-closed, <= cut-off). Uncheck 'Right-closed intervals' under Options if values equal to a threshold should enter the upper category (>= cut-off)."),
+                            if (n_on_interior == 1L) .("Boundary ties: {n} observation equals an interior manual break point and was placed in the lower interval (right-closed, <= cut-off). Uncheck 'Right-closed intervals' under Options if values equal to a threshold should enter the upper category (>= cut-off).") else .("Boundary ties: {n} observations equal an interior manual break point and were placed in the lower interval (right-closed, <= cut-off). Uncheck 'Right-closed intervals' under Options if values equal to a threshold should enter the upper category (>= cut-off)."),
                             n = n_on_interior))
                     } else {
                         notice_html$manualBoundary <- .noticeBox("INFO", .fmt(
-                            .("Boundary ties: {n} observation(s) equal an interior manual break point and were placed in the upper interval (left-closed, >= cut-off)."),
+                            if (n_on_interior == 1L) .("Boundary ties: {n} observation equals an interior manual break point and was placed in the upper interval (left-closed, >= cut-off).") else .("Boundary ties: {n} observations equal an interior manual break point and were placed in the upper interval (left-closed, >= cut-off)."),
                             n = n_on_interior))
                     }
                 }
@@ -1597,7 +1625,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 n_near_interior <- sum(near_mask)
                 if (n_near_interior > 0L) {
                     notice_html$manualNearBoundary <- .noticeBox("WARNING", .fmt(
-                        .("Floating-point near-boundary values: {n} observation(s) lie within numerical rounding precision of an interior manual break point (for example from derived arithmetic such as 0.1 + 0.2 vs 0.3). Exact double-precision comparisons determine their category; round derived values before categorizing if exact decimal thresholds are intended."),
+                        if (n_near_interior == 1L) .("Floating-point near-boundary values: {n} observation lies within numerical rounding precision of an interior manual break point (for example from derived arithmetic such as 0.1 + 0.2 vs 0.3). Exact double-precision comparisons determine its category; round derived values before categorizing if exact decimal thresholds are intended.") else .("Floating-point near-boundary values: {n} observations lie within numerical rounding precision of an interior manual break point (for example from derived arithmetic such as 0.1 + 0.2 vs 0.3). Exact double-precision comparisons determine their category; round derived values before categorizing if exact decimal thresholds are intended."),
                         n = n_near_interior))
                 }
             }
@@ -1613,23 +1641,40 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # scaling bin_counts * 50 < n_valid_for_check).
                 small_bins <- sum(bin_counts < 5L | (bin_counts * 50 < n_valid_for_check))
                 if (small_bins > 0) {
-                    notice_html$smallBins <- .noticeBox("STRONG_WARNING", .fmt(
-                        .("Small bins detected: {nsmall} of {nbins} bin(s) fall below the heuristic minimum of 5 observations or 2% of the sample (smallest bin n = {nmin}). Estimates within such groups are very imprecise and tests involving them have little power; consider reducing the number of categories or using quantile binning for more even group sizes."),
-                        nsmall = small_bins, nbins = length(bin_counts), nmin = min(bin_counts)))
+                    # Quantile and median bins are already as even as the data
+                    # allow, so do not recommend them back to the user.
+                    small_advice <- if (method == "median") {
+                        .("A median split already gives the most even two groups that these values allow.")
+                    } else if (method == "quantile") {
+                        .("Consider reducing the number of categories.")
+                    } else {
+                        .("Consider reducing the number of categories or using quantile binning for more even group sizes.")
+                    }
+                    notice_html$smallBins <- .noticeBox("STRONG_WARNING", paste(.fmt(
+                        if (small_bins == 1L) .("Small bins detected: {nsmall} bin out of {nbins} falls below the heuristic minimum of 5 observations or 2% of the sample (smallest bin n = {nmin}). Estimates within such a group are very imprecise and tests involving it have little power.") else .("Small bins detected: {nsmall} bins out of {nbins} fall below the heuristic minimum of 5 observations or 2% of the sample (smallest bin n = {nmin}). Estimates within such groups are very imprecise and tests involving them have little power."),
+                        nsmall = small_bins, nbins = length(bin_counts), nmin = min(bin_counts)),
+                        small_advice))
                 }
 
                 # STRONG_WARNING: Severe imbalance (heuristic: one bin > 70%)
                 max_prop <- max(bin_counts) / n_valid_for_check
-                if (max_prop > 0.70) {
+                # A single interval the user defined (two manual break points with
+                # out-of-range exclusion) holds every categorized value by design.
+                if (max_prop > 0.70 && !(method == "manual" && length(bin_counts) == 1L)) {
                     # Quantile bins can only be unbalanced when categorized
                     # values are tied; tabulate x[!is.na(x_cat)] so dropped
                     # boundary ties are not falsely blamed.
-                    advice <- if (method == "quantile") {
+                    advice <- if (method %in% c("quantile", "median")) {
                         x_cat_vals <- x[!is.na(x_cat)]
                         tab <- table(x_cat_vals)
-                        .fmt(.("Quantile binning cannot split tied values: {pct}% of the observations equal {value}. Use fewer categories or a clinically defined cut-off."),
-                             pct = round(100 * max(tab) / length(x_cat_vals), 1),
-                             value = names(tab)[which.max(tab)])
+                        tie_pct <- round(100 * max(tab) / length(x_cat_vals), 1)
+                        tie_value <- names(tab)[which.max(tab)]
+                        if (method == "median")
+                            .fmt(.("A median split cannot separate tied values: {pct}% of the observations equal {value}. Use a clinically defined cut-off."),
+                                 pct = tie_pct, value = tie_value)
+                        else
+                            .fmt(.("Quantile binning cannot split tied values: {pct}% of the observations equal {value}. Use fewer categories or a clinically defined cut-off."),
+                                 pct = tie_pct, value = tie_value)
                     } else {
                         .("Consider quantile-based binning for balanced groups.")
                     }
@@ -1642,23 +1687,18 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # STRONG_WARNING: a mean+/-SD boundary fell outside the data range
             if (method == "meansd" && length(private$.meansdDropped) > 0) {
                 dropped <- private$.meansdDropped
-                cat_phrase <- if (n_categories == 1L) {
-                    .("1 category was created")
-                } else {
-                    .fmt(.("{ncat} categories were created"), ncat = n_categories)
-                }
                 if (all(c("lower", "upper") %in% dropped)) {
                     notice_html$meansdCollapse <- .noticeBox("STRONG_WARNING", .fmt(
-                        .("Mean +/- SD boundary outside the data: both the lower and the upper boundary (mean +/- {k} SD) lie beyond the observed range, so those bands cannot be formed and {catphrase} instead of the usual 4. This happens on skewed or bounded distributions, or with a large SD multiplier. Quantile or natural-breaks binning gives bands that always fall inside the data."),
-                        k = sdmult, catphrase = cat_phrase))
-                } else {
-                    band <- if ("lower" %in% dropped)
-                        .fmt(.("the lower boundary (mean - {k} SD)"), k = sdmult)
-                    else
-                        .fmt(.("the upper boundary (mean + {k} SD)"), k = sdmult)
+                        .("Mean +/- SD boundary outside the data: both the lower and the upper boundary (mean +/- {k} SD) lie beyond the observed range, so those bands cannot be formed. Categories created: {ncat} instead of the usual 4. This happens on skewed or bounded distributions, or with a large SD multiplier. Quantile or natural-breaks binning gives bands that always fall inside the data."),
+                        k = sdmult, ncat = n_categories))
+                } else if ("lower" %in% dropped) {
                     notice_html$meansdCollapse <- .noticeBox("STRONG_WARNING", .fmt(
-                        .("Mean +/- SD boundary outside the data: {band} lies beyond the observed range, so that band cannot be formed and {catphrase} instead of the usual 4. This happens on skewed or bounded distributions, or with a large SD multiplier. Quantile or natural-breaks binning gives bands that always fall inside the data."),
-                        band = band, catphrase = cat_phrase))
+                        .("Mean +/- SD boundary outside the data: the lower boundary (mean - {k} SD) lies beyond the observed range, so that band cannot be formed. Categories created: {ncat} instead of the usual 4. This happens on skewed or bounded distributions, or with a large SD multiplier. Quantile or natural-breaks binning gives bands that always fall inside the data."),
+                        k = sdmult, ncat = n_categories))
+                } else {
+                    notice_html$meansdCollapse <- .noticeBox("STRONG_WARNING", .fmt(
+                        .("Mean +/- SD boundary outside the data: the upper boundary (mean + {k} SD) lies beyond the observed range, so that band cannot be formed. Categories created: {ncat} instead of the usual 4. This happens on skewed or bounded distributions, or with a large SD multiplier. Quantile or natural-breaks binning gives bands that always fall inside the data."),
+                        k = sdmult, ncat = n_categories))
                 }
             }
 
@@ -1675,7 +1715,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
                 if (outliers > 0) {
                     notice_html$outlierSensitivity <- .noticeBox("WARNING", .fmt(
-                        .("Outlier sensitivity: detected {n} extreme outlier(s) beyond Tukey's outer fence (3 x IQR outside Q1/Q3). Mean +/- SD binning is sensitive to outliers, which can create poorly distributed categories. Consider using quantile or natural breaks methods."),
+                        if (outliers == 1L) .("Outlier sensitivity: detected {n} extreme outlier beyond Tukey's outer fence (3 x IQR outside Q1/Q3). Mean +/- SD binning is sensitive to outliers, which can create poorly distributed categories. Consider using quantile or natural breaks methods.") else .("Outlier sensitivity: detected {n} extreme outliers beyond Tukey's outer fence (3 x IQR outside Q1/Q3). Mean +/- SD binning is sensitive to outliers, which can create poorly distributed categories. Consider using quantile or natural breaks methods."),
                         n = outliers))
                 }
             }
@@ -1748,19 +1788,9 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("No observations were placed into any category using the {method} method because all non-missing values were excluded by the current break-point or boundary settings."),
                     method = private$.methodTitle(method)))
             } else {
-                obs_phrase <- if (n_valid_obs == 1L) {
-                    .("1 observation")
-                } else {
-                    .fmt(.("{n} observations"), n = n_valid_obs)
-                }
-                grp_phrase <- if (n_categories == 1L) {
-                    .("1 group")
-                } else {
-                    .fmt(.("{ncat} groups"), ncat = n_categories)
-                }
                 notice_html$analysisComplete <- .noticeBox("INFO", .fmt(
-                    .("Categorization completed: {obs} placed into {grp} using the {method} method. Note: Categorization reduces statistical power and may obscure dose-response relationships (Altman & Royston, BMJ 2006;332:1080). Continuous analyses are generally preferred unless there is strong clinical justification."),
-                    obs = obs_phrase, grp = grp_phrase, method = private$.methodTitle(method)))
+                    .("Categorization completed using the {method} method (observations categorized: {nobs}; groups: {ncat}). Note: Categorization reduces statistical power and may obscure dose-response relationships (Altman & Royston, BMJ 2006;332:1080). Continuous analyses are generally preferred unless there is strong clinical justification."),
+                    nobs = n_valid_obs, ncat = n_categories, method = private$.methodTitle(method)))
             }
 
             private$.renderNotices(notice_html)
@@ -1785,7 +1815,7 @@ categorizeClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             varname <- state$varname
             if (!(varname %in% names(self$data)))
                 return(FALSE)
-            x <- self$data[[varname]]
+            x <- jmvcore::toNumeric(self$data[[varname]])
             if (!is.numeric(x))
                 return(FALSE)
             # Inf/-Inf are treated as missing in .run(); keep the histogram

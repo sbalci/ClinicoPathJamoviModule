@@ -126,7 +126,7 @@ test_that("the expected-count warning does not leak to the caller", {
   res <- chisqposttest(data = h, rows = "Race", cols = "LVI", counts = NULL,
                        showAssumptionsCheck = TRUE)
   panel <- gsub("<[^>]*>", " ", as.character(res$assumptionsCheck$content))
-  expect_match(panel, "Expected counts")
+  expect_match(panel, "expected counts")
   expect_match(panel, "Fisher")
 })
 

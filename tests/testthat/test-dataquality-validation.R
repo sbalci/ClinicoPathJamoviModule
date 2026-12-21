@@ -494,7 +494,7 @@ test_that("IND-DQ-03: NA-bearing duplicate row note substitutes actual integer c
   res <- dq_run(d, vars = c("a", "b"), check_duplicates = TRUE, row_level_duplicates = TRUE)
   txt <- dq_strip(res$text$content)
   expect_false(grepl("{na_dups}", txt, fixed = TRUE))
-  expect_match(txt, "1 of the 3 duplicate row(s) contain missing values (NA)", fixed = TRUE)
+  expect_match(txt, "Duplicate rows that contain missing values (NA): 1 of 3.", fixed = TRUE)
 })
 
 test_that("IND-DQ-04: Little's MCAR refuses non-identifiable n<=p, 1 complete case, and collinear variables", {
@@ -532,7 +532,8 @@ test_that("IND-DQ-05 & IND-DQ-06: Tukey finite-sample prose, >=2 small-n outlier
   # Binary 0/1 indicator and zero-inflated node count (IQR = 0) do not trigger >5% outlier flag
   d_bin <- data.frame(lvi = c(rep(0, 80), rep(1, 20)), nodes = c(rep(0, 76), rep(1:4, 6)))
   r_bin <- dq_run(d_bin, vars = c("lvi", "nodes"), showExplanations = TRUE)
-  expect_identical(dq_row(r_bin, "lvi")$outliers, 20L)
+  # IQR = 0: the rule is not applied, the cell is blank (read back as NA)
+  expect_true(is.na(dq_row(r_bin, "lvi")$outliers))
   expect_false(grepl("Outliers (>5%)", dq_strip(r_bin$summary$content), fixed = TRUE))
   expect_false(grepl("Elevated Outlier Proportion", dq_strip(r_bin$recommendations$content), fixed = TRUE))
   expect_match(dq_strip(r_bin$summary$content), "Zero-IQR Numeric Variables:", fixed = TRUE)

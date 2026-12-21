@@ -271,6 +271,9 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Select and clean the required columns, preserving row indices so
             # source NA omission stays separate from zero/missing weight exclusion.
             mydata <- jmvcore::select(raw_data, c(age, gender))
+            # Internal names for the two source columns, so a user column called
+            # ".weight" (or "Age", "Gender", "Pop") is never overwritten by a working column.
+            names(mydata) <- c(".srcAge", ".srcGender")
             rownames(mydata) <- as.character(seq_len(nrow(mydata)))
             mydata <- jmvcore::naOmit(mydata)
             keep_after_na <- as.integer(rownames(mydata))
@@ -288,7 +291,11 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         "WARNING",
                         .("Some rows had zero or missing weights"),
                         .fmt(
-                            .("{n} observation(s) had a missing or zero weight and were excluded from every count, percentage and bar. The Data Summary lists them under 'Excluded: zero or missing weight'."),
+                            if (n_invalid_weight == 1L) {
+                                .("1 observation had a missing or zero weight and was excluded from every count, percentage and bar. The Data Summary lists it under 'Excluded: zero or missing weight'.")
+                            } else {
+                                .("{n} observations had a missing or zero weight and were excluded from every count, percentage and bar. The Data Summary lists them under 'Excluded: zero or missing weight'.")
+                            },
                             n = n_invalid_weight)
                     )
                 }
@@ -298,8 +305,8 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # columns before writing the working "Age"/"Gender" columns: a gender
             # variable literally named "Age" was overwritten by the numeric ages
             # before it was read, so every row was then "unrecognized gender".
-            age_values <- jmvcore::toNumeric(mydata[[age]])
-            gender_values <- mydata[[gender]]
+            age_values <- jmvcore::toNumeric(mydata[[".srcAge"]])
+            gender_values <- mydata[[".srcGender"]]
             if (!is.numeric(age_values)) {
                 age_values <- suppressWarnings(as.numeric(as.character(age_values)))
             }
@@ -318,8 +325,13 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "WARNING",
                     .("Some ages could not be used"),
                     .fmt(
-                        .("{n} observation(s) had an age that is negative, infinite or not a number and were left out of every count, percentage and bar. Check the '{column}' column: a negative age is a data-entry error, and text such as 'n/a' should be a missing value. The Data Summary lists them under 'Unusable ages'."),
-                        n = n_invalid_age, column = age)
+                        if (n_invalid_age == 1L) {
+                            .("1 observation had an age that is negative, infinite or not a number and was left out of every count, percentage and bar. Check the '{column}' column: a negative age is a data-entry error, and text such as 'n/a' should be a missing value. The Data Summary lists it under '{row}'.")
+                        } else {
+                            .("{n} observations had an age that is negative, infinite or not a number and were left out of every count, percentage and bar. Check the '{column}' column: a negative age is a data-entry error, and text such as 'n/a' should be a missing value. The Data Summary lists them under '{row}'.")
+                        },
+                        n = n_invalid_age, column = age,
+                        row = .("Excluded: unusable ages (non-numeric, negative or infinite)"))
                 )
             }
 
@@ -358,7 +370,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 top_names <- names(reasons)[reasons == max_r]
                 top <- top_names[1L]
                 template <- if (length(top_names) > 1L) {
-                    .("No valid rows remain: all {nTotal} rows were excluded across multiple tied exclusion reasons (up to {nReason} rows per reason). Check the '{age}' and '{gender}' columns, the level selectors, and any active dataset weights.")
+                    .("No valid rows remain: all {nTotal} rows were excluded across multiple tied exclusion reasons (at most {nReason} per reason). Check the '{age}' and '{gender}' columns, the level selectors, and any active dataset weights.")
                 } else if (top == "weight") {
                     .("No valid rows remain: all {nTotal} rows were excluded, and the largest single reason was a zero or missing weight ({nReason} rows). Check the weight variable.")
                 } else if (top == "age") {
@@ -431,7 +443,11 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             "WARNING",
                             .("Some custom age breaks could not be read"),
                             .fmt(
-                                .("{nBad} of the {nAll} entries in 'Custom age breaks' are not valid non-negative finite numbers and were left out: {entries}. Enter the break points as non-negative numbers separated by commas, for example 0,18,45,65."),
+                                if (length(bad_entries) == 1L) {
+                                    .("1 of the {nAll} entries in 'Custom age breaks' is not a valid non-negative finite number and was left out: {entries}. Enter the break points as non-negative numbers separated by commas, for example 0,18,45,65.")
+                                } else {
+                                    .("{nBad} of the {nAll} entries in 'Custom age breaks' are not valid non-negative finite numbers and were left out: {entries}. Enter the break points as non-negative numbers separated by commas, for example 0,18,45,65.")
+                                },
                                 nBad = length(bad_entries), nAll = length(breaks_str),
                                 entries = paste(bad_entries, collapse = ", "))
                         )
@@ -451,9 +467,10 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             "INFO",
                             .("Custom age breaks are in use"),
                             .fmt(
-                                .("The age bands come from the break points you typed ({breaks}, then open-ended). 'Bin width' is ignored while 'Custom age breaks' is filled in; clear that box to go back to bands of a fixed width. Ages below the lowest break are not shown in the pyramid and are counted under 'Outside age-break range' in the Data Summary."),
+                                .("The age bands come from the break points you typed ({breaks}, then open-ended). 'Bin width' is ignored while 'Custom age breaks' is filled in; clear that box to go back to bands of a fixed width. Ages below the lowest break are not shown in the pyramid and are counted under '{row}' in the Data Summary."),
                                 breaks = paste(base::format(breaks_num, trim = TRUE, scientific = FALSE),
-                                               collapse = ", "))
+                                               collapse = ", "),
+                                row = .("Excluded: outside age-break range"))
                         )
                     }
                 }
@@ -535,7 +552,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "WARNING",
                     .("The age bands cover different numbers of years"),
                     .fmt(
-                        .("The bands are not all the same width: '{widest}' spans {widestYears} year(s) while '{narrowest}' spans {narrowestYears} year(s). The bar lengths and the 'Female (%)' / 'Male (%)' columns are counts per band, not per year of age, so a wider band collects more people simply by covering more years and its bar is longer for that reason alone. Compare bands of equal width with each other, or divide a band's count by its width in years before comparing. Bands of one fixed width come from the 'Custom (use bin width)' preset."),
+                        .("The bands are not all the same width: in years of age, '{widest}' spans {widestYears} and '{narrowest}' spans {narrowestYears}. The bar lengths and the 'Female (%)' / 'Male (%)' columns are counts per band, not per year of age, so a wider band collects more people simply by covering more years and its bar is longer for that reason alone. Compare bands of equal width with each other, or divide a band's count by its width in years before comparing. Bands of one fixed width come from the 'Custom (use bin width)' preset."),
                         widest = labels[widest_i],
                         widestYears = base::format(widest_w, trim = TRUE, scientific = FALSE),
                         narrowest = labels[narrowest_i],
@@ -586,17 +603,40 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         # gender, and >= 3:1 sex-imbalance notices.
         .emitDataQualityNotices = function(n_initial, n_final, n_invalid_weight, n_invalid_age,
                                            n_missing_gender, n_unbinned, total_female, total_male,
-                                           n_occupied_bands, band_totals, gender) {
-            if (total_female == 0 || total_male == 0) {
-                template <- if (total_male == 0) {
-                    .("All {n} analyzed observations fall in the female group, so the figure is a one-sided age distribution rather than a two-sided pyramid, and the male column of the Population Data table is zero in every band. If the data do contain both groups, check the 'Female level' and 'Male level' selectors and the 'Missing/unrecognized gender' count in the Data Summary.")
+                                           n_occupied_bands, band_totals, gender,
+                                           is_single_gender = FALSE) {
+            if ((total_female == 0 || total_male == 0) && isTRUE(is_single_gender)) {
+                # One level chosen and no other level in the data: the documented
+                # single-gender mode, so nothing for the user to check.
+                template <- if (n_final == 1L && total_male == 0) {
+                    .("The only analyzed observation is in the female group, as set up for a single-gender cohort, so the figure is a one-sided age distribution and the male column of the Population Data table is zero in every band.")
+                } else if (n_final == 1L) {
+                    .("The only analyzed observation is in the male group, as set up for a single-gender cohort, so the figure is a one-sided age distribution and the female column of the Population Data table is zero in every band.")
+                } else if (total_male == 0) {
+                    .("All {n} analyzed observations are in the female group, as set up for a single-gender cohort, so the figure is a one-sided age distribution and the male column of the Population Data table is zero in every band.")
                 } else {
-                    .("All {n} analyzed observations fall in the male group, so the figure is a one-sided age distribution rather than a two-sided pyramid, and the female column of the Population Data table is zero in every band. If the data do contain both groups, check the 'Female level' and 'Male level' selectors and the 'Missing/unrecognized gender' count in the Data Summary.")
+                    .("All {n} analyzed observations are in the male group, as set up for a single-gender cohort, so the figure is a one-sided age distribution and the female column of the Population Data table is zero in every band.")
+                }
+                private$.addNotice(
+                    "INFO",
+                    .("Single-gender cohort"),
+                    .fmt(template, n = n_final)
+                )
+            } else if (total_female == 0 || total_male == 0) {
+                template <- if (n_final == 1L && total_male == 0) {
+                    .("The only analyzed observation falls in the female group, so the figure is a one-sided age distribution rather than a two-sided pyramid, and the male column of the Population Data table is zero in every band. If the data do contain both groups, check the 'Female level' and 'Male level' selectors and the '{row}' count in the Data Summary.")
+                } else if (n_final == 1L) {
+                    .("The only analyzed observation falls in the male group, so the figure is a one-sided age distribution rather than a two-sided pyramid, and the female column of the Population Data table is zero in every band. If the data do contain both groups, check the 'Female level' and 'Male level' selectors and the '{row}' count in the Data Summary.")
+                } else if (total_male == 0) {
+                    .("All {n} analyzed observations fall in the female group, so the figure is a one-sided age distribution rather than a two-sided pyramid, and the male column of the Population Data table is zero in every band. If the data do contain both groups, check the 'Female level' and 'Male level' selectors and the '{row}' count in the Data Summary.")
+                } else {
+                    .("All {n} analyzed observations fall in the male group, so the figure is a one-sided age distribution rather than a two-sided pyramid, and the female column of the Population Data table is zero in every band. If the data do contain both groups, check the 'Female level' and 'Male level' selectors and the '{row}' count in the Data Summary.")
                 }
                 private$.addNotice(
                     "STRONG_WARNING",
                     .("Only one gender group is present"),
-                    .fmt(template, n = n_final)
+                    .fmt(template, n = n_final,
+                         row = .("Excluded: missing/unrecognized gender"))
                 )
             }
 
@@ -605,7 +645,13 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "STRONG_WARNING",
                     .("Few observations behind each band"),
                     .fmt(
-                        .("The pyramid is built on {n} observations spread over {nBands} age band(s). Counts this small change by whole percentage points when a single case is added or removed, so the percentages in the table and the outline of the figure describe these particular cases and not a stable estimate of the age distribution they came from."),
+                        if (n_final == 1L) {
+                            .("The pyramid is built on a single observation. A count this small changes by whole percentage points when a single case is added or removed, so the percentages in the table and the outline of the figure describe this particular case and not a stable estimate of the age distribution it came from.")
+                        } else if (n_occupied_bands == 1L) {
+                            .("The pyramid is built on {n} observations that all fall in one age band. Counts this small change by whole percentage points when a single case is added or removed, so the percentages in the table and the outline of the figure describe these particular cases and not a stable estimate of the age distribution they came from.")
+                        } else {
+                            .("The pyramid is built on {n} observations spread over {nBands} age bands. Counts this small change by whole percentage points when a single case is added or removed, so the percentages in the table and the outline of the figure describe these particular cases and not a stable estimate of the age distribution they came from.")
+                        },
                         n = n_final, nBands = n_occupied_bands)
                 )
             } else {
@@ -638,7 +684,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 max_excl <- max(exclusion_counts)
                 top_causes <- names(exclusion_counts)[exclusion_counts == max_excl]
                 excl_tpl <- if (length(top_causes) > 1L) {
-                    .("{nExcluded} of the {nTotal} rows ({pct}%) are not in this pyramid, with multiple tied leading causes (up to {nReason} rows each). Every count and percentage shown describes only the {nFinal} rows that remained, so the figure is representative of the whole dataset only if the excluded rows have the same age and gender make-up as the kept ones. The full breakdown is in the Data Summary.")
+                    .("{nExcluded} of the {nTotal} rows ({pct}%) are not in this pyramid, with multiple tied leading causes (at most {nReason} each). Every count and percentage shown describes only the {nFinal} rows that remained, so the figure is representative of the whole dataset only if the excluded rows have the same age and gender make-up as the kept ones. The full breakdown is in the Data Summary.")
                 } else if (top_causes == "weight") {
                     .("{nExcluded} of the {nTotal} rows ({pct}%) are not in this pyramid. The largest single reason was zero or missing dataset weights ({nReason} rows). Every count and percentage shown describes only the {nFinal} rows that remained, so the figure is representative of the whole dataset only if the excluded rows have the same age and gender make-up as the kept ones. The full breakdown is in the Data Summary.")
                 } else if (top_causes == "age") {
@@ -667,7 +713,11 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "INFO",
                     .("Some gender values were excluded"),
                     .fmt(
-                        .("{n} observation(s) had a value in '{gender}' matching neither the selected female nor male level and were excluded (for example, additional or non-binary gender categories). See the Data Summary for the full exclusion breakdown."),
+                        if (n_missing_gender == 1L) {
+                            .("1 observation had a value in '{gender}' matching neither the selected female nor male level and was excluded (for example, an additional or non-binary gender category). See the Data Summary for the full exclusion breakdown.")
+                        } else {
+                            .("{n} observations had a value in '{gender}' matching neither the selected female nor male level and were excluded (for example, additional or non-binary gender categories). See the Data Summary for the full exclusion breakdown.")
+                        },
                         n = n_missing_gender, gender = gender)
                 )
             }
@@ -764,8 +814,11 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             total_denom <- total_female + total_male
             female_base <- if (pct_base == "total") total_denom else total_female
             male_base <- if (pct_base == "total") total_denom else total_male
+            # Unrounded proportions (0-1): the table columns are `format: pc`, so
+            # jamovi does the rounding. A value rounded here was printed with extra
+            # decimals ("0.800" for 0.778).
             pct_of <- function(x, base) {
-                if (base > 0) round(x / base * 100, 1) else rep(0, length(x))
+                if (base > 0) x / base else rep(0, length(x))
             }
             plotData2$Female_Pct <- pct_of(plotData2$Female, female_base)
             plotData2$Male_Pct <- pct_of(plotData2$Male, male_base)
@@ -779,6 +832,14 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 stringsAsFactors = FALSE
             )
             plotData2 <- rbind(plotData2, summary_row)
+            # Whole counts go to the table as integers (the absent side's 0, whole-number
+            # weights): jamovi prints a double count cell to 3 significant figures ("3.00").
+            for (k in c("Female", "Male")) {
+                v <- plotData2[[k]]
+                if (is.double(v) && all(is.finite(v)) && all(v == round(v)) &&
+                        all(abs(v) <= .Machine$integer.max))
+                    plotData2[[k]] <- as.integer(round(v))
+            }
 
             pyramidTable <- self$results$pyramidTable
             # addRow() does not check for an existing rowKey, and the table is
@@ -888,7 +949,11 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
             modal_pct <- if (total_denom > 0) round(max_band_val / total_denom * 100, 1) else 0
 
-            lead_sent <- if (is_weighted) {
+            lead_sent <- if (n_final == 1L) {
+                .fmt(
+                    .("The analyzed cohort included a single observation aged {minAge} years (initial rows: {nInit})."),
+                    minAge = fmt_num(age_min, 1L), nInit = n_initial)
+            } else if (is_weighted) {
                 .fmt(
                     .("The analyzed cohort included {n} observations (total weight {wTotal}; {nInit} initial rows) spanning ages {minAge} to {maxAge} years (weighted median {med} years, IQR {q1}-{q3})."),
                     n = n_final, wTotal = fmt_num(total_weight, 2L), nInit = n_initial,
@@ -921,13 +986,17 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             modal_sent <- if (length(modal_bands) == 1L) {
                 .fmt(
-                    .("Across {nBands} displayed age band(s), the largest group was {band} ({bandCount}, {bandPct}% of the cohort)."),
+                    if (n_displayed_bands == 1L) {
+                        .("Only one age band is displayed, {band} ({bandCount}, {bandPct}% of the cohort).")
+                    } else {
+                        .("Across {nBands} displayed age bands, the largest group was {band} ({bandCount}, {bandPct}% of the cohort).")
+                    },
                     nBands = n_displayed_bands, band = modal_label,
                     bandCount = fmt_num(max_band_val, if (is_weighted) 2L else 0L),
                     bandPct = fmt_num(modal_pct, 1L))
             } else {
                 .fmt(
-                    .("Across {nBands} displayed age band(s), the largest groups were tied at {band} ({bandCount} each, {bandPct}% of the cohort per band)."),
+                    .("Across {nBands} displayed age bands, the largest groups were tied at {band} ({bandCount} each, {bandPct}% of the cohort per band)."),
                     nBands = n_displayed_bands, band = modal_label,
                     bandCount = fmt_num(max_band_val, if (is_weighted) 2L else 0L),
                     bandPct = fmt_num(modal_pct, 1L))
@@ -935,6 +1004,10 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             pct_sent <- if (pct_base == "total") {
                 .("Table percentages represent shares of all analyzed observations (Female and Male columns together sum to 100%).")
+            } else if (total_male == 0) {
+                .("Table percentages represent column shares within the female group (the Female column sums to 100%; no male observations are present, so the Male column is 0).")
+            } else if (total_female == 0) {
+                .("Table percentages represent column shares within the male group (the Male column sums to 100%; no female observations are present, so the Female column is 0).")
             } else {
                 .("Table percentages represent column shares within each gender (Female and Male columns each sum to 100%).")
             }
@@ -954,7 +1027,8 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         # Educational notes, assumptions, caveats, and brief glossary (rendered ONLY when showExplanations is TRUE).
-        .populateExplanations = function(use_right, pct_base, is_weighted, show_empty_bands) {
+        .populateExplanations = function(use_right, pct_base, is_weighted, show_empty_bands,
+                                         single_gender = FALSE) {
             if (!isTRUE(self$options$showExplanations)) {
                 return(invisible(NULL))
             }
@@ -971,6 +1045,8 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
             pct_note <- if (pct_base == "total") {
                 .("Percentages divide every band by the total analyzed cohort so bar lengths reflect both age structure and overall sex ratio.")
+            } else if (isTRUE(single_gender)) {
+                .("Percentages divide each band by the total of the one gender present, so that side sums to 100%. The other side is empty because no observations of that gender were analyzed.")
             } else {
                 .("Percentages divide each band by that gender's own total so both sides sum to 100%, isolating age-shape differences even when one sex is much larger.")
             }
@@ -1046,14 +1122,16 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (is_ggcharts) {
                     c1 <- self$options$ggcharts_color1
                     c2 <- self$options$ggcharts_color2
-                    if (!private$.is_valid_color(c1)) c1 <- "#1F77B4"
-                    if (!private$.is_valid_color(c2)) c2 <- "#FF7F0E"
+                    # .is_valid_color() tests the trimmed string, so draw the trimmed one:
+                    # " #FF0000" passes validation and would fail inside ggplot.
+                    c1 <- if (private$.is_valid_color(c1)) trimws(c1) else "#1F77B4"
+                    c2 <- if (private$.is_valid_color(c2)) trimws(c2) else "#FF7F0E"
                     return(c(Female = c1, Male = c2))
                 }
                 cf <- self$options$female_color
                 cm <- self$options$male_color
-                if (!private$.is_valid_color(cf)) cf <- "#E91E63"
-                if (!private$.is_valid_color(cm)) cm <- "#2196F3"
+                cf <- if (private$.is_valid_color(cf)) trimws(cf) else "#E91E63"
+                cm <- if (private$.is_valid_color(cm)) trimws(cm) else "#2196F3"
                 return(c(Female = cf, Male = cm))
             }
             if (palette == "default" && is_ggcharts) {
@@ -1154,10 +1232,16 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             n_implausible_age <- sum(mydata[["Age"]] > 120)
             if (n_implausible_age > 0L) {
                 max_analyzed_age <- max(mydata[["Age"]], na.rm = TRUE)
-                outlier_tpl <- if (show_empty_bands) {
-                    .("{n} observation(s) have an age above 120 years, the highest being {maxAge}. Values that large are usually a missing-value code such as 999, or an age recorded in months rather than years. They were not removed: they are counted in the highest age band of the pyramid with empty intermediate bands displayed across the gap. Check the age column before reading the figure.")
+                # Presets end in one open band, so every age above 120 shares it; bin-width
+                # and custom bands can spread distinct outliers (130, 999) over several bands.
+                outlier_bins <- unique(raw_bin[mydata[["Age"]] > 120])
+                one_top_band <- length(outlier_bins) == 1L && outlier_bins == max(raw_bin)
+                outlier_tpl <- if (!one_top_band) {
+                    .("Number of observations with an age above 120 years: {n} (highest age {maxAge}). Values that large are usually a missing-value code such as 999, or an age recorded in months rather than years. Nothing was removed: each such observation is counted in the age band that contains its value, at the top of the pyramid. Check the age column before reading the figure.")
+                } else if (show_empty_bands) {
+                    .("Number of observations with an age above 120 years: {n} (highest age {maxAge}). Values that large are usually a missing-value code such as 999, or an age recorded in months rather than years. Nothing was removed: every such observation is counted in the highest age band of the pyramid with empty intermediate bands displayed across the gap. Check the age column before reading the figure.")
                 } else {
-                    .("{n} observation(s) have an age above 120 years, the highest being {maxAge}. Values that large are usually a missing-value code such as 999, or an age recorded in months rather than years. They were not removed: they are counted in the highest age band of the pyramid, and because empty intermediate bands are omitted, that outlier band is drawn directly above the highest populated age group without a visible gap. Check the age column before reading the figure.")
+                    .("Number of observations with an age above 120 years: {n} (highest age {maxAge}). Values that large are usually a missing-value code such as 999, or an age recorded in months rather than years. Nothing was removed: every such observation is counted in the highest age band of the pyramid, and because empty intermediate bands are omitted, that outlier band is drawn directly above the highest populated age group without a visible gap. Check the age column before reading the figure.")
                 }
                 private$.addNotice(
                     "STRONG_WARNING",
@@ -1184,6 +1268,27 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 max(occupied_idx) - min(occupied_idx) + 1L
             } else {
                 n_occupied_bands
+            }
+
+            # Occupied bands that are not contiguous: the default drops the empty
+            # bands between them from the table and the axis, so say how many.
+            n_gap_bands <- if (!show_empty_bands && n_occupied_bands >= 2L) {
+                max(occupied_idx) - min(occupied_idx) + 1L - n_occupied_bands
+            } else {
+                0L
+            }
+            if (n_gap_bands > 0L) {
+                gap_tpl <- if (n_gap_bands == 1L) {
+                    .("1 age band between '{first}' and '{last}' holds no observations and is left out of the Population Data table and the figure, so the bands on either side of that gap are drawn next to each other. Tick 'Empty intermediate age bands' to show it with zero counts.")
+                } else {
+                    .("{k} age bands between '{first}' and '{last}' hold no observations and are left out of the Population Data table and the figure, so the bands on either side of a gap are drawn next to each other. Tick 'Empty intermediate age bands' to show them with zero counts.")
+                }
+                private$.addNotice(
+                    "INFO",
+                    .("Empty age bands are not drawn"),
+                    .fmt(gap_tpl, k = n_gap_bands,
+                         first = labels[min(occupied_idx)], last = labels[max(occupied_idx)])
+                )
             }
 
             private$.emitPostCutNotices(
@@ -1304,7 +1409,8 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 total_male = total_male,
                 n_occupied_bands = n_occupied_bands,
                 band_totals = band_totals,
-                gender = gender
+                gender = gender,
+                is_single_gender = lvl$is_single_gender
             )
 
             private$.populatePyramidTable(
@@ -1349,7 +1455,8 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 use_right = use_right,
                 pct_base = pct_base,
                 is_weighted = is_weighted,
-                show_empty_bands = show_empty_bands
+                show_empty_bands = show_empty_bands,
+                single_gender = total_female == 0 || total_male == 0
             )
         },
 
@@ -1589,7 +1696,7 @@ agepyramidClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         color = fg_fallback,
                         label = paste(
                             wrap(.("The split-panel pyramid could not be drawn.")),
-                            wrap(.fmt(.("(Received {nRows} rows covering {nGroups} age group(s).)"),
+                            wrap(.fmt(.("(Rows received: {nRows}; age groups they cover: {nGroups}.)"),
                                       nRows = nrow(plotData), nGroups = n_groups)),
                             "",
                             wrap(.("The main Age Pyramid plot and the Population Data table above are complete and unaffected - only this second, optional plot is missing.")),

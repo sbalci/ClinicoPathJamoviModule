@@ -16,11 +16,11 @@ test_that('DQ02 all panels compare unrounded missing counts with threshold', {
   expect_identical(grepl('High Missingness',r$recommendations$content,fixed=TRUE),nmiss>1250)
  }
 })
-test_that('DQ03 zero IQR still applies the advertised Tukey fences', {
+test_that('DQ03 zero IQR: the Tukey rule is not applied to a non-constant variable (blank cells)', {
  for(x in list(c(rep(0,11),10), c(-10,rep(0,11)),rep(0,12))) {
   r <- dq_call_daily(data.frame(x=x)); row <- dq_row_daily(r,'x')
-  expect_equal(row$outliers, sum(x!=0))
-  expect_equal(row$outlier_pct, sum(x!=0)/length(x), tolerance = 1e-10)
+  if (length(unique(x)) > 1) { expect_true(is.na(row$outliers)); expect_true(is.na(row$outlier_pct)) }
+  else { expect_equal(row$outliers, 0); expect_equal(row$outlier_pct, 0) }
  }
 })
 test_that('DQ04 reused analyses clear HTML and plot state on invalid input and recover', {

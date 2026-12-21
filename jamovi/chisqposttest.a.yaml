@@ -8,13 +8,12 @@ jas: '1.2'
 
 description:
     main: >
-          Performs Chi-Square test and post-hoc pairwise comparisons.
-          Post-hoc pairwise comparisons are ONLY performed when the overall chi-square
-          test is significant (p < α). This enforces proper statistical workflow and
-          prevents data dredging.
-          Selecting 'None' for post-hoc method DISABLES all pairwise testing. If you
-          want unadjusted pairwise comparisons, this feature is not available (by design,
-          as it would encourage inappropriate multiple testing).
+          Tests the association between two categorical variables with a chi-square or
+          Fisher's exact test, then locates it with adjusted standardized residuals and
+          pairwise comparisons corrected for multiple testing (Bonferroni, Holm or FDR).
+          Pairwise comparisons are run only when the overall test is significant, and
+          unadjusted pairwise p-values are not offered, because either would invite
+          selective reporting. Choosing no post-hoc method turns pairwise testing off.
           The chi-square statistic, the pairwise p-values and their adjustment are
           checked against base R (chisq.test, fisher.test, p.adjust) in the package
           tests. Read the pairwise results together with the effect sizes and the
@@ -22,7 +21,7 @@ description:
     R:
         dontrun: true
         usage: |
-            # Tumour grade by treatment group, using the histopathology data
+            # Tumor grade by treatment group, using the histopathology data
             # bundled with the module. The overall test is significant
             # (p = 0.010) and the three grade levels give three pairwise
             # comparisons, so the post-hoc table is populated.
@@ -221,11 +220,12 @@ options:
                   pairwise comparison.
 
     - name: exportResults
-      title: Detailed results export
+      title: Detailed results table
       type: Bool
       default: false
       description: >
-                  Export comprehensive analysis results to downloadable format for further analysis
+                  Add a table that lists every reported statistic as one row (measure, value,
+                  interpretation), ready to copy into a spreadsheet. Nothing is written to a file.
 
     - name: showClinicalSummary
       title: Clinical summary

@@ -124,7 +124,8 @@ test_that("VAL-benford-C02 MAD matches hand arithmetic and independent oracle on
     o <- bf_hand_oracle(tiny30, dg)
     r <- bf_run(data = data.frame(v = tiny30), var = "v", digits = dg)
     expect_equal(r$plot$state$MAD, o$mad, tolerance = 1e-8)
-    expect_identical(bf_row(r, "MAD (Mean Absolute Deviation)")$value, sprintf("%.4f", o$mad))
+    # one decimal more per digit, so the MAD resolves that digit count's cut-offs
+    expect_identical(bf_row(r, "MAD (Mean Absolute Deviation)")$value, sprintf(paste0("%.", dg + 3L, "f"), o$mad))
   }
 
   data("census.2009", package = "benford.analysis", envir = environment())
@@ -216,7 +217,7 @@ test_that("VAL-benford-C08 Flagged Observations count matches top-2 deviating bi
     top2 <- utils::head(order(abs(o$obs_c - o$n * o$p), decreasing = TRUE), 2L)
     exp_flagged <- as.integer(sum(o$obs_c[top2]))
     r <- bf_run(data = d_c, var = "pop", digits = dg)
-    obs_str <- bf_row(r, "Flagged Observations")$value
+    obs_str <- bf_row(r, "Observations in Most-Deviating Bins")$value
     obs_n <- as.integer(sub("^([0-9]+).*", "\\1", obs_str))
     expect_identical(obs_n, exp_flagged)
   }

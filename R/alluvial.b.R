@@ -42,8 +42,8 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
     ),
     private = list(
 
-        # Notice collection helpers. A single Preformatted (plain-text) output item
-        # keeps all analysis notices plain text (project convention: no HTML in notices). ====
+        # Notice collection: every notice is a native jmvcore::Notice rendered by
+        # .renderNativeNotices() (plain text, no HTML). ====
         .noticeList = list(),
 
         # Label used to draw NA cells as their own stratum, and the rows
@@ -110,10 +110,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             vapply(x, function(v) {
                 if (is.na(v) || !is.finite(v))
                     return(as.character(v))
+                # formatC, not as.character(): a round total such as 100000 would print as "1e+05".
                 if (v == 0 || abs(v) >= 1)
-                    as.character(round(v, 1))
+                    formatC(round(v, 1), format = "f", digits = 1, drop0trailing = TRUE)
                 else
-                    as.character(signif(v, 3))
+                    formatC(signif(v, 3), format = "fg", digits = 3)
             }, character(1))
         },
 
@@ -140,7 +141,9 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         },
 
         # Validate weight variable for weighted alluvial plots
-        .validateWeightVariable = function(data, weight_var, warn_missing = TRUE) {
+        # Missing weights are not reported here: the reading notice counts them after
+        # missing-value partitioning, so rows already excluded are never counted twice.
+        .validateWeightVariable = function(data, weight_var) {
             if (is.null(weight_var) || weight_var == "")
                 return(TRUE)
             if (!weight_var %in% names(data)) {
@@ -153,12 +156,13 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 return(FALSE)
             }
 
-            weight_col <- data[[weight_var]]
+            # A whole-number column typed Nominal/Ordinal in jamovi arrives as a factor
+            # carrying its recorded values; toNumeric() returns those values (never level
+            # codes) and leaves a plain factor or text column as it is, refused below.
+            weight_col <- jmvcore::toNumeric(data[[weight_var]])
 
-            # All weight-validation errors are routed through the single
-            # `notices` (Preformatted) channel via .addNotice for a consistent
-            # UX. Preformatted is plain text, so there is no HTML injection
-            # surface even for user-supplied variable names.
+            # All weight-validation errors are native notices raised through .addNotice(),
+            # whose text goes through .noticeText(), so user-supplied names stay plain text.
 
             # Validate weight type
             if (!is.numeric(weight_col)) {
@@ -210,7 +214,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "ERROR",
                     .("Negative Weights Detected"),
                     .fmt(
-                        .("Weight variable '{weight}' contains {n} negative value(s). Weights must be non-negative (>= 0)."),
+                        if (n_negative == 1L) {
+                            .("Weight variable '{weight}' contains 1 negative value. Weights must be non-negative (>= 0).")
+                        } else {
+                            .("Weight variable '{weight}' contains {n} negative values. Weights must be non-negative (>= 0).")
+                        },
                         weight = weight_var, n = n_negative)
                 )
                 return(FALSE)
@@ -223,18 +231,6 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("The weight variable must contain at least one positive value.")
                 )
                 return(FALSE)
-            }
-
-            # Check for NA weights (caller may defer this warning until after
-            # missing-value exclusion so already-dropped rows are not overcounted)
-            if (isTRUE(warn_missing)) {
-                n_na <- sum(is.na(weight_col))
-                if (n_na > 0) {
-                    pct_na <- round(100 * n_na / length(weight_col), 1)
-                    private$.addNotice("STRONG_WARNING", .("Missing Weights"), .fmt(
-                        .("{n} observations ({pct}%) have missing weights. These will be excluded from the visualization."),
-                        n = n_na, pct = pct_na))
-                }
             }
 
             return(TRUE)
@@ -365,7 +361,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "ERROR",
                     .("Duplicate Variables"),
                     .fmt(
-                        .("Each variable can appear only once in an alluvial diagram. Remove duplicate selection(s): {variables}."),
+                        .("Each variable can appear only once in an alluvial diagram. Remove the repeated selection of: {variables}."),
                         variables = paste(dups, collapse = ", "))
                 )
                 return(FALSE)
@@ -610,7 +606,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Create base plot
             plot <- ggplot2::ggplot(data, do.call(ggplot2::aes, aes_args))
             if (use_count) {
-                plot <- plot + ggplot2::labs(y = "count")
+                plot <- plot + ggplot2::labs(y = .("Count"))
             }
 
             # Set widths based on style
@@ -693,7 +689,10 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     ggplot2::geom_text(
                         stat = ggalluvial::StatStratum,
                         count_label,
-                        size = 2.5,
+                        # 3 mm is 8.5 pt. At 2.5 mm (7.1 pt) the counts were not drawn
+                        # at all on a standard-resolution display, where jamovi's
+                        # image device draws no plain text under 8 px.
+                        size = 3,
                         vjust = count_vjust
                     )
             }
@@ -954,6 +953,17 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 )
             }
 
+            # .resolveFlowDirection(): the superseded 'Plot orientation' = Horizontal turns a
+            # Left to Right flow into Top to Bottom, which the Flow direction control does not show.
+            if (!marg_suppresses_styling &&
+                    identical(self$options$flowDirection, "left_right") &&
+                    identical(self$options$orient, "horr")) {
+                private$.addNotice(
+                    "INFO",
+                    .("Plot orientation overrides Flow direction"),
+                    .("'Plot orientation' is set to Horizontal, so the diagram is drawn from top to bottom although 'Flow direction' shows Left to Right. Set 'Plot orientation' to Vertical and choose the direction under 'Flow direction'."))
+            }
+
             has_weight <- !is.null(weight_var) && length(weight_var) > 0 &&
                 nzchar(weight_var)
             weighted <- engine == "ggalluvial" && has_weight
@@ -961,7 +971,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # first, deferring the partial missing-weight warning until after
             # missing-value partitioning so excluded rows are never overcounted.
             if (weighted &&
-                    !private$.validateWeightVariable(self$data, weight_var, warn_missing = FALSE)) {
+                    !private$.validateWeightVariable(self$data, weight_var)) {
                 return(NULL)
             }
 
@@ -1033,6 +1043,8 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             mydata <- jmvcore::select(self$data, vars_to_select)
+            if (weighted)
+                mydata[[weight_var]] <- jmvcore::toNumeric(mydata[[weight_var]])
             row_idx <- seq_len(nrow(mydata))
             missing_vars <- plot_vars
             if (engine == "ggalluvial")
@@ -1055,7 +1067,9 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .fmt(
                             .("These variables hold numbers and are drawn with their own recorded values as categories: {variables}."),
                             variables = paste(coerced_numeric, collapse = ", ")),
-                        .("Why this matters: the drawing engine would otherwise rescale each numeric variable and cut it into equal-width bins, so values coded 1/2/3 would appear on the diagram as bin labels such as LL/M/HH."),
+                        # Only Easy Alluvial bins numeric columns; GG Alluvial draws them as factors anyway.
+                        if (engine == "easyalluvial")
+                            .("Why this matters: the drawing engine would otherwise rescale each numeric variable and cut it into equal-width bins, so values coded 1/2/3 would appear on the diagram as bin labels such as LL/M/HH."),
                         .("What to do next: nothing is needed. To combine values into wider groups, recode the variable with Data > Transform before plotting."),
                         sep = "\n")
                 )
@@ -1097,7 +1111,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     if (n_weight_dropped > 0) {
                         pct_na <- round(100 * n_weight_dropped / nrow(mydata), 1)
                         private$.addNotice("STRONG_WARNING", .("Missing Weights"), .fmt(
-                            .("{n} of {total} rows complete on all plotted axes ({pct}%) have missing weights and are excluded."),
+                            if (n_weight_dropped == 1L) {
+                                .("1 of {total} rows complete on all plotted axes ({pct}%) has a missing weight and is excluded.")
+                            } else {
+                                .("{n} of {total} rows complete on all plotted axes ({pct}%) have missing weights and are excluded.")
+                            },
                             n = n_weight_dropped, total = nrow(mydata), pct = pct_na))
                     }
                     mydata <- mydata[keep_w, , drop = FALSE]
@@ -1125,7 +1143,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             "INFO",
                             .("Zero-weight rows excluded"),
                             .fmt(
-                                .("{n} row(s) had a weight of 0 in '{weight}' and were excluded because zero-weight flows have zero width and are not drawn."),
+                                .("Rows excluded for a weight of 0 in '{weight}': {n}. A zero-weight flow has zero width and is not drawn."),
                                 n = n_weight_zero, weight = weight_var)
                         )
                         mydata <- mydata[pos_w, , drop = FALSE]
@@ -1142,7 +1160,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     if (n_weight_dropped > 0) {
                         pct_na <- round(100 * n_weight_dropped / n_rows_before, 1)
                         private$.addNotice("STRONG_WARNING", .("Missing Weights"), .fmt(
-                            .("{n} of {total} input rows ({pct}%) have missing weights and are excluded."),
+                            if (n_weight_dropped == 1L) {
+                                .("1 of {total} input rows ({pct}%) has a missing weight and is excluded.")
+                            } else {
+                                .("{n} of {total} input rows ({pct}%) have missing weights and are excluded.")
+                            },
                             n = n_weight_dropped, total = n_rows_before, pct = pct_na))
                     }
                     mydata <- mydata[keep_w, , drop = FALSE]
@@ -1170,7 +1192,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             "INFO",
                             .("Zero-weight rows excluded"),
                             .fmt(
-                                .("{n} row(s) had a weight of 0 in '{weight}' and were excluded because zero-weight flows have zero width and are not drawn."),
+                                .("Rows excluded for a weight of 0 in '{weight}': {n}. A zero-weight flow has zero width and is not drawn."),
                                 n = n_weight_zero, weight = weight_var)
                         )
                         mydata <- mydata[pos_w, , drop = FALSE]
@@ -1347,6 +1369,15 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         weight_var = count_var
                     )
                 }
+            } else {
+                # Easy Alluvial draws one row per case. Keep one row per path with its
+                # row count in plot$state (it is saved in the .omv); .plot() expands it.
+                count_var <- ".__alluvial_rows__"
+                while (count_var %in% names(mydata)) {
+                    count_var <- paste0(count_var, "_")
+                }
+                mydata <- mydata[first_rows, plot_vars, drop = FALSE]
+                mydata[[count_var]] <- tabulate(group_id)
             }
 
             private$.addReadingNotice(
@@ -1404,10 +1435,10 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 }
                 if (n_weight_only > 0) {
                     missing_text <- paste(missing_text, if (n_incomplete > 0) {
-                        .fmt(.("A further {n} row(s) had no value for the weight variable '{weight}' and were removed."),
+                        .fmt(.("Further rows removed for having no value for the weight variable '{weight}': {n}."),
                              n = n_weight_only, weight = weight_var)
                     } else {
-                        .fmt(.("{n} row(s) had no value for the weight variable '{weight}' and were removed."),
+                        .fmt(.("Rows removed for having no value for the weight variable '{weight}': {n}."),
                              n = n_weight_only, weight = weight_var)
                     })
                 }
@@ -1416,7 +1447,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     missing_text <- .("Missing values: no row had a missing value in any plotted variable.")
                     if (n_weight_only > 0) {
                         missing_text <- paste(missing_text,
-                            .fmt(.("{n} row(s) had no value for the weight variable '{weight}' and were removed."),
+                            .fmt(.("Rows removed for having no value for the weight variable '{weight}': {n}."),
                                  n = n_weight_only, weight = weight_var))
                     }
                 } else if (n_var_only > 0) {
@@ -1430,11 +1461,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     } else if (n_weight_na_total > 0) {
                         if (n_both_na > 0) {
                             missing_text <- paste(missing_text,
-                                .fmt(.("{total_w} row(s) had no value for the weight variable '{weight}' ({both} also had a missing plotted variable) and were removed."),
+                                .fmt(.("Rows removed for having no value for the weight variable '{weight}': {total_w} (also missing a plotted variable: {both})."),
                                      total_w = n_weight_na_total, weight = weight_var, both = n_both_na))
                         } else {
                             missing_text <- paste(missing_text,
-                                .fmt(.("A further {n} row(s) had no value for the weight variable '{weight}' and were removed."),
+                                .fmt(.("Further rows removed for having no value for the weight variable '{weight}': {n}."),
                                      n = n_weight_only, weight = weight_var))
                         }
                     }
@@ -1456,7 +1487,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     }
                     if (n_weight_only > 0) {
                         missing_text <- paste(missing_text,
-                            .fmt(.("A further {n} row(s) had no value for '{weight}' and were removed."),
+                            .fmt(.("Further rows removed for having no value for '{weight}': {n}."),
                                  n = n_weight_only, weight = weight_var))
                     }
                 }
@@ -1466,7 +1497,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 n_extra_zero <- if (!excl && n_var_only == 0) n_weight_zero - n_var_zero else n_weight_zero
                 if (n_extra_zero > 0) {
                     missing_text <- paste(missing_text,
-                        .fmt(.("{n} row(s) with weight 0 in '{weight}' were excluded from the diagram."),
+                        .fmt(.("Rows excluded from the diagram for a weight of 0 in '{weight}': {n}."),
                              n = n_extra_zero, weight = weight_var))
                 }
             }
@@ -1475,23 +1506,31 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .fmt(.("The diagram is based on the remaining {n} rows."), n = n_rows_after))
             }
 
-            # The option titles named here are the .a.yaml titles, which the
-            # catalogs already carry, so the same msgids are reused.
+            # The option names here are the labels the panel shows: the .a.yaml titles,
+            # except the two variable boxes, whose .u.yaml labels differ from them.
+            # Only options the user moved away from their default are "ignored";
+            # an empty variable box or an unticked checkbox is not.
             if (engine == "ggalluvial") {
-                ignored <- c(.("Fill by"), .("Marginal plots"))
-                if (isTRUE(self$options$sankeyStyle) &&
-                        !identical(self$options$curveType, "sigmoid")) {
-                    ignored <- c(ignored, .("Curve type (overridden to Sigmoid by Sankey styling)"))
-                }
-                engine_text <- .fmt(
+                ignored <- c(
+                    if (!identical(self$options$fill, "first_variable")) .("Fill by"),
+                    if (isTRUE(self$options$marg)) .("Marginal plots"),
+                    if (isTRUE(self$options$sankeyStyle) &&
+                            !identical(self$options$curveType, "sigmoid"))
+                        .("Curve type (overridden to Sigmoid by Sankey styling)"))
+                engine_text <- if (length(ignored)) .fmt(
                     .("Ignored by the GG Alluvial engine: {options}."),
                     options = paste(ignored, collapse = ", "))
             } else {
-                engine_text <- .fmt(
+                ignored <- c(
+                    if (!is.null(self$options$fillGgalluvial)) .("Fill Variable (GG Alluvial)"),
+                    if (!is.null(self$options$weight)) .("Weight Variable (Optional)"),
+                    if (isTRUE(self$options$labelNodes)) .("Node labels"),
+                    if (isTRUE(self$options$showCounts)) .("Counts on nodes"),
+                    if (isTRUE(self$options$sankeyStyle)) .("Sankey styling"),
+                    if (!identical(self$options$curveType, "cubic")) .("Curve type"))
+                engine_text <- if (length(ignored)) .fmt(
                     .("Ignored by the Easy Alluvial engine: {options}."),
-                    options = paste(c(.("Fill by (GG Alluvial)"), .("Weight variable"), .("Node labels"),
-                                      .("Counts on nodes"), .("Sankey styling"), .("Curve type")),
-                                    collapse = ", "))
+                    options = paste(ignored, collapse = ", "))
             }
 
             lines <- c(width_text, missing_text, engine_text)
@@ -1508,7 +1547,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     wpct_str <- round(100 * top$wpct, 1)
                     if (n_other_ties > 0L) {
                         .fmt(
-                            .("Largest weighted path: {path} (weight total {weight}, {wpct}% of weight; {n} of {total} rows, {pct}%; tied with {others} other path(s))."),
+                            if (n_other_ties == 1L) {
+                                .("Largest weighted path: {path} (weight total {weight}, {wpct}% of weight; {n} of {total} rows, {pct}%; tied with 1 other path).")
+                            } else {
+                                .("Largest weighted path: {path} (weight total {weight}, {wpct}% of weight; {n} of {total} rows, {pct}%; tied with {others} other paths).")
+                            },
                             path = top$path, n = top$n, total = n_cases, pct = round(100 * top$pct, 1),
                             weight = w_str, wpct = wpct_str, others = n_other_ties)
                     } else {
@@ -1520,7 +1563,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 } else {
                     if (n_other_ties > 0L) {
                         .fmt(
-                            .("Commonest path: {path} ({n} of {total} cases, {pct}%; tied with {others} other path(s))."),
+                            if (n_other_ties == 1L) {
+                                .("Commonest path: {path} ({n} of {total} cases, {pct}%; tied with 1 other path).")
+                            } else {
+                                .("Commonest path: {path} ({n} of {total} cases, {pct}%; tied with {others} other paths).")
+                            },
                             path = top$path, n = top$n, total = n_cases, pct = round(100 * top$pct, 1),
                             others = n_other_ties)
                     } else {
@@ -1723,10 +1770,10 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 html$setContent(" ")
                 html$setVisible(FALSE)
 
-                # Use shared validation logic. Every failure branch inside
-                # .validateAlluvialInputs() raises its own specific ERROR notice
-                # (too few variables / duplicate variables / no rows / a
-                # continuous variable / a variable not in the data).
+                # Use shared validation logic. Each failure jamovi can reach raises its
+                # own ERROR notice (too few or duplicate variables, no rows, a continuous
+                # variable, a variable not in the data); the out-of-range option backstops
+                # return FALSE silently, because jamovi enforces option types and bounds.
                 if (!private$.validateAlluvialInputs())
                     return()
 
@@ -1770,6 +1817,13 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 weight_var <- state$weight_var
                 mydata <- state$data
                 engine <- state$engine
+                if (engine == "easyalluvial" && !is.null(state$count_var) &&
+                        state$count_var %in% names(mydata)) {
+                    counts <- mydata[[state$count_var]]
+                    mydata <- mydata[rep(seq_len(nrow(mydata)), counts),
+                                     setdiff(names(mydata), state$count_var), drop = FALSE]
+                    rownames(mydata) <- NULL
+                }
 
                 fill <- self$options$fill
                 maxvars <- self$options$maxvars
@@ -1823,7 +1877,11 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         if (!is.null(flow_cols)) {
                             ea_args$col_vector_flow <- flow_cols
                         }
-                        if (enhanced_grad) {
+                        # easyalluvial 0.4.0, the version in jamovi's package snapshot,
+                        # has no flow_border_size: passing it there aborts the plot
+                        # with "unused argument".
+                        if (enhanced_grad && "flow_border_size" %in%
+                                names(formals(easyalluvial::alluvial_wide))) {
                             ea_args$flow_border_size <- 0.15
                         }
                     }
@@ -1984,7 +2042,7 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             }
 
             max_flows <- max(flow_counts)
-            keys <- c(.("Number of flows"), .("Distinct paths per 100 rows"))
+            keys <- c(.("Number of distinct paths"), .("Distinct paths per 100 rows"))
             data.frame(
                 comb_str = rep(comb_labels, 2L),
                 max_flows = rep(max_flows, 2L * n_steps),
@@ -2034,7 +2092,13 @@ alluvialClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         values = RColorBrewer::brewer.pal(8, "Blues")[c(4, 7)]
                     ) +
                     ggplot2::theme_minimal() +
-                    ggplot2::labs(x = "", y = "")
+                    ggplot2::labs(
+                        x = "", y = "",
+                        # Say what the dashed lines are, so 50 is not read as a recommended cut-off.
+                        caption = if (1500 %in% cond_data$hline)
+                            .("Dashed lines are reading guides, not statistical cut-offs: at 50 distinct paths per 100 rows a path holds two rows on average, and above 1500 paths a diagram is hard to read.")
+                        else
+                            .("The dashed line is a reading guide, not a statistical cut-off: at 50 distinct paths per 100 rows a path holds two rows on average."))
 
                 plot <- .quietly(private$.applyColorPalette(
                     plot, self$options$colorPalette, theme = theme))

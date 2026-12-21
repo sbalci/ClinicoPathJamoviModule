@@ -3,7 +3,7 @@
 #' @description
 #' Advanced outlier detection using multiple statistical methods from the easystats performance package.
 #' This function provides comprehensive outlier detection through univariate methods (Z-scores, IQR, confidence intervals),
-#' multivariate methods (Mahalanobis distance, MCD, OPTICS, LOF), and composite scoring across multiple algorithms.
+#' multivariate methods (Mahalanobis distance, MCD, ICS, OPTICS, LOF), and composite scoring across multiple algorithms.
 #' Complements existing data quality assessment modules with state-of-the-art outlier detection capabilities.
 #' Perfect for clinical research data quality control and preprocessing.
 #'
@@ -223,6 +223,20 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             as.integer(seed_val)
         },
 
+        # Share of the non-missing values held by the most frequent value.
+        .tiedShare = function(x) {
+            x <- x[!is.na(x)]
+            if (length(x) == 0L) return(0)
+            max(tabulate(match(x, unique(x)))) / length(x)
+        },
+
+        # A percentage rounded to two decimals, never "0" for a non-zero count
+        # (1 of 20001 rows used to print as "0% of observations").
+        .fmtRate = function(k, n) {
+            r <- round(100 * k / n, 2)
+            if (k > 0 && r == 0) "&lt;0.01" else r
+        },
+
         .accumulateMessage = function(msg, type = "WARNING") {
             private$.messages[[length(private$.messages) + 1L]] <- list(
                 type = type,
@@ -307,11 +321,10 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
 
         .run = function() {
             # Security note: all dynamic strings reaching HTML output are escaped
-            # via htmltools::htmlEscape() (all_set at L508/L510; col at L649/L654;
-            # mad_zero_vars/iqr_zero_vars/failed_methods at L1226/L1243/L1361;
-            # validation errors/warnings/info at L2660/L2674/L2688) or
-            # jmvcore::htmlEscape() (seed_text at L776). Keep escaping any new
-            # dynamic value interpolated into HTML.
+            # via htmltools::htmlEscape() (all_set, col, mad_zero_vars,
+            # iqr_zero_vars, failed_methods, validation errors/warnings/info) or
+            # jmvcore::htmlEscape() (seed_text). Keep escaping any new dynamic
+            # value interpolated into HTML.
             # Invalidate prior computed outputs before any validation return.
             private$.clearResultOutputs()
             self$results$plot$setState(NULL)
@@ -323,11 +336,11 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             if (is.null(self$options$vars) || length(self$options$vars) == 0) {
                 intro_msg <- paste0(
                     "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'><h3 style='margin-top: 0;'>",
-                    .("Welcome to Outlier Detection!"),
+                    .("Outlier Detection"),
                     "</h3><p><strong>",
                     .("Comprehensive outlier detection using easystats performance package"),
                     "</strong></p><p>",
-                    .("Complements existing ClinicoPath data quality modules with state-of-the-art detection methods"),
+                    .("Complements the ClinicoPath data quality analyses with established screening methods"),
                     "</p><h4>",
                     .("Required Variables:"),
                     "</h4><ol><li>",
@@ -337,13 +350,13 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     "</h4><ul><li>",
                     .("<strong>Univariate Methods:</strong> Z-scores (robust/standard), IQR, confidence intervals"),
                     "</li><li>",
-                    .("<strong>Multivariate Methods:</strong> Mahalanobis distance, MCD, OPTICS, LOF"),
+                    .("<strong>Multivariate Methods:</strong> Mahalanobis distance (classical and robust), MCD, OPTICS, LOF; ICS is included under All methods"),
                     "</li><li>",
                     .("<strong>Composite Scoring:</strong> Combines multiple methods for robust detection"),
                     "</li><li>",
                     .("<strong>All Methods:</strong> Comprehensive analysis using all available techniques"),
                     "</li></ul><h4>",
-                    .("Perfect For:"),
+                    .("Useful For:"),
                     "</h4><ul><li>",
                     .("<strong>Clinical Data Quality:</strong> Identify problematic observations in patient data"),
                     "</li><li>",
@@ -365,10 +378,20 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     "</li><li>",
                     .("<strong>Method Documentation:</strong> Detailed interpretation and citation guidance"),
                     "</li></ul><p style='font-size: 12px; opacity: 0.8; margin-top: 20px;'><em>",
-                    .("State-of-the-art outlier detection for clinical research and data quality control"),
+                    .("A screening tool: flagged observations are candidates to verify against source records, not errors by themselves"),
                     "</em></p></div>")
 
                 self$results$todo$setContent(intro_msg)
+                self$results$todo$setVisible(TRUE)
+                return()
+            } else if (self$options$method_category == "multivariate" &&
+                       length(self$options$vars) == 1L) {
+                # A partial selection, not an error: quiet guidance until a second
+                # variable is added (the reject() further down stays as a backstop).
+                self$results$todo$setContent(paste0(
+                    "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 15px; border-radius: 8px; color: inherit;'><p>",
+                    .("Multivariate methods compare variables jointly, so they need at least two variables. Add another variable, or choose Univariate methods to screen this one."),
+                    "</p></div>"))
                 self$results$todo$setVisible(TRUE)
                 return()
             } else {
@@ -489,7 +512,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 all_set <- private$.allMethodSet()
                 if (length(all_set$missing) > 0) {
                     private$.accumulateMessage(sprintf(
-                        .("<strong>Methods Excluded From \"All\":</strong> %d of the available techniques could not be included because their supporting packages are not installed with this module (%s). The analysis ran with %d method(s): %s. The composite proportion below is therefore computed over those methods only."),
+                        if (length(all_set$methods) == 1L) .("<strong>Methods Excluded From \"All\":</strong> %d of the available techniques could not be included because their supporting packages are not installed with this module (%s). The analysis ran with %d method: %s. The composite proportion below is therefore computed over that method only.") else .("<strong>Methods Excluded From \"All\":</strong> %d of the available techniques could not be included because their supporting packages are not installed with this module (%s). The analysis ran with %d methods: %s. The composite proportion below is therefore computed over those methods only."),
                         length(all_set$missing),
                         htmltools::htmlEscape(paste(all_set$missing, collapse = "; ")),
                         length(all_set$methods),
@@ -550,7 +573,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 if (any(failed))
                     jmvcore::reject(
                         .fmt(
-                            .("Variable '{var}' contains {n} non-missing value(s) that cannot be converted to numbers, so outlier detection cannot run on it. Correct those values or select a continuous variable."),
+                            if (sum(failed) == 1L) .("Variable '{var}' contains {n} non-missing value that cannot be converted to a number, so outlier detection cannot run on it. Correct that value or select a continuous variable.") else .("Variable '{var}' contains {n} non-missing values that cannot be converted to numbers, so outlier detection cannot run on it. Correct those values or select a continuous variable."),
                             var = var,
                             n = sum(failed)),
                         code = "non_numeric_variable")
@@ -614,16 +637,19 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 private$.accumulateMessage(small_msg)
             }
             
-            # 2. Skewness Check for Classical Symmetry/Normality-Assuming Methods
-            # Only trigger when a classical method is actually running (standard zscore,
-            # classical mahalanobis, composite, or all), and use standard population
-            # moment skewness b1 = m3 / m2^(3/2) (consistent n denominator).
-            skew_classical_only <- (self$options$method_category == "univariate" &&
-                                    self$options$univariate_methods == "zscore") ||
-                                   (self$options$method_category == "multivariate" &&
-                                    self$options$multivariate_methods == "mahalanobis")
+            # 2. Skewness check for the methods that assume a symmetric distribution,
+            # using the population moment skewness b1 = m3 / m2^(3/2) (n denominator).
+            # A long tail inflates the SD, so the standard Z-score flags FEWER
+            # valid tail values, while the median/MAD and quartile rules ignore the
+            # tail and flag MORE (lognormal(0, 1), n = 2000, threshold 3.29:
+            # standard Z 1.7%, Robust Z 8.1%). The advice therefore never points
+            # to a robust rule; it points to a transformation or clinical limits.
+            skew_univariate <- self$options$method_category == "univariate" &&
+                               self$options$univariate_methods %in% c("zscore", "zscore_robust", "iqr")
+            skew_distance <- self$options$method_category == "multivariate" &&
+                             self$options$multivariate_methods %in% c("mahalanobis", "mahalanobis_robust", "mcd")
             skew_mixed <- self$options$method_category %in% c("composite", "all")
-            if (skew_classical_only || skew_mixed) {
+            if (skew_univariate || skew_distance || skew_mixed) {
                  for (col in names(analysis_data)) {
                      if (is.numeric(analysis_data[[col]])) {
                          x <- analysis_data[[col]]
@@ -635,17 +661,15 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                              skew <- if (is.finite(m2) && m2 > 0) m3 / (m2^(3 / 2)) else NA_real_
 
                              if (!is.na(skew) && is.finite(skew) && abs(skew) > 2) {
-                                 if (skew_classical_only) {
-                                     private$.accumulateMessage(sprintf(
-                                         .("<strong>High Skewness:</strong> Variable %s is highly skewed (%.2f). Standard methods may flag valid values. Consider Robust Z-score."),
-                                         htmltools::htmlEscape(col), skew
-                                     ))
+                                 skew_template <- if (skew_univariate) {
+                                     .("<strong>High Skewness:</strong> Variable %s is highly skewed (%.2f). Rules that assume a symmetric distribution flag valid values in its long tail; the Robust Z-score and IQR rules flag more of them than the standard Z-score, whose SD the tail inflates. Consider a log-transformed variable or clinically defined limits.")
+                                 } else if (skew_distance) {
+                                     .("<strong>High Skewness:</strong> Variable %s is highly skewed (%.2f). Distance-based methods assume a symmetric (elliptical) distribution and flag valid values in its long tail, robust estimates more often than classical ones. Consider a log-transformed variable.")
                                  } else {
-                                     private$.accumulateMessage(sprintf(
-                                         .("<strong>High Skewness:</strong> Variable %s is highly skewed (%.2f). Classical components (such as Mahalanobis distance) may be affected by skewness; review per-method results in Method Comparison."),
-                                         htmltools::htmlEscape(col), skew
-                                     ))
+                                     .("<strong>High Skewness:</strong> Variable %s is highly skewed (%.2f). Methods that assume a symmetric distribution flag valid values in its long tail, robust ones (Robust Z-score, IQR, robust distances) more often than classical ones; review per-method results in Method Comparison and consider a log-transformed variable.")
                                  }
+                                 private$.accumulateMessage(sprintf(
+                                     skew_template, htmltools::htmlEscape(col), skew))
                              }
                          }
                      }
@@ -663,8 +687,6 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             sample_size_opt <- max(100, sample_size_opt)
 
             if (nrow(analysis_data) > min(5000, sample_threshold)) {
-                performance_msg <- NULL
-
                 # Only subsample (and permute via sample()) when sample_size_opt is
                 # strictly smaller than nrow(analysis_data). When sampleSize >= n,
                 # every row is retained so no subsampling actually happens.
@@ -716,9 +738,11 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             # .checkpoint() restarts too. Only the performance::check_outliers() call is wrapped,
             # in .perform_outlier_detection().
             outlier_results <- private$.perform_outlier_detection(analysis_data)
+            private$.noteMultivariateOnly(outlier_results)
 
             # Generate plain-language summary
-            plain_summary <- private$.generate_plain_summary(outlier_results, analysis_data, original_n)
+            plain_summary <- private$.generate_plain_summary(outlier_results, analysis_data, original_n,
+                                                             n_dropped = n_input - original_n)
 
             # Generate outputs with original dataset size
             # The flags depend on the seed when rows were subsampled, when MCD drew its random
@@ -828,7 +852,10 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 pct_label <- if (n_outliers > 0 && raw_pct < 0.05) "&lt;0.1%" else sprintf("%.1f%%", raw_pct)
 
                 private$.accumulateMessage(jmvcore::format(
-                    .("Analysis Complete: {count} observations analyzed, {flagged} outliers detected ({pct}) using {method}."),
+                    if (n_outliers == 1L)
+                        .("Analysis Complete: {count} observations analyzed, {flagged} outlier detected ({pct}) using {method}.")
+                    else
+                        .("Analysis Complete: {count} observations analyzed, {flagged} outliers detected ({pct}) using {method}."),
                     count = as.character(n_analyzed), flagged = as.character(n_outliers),
                     pct = pct_label, method = private$.get_method_description()
                 ), type = "INFO")
@@ -892,7 +919,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     row_ids <- row_ids[keep_idx]
                     is_outlier <- is_outlier[keep_idx]
                     plot_subtitle <- .fmt(
-                        .("Visual thinning: all {n_out} flagged outlier(s) and {n_norm} of {n_norm_tot} normal points shown"),
+                        if (length(out_idx) == 1L) .("Visual thinning: the {n_out} flagged outlier and {n_norm} of {n_norm_tot} normal points shown") else .("Visual thinning: all {n_out} flagged outliers and {n_norm} of {n_norm_tot} normal points shown"),
                         n_out = length(out_idx),
                         n_norm = length(thin_pos),
                         n_norm_tot = length(norm_idx)
@@ -905,7 +932,8 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 plot_data <- data.frame(
                     row_id = row_ids,
                     outlier_score = scores,
-                    status = factor(ifelse(is_outlier, "Outlier", "Normal"), levels = c("Normal", "Outlier"))
+                    status = factor(ifelse(is_outlier, "Outlier", "Normal"), levels = c("Normal", "Outlier"),
+                                    labels = c(.("Normal"), .("Outlier")))
                 )
 
                 # Create scatter plot using jamovi's global palette via ggtheme
@@ -934,7 +962,8 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 plot_data <- data.frame(
                     row_id = row_ids,
                     y_val = as.numeric(is_outlier),
-                    status = factor(ifelse(is_outlier, "Outlier", "Normal"), levels = c("Normal", "Outlier"))
+                    status = factor(ifelse(is_outlier, "Outlier", "Normal"), levels = c("Normal", "Outlier"),
+                                    labels = c(.("Normal"), .("Outlier")))
                 )
 
                 # Create deterministic binary classification plot
@@ -1009,7 +1038,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             if (length(overflow_vars) > 0L) {
                 jmvcore::reject(
                     .fmt(
-                        .("Variable(s) {vars} contain values whose magnitude overflows double-precision variance calculation (SD = Inf), so outlier statistics cannot be computed reliably. Rescale the variable(s) to standard units before running outlier detection."),
+                        if (length(overflow_vars) == 1L) .("Variable {vars} contains values whose magnitude overflows double-precision variance calculation (SD = Inf), so outlier statistics cannot be computed reliably. Rescale the variable to standard units before running outlier detection.") else .("Variables {vars} contain values whose magnitude overflows double-precision variance calculation (SD = Inf), so outlier statistics cannot be computed reliably. Rescale the variables to standard units before running outlier detection."),
                         vars = paste(overflow_vars, collapse = ", ")),
                     code = "numerical_overflow")
             }
@@ -1042,10 +1071,10 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         max_ci <- floor((1 - 2 / n_obs) * 1000) / 1000
                         ci_advice <- if (max_ci >= 0.90) {
                             .fmt(
-                                .("Lower the confidence level to at most {maxci} for this sample size, or choose the Equal-tailed interval or Robust Z-score method, which work at this sample size."),
+                                .("Lower the confidence level to at most {maxci} for this sample size, or choose the Robust Z-score or IQR method, which work at this sample size."),
                                 maxci = base::format(max_ci))
                         } else {
-                            .("Choose the Equal-tailed interval or Robust Z-score method, which work at this sample size.")
+                            .("Choose the Robust Z-score or IQR method, which work at this sample size.")
                         }
                         jmvcore::reject(
                             .fmt(
@@ -1070,18 +1099,32 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     } else {
                         max(0L, as.integer(nrow(data) - 1L - ceiling(ci * nrow(data))))
                     }
-                    interval_msg <- if (method == "eti") {
+                    # When (1 - ci) / 2 * (n - 1) <= 1 the type-7 quantiles sit between the
+                    # two smallest and the two largest order statistics (n <= 2001 at the
+                    # default 0.999), so the flags are the minimum and maximum of every
+                    # variable whatever the data are. HDI is rejected in the matching
+                    # regime because it flags nothing; here the flags exist but carry no
+                    # information, and that is stated as a strong warning.
+                    interval_msg <- if (method == "eti" && cap <= 2L) {
                         .fmt(
-                            .("<strong>How many values this method can flag:</strong> the equal-tailed interval places its bounds on the observed quantiles, so at a confidence level of {ci} with {n} observations it can flag at most about {cap} value(s) per variable, however many extreme values the data contain. On data with no extreme values it will usually flag close to that many anyway, because the bounds fall between the outermost observations. Use Robust Z-score or IQR if you need a count that responds to how far out the values are."),
+                            .("<strong>Flags are the minimum and maximum by construction:</strong> at a confidence level of {ci} with {n} observations the bounds of the equal-tailed interval fall between the two smallest and between the two largest values of each variable. The method therefore flags the lowest and the highest value of every variable (unless that value is tied), whatever the data contain, and the flags say nothing about whether those values are extreme. Another value can be flagged only from {needed} observations at this confidence level. Use Robust Z-score or IQR for a rule that responds to how far out the values are."),
+                            ci = base::format(ci), n = nrow(data),
+                            needed = as.integer(floor(round(2 / (1 - ci), 9))) + 2L
+                        )
+                    } else if (method == "eti") {
+                        .fmt(
+                            .("<strong>How many values this method can flag:</strong> the equal-tailed interval places its bounds on the observed quantiles, so at a confidence level of {ci} with {n} observations it can flag at most about {cap} values per variable, however many extreme values the data contain. On data with no extreme values it will usually flag close to that many anyway, because the bounds fall between the outermost observations. Use Robust Z-score or IQR if you need a count that responds to how far out the values are."),
                             ci = base::format(ci), n = nrow(data), cap = cap
                         )
                     } else {
                         .fmt(
-                            .("<strong>How many values this method can flag:</strong> the highest density interval places its bounds on the observed quantiles, so at a confidence level of {ci} with {n} observations it can flag at most about {cap} value(s) per variable, however many extreme values the data contain. On data with no extreme values it will usually flag close to that many anyway, because the bounds fall between the outermost observations. Use Robust Z-score or IQR if you need a count that responds to how far out the values are."),
+                            if (cap == 1L) .("<strong>How many values this method can flag:</strong> the highest density interval places its bounds on the observed quantiles, so at a confidence level of {ci} with {n} observations it can flag at most about {cap} value per variable, however many extreme values the data contain. On data with no extreme values it will usually flag close to that many anyway, because the bounds fall between the outermost observations. Use Robust Z-score or IQR if you need a count that responds to how far out the values are.") else .("<strong>How many values this method can flag:</strong> the highest density interval places its bounds on the observed quantiles, so at a confidence level of {ci} with {n} observations it can flag at most about {cap} values per variable, however many extreme values the data contain. On data with no extreme values it will usually flag close to that many anyway, because the bounds fall between the outermost observations. Use Robust Z-score or IQR if you need a count that responds to how far out the values are."),
                             ci = base::format(ci), n = nrow(data), cap = cap
                         )
                     }
-                    private$.accumulateMessage(interval_msg)
+                    private$.accumulateMessage(
+                        interval_msg,
+                        type = if (method == "eti" && cap <= 2L) "STRONG_WARNING" else "WARNING")
                 }
 
             } else if (method_category == "multivariate") {
@@ -1147,7 +1190,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     ci <- self$options$confidence_level
                     cap_ci <- as.integer(2 * ceiling(round((1 - ci) / 2 * (nrow(data) - 1), 9)))
                     private$.accumulateMessage(sprintf(
-                        .('<strong>Note on the Equal-Tailed Interval (CI) component:</strong> at confidence level %s with %d observations, the interval component places its bounds on the observed quantiles and flags up to about %d observation(s) per variable regardless of tail extremity.'),
+                        .('<strong>Note on the Equal-Tailed Interval (CI) component:</strong> at confidence level %s with %d observations, the interval component places its bounds on the observed quantiles and flags up to about %d observations per variable regardless of tail extremity.'),
                         base::format(ci), nrow(data), cap_ci))
                 }
             }
@@ -1181,14 +1224,14 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 if (method_category == "univariate") {
                     jmvcore::reject(
                         .fmt(
-                            .("Robust Z-score (MAD-based) cannot be computed because variable(s) {vars} have a median absolute deviation (MAD) of 0 (more than half of observations share the same value, such as zero-inflated or below-LOD measurements). Dividing by MAD = 0 would falsely flag every non-median value as infinite. Use Interquartile Range (IQR), Standard Z-score, or clinical cut-offs instead."),
+                            if (length(mad_zero_vars) == 1L) .("Robust Z-score (MAD-based) cannot be computed because variable {vars} has a median absolute deviation (MAD) of 0 (more than half of observations share the same value, such as zero-inflated or below-LOD measurements). Dividing by MAD = 0 would falsely flag every non-median value as infinite. Use Interquartile Range (IQR), Standard Z-score, or clinical cut-offs instead.") else .("Robust Z-score (MAD-based) cannot be computed because variables {vars} have a median absolute deviation (MAD) of 0 (more than half of observations share the same value, such as zero-inflated or below-LOD measurements). Dividing by MAD = 0 would falsely flag every non-median value as infinite. Use Interquartile Range (IQR), Standard Z-score, or clinical cut-offs instead."),
                             vars = paste(mad_zero_vars, collapse = ", ")),
                         code = "zero_mad_scale")
                 } else {
                     method <- setdiff(method, "zscore_robust")
                     dropped_methods <- c(dropped_methods, "zscore_robust")
                     private$.accumulateMessage(sprintf(
-                        .("<strong>Zero MAD (MAD = 0):</strong> Variable(s) %s have a median absolute deviation of 0 (more than half of observations share the same value, e.g., zero-inflated or below-LOD measurements). Robust Z-score was omitted from this run because dividing by MAD = 0 flags every non-median value as infinite."),
+                        if (length(mad_zero_vars) == 1L) .("<strong>Zero MAD (MAD = 0):</strong> Variable %s has a median absolute deviation of 0 (more than half of observations share the same value, e.g., zero-inflated or below-LOD measurements). Robust Z-score was omitted from this run because dividing by MAD = 0 flags every non-median value as infinite.") else .("<strong>Zero MAD (MAD = 0):</strong> Variables %s have a median absolute deviation of 0 (more than half of observations share the same value, e.g., zero-inflated or below-LOD measurements). Robust Z-score was omitted from this run because dividing by MAD = 0 flags every non-median value as infinite."),
                         htmltools::htmlEscape(paste(mad_zero_vars, collapse = ", "))
                     ))
                 }
@@ -1198,22 +1241,101 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 if (method_category == "univariate") {
                     jmvcore::reject(
                         .fmt(
-                            .("Interquartile Range (IQR) outlier detection cannot be computed because variable(s) {vars} have an interquartile range (IQR) of 0 because the first and third quartiles coincide. With IQR = 0, Tukey fences collapse onto Q1 = Q3 and would flag every differing observation with undefined distance. Use Standard Z-score or clinical cut-offs instead."),
+                            if (length(iqr_zero_vars) == 1L) .("Interquartile Range (IQR) outlier detection cannot be computed because variable {vars} has an interquartile range (IQR) of 0 because the first and third quartiles coincide. With IQR = 0, Tukey fences collapse onto Q1 = Q3 and would flag every differing observation with undefined distance. Use Standard Z-score or clinical cut-offs instead.") else .("Interquartile Range (IQR) outlier detection cannot be computed because variables {vars} have an interquartile range (IQR) of 0 because the first and third quartiles coincide. With IQR = 0, Tukey fences collapse onto Q1 = Q3 and would flag every differing observation with undefined distance. Use Standard Z-score or clinical cut-offs instead."),
                             vars = paste(iqr_zero_vars, collapse = ", ")),
                         code = "zero_iqr_scale")
                 } else {
                     method <- setdiff(method, "iqr")
                     dropped_methods <- c(dropped_methods, "iqr")
                     private$.accumulateMessage(sprintf(
-                        .("<strong>Zero IQR (IQR = 0):</strong> Variable(s) %s have an interquartile range of 0 because the first and third quartiles coincide. The IQR method was omitted from this run because zero-width Tukey fences collapse onto Q1 = Q3 and flag every differing value."),
+                        if (length(iqr_zero_vars) == 1L) .("<strong>Zero IQR (IQR = 0):</strong> Variable %s has an interquartile range of 0 because the first and third quartiles coincide. The IQR method was omitted from this run because zero-width Tukey fences collapse onto Q1 = Q3 and flag every differing value.") else .("<strong>Zero IQR (IQR = 0):</strong> Variables %s have an interquartile range of 0 because the first and third quartiles coincide. The IQR method was omitted from this run because zero-width Tukey fences collapse onto Q1 = Q3 and flag every differing value."),
                         htmltools::htmlEscape(paste(iqr_zero_vars, collapse = ", "))
                     ))
                 }
             }
 
+            # More than two thirds of the values tied at one value, IQR not zero. The
+            # quartile that is free then lies below the first quartile of the values on
+            # its side of the tie (it sits at their quantile 1 - 0.25 / m, m < 1/3 being
+            # their share), so the box holds the tied value and less than a quarter of
+            # the values beyond it, and the fences sort the minority instead of
+            # isolating rare values. With zeros and an exponential non-zero part at the
+            # default multiplier of 1.7 the fences flag 46 percent of the non-zero
+            # values at two thirds zeros, 61 percent at 70 percent and every one at 75
+            # percent, against 4 percent of an untied exponential sample (large-sample
+            # values; 44, 61, 100 and 4 percent simulated at n = 4000). The
+            # rule gets the treatment IQR = 0 already has: rejected when it is the
+            # selected method, omitted from the vote otherwise. Up to two thirds it
+            # still runs (60 percent zeros with an even non-zero part flags nothing)
+            # and carries the warning below.
+            tied_share <- vapply(data, private$.tiedShare, numeric(1))
+            tied_iqr_vars <- setdiff(names(data)[tied_share > 2 / 3], iqr_zero_vars)
+            if ("iqr" %in% method && length(tied_iqr_vars) > 0) {
+                if (method_category == "univariate") {
+                    jmvcore::reject(
+                        .fmt(
+                            .("The Interquartile Range (IQR) rule is not applied because more than two thirds of the observations of {vars} share one value. The quartiles then enclose that value and fewer than a quarter of the observations beyond it, so the fences would flag observations for differing from the common value and not for being extreme. Use Standard Z-score or clinical cut-offs for such a variable, or remove it from the selection."),
+                            vars = paste(tied_iqr_vars, collapse = ", ")),
+                        code = "tied_iqr_scale")
+                } else {
+                    method <- setdiff(method, "iqr")
+                    dropped_methods <- c(dropped_methods, "iqr")
+                    private$.accumulateMessage(.fmt(
+                        .("<strong>IQR rule not applied (heavily tied values):</strong> more than two thirds of the observations of {vars} share one value. The quartiles then enclose that value and fewer than a quarter of the observations beyond it, so the fences would flag observations for differing from the common value and not for being extreme. The IQR method was omitted from this run."),
+                        vars = htmltools::htmlEscape(paste(tied_iqr_vars, collapse = ", "))))
+                }
+            }
+
+            # MAD = 0 with the IQR rule still running: more than half of the values are
+            # tied and the fences are set by the values that differ.
+            half_tied_vars <- setdiff(mad_zero_vars, c(iqr_zero_vars, tied_iqr_vars))
+            if ("iqr" %in% method && length(half_tied_vars) > 0) {
+                private$.accumulateMessage(.fmt(
+                    .("<strong>Heavily tied values:</strong> more than half of the observations of {vars} share one value, so the IQR fences are set by the few values that differ and the IQR method can flag most of them. For such a variable its flags describe the tied distribution and are not evidence that the flagged values are errors."),
+                    vars = htmltools::htmlEscape(paste(half_tied_vars, collapse = ", "))))
+            }
+
+            # Classical Mahalanobis distance has its own Samuelson-type bound: with
+            # the sample mean and covariance no squared distance can exceed
+            # (n - 1)^2 / n, while the cut-off is qchisq(0.999, p) (performance's
+            # default; no threshold is passed for it). Below the crossing the
+            # method cannot flag any row (n = 15, p = 2: 13.07 against 13.82).
+            if ("mahalanobis" %in% method && ncol(data) >= 2L && nrow(data) >= 2L) {
+                n_mah <- nrow(data)
+                p_mah <- ncol(data)
+                d2_max <- (n_mah - 1)^2 / n_mah
+                d2_cut <- stats::qchisq(0.999, p_mah)
+                if (d2_max <= d2_cut) {
+                    b <- 2 + d2_cut
+                    n_needed <- floor((b + sqrt(b^2 - 4)) / 2) + 1
+                    private$.accumulateMessage(.fmt(
+                        .("<strong>Mahalanobis distance cannot flag at this sample size:</strong> with {n} complete cases no squared Mahalanobis distance can exceed {dmax}, which is below the cut-off of {cutoff} for {p} variables, so Mahalanobis distance flags no observation whatever the data contain. It needs at least {needed} complete cases; use Minimum covariance determinant (MCD) as a cross-check."),
+                        n = n_mah, p = p_mah, needed = n_needed,
+                        dmax = sprintf("%.2f", d2_max), cutoff = sprintf("%.2f", d2_cut)),
+                        type = "STRONG_WARNING")
+                }
+            }
+
+            # The covariance-based methods invert the covariance matrix. A duplicated
+            # column, a unit conversion or a total of its parts makes it singular, and
+            # the run used to stop on the raw LAPACK text ("dgesv: system is exactly
+            # singular") with advice about infinite values.
+            if (ncol(data) >= 2L && nrow(data) > ncol(data) &&
+                any(c("mahalanobis", "mcd", "ics") %in% method)) {
+                qr_cor <- qr(stats::cor(data))
+                if (qr_cor$rank < ncol(data)) {
+                    redundant <- names(data)[qr_cor$pivot[seq.int(qr_cor$rank + 1L, ncol(data))]]
+                    jmvcore::reject(
+                        .fmt(
+                            if (length(redundant) == 1L) .("Variable {vars} can be computed exactly from the other selected variables (for example a duplicated column, a unit conversion or a total of its parts), so the covariance matrix cannot be inverted and the distance-based methods cannot run. Remove the redundant variable and run the analysis again.") else .("Variables {vars} can be computed exactly from the other selected variables (for example a duplicated column, a unit conversion or a total of its parts), so the covariance matrix cannot be inverted and the distance-based methods cannot run. Remove the redundant variables and run the analysis again."),
+                            vars = paste(redundant, collapse = ", ")),
+                        code = "collinear_variables")
+                }
+            }
+
             if (length(method) == 0L) {
                 jmvcore::reject(
-                    .("No applicable outlier detection method remained after excluding methods whose scale estimate (MAD or IQR) was zero. Choose Standard Z-score or inspect the variable distribution with clinical cut-offs."),
+                    .("No applicable outlier detection method remained after excluding the methods that cannot be used when more than half of the values of a variable are tied. Choose Standard Z-score or inspect the variable distribution with clinical cut-offs."),
                     code = "no_applicable_methods")
             }
 
@@ -1364,7 +1486,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         }
                     } else if (length(failed_methods) > 0) {
                         private$.accumulateMessage(sprintf(
-                            .("<strong>Method(s) Failed to Classify:</strong> %s returned NA for all %d observations and were excluded from the composite proportion and method-agreement count."),
+                            if (length(failed_methods) == 1L) .("<strong>Method Failed to Classify:</strong> %s returned NA for all %d observations and was excluded from the composite proportion and method-agreement count.") else .("<strong>Methods Failed to Classify:</strong> %s returned NA for all %d observations and were excluded from the composite proportion and method-agreement count."),
                             htmltools::htmlEscape(paste(vapply(failed_methods, private$.methodTitle, ""), collapse = ", ")),
                             nrow(data)
                         ))
@@ -1545,6 +1667,31 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
         # Human-readable statement of the cut-off actually applied, for the
         # explanatory text. Kept in one place so the wording cannot drift from
         # the value that was passed to check_outliers().
+        # Every cut-off applied in this run, for the copy-ready report sentence.
+        # Distance methods use performance's default qchisq(0.999, p); OPTICS,
+        # LOF and ICS use that package's own defaults.
+        .cutoffs_in_force = function(methods, p) {
+            parts <- character(0)
+            if (any(methods %in% c("zscore", "zscore_robust")))
+                parts <- c(parts, paste0("Z = ", base::format(self$options$zscore_threshold)))
+            if ("iqr" %in% methods)
+                parts <- c(parts, .pasteT(.("IQR multiplier {val}"), val = base::format(self$options$iqr_multiplier)))
+            if (any(methods %in% c("ci", "eti", "hdi")))
+                parts <- c(parts, .pasteT(.("confidence level {val}"), val = base::format(self$options$confidence_level)))
+            if (any(methods %in% c("mahalanobis", "mahalanobis_robust", "mcd")))
+                parts <- c(parts, .pasteT(.("squared distance above {val} (chi-square 0.999 quantile, {p} df)"),
+                                          val = sprintf("%.2f", stats::qchisq(0.999, p)), p = p))
+            other <- c(optics = "OPTICS", lof = "LOF", ics = "ICS")
+            other <- other[names(other) %in% methods]
+            if (length(other) > 0L)
+                parts <- c(parts, .pasteT(.("package defaults for {methods}"),
+                                          methods = paste(other, collapse = ", ")))
+            if (self$options$method_category %in% c("composite", "all"))
+                parts <- c(parts, .pasteT(.("flagged by at least {v1}% of the methods used"),
+                                          v1 = round(self$options$composite_threshold * 100)))
+            paste(parts, collapse = "; ")
+        },
+
         .threshold_in_force = function() {
             mcat <- self$options$method_category
             if (mcat == "univariate") {
@@ -1824,7 +1971,39 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             return(as.numeric(as.logical(outlier_results)))
         },
 
-        .generate_plain_summary = function(outlier_results, data, original_n = NULL) {
+        # The composite vote counts two per-variable rules and one joint rule. At
+        # the default threshold a row needs two flags, so a row that is unusual
+        # only as a combination of values (Mahalanobis alone; height and weight
+        # each within 2.4 SD, squared distance 113 against a cut-off of 13.8) is
+        # never counted. The vote is unchanged; the rows it leaves out are named.
+        .noteMultivariateOnly = function(outlier_results) {
+            if (self$options$method_category != "composite" || !is.list(outlier_results))
+                return(invisible(NULL))
+            od <- outlier_results$outlier_data
+            if (!is.data.frame(od) || !"Outlier_Mahalanobis" %in% names(od))
+                return(invisible(NULL))
+            flag_cols <- grep("^Outlier_", names(od), value = TRUE)
+            n_methods <- sum(!vapply(od[flag_cols], function(x) all(is.na(x)), logical(1)))
+            proportion <- private$.compute_outlier_proportion(outlier_results)
+            only_joint <- od$Outlier_Mahalanobis == 1 &
+                rowSums(od[, flag_cols, drop = FALSE], na.rm = TRUE) == 1 &
+                proportion < self$options$composite_threshold
+            missed <- sum(only_joint, na.rm = TRUE)
+            if (missed == 0L)
+                return(invisible(NULL))
+            reach <- base::format(floor(100 / n_methods) / 100)
+            private$.accumulateMessage(if (missed == 1L) {
+                .fmt(
+                    .("<strong>Unusual only in combination:</strong> 1 observation is flagged by Mahalanobis distance but is not counted as an outlier, because none of its values is extreme on its own and the composite threshold needs more than one method to agree. To list it, choose the Multivariate method category or lower the composite threshold to {reach}."),
+                    reach = reach)
+            } else {
+                .fmt(
+                    .("<strong>Unusual only in combination:</strong> {k} observations are flagged by Mahalanobis distance but are not counted as outliers, because none of their values is extreme on its own and the composite threshold needs more than one method to agree. To list them, choose the Multivariate method category or lower the composite threshold to {reach}."),
+                    k = missed, reach = reach)
+            })
+        },
+
+        .generate_plain_summary = function(outlier_results, data, original_n = NULL, n_dropped = 0L) {
             # Generate plain-language summary for clinical users
 
             n_total <- nrow(data)
@@ -1880,23 +2059,23 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 is_elevated <- raw_pct > max(expected_pct * 1.5, expected_pct + 0.5)
                 if (!is_elevated) {
                     clinical_context <- sprintf(
-                        .("The observed flag rate (%s) is consistent with or near the large-sample normal-distribution expectation (~%s%% across %d independent variable(s) at %s). Flagged values may reflect normal tail variation or genuine extreme values; review them individually against source records."),
+                        if (n_vars == 1L) .("The observed flag rate (%s) is consistent with or near the large-sample normal-distribution expectation (~%s%% across %d independent variable at %s). Flagged values may reflect normal tail variation or genuine extreme values; review them individually against source records.") else .("The observed flag rate (%s) is consistent with or near the large-sample normal-distribution expectation (~%s%% across %d independent variables at %s). Flagged values may reflect normal tail variation or genuine extreme values; review them individually against source records."),
                         pct_summary, exp_lbl, n_vars, private$.threshold_in_force()
                     )
-                    action_text <- .pasteT(.("Review the {nOutliers} flagged observation(s) below against source records to distinguish data entry errors or measurement artifacts from expected tail variation."), nOutliers = n_outliers)
+                    action_text <- .pasteT(if (n_outliers == 1L) .("Review the {nOutliers} flagged observation below against source records to distinguish data entry errors or measurement artifacts from expected tail variation.") else .("Review the {nOutliers} flagged observations below against source records to distinguish data entry errors or measurement artifacts from expected tail variation."), nOutliers = n_outliers)
                 } else {
                     clinical_context <- sprintf(
-                        .("The observed flag rate (%s) exceeds the large-sample normal-distribution expectation (~%s%% across %d independent variable(s) at %s). This pattern is consistent with heavier tails or skewness than a normal distribution, distinct clinical subgroups, or data quality issues (in samples below n = 500, finite-sample estimation error also shifts flag rates)."),
+                        if (n_vars == 1L) .("The observed flag rate (%s) exceeds the large-sample normal-distribution expectation (~%s%% across %d independent variable at %s). This pattern is consistent with heavier tails or skewness than a normal distribution, distinct clinical subgroups, or data quality issues (in samples below n = 500, finite-sample estimation error also shifts flag rates).") else .("The observed flag rate (%s) exceeds the large-sample normal-distribution expectation (~%s%% across %d independent variables at %s). This pattern is consistent with heavier tails or skewness than a normal distribution, distinct clinical subgroups, or data quality issues (in samples below n = 500, finite-sample estimation error also shifts flag rates)."),
                         pct_summary, exp_lbl, n_vars, private$.threshold_in_force()
                     )
-                    action_text <- .pasteT(.("Review the {nOutliers} flagged observation(s) below. Verify source records, inspect variable distributions for skewness or subgroups, and confirm that the chosen threshold ({v1}) matches your screening goal."), nOutliers = n_outliers, v1 = private$.threshold_in_force())
+                    action_text <- .pasteT(if (n_outliers == 1L) .("Review the {nOutliers} flagged observation below. Verify source records, inspect variable distributions for skewness or subgroups, and confirm that the chosen threshold ({v1}) matches your screening goal.") else .("Review the {nOutliers} flagged observations below. Verify source records, inspect variable distributions for skewness or subgroups, and confirm that the chosen threshold ({v1}) matches your screening goal."), nOutliers = n_outliers, v1 = private$.threshold_in_force())
                 }
             } else {
                 clinical_context <- sprintf(
-                    .("%d observation(s) (%s) exceeded the selected detection rule (%s). Whether this rate is high depends on the threshold in force, the number of variables, and the underlying distribution; these methods identify observations far from the bulk of the data but cannot distinguish data entry errors from skewness, subgroups, or genuine clinical extremes."),
+                    if (n_outliers == 1L) .("%d observation (%s) exceeded the selected detection rule (%s). Whether this rate is high depends on the threshold in force, the number of variables, and the underlying distribution; these methods identify observations far from the bulk of the data but cannot distinguish data entry errors from skewness, subgroups, or genuine clinical extremes.") else .("%d observations (%s) exceeded the selected detection rule (%s). Whether this rate is high depends on the threshold in force, the number of variables, and the underlying distribution; these methods identify observations far from the bulk of the data but cannot distinguish data entry errors from skewness, subgroups, or genuine clinical extremes."),
                     n_outliers, pct_summary, private$.threshold_in_force()
                 )
-                action_text <- .pasteT(.("Review the {nOutliers} flagged observation(s) below against source records before considering exclusion, and compare individual methods in Method Comparison where available."), nOutliers = n_outliers)
+                action_text <- .pasteT(if (n_outliers == 1L) .("Review the {nOutliers} flagged observation below against source records before considering exclusion, and compare individual methods in Method Comparison where available.") else .("Review the {nOutliers} flagged observations below against source records before considering exclusion, and compare individual methods in Method Comparison where available."), nOutliers = n_outliers)
             }
 
             # Method description in plain language matching ONLY the methods that ACTUALLY classified rows
@@ -1951,29 +2130,48 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     .pasteT(.("{specificMethod} (considering relationships between variables)"), specificMethod = specific_method)
                 },
                 "composite" = if (length(active_methods) == 1L) {
-                    .pasteT(.("{activeMethods} (sole active method after excluding {nOmitted} method(s) that could not be computed on these data)"), activeMethods = format_method_list(active_methods), nOmitted = n_omitted)
+                    .pasteT(if (n_omitted == 1L) .("{activeMethods} (sole active method after excluding {nOmitted} method that could not be computed on these data)") else .("{activeMethods} (sole active method after excluding {nOmitted} methods that could not be computed on these data)"), activeMethods = format_method_list(active_methods), nOmitted = n_omitted)
                 } else if (n_omitted > 0L) {
-                    .pasteT(.("multiple detection methods combined for robust identification ({activeMethods}; {nOmitted} additional method(s) could not be computed on these data and were excluded)"), activeMethods = format_method_list(active_methods), nOmitted = n_omitted)
+                    .pasteT(if (n_omitted == 1L) .("multiple detection methods combined for robust identification ({activeMethods}; {nOmitted} additional method could not be computed on these data and was excluded)") else .("multiple detection methods combined for robust identification ({activeMethods}; {nOmitted} additional methods could not be computed on these data and were excluded)"), activeMethods = format_method_list(active_methods), nOmitted = n_omitted)
                 } else {
                     .pasteT(.("multiple detection methods combined for robust identification ({activeMethods})"), activeMethods = format_method_list(active_methods))
                 },
                 "all" = if (length(active_methods) == 1L) {
-                    .pasteT(.("{activeMethods} (sole active method after excluding {nOmitted} method(s) that could not be computed on these data)"), activeMethods = format_method_list(active_methods), nOmitted = n_omitted)
+                    .pasteT(if (n_omitted == 1L) .("{activeMethods} (sole active method after excluding {nOmitted} method that could not be computed on these data)") else .("{activeMethods} (sole active method after excluding {nOmitted} methods that could not be computed on these data)"), activeMethods = format_method_list(active_methods), nOmitted = n_omitted)
                 } else if (n_omitted > 0L) {
-                    .pasteT(.("a comprehensive set of {nActiveMethods} active detection methods ({activeMethods}; {nOmitted} additional method(s) could not be computed on these data and were excluded)"), nActiveMethods = length(active_methods), activeMethods = format_method_list(active_methods), nOmitted = n_omitted)
+                    .pasteT(if (n_omitted == 1L) .("a comprehensive set of {nActiveMethods} active detection methods ({activeMethods}; {nOmitted} additional method could not be computed on these data and was excluded)") else .("a comprehensive set of {nActiveMethods} active detection methods ({activeMethods}; {nOmitted} additional methods could not be computed on these data and were excluded)"), nActiveMethods = length(active_methods), activeMethods = format_method_list(active_methods), nOmitted = n_omitted)
                 } else {
                     .pasteT(.("a comprehensive set of {nActiveMethods} active detection methods ({activeMethods})"), nActiveMethods = length(active_methods), activeMethods = format_method_list(active_methods))
                 },
                 .("standard statistical methods")
             )
 
+            # What the composite vote requires at the threshold in force. With two
+            # active methods the default 0.5 is "either method"; with three it is
+            # "two of three", which a joint-only outlier cannot reach.
+            vote_text <- NULL
+            if (self$options$method_category == "composite" && length(active_methods) >= 2L) {
+                n_m <- length(active_methods)
+                needed <- max(1L, as.integer(ceiling(round(threshold * n_m, 9))))
+                vote_text <- if (needed <= 1L) {
+                    .fmt(.("<strong>How the vote works:</strong> an observation is counted when any 1 of the {m} methods flags it, so the methods are not required to agree at this threshold."),
+                         m = n_m)
+                } else if ("mahalanobis" %in% active_methods) {
+                    .fmt(.("<strong>How the vote works:</strong> an observation is counted when at least {needed} of the {m} methods flag it. Mahalanobis distance is the only one of them that looks at the variables together, so an observation that is unusual only as a combination of values is not counted at this threshold."),
+                         needed = needed, m = n_m)
+                } else {
+                    .fmt(.("<strong>How the vote works:</strong> an observation is counted when at least {needed} of the {m} methods flag it."),
+                         needed = needed, m = n_m)
+                }
+            }
+
             # Create the summary HTML
             # library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: one whole sentence per case; the
             #   caveat is its own sentence, joined in code
             found_text <- if (subsampled) {
-                .pasteT(.("<strong>What we found:</strong> In a random subsample of {nTotal} observations drawn from the {originalN}-observation dataset across {nVars} variable(s), we identified {nOutliers} potential outlier(s) ({pctSummary}) using {methodDesc}."), nTotal = n_total, originalN = original_n, nVars = n_vars, nOutliers = n_outliers, pctSummary = pct_summary, methodDesc = method_desc)
+                .pasteT(if (n_vars == 1L && n_outliers == 1L) .("<strong>What we found:</strong> In a random subsample of {nTotal} observations drawn from the {originalN}-observation dataset across {nVars} variable, we identified {nOutliers} potential outlier ({pctSummary}) using {methodDesc}.") else if (n_vars == 1L) .("<strong>What we found:</strong> In a random subsample of {nTotal} observations drawn from the {originalN}-observation dataset across {nVars} variable, we identified {nOutliers} potential outliers ({pctSummary}) using {methodDesc}.") else if (n_outliers == 1L) .("<strong>What we found:</strong> In a random subsample of {nTotal} observations drawn from the {originalN}-observation dataset across {nVars} variables, we identified {nOutliers} potential outlier ({pctSummary}) using {methodDesc}.") else .("<strong>What we found:</strong> In a random subsample of {nTotal} observations drawn from the {originalN}-observation dataset across {nVars} variables, we identified {nOutliers} potential outliers ({pctSummary}) using {methodDesc}."), nTotal = n_total, originalN = original_n, nVars = n_vars, nOutliers = n_outliers, pctSummary = pct_summary, methodDesc = method_desc)
             } else {
-                .pasteT(.("<strong>What we found:</strong> In your dataset of {nTotal} observations across {nVars} variable(s), we identified {nOutliers} potential outlier(s) ({pctSummary}) using {methodDesc}."), nTotal = n_total, nVars = n_vars, nOutliers = n_outliers, pctSummary = pct_summary, methodDesc = method_desc)
+                .pasteT(if (n_vars == 1L && n_outliers == 1L) .("<strong>What we found:</strong> In your dataset of {nTotal} observations across {nVars} variable, we identified {nOutliers} potential outlier ({pctSummary}) using {methodDesc}.") else if (n_vars == 1L) .("<strong>What we found:</strong> In your dataset of {nTotal} observations across {nVars} variable, we identified {nOutliers} potential outliers ({pctSummary}) using {methodDesc}.") else if (n_outliers == 1L) .("<strong>What we found:</strong> In your dataset of {nTotal} observations across {nVars} variables, we identified {nOutliers} potential outlier ({pctSummary}) using {methodDesc}.") else .("<strong>What we found:</strong> In your dataset of {nTotal} observations across {nVars} variables, we identified {nOutliers} potential outliers ({pctSummary}) using {methodDesc}."), nTotal = n_total, nVars = n_vars, nOutliers = n_outliers, pctSummary = pct_summary, methodDesc = method_desc)
             }
             action_para <- if (n_outliers == 0) {
                 paste0("<p>", .pasteT(.("<strong>What this means:</strong> {actionText}"), actionText = action_text), "</p>")
@@ -1986,6 +2184,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     "<p>",
                     paste(c(found_text, sampling_caveat), collapse = " "),
                     "</p><p>",
+                    if (!is.null(vote_text)) paste0(vote_text, "</p><p>"),
                     .pasteT(.("<strong>Clinical interpretation:</strong> {clinicalContext}"), clinicalContext = clinical_context),
                     "</p>",
                     action_para),
@@ -2000,19 +2199,25 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             # Add copy-ready report sentence (compose complete translated sentences without trailing-space splices)
             report_main <- if (subsampled) {
                 .pasteT(
-                    .("Outlier detection analysis was performed on a random subsample of {nTotal} observations from a dataset of {originalN} across {nVars} variable(s) using {methodDesc}. A total of {nOutliers} outlier(s) were identified ({pctReport} of the observations analyzed)."),
+                    if (n_vars == 1L && n_outliers == 1L) .("Outlier detection analysis was performed on a random subsample of {nTotal} observations from a dataset of {originalN} across {nVars} variable using {methodDesc}. A total of {nOutliers} outlier was identified ({pctReport} of the observations analyzed).") else if (n_vars == 1L) .("Outlier detection analysis was performed on a random subsample of {nTotal} observations from a dataset of {originalN} across {nVars} variable using {methodDesc}. A total of {nOutliers} outliers were identified ({pctReport} of the observations analyzed).") else if (n_outliers == 1L) .("Outlier detection analysis was performed on a random subsample of {nTotal} observations from a dataset of {originalN} across {nVars} variables using {methodDesc}. A total of {nOutliers} outlier was identified ({pctReport} of the observations analyzed).") else .("Outlier detection analysis was performed on a random subsample of {nTotal} observations from a dataset of {originalN} across {nVars} variables using {methodDesc}. A total of {nOutliers} outliers were identified ({pctReport} of the observations analyzed)."),
                     nTotal = n_total, originalN = original_n, nVars = n_vars,
                     methodDesc = method_desc, nOutliers = n_outliers, pctReport = pct_report
                 )
             } else {
                 .pasteT(
-                    .("Outlier detection analysis was performed on {nTotal} observations across {nVars} variable(s) using {methodDesc}. A total of {nOutliers} outlier(s) were identified ({pctReport} of the observations analyzed)."),
+                    if (n_vars == 1L && n_outliers == 1L) .("Outlier detection analysis was performed on {nTotal} observations across {nVars} variable using {methodDesc}. A total of {nOutliers} outlier was identified ({pctReport} of the observations analyzed).") else if (n_vars == 1L) .("Outlier detection analysis was performed on {nTotal} observations across {nVars} variable using {methodDesc}. A total of {nOutliers} outliers were identified ({pctReport} of the observations analyzed).") else if (n_outliers == 1L) .("Outlier detection analysis was performed on {nTotal} observations across {nVars} variables using {methodDesc}. A total of {nOutliers} outlier was identified ({pctReport} of the observations analyzed).") else .("Outlier detection analysis was performed on {nTotal} observations across {nVars} variables using {methodDesc}. A total of {nOutliers} outliers were identified ({pctReport} of the observations analyzed)."),
                     nTotal = n_total, nVars = n_vars,
                     methodDesc = method_desc, nOutliers = n_outliers, pctReport = pct_report
                 )
             }
+            # A methods sentence must be reproducible: state every cut-off in force
+            # and the rows lost to listwise deletion.
             report_parts <- c(
                 report_main,
+                .pasteT(.("Cut-offs in force: {cutoffs}."),
+                        cutoffs = private$.cutoffs_in_force(active_methods, ncol(data))),
+                if (n_dropped == 1L) .("1 row with a missing or infinite value in a selected variable was excluded before the analysis.")
+                else if (n_dropped > 1L) .pasteT(.("{nDropped} rows with a missing or infinite value in a selected variable were excluded before the analysis."), nDropped = n_dropped),
                 if (subsampled) .("Because a subsample was analyzed, this count is a lower bound on the outliers present in the full dataset."),
                 if (n_outliers == 0) .("No observations exceeded the detection thresholds applied.")
                 else .("Flagged observations should be verified against source records before exclusion.")
@@ -2087,7 +2292,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             threshold <- self$options$composite_threshold
             n_outliers <- sum(outlier_df$Proportion_Outlier >= threshold, na.rm = TRUE)
             total_n <- if (!is.null(original_n)) original_n else nrow(data)
-            outlier_rate <- round(n_outliers / nrow(outlier_df) * 100, 2)
+            outlier_rate <- private$.fmtRate(n_outliers, nrow(outlier_df))
 
             is_sampled_tbl <- !is.null(original_n) && original_n != nrow(outlier_df)
             summary_note <- if (is_sampled_tbl) {
@@ -2159,6 +2364,9 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         "text"
                     } else if (is.logical(vec)) {
                         "text"
+                    } else if (startsWith(raw_col, "Outlier_")) {
+                        # A 0/1 flag: integer, so it is never shown with decimals.
+                        "integer"
                     } else if (is.numeric(vec)) {
                         "number"
                     } else {
@@ -2194,6 +2402,8 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                             vals[[ck]] <- .descriptivesCellText(v)
                         } else if (is.logical(v)) {
                             vals[[ck]] <- if (isTRUE(v)) .("Yes") else .("No")
+                        } else if (is.numeric(v) && startsWith(raw_col, "Outlier_")) {
+                            vals[[ck]] <- if (is.finite(v)) as.integer(v) else ""
                         } else if (is.numeric(v)) {
                             vals[[ck]] <- if (is.finite(v)) as.numeric(v) else ""
                         } else {
@@ -2215,6 +2425,8 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     .("Row numbers refer to the original dataset. Verify each flagged value against source records before excluding it.")
                 }
                 tbl$setNote("summary", paste(summary_note, cap_note, row_note), init = FALSE)
+                if (any(startsWith(orig_cols, "Distance_")))
+                    tbl$setNote("scores", .("Score columns are on each method's own scale: the largest absolute Z across the selected variables for the Z-scores, the squared distance compared with a chi-square cut-off for Mahalanobis distance and MCD, and the value each other method compares with its own cut-off."), init = FALSE)
             } else {
                 tbl$setNote("summary", .pasteT(.("{summaryNote} No observation reached the outlier threshold, so there is nothing to list here."), summaryNote = summary_note), init = FALSE)
             }
@@ -2268,7 +2480,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
 
                     active_cols <- setdiff(valid_cols, failed_cols)
                     if (length(failed_cols) > 0L) {
-                        tbl$setNote("unclassified_methods", .pasteT(.("Method(s) Not Classified: {failedCols} returned NA for all observations and are shown blank and excluded from the agreement denominator below."), failedCols = paste(vapply(failed_cols, private$.methodTitle, ""), collapse = ", ")), init = FALSE)
+                        tbl$setNote("unclassified_methods", .pasteT(if (length(failed_cols) == 1L) .("Method Not Classified: {failedCols} returned NA for all observations and is shown blank and excluded from the agreement denominator below.") else .("Methods Not Classified: {failedCols} returned NA for all observations and are shown blank and excluded from the agreement denominator below."), failedCols = paste(vapply(failed_cols, private$.methodTitle, ""), collapse = ", ")), init = FALSE)
                     }
                     if (length(active_cols) > 0L) {
                         flags <- as.matrix(detailed_data[, active_cols, drop = FALSE])
@@ -2278,7 +2490,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         n_none <- sum(hits == 0)
                         n_all <- sum(hits == n_meth)
                         n_some <- n_total - n_none - n_all
-                        tbl$setNote("agreement", .pasteT(.("Agreement Between Methods: Of the {nTotal} observations analyzed, {nAll} were flagged by all {nMeth} active method(s), {nSome} by some but not all of them, and {nNone} by none. Observations in the middle group are the ones the methods disagree about; which of them count as outliers here is decided entirely by the composite threshold."), nTotal = n_total, nAll = n_all, nMeth = n_meth, nSome = n_some, nNone = n_none), init = FALSE)
+                        tbl$setNote("agreement", .pasteT(if (n_meth == 1L) .("Agreement Between Methods: Of the {nTotal} observations analyzed, {nAll} were flagged by the {nMeth} active method, {nSome} by some but not all of them, and {nNone} by none. Observations in the middle group are the ones the methods disagree about; which of them count as outliers here is decided entirely by the composite threshold.") else .("Agreement Between Methods: Of the {nTotal} observations analyzed, {nAll} were flagged by all {nMeth} active methods, {nSome} by some but not all of them, and {nNone} by none. Observations in the middle group are the ones the methods disagree about; which of them count as outliers here is decided entirely by the composite threshold."), nTotal = n_total, nAll = n_all, nMeth = n_meth, nSome = n_some, nNone = n_none), init = FALSE)
                     }
                 }
             }
@@ -2299,7 +2511,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
             n_remaining <- as.integer(n_analyzed - n_outliers)
             exclusion_prop <- if (n_analyzed > 0L) n_outliers / n_analyzed else ""
             retention_prop <- if (n_analyzed > 0L) n_remaining / n_analyzed else ""
-            exclusion_rate <- round(n_outliers / n_analyzed * 100, 2)
+            exclusion_rate <- private$.fmtRate(n_outliers, n_analyzed)
             is_sampled <- !is.null(original_n) && original_n != n_analyzed
 
             es <- self$results$exclusion_summary
@@ -2370,7 +2582,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 exclusion_html <- paste0(
                     exclusion_html,
                     "<li>",
-                    .pasteT(.("<strong>Observed vs expected:</strong> {exclusionRate}% of the observations analyzed were flagged. At the threshold in force ({v1}), a large sample from a normal distribution would produce about {v2}% flags across {data} variable(s), assuming independent variables. Correlation changes this benchmark; it is not a calibrated expectation for dependent variables. The comparison between those two numbers, not the observed rate on its own, is what indicates whether the data carry more extreme values than the threshold anticipates."), exclusionRate = exclusion_rate, v1 = private$.threshold_in_force(), v2 = base::format(round(expected_pct, 2), nsmall = 2), data = ncol(data)),
+                    .pasteT(if (ncol(data) == 1L) .("<strong>Observed vs expected:</strong> {exclusionRate}% of the observations analyzed were flagged. At the threshold in force ({v1}), a large sample from a normal distribution would produce about {v2}% flags across {data} variable, assuming independent variables. Correlation changes this benchmark; it is not a calibrated expectation for dependent variables. The comparison between those two numbers, not the observed rate on its own, is what indicates whether the data carry more extreme values than the threshold anticipates.") else .("<strong>Observed vs expected:</strong> {exclusionRate}% of the observations analyzed were flagged. At the threshold in force ({v1}), a large sample from a normal distribution would produce about {v2}% flags across {data} variables, assuming independent variables. Correlation changes this benchmark; it is not a calibrated expectation for dependent variables. The comparison between those two numbers, not the observed rate on its own, is what indicates whether the data carry more extreme values than the threshold anticipates."), exclusionRate = exclusion_rate, v1 = private$.threshold_in_force(), v2 = base::format(round(expected_pct, 2), nsmall = 2), data = ncol(data)),
                     "</li>",
                     if (n_analyzed < 500)
                         paste0(
@@ -2585,7 +2797,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     .("Single variable selected. Multivariate methods will not be applicable."))
             } else if (length(selected_vars) > 10) {
                 validation_results$warnings <- c(validation_results$warnings,
-                    .pasteT(.("Many variables selected ( {nSelectedVars} ). Consider reducing dimensionality for better performance."), nSelectedVars = length(selected_vars)))
+                    .pasteT(.("Many variables selected ({nSelectedVars}). Consider reducing dimensionality for better performance."), nSelectedVars = length(selected_vars)))
             }
             
             # Check variable types and data quality
@@ -2608,7 +2820,7 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                         failed <- !is.na(var_data) & is.na(numeric_conversion)
                         if (any(failed)) {
                             validation_results$errors <- c(validation_results$errors,
-                                .pasteT(.("Variable {var} contains {nFailed} non-missing value(s) that cannot be converted to numeric"), var = var, nFailed = sum(failed)))
+                                .pasteT(if (sum(failed) == 1L) .("Variable {var} contains {nFailed} non-missing value that cannot be converted to numeric") else .("Variable {var} contains {nFailed} non-missing values that cannot be converted to numeric"), var = var, nFailed = sum(failed)))
                             validation_results$should_stop <- TRUE
                             next
                         } else {
@@ -2627,13 +2839,13 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                     missing_pct <- round(n_missing / length(var_data) * 100, 1)
                     if (missing_pct > 50) {
                         validation_results$warnings <- c(validation_results$warnings,
-                            .pasteT(.("Variable {var} has {missingPct} % missing data. Consider exclusion."), var = var, missingPct = missing_pct))
+                            .pasteT(.("Variable {var} has {missingPct}% missing data. Consider exclusion."), var = var, missingPct = missing_pct))
                     } else if (missing_pct > 20) {
                         validation_results$warnings <- c(validation_results$warnings,
-                            .pasteT(.("Variable {var} has {missingPct} % missing data. Results may be affected."), var = var, missingPct = missing_pct))
+                            .pasteT(.("Variable {var} has {missingPct}% missing data. Results may be affected."), var = var, missingPct = missing_pct))
                     } else if (missing_pct > 0) {
                         validation_results$info <- c(validation_results$info,
-                            .pasteT(.("Variable {var} has {missingPct} % missing data (within acceptable range)."), var = var, missingPct = missing_pct))
+                            .pasteT(.("Variable {var} has {missingPct}% missing data."), var = var, missingPct = missing_pct))
                     }
                 }
                 
@@ -2667,12 +2879,14 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 # Check for extreme values that might indicate data entry errors
                 # Guard iqr > 0 so zero-inflated variables (IQR == 0) do not collapse
                 # q75 + 10*IQR onto Q3 and falsely label every non-zero value a data entry error.
+                # More than two thirds tied with a small IQR does the same (49 of 50
+                # non-zero values at 75 percent zeros), so it is guarded as well.
                 if (length(unique_values) > 2) {
                     q75 <- stats::quantile(numeric_var, 0.75, na.rm = TRUE)
                     q25 <- stats::quantile(numeric_var, 0.25, na.rm = TRUE)
                     iqr <- q75 - q25
 
-                    if (is.finite(iqr) && iqr > 0) {
+                    if (is.finite(iqr) && iqr > 0 && private$.tiedShare(numeric_var) <= 2 / 3) {
                         extreme_low <- q25 - 10 * iqr
                         extreme_high <- q75 + 10 * iqr
 
@@ -2685,12 +2899,9 @@ outlierdetectionClass <- if (requireNamespace("jmvcore")) R6::R6Class("outlierde
                 }
             }
             
-            # Check method compatibility
+            # A single variable under Multivariate methods never reaches here:
+            # .run() shows guidance in the instructions panel instead.
             method_category <- self$options$method_category
-            if (method_category == "multivariate" && length(selected_vars) == 1) {
-                validation_results$warnings <- c(validation_results$warnings,
-                    .("Multivariate methods selected but only one variable provided. Consider univariate methods."))
-            }
             
             # Threshold settings.
             #

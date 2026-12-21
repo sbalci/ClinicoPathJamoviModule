@@ -54,8 +54,8 @@ test_that("pattern and sequence mode pruning report whole patterns, NA patterns 
     res <- do.call(vt, args)
     notices <- as.character(.native_notice_text(res))
 
-    expect_match(notices, "6 pattern\\(s\\) holding 22 case\\(s\\)")
-    expect_match(notices, "NA > x (n=1)", fixed = TRUE)
+    expect_match(notices, "Patterns not shown: 6; cases they hold in total: 22", fixed = TRUE)
+    expect_match(notices, "Missing > x (n=1)", fixed = TRUE)
     expect_match(notices, "mid > x (n=9)", fixed = TRUE)
     expect_false(grepl("exempt from the threshold", notices, fixed = TRUE))
     expect_false(grepl("will therefore not add up", notices, fixed = TRUE))
@@ -66,7 +66,7 @@ test_that("pattern and sequence mode pruning report whole patterns, NA patterns 
     expect_false(grepl("rare", drawn, fixed = TRUE))
 
     expect_match(as.character(res$reportSentence$content),
-                 "6 subgroups holding fewer than 10 cases were not displayed (22 cases in total).",
+                 "6 branches holding fewer than 10 cases each were not displayed (22 cases in total).",
                  fixed = TRUE)
   }
 
@@ -74,7 +74,7 @@ test_that("pattern and sequence mode pruning report whole patterns, NA patterns 
   # NA>x (1), NA>y (1) at depth 2, the NA node (2) itself is exempt under vp.
   hier <- as.character(.native_notice_text(vt(d, vars = c("A", "B"), useprunesmaller = TRUE,
                           prunesmaller = 10)))
-  expect_match(hier, "5 node\\(s\\) holding 22 case\\(s\\)")
+  expect_match(hier, "Branches not shown: 5; cases they hold: 22", fixed = TRUE)
   expect_match(hier, "exempt from the threshold", fixed = TRUE)
 })
 

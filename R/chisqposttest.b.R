@@ -476,11 +476,12 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     phi_ci_method = if (self$options$phiCI) "degenerate" else "none",
                     test_selection = test_selection,
                     test_used = test_used_h,
-                    actual_pvalue = 1
+                    actual_pvalue = 1,
+                    homogeneous = TRUE
                 ))
             }
 
-            test_result <- try({
+            test_result <- tryCatch({
                 # Always compute uncorrected chi-square for effect size
                 chi_test <- private$.chisqQuiet(sub_clean, correct = FALSE)
                 expected_counts <- chi_test$expected
@@ -529,9 +530,20 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 }
 
                 result
-            }, silent = TRUE)
+            }, error = function(e) {
+                # .fisherPvalue() checkpoints; jamovi's restart is an error too.
+                if (identical(e$code, "restart")) stop(e)
+                e
+            })
 
-            if (inherits(test_result, "try-error")) return(NULL)
+            if (inherits(test_result, "error")) {
+                private$.addNotice(
+                    "WARNING",
+                    .("A pairwise comparison could not be computed"),
+                    .fmt(.("The comparison {comparison} could not be computed ({error}), so it is missing from the post-hoc table and from the multiple-testing correction."),
+                         comparison = comparison_label, error = conditionMessage(test_result)))
+                return(NULL)
+            }
             test_result
         },
 
@@ -780,33 +792,21 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # through `self` in the calling frame.
             lbl <- list(
                 heading       = .("Test Results:"),
-                sig           = .("Significant"),
-                notsig        = .("Not significant"),
                 test_chisq    = .("Chi-square test"),
                 test_fisher   = .("Fisher's exact test"),
                 test_fishermc = .("Fisher's exact test (Monte Carlo)"),
                 method_chi    = .("Method: %s (standard approach)"),
                 method_sparse = .("Method: %s (exploratory because an expected count is below 5)"),
                 method_low    = .("Method: %s (used because an expected count is below 5)"),
-                method_forced = .("Method: %s (chosen in the options for every comparison)"),
-                stats_chi     = .("Chi-square(%d) = %s, p %s, adjusted p %s"),
-                stats_fisher  = .("p %s, adjusted p %s"),
-                effect        = .("Effect size (Phi/V) = %s"))
+                method_forced = .("Method: %s (chosen in the options for every comparison)"))
 
             comparison_divs <- lapply(seq_along(comparisons), function(i) {
                 result <- comparisons[[i]]
                 # Determine test method and significance. Anything but the
                 # chi-square key is an exact-test p-value, Monte Carlo included.
+                # The statistics, p-values and effect size are in the Post-hoc
+                # table; this panel says why each comparison used its test.
                 use_fisher <- !identical(result$test_used, "chisq")
-                p_adj <- result$actual_pvalue_adjusted
-                is_significant <- p_adj < self$options$sig
-
-                # Create significance indicator
-                sig_indicator <- if (is_significant) {
-                    htmltools::span(style = "color: #d32f2f; font-weight: bold;", lbl$sig)
-                } else {
-                    htmltools::span(style = "color: inherit; opacity: 0.75;", lbl$notsig)
-                }
 
                 # Test results summary. The reason given for Fisher must match WHY it
                 # was used: with "Always Fisher's exact" selected it is the user's
@@ -819,26 +819,10 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     else if (!use_fisher) lbl$method_chi
                     else if (identical(result$test_selection, "fisher")) lbl$method_forced
                     else lbl$method_low
-                p_value <- result$actual_pvalue
-                stats_line <- if (use_fisher) {
-                    sprintf(lbl$stats_fisher,
-                            private$.fmtPvalEq(p_value, digits = 3),
-                            private$.fmtPvalEq(p_adj, digits = 3))
-                } else {
-                    sprintf(lbl$stats_chi,
-                            as.integer(result$chi_df),
-                            round(result$chi_statistic, 3),
-                            private$.fmtPvalEq(p_value, digits = 3),
-                            private$.fmtPvalEq(p_adj, digits = 3))
-                }
-
                 test_results <- htmltools::div(
                     style = "margin-bottom: 15px; padding: 10px; background-color: rgba(88, 88, 88, 0.06); border-radius: 3px; color: inherit;",
                     htmltools::strong(lbl$heading), htmltools::br(),
-                    sprintf(method_tpl, test_method), htmltools::br(),
-                    stats_line, htmltools::br(),
-                    sprintf(lbl$effect, round(result$effect_size, 3)), htmltools::br(),
-                    sig_indicator
+                    sprintf(method_tpl, test_method)
                 )
                 
                 # Wrap in comparison div
@@ -869,6 +853,11 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             rows <- private$.safeTableLabel(rownames(x))
             cols <- private$.safeTableLabel(colnames(x))
             offset <- target$rowCount
+            # A count goes out as an integer cell, which jamovi prints without
+            # decimals ("56", not "56.0"). Kept numeric if the table ever holds a
+            # fractional or very large count, so one column never mixes the two.
+            whole <- all(x == round(x)) && sum(x) <= .Machine$integer.max
+            count <- function(n) if (whole) as.integer(round(n)) else as.numeric(n)
             if (!is.null(pair)) {
                 rs <- rowSums(x)
                 cs <- colSums(x)
@@ -882,7 +871,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     if ((offset + cell) %% 50L == 0L) private$.checkpoint()
                     values <- list(rowLevel = rows[i], colLevel = cols[j])
                     if (is.null(residuals)) {
-                        values$observed <- as.numeric(x[i, j])
+                        values$observed <- count(x[i, j])
                         values$expected <- if (is.null(expected)) "" else expected[i, j]
                     } else {
                         values$residual <- residuals$adjusted_residuals[i, j]
@@ -891,9 +880,9 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     if (!is.null(pair)) {
                         values$variable <- private$.safeTableLabel(pair$variable)
                         values$comparison <- private$.safeTableLabel(pair$comparison)
-                        values$rowTotal <- rs[i]
-                        values$colTotal <- cs[j]
-                        values$total <- total
+                        values$rowTotal <- count(rs[i])
+                        values$colTotal <- count(cs[j])
+                        values$total <- count(total)
                         values$rowPercent <- if (rs[i] > 0) x[i, j] / rs[i] else ""
                         values$colShare <- if (total > 0) cs[j] / total else ""
                     }
@@ -917,7 +906,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             minimum <- min(vapply(affected, function(x) min(x$expected), numeric(1)))
             .fmt(.("For {pairs}, at least one expected count is below 5 (minimum {minimum}). Treat these Pearson comparisons as exploratory and check them with Fisher's exact test before drawing conclusions."),
                  pairs = paste(labels, collapse = ", "),
-                 minimum = format(signif(minimum, 4), scientific = FALSE, trim = TRUE))
+                 minimum = base::format(signif(minimum, 4), scientific = FALSE, trim = TRUE))
         },
 
         # Validate chi-square test assumptions
@@ -953,7 +942,10 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     recommendation <- c(recommendation, .("Consider using Fisher's exact test for more reliable results."))
                 } else if (low_expected_5 > 0) {
                     warning_level <- "mild"
-                    warning_msg <- c(warning_msg, sprintf(.("Note: %d cell(s) have expected counts < 5"), low_expected_5))
+                    warning_msg <- c(warning_msg, sprintf(
+                        if (low_expected_5 == 1L) .("Note: %d cell has an expected count < 5")
+                        else .("Note: %d cells have expected counts < 5"),
+                        low_expected_5))
                     recommendation <- c(recommendation, .("Results should be interpreted with caution."))
                 }
             } else if (low_expected_5 > 0) {
@@ -968,7 +960,8 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             
             # Check sample size
             total_n <- sum(contTable)
-            if (total_n < 20) {
+            # Fisher's exact test has no sample-size condition.
+            if (pearson_omnibus && total_n < 20) {
                 # Escalate only. A "severe" expected-count violation and a small
                 # sample co-occur in exactly the tables where the flag matters, and
                 # this used to overwrite "severe" with "moderate", changing the
@@ -983,13 +976,12 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Check power (qualify asymptotic chi-square power when Fisher omnibus is active)
             power_results <- private$.checkPower(total_n, chiSqTest$parameter, self$options$sig,
                                                  pearson_omnibus = pearson_omnibus)
-            if (power_results$underpowered) {
-                # If we don't already have a severe warning, set to moderate
-                if (warning_level == "none" || warning_level == "mild") {
-                    warning_level <- "moderate"
-                }
-                warning_msg <- c(warning_msg, power_results$warning_msg)
-                recommendation <- c(recommendation, power_results$recommendation)
+            # Power is not an assumption of the test, and it has nothing to say
+            # once the null hypothesis is rejected: it qualifies a non-significant
+            # result only, as a recommendation that leaves the severity alone.
+            if (power_results$underpowered && isTRUE(chiSqTest$omnibus_p >= self$options$sig)) {
+                recommendation <- c(recommendation, power_results$warning_msg,
+                                    power_results$recommendation)
             }
             
             return(list(
@@ -1079,6 +1071,14 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 else if (cramers_v < cuts[2]) .("small")
                 else if (cramers_v < cuts[3]) .("medium")
                 else .("large")
+            # Whole sentences per band: a translated adjective spliced into a
+            # translated template cannot agree with it in every language.
+            effect_sentence <- sprintf(
+                if (cramers_v < cuts[1]) .("The effect size was negligible (Cram\u00e9r's V = %.3f) based on Cohen's (1988) benchmarks.")
+                else if (cramers_v < cuts[2]) .("The effect size was small (Cram\u00e9r's V = %.3f) based on Cohen's (1988) benchmarks.")
+                else if (cramers_v < cuts[3]) .("The effect size was medium (Cram\u00e9r's V = %.3f) based on Cohen's (1988) benchmarks.")
+                else .("The effect size was large (Cram\u00e9r's V = %.3f) based on Cohen's (1988) benchmarks."),
+                cramers_v)
 
             alpha <- self$options$sig
 
@@ -1101,11 +1101,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # true an effect is, so "highly significant" / "very significant" was
             # dropped: the magnitude claim belongs to Cramer's V, which is reported
             # in the same sentence.
-            significance_text <- if (chiSqTest$omnibus_p < alpha) {
-                sprintf(.("statistically significant at \u03B1 = %g"), alpha)
-            } else {
-                sprintf(.("not statistically significant at \u03B1 = %g"), alpha)
-            }
+            is_sig <- chiSqTest$omnibus_p < alpha
             
             # The sentence names the test whose p-value it prints: a Fisher p-value after
             # a chi-square statistic would attribute it to the wrong test.
@@ -1120,17 +1116,20 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("Pearson's test for %s gave \u03c7\u00b2(%d) = %.2f, p %s, n = %s (Cram\u00e9r's V = %.3f)."),
                     var_names, chiSqTest$parameter, chiSqTest$statistic, p_text,
                     private$.fmtCount(n), cramers_v), chiSqTest$approximation_warning)
-            } else switch(chiSqTest$omnibus_method,
+            } else paste(switch(chiSqTest$omnibus_method,
                 fisher = sprintf(
-                    .("The association between %s was %s (Fisher's exact test, p %s, n = %s). The effect size was %s (Cram\u00e9r's V = %.3f) based on Cohen's (1988) benchmarks."),
-                    var_names, significance_text, p_text, private$.fmtCount(n), effect_interpretation, cramers_v),
+                    if (is_sig) .("The association between %s was statistically significant at \u03B1 = %g (Fisher's exact test, p %s, n = %s).")
+                    else .("The association between %s was not statistically significant at \u03B1 = %g (Fisher's exact test, p %s, n = %s)."),
+                    var_names, alpha, p_text, private$.fmtCount(n)),
                 fisher_mc = sprintf(
-                    .("The association between %s was %s (Fisher's exact test, Monte Carlo p %s from %s simulated tables, n = %s). The effect size was %s (Cram\u00e9r's V = %.3f) based on Cohen's (1988) benchmarks."),
-                    var_names, significance_text, p_text, mc_B, private$.fmtCount(n), effect_interpretation, cramers_v),
+                    if (is_sig) .("The association between %s was statistically significant at \u03B1 = %g (Fisher's exact test, Monte Carlo p %s from %s simulated tables, n = %s).")
+                    else .("The association between %s was not statistically significant at \u03B1 = %g (Fisher's exact test, Monte Carlo p %s from %s simulated tables, n = %s)."),
+                    var_names, alpha, p_text, mc_B, private$.fmtCount(n)),
                 sprintf(
-                    .("The association between %s was %s (\u03c7\u00b2(%d) = %.2f, p %s, n = %s). The effect size was %s (Cram\u00e9r's V = %.3f) based on Cohen's (1988) benchmarks."),
-                    var_names, significance_text, chiSqTest$parameter, chiSqTest$statistic, p_text,
-                    private$.fmtCount(n), effect_interpretation, cramers_v))
+                    if (is_sig) .("The association between %s was statistically significant at \u03B1 = %g (\u03c7\u00b2(%d) = %.2f, p %s, n = %s).")
+                    else .("The association between %s was not statistically significant at \u03B1 = %g (\u03c7\u00b2(%d) = %.2f, p %s, n = %s)."),
+                    var_names, alpha, chiSqTest$parameter, chiSqTest$statistic, p_text,
+                    private$.fmtCount(n))), effect_sentence)
             
             # Add post-hoc information if applicable
             if (self$options$posthoc == "none") {
@@ -1139,7 +1138,9 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 posthoc_text <- sprintf(
                     if (!is.null(chiSqTest$approximation_warning) || !is.null(chiSqTest$pair_warning))
                         .("In exploratory comparisons, %d of %d pairwise p-values fell below the threshold after %s correction.")
-                    else .("Post-hoc analysis revealed %d significant pairwise difference(s) out of %d comparisons after %s correction."),
+                    else if (n_significant_pairs == 1L)
+                        .("Post-hoc analysis revealed %d significant pairwise difference out of %d comparisons after %s correction.")
+                    else .("Post-hoc analysis revealed %d significant pairwise differences out of %d comparisons after %s correction."),
                     n_significant_pairs,
                     length(pairwise_results),
                     private$.posthocMethodLabel()
@@ -1153,6 +1154,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 summary_text = summary_text,
                 effect_size = cramers_v,
                 effect_interpretation = effect_interpretation,
+                effect_sentence = effect_sentence,
                 n_significant_pairs = n_significant_pairs,
                 significant = is.null(chiSqTest$approximation_warning) && chiSqTest$omnibus_p < alpha
             ))
@@ -1190,10 +1192,14 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 methods_core
 
             if (!is.null(pairwise_results) && length(pairwise_results) > 0) {
+                pair_used_fisher <- any(vapply(pairwise_results,
+                    function(x) !identical(x$test_used, "chisq"), logical(1)))
                 pair_test_phrase <- switch(self$options$testSelection,
                     fisher    = .("Fisher's exact tests"),
                     chisquare = .("uncorrected Pearson chi-square tests"),
-                    .("uncorrected Pearson chi-square tests (with automatic Fisher's exact tests where expected counts fell below 5)"))
+                    if (pair_used_fisher)
+                        .("uncorrected Pearson chi-square tests (with automatic Fisher's exact tests where expected counts fell below 5)")
+                    else .("uncorrected Pearson chi-square tests"))
                 pair_mc_rows <- pairwise_results[vapply(pairwise_results, function(x) identical(x$test_used, "fisher_mc"), logical(1))]
                 if (length(pair_mc_rows) > 0) {
                     pair_mc_Bs <- unique(vapply(pair_mc_rows, function(x) as.integer(x$fisher_B), integer(1)))
@@ -1317,11 +1323,10 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         .("\u2022 Method:"), " ", method_name, htmltools::br(),
                         if (identical(self$options$posthoc, "bonferroni")) {
                             per_comp_alpha <- alpha / num_comparisons
-                            per_comp_str <- if (per_comp_alpha >= 0.0001) {
-                                as.character(round(per_comp_alpha, 4))
-                            } else {
-                                format(signif(per_comp_alpha, 3), scientific = FALSE, trim = TRUE)
-                            }
+                            # base::format: a bare format() is jmvcore's template
+                            # function here, which ignores scientific = FALSE.
+                            per_comp_str <- base::format(signif(per_comp_alpha, 3),
+                                                         scientific = FALSE, trim = TRUE)
                             list(.("\u2022 Equivalent per-comparison level:"), " \u03b1 = ",
                                  per_comp_str, htmltools::br())
                         },
@@ -1348,7 +1353,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 htmltools::p(
                     htmltools::strong(.("How to read the Residuals Table:")),
                     htmltools::br(),
-                    .("Standardized residuals identify which specific cells in the table drive the overall significant association. They represent the distance (in standard deviations) between the observed count and the expected count.")
+                    .("Standardized residuals show which cells of the table depart most from what independence predicts. They represent the distance (in standard deviations) between the observed count and the expected count.")
                 ),
                 htmltools::div(
                     style = "background-color: rgba(255, 255, 255, 0.06); padding: 12px; border: 1px solid #d1e3f8; border-radius: 5px; margin-bottom: 15px; color: inherit;",
@@ -1356,11 +1361,11 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         style = "margin: 0; padding-left: 20px;",
                         htmltools::tags$li(
                             htmltools::strong(.("Positive values (+)")), ": ",
-                            .("Over-represented. There are MORE observations in this cell than expected.")
+                            .("Over-represented. There are more observations in this cell than expected.")
                         ),
                         htmltools::tags$li(
                             htmltools::strong(.("Negative values (-)")), ": ",
-                            .("Under-represented. There are FEWER observations in this cell than expected.")
+                            .("Under-represented. There are fewer observations in this cell than expected.")
                         ),
                         htmltools::tags$li(
                             htmltools::strong(.("Significance:")), " ",
@@ -1372,7 +1377,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 htmltools::div(
                     style = "font-style: italic; background-color: rgba(138, 155, 172, 0.06); padding: 10px; border-radius: 4px; border: 1px dashed #dee2e6; color: inherit;",
                     htmltools::strong(.("Example Interpretation:")), htmltools::br(),
-                    sprintf(.("If the cell 'Grade 3 \u00d7 Positive' has a residual of +3.2 (with cutoff \u00b1%.2f):"), cutoff), htmltools::br(),
+                    sprintf(.("If the cell 'Grade 3 \u00d7 Positive' has a residual of +3.2 (with cutoff \u00b1%.3f):"), cutoff), htmltools::br(),
                     if (3.2 > cutoff)
                         .("The positive residual exceeds the selected cutoff, so this cell is flagged as over-represented relative to independence.")
                     else
@@ -1512,7 +1517,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # ToDo Message ----
             if (is.null(self$options$rows) || is.null(self$options$cols)) {
                 todo <- paste0("
-                <br>", .("Welcome to ClinicoPath Chi-Square Post-Hoc Tests"), "
+                <br>", .("Welcome to Chi-Square Post-Hoc Tests"), "
                 <br><br>
                 ", .("This tool performs a Chi-Square test followed by pairwise post-hoc tests for all combinations of category levels when the overall Chi-Square test is significant."), "
                 <br><br>
@@ -1601,6 +1606,16 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 private$.addNotice(
                     "STRONG_WARNING",
                     .("Rows with missing values were excluded"),
+                    if (!is.null(counts) && counts %in% names(data))
+                        # With a counts variable a data row is a cell of the
+                        # frequency table, not an observation.
+                        .fmt(.("{dropped} of {total} rows of the frequency data ({pct}%) had a missing value on {vars} and were dropped before the contingency table was built, so every result below describes the {n} observations counted in the remaining {rows} rows. Missing values are never counted as a category of their own: that would add a row or column and change the degrees of freedom of the test."),
+                             dropped = n_dropped, total = n_before,
+                             pct = sprintf("%.1f", 100 * n_dropped / n_before),
+                             vars = paste(analysis_vars, collapse = ", "),
+                             n = private$.fmtCount(sum(suppressWarnings(as.numeric(as.character(data[[counts]]))))),
+                             rows = nrow(data))
+                    else
                     sprintf(
                         .("%d of %d rows (%.1f%%) had a missing value on %s and were dropped before the contingency table was built, so every result below describes the remaining %d rows. Missing values are never counted as a category of their own: that would add a row or column and change the degrees of freedom of the test. If the dropped rows may differ systematically from the rest, say so when reporting the association, or analyze missingness explicitly."),
                         n_dropped, n_before, 100 * n_dropped / n_before,
@@ -1706,7 +1721,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (identical(self$options$testSelection, "fisher")) {
                 fisher_omnibus <- private$.fisherOmnibusPvalue(contTable)
                 if (identical(fisher_omnibus$method, "fisher_mc"))
-                    self$results$chisqTable$setNote("seed", .fmt(.("Random seed: {seed}"), seed = self$options$seed), init = FALSE)
+                    self$results$chisqTable$setNote("seed", .fmt(.("Random seed: {seed}"), seed = as.integer(self$options$seed)), init = FALSE)
                 if (!is.null(fisher_omnibus))
                     omnibus_values <- list(
                         stat = if (identical(fisher_omnibus$method, "fisher_mc"))
@@ -1981,9 +1996,9 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 if (self$options$phiCI) {
                     perc_used <- any(vapply(pairwise_results, function(x) identical(x$phi_ci_method, "perc"), logical(1)))
                     phici_note <- if (perc_used) {
-                        .("The bootstrap interval is computed at 95% for each comparison separately (BCa where defined; percentile fallback where BCa was undefined, such as at boundary V = 0 or when resamples lost a category) and is NOT adjusted for the number of comparisons. Because Cram\u00e9r's V is bounded below at 0, nonparametric bootstrap intervals are upward-biased near 0 and under-cover at the boundary V = 0; an interval excluding 0 does not imply significance.")
+                        .("The bootstrap interval is computed at 95% for each comparison separately (BCa where defined; percentile fallback where BCa was undefined, such as at boundary V = 0 or when resamples lost a category) and is not adjusted for the number of comparisons. Because Cram\u00e9r's V is bounded below at 0, nonparametric bootstrap intervals are upward-biased near 0 and under-cover at the boundary V = 0; an interval excluding 0 does not imply significance.")
                     } else {
-                        .("The bootstrap interval is computed at 95% (BCa) for each comparison separately and is NOT adjusted for the number of comparisons, unlike the adjusted p-value column. Because Cram\u00e9r's V is bounded below at 0, nonparametric bootstrap intervals are upward-biased near 0 and under-cover at the boundary V = 0; an interval excluding 0 does not imply significance.")
+                        .("The bootstrap interval is computed at 95% (BCa) for each comparison separately and is not adjusted for the number of comparisons, unlike the adjusted p-value column. Because Cram\u00e9r's V is bounded below at 0, nonparametric bootstrap intervals are upward-biased near 0 and under-cover at the boundary V = 0; an interval excluding 0 does not imply significance.")
                     }
                     self$results$posthocTable$setNote("phici", phici_note, init = FALSE)
                 } else {
@@ -1991,20 +2006,32 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 }
                 # the bootstrap interval and any Monte Carlo p-value both depend on the seed
                 seed_note_ph <- if (fisher_mc_used) {
-                    .fmt(.("Random seed: {seed} (pairwise Fisher Monte Carlo B = {b})"), seed = self$options$seed, b = pair_mc_B_str)
+                    .fmt(.("Random seed: {seed} (pairwise Fisher Monte Carlo B = {b})"), seed = as.integer(self$options$seed), b = pair_mc_B_str)
                 } else if (self$options$phiCI) {
-                    .fmt(.("Random seed: {seed}"), seed = self$options$seed)
+                    .fmt(.("Random seed: {seed}"), seed = as.integer(self$options$seed))
                 } else {
                     NULL
                 }
                 self$results$posthocTable$setNote("seed", seed_note_ph, init = FALSE)
+
+                # A homogeneous pair is a row kept for the correction family, not a
+                # computed test: say so under the table.
+                homogeneous <- vapply(pairwise_results, function(x) isTRUE(x$homogeneous), logical(1))
+                if (any(homogeneous))
+                    self$results$posthocTable$setNote("homogeneous", .fmt(
+                        .("No test was computed for {pairs}: both groups have all their observations in the same category, so there is nothing to compare. Such a row shows p = 1 by convention, with a chi-square of 0 and the degrees of freedom of the full comparison where a chi-square is displayed, and it still counts in the multiple-testing adjustment."),
+                        pairs = paste(vapply(pairwise_results[homogeneous],
+                                             function(x) .rocLabel(private$.safeTableLabel(x$comparison), note = TRUE), character(1)),
+                                      collapse = "; ")), init = FALSE)
+                else
+                    self$results$posthocTable$setNote("homogeneous", NULL)
 
                 # A two-level variable is deliberately not split into pairs: its one
                 # pair is the whole table, i.e. the omnibus test reported above.
                 if (nrow(contTable) < 3 || ncol(contTable) < 3)
                     self$results$posthocTable$setNote(
                         "twolevel",
-                        .("A variable with only two categories is not split into pairs. Its single pair is the whole table, which is the chi-square test reported above, so including it would repeat that test inside its own post-hoc family and enlarge the multiple-testing correction. Only variables with three or more categories contribute pairwise comparisons."), init = FALSE)
+                        .("A variable with only two categories is not split into pairs. Its single pair is the whole table, which is the overall test reported above, so including it would repeat that test inside its own post-hoc family and enlarge the multiple-testing correction. Only variables with three or more categories contribute pairwise comparisons."), init = FALSE)
                 else
                     self$results$posthocTable$setNote("twolevel", NULL)
 
@@ -2028,8 +2055,10 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 # table is left visible: this is a failure state, not an
                 # option-driven one, and hiding it makes the results pane
                 # collapse and re-expand while the user picks variables.
-                empty_message <- if (nrow(contTable) < 3 && ncol(contTable) < 3)
-                    .("A 2x2 table has no pairwise sub-comparisons. Splitting either variable into a pair of levels reproduces the whole table, so the chi-square test reported above is already the only comparison there is. The residuals analysis shows which cells the association comes from.")
+                empty_message <- if (private$.pairwiseComparisonCount(contTable) > 500)
+                    .("Pairwise comparisons were not run because this table would need more than 500 of them. Combine sparse levels, or group a continuous variable into a few categories, and run the analysis again.")
+                else if (nrow(contTable) < 3 && ncol(contTable) < 3)
+                    .("A 2x2 table has no pairwise sub-comparisons. Splitting either variable into a pair of levels reproduces the whole table, so the overall test reported above is already the only comparison there is. The residuals analysis shows which cells the association comes from.")
                 else
                     .("No valid pairwise comparisons could be performed. This may be due to insufficient data in subtables or table structure.")
                 self$results$multipleTestingInfo$setContent(
@@ -2055,22 +2084,29 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             export_data <- list()
             row_index <- 1L
             exported_phi_ci <- FALSE
+            # `value` is a text column: every value goes in as text, in fixed
+            # notation (a double count of 100000 printed as "1e+05").
+            num <- function(x, digits) formatC(x, format = "f", digits = digits)
+            cnt <- function(x) base::format(x, scientific = FALSE, trim = TRUE)
+            pval <- function(p) if (p < 1e-4) "< 0.0001" else formatC(p, format = "f", digits = 4)
+            n_cells <- length(contTable)
+            shown_cells <- min(n_cells, private$.cellDisplayLimit)
 
             # Overall Test Results (match chisqTable: omit Pearson X2/df when Fisher omnibus is active)
             if (identical(chiSqTest$omnibus_method, "chisq")) {
                 export_data[[row_index]] <- list(
                     category = .("Overall Test"),
                     measure = .("Chi-Square Statistic"),
-                    value = round(chiSqTest$statistic, 4),
-                    interpretation = sprintf(.("Chi-square = %s"), round(chiSqTest$statistic, 4))
+                    value = num(chiSqTest$statistic, 4),
+                    interpretation = sprintf(.("Chi-square = %s"), num(chiSqTest$statistic, 4))
                 )
                 row_index <- row_index + 1L
 
                 export_data[[row_index]] <- list(
                     category = .("Overall Test"),
                     measure = .("Degrees of Freedom"),
-                    value = chiSqTest$parameter,
-                    interpretation = sprintf(.("df = %s"), chiSqTest$parameter)
+                    value = cnt(chiSqTest$parameter),
+                    interpretation = sprintf(.("df = %s"), cnt(chiSqTest$parameter))
                 )
                 row_index <- row_index + 1L
             } else {
@@ -2089,7 +2125,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     fisher = .("P-value (Fisher's exact test)"),
                     fisher_mc = .("P-value (Fisher's exact test, Monte Carlo)"),
                     .("P-value")),
-                value = format.pval(chiSqTest$omnibus_p, digits = 4),
+                value = pval(chiSqTest$omnibus_p),
                 interpretation = if (!is.null(chiSqTest$approximation_warning))
                     chiSqTest$approximation_warning
                 else if (chiSqTest$omnibus_p < self$options$sig)
@@ -2102,16 +2138,18 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             # Contingency Table Data
             row_names <- rownames(contTable)
             col_names <- colnames(contTable)
-            for (i in seq_along(row_names)) {
-                for (j in seq_along(col_names)) {
-                    export_data[[row_index]] <- list(
-                        category = .("Contingency Table"),
-                        measure = private$.safeTableLabel(paste(row_names[i], "\u00D7", col_names[j])),
-                        value = contTable[i, j],
-                        interpretation = sprintf(.("Observed count: %s"), contTable[i, j])
-                    )
-                    row_index <- row_index + 1
-                }
+            # Cells beyond the display limit used by the other cell tables are
+            # not listed (the note below says so); calculations use all cells.
+            for (cell in seq_len(shown_cells)) {
+                i <- (cell - 1L) %/% length(col_names) + 1L
+                j <- (cell - 1L) %% length(col_names) + 1L
+                export_data[[row_index]] <- list(
+                    category = .("Contingency Table"),
+                    measure = private$.safeTableLabel(paste(row_names[i], "\u00D7", col_names[j])),
+                    value = cnt(contTable[i, j]),
+                    interpretation = sprintf(.("Observed count: %s"), cnt(contTable[i, j]))
+                )
+                row_index <- row_index + 1
             }
             
             # Residuals Analysis (if enabled)
@@ -2123,30 +2161,31 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 export_data[[row_index]] <- list(
                     category = .("Residuals Analysis"),
                     measure = .("Critical Value"),
-                    value = round(residuals_analysis$critical_value, 3),
-                    interpretation = sprintf(.("\u00B1%s for significance"), round(residuals_analysis$critical_value, 3))
+                    value = num(residuals_analysis$critical_value, 3),
+                    interpretation = sprintf(.("\u00B1%s for significance"), num(residuals_analysis$critical_value, 3))
                 )
                 row_index <- row_index + 1
                 
                 export_data[[row_index]] <- list(
                     category = .("Residuals Analysis"),
                     measure = .("Significant Cells"),
-                    value = residuals_analysis$num_significant_cells,
+                    value = cnt(residuals_analysis$num_significant_cells),
                     interpretation = sprintf(.("%d of %d cells significant"), residuals_analysis$num_significant_cells, length(residuals_analysis$significant_cells))
                 )
                 row_index <- row_index + 1
                 
                 # Individual residuals
-                for (i in seq_along(row_names)) {
-                    for (j in seq_along(col_names)) {
-                        export_data[[row_index]] <- list(
-                            category = .("Cell Residuals"),
-                            measure = private$.safeTableLabel(paste(row_names[i], "\u00D7", col_names[j], .("Residual"))),
-                            value = round(residuals_analysis$adjusted_residuals[i, j], 3),
-                            interpretation = residuals_analysis$interpretation[i, j]
-                        )
-                        row_index <- row_index + 1
-                    }
+                for (cell in seq_len(shown_cells)) {
+                    i <- (cell - 1L) %/% length(col_names) + 1L
+                    j <- (cell - 1L) %% length(col_names) + 1L
+                    export_data[[row_index]] <- list(
+                        category = .("Cell Residuals"),
+                        measure = .fmt(.("{cell}: residual"), cell = private$.safeTableLabel(
+                            paste(row_names[i], "\u00D7", col_names[j]))),
+                        value = num(residuals_analysis$adjusted_residuals[i, j], 3),
+                        interpretation = residuals_analysis$interpretation[i, j]
+                    )
+                    row_index <- row_index + 1
                 }
             }
             
@@ -2183,7 +2222,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         comp_safe <- private$.safeTableLabel(result$comparison)
                         export_data[[row_index]] <- list(
                             category = .("Pairwise Comparisons"),
-                            measure = paste(comp_safe, "-", .("Test")),
+                            measure = .fmt(.("{comparison}: test"), comparison = comp_safe),
                             value = test_name,
                             interpretation = sprintf(.("Test method: %s"), test_name)
                         )
@@ -2192,25 +2231,25 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         if (identical(result$test_used, "chisq")) {
                             export_data[[row_index]] <- list(
                                 category = .("Pairwise Comparisons"),
-                                measure = paste(comp_safe, "-", .("Chi-square")),
-                                value = round(result$chi_statistic, 4),
-                                interpretation = sprintf(.("Chi-square(%d) = %s"), as.integer(result$chi_df), round(result$chi_statistic, 4))
+                                measure = .fmt(.("{comparison}: chi-square"), comparison = comp_safe),
+                                value = num(result$chi_statistic, 4),
+                                interpretation = sprintf(.("Chi-square(%d) = %s"), as.integer(result$chi_df), num(result$chi_statistic, 4))
                             )
                             row_index <- row_index + 1L
                         }
 
                         export_data[[row_index]] <- list(
                             category = .("Pairwise Comparisons"),
-                            measure = paste(comp_safe, "-", .("Raw p-value")),
-                            value = format.pval(p_value, digits = 4),
+                            measure = .fmt(.("{comparison}: raw p-value"), comparison = comp_safe),
+                            value = pval(p_value),
                             interpretation = sprintf(.("Raw p %s"), private$.fmtPvalEq(p_value, digits = 4))
                         )
                         row_index <- row_index + 1L
 
                         export_data[[row_index]] <- list(
                             category = .("Pairwise Comparisons"),
-                            measure = paste(comp_safe, "-", .("Adjusted p-value")),
-                            value = format.pval(p_adj, digits = 4),
+                            measure = .fmt(.("{comparison}: adjusted p-value"), comparison = comp_safe),
+                            value = pval(p_adj),
                             interpretation = if (private$.sparsePearson(result))
                                 .("Low expected counts make this adjusted p-value exploratory.")
                             else if (p_adj < self$options$sig) .("Significant after correction")
@@ -2220,9 +2259,9 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
                         export_data[[row_index]] <- list(
                             category = .("Pairwise Comparisons"),
-                            measure = paste(comp_safe, "-", .("Effect Size")),
-                            value = round(result$effect_size, 3),
-                            interpretation = sprintf(.("Effect size (Phi/V) = %s"), round(result$effect_size, 3))
+                            measure = .fmt(.("{comparison}: effect size"), comparison = comp_safe),
+                            value = num(result$effect_size, 3),
+                            interpretation = sprintf(.("Effect size (Phi/V) = %s"), num(result$effect_size, 3))
                         )
                         row_index <- row_index + 1L
 
@@ -2230,7 +2269,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             exported_phi_ci <- TRUE
                             export_data[[row_index]] <- list(
                                 category = .("Pairwise Comparisons"),
-                                measure = paste(comp_safe, "-", .("Bootstrap 95% CI")),
+                                measure = .fmt(.("{comparison}: bootstrap 95% CI"), comparison = comp_safe),
                                 value = result$phi_ci,
                                 interpretation = sprintf(.("Bootstrap 95%% CI (Cram\u00e9r's V) = %s"), result$phi_ci)
                             )
@@ -2245,10 +2284,15 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 (length(pairwise_results) > 0 && chiSqTest$omnibus_p < self$options$sig &&
                  self$options$posthoc != "none" &&
                  any(vapply(pairwise_results, function(x) identical(x$test_used, "fisher_mc"), logical(1))))
-            self$results$exportTable$setNote("seed", if (exported_phi_ci || mc_used) .fmt(.("Random seed: {seed}"), seed = self$options$seed) else NULL, init = FALSE)
+            self$results$exportTable$setNote("seed", if (exported_phi_ci || mc_used) .fmt(.("Random seed: {seed}"), seed = as.integer(self$options$seed)) else NULL, init = FALSE)
+
+            self$results$exportTable$setNote("displayLimit", if (shown_cells < n_cells)
+                .fmt(.("Showing the first {shown} of {total} cells. Calculations use all cells. The display limit keeps large tables responsive."),
+                     shown = shown_cells, total = n_cells) else NULL, init = FALSE)
 
             # Populate the export table
             for (i in seq_along(export_data)) {
+                if (i %% 50L == 0L) private$.checkpoint(flush = FALSE)
                 self$results$exportTable$addRow(
                     rowKey = i,
                     values = export_data[[i]]
@@ -2445,7 +2489,10 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (pearson_omnibus && assumptions$prop_low_5 > 0.2) {
                 notice_body <- if (assumptions$low_expected_1 > 0) {
                     sprintf(
-                        .("%d of %d cells (%.0f%%) have an expected count below 5, above the usual 20%% limit, and %d cell(s) are below 1. The chi-square approximation breaks down in that situation, so the overall p-value above is not dependable. Set 'Statistical test selection' to 'Always Fisher's exact' to replace it with an exact p-value that does not rely on the approximation, or merge categories that are sparse for substantive reasons. Turn on the Assumptions check panel for the per-cell detail."),
+                        if (assumptions$low_expected_1 == 1L)
+                            .("%d of %d cells (%.0f%%) have an expected count below 5, above the usual 20%% limit, and %d cell is below 1. The chi-square approximation breaks down in that situation, so the overall p-value above is not dependable. Set 'Statistical test selection' to 'Always Fisher's exact' to replace it with an exact p-value that does not rely on the approximation, or merge categories that are sparse for substantive reasons. Turn on the Assumptions check panel for the per-cell detail.")
+                        else
+                            .("%d of %d cells (%.0f%%) have an expected count below 5, above the usual 20%% limit, and %d cells are below 1. The chi-square approximation breaks down in that situation, so the overall p-value above is not dependable. Set 'Statistical test selection' to 'Always Fisher's exact' to replace it with an exact p-value that does not rely on the approximation, or merge categories that are sparse for substantive reasons. Turn on the Assumptions check panel for the per-cell detail."),
                         assumptions$low_expected_5, length(chiSqTest$expected), assumptions$prop_low_5 * 100, assumptions$low_expected_1)
                 } else {
                     sprintf(
@@ -2542,6 +2589,8 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 .("no pairwise comparisons (post-hoc method set to None)")
             else if (chiSqTest$omnibus_p >= self$options$sig)
                 .("no pairwise comparisons (overall test not significant)")
+            else if (n_pairs == 0 && private$.pairwiseComparisonCount(contTable) > 500)
+                .("no pairwise comparisons (more than 500 would be needed)")
             else if (n_pairs == 0)
                 .("no pairwise sub-comparisons for this table shape")
             else
@@ -2592,11 +2641,8 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 htmltools::p(clinical_summary$summary_text),
                 htmltools::div(
                     style = "margin-top: 10px; font-size: 12px; color: inherit; opacity: 0.75;",
-                    htmltools::strong(sprintf(
-                        .("Effect size interpretation: The effect size is %s (Cram\u00e9r's V = %.3f) based on Cohen's (1988) benchmarks."),
-                        clinical_summary$effect_interpretation,
-                        clinical_summary$effect_size
-                    ))
+                    htmltools::strong(.("Effect size interpretation:")), " ",
+                    clinical_summary$effect_sentence
                 )
             )
             
@@ -2658,7 +2704,7 @@ chisqposttestClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 },
                 htmltools::div(
                     style = "margin-top: 10px; font-size: 12px;",
-                    sprintf(.("Sample size: %s | Expected counts < 5: %d/%d cells | Expected counts < 1: %d cells"),
+                    sprintf(.("Sample size: %s | Cells with an expected count < 5: %d of %d | Cells with an expected count < 1: %d"),
                            private$.fmtCount(assumptions$total_n), assumptions$low_expected_5, length(chiSqTest$expected), assumptions$low_expected_1)
                 ),
                 htmltools::div(

@@ -222,10 +222,10 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("Valid percentages exclude missing values. Total percentages use all rows. Missing values have no valid percentage."), init = FALSE)
 
                 # Generate variable-by-variable text summaries
-                summaries <- purrr::map(
-                    .x = myvars,
-                    .f = function(v) private$.summarizeVariable(v, mydata, wt)
-                )
+                # lapply(), not purrr::map(): purrr re-wraps an error from the
+                # mapped function and drops its code, so a checkpoint restart
+                # inside .summarizeVariable() would surface as a failure.
+                summaries <- lapply(myvars, function(v) private$.summarizeVariable(v, mydata, wt))
                 summary_text <- paste(summaries, collapse = "<br><br>")
                 self$results$text$setContent(summary_text)
                 self$results$text$setVisible(TRUE)
@@ -253,7 +253,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 self$results$reportSentences$setVisible(TRUE)
 
                 # Add assumptions and data quality guidance
-                assumptions_content <- private$.generateAssumptionsContent()
+                assumptions_content <- private$.generateAssumptionsContent(weighted = isTRUE(wt$weighted))
 
                 # Add misuse detection
                 misuse <- private$.detectMisusePatterns(mydata, myvars, wt = wt)
@@ -317,8 +317,13 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     rows = as.integer(rows), weight = count, validPercent = valid_pct,
                     totalPercent = count / total_obs))
             }
-            for (i in seq_len(nrow(summar))) {
-                if (i %% 100L == 0L) private$.checkpoint()
+            # Table$addRow() costs time in proportion to the rows already in
+            # the table, so an identifier column of a few thousand levels took
+            # many minutes. List the first 100 levels and say how many were left out.
+            max_listed <- 100L
+            n_omitted <- max(0L, nrow(summar) - max_listed)
+            for (i in seq_len(nrow(summar) - n_omitted)) {
+                if (i %% 100L == 0L) private$.checkpoint(flush = FALSE)
                 add_category(summar$level[i], support[[summar$level[i]]],
                              summar$n[i], summar$n[i] / valid_obs)
             }
@@ -328,6 +333,10 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     label <- utils::tail(make.unique(c(summar$level, .("Missing (NA)"))), 1L)
                 add_category(label, sum(is.na(x) & wt$w > 0), missing_obs, "")
             }
+            if (n_omitted > 0L)
+                tab$setNote(paste0("omitted:", myvar), sub("\001", .descriptivesCellText(myvar), .fmt(
+                    .("{variable}: only the first {shown} of {total} categories are listed."),
+                    variable = "\001", shown = max_listed, total = nrow(summar)), fixed = TRUE), init = FALSE)
 
             count_formatted <- vapply(
                 summar$n,
@@ -345,6 +354,14 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 n = count_formatted,
                 percent = pct_formatted
             )
+
+            if (n_omitted > 0L) {
+                description <- c(description[seq_len(max_listed)], if (n_omitted == 1L) {
+                    .("1 further category is not listed.")
+                } else {
+                    .fmt(.("{n} further categories are not listed."), n = n_omitted)
+                })
+            }
 
             n_listed <- nrow(summar)
             n_empty <- sum(summar$n <= 0)
@@ -575,6 +592,16 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     type = jmvcore::NoticeType$INFO,
                     content = wt_msg
                 )
+                if (isTRUE(wt$n_na > 0L)) {
+                    notices[[length(notices) + 1L]] <- list(
+                        name = ".weightsMissing",
+                        type = jmvcore::NoticeType$WARNING,
+                        content = .fmt(
+                            .("Rows with a missing weight: {n}. They were given weight 0 and do not contribute to any count or percentage."),
+                            n = wt$n_na
+                        )
+                    )
+                }
             }
             if (length(kept_blank_vars) > 0L) {
                 notices[[length(notices) + 1L]] <- list(
@@ -598,6 +625,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     w = rep(1, nrow(data)),
                     is_int = TRUE,
                     total = as.numeric(nrow(data)),
+                    n_na = 0L,
                     name = NULL
                 ))
             }
@@ -627,6 +655,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 w = w,
                 is_int = is_int,
                 total = total,
+                n_na = sum(is.na(raw_w)),
                 name = attr(data, "jmv-weights-name", exact = TRUE)
             )
         },
@@ -649,12 +678,14 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         # Format counts without scientific notation (e.g., 100000 never "1e+05").
         # Significant digits preserve small positive weights and denominators.
+        # Four of them: a fractional weighted count is an estimate, and fifteen
+        # digits in a sentence meant to be pasted into a report read as noise.
         .formatCount = function(x, is_int = TRUE) {
             if (!is.finite(x)) return("NA")
             if (is_int) {
                 sprintf("%.0f", round(x))
             } else {
-                base::format(x, digits = 15L, scientific = FALSE, trim = TRUE)
+                base::format(x, digits = 4L, scientific = FALSE, trim = TRUE)
             }
         },
 
@@ -696,7 +727,13 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (p >= 1) return("100.0%")
             if (p < 0.001) return(if (html) "&lt;0.1%" else "<0.1%")
             if (p > 0.999) return(if (html) "&gt;99.9%" else ">99.9%")
-            sprintf("%.1f%%", round(p * 100, 1))
+            # The Summary Table cell is printed by the jamovi client, which
+            # takes an exact tie upward (7/112 = 6.25% shows as 6.3); round()
+            # takes it to the even digit. A tie at one decimal is a fractional
+            # part of exactly .25 (at .75 both rules give .8).
+            pct <- p * 100
+            if ((pct * 4) %% 4 == 1) pct <- pct + 0.01
+            sprintf("%.1f%%", round(pct, 1))
         },
 
         # Format a proportion strictly exceeding a guard threshold (e.g. > 0.20)
@@ -903,7 +940,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             existing_names <- names(self$results)
             for (nm in c("excludedVars", "continuousDecimals", "infAdvisory",
                          "highMissing", "sparseCategories", "summaryTableFallback",
-                         ".weights", "blankRecoded")) {
+                         ".weights", ".weightsMissing", "blankRecoded")) {
                 if (nm %in% existing_names) {
                     n_item <- self$results$get(nm)
                     n_item$setContent("")
@@ -1015,7 +1052,9 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             raw_max <- max(missing_props)
             avg_missing <- private$.formatProp(mean(missing_props), html = TRUE)
             min_missing <- private$.formatProp(min(missing_props), html = TRUE)
-            max_missing <- private$.formatProp(raw_max, html = TRUE)
+            # Same formatter as the missing-data notice and guidance, so a rate
+            # they call "above the 20% threshold" is never printed here as 20.0%.
+            max_missing <- private$.formatThresholdRate(raw_max, threshold = 0.2, html = TRUE)
             worst_var <- paste(htmltools::htmlEscape(
                 names(missing_props)[missing_props == raw_max]),
                 collapse = ", ")
@@ -1062,10 +1101,10 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 .("No missing values in any of the selected variables.")
             } else if (raw_max == 0 && n_excluded > 0L) {
                 if (n_excluded == 1L) {
-                    .("No missing values in the analyzed variable(s); however, 1 selected variable was 100.0% missing and was excluded.")
+                    .("No missing values in the analyzed data; however, 1 selected variable was 100.0% missing and was excluded.")
                 } else {
                     glue::glue(
-                        .("No missing values in the analyzed variable(s); however, {n} selected variables were 100.0% missing and were excluded."),
+                        .("No missing values in the analyzed data; however, {n} selected variables were 100.0% missing and were excluded."),
                         n = n_excluded
                     )
                 }
@@ -1084,10 +1123,14 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     base_q
                 }
             } else {
-                base_q <- glue::glue(
-                    .("Missing values range from {min} to {max} across the analyzed variables (mean {avg}); highest: {var}."),
-                    min = min_missing, max = max_missing, avg = avg_missing,
-                    var = worst_var)
+                base_q <- if (identical(min_missing, max_missing)) {
+                    glue::glue(.("Missing values: {rate} in each of the analyzed variables."), rate = max_missing)
+                } else {
+                    glue::glue(
+                        .("Missing values range from {min} to {max} across the analyzed variables (mean {avg}); highest: {var}."),
+                        min = min_missing, max = max_missing, avg = avg_missing,
+                        var = worst_var)
+                }
                 if (n_excluded > 0L) {
                     excl_note <- if (n_excluded == 1L) {
                         .("1 additional selected variable was 100.0% missing and excluded.")
@@ -1113,7 +1156,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 quality = .("Data Completeness"),
                 quality_desc = quality_desc,
                 clinical_use = .("Clinical Applications"),
-                use_desc = .("These descriptive summaries are suitable for baseline characteristics tables, data quality assessment, and exploratory reporting in clinical research (point counts and percentages only; compute Wilson or exact confidence intervals separately where precision bounds are required).")
+                use_desc = .("After reviewing any warnings in this output, these descriptive summaries can be used for baseline characteristics tables, data quality assessment, and exploratory reporting in clinical research (point counts and percentages only; compute Wilson or exact confidence intervals separately where precision bounds are required).")
             )
 
             return(interpretation)
@@ -1157,6 +1200,20 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             glue::glue(
                                 .("For {variable}, all observed cases fell in '{category}' (n = {n} of {valid} valid cases, {percent})."),
                                 variable = esc_var, category = esc_cat, n = n_str, valid = valid_str, percent = most_common_pct
+                            )
+                        }
+                    } else if (length(most_common) > 5L) {
+                        # An identifier-like variable ties on every level; name five.
+                        esc_cats <- paste0("'", htmltools::htmlEscape(most_common[1:5]), "'", collapse = ", ")
+                        if (wt$weighted) {
+                            glue::glue(
+                                .("For {variable}, {k} categories were equally the most frequent (n = {n} of {valid} weighted valid cases each, {percent} each); the first 5 are {categories}."),
+                                variable = esc_var, k = length(most_common), categories = esc_cats, n = n_str, valid = valid_str, percent = most_common_pct
+                            )
+                        } else {
+                            glue::glue(
+                                .("For {variable}, {k} categories were equally the most frequent (n = {n} of {valid} valid cases each, {percent} each); the first 5 are {categories}."),
+                                variable = esc_var, k = length(most_common), categories = esc_cats, n = n_str, valid = valid_str, percent = most_common_pct
                             )
                         }
                     } else if (length(most_common) > 1L) {
@@ -1297,7 +1354,7 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
 
         # Generate assumptions and data quality content
         # (static guidance; dynamic checks live in .detectMisusePatterns)
-        .generateAssumptionsContent = function() {
+        .generateAssumptionsContent = function(weighted = FALSE) {
             assumptions_content <- glue::glue(
                 "<div style='padding: 20px; background-color: rgba(255, 169, 33, 0.14); border-left: 4px solid #ff9800; margin: 10px 0; color: inherit;'>
                 <h4 style='margin-top: 0;'>{title}</h4>
@@ -1321,7 +1378,11 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 title = .("Data Quality & Statistical Considerations"),
                 data_title = .("Data Requirements"),
                 data_1 = .("Variables should be truly categorical (nominal or ordinal)"),
-                data_2 = .("Each row is counted as one independent case; if the dataset contains multiple biopsies, blocks, slides, or lesions per patient, aggregate to the patient level before reporting patient prevalence"),
+                data_2 = if (weighted) {
+                    .("Each row is counted by its weight; if the dataset contains multiple biopsies, blocks, slides, or lesions per patient, aggregate to the patient level before reporting patient prevalence")
+                } else {
+                    .("Each row is counted as one independent case; if the dataset contains multiple biopsies, blocks, slides, or lesions per patient, aggregate to the patient level before reporting patient prevalence")
+                },
                 data_3 = .("Each category should have sufficient sample size for reliable percentages (report exact counts alongside percentages, and consider confidence intervals for small cohorts)"),
                 data_4 = .("Missing data patterns should be examined for potential selection or reporting bias"),
                 consider_title = .("Important Considerations (Rule-of-Thumb Conventions)"),
@@ -1353,9 +1414,12 @@ reportcatClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 n_valid_wt <- sum(wt$w[!is.na(var_data)])
                 n_levels <- length(unique(obs_data))
 
-                # Detect decimal numeric values coerced to factor via R wrapper
+                # Detect decimal numeric values coerced to factor via R wrapper.
+                # A few repeated decimal codes (dose levels 0.5, 1, 2) are a
+                # categorical scale; a measurement has many or mostly distinct values.
                 if (is.factor(var_data) && !is.ordered(var_data) &&
-                    is.null(attr(var_data, "values", exact = TRUE)) && n_levels > 1L) {
+                    is.null(attr(var_data, "values", exact = TRUE)) && n_levels > 1L &&
+                    (n_levels > 10L || n_levels > n_valid_unwt / 2)) {
                     obs_lvs <- unique(as.character(obs_data))
                     parsed_num <- suppressWarnings(as.numeric(obs_lvs))
                     if (all(!is.na(parsed_num) & is.finite(parsed_num)) &&

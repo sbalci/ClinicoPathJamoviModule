@@ -528,7 +528,7 @@ options:
             Choose the line style for set boundaries.
 
     - name: edgeAlpha
-      title: 'Edge transparency'
+      title: 'Edge opacity'
       type: Number
       min: 0
       max: 1
@@ -540,7 +540,7 @@ options:
             Set transparency of boundary lines.
 
     - name: fillAlpha
-      title: 'Fill transparency'
+      title: 'Fill opacity'
       type: Number
       min: 0
       max: 1
@@ -588,27 +588,27 @@ options:
         - name: default
           title: 'Default'
         - name: Blues
-          title: 'Blues (Sequential)'
+          title: 'Blues (sequential)'
         - name: Greens
-          title: 'Greens (Sequential)'
+          title: 'Greens (sequential)'
         - name: OrRd
-          title: 'Orange-Red (Sequential)'
+          title: 'Orange-Red (sequential)'
         - name: YlGnBu
-          title: 'Yellow-Green-Blue (Sequential)'
+          title: 'Yellow-Green-Blue (sequential)'
         - name: PuBu
-          title: 'Purple-Blue (Sequential)'
+          title: 'Purple-Blue (sequential)'
         - name: YlOrRd
-          title: 'Yellow-Orange-Red (Sequential)'
+          title: 'Yellow-Orange-Red (sequential)'
         - name: viridis
-          title: 'Viridis (Perceptually Uniform)'
+          title: 'Viridis (perceptually uniform)'
         - name: plasma
-          title: 'Plasma (Perceptually Uniform)'
+          title: 'Plasma (perceptually uniform)'
         - name: magma
-          title: 'Magma (Perceptually Uniform)'
+          title: 'Magma (perceptually uniform)'
         - name: inferno
-          title: 'Inferno (Perceptually Uniform)'
+          title: 'Inferno (perceptually uniform)'
         - name: cividis
-          title: 'Cividis (Colorblind-Safe)'
+          title: 'Cividis (colorblind-safe)'
       default: default
       description:
           R: >
@@ -668,7 +668,7 @@ options:
             Show detailed membership information.
 
     - name: membershipGroups
-      title: 'Add membership groups to data'
+      title: 'Membership groups'
       type: Output
       description:
           R: >

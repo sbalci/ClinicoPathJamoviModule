@@ -21,7 +21,7 @@ test_that("VAL-crosstable-01 genuine NA levels use the selected missing-data pol
     attr(dirty$cat, "values") <- seq_along(levels(dirty$cat))
     before <- dirty
     got <- ct_daily_run(dirty, excl = TRUE)
-    expect_equal(got$smdTable$asDF$smd, reference$smdTable$asDF$smd)
+    expect_equal(got$smdTable$asDF$absSMD, reference$smdTable$asDF$absSMD)
     expect_match(got$summary$content, "Cross table of 40 rows", fixed = TRUE)
     expect_match(got$summary$content, "1 of 41 rows", fixed = TRUE)
     expect_false(.native_notice_has(got, "ERROR"))
@@ -30,7 +30,7 @@ test_that("VAL-crosstable-01 genuine NA levels use the selected missing-data pol
                  "removed 1 of 41 rows", fixed = TRUE)
     # Without listwise exclusion, x keeps the extra observation, but cat does not.
     kept <- ct_daily_run(dirty, excl = FALSE)
-    expect_equal(kept$smdTable$asDF$smd[2], reference$smdTable$asDF$smd[2])
+    expect_equal(kept$smdTable$asDF$absSMD[2], reference$smdTable$asDF$absSMD[2])
     expect_false(.native_notice_has(kept, "ERROR"))
     expect_match(kept$summary$content, "Cross table of 41 rows", fixed = TRUE)
   }
@@ -57,7 +57,7 @@ test_that("VAL-crosstable-02 normal returns and option changes clear old results
   run <- function() { p$.init(); p$.run() }
   set <- function(name, value) { opt <- o$option(name); opt$value <- value }
   run()
-  expect_true(all(is.finite(a$results$smdTable$asDF$smd)))
+  expect_true(all(is.finite(a$results$smdTable$asDF$absSMD)))
   expect_gt(nchar(a$results$summary$content), 20)
   set("vars", NULL); run()
   for (item in c("tablestyle1", "tablestyle3", "tablestyle4",

@@ -194,7 +194,7 @@ test_that("benfordClass displays all required statistical evidence", {
         "MAD",  # Mean Absolute Deviation
         "Chi-square",
         "Mantissa",  # Mantissa Arc Test
-        "Flagged Observations",
+        "Most-Deviating Bins",
         "Assessment"
     )
 

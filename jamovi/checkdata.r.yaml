@@ -68,16 +68,19 @@ items:
           title: "Value"
           type: number
         - name: zscore
-          title: "Z-Score"
+          title: "Z-score"
           type: number
         - name: zscoreFlag
           title: "Z-score"
+          superTitle: "Flagged by"
           type: text
         - name: iqrFlag
           title: "IQR"
+          superTitle: "Flagged by"
           type: text
         - name: madFlag
           title: "MAD"
+          superTitle: "Flagged by"
           type: text
         - name: severity
           title: "Severity"
@@ -210,4 +213,5 @@ refs:
     - wilson1927
     - little1988
     - naniar
+    - bulmer1979
 ...

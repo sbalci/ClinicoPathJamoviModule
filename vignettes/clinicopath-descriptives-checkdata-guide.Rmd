@@ -31,7 +31,7 @@ The **Single Variable Quality Check** module provides comprehensive data quality
 - **Dropout detection** with Wilson score confidence intervals
 - **Percentage thresholds** with clinical context (MCAR/MAR/MNAR guidance)
 - **MCAR explanation option**: states why the mechanism cannot be tested from one variable and points to `naniar::mcar_test()` on the full dataset
-- All methods labeled as **HEURISTIC** with limitations disclosed
+- All methods labeled as **heuristic** with limitations disclosed
 
 ### 3. **Distribution Analysis**
 - Central tendency (mean, median) with symmetry assessment
@@ -50,7 +50,7 @@ The **Single Variable Quality Check** module provides comprehensive data quality
   - Height (cm or metres, chosen from the value range)
   - Lab values (hemoglobin, creatinine with SI vs traditional units)
 - Units are inferred from the value range; there is no unit-system option
-- All checks labeled **"PLAUSIBILITY CHECK"** with thresholds disclosed
+- All checks labeled **"Plausibility check"** with thresholds disclosed
 - Can be enabled/disabled globally
 
 ### 5. **Categorical Variable Analysis**
@@ -155,7 +155,7 @@ Shows points flagged by >=2 methods:
 
 #### Informative-Only Mode (n=4-9, or <2 capable methods)
 For small samples, single-method flags shown with warning:
-- **"INFORMATIVE ONLY (n<10)"**: Not statistically robust
+- **"Informative only (n<10)"**: Not statistically robust
 - Use for data-entry error detection only
 - Do not treat as validated outliers
 - Consider manual review of flagged values
@@ -193,10 +193,10 @@ For small samples, single-method flags shown with warning:
 | >50% | Poor - Severe | Major validity concern, consider re-collection |
 
 **Pattern Interpretation**:
-- **"HEURISTIC: Random (p=0.45)"**: Consistent with MCAR (good)
-- **"HEURISTIC: Clustered (p=0.02)"**: Systematic missingness (investigate)
-- **"HEURISTIC: Likely dropout (60%, 95% CI: 45-75%)"**: End-loaded missingness
-- **"HEURISTIC: Insufficient data"**: n<5 in at least one group
+- **"Heuristic: Random (p=0.45)"**: Consistent with MCAR (good)
+- **"Heuristic: Clustered (p=0.02)"**: Systematic missingness (investigate)
+- **"Heuristic: Likely dropout (60%, 95% CI: 45-75%)"**: End-loaded missingness
+- **"Heuristic: Insufficient data"**: n<5 in at least one group
 
 **Action**:
 - Random patterns (p>0.05): Safe for complete-case analysis if <20% missing
@@ -265,14 +265,14 @@ For small samples, single-method flags shown with warning:
 
 **Score Breakdown**:
 ```
-SCORING BREAKDOWN (shows penalty applied / maximum penalty):
+Scoring breakdown (shows penalty applied / maximum penalty):
 • Missing Data:      -15 / 40 pts  (Missing 22.3%)
 • Outliers:          -10 / 30 pts  (Outlier rate 3.2%)
 • Variability:       - 0 / 25 pts  (Uniqueness 45.2%)
 • Clinical Checks:   - 5 / 20 pts  (1 plausibility checks failed)
 • Sample Size:       - 0 / 30 pts  (n=150)
                      ────────────────
-  HEURISTIC GRADE:   B (Good 80-89)
+Heuristic grade:     B - Good (80-89)
 ```
 
 **Interpretation**:
@@ -320,7 +320,7 @@ SCORING BREAKDOWN (shows penalty applied / maximum penalty):
 
 ### Clinical Plausibility Checks
 
-All messages prefixed **"PLAUSIBILITY CHECK:"** with detected units and thresholds.
+All messages prefixed **"Plausibility check:"** with detected units and thresholds.
 
 **Age**:
 - Negative values → "biologically impossible"
@@ -454,7 +454,7 @@ After log transform:
 ### Scenario 2: Small Sample (n=7) with Potential Errors
 
 **Symptoms**:
-- Table shows "INFORMATIVE ONLY (n<10)"
+- Table shows "Informative only (n<10)"
 - Single-method flags present
 - Need early QC
 
@@ -478,7 +478,7 @@ Informative flags (n=7):
 
 **Symptoms**:
 - Missing %: 35%
-- Pattern: "HEURISTIC: Likely dropout (75%, 95% CI: 62-88%)"
+- Pattern: "Heuristic: Likely dropout (75%, 95% CI: 62-88%)"
 - Quality Grade: C
 
 **Actions**:
@@ -550,7 +550,7 @@ Informative flags (n=7):
 - Pattern may be spurious in very small samples
 
 **Mitigation**:
-- Label all assessments as HEURISTIC
+- Label all assessments as heuristic
 - Run `naniar::mcar_test()` on the full dataset for a formal assessment
 - Report confidence intervals for dropout
 - Complement with subject-matter knowledge
@@ -787,7 +787,7 @@ MAD = 1.5 (unaffected by outlier)
   - Visual inspection of missingness over time/ID
   - Review of data collection logs
   - Subject-matter knowledge
-- Label assessment as HEURISTIC
+- Label assessment as heuristic
 - Report known issues regardless of test result
 
 ---
@@ -899,7 +899,7 @@ Current penalty weights are fixed:
 3. Use component metrics directly instead of letter grade
 4. Remember: Grade is screening tool, not validated metric
 
-### Issue: "INFORMATIVE ONLY" warning for n=9 sample
+### Issue: "Informative only" warning for n=9 sample
 
 **Not an issue**: This is by design for n<10
 
@@ -1063,7 +1063,7 @@ Specific actions taken:
 
 **Clinical Validation**:
 - ✅ Units inferred from the value range (weight, height, lab values); imperial units not supported
-- ✅ Labeled all checks as "PLAUSIBILITY CHECK" with thresholds
+- ✅ Labeled all checks as "Plausibility check" with thresholds
 - ✅ Can be enabled/disabled globally
 
 **Categorical Analysis**:

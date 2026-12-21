@@ -3140,7 +3140,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         inlv <- !is.na(col) & col == lv
                         n_lv <- sum(inlv)
                         # The first level is the reference: no estimate, "-".
-                        hit <- if (j == 1) NULL else est[est$term == paste0(v, lv), , drop = FALSE]
+                        hit <- if (j == 1) NULL else est[est$term %in% c(paste0(v, lv), paste0(jmvcore::composeTerm(v), lv)), , drop = FALSE]
                         if (!is.null(hit) && nrow(hit) == 0) next
                         pct <- if (n_total > 0) 100 * n_lv / n_total else NA_real_
                         rows[[length(rows) + 1]] <- mkRow(
@@ -3152,7 +3152,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         }, character(1))
                     }
                 } else {
-                    hit <- est[est$term == v, , drop = FALSE]
+                    hit <- est[est$term %in% c(v, jmvcore::composeTerm(v)), , drop = FALSE]
                     if (nrow(hit) == 0) next
                     num <- jmvcore::toNumeric(col)
                     rows[[length(rows) + 1]] <- mkRow(
@@ -3206,6 +3206,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 is_ref <- is.na(df$or) & (df$or_text == "-")
                 extreme_row <- !is_ref & (!is.finite(df$or) | !is.finite(df$lower) | !is.finite(df$upper) |
                                           df$or <= 0 | df$lower <= 0 | df$or >= 1e12 | df$upper >= 1e12)
+                omitted_vars <- unique(df$variable[extreme_row])
                 if (any(extreme_row)) {
                     df <- df[!extreme_row, , drop = FALSE]
                     # Drop any factor block left with only its reference row (zero estimable levels).

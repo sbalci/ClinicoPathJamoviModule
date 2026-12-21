@@ -16,7 +16,8 @@ test_that("empty R selections reach onboarding without inventing a dataset", {
     expect_identical(result$summary$content, "<div></div>")
   }
   expect_match(tableone(d)$todo$content, "Welcome")
-  expect_match(tableone(d[FALSE, , drop = FALSE])$todo$content, "No Data Available")
+  expect_match(tableone(d[FALSE, , drop = FALSE])$todo$content, "Welcome")
+  expect_match(.native_notice_text(tableone(d[FALSE, , drop = FALSE], "x")), "no rows to summarize", fixed = TRUE)
   expect_identical(tableone(d)$about$content, "<div></div>")
   expect_error(tableone(1:5), "data frame")
 })
@@ -31,8 +32,8 @@ test_that("unsupported classes are omitted before exclusion and reporting", {
     result <- tableone(d, c("Age", "Group", "VisitDate", "Duration"),
                        sty = style, excl = TRUE, showSummary = TRUE,
                        showReportSentence = TRUE)
-    expect_match(result$todo$content, "VisitDate (Date)", fixed = TRUE)
-    expect_match(result$todo$content, "Duration (difftime)", fixed = TRUE)
+    expect_match(.native_notice_text(result), "VisitDate (Date)", fixed = TRUE)
+    expect_match(.native_notice_text(result), "Duration (difftime)", fixed = TRUE)
     expect_match(result$summary$content, "40 cases (no exclusions applied)", fixed = TRUE)
     expect_false(grepl("VisitDate|Duration", result$reportSentence$content))
     if (style == "t1") {
@@ -40,7 +41,7 @@ test_that("unsupported classes are omitted before exclusion and reporting", {
     }
   }
   result <- tableone(d, "VisitDate", showSummary = TRUE, showReportSentence = TRUE)
-  expect_match(result$todo$content, "Nothing to summarize")
+  expect_match(.native_notice_text(result), "Nothing to summarize")
   expect_identical(result$reportSentence$content, "<div></div>")
   expect_identical(result$summary$content, "<div></div>")
   expect_match(result$assumptions$content, "Data quality check not performed")
@@ -154,7 +155,8 @@ test_that("warning thresholds compare counts rather than rounded percentages", {
   inspect <- function(n_missing, exclude = FALSE) {
     d <- data.frame(x = seq_len(10000))
     d$x[seq_len(n_missing)] <- NA
-    tableone(d, "x", excl = exclude)$assumptions$content
+    result <- tableone(d, "x", excl = exclude)
+    paste(result$assumptions$content, .native_notice_text(result))
   }
   expect_false(grepl("Moderate missing", inspect(2000), fixed = TRUE))
   expect_match(inspect(2001), "Moderate missing")
@@ -171,7 +173,7 @@ test_that("warning thresholds compare counts rather than rounded percentages", {
 test_that("guidance and report wording respect statistics and row units", {
   result <- tableone(data.frame(score = rep(1:5, 8)), "score", nonnormal = TRUE,
                      showReportSentence = TRUE)
-  expect_match(result$assumptions$content, "median option is enabled", fixed = TRUE)
+  expect_match(result$assumptions$content, "Median (Q1, Q3) for continuous variables is on", fixed = TRUE)
   expect_match(result$assumptions$content, "median (Q1, Q3)", fixed = TRUE)
   expect_match(result$reportSentence$content, "40 cases", fixed = TRUE)
   expect_match(result$reportSentence$content, "not verified unique patients", fixed = TRUE)
@@ -193,7 +195,7 @@ test_that("a failed frequency table shows no rows for its variable and withholds
                      sty = "t4", showSummary = TRUE, showReportSentence = TRUE)
   expect_match(tableone_freq_text(result), "totals unavailable")
   expect_equal(result$frequencyTable$rowCount, 0)
-  expect_match(result$todo$content, "output is incomplete")
+  expect_match(.native_notice_text(result), "output is incomplete")
   expect_identical(result$summary$content, "<div></div>")
   expect_identical(result$reportSentence$content, "<div></div>")
 })

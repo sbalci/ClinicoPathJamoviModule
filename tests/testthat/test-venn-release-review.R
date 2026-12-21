@@ -81,10 +81,10 @@ test_that("the membership table is bounded and says when it truncates", {
   tb <- vn(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos",
               showMembershipTable = TRUE)$membershipTable
 
-  expect_equal(nrow(tb$asDF), 500L)
+  expect_equal(nrow(tb$asDF), 100L)
   note <- get("note", tb$.__enclos_env__$private$.notes[["truncated"]])
-  expect_match(note, "first 500 of 900")
-  expect_match(note, "Add membership groups to data")
+  expect_match(note, "first 100 of 900")
+  expect_match(note, "Membership groups")
 })
 
 test_that("a small membership table is not truncated and carries no note", {
@@ -147,7 +147,7 @@ test_that("excluded incomplete cases are disclosed", {
   res <- vn(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos")
 
   txt <- paste(as.character(.native_notice_text(res)), collapse = " ")
-  expect_match(txt, "CASE EXCLUSION")
+  expect_match(txt, "Case exclusion")
   expect_match(txt, "Original N=10")
   expect_match(txt, "Final N=8")
   # and the reported totals reflect the complete cases only
@@ -208,7 +208,7 @@ test_that("an explicit NA factor level is missing data, not a negative", {
 
   # and the exclusion is disclosed rather than silent
   txt <- paste(as.character(.native_notice_text(res)), collapse = " ")
-  expect_match(txt, "CASE EXCLUSION")
+  expect_match(txt, "Case exclusion")
   expect_match(txt, "Original N=5")
   expect_match(txt, "Final N=3")
 })
@@ -340,7 +340,7 @@ test_that("the ggvenn fallback is a notice, not a panel titled 'To Do'", {
   res <- vn(d, var1 = "A", var1true = "Pos", var2 = "B", var2true = "Pos",
             show_ggvenn = FALSE)   # nothing else on either, so the fallback fires
 
-  expect_match(as.character(.native_notice_text(res)), "Defaulting to the ggvenn Diagram")
+  expect_match(as.character(.native_notice_text(res)), "Defaulting to the Classic Venn Diagram")
   # the item is gone from the schema entirely, not merely blank
   expect_error(res$todo, "does not exist")
 })

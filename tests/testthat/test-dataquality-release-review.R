@@ -68,7 +68,7 @@ test_that("the variance flag is labelled as what it detects", {
 
   # and the limitation is stated, pointing at the right tool
   expl <- dq_txt(r$explanations$content)
-  expect_match(expl, "does NOT cover")
+  expect_match(expl, "does not cover")
   expect_match(expl, "nearZeroVar")
 })
 

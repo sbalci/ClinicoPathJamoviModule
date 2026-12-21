@@ -31,7 +31,7 @@ test_that("pruning by minimum size is disclosed with exact counts", {
   notices <- as.character(.native_notice_text(res))
 
   expect_match(notices, "Branches hidden by the minimum-size setting")
-  expect_match(notices, "1 node\\(s\\) holding 3 case\\(s\\)")
+  expect_match(notices, "Branches not shown: 1; cases they hold: 3", fixed = TRUE)
   expect_match(notices, "III (n=3)", fixed = TRUE)
   expect_match(notices, "will therefore not add up")
 
@@ -57,7 +57,7 @@ test_that("nested pruning counts each hidden node once", {
 
   # III (3) at depth 1 and I > High (2) at depth 2 = 2 nodes, 5 cases.
   # III > Low (3) is inside the pruned III and must NOT be added again.
-  expect_match(notices, "2 node\\(s\\) holding 5 case\\(s\\)")
+  expect_match(notices, "Branches not shown: 2; cases they hold: 5", fixed = TRUE)
   expect_match(notices, "III (n=3)", fixed = TRUE)
   expect_match(notices, "I > High (n=2)", fixed = TRUE)
   expect_false(grepl("III > Low", notices, fixed = TRUE))
@@ -177,7 +177,7 @@ test_that("the small-percentage warning never quotes an NA node that carries no 
   off <- as.character(.native_notice_text(vt(d, vars = "g", pct = TRUE, vp = FALSE)))
   expect_false(grepl("Percentages Shown for Very Small Subgroups", on))
   expect_match(off, "Percentages Shown for Very Small Subgroups")
-  expect_match(off, "holds 3 case")
+  expect_match(off, "has a case count of 3", fixed = TRUE)
 })
 
 test_that("reference-level percentage and mean/SD reproduce hand computation with missing values", {

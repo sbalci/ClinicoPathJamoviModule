@@ -335,7 +335,10 @@ test_that("HTML table backends escape data-derived labels", {
     collapse = "\n"
   )
   expect_false(grepl(payload, tangram_html, fixed = TRUE))
-  expect_match(tangram_html, "&lt;img", fixed = TRUE)
+  # The NEJM table no longer carries a caption naming the grouping variable (the
+  # results item is titled with it), so the group name is not in this HTML at all.
+  expect_match(tangram_html, "<table", fixed = TRUE)
+  expect_false(grepl("class=\"caption\"", tangram_html, fixed = TRUE))
 })
 
 test_that("crosstable retains all data-quality messages when appending output", {
@@ -653,7 +656,10 @@ test_that("outlierdetection keeps a compact plot state, redraws without data, an
   one <- audit_get("outlierdetectionClass")$new(
     options = opts(vars = "x", method_category = "multivariate", multivariate_methods = "mahalanobis"), data = d)
   quiet(one$init())
-  expect_error(quiet(one$run()), "Multivariate methods require multiple variables")
+  # one variable under Multivariate methods is a partial selection: quiet guidance, not an error
+  expect_no_error(quiet(one$run()))
+  expect_true(isTRUE(one$results$todo$visible))
+  expect_match(one$results$todo$content, "they need at least two variables", fixed = TRUE)
 })
 
 # library-audit 2026-09-16 ClinicoPathDescriptives [LOW] DONE: the three visdat plots draw every cell of
@@ -1153,10 +1159,10 @@ test_that("dataquality and outlierdetection translate whole sentences, not words
                              vars = "lab", method_category = "univariate", univariate_methods = "zscore_robust"))
   full <- od(200)
   sub <- od(12000)
-  expect_true(grepl("\u00ab<strong>What we found:</strong> In your dataset of 200 observations across 1 variable(s)",
+  expect_true(grepl("\u00ab<strong>What we found:</strong> In your dataset of 200 observations across 1 variable,",
                     full, fixed = TRUE))
   expect_true(grepl(paste("\u00ab<strong>What we found:</strong> In a random subsample of 5000 observations",
-                          "drawn from the 12000-observation dataset across 1 variable(s)"), sub, fixed = TRUE))
+                          "drawn from the 12000-observation dataset across 1 variable,"), sub, fixed = TRUE))
   # the caveat is its own sentence: the one before it has closed
   expect_true(grepl(".\u00bb \u00ab<strong>Because only 5000 of 12000", sub, fixed = TRUE))
   expect_false(grepl("Because only", full, fixed = TRUE))
@@ -1279,7 +1285,7 @@ test_that("frequency and finalfit grids are Table results with typed cells", {
   expect_s3_class(freq, "Table")
   df <- freq$asDF
   expect_identical(df$variable, rep(c("g", "full"), c(4L, 3L)))
-  expect_identical(df$level, c("A", "B", "NA", "Total", "x", "y", "Total"))
+  expect_identical(df$level, c("A", "B", "Missing", "Total", "x", "y", "Total"))
   expect_equal(df$n, c(10, 8, 2, 20, 10, 10, 20))
   expect_equal(df$percent, c(10, 8, 2, 20, 10, 10, 20) / 20)
   expect_equal(df$validPercent, c(10 / 18, 8 / 18, NA, 1, 0.5, 0.5, 1))
@@ -1606,7 +1612,7 @@ test_that("Turkish summaries and ggvenn warnings retain the counts and statistic
     expect_true(a$results$summary$visible)
     text <- a$results$summary$content
     expect_match(text, "2 değişken için Bonferroni", fixed = TRUE)
-    expect_match(text, "Düzeltilmiş p-değeri &lt; 0.05", fixed = TRUE)
+    expect_match(text, "düzeltilmiş p-değeri &lt; 0.05", fixed = TRUE)
     expect_match(text, if (positive) "1 değişkende" else "hiçbir değişkende", fixed = TRUE)
     if (positive) expect_match(text, "x (p &lt; 0.001", fixed = TRUE)
   }
@@ -1622,7 +1628,7 @@ test_that("Turkish summaries and ggvenn warnings retain the counts and statistic
       overview <- sprintf("Seçilen %d değişken (%s)", length(drop), paste(drop, collapse = ", "))
       expect_match(text, overview, fixed = TRUE)
       expect_match(text, paste(length(drop), "değişken, eksik değer oranı %100"), fixed = TRUE)
-      expect_match(text, "Wilson güven aralıklarını", fixed = TRUE)
+      expect_match(text, "Wilson veya kesin güven aralıklarını", fixed = TRUE)
       if (length(keep) == 2L) {
         expect_match(text, "0.0% ile 20.0% arasında", fixed = TRUE)
         expect_match(text, "ortalama 10.0%", fixed = TRUE)
@@ -1699,7 +1705,8 @@ test_that("tableone distinguishes a recorded blank from missing and literal labe
   expect_equal(t$n[t$level == "Recorded blank"], 1)
   expect_equal(t$n[t$level == "Recorded blank (1)"], 2)
   expect_equal(t$validPercent[t$level == "Recorded blank (1)"], 2 / 5)
-  expect_equal(t$n[t$level == "Missing (NA)"], 1)
+  expect_equal(t$n[t$level == "Missing"], 1)
+  expect_equal(t$n[t$level == "NA"], 1)
 })
 
 test_that("summarydata counts only completed Shapiro-Wilk tests for its notice", {
@@ -1780,15 +1787,15 @@ test_that("creatinine plausibility and grade are invariant to explicit SI units"
   for (unit in c("umol", "\u00b5mol", "\u03bcmol", "mmol")) {
     r <- check(if (unit == "mmol") x / 1000 else x, unit)
     expect_match(r$qualityText$content, "Grade A", fixed = TRUE)
-    expect_match(r$qualityText$content, "0 plausibility checks failed (creatinine rule)", fixed = TRUE)
+    expect_match(r$qualityText$content, "0 plausibility checks failed: creatinine rule", fixed = TRUE)
   }
   for (v in c(0.03, 1)) {
     r <- check(c(v, rep(0.08, 50)), "mmol")
-    expect_match(r$qualityText$content, "0 plausibility checks failed (creatinine rule)", fixed = TRUE)
+    expect_match(r$qualityText$content, "0 plausibility checks failed: creatinine rule", fixed = TRUE)
   }
   for (v in c(0.029, 1.001)) {
     r <- check(c(v, rep(0.08, 50)), "mmol")
-    expect_match(r$qualityText$content, "1 plausibility check failed (creatinine rule)", fixed = TRUE)
+    expect_match(r$qualityText$content, "1 plausibility check failed: creatinine rule", fixed = TRUE)
     expect_true(any(grepl("mmol/L", r$patterns$asDF$description, fixed = TRUE)))
   }
 })
@@ -1975,10 +1982,11 @@ test_that("variable tree distinguishes literal NA from missing values in tables 
   z <- a$results$text2$asDF
   expect_equal(nrow(z), 5L)
   expect_equal(nrow(unique(z[c("a", "b")])), 5L)
-  expect_true(all(c("NA", "NA (category)") %in% z$a))
+  expect_true(all(c("Missing", "NA (category)") %in% z$a))
+  expect_false("NA" %in% z$a)
   expect_equal(sum(z$n), 6)
   svg <- as.character(a$results$text1$content)
-  expect_length(regmatches(svg, gregexpr(">NA B, 1", svg, fixed = TRUE))[[1]], 1L)
+  expect_length(regmatches(svg, gregexpr(">Missing B, 1", svg, fixed = TRUE))[[1]], 1L)
   for (label in z$a[z$b == "B"])
     expect_match(svg, paste0(">", label, " B, 1"), fixed = TRUE)
 })
@@ -2046,7 +2054,7 @@ test_that("data quality reports coincident quartiles and publishes each warning 
   run <- function(d) audit_get("dataquality")(data = d, vars = names(d), showExplanations = TRUE)
   x <- rep(0:2, c(4, 12, 4))
   z <- run(setNames(data.frame(x), "<LOD"))
-  expect_equal(z$qualitySummary$asDF$outliers, 8)
+  expect_true(is.na(z$qualitySummary$asDF$outliers))
   expect_false(grepl("75%|<LOD", z$qualitySummary$notes$iqr_zero$note))
   expect_false(grepl("75% of values are identical", z$explanations$content, fixed = TRUE))
   expect_false(grepl("<LOD", z$qualitySummary$asDF$variable, fixed = TRUE))
@@ -2150,7 +2158,7 @@ test_that("categorize preserves narrow ranges and handles pending and invalid se
     expect_match(x, "100003.5", fixed = TRUE)
   r2 <- audit_graphic("categorize", data.frame(x = 1e9 + 1:9), var = "x",
                       showsummary = TRUE)$results
-  expect_match(r2$reportSentence$content, "1000000001 to 1000000009", fixed = TRUE)
+  expect_match(r2$reportSentence$content, "1000000001.0 to 1000000009.0", fixed = TRUE)
   a <- audit_graphic("categorize", d, var = "x", method = "manual", breaks = " ")
   expect_true(audit_graphic_info(a))
   expect_null(a$results$plot$state)
@@ -2746,8 +2754,10 @@ test_that("vartree reports pruned leaf summaries truthfully and toggles todo/tex
     showInterpretation = TRUE, percvarLevel = NULL,
     pruneLevel1 = NULL, pruneLevel2 = NULL, followLevel1 = NULL, followLevel2 = NULL
   )
-  expect_false(grepl("mean=", r_vt$text1$content, fixed = TRUE))
-  expect_match(r_vt$reportSentence$content, "no continuous summaries were displayed", ignore.case = TRUE)
+  # Release 1.2.0 audit (vartree 3): a1 and a2 (4 cases each) have every child
+  # pruned, so they are drawn as terminal nodes and now carry the summary.
+  expect_true(grepl("mean=", r_vt$text1$content, fixed = TRUE))
+  expect_match(r_vt$reportSentence$content, "were displayed at leaf nodes only", fixed = TRUE)
   expect_false(isTRUE(r_vt$todo$visible))
   expect_true(isTRUE(r_vt$text1$visible))
 

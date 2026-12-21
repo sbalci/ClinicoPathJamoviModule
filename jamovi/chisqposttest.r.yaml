@@ -16,7 +16,7 @@ items:
           - testSelection
 
     - name:  chisqTable
-      title: Chi-Square Test Results
+      title: Overall Test Results
       type:  Table
       rows:  1
       columns:
@@ -308,7 +308,7 @@ items:
           type: number
 
     - name:  exportTable
-      title: 'Exported Results'
+      title: 'Detailed Results'
       type:  Table
       visible: (exportResults)
       columns:

@@ -67,7 +67,7 @@ test_that("styles that ignore a setting say so", {
   expect_true(nzchar(.native_notice_text(n)))
   msg <- ct_txt(.native_notice_text(n))
   expect_match(msg, "NEJM style does not apply")
-  expect_match(msg, "Test for categorical variables")
+  expect_match(msg, "Chi-square vs Fisher's exact test", fixed = TRUE)
   expect_match(msg, "built-in tests")
 })
 

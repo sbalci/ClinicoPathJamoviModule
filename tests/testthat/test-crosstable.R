@@ -318,7 +318,7 @@ test_that("INFO notes render below the table, errors above it", {
   res <- crosstable(data = histopathology, vars = c("Age", "Grade"), group = "Group", sty = "gtsummary")
   expect_true(res$notes$visible)
   expect_match(res$notes$content, "coded categories")
-  expect_match(res$notes$content, "gtsummary style")
+  expect_match(res$notes$content, "Publication-ready style")
   expect_false(grepl("coded categories", .native_notice_text(res)))
   # a one-level grouping variable is an ERROR -> top `notices` item, nothing below
   one <- data.frame(g = factor(rep("A", 30)), x = rnorm(30))

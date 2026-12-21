@@ -253,15 +253,15 @@ test_that("C05 C06 within_gender and total percentages, half-even rounding, and 
     sex = factor(c(rep("F", 16), rep("M", 8)))
   )
   r_wg <- .ap_call(d_rnd, "age", "sex", "F", "M", bin_width = 5, pct_base = "within_gender")
-  expect_equal(.ap_bands(r_wg)$Female_Pct, c(43.8, 31.2, 18.8, 6.2), tolerance = 1e-8)
-  expect_equal(.ap_bands(r_wg)$Male_Pct, c(62.5, 12.5, 12.5, 12.5), tolerance = 1e-8)
-  expect_equal(c(.ap_total(r_wg)$Female_Pct, .ap_total(r_wg)$Male_Pct), c(100, 100), tolerance = 1e-8)
+  expect_equal(.ap_bands(r_wg)$Female_Pct, c(7, 5, 3, 1) / 16, tolerance = 1e-12)
+  expect_equal(.ap_bands(r_wg)$Male_Pct, c(5, 1, 1, 1) / 8, tolerance = 1e-12)
+  expect_equal(c(.ap_total(r_wg)$Female_Pct, .ap_total(r_wg)$Male_Pct), c(1, 1), tolerance = 1e-12)
 
   r_tot <- .ap_call(d_rnd, "age", "sex", "F", "M", bin_width = 5, pct_base = "total")
-  expect_equal(.ap_bands(r_tot)$Female_Pct, round(c(7, 5, 3, 1) / 24 * 100, 1), tolerance = 1e-8)
-  expect_equal(.ap_bands(r_tot)$Male_Pct, round(c(5, 1, 1, 1) / 24 * 100, 1), tolerance = 1e-8)
+  expect_equal(.ap_bands(r_tot)$Female_Pct, c(7, 5, 3, 1) / 24, tolerance = 1e-12)
+  expect_equal(.ap_bands(r_tot)$Male_Pct, c(5, 1, 1, 1) / 24, tolerance = 1e-12)
   expect_equal(c(.ap_total(r_tot)$Female_Pct, .ap_total(r_tot)$Male_Pct),
-               round(c(16, 8) / 24 * 100, 1), tolerance = 1e-8)
+               c(16, 8) / 24, tolerance = 1e-12)
   expect_match(r_tot$pyramidTable$notes$pct$note, "of all 24 analyzed observations", fixed = TRUE)
 })
 
@@ -688,7 +688,7 @@ test_that("IR-agepyramid-01 native weightsSupport='full' sums exact fractional, 
   expect_equal(nrow(b_wf), 4L)
   expect_equal(t_wf$Female, 2.9, tolerance = 1e-8)
   expect_equal(t_wf$Male, 2.09, tolerance = 1e-8)
-  expect_equal(t_wf$Female_Pct, round(2.9 / 4.99 * 100, 1), tolerance = 1e-8)
+  expect_equal(t_wf$Female_Pct, 2.9 / 4.99, tolerance = 1e-12)
   expect_match(.native_notice_text(r_wf), "Dataset weights are applied", fixed = TRUE)
 
   # Normalized probability weights (all < 0.5) succeed without rounding to 0
@@ -791,13 +791,13 @@ test_that("Review improvements: fail-fast female==male, dp:1, weighted note, emp
   expect_equal(r_same_dirty$pyramidTable$rowCount, 0L)
   expect_equal(r_same_dirty$dataInfo$rowCount, 0L)
 
-  # 2. Female_Pct / Male_Pct format: dp:1 in .r.yaml + weighted within_gender footnote
+  # 2. Female_Pct / Male_Pct format: pc in .r.yaml (cells are unrounded proportions) + weighted within_gender footnote
   r_path <- testthat::test_path("..", "..", "jamovi", "agepyramid.r.yaml")
   if (file.exists(r_path) && requireNamespace("yaml", quietly = TRUE)) {
     pyr_item <- Filter(function(x) identical(x$name, "pyramidTable"), yaml::read_yaml(r_path)$items)[[1]]
     cols_by_name <- stats::setNames(pyr_item$columns, vapply(pyr_item$columns, `[[`, "", "name"))
-    expect_equal(cols_by_name[["Female_Pct"]]$format, "dp:1")
-    expect_equal(cols_by_name[["Male_Pct"]]$format, "dp:1")
+    expect_equal(cols_by_name[["Female_Pct"]]$format, "pc")
+    expect_equal(cols_by_name[["Male_Pct"]]$format, "pc")
   }
   d_w <- data.frame(age = c(5, 15, 25, 35), sex = factor(c("F", "M", "F", "M")))
   attr(d_w, "jmv-weights") <- c(1.5, 2.25, 3.0, 0.75)

@@ -272,7 +272,7 @@ items:
         - explanatory
 
     - name: reportSentences
-      title: "Copy-Ready Clinical Summary"
+      title: "Copy-Ready Report Sentences"
       type: Html
       visible: (reportSentences || explanatory)
       clearWith:
@@ -380,9 +380,4 @@ items:
 
 refs:
     - ClinicoPathJamoviModule
-    - ComplexUpset
-    - UpSetR
-    - ggVennDiagram
-    - ggvenn
-    - viridis
 ...

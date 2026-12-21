@@ -471,7 +471,8 @@ test_that("VAL-checkdata-20 (C13/C29) noOutliers title at n<10, qualityText info
   r_n6 <- .cd_call(data.frame(x = 10:15), var = "x", showOutliers = TRUE)
   expect_false(grepl(">=2 methods", r_n6$noOutliers$title))
 
-  r_n8 <- .cd_call(data.frame(x = c(1, 1, 1, 1, 1, 1, 2, 10)), var = "x", showOutliers = TRUE)
+  # at most two thirds tied: with 6 of 8 tied the IQR rule is not applied and nothing is flagged
+  r_n8 <- .cd_call(data.frame(x = c(1, 1, 1, 1, 2, 2, 3, 10)), var = "x", showOutliers = TRUE)
   out_line <- regmatches(r_n8$qualityText$content, regexpr("Outliers Detected:[^\n]*", r_n8$qualityText$content))
   expect_match(out_line, "informative", ignore.case = TRUE)
 
@@ -562,7 +563,7 @@ test_that("IR-checkdata-05/06/07/13/15/16 narrative, cross-output, and floating-
 
   # n=10 MAD=0 Limitations does not claim Consensus detection
   r10 <- .cd_call(data.frame(x = c(1, 1, 1, 1, 1, 1, 2, 2, 2, 100)), var = "x", showOutliers = TRUE)
-  expect_false(grepl("OUTLIERS: Consensus detection", r10$qualityText$content, fixed = TRUE))
+  expect_false(grepl("outliers: consensus detection", r10$qualityText$content, ignore.case = TRUE))
 
   # Missingness tiers and thresholds align across missingVals, notices, and patterns
   r25 <- .cd_call(data.frame(x = c(rep(NA, 25), seq_len(75))), var = "x", showOutliers = FALSE)
@@ -669,7 +670,7 @@ test_that("VAL-checkdata-22 (C25) Unicode Creatinine (U+00B5/U+03BC mol/L) enfor
     d <- stats::setNames(data.frame(c(0.8, 1.0, 1.2, rep(1.0, 15)), check.names = FALSE), nm)
     r <- .cd_call(d, var = nm, clinicalValidation = TRUE, showPatterns = TRUE)
     expect_true(any(grepl("^Clinical Validation:", r$patterns$asDF$pattern)), info = nm)
-    expect_match(r$qualityText$content, "1 plausibility check failed \\(creatinine rule\\)")
+    expect_match(r$qualityText$content, "1 plausibility check failed: creatinine rule")
   }
 })
 
@@ -691,7 +692,7 @@ test_that("VAL-checkdata-23/24 (C11/C16/C25/C27/C30) unit-token prose, dropout q
   expect_match(r_1m_no$qualityText$content, "no value flagged by the 1 capable method \\(", fixed = FALSE)
 
   r_1c <- .cd_call(data.frame(Age = c(-5, rep(50, 20))), var = "Age", clinicalValidation = TRUE)
-  expect_match(r_1c$qualityText$content, "1 plausibility check failed \\(age rule\\)")
+  expect_match(r_1c$qualityText$content, "1 plausibility check failed: age rule")
 })
 
 test_that("Full-audit notice fixes: strict STRONG_WARNING -> WARNING -> INFO order, singular clinical notice, and todo clearWith", {

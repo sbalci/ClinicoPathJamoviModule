@@ -3,6 +3,122 @@
 The library reviewer counts TODO/FIXME comments in shipped R files as a finding, so follow-ups live here.
 `tools/release_gate.py` (`check_todo_comments`) now FAILs on one in any shipped file.
 
+### ClinicoPathDescriptives `/audit-module` findings (2026-12-21 13:27, standard profile; fixed in round 3 the same day)
+
+Report: `../ClinicoPathDescriptives/docs/audit/MODULE_AUDIT_REPORT_20261221-1327.md` (gitignored there).
+Probe scripts and reviewer sections: `development-scripts/audit_clinicopathdescriptives_2026-12-20/audit-module-2026-12-21/`.
+14 READY, 0 HIGH. 23 MEDIUM reported, 15 reproduced by a run, 3 refuted. Fixed by four parallel fixers (tables, quality, detect, plots); regression tests
+`tests/testthat/test-clinicopath-descriptives-release-1-2-0-audit-*.R` (110 blocks, each fails on the build before the fix).
+Sibling installed in jamovi 2026-12-21 19:46: every sibling test file 0 failures; release gate 0 blocking; smoke PASS.
+
+- [x] `checkdata`: "MAD (Median Abs. Deviation)" shows the 1.4826-scaled value; a degenerate IQR rule is still counted ("flagged by 2 of 2 methods") on 0/1 data; "Data appears suitable for planned analyses" printed beside "Highly skewed".
+- [x] `outlierdetection`: the skewness notice recommends the Robust Z-score, which flagged 8.1% against 1.7% on log-normal data; Mahalanobis at n = 15 reports 0 outliers with no notice that it cannot flag at that n.
+- [x] `vartree`: a root title equal to a level of the first variable puts that level's mean on the root.
+- [x] `crosstable`: a group level "Total" (finalfit) or "Overall" (gtsummary) gives two identical headers; a variable named `label` fails under finalfit; "NA" in the NEJM test cell where the notice says blank; 29 messages name gtsummary/arsenal/finalfit while the dropdown shows other titles.
+- [x] `tableone`: a median of 0.00375 prints "0.00 [0.00, 0.02]" (t1) and "0.00 (0.00, 0.03)" (t2).
+- [x] `dataquality`: column "N" counts rows including missing, beside "Missing".
+- [x] `agepyramid`: single-gender summary says both columns sum to 100%; a custom colour with a leading space fails at render with no notice.
+- [x] `summarydata`: one sentinel value (999 among values near 1) gives a 3.9 MB panel (20,534 histogram bars); `svglite` is needed at run time and arrives only through `kableExtra`.
+- [x] `reportcat`: three Turkish entries write `%{percent}` while the value already ends in "%" ("%60.0%"); fix in the sibling and umbrella `tr.po`, rebuild `tr.json`.
+- [x] Decision taken (D1, convert everywhere with `jmvcore::toNumeric()`): whole-number columns typed Nominal/Ordinal are refused by `alluvial` (weight), `categorize`, `summarydata`, `vartree` (summary variable) and converted by `agepyramid`, `benford`, `outlierdetection`, `chisqposttest`. `test-summarydata-validation.R:242` asserts the refusal. Convert everywhere, or keep refusing and name the remedy in the message.
+- [x] Decision taken (D2, keep as is): `chisqposttest` and `summarydata` blank their panels before a `reject()` (deliberate per the code comment; against review guide section 5).
+- [x] Round numbers in scientific notation: `alluvial`, `benford`, `categorize`, `checkdata`, `chisqposttest` ("1e+05", "5e-04", "3e-04").
+- [x] `venn`: 15 "Advanced Venn Styling" controls have no `enable:` binding (source only, not run).
+- [x] Checkpoints inside catch-all handlers (`chisqposttest`, `reportcat`, `summarydata`, `tableone`, and `venn`) re-raise a restart; tested with `flush = FALSE`.
+- [ ] Not run, needs the jamovi window: client-side rounding items (`benford` bin listing, `categorize` break points, `vartree` pattern percent); table notes cut at " [" on older jmvcore (complete on jamovi 28.19; 2.7.27 untested).
+- [x] The LOW items that were confirmed or shown by a run were fixed with the MEDIUMs; refuted items left alone.
+- [ ] Still open from round 3: `alluvial` 2 (needs a default change), `reportcat` 4 and `benford` 11 (need new options), `summarydata` 8 (table structure), `chisqposttest` 11 column-% half (needs a column), `checkdata` 6 transform name untranslated, `benford` plot panel titles come in English from benford.analysis, most INFO items.
+- [ ] Stale catalog entry: the old crosstable description (lower-case "hmisc") is still in the sibling `catalog.pot`/`tr.po`/`en.po` (release gate advisory).
+
+### ClinicoPathDescriptives pre-release review follow-ups (2026-12-20, closed 2026-12-21)
+
+Deferred from the execution-based review before the 1.2.0 submission and fixed in the second pass
+on 2026-12-21, together with what reading the nine example files in jamovi 28.19 turned up.
+Regression tests: `tests/testthat/test-clinicopath-descriptives-1-2-0-followup-*.R`
+(50 blocks; each fails on the build before the fix). Harnesses:
+`development-scripts/audit_clinicopathdescriptives_2026-12-20/`.
+
+- [x] `crosstable`: each p-value names its test in the Clinical summary style; the NEJM, Lancet and
+      Hmisc legend explains the rank-based F statistic beside the "Wilcoxon" footnote.
+- [x] `crosstable`: only whole-number codes are treated as categories (changes results for a
+      non-integer measurement with few distinct values in two styles).
+- [x] `crosstable`, `tableone`: per-variable decimals in the arsenal and gtsummary cross tables;
+      finalfit states its fixed decimals in a note.
+- [x] `chisqposttest`: note for a pair with identical distributions; counts-mode sentences say
+      "observations"; integer count cells; welcome text names the right module.
+- [x] `checkdata`: singular forms, decimal-year ages, blank strings as missing, CV wording for coded
+      and negative variables, nested parentheses, sentences that said "below" for content above.
+- [x] `checkdata`, `vartree`, `venn` and others: upper-case emphasis in sentence case (about 80 msgids,
+      Turkish carried over); 15 `toupper(.())` headings removed.
+- [x] `summarydata`: one precision rule for the text panels and the gt table; plain sparkline labels.
+- [x] `reportcat`: tie rounding matches the table; a single rate is not printed as a range.
+- [x] `vartree`: no dangling comma with counts off.
+- [x] `agepyramid`: percentage columns are unrounded proportions with `format: pc`; plural forms.
+- [x] `outlierdetection`: the IQR rule is not applied when more than two thirds of the values tie
+      (changes results); `checkdata`, `summarydata` and `dataquality` blank the rule when IQR = 0.
+- [x] `dataquality`: the stale results heading is stored in the old `.omv`, not in code; jamovi
+      rewrites it when the analysis re-runs, so the re-saved example carries the current title.
+- [x] `crosstable`: unused `formula` parameter and the repeated `subtitle` item removed; `tableone`:
+      unused `@importFrom jmvcore constructFormula` removed.
+- [x] `categorize`: the report sentence uses the label precision.
+- [x] `benford`: on a 72 ppi display the diagnostic plot lost every plain-face label (text under
+      8 px is not drawn by jamovi's image device on macOS). The renderer lays the panels out itself
+      and sets the text size.
+- [x] `dataquality`: rotated labels of the last columns ran off the Missing Patterns plot.
+- [x] Sibling: `tests/testthat/setup-null-device.R` stops test runs rewriting the tracked
+      `Rplots.pdf`. On 2026-12-21, at the user's request, the file was taken out of the three
+      unpushed commits that held it (it was never in a pushed commit) and `Rplots.pdf` was added to
+      the sibling's `.gitignore`. The old tip is kept at `refs/backup/pre-rplots-removal`.
+- [x] `tableone` (Simple frequency tables) and `vartree` (nodes, pattern layer, Pattern Table,
+      hidden-branch notice): missing values are labelled "Missing", not "NA". `tableone_test.omv`
+      re-saved; its data table is unchanged.
+- [x] Sibling tests under `R CMD check`: the nine release test files read `../../DESCRIPTION`,
+      which the installed layout does not have, and two oracles used `format()`, which resolves to
+      `jmvcore::format` there. `R CMD check` with tests: Status OK, 1,603 pass, 0 fail, 15 skips.
+- [x] Turkish: three `venn` sentences printed the count and the total in each other's place.
+- [x] `venn`: the UpSetR plot lost its set-size tick labels and bar counts (annotations on) or all
+      of its labels (annotations off) at 72 ppi; text scales raised so every label is 8 pt or more.
+      The advanced Venn diagram cut a long set name at the panel edge; the x axis now widens with
+      the longest name.
+- [x] `alluvial` (GG Alluvial engine) stratum counts at 2.5 mm and `venn` dense annotated UpSet
+      bar labels at 2.8 / 2.2 mm were not drawn at 72 ppi; both are 8 pt or more now. Every literal
+      text size in the 14 shipped analyses was listed and checked against 8 pt.
+- [x] Example `.omv` files: jamovi 28.19 changed cells of text ID columns on open and save
+      (`agepyramid_test` `id`, `histopathologyDescriptives` `int`). The committed data tables were
+      put back into the re-saved files; all nine now match the committed data cell for cell.
+
+Still open:
+
+- [ ] `alluvial`: jamovi's snapshot has easyalluvial 0.4.0; `flow_border_size` is passed only when
+      the installed function has it. Require `(>= 0.4.1)` once the snapshot moves.
+- [ ] `dataquality`: the tied-share rule (more than two thirds of the values equal) is applied by
+      `outlierdetection`, `checkdata` and `summarydata` but not here, where only IQR = 0 blanks the cell.
+- [ ] `checkdata`: the score footer prints "Generated by ClinicoPath Data Quality Assessment Module"
+      and the run date, so a re-run of an unchanged analysis changes its stored output.
+- [ ] `agepyramid`: the sparse-band notice counts band totals, while the default percentages are
+      within gender; a band with 5 cases in total can hold 1 or 2 of one gender.
+- [ ] `summarydata`: jamovi chooses decimals per column, so a table that mixes scales prints a mean
+      age as "49.4378". One row per statistic, or one table per variable, would avoid it.
+- [ ] Other base-graphics or small-text plots in the umbrella: text under 8 px at 72 ppi is not
+      drawn on macOS (see CHANGELOG 2026-12-21). Every plot type of the 14 shipped Descriptives
+      analyses was rendered at 72 ppi in jamovi's R and read (`render72.R` in the audit folder);
+      the other modules were not.
+- [ ] jamovi 28.19 misreads text ID columns when it opens an `.omv` (wrong values in the last rows,
+      different on each opening, reproduced with no module loaded). Cause: a shared buffer in
+      `formatio/omv.py`. The report for the jamovi team is written
+      (`development-scripts/audit_clinicopathdescriptives_2026-12-20/jamovi-team-report/REPORT.md`,
+      with the small-text defect, which is `ragg` + Helvetica and not jamovi's code); sending it is
+      the user's step.
+      Checked 2026-12-21: the 42 example files of jjstatsplot, meddecide, jsurvival and OncoPath
+      (171 committed versions) and the umbrella's 15 jamovi-saved files with a text ID column hold
+      no altered cell (`gui/omv_history_scan.py`, `gui/omv_vs_source.py` in the audit folder).
+      Run the scan again after any example is re-saved through jamovi before the fix ships.
+- [ ] Tests: 9 umbrella blocks read `categorize_test`, `vartree_test`, `venn_test` or
+      `chisqposttest_test`, which the sibling does not ship, so they cannot run there.
+- [ ] Example `.omv` files were saved by the jamovi 28.19 server (archive version 11.0, the same as
+      the files they replace); confirm once that they open in the oldest supported jamovi
+      (`minApp: 2.7.27`), which is not installed here.
+
 ### ClinicoPathDescriptives follow-up (2026-12-19, `78ac10f`)
 
 - [x] Translated the [12 English messages seen in Turkish output](vignettes/jamovi_library_review_guide.md#descriptives-verification-on-2026-12-19)

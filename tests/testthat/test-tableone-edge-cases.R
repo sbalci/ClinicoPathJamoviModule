@@ -92,9 +92,9 @@ test_that("tableone handles all-missing variable", {
   # An all-NA variable cannot be summarised and is dropped before the table is
   # built. It used to vanish with no user-visible trace (the warning went to the R
   # console, which a jamovi user never sees) - a Table One with a silently missing
-  # row is transcribed into manuscripts. It is now named in the panel.
+  # row is transcribed into manuscripts. It is now named in a notice.
   res <- tableone(data = test_data, vars = c("Age", "AllNA"), excl = FALSE)
-  notice <- as.character(res$todo$content)
+  notice <- .native_notice_text(res)
   expect_match(notice, "Not included")
   expect_match(notice, "AllNA")
 })

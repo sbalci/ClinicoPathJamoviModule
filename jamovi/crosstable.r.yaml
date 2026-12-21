@@ -10,13 +10,6 @@ items:
     # and dataQualityNotice were removed: they showed the same kind of message
     # in a second presentation (check-module release pass, 2026-12-19).
 
-    - name: subtitle
-      title: '`Cross Table - ${group}`'
-      type:  Preformatted
-      clearWith:
-          - vars
-          - group
-
     - name: todo
       title: To Do
       type: Html

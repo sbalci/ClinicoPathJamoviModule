@@ -65,10 +65,10 @@ extract_quality_grade <- function(result) {
   }
 
   # Extract grade from content (format: "GRADE: A")
-  if (grepl("GRADE:\\s*A", content)) return("A")
-  if (grepl("GRADE:\\s*B", content)) return("B")
-  if (grepl("GRADE:\\s*C", content)) return("C")
-  if (grepl("GRADE:\\s*D", content)) return("D")
+  if (grepl("[Gg]rade:\\s*A\\b", content)) return("A")
+  if (grepl("[Gg]rade:\\s*B\\b", content)) return("B")
+  if (grepl("[Gg]rade:\\s*C\\b", content)) return("C")
+  if (grepl("[Gg]rade:\\s*D\\b", content)) return("D")
 
   return(NULL)
 }

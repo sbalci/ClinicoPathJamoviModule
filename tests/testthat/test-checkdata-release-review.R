@@ -181,13 +181,13 @@ test_that("the quality score explains the clinical penalty it just applied", {
 
   expect_match(qt, "Note on the clinical penalty")
   expect_match(qt, "not validated reference ranges")
-  expect_match(qt, "matching the variable NAME")
+  expect_match(qt, "matching the variable name")
   expect_match(qt, "Confirm each flag against your study protocol")
   # it must name the actual cost, not a generic warning
   expect_match(qt, "This component cost [0-9]+ points")
 
   # and it must sit AFTER the grade, not split the component breakdown
-  expect_lt(regexpr("HEURISTIC GRADE", qt), regexpr("Note on the clinical penalty", qt))
+  expect_lt(regexpr("Heuristic grade", qt, fixed = TRUE), regexpr("Note on the clinical penalty", qt))
 })
 
 test_that("the note says units were inferred from the data median", {
@@ -212,7 +212,7 @@ test_that("clinical validation rows carry a footnote on the patterns table", {
   note <- table_note(res$patterns, "clinicalHeuristic")
   expect_false(is.na(note))
   expect_match(note, "heuristic screening flags, not clinical judgements")
-  expect_match(note, "pattern-matching the variable NAME")
+  expect_match(note, "pattern-matching the variable name")
   expect_match(note, "misread unit")
   # setNote allows only i/em/b/strong/sub/sup - no other markup may leak in
   tags <- unlist(regmatches(note, gregexpr("</?([a-zA-Z]+)", note)))
@@ -239,7 +239,7 @@ test_that("the unit-system option is gone and clinical checks assume kg / cm / m
                "Weight >200 kg")
   expect_match(paste(pats(data.frame(height = c(rnorm(50, 1.7, 0.08), 3.1)), "height"), collapse = " "),
                "outside 0.5-2.5 m")
-  expect_false(any(grepl("PLAUSIBILITY", pats(data.frame(height = rnorm(50, 170, 8)), "height"))))
+  expect_false(any(grepl("plausibility", ignore.case = TRUE, pats(data.frame(height = rnorm(50, 170, 8)), "height"))))
   expect_false(any(grepl("auto-detect", pats(data.frame(height = rnorm(50, 170, 8)), "height"))))
 })
 

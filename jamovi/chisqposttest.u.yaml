@@ -58,12 +58,14 @@ children:
         children:
           - type: ComboBox
             name: residualsCriterion
+            enable: (showResiduals || plot)
           - type: TextBox
             name: residualsCutoff
             format: number
-            enable: (residualsCriterion:fixed)
+            enable: ((showResiduals || plot) && residualsCriterion:fixed)
           - type: CheckBox
             name: phiCI
+            enable: (posthoc:bonferroni || posthoc:holm || posthoc:fdr)
           - type: TextBox
             name: seed
             format: number

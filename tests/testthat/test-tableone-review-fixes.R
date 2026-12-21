@@ -33,7 +33,7 @@ test_that("NA factor levels share canonical missingness across all outputs", {
                            as.character(expected[[item]]$content),
                            info = paste(ordered, style, exclude, item))
         }
-        expect_match(actual$todo$content, "Actual NA factor levels")
+        expect_match(.native_notice_text(actual), "Actual NA factor levels")
         if (exclude) {
           n <- if (style == "t4") 30L else 29L
           expect_match(actual$reportSentence$content,
@@ -59,7 +59,7 @@ test_that("actual NA levels do not recode literal categories or all-missing colu
     empty <- data.frame(g = factor(rep(NA, 40), exclude = NULL), x = 1:40)
     result <- tableone(empty, c("g", "x"), sty = style, excl = TRUE,
                       showReportSentence = TRUE)
-    expect_match(result$todo$content, "Every value of this variable is missing")
+    expect_match(.native_notice_text(result), "Every value of this variable is missing")
     if (style != "t4") expect_match(result$reportSentence$content, "40 cases")
   }
 })
@@ -108,7 +108,7 @@ test_that("frequency rendering is bounded by recorded categories", {
                              levels = paste0("L", 1:1000)))
   r <- tableone(d, "g", sty = "t4")
   g <- tableone_freq(r)$g
-  expect_identical(g$level, c("L1", "L2", "NA", "Total"))
+  expect_identical(g$level, c("L1", "L2", "Missing", "Total"))
   expect_equal(g$validPercent, c(0.5, 0.5, NA, 1))
   expect_lt(length(RProtoBuf::serialize(r$frequencyTable$asProtoBuf(), NULL)), 5000L)
   d <- data.frame(g = factor(paste0("L", 1:21), levels = paste0("L", 1:1000)))
@@ -146,7 +146,7 @@ test_that("canonical factor results survive protobuf and style restoration", {
     restored$results$fromProtoBuf(saved, "sty", character())
     restored$run()
     expect_match(restored$results$reportSentence$content, "30 cases with complete data")
-    expect_match(restored$results$todo$content, "Actual NA factor levels")
+    expect_match(.native_notice_text(restored), "Actual NA factor levels")
     expect_gt(length(RProtoBuf::serialize(restored$asProtoBuf(final = TRUE), NULL)), 0)
   }
 })

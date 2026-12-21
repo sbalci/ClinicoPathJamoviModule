@@ -14,7 +14,7 @@ items:
     # Displays welcome and instruction text when no variables are selected.
 
   - name: assumptions
-    title: "Data Quality & Assumptions"
+    title: "Data Quality"
     type: Html
     visible: (vars)
     clearWith:

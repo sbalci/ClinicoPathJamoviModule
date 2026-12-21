@@ -22,8 +22,8 @@ test_that("publication and comprehensive styles retain verified statistics", {
   comprehensive <- tableone(d, c("x", "g"), sty = "t3")
   a <- plain(comprehensive$tablestyle3$content)
   expect_match(a, "Overall (N=20)", fixed = TRUE)
-  expect_match(a, "14.5 (20.9)", fixed = TRUE)
-  expect_match(a, "1.0 - 100.0", fixed = TRUE)
+  expect_match(a, "14.50 (20.86)", fixed = TRUE)
+  expect_match(a, "1.00 - 100.00", fixed = TRUE)
   expect_match(a, "8 (44.4%)", fixed = TRUE)
 })
 
@@ -108,7 +108,7 @@ test_that("omitted janitor measurements cannot exclude cases or enter report tex
                   Sex = factor(c("F", "F", "M", "M")))
   res <- tableone(data = d, vars = c("Age", "Sex"), sty = "t4", excl = TRUE,
                   showSummary = TRUE, showReportSentence = TRUE)
-  expect_match(res$summary$content, "4 cases with 1 selected variable", fixed = TRUE)
+  expect_match(res$summary$content, "4 cases with 1 summarized variable", fixed = TRUE)
   expect_match(res$summary$content, "4 cases (no exclusions applied)", fixed = TRUE)
   expect_match(res$reportSentence$content, "Variables included Sex.", fixed = TRUE)
   expect_false(grepl("Variables included Age", res$reportSentence$content, fixed = TRUE))
@@ -155,12 +155,12 @@ test_that("an all-missing variable is named rather than silently dropped", {
   d$NeverMeasured <- NA
 
   res <- tableone(data = d, vars = c("Age", "NeverMeasured"))
-  expect_match(as.character(res$todo$content), "Not included")
-  expect_match(as.character(res$todo$content), "NeverMeasured")
+  expect_match(.native_notice_text(res), "Not included")
+  expect_match(.native_notice_text(res), "NeverMeasured")
 
   # no notice when nothing was dropped
   res2 <- tableone(data = d, vars = c("Age", "Sex"))
-  expect_false(grepl("Not included", as.character(res2$todo$content)))
+  expect_false(grepl("Not included", .native_notice_text(res2)))
 })
 
 test_that("the refusal message reads cleanly", {
@@ -171,6 +171,6 @@ test_that("the refusal message reads cleanly", {
   d$Hemoglobin <- NA
 
   res <- tableone(data = d, vars = "Hemoglobin")
-  expect_match(as.character(res$todo$content), "Nothing to summarize")
-  expect_false(grepl("\\.\\.", as.character(res$todo$content)))
+  expect_match(.native_notice_text(res), "Nothing to summarize")
+  expect_false(grepl("\\.\\.", .native_notice_text(res)))
 })

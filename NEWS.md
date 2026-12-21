@@ -1,3 +1,56 @@
+## Unreleased — ClinicoPathDescriptives 1.2.0 release review (2026-12-21)
+
+Every Exploration analysis was run against independent calculations, and the nine example files
+were opened and re-run in the current jamovi. Numbers on the default paths agreed. Two fixes
+change results; the rest concern edge cases, wording and plots.
+
+- Cross Tables (changes results): a measurement with a few distinct non-integer values, such as
+  doses of 0.25, 0.5 and 0.75, is summarized as continuous in every table style. A grouping level
+  named "Total" no longer shows whole-cohort numbers under that group.
+- Outlier Detection (changes results): the IQR rule is not applied to a variable in which more
+  than two thirds of the values are one value, where it flagged nearly every other value. Data
+  checks and continuous summaries leave the IQR outlier count blank when the quartiles coincide.
+- Benford: two- and three-digit analysis no longer reports a departure for values recorded with
+  too few digits. The diagnostic plot keeps its tick labels, axis titles and legend on a
+  standard-resolution display, where small text was not drawn.
+- Venn: the UpSet plot keeps its set names, axis numbers and bar counts on a standard-resolution
+  display, and the advanced diagram no longer cuts a long set name at the edge. Three Turkish
+  advisory sentences printed two counts in each other's place.
+- Alluvial: counts shown on the strata by the GG Alluvial engine are drawn on a
+  standard-resolution display.
+- Data Quality: rotated column labels of the Missing Patterns plot stay inside the image. A
+  variable with no observed values is reported as not imputable.
+- Data checks: blank text counts as missing, right-skewed variables containing zeros are assessed
+  on the square-root scale, and the coefficient of variation is not reported for a variable with
+  negative values. Upper-case emphasis is written in sentence case.
+- Chi-square post-hoc: low post-hoc power no longer turns a significant result into "Review
+  required". Observed counts are whole numbers, and a pair with one empty margin is explained.
+- Age Pyramid percentages show the exact share with one decimal. Categorize labels no longer
+  carry spurious decimals for large break points. Continuous summaries print values smaller than
+  the chosen decimals with significant digits.
+- Table One and Cross Tables choose decimals per variable in the comprehensive styles. Variable
+  Tree names cases removed because the summary variable is missing. Alluvial no longer fails
+  with translucent flow shading under the easyalluvial version jamovi installs.
+- Sentences with counts are written in the singular and the plural, without "(s)".
+- Missing values are called "Missing" and no longer "NA" in the Simple frequency tables of Table
+  One and in Variable Tree (nodes, pattern labels, the Pattern Table and the hidden-branch
+  notice). "NA" can also be read as "not applicable". A recorded category named "Missing" keeps
+  its name, and the missing values are then labelled "Missing (NA)" (Table One) or "NA"
+  (Variable Tree).
+- The nine example files hold results computed by this version, with unchanged data. Every code
+  chunk in the articles and the README was run against this version and repaired where it failed.
+- Turkish output is complete for the module (no untranslated message remains).
+- Module audit, third pass (changes results): a whole-number column that jamovi typed Nominal or
+  Ordinal is used on its recorded values in Summary Data, Categorize, the Alluvial weight and the
+  Variable Tree summary variable. Data checks no longer count a degenerate IQR rule as a method
+  that flagged a value, and grade A no longer calls a skewed variable suitable for analysis.
+- Module audit, third pass: Cross Tables follows Cochran's rule for its low-expected-count
+  warning and names styles and settings by their menu titles. Outlier Detection warns when
+  Mahalanobis distance cannot flag at the sample size, and no longer recommends the Robust
+  Z-score for skewed data. Table One keeps decimals for small medians. Report Categorical lists
+  at most 100 categories per variable. Changing an option mid-run restarts five analyses cleanly.
+  Numbers print without scientific notation (1e-04, 1e+05), and "%60.0%" is fixed in Turkish.
+
 ## Unreleased — ClinicoPathDescriptives (2026-12-19)
 
 - Benford flags insufficient support before offering a conclusion. Pairwise chi-square

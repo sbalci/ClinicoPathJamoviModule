@@ -175,7 +175,7 @@ test_that("C11/C12/C13/C14: t3 (arsenal) matches sample Mean(SD), Range, categor
   age <- d[["Age (years)"]]
   expect_equal(as.numeric(.val_find_row(tbl, "N-Miss", start_after = "Age (years)")[2]), 1, tolerance = 1e-12)
   expect_equal(.val_nums(.val_find_row(tbl, "Mean (SD)", start_after = "Age (years)")[2]),
-               round(c(.val_mean(age), .val_sd(age)), 1), tolerance = 1e-8)
+               round(c(.val_mean(age), .val_sd(age)), 2), tolerance = 1e-8)
   expect_equal(.val_nums(.val_find_row(tbl, "Range", start_after = "Age (years)")[2]),
                c(10.0, 100.0), tolerance = 1e-8)
   expect_equal(.val_nums(.val_find_row(tbl, "TRUE", start_after = "LVI")[2]),
@@ -334,7 +334,7 @@ test_that("C25/C26: numerical stability under large offset, NaN/Inf handling, an
 
 test_that("C21/C22/C29: sample-size and missingness guard boundaries and repeated-call determinism", {
   # Oracle: exact inequality boundaries N<10, N<30, >20%, >50% and deterministic repeatability.
-  expect_match(.val_plain(.val_tableone(data.frame(x = 1:9), "x")$assumptions$content), "Very small final sample")
+  expect_match(.native_notice_text(.val_tableone(data.frame(x = 1:9), "x")), "Very small final sample")
   expect_match(.val_plain(.val_tableone(data.frame(x = 1:10), "x")$assumptions$content), "Small final sample")
   expect_match(.val_plain(.val_tableone(data.frame(x = 1:29), "x")$assumptions$content), "Small final sample")
   expect_match(.val_plain(.val_tableone(data.frame(x = 1:30), "x")$assumptions$content), "Data Quality Check")
@@ -397,7 +397,7 @@ test_that("C10/C21 [VAL-tableone-05]: t2 small-n continuous floats either summar
   d <- data.frame(age = c(40.1, 40.1, 45.2, 50.3, 55.4, 60.5, 65.6, 70.7, 75.8, 80.9))
   r <- .val_tableone(d, "age", sty = "t2")
   is_cat <- length(.val_html_tables(r$tablestyle2$content)[[1]]$rows) > 1L
-  warned <- grepl("gtsummary may report N", .val_plain(r$assumptions$content), fixed = TRUE)
+  warned <- grepl("Publication-ready descriptives style may report N", .val_plain(r$assumptions$content), fixed = TRUE)
   expect_true((!is_cat) || warned)
 })
 

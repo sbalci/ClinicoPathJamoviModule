@@ -134,7 +134,7 @@ test_that("C02: valid percentages (vp=TRUE) exclude NA from parent denominator a
   expect_true(any(tx == "Stage I, 5 (45%)"))
   expect_true(any(tx == "Stage II, 5 (45%)"))
   expect_true(any(tx == "Stage III, 1 (9%)"))
-  expect_true(any(tx == "NA, 1"))
+  expect_true(any(tx == "Missing, 1"))
   expect_true(any(tx == "High, 3 (75%)"))
   expect_true(any(tx == "Low, 1 (25%)"))
   expect_true(any(tx == "High, 2 (40%)"))
@@ -152,10 +152,10 @@ test_that("C03: raw percentages (vp=FALSE) include NA in parent denominator and 
   expect_true(any(tx == "Stage I, 5 (42%)"))
   expect_true(any(tx == "Stage II, 5 (42%)"))
   expect_true(any(tx == "Stage III, 1 (8%)"))
-  expect_true(any(tx == "NA, 1 (8%)"))
+  expect_true(any(tx == "Missing, 1 (8%)"))
   expect_true(any(tx == "High, 3 (60%)"))
   expect_true(any(tx == "Low, 1 (20%)"))
-  expect_true(any(tx == "NA, 1 (20%)"))
+  expect_true(any(tx == "Missing, 1 (20%)"))
 })
 
 test_that("C04: reference-level percentages (percvar) and mv counts match hand arithmetic", {
@@ -179,8 +179,8 @@ test_that("C04: reference-level percentages (percvar) and mv counts match hand a
                     grepl("Response=Complete Response: 2 (100%) mv=1", flats, fixed = TRUE)))
 })
 
-test_that("C05: subgroup mean, sample SD (n-1), SD=NA at n=1, and mv match base R stats", {
-  # Oracle: base R mean() and sd() with na.rm=TRUE on d_tiny$Marker (root 37.5 / 28.7; I>High 20.0 / 10.0; I>Low 40.0 / NA).
+test_that("C05: subgroup mean, sample SD (n-1), no SD below two values, and mv match base R stats", {
+  # Oracle: base R mean() and sd() with na.rm=TRUE on d_tiny$Marker (root 37.5 / 28.7; I>High 20.0 / 10.0; I>Low 40.0 / not estimable, left out).
   skip_if_not_installed("vtree")
   skip_if_not_installed("DiagrammeRsvg")
 
@@ -196,8 +196,9 @@ test_that("C05: subgroup mean, sample SD (n-1), SD=NA at n=1, and mv match base 
   expect_true(any(grepl("High, 3", flats, fixed = TRUE) & grepl("mean=20.0", flats, fixed = TRUE) &
                     grepl("SD=10.0", flats, fixed = TRUE)))
   expect_true(any(grepl("Low, 1", flats, fixed = TRUE) & grepl("mean=40.0", flats, fixed = TRUE) &
-                    grepl("SD=NA", flats, fixed = TRUE)))
-  expect_true(any(grepl("mean=NA mv=1", flats, fixed = TRUE) & grepl("SD=NA mv=1", flats, fixed = TRUE)))
+                    !grepl("SD=", flats, fixed = TRUE)))
+  expect_true(any(grepl("mean=NA mv=1", flats, fixed = TRUE) & !grepl("SD=", flats, fixed = TRUE)))
+  expect_false(any(grepl("SD=NA", flats, fixed = TRUE)))
 })
 
 test_that("C06: hierarchical summarylocation switches cleanly between leafonly (7) and allnodes (12)", {
@@ -406,13 +407,14 @@ test_that("C07: VAL-vartree-01 ptable + useprunesmaller labels surviving pattern
 
 test_that("C16: VAL-vartree-02 literal string level 'NA' with 0 missing values is not treated as missing", {
   # Oracle: exact proportions out of 60 complete rows (Negative 30/60=50%, Positive 20/60=33%, NA 10/60=17%).
+  # With missing values excluded no missing node is drawn, so the literal level is labelled as a category.
   skip_if_not_installed("vtree")
   skip_if_not_installed("DiagrammeRsvg")
   d <- data.frame(Margin = factor(c(rep("Negative", 30), rep("Positive", 20), rep("NA", 10)),
                                   levels = c("Negative", "Positive", "NA")))
   tx <- .vt_node_texts(.vt_call(d, vars = "Margin", excl = TRUE, pct = TRUE, vp = TRUE))
   expect_true(any(tx == "Negative, 30 (50%)"))
-  expect_true(any(tx == "NA, 10 (17%)"))
+  expect_true(any(tx == "NA (category), 10 (17%)"))
 })
 
 test_that("C04: VAL-vartree-03 percvarLevel with underscore alongside space-containing sibling level", {
@@ -511,8 +513,8 @@ test_that("C09: VAL-vartree-10 1-var pattern/sequence mode with NA and prunesmal
   d <- data.frame(Stage = factor(c(rep("Common", 40), rep("Mid", 15), rep("Rare", 3), NA, NA)))
   res <- .vt_call(d, vars = "Stage", pattern = TRUE, pct = TRUE, vp = TRUE,
                   useprunesmaller = TRUE, prunesmaller = 5)
-  na_drawn <- any(grepl("^NA, 2", .vt_node_texts(res)))
-  na_claimed_hidden <- grepl("NA (n=2)", as.character(.native_notice_text(res)), fixed = TRUE)
+  na_drawn <- any(grepl("^Missing, 2", .vt_node_texts(res)))
+  na_claimed_hidden <- grepl("Missing (n=2)", as.character(.native_notice_text(res)), fixed = TRUE)
   expect_false(na_drawn && na_claimed_hidden)
 })
 
@@ -589,7 +591,7 @@ test_that("C09: VAL-vartree-17 follow + useprunesmaller counts only nodes within
                   Grade = factor(c(rep("Low", 28), rep("High", 2), rep("Low", 18), rep("High", 2), rep("Low", 8), rep("High", 2))))
   res <- .vt_call(d, vars = c("Stage", "Grade"), follow = "Stage", followLevel1 = "III",
                   useprunesmaller = TRUE, prunesmaller = 5)
-  expect_match(as.character(.native_notice_text(res)), "1 node\\(s\\) holding 2 case\\(s\\)")
+  expect_match(as.character(.native_notice_text(res)), "Branches not shown: 1; cases they hold: 2", fixed = TRUE)
 })
 
 test_that("C15: VAL-vartree-18 small-pct warning fires for non-NA children under NA parent when vp=TRUE", {
@@ -603,7 +605,7 @@ test_that("C15: VAL-vartree-18 small-pct warning fires for non-NA children under
 })
 
 test_that("C15: VAL-vartree-19 small mean/SD warning fires on sparse non-missing summaryvar count", {
-  # Oracle: Stage II has 30 rows but only 1 non-missing Age (SD=NA).
+  # Oracle: Stage II has 30 rows but only 1 non-missing Age (SD not estimable).
   skip_if_not_installed("vtree")
   skip_if_not_installed("DiagrammeRsvg")
   d <- data.frame(Stage = factor(c(rep("I", 30), rep("II", 30))),
@@ -720,7 +722,8 @@ test_that("C07: VAL-vartree-29 ptable shows 'NA' explicitly and strips vsplitwid
   res <- .vt_call(d, vars = c("Histologic Grade", "Tumor Stage"), pattern = TRUE, ptable = TRUE)
   titles <- vapply(res$text2$columns, function(co) co$title, character(1))
   expect_false(any(grepl("\n", titles, fixed = TRUE)))
-  expect_true("NA" %in% as.character(res$text2$asDF[[3]]))
+  expect_true("Missing" %in% as.character(res$text2$asDF[[3]]))
+  expect_false("NA" %in% as.character(res$text2$asDF[[3]]))
 })
 
 test_that("C11: VAL-vartree-30 pattern=TRUE & sequence=TRUE does not emit contradictory notices", {
@@ -729,7 +732,7 @@ test_that("C11: VAL-vartree-30 pattern=TRUE & sequence=TRUE does not emit contra
   skip_if_not_installed("DiagrammeRsvg")
   d <- data.frame(V1 = factor(rep(c("A", "B"), 30)), V2 = factor(rep(c("X", "Y"), each = 30)))
   not_txt <- as.character(.native_notice_text(.vt_call(d, vars = c("V1", "V2"), pattern = TRUE, sequence = TRUE)))
-  expect_false(grepl("PATTERN MODE:", not_txt, fixed = TRUE) && grepl("SEQUENCE MODE:", not_txt, fixed = TRUE))
+  expect_false(grepl("pattern mode:", not_txt, ignore.case = TRUE) && grepl("sequence mode:", not_txt, ignore.case = TRUE))
 })
 
 test_that("C16: VAL-vartree-31 Large Tree Complexity notice displays original variable labels", {
@@ -743,7 +746,7 @@ test_that("C16: VAL-vartree-31 Large Tree Complexity notice displays original va
     check.names = FALSE
   )
   not_txt <- as.character(.native_notice_text(.vt_call(d, vars = names(d))))
-  expect_match(not_txt, "Tumor Stage (7 levels)", fixed = TRUE)
+  expect_match(not_txt, "Tumor Stage (levels: 7)", fixed = TRUE)
 })
 
 test_that("C05 & C02: new recommendations (median/IQR, explicit cdigits, pctdigits) match base R", {
@@ -835,8 +838,8 @@ test_that("IR-vartree-04: prunebelow targeting literal 'NA' does not mask real-N
                   summaryvar = "Age", summarylocation = "leafonly",
                   useprunesmaller = TRUE, prunesmaller = 5L, vp = TRUE, pct = TRUE)
   not_txt <- as.character(.native_notice_text(res))
-  expect_match(not_txt, "1 node(s) holding 2 case(s)", fixed = TRUE)
-  expect_match(not_txt, "NA > High (n=2)", fixed = TRUE)
+  expect_match(not_txt, "Branches not shown: 1; cases they hold: 2", fixed = TRUE)
+  expect_match(not_txt, "Missing > High (n=2)", fixed = TRUE)
 })
 
 test_that("IR-vartree-05: medianiqr small-subgroup warning does not mislabel as Mean and SD / SD=NA", {
