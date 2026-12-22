@@ -69,7 +69,9 @@ test_that("jjbarstats does not report expected proportions as applied when propo
   expect_false(grepl("Expected proportions: 1,2,1", off$results$todo$content, fixed = TRUE))
   on <- run_analysis("jjbarstats", d, dep = "y", group = "g", ratio = "1,2,1", proportiontest = TRUE)
   expect_match(notice_text(on), "Matched to the categories", fixed = TRUE)
-  u <- yaml::read_yaml(testthat::test_path("..", "..", "jamovi", "jjbarstats.u.yaml"))
+  u_path <- testthat::test_path("..", "..", "jamovi", "jjbarstats.u.yaml")
+  skip_if_not(file.exists(u_path), "jamovi/ sources are not in the installed-check layout")
+  u <- yaml::read_yaml(u_path)
   find_ctrl <- function(x) {
     if (is.list(x) && identical(x$name, "ratio")) return(x)
     if (is.list(x)) for (el in x) { r <- find_ctrl(el); if (!is.null(r)) return(r) }

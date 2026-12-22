@@ -21,6 +21,7 @@ rendered_plot <- function(image) {
 }
 yaml_path <- function(file) testthat::test_path("..", "..", "jamovi", file)
 option_titles <- function(file, name) {
+  skip_if_not(file.exists(yaml_path(file)), "jamovi/ sources are not in the installed-check layout")
   opts <- yaml::read_yaml(yaml_path(file))$options
   opt <- Filter(function(o) identical(o$name, name), opts)[[1]]
   list(title = opt$title, choices = vapply(opt$options, function(o) o$title, character(1)))

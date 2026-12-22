@@ -157,8 +157,9 @@ test_that("jjsegmentedtotalbar summary quotes the per-panel test when one panel 
 })
 
 test_that("jjsegmentedtotalbar label controls are enabled when a preset draws percentage labels", {
-  u <- yaml::read_yaml(testthat::test_path("..", "..", "jamovi", "jjsegmentedtotalbar.u.yaml"))
-  skip_if(is.null(u))
+  path <- testthat::test_path("..", "..", "jamovi", "jjsegmentedtotalbar.u.yaml")
+  skip_if_not(file.exists(path), "jamovi/ sources are not in the installed-check layout")
+  u <- yaml::read_yaml(path)
   find_ctrl <- function(x, nm) {
     if (is.list(x) && identical(x$name, nm)) return(x)
     if (is.list(x)) for (el in x) { r <- find_ctrl(el, nm); if (!is.null(r)) return(r) }

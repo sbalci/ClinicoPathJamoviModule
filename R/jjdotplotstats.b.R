@@ -876,7 +876,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             #   the chosen level.
             if (n_lev == 2L && identical(opts$typestatistics, "robust")) {
                 res <- private$.pooledAKPResult(res, df_se, ".jj_g", ".jj_y", opts)
-                private$.akpFallback <- isTRUE(res$akp.fallback)
+                private$.akpFallback <- "akp.fallback" %in% names(res)
             }
 
             private$.patchNearCutoffP(

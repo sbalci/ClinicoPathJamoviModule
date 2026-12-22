@@ -139,8 +139,9 @@ test_that("jjarcdiagram: centrality values are one translatable '{node} ({value}
 # ---- lollipop ------------------------------------------------------------------
 
 test_that("lollipop: the colour option says it sets one lollipop colour", {
-  a <- yaml::read_yaml(testthat::test_path("..", "..", "jamovi", "lollipop.a.yaml"))
-  skip_if(is.null(a))
+  path <- testthat::test_path("..", "..", "jamovi", "lollipop.a.yaml")
+  skip_if_not(file.exists(path), "jamovi/ sources are not in the installed-check layout")
+  a <- yaml::read_yaml(path)
   opt <- Filter(function(o) identical(o$name, "colorScheme"), a$options)[[1]]
   expect_equal(opt$title, "Lollipop color")
   expect_setequal(vapply(opt$options, `[[`, "", "name"), c("default", "jamovi", "clinical", "viridis", "colorblind"))
