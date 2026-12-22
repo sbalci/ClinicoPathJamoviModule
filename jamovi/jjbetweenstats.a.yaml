@@ -441,10 +441,13 @@ options:
       default: jco
       description:
           R: >
-            Color palette for the companion publication plot.
+            Color palette for the companion publication plot. A journal palette with fewer
+            colors than groups (JAMA 7, NEJM 8, Lancet 9, JCO/NPG/AAAS 10) falls back to the
+            jamovi palette.
           ui: >
             Journal or jamovi color palette for the companion plot (disabled when Colorblind-safe
-            palette is active).
+            palette is active). A journal palette with fewer colors than groups falls back to
+            the jamovi palette.
 
     - name: ggpubrAddStats
       title: Statistical comparisons on companion plot

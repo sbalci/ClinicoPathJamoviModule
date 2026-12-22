@@ -13,6 +13,12 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             # Cache for analysis results to avoid redundant calculations
             .cached_analysis = NULL,
             .cached_plot = NULL,
+            # The prepared data the cached plot was built from, so the renderer does not
+            # prepare (sample, reshape) the data again.
+            .cached_prepared = NULL,
+            # TRUE while the renderer prepares data itself: notices belong to .run()
+            # (the jwaffle 1.2.1 pattern).
+            .suppress_notices = FALSE,
             .plot_used_fallback = FALSE,
             # TRUE when .checkAssumptions() found a sparse 2x2 (the plot then reports Fisher's exact test)
             .sparseFisher = FALSE,
@@ -33,6 +39,11 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             .noticeList = list(),
 
             .addNotice = function(type, title, content) {
+                if (isTRUE(private$.suppress_notices)) return(invisible(NULL))
+                # Escape once here, before .noticeText() strips tags: a column named like a
+                # tag ("<b>") would otherwise be deleted from the banner. Lossless, since
+                # .noticeText() decodes the entities again and no notice carries markup.
+                content <- htmltools::htmlEscape(as.character(content))
                 # De-duplicate: the same validation runs in both .run and the render path,
                 # so skip appending an identical (type+title+content) notice to avoid showing
                 # it twice within a single run cycle.
@@ -67,6 +78,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             .invalidateCache = function() {
                 private$.cached_analysis <- NULL
                 private$.cached_plot <- NULL
+                private$.cached_prepared <- NULL
             },
 
             # Human-readable label for a detected plot type. Kept in sync with the labels
@@ -74,14 +86,14 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             # notice generated from .run matches the render path and de-duplicates cleanly.
             .plotTypeLabel = function(plot_type) {
                 switch(plot_type,
-                    "independent_factor_continuous"     = "violin plot",
-                    "independent_continuous_continuous" = "scatter plot",
-                    "independent_factor_factor"         = "bar chart",
-                    "independent_continuous_factor"     = "horizontal group-comparison plot",
-                    "repeated_factor_continuous"        = "within-subjects violin plot",
-                    "repeated_factor_factor"            = "alluvial diagram",
+                    "independent_factor_continuous"     = .("violin plot"),
+                    "independent_continuous_continuous" = .("scatter plot"),
+                    "independent_factor_factor"         = .("bar chart"),
+                    "independent_continuous_factor"     = .("horizontal group-comparison plot"),
+                    "repeated_factor_continuous"        = .("within-subjects violin plot"),
+                    "repeated_factor_factor"            = .("alluvial diagram"),
                     # a variable with no usable values has no detectable type, hence no plot
-                    if (grepl("unknown", plot_type, fixed = TRUE)) "this analysis" else plot_type
+                    if (grepl("unknown", plot_type, fixed = TRUE)) .("this analysis") else plot_type
                 )
             },
 
@@ -214,26 +226,27 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     }
 
                     # Handle numeric variables
+                    #
+                    # release review 2026-12-21 [MEDIUM]: a numeric column is continuous. jamovi
+                    # already delivers Nominal/Ordinal columns (integer-coded ones included) as
+                    # factors, so a numeric column here is one the user declared Continuous; an R
+                    # caller converts with factor(). Re-guessing from the number of distinct whole
+                    # numbers turned 12 patients' integer ages into a 12 x 2 chi-square table.
+                    # A few distinct whole numbers still get a hint, never a different test.
                     if (inherits(v, contin)) {
-                        if (isTRUE(self$options$forceContinuous)) return("continuous")
                         v_fin <- v[is.finite(v)]
                         unique_vals <- length(unique(v_fin))
-                        # Up to 15 distinct whole numbers (scores, counts, grades) are read
-                        # as categorical. That changes the plot AND the test, and a jamovi
-                        # user has no way to add decimals, so every reclassification is
-                        # reported and the option above is the escape hatch.
-                        if (unique_vals > 0 && unique_vals <= 15 &&
+                        if (unique_vals > 0 && unique_vals <= 5 &&
                             all(abs(v_fin - round(v_fin)) < .Machine$double.eps^0.5)) {
                             private$.addNotice(
-                                'WARNING',
-                                .("Numeric variable analyzed as categorical"),
+                                'INFO',
+                                .("Continuous variable with few values"),
                                 .fmt(
-                                    .("'{label}' has {uniqueVals} distinct whole-number values and is analyzed as categorical, which changes the plot type and the test. Enable 'Treat all numeric variables as continuous' to compare it as a continuous measure."),
+                                    .("'{label}' is a continuous variable with only {uniqueVals} distinct whole-number values, so it is analyzed as a measurement. If the values are category codes (for example 1, 2 and 3 for three grades), set its measure type to Nominal or Ordinal in jamovi (in R, convert it with factor())."),
                                     label = label,
                                     uniqueVals = unique_vals
                                 )
                             )
-                            return("factor")
                         }
                         return("continuous")
                     }
@@ -343,7 +356,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         ),
                         "</p>",
                         "<p style='font-size: 0.9em;'>",
-                        .("<strong>Advanced options:</strong> For more customization, use <code>jjstatsplot::jjwithinstats</code>. To verify results, check with <code>jmv::ttestPS</code> for paired samples t-test."),
+                        .("<strong>Advanced options:</strong> For more customization, use <code>jjstatsplot::jjwithinstats</code>. To verify results, use a paired samples t-test (<code>jmv::ttestPS</code>) for two conditions or a repeated measures ANOVA (<code>jmv::anovaRM</code>) for three or more."),
                         "</p>"
                     ),
                     "repeated_continuous_continuous" = paste0(
@@ -504,10 +517,21 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     ),
                     "independent_continuous_continuous" = paste0(
                         "<p>",
-                        .fmt(
-                            .("This <strong>scatter plot</strong> examines the linear relationship between <code>{groupVar}</code> and <code>{depVar}</code>."),
-                            groupVar = group_var_safe, depVar = dep_var_safe
-                        ),
+                        if (identical(analysis_info$distribution, "np"))
+                            .fmt(
+                                .("This <strong>scatter plot</strong> examines the monotonic relationship (Spearman's rank correlation) between <code>{groupVar}</code> and <code>{depVar}</code>."),
+                                groupVar = group_var_safe, depVar = dep_var_safe
+                            )
+                        else if (identical(analysis_info$distribution, "r"))
+                            .fmt(
+                                .("This <strong>scatter plot</strong> examines the relationship between <code>{groupVar}</code> and <code>{depVar}</code> with an outlier-resistant (percentage bend) correlation."),
+                                groupVar = group_var_safe, depVar = dep_var_safe
+                            )
+                        else
+                            .fmt(
+                                .("This <strong>scatter plot</strong> examines the linear relationship between <code>{groupVar}</code> and <code>{depVar}</code>."),
+                                groupVar = group_var_safe, depVar = dep_var_safe
+                            ),
                         "</p>",
                         "<ul style='margin: 10px 0; padding-left: 20px;'>",
                         "<li>", .("<strong>Trend line:</strong> Shows the association direction and strength"), "</li>",
@@ -687,8 +711,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         .("Very Small Sample"),
                         paste(
                             .fmt(.("Only {n} complete observations."), n = total_n),
-                            paste0(" - ", .("Hypothesis tests are unreliable at this size; report descriptive statistics only")),
-                            paste0(" - ", .("Effect sizes and confidence intervals will be very imprecise")),
+                            paste0(" - ", .("Power is very low and asymptotic p-values can be inaccurate at this size")),
+                            paste0(" - ", .("Report the effect size with its confidence interval; both will be very imprecise")),
                             paste0(" - ", .("State the sample-size limitation in any report")),
                             sep = "\n"
                         )
@@ -951,7 +975,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             },
 
             # One copy-ready sentence from a one-row statsExpressions result.
-            .sentence = function(sd, dep, group, label = NULL, n_unit = "") {
+            .sentence = function(sd, dep, group, label = NULL, subjects = FALSE) {
                 esc <- private$.safeHtmlOutput
                 fmt <- function(x) {
                     if (is.null(x) || length(x) == 0 || is.na(x[1])) return("NA")
@@ -960,7 +984,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     base::format(signif(x, 3), scientific = FALSE, trim = TRUE, big.mark = ",")
                 }
                 p_text <- function(p) {
-                    if (is.null(p) || is.na(p[1])) return("p not available")
+                    if (is.null(p) || is.na(p[1])) return(.("p not available"))
                     if (p[1] < 0.001) "p < 0.001" else paste0("p = ", formatC(p[1], format = "f", digits = 3))
                 }
                 n <- if (!is.null(sd[["n.obs"]])) sd[["n.obs"]][1] else NA
@@ -969,35 +993,45 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     ci <- ""
                     if (!is.null(sd[["conf.low"]]) && !is.na(sd[["conf.low"]][1])) {
                         level <- if (!is.null(sd[["conf.level"]])) round(100 * sd[["conf.level"]][1]) else 95
-                        ci <- sprintf(" (%d%% %s %s to %s)", as.integer(level),
-                                      if (!is.null(sd[["bf10"]])) "credible interval" else "CI",
-                                      fmt(sd[["conf.low"]]), fmt(sd[["conf.high"]]))
+                        ci <- paste0(" ", .fmt(
+                            if (!is.null(sd[["bf10"]])) .("({level}% credible interval {lo} to {hi})")
+                            else .("({level}% CI {lo} to {hi})"),
+                            level = as.integer(level), lo = fmt(sd[["conf.low"]]), hi = fmt(sd[["conf.high"]])))
                     }
-                    raw_es <- if (!is.null(sd[["effectsize"]])) as.character(sd[["effectsize"]][1]) else "effect size"
+                    raw_es <- if (!is.null(sd[["effectsize"]])) as.character(sd[["effectsize"]][1]) else .("effect size")
                     if (grepl("^Bayesian t-test$", raw_es, ignore.case = TRUE)) {
-                        raw_es <- "posterior difference"
+                        raw_es <- .("posterior difference")
                     }
                     es_name <- esc(raw_es)
                     effect <- sprintf("; %s = %s%s", es_name, fmt(sd[["estimate"]]), ci)
                 }
                 core <- if (!is.null(sd[["bf10"]])) {
                     prior <- if (!is.null(sd[["prior.distribution"]]))
-                        sprintf(" (prior: %s, scale %s)", esc(sd[["prior.distribution"]][1]), fmt(sd[["prior.scale"]])) else ""
+                        paste0(" ", .fmt(.("(prior: {dist}, scale {scale})"),
+                                         dist = esc(sd[["prior.distribution"]][1]), scale = fmt(sd[["prior.scale"]]))) else ""
                     sprintf("BF10 = %s%s", fmt(sd[["bf10"]]), prior)
                 } else if (!is.null(sd[["statistic"]]) && is.na(sd[["statistic"]][1])) {
                     p_text(sd[["p.value"]])
                 } else {
                     df <- c(if (!is.null(sd[["df"]])) sd[["df"]][1], if (!is.null(sd[["df.error"]])) sd[["df.error"]][1])
                     df <- df[!is.na(df)]
-                    sprintf("test statistic = %s%s, %s", fmt(sd[["statistic"]]),
-                            if (length(df)) paste0(" (df = ", paste(vapply(df, fmt, ""), collapse = ", "), ")") else "",
-                            p_text(sd[["p.value"]]))
+                    .fmt(.("test statistic = {stat}{df}, {p}"), stat = fmt(sd[["statistic"]]),
+                         df = if (length(df)) paste0(" (df = ", paste(vapply(df, fmt, ""), collapse = ", "), ")") else "",
+                         p = p_text(sd[["p.value"]]))
                 }
-                where <- if (is.null(label)) "" else sprintf(", %s", esc(label))
-                sprintf("%s by %s%s: %s; %s%s; n = %s%s.", esc(dep), esc(group), where, esc(sd[["method"]][1]), core, effect, n, n_unit)
+                n_text <- if (isTRUE(subjects)) .fmt(.("n = {n} subjects"), n = n) else paste0("n = ", n)
+                if (is.null(label))
+                    .fmt(.("{dep} by {group}: {method}; {core}{effect}; {nText}."),
+                         dep = esc(dep), group = esc(group), method = esc(sd[["method"]][1]),
+                         core = core, effect = effect, nText = n_text)
+                else
+                    .fmt(.("{dep} by {group}, {panel}: {method}; {core}{effect}; {nText}."),
+                         dep = esc(dep), group = esc(group), panel = esc(label), method = esc(sd[["method"]][1]),
+                         core = core, effect = effect, nText = n_text)
             },
 
-            .buildSummary = function(stats, has_test, approach, analysis_info, omitted_panels = character(0)) {
+            .buildSummary = function(stats, has_test, approach, analysis_info, omitted_panels = character(0),
+                                     contrast = NULL) {
                 box <- function(body) {
                     paste0(
                         "<div style='padding: 12px; border-left: 4px solid #1976d2; background-color: rgba(33, 152, 239, 0.08); color: inherit;'>",
@@ -1016,13 +1050,13 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         "</p>"
                     )))
                 }
-                n_unit <- if (identical(analysis_info$plot_type, "repeated_factor_continuous")) " subjects" else ""
+                subjects <- identical(analysis_info$plot_type, "repeated_factor_continuous")
                 sent_dep <- if (identical(analysis_info$plot_type, "independent_continuous_factor"))
                     analysis_info$group_var else analysis_info$dep_var
                 sent_grp <- if (identical(analysis_info$plot_type, "independent_continuous_factor"))
                     analysis_info$dep_var else analysis_info$group_var
                 sentences_html <- paste(vapply(stats, function(st) {
-                    paste0("<p>", private$.sentence(st$sd, sent_dep, sent_grp, st$label, n_unit = n_unit), "</p>")
+                    paste0("<p>", private$.sentence(st$sd, sent_dep, sent_grp, st$label, subjects = subjects), "</p>")
                 }, ""), collapse = "")
                 mult_html <- ""
                 if (length(stats) >= 2L) {
@@ -1074,14 +1108,29 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 }, logical(1)))
                 dir_text <- if (has_cmle) private$.fisherDirectionText() else ""
                 dir_html <- if (nzchar(dir_text)) paste0("<p><em>", dir_text, "</em></p>") else ""
-                box(paste0(sentences_html, dir_html, mult_html, omitted_html))
+                # release review 2026-12-21 [LOW]: a signed two-group effect size needs its contrast.
+                # ggstatsplot/statsExpressions estimate first level minus second level for every
+                # approach (Hedges' g, rank-biserial r, AKP, Bayesian difference), between and within.
+                has_est <- any(vapply(stats, function(st) {
+                    est <- st$sd[["estimate"]]
+                    !is.null(est) && length(est) > 0 && !is.na(est[1])
+                }, logical(1)))
+                contrast_html <- if (!is.null(contrast) && has_est) {
+                    paste0("<p><em>", .fmt(
+                        .("Each effect size compares '{lv1}' with '{lv2}': a negative value means lower {y} in '{lv1}' than in '{lv2}'."),
+                        lv1 = private$.safeHtmlOutput(contrast$lv[1]), lv2 = private$.safeHtmlOutput(contrast$lv[2]),
+                        y = private$.safeHtmlOutput(contrast$y)
+                    ), "</em></p>")
+                } else ""
+                box(paste0(sentences_html, contrast_html, dir_html, mult_html, omitted_html))
             },
 
             .init = function() {
                 dims <- private$.PLOT_DIMENSIONS
                 grvar <- self$options$grvar
                 if (!is.null(grvar) && nzchar(grvar) && !is.null(self$data) && grvar %in% names(self$data)) {
-                    n_lvl <- length(unique(stats::na.omit(self$data[[grvar]])))
+                    # .init() gets factor levels but no rows (module audit 2026-12-21).
+                    n_lvl <- .jjPanelCount(self$data[[grvar]])
                     if (n_lvl > 0L) {
                         rows <- ceiling(n_lvl / 2)
                         new_width <- dims$grouped_manual$width
@@ -1388,6 +1437,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     private$.checkpoint()
                     plot <- private$.generatePlot(analysis_info, prepared_data)
                     private$.cached_plot <- plot
+                    private$.cached_prepared <- prepared_data
                     stats <- private$.extractStats(plot)
                     has_test <- analysis_info$plot_type %in% c(
                         "independent_factor_continuous", "independent_continuous_continuous",
@@ -1431,8 +1481,21 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         )
                     }
                     if (self$options$showSummary) {
+                        contrast <- NULL
+                        if (analysis_info$plot_type %in% c("independent_factor_continuous",
+                                                           "independent_continuous_factor",
+                                                           "repeated_factor_continuous")) {
+                            rev_roles <- identical(analysis_info$plot_type, "independent_continuous_factor")
+                            cat_col <- if (rev_roles) .dv else .gv
+                            num_col <- if (rev_roles) .gv else .dv
+                            if (!is.null(cat_col) && cat_col %in% names(prepared_data$data)) {
+                                lv <- levels(droplevels(factor(prepared_data$data[[cat_col]][.cc_dg])))
+                                if (length(lv) == 2L) contrast <- list(lv = lv, y = num_col)
+                            }
+                        }
                         self$results$summary$setContent(
-                            private$.buildSummary(stats, has_test, approach, analysis_info, omitted_panels = .degenerate_panels))
+                            private$.buildSummary(stats, has_test, approach, analysis_info,
+                                                  omitted_panels = .degenerate_panels, contrast = contrast))
                     }
                     if (has_test && length(stats) >= 2L) {
                         .raw_p <- vapply(stats, function(st) {
@@ -1521,6 +1584,15 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         )
                     }
                     obs_line <- paste0(" - ", obs_text)
+                    n_incomplete_rows <- if (is.null(prepared_data$n_incomplete_rows)) 0L else prepared_data$n_incomplete_rows
+                    incomplete_line <- if (n_incomplete_rows > 0) {
+                        paste0(" - ", .fmt(
+                            .("{nRows} complete row(s) from {nSubj} subject(s) without an observation at every condition were excluded from the paired comparison."),
+                            nRows = base::format(n_incomplete_rows, big.mark = ','),
+                            nSubj = base::format(prepared_data$n_incomplete_subjects, big.mark = ',')
+                        ))
+                    } else NULL
+                    n_dropped_na <- max(0L, n_dropped_na - n_incomplete_rows)
                     na_line <- if (n_dropped_na > 0) {
                         n_drop_fmt <- base::format(n_dropped_na, big.mark = ',')
                         if (isTRUE(prepared_data$reshaped_wide)) {
@@ -1576,7 +1648,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                         .fmt(.("Statistical approach: {approach}"), approach = approach_lbl)
                     })
                     design_line <- paste0(" - ", .fmt(.("Study design: {direction}"), direction = direction_lbl))
-                    summary_lines <- c(status_line, plot_type_line, obs_line, na_line, approach_line, design_line)
+                    summary_lines <- c(status_line, plot_type_line, obs_line, na_line, incomplete_line, approach_line, design_line)
                     private$.addNotice('INFO', .("Analysis Summary"), paste(summary_lines, collapse = "\n"))
                 }
 
@@ -1605,7 +1677,10 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     # Scatter plot for continuous vs continuous
                     plot <- ggplot2::ggplot(data, ggplot2::aes(x = !!rlang::sym(x_var), y = !!rlang::sym(y_var))) +
                         ggplot2::geom_point(alpha = 0.6) +
-                        ggplot2::geom_smooth(method = "lm", se = TRUE) +
+                        # Repeated rows are correlated, so an ordinary lm confidence band would
+                        # be too narrow; draw the descriptive line only (release review 2026-12-21).
+                        ggplot2::geom_smooth(method = "lm",
+                                             se = !identical(analysis_info$direction, "repeated")) +
                         ggplot2::labs(
                             title = .fmt(.("Basic Scatter Plot: {yVar} vs {xVar}"), yVar = y_var, xVar = x_var),
                             subtitle = no_test_subtitle,
@@ -1760,7 +1835,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 }
 
                 private$.addNotice(
-                    "WARNING", .("Long-format repeated categorical data reshaped"),
+                    "INFO", .("Long-format repeated categorical data reshaped"),
                     .fmt(.("Detected repeated Subject ID records across {nTime} timepoints ({timepoints}). Reshaped {n} complete subjects into wide format across all {nTime} timepoints for the alluvial transition diagram."),
                          n = n_complete, nTime = length(labels),
                          timepoints = paste(sQuote(labels, FALSE), collapse = " -> "))
@@ -1869,7 +1944,9 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     mydata <- jmvcore::naOmit(mydata)
                 }
                 after_n <- nrow(mydata)
-                
+                n_incomplete_rows <- 0L
+                n_incomplete_subjects <- 0L
+
                 if (repeated_continuous) {
                     mydata <- mydata[stats::complete.cases(mydata) &
                         is.finite(mydata[[analysis_info$dep_var]]), , drop = FALSE]
@@ -1884,6 +1961,10 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     conditions <- unique(mydata[[analysis_info$group_var]])
                     n_by_id <- table(mydata[[subject_id]])
                     complete_ids <- names(n_by_id)[n_by_id == length(conditions)]
+                    # Complete rows of subjects missing a condition are dropped too; count them
+                    # apart from rows with a missing value (release review 2026-12-21).
+                    n_incomplete_rows <- sum(!(as.character(mydata[[subject_id]]) %in% complete_ids))
+                    n_incomplete_subjects <- sum(n_by_id > 0) - length(complete_ids)
                     mydata <- mydata[mydata[[subject_id]] %in% complete_ids, , drop = FALSE]
                     mydata <- droplevels(mydata)
                     if (length(conditions) < 2 || length(complete_ids) < 3)
@@ -1959,6 +2040,8 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     distribution = analysis_info$distribution,
                     alluvsty = analysis_info$alluvsty,
                     dropped = before_n - after_n,
+                    n_incomplete_rows = n_incomplete_rows,
+                    n_incomplete_subjects = n_incomplete_subjects,
                     sampled = sampled_flag,
                     reshaped_wide = long_categorical,
                     n_subjects = n_subjects,
@@ -1983,7 +2066,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     }
                     # If grouped plot fails across all panels, use faceted fallback rather than unsplit plot
                     message(.("Using faceted fallback ggplot2 visualization for grouped plot"))
-                    return(private$.plotFallback(prepared_data, analysis_info))
+                    return(private$.plotFallback(prepared_data, analysis_info, failed = TRUE))
                 }
                 
                 # Try specialized plot functions first
@@ -2022,7 +2105,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             # Plot function for between-subjects comparisons (factor vs continuous)
             .plotBetweenStats = function(prepared_data) {
                 # Validate data and return NULL if validation fails
-                if (!private$.validatePlotData(prepared_data, "violin plot")) {
+                if (!private$.validatePlotData(prepared_data, private$.plotTypeLabel("independent_factor_continuous"))) {
                     return(NULL)
                 }
 
@@ -2049,13 +2132,27 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     type = prepared_data$distribution,
                     xlab = prepared_data$group
                 ))
-                return(plot)
+                return(private$.pooledAKP(plot, prepared_data, x_col, prepared_data$dep))
+            },
+
+            # Robust, two groups: the pooled-SD AKP in place of statsExpressions' first-group-SD
+            # value, which changed with the level order (module audit 2026-12-21).
+            .pooledAKP = function(plot, prepared_data, x, y) {
+                if (!identical(prepared_data$distribution, "r")) return(plot)
+                seed <- suppressWarnings(as.integer(self$options$seed))
+                if (length(seed) != 1L || is.na(seed)) seed <- 42L
+                if (inherits(plot, "patchwork")) {
+                    for (i in seq_len(length(plot$patches$plots) + 1L))
+                        plot[[i]] <- .jjPooledAKPPlot(plot[[i]], x, y, seed)
+                    return(plot)
+                }
+                .jjPooledAKPPlot(plot, x, y, seed)
             },
             
             # Plot function for scatter plots (continuous vs continuous)
             .plotScatterStats = function(prepared_data) {
                 # Validate data and return NULL if validation fails
-                if (!private$.validatePlotData(prepared_data, "scatter plot")) {
+                if (!private$.validatePlotData(prepared_data, private$.plotTypeLabel("independent_continuous_continuous"))) {
                     return(NULL)
                 }
 
@@ -2074,7 +2171,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             # Plot function for bar charts (factor vs factor)
             .plotBarStats = function(prepared_data) {
                 # Validate data and return NULL if validation fails
-                if (!private$.validatePlotData(prepared_data, "bar chart")) {
+                if (!private$.validatePlotData(prepared_data, private$.plotTypeLabel("independent_factor_factor"))) {
                     return(NULL)
                 }
 
@@ -2117,7 +2214,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 # is categorical. Compare observations between categories.
 
                 # Validate data and return NULL if validation fails
-                if (!private$.validatePlotData(prepared_data, "horizontal group-comparison plot")) {
+                if (!private$.validatePlotData(prepared_data, private$.plotTypeLabel("independent_continuous_factor"))) {
                     return(NULL)
                 }
 
@@ -2141,14 +2238,15 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                     y = !!rlang::sym(x_var),
                     type = prepared_data$distribution,
                     xlab = y_var
-                )) + ggplot2::coord_flip()
-                return(plot)
+                ))
+                plot <- private$.pooledAKP(plot, prepared_data, cat_col, x_var)
+                return(plot + ggplot2::coord_flip())
             },
 
             # Plot function for within-subjects comparisons (repeated measures)
             .plotWithinStats = function(prepared_data) {
                 # Validate data and return NULL if validation fails
-                if (!private$.validatePlotData(prepared_data, "within-subjects violin plot")) {
+                if (!private$.validatePlotData(prepared_data, private$.plotTypeLabel("repeated_factor_continuous"))) {
                     return(NULL)
                 }
 
@@ -2189,7 +2287,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
             # Plot function for alluvial diagrams (factor vs factor, repeated)
             .plotAlluvial = function(prepared_data) {
                 # Validate data and return NULL if validation fails
-                if (!private$.validatePlotData(prepared_data, "alluvial diagram")) {
+                if (!private$.validatePlotData(prepared_data, private$.plotTypeLabel("repeated_factor_factor"))) {
                     return(NULL)
                 }
                 
@@ -2246,7 +2344,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             ggplot2::aes(label = ggplot2::after_stat(stratum))
                         ) +
                         ggplot2::xlab(prepared_data$group) +
-                        ggplot2::ylab("Count") +
+                        ggplot2::ylab(.("Count")) +
                         ggplot2::labs(fill = prepared_data$dep, colour = prepared_data$dep) +
                         ggplot2::theme_minimal()
                     return(plot)
@@ -2349,6 +2447,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                             type = prepared_data$distribution,
                             xlab = prepared_data$group
                         ))
+                        plot <- private$.pooledAKP(plot, prepared_data, x_col, prepared_data$dep)
                         TRUE
                     }, error = function(e) {
                         message("grouped_ggbetweenstats failed: ", conditionMessage(e))
@@ -2491,9 +2590,18 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 # Checkpoint before data preparation
                 private$.checkpoint()
                 
-                # Prepare data for plotting
-                prepared_data <- private$.prepareDataForPlot(analysis_info)
-                
+                # Reuse the data .run() prepared for the cached plot. Without a run behind
+                # this render (a resize after reload), prepare again but raise no notices:
+                # notices written from the renderer belong to .run().
+                prepared_data <- if (!is.null(private$.cached_plot) && !is.null(private$.cached_prepared)) {
+                    private$.cached_prepared
+                } else {
+                    old_suppress <- private$.suppress_notices
+                    private$.suppress_notices <- TRUE
+                    on.exit(private$.suppress_notices <- old_suppress, add = TRUE)
+                    private$.prepareDataForPlot(analysis_info)
+                }
+
                 # Adjust plot size if grouping variable is used
                 if (!is.null(prepared_data$grvar)) {
                     # Get number of levels in grouping variable
@@ -2589,7 +2697,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 defaults <- list(
                     dep = NULL, group = NULL, grvar = NULL, subjectID = NULL,
                     direction = "independent", distribution = "p",
-                    forceContinuous = FALSE, alluvsty = "t1",
+                    alluvsty = "t1",
                     showSummary = FALSE, showExplanations = FALSE,
                     excl = FALSE, sampleLarge = FALSE,
                     sampleThreshold = 10000, sampleSize = 5000,
@@ -2625,7 +2733,7 @@ statsplot2Class <- if (requireNamespace('jmvcore'))
                 defaults <- list(
                     dep = NULL, group = NULL, grvar = NULL, subjectID = NULL,
                     direction = "independent", distribution = "p",
-                    forceContinuous = FALSE, alluvsty = "t1",
+                    alluvsty = "t1",
                     showSummary = FALSE, showExplanations = FALSE,
                     excl = FALSE, sampleLarge = FALSE,
                     sampleThreshold = 10000, sampleSize = 5000,

@@ -153,7 +153,7 @@ test_that("ridges reports plot completion when no requested comparison was compu
   notices <- release_distribution_notices(stratified)
   expect_match(notices, "No pairwise comparison could be made", fixed = TRUE)
   expect_match(notices, "No statistical tests produced a result", fixed = TRUE)
-  expect_false(grepl("Statistical tests: parametric", notices, fixed = TRUE))
+  expect_false(grepl("Statistical tests: Parametric", notices, fixed = TRUE))
 
   constant <- build(transform(data, x = c(rep(1, 6), rep(2, 6))))
   expect_equal(constant$results$tests$rowCount, 1L)
@@ -162,10 +162,10 @@ test_that("ridges reports plot completion when no requested comparison was compu
 
   pooled <- build(data)
   expect_equal(pooled$results$tests$asDF$p_value, stats::t.test(1:6, 2:7)$p.value)
-  expect_match(release_distribution_notices(pooled), "Statistical tests: parametric", fixed = TRUE)
+  expect_match(release_distribution_notices(pooled), "Statistical tests: Parametric", fixed = TRUE)
 
   bayesian <- build(data, test_type = "bayes")
   expect_true(is.finite(bayesian$results$tests$asDF$statistic))
   expect_true(is.na(bayesian$results$tests$asDF$p_value))
-  expect_match(release_distribution_notices(bayesian), "Statistical tests: bayes", fixed = TRUE)
+  expect_match(release_distribution_notices(bayesian), "Statistical tests: Bayesian", fixed = TRUE)
 })

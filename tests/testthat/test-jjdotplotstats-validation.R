@@ -187,7 +187,8 @@ test_that("C07 & C08: Yuen 20%-trimmed t, AKP robust delta, and Wilcox heterosce
   sub_y <- val_jdp_parse_sub(suppressWarnings(ClinicoPath::jjdotplotstats(
     data = d2, dep = "y", group = "g", typestatistics = "robust", resultssubtitle = TRUE, k = 5
   ))$plot$state$subtitle)
-  expect_equal(sub_y$stat, round(t_yuen, 5),  tolerance = 1e-5)
+  # Since release 1.2.1 Yuen's t is signed like the AKP effect (first group minus second).
+  expect_equal(sub_y$stat, -round(t_yuen, 5), tolerance = 1e-5)
   expect_equal(sub_y$df,   round(df_yuen, 5), tolerance = 1e-5)
 })
 
@@ -692,7 +693,8 @@ test_that("IND-jjdotplotstats-07: showexplanation reports SAMPL per-group summar
   expect_match(exp_txt, "t = -2\\.65")
   # k = 2 governs the estimates; the p-value keeps three decimals (Welch t on the fixture)
   expect_match(exp_txt, sprintf("p = %.3f", stats::t.test(y ~ g, data = d2)$p.value), fixed = TRUE)
-  expect_match(exp_txt, "Cohen's d = -1\\.53")
+  # Since release 1.2.1 the label names the direction of the difference.
+  expect_match(exp_txt, "Cohen's d (Ctrl minus Trt) = -1.53", fixed = TRUE)
 })
 
 # Oracle: release-gate rule (CLAUDE.md) - no jmvcore::reject() inside a tryCatch that would swallow it

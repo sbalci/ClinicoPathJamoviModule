@@ -152,25 +152,26 @@ test_that("statsplot2 datasets load under the names they are documented by", {
 
 # ---- fix-function pass (2026-09-06) ------------------------------------------
 
-test_that("a numeric with few distinct whole numbers is reported when read as categorical", {
-  # Node counts 0-8 became a chi-square bar chart with a clean success summary.
+# release 1.2.1 review (2026-12-21): the measure type decides, not the distinct-value count.
+# A numeric node count is a measurement (continuous comparison); the same codes as a factor are
+# categorical. forceContinuous was removed. The old tests asserted the integer->categorical rule.
+test_that("a numeric with few distinct whole numbers stays continuous; as a factor it is categorical", {
   set.seed(4)
   d <- data.frame(nodes = sample(0:8, 40, TRUE), grp = factor(sample(c("A", "B"), 40, TRUE)))
   n <- sp_notices(statsplot2(data = d, dep = "nodes", group = "grp"))
-  expect_match(n, "'nodes' has 9 distinct whole-number values and is analyzed as categorical")
-  # module audit 2026-12-07 [LOW]: the summary shows the plot-type label, not the internal code.
-  expect_match(n, "Plot type: bar chart")
-})
-
-test_that("forceContinuous restores the continuous comparison", {
-  skip_if_not("forceContinuous" %in% names(formals(statsplot2)),
-              "option not compiled yet - run jmvtools::prepare()")
-  set.seed(4)
-  d <- data.frame(nodes = sample(0:8, 40, TRUE), grp = factor(sample(c("A", "B"), 40, TRUE)))
-  n <- sp_notices(statsplot2(data = d, dep = "nodes", group = "grp", forceContinuous = TRUE))
-  # module audit 2026-12-07 [LOW]: the summary shows the plot-type label, not the internal code.
   expect_match(n, "Plot type: violin plot")
   expect_false(grepl("analyzed as categorical", n))
+  d$nodes <- factor(d$nodes)
+  n2 <- sp_notices(statsplot2(data = d, dep = "nodes", group = "grp"))
+  expect_match(n2, "Plot type: bar chart")
+})
+
+test_that("a numeric with five or fewer whole-number values gets a measure-type hint", {
+  set.seed(4)
+  d <- data.frame(grade = sample(1:3, 40, TRUE), grp = factor(sample(c("A", "B"), 40, TRUE)))
+  n <- sp_notices(statsplot2(data = d, dep = "grade", group = "grp"))
+  expect_match(n, "'grade' is a continuous variable with only 3 distinct whole-number values", fixed = TRUE)
+  expect_match(n, "Plot type: violin plot")
 })
 
 test_that("a split level with fewer than two complete rows is announced, not dropped silently", {
@@ -310,7 +311,10 @@ test_that("fewer than 10 observations escalates the sample-size notice", {
   d <- data.frame(y = rnorm(8), g = factor(rep(c("A", "B"), 4)))
   n <- sp_notices(statsplot2(data = d, dep = "y", group = "g"))
   expect_match(n, "Very Small Sample", fixed = TRUE)
-  expect_match(n, "report descriptive statistics only", fixed = TRUE)
+  # release 1.2.1 review (2026-12-21): the notice now says why (low power, inaccurate asymptotic p)
+  # and asks for the effect size with its CI instead of "descriptive statistics only".
+  expect_match(n, "Power is very low", fixed = TRUE)
+  expect_match(n, "Report the effect size with its confidence interval", fixed = TRUE)
 })
 
 test_that("the explanation panel is opt-in", {

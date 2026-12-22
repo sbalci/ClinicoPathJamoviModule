@@ -142,9 +142,12 @@ options:
       max: 0.999
       description:
           R: >
-            Confidence (or credible) level for both the within-group error bars in
-            the chart and Group Summaries table and the one-sample effect-size
-            interval in the plot subtitle (0.95 gives 95 percent intervals).
+            Confidence (or credible) level for the within-group error bars in the
+            chart and Group Summaries table, and for the interval in the plot
+            subtitle (0.95 gives 95 percent intervals). The subtitle interval is for
+            Hedges' g (parametric), the rank-biserial correlation (nonparametric), the
+            trimmed mean of the group summaries (robust) or the posterior difference
+            (Bayesian).
           ui: >
             Confidence or credible level (0.50 to 0.999) for per-group error bars
             and subtitle effect-size intervals.

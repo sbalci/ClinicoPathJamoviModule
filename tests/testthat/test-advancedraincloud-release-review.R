@@ -131,10 +131,11 @@ test_that("non-finite values are excluded and disclosed", {
     expect_match(arc_txt(res$analysisNotes$content), "non-finite")
 })
 
-test_that("a log transform on non-positive data is rejected, not silently NaN'd", {
+test_that("a log transform on negative data is rejected, not silently NaN'd", {
     d <- arc_two(); d$y[1] <- -5
+    # release 1.2.1: zeros are accepted with a 0.01 offset, so the message names negative values only.
     expect_error(advancedraincloud(data = d, y_var = "y", x_var = "g", log_transform = TRUE),
-                 "non-positive")
+                 "negative values")
 })
 
 test_that("group comparisons stay non-parametric and disclose the omnibus limit", {

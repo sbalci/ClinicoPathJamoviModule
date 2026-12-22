@@ -14,7 +14,7 @@ jjridgesOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             scale = 1,
             bandwidth = "nrd0",
             bandwidth_value = 1,
-            binwidth = 1,
+            binwidth = 0,
             add_boxplot = FALSE,
             add_points = FALSE,
             point_alpha = 0.3,
@@ -130,8 +130,8 @@ jjridgesOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             private$..binwidth <- jmvcore::OptionNumber$new(
                 "binwidth",
                 binwidth,
-                min=0.1,
-                default=1)
+                min=0,
+                default=0)
             private$..add_boxplot <- jmvcore::OptionBool$new(
                 "add_boxplot",
                 add_boxplot,
@@ -835,7 +835,12 @@ jjridgesBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   smoothness of curves.
 #' @param bandwidth_value Custom bandwidth value when bandwidth method is
 #'   'custom'.
-#' @param binwidth Width of bins for histogram-style ridges.
+#' @param binwidth Width of bins for histogram-style ridges, in the units of
+#'   the X variable. 0 (the default) chooses the width from the data
+#'   (Freedman-Diaconis rule, falling back to 30 equal bins); any positive value
+#'   is used as given. Very coarse (fewer than 5 bins) or very fine (more than
+#'   500 bins) widths are reported, and widths giving more than 500 bins are
+#'   widened to 500 bins.
 #' @param add_boxplot Add boxplot elements inside each ridge for enhanced
 #'   visualization of medians and quartiles (outlier dots are omitted to keep
 #'   ridges uncluttered; enable add_points to display individual observations).
@@ -887,8 +892,11 @@ jjridgesBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param x_label Custom label for X axis.
 #' @param y_label Custom label for Y axis.
 #' @param add_sample_size Display sample size (n) for each group.
-#' @param add_density_values Display the X-axis location (mode) at each
-#'   ridge's density peak, computed with the active bandwidth setting.
+#' @param add_density_values Display the X-axis location of each ridge's
+#'   kernel density peak (the KDE mode), computed with the active bandwidth
+#'   setting. On Histogram Ridges this is the mode of the smooth density, not
+#'   the tallest bin. No label is drawn for a group with 2 or fewer
+#'   observations.
 #' @param custom_annotations Custom text annotations in format
 #'   'x,y,text;x2,y2,text2'.
 #' @param width Width of the plot in pixels.
@@ -901,10 +909,10 @@ jjridgesBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   nonparametric tests, Cliff's delta, and Bonferroni correction. Age by
 #'   Stage: parametric tests with Cohen's d and Holm correction. Tumor Size:
 #'   nonparametric tests with Hodges-Lehmann shift and Holm correction. Lab
-#'   Values: robust tests with Hedges' g and FDR correction. Survival Time:
-#'   descriptive median and quartiles only (ridge plots cannot account for
-#'   right-censoring; use Kaplan-Meier / log-rank for censored survival
-#'   inference).
+#'   Values: robust (Yuen trimmed-means) tests with Cliff's delta and FDR
+#'   correction. Survival Time: descriptive median and quartiles only (ridge
+#'   plots cannot account for right-censoring; use Kaplan-Meier / log-rank for
+#'   censored survival inference).
 #' @param showClinicalSummary Display the optional descriptive clinical
 #'   summary and reading guide.
 #' @param showReportSummary Display the optional copy-ready report based on
@@ -945,7 +953,7 @@ jjridges <- function(
     scale = 1,
     bandwidth = "nrd0",
     bandwidth_value = 1,
-    binwidth = 1,
+    binwidth = 0,
     add_boxplot = FALSE,
     add_points = FALSE,
     point_alpha = 0.3,

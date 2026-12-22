@@ -52,6 +52,15 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
         # defensible "N" - the summed Value Variable is a quantity, not a count of
         # cases, unless the input happens to be pre-aggregated frequencies.
         .n_rows_analysed = NULL,
+        # Category levels in data order, before Sort Categories re-levels them for display. The
+        # tests use this order so a display option cannot invert the Fisher odds ratio
+        # (release review 2026-12-21).
+        .x_levels_orig = NULL,
+        # The '(Missing)' labels added when Exclude missing values is off, by role. Those rows are
+        # drawn and tabulated, but never enter a hypothesis test (release review 2026-12-21).
+        .missing_levels = list(),
+        # Main test result (Pearson or CMH) for the clinical summary: list(name, p, sig) or NULL.
+        .mainTest = NULL,
 
         # Initialize notice collection list
         .noticeList = list(),
@@ -160,6 +169,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
         # been through jmvtools::prepare() takes down the whole analysis. Falling
         # back here means a stale header degrades to "the test did not run" - the
         # safe direction - instead of a crash.
+        .testNoteKeys = c("count_assumption", "stdres_note", "missing_excluded", "panel_holm", "statistic_col"),
+
         .optionOr = function(name, default) {
             tryCatch(self$options[[name]], error = function(e) default)
         },
@@ -252,13 +263,11 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             self$results$statistical_tests$addRow(rowKey = rowKey, values = values)
         },
 
+        # jmvcore has no public way to clear a table's row names (deleteRows() leaves them
+        # stale), so the one private write lives in the shared .deleteTableRows() (R/utils.R).
         .clearTableRows = function(table) {
             if (is.null(table)) return(invisible(NULL))
-            table$deleteRows()
-            if (length(table$names) > 0) {
-                table$.__enclos_env__$private$.rowNames <- character()
-            }
-            invisible(table)
+            .deleteTableRows(table)
         },
 
         .syncPlotSize = function() {
@@ -278,6 +287,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             private$.var_labels <- NULL
             private$.renderVarLabels <- NULL
             private$.n_rows_analysed <- NULL
+            private$.x_levels_orig <- NULL
+            private$.missing_levels <- list()
+            private$.mainTest <- NULL
 
             if (!is.null(self$results$plot)) {
                 self$results$plot$setState(NULL)
@@ -309,8 +321,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
             if (!is.null(self$results$statistical_tests)) {
                 private$.clearTableRows(self$results$statistical_tests)
-                self$results$statistical_tests$setNote("count_assumption", NULL)
-                self$results$statistical_tests$setNote("stdres_note", NULL)
+                for (key in private$.testNoteKeys)
+                    self$results$statistical_tests$setNote(key, NULL)
             }
 
             # module audit 2026-12-07 [LOW] (C2): "" is skipped by the client, so a panel left ticked
@@ -334,7 +346,6 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
               total         = .("Total Summed Value"),
               min_pct       = .("Min Percentage"),
               max_pct       = .("Max Percentage"),
-              mean_pct      = .("Mean Percentage"),
               most_variable = .("Most Variable Segment"))
         },
 
@@ -435,9 +446,6 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 if (isTRUE(private$.optionOr("showInterpretation", FALSE))) {
                     private$.createInterpretation()
                 }
-                if (isTRUE(private$.optionOr("showSummary", FALSE))) {
-                    private$.createClinicalSummary()
-                }
             }
 
             # Perform statistical tests if requested.
@@ -454,24 +462,29 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             # notice sink's tag stripper cannot remove a tag-like name such as "<Age>".
             if (self$options$show_statistical_tests) {
                 if (!isTRUE(private$.optionOr("y_is_count", FALSE))) {
-                    private$.addNotice("STRONG_WARNING", "Chi-square not run",
+                    private$.addNotice("STRONG_WARNING", .("Chi-square not run"),
                         .fmt(
                             .("The chi-square test needs the summed values to be frequencies. Tick 'Value Variable counts cases' to confirm that '{var}' counts cases, not a measurement such as cost, size or score. The test manufactures significance on a measurement because its value depends on the unit you measured in."),
                             var = htmltools::htmlEscape(self$options$y_var)
                         ))
                 } else if (!private$.isCountData()) {
-                    private$.addNotice("STRONG_WARNING", "Chi-square not run",
+                    private$.addNotice("STRONG_WARNING", .("Chi-square not run"),
                         .fmt(
                             .("'{var}' was declared to be a count, but its category totals are fractional or negative, so they cannot be frequencies. The chi-square test was skipped."),
                             var = htmltools::htmlEscape(self$options$y_var)
                         ))
                 } else {
                     if (identical(self$options$analysis_preset, "temporal")) {
-                        private$.addNotice("STRONG_WARNING", "Repeated-measures caution",
+                        private$.addNotice("STRONG_WARNING", .("Repeated-measures caution"),
                             .("Temporal template selected with statistical testing enabled: Pearson's chi-square and Cochran-Mantel-Haenszel tests require independent observations across time points. If the same patients are measured at multiple visits, p-values are invalid due to within-subject correlation; use repeated-measures models (e.g., McNemar/Bowker, GEE, or mixed-effects regression)."))
                     }
                     private$.performStatisticalTests(facet_var = facet_var)
                 }
+            }
+
+            # The clinical summary quotes the test result, so it is written after the tests run.
+            if (!is.null(private$.processed_data) && isTRUE(private$.optionOr("showSummary", FALSE))) {
+                private$.createClinicalSummary()
             }
 
             # Generate explanations if requested
@@ -512,7 +525,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 .("Pearson's chi-square test of independence (or the Cochran-Mantel-Haenszel test when a Panel Variable stratifies the data) is valid only when the summed Value Variable represents independent case counts (affirmed via Value variable counts cases). Applying chi-square to continuous measurements scales the test statistic with the measurement unit, and applying it to repeated longitudinal observations of the same patients violates independence."),
                 "</p>",
                 "<p><strong>", .("Post-Hoc Haberman Adjusted Residuals:"), "</strong> ",
-                .("For significant tables larger than 2\u00d72, the Standardized Residuals row reports the cell with the largest magnitude Haberman (1973) adjusted standardized residual (chisq.test()$stdres). Unlike raw Pearson components, adjusted residuals account for row and column marginal totals and follow a standard normal N(0, 1) distribution asymptotically under independence. While |z| > 1.96 corresponds to unadjusted two-sided p < 0.05 for a single cell, screening across K \u00d7 S cells warrants a Bonferroni-adjusted threshold (qnorm(1 - alpha / (2 * K * S)))."),
+                .("Without a Panel Variable, for significant tables larger than 2\u00d72, the Standardized Residuals row reports the cell with the largest magnitude Haberman (1973) adjusted standardized residual (chisq.test()$stdres). Unlike raw Pearson components, adjusted residuals account for row and column marginal totals and follow a standard normal N(0, 1) distribution asymptotically under independence. While |z| > 1.96 corresponds to unadjusted two-sided p < 0.05 for a single cell, screening across K \u00d7 S cells warrants a Bonferroni-adjusted threshold (qnorm(1 - alpha / (2 * K * S)))."),
                 "</p>",
                 "</div>"
             ))
@@ -571,6 +584,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     attr(out, "values") <- if (length(values) == length(levels(f)))
                         c(values[match(present_lvls, levels(f))], NA) else values
                 }
+                attr(out, "..missing_label") <- missing_lbl
                 return(out)
             }
             private$.normalizeFactorNA(f, drop = TRUE)
@@ -611,11 +625,11 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 na_count <- sum(is.na(data[[cv]]))
                 if (na_count > 0) {
                     if (isTRUE(self$options$exclude_missing)) {
-                        private$.addNotice("WARNING", "Missing Data",
+                        private$.addNotice("WARNING", .("Missing Data"),
                             .fmt(.("Found {n} NA values in {var} - these will be removed"), n = na_count, var = htmltools::htmlEscape(cv)))
                         data <- data[!is.na(data[[cv]]), , drop = FALSE]
                     } else {
-                        private$.addNotice("INFO", "Missing Data Present",
+                        private$.addNotice("INFO", .("Missing Data Present"),
                             .fmt(.("Found {n} NA values in {var} - these will be included as '(Missing)'"), n = na_count, var = htmltools::htmlEscape(cv)))
                     }
                 }
@@ -637,7 +651,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             # still caught downstream by the "Too Many Categories" notice.
             invalid_values <- !is.finite(data[[y_var]])
             if (any(invalid_values)) {
-                private$.addNotice("WARNING", "Missing or non-finite values excluded",
+                private$.addNotice("WARNING", .("Missing or non-finite values excluded"),
                     .fmt(.("{n} rows lack a finite Value Variable and were excluded; missing values are not zero counts."), n = sum(invalid_values)))
                 data <- data[!invalid_values, , drop = FALSE]
             }
@@ -661,6 +675,17 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             if (!is.null(facet_var)) {
                 data[[facet_var]] <- private$.prepFactor(data[[facet_var]], excl_na)
             }
+            private$.missing_levels <- list()
+            for (role in c("x", "fill", "facet")) {
+                v <- switch(role, x = x_var, fill = fill_var, facet = facet_var)
+                if (is.null(v)) next
+                lbl <- attr(data[[v]], "..missing_label", exact = TRUE)
+                if (!is.null(lbl)) {
+                    private$.missing_levels[[role]] <- lbl
+                    attr(data[[v]], "..missing_label") <- NULL
+                }
+            }
+            private$.x_levels_orig <- levels(data[[x_var]])
 
             # Check for sufficient levels
             if (length(levels(data[[x_var]])) < 1) {
@@ -784,7 +809,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     dplyr::filter(.data$..tot == 0)
                 if (nrow(zero_totals) > 0) {
                     zero_labels <- paste0(as.character(zero_totals$..x), " (", as.character(zero_totals$..facet), ")")
-                    private$.addNotice("WARNING", "Zero Total Categories",
+                    private$.addNotice("WARNING", .("Zero Total Categories"),
                         .fmt(
                             .("Category-panel bars with zero totals found: {bars} - these may appear empty in the plot"),
                             bars = paste(zero_labels, collapse = ", ")
@@ -796,7 +821,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     dplyr::summarise(..tot = sum(.data$..value, na.rm = TRUE), .groups = "drop") %>%
                     dplyr::filter(.data$..tot == 0)
                 if (nrow(zero_totals) > 0) {
-                    private$.addNotice("WARNING", "Zero Total Categories",
+                    private$.addNotice("WARNING", .("Zero Total Categories"),
                         .fmt(
                             .("Categories with zero totals found: {cats} - these may appear empty in the plot"),
                             cats = paste(zero_totals$..x, collapse = ", ")
@@ -905,7 +930,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     dplyr::filter(.data$..tot_cnt < 5)
                 if (nrow(small_categories) > 0) {
                     small_labels <- paste0(as.character(small_categories[[x_var]]), " (", as.character(small_categories[[facet_var]]), ")")
-                    private$.addNotice("STRONG_WARNING", "Small Sample Size",
+                    private$.addNotice("STRONG_WARNING", .("Small Sample Size"),
                         .fmt(
                             .("Some categories have fewer than 5 observations. Results may be unreliable for small groups: {groups}"),
                             groups = paste(small_labels, collapse = ", ")
@@ -918,7 +943,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 small_categories <- category_counts %>%
                     dplyr::filter(.data$..tot_cnt < 5)
                 if (nrow(small_categories) > 0) {
-                    private$.addNotice("STRONG_WARNING", "Small Sample Size",
+                    private$.addNotice("STRONG_WARNING", .("Small Sample Size"),
                         .fmt(
                             .("Some categories have fewer than 5 observations. Results may be unreliable for small groups: {groups}"),
                             groups = paste(small_categories[[x_var]], collapse = ", ")
@@ -930,9 +955,10 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             extreme_segments <- data %>%
                 dplyr::filter(.data$..total_in_category > 0 & .data$..percentage > 95)
 
+            # A 100% response or marker-positive rate is a legitimate result, not a data error.
             if (nrow(extreme_segments) > 0) {
-                private$.addNotice("STRONG_WARNING", "Extreme Proportions",
-                    .("Some segments represent >95% of their category. Consider combining rare categories or checking data quality."))
+                private$.addNotice("INFO", .("Dominant Segments"),
+                    .("In some categories one segment makes up more than 95% of the bar, so the remaining segments may be too thin to see. Their values are listed in the Composition Analysis table."))
             }
 
             # Check for very small non-zero segments
@@ -940,7 +966,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 dplyr::filter(.data$..count > 0 & .data$..percentage < 1 & .data$..sample_n < 3)
 
             if (nrow(tiny_segments) > 0) {
-                private$.addNotice("WARNING", "Tiny Segments",
+                private$.addNotice("WARNING", .("Tiny Segments"),
                     if (count_input)
                         .("Some segments represent <1% with very small case counts. Rare events can still be clinically important; report their counts and interpret precision cautiously.")
                     else
@@ -950,7 +976,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             # Check for reasonable number of categories for visualization
             n_categories <- length(unique(data[[x_var]]))
             if (n_categories > 10) {
-                private$.addNotice("WARNING", "Too Many Categories",
+                private$.addNotice("WARNING", .("Too Many Categories"),
                     .fmt(
                         .("Large number of categories ({n}) may make the chart difficult to interpret. Consider grouping similar categories."),
                         n = n_categories
@@ -960,7 +986,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             # Check for reasonable number of segments
             n_segments <- length(unique(data[[fill_var]]))
             if (n_segments > 8) {
-                private$.addNotice("WARNING", "Too Many Segments",
+                private$.addNotice("WARNING", .("Too Many Segments"),
                     .fmt(
                         .("Large number of segments ({n}) may make colors difficult to distinguish. Consider grouping similar segments."),
                         n = n_segments
@@ -969,7 +995,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
             # Check for missing combinations (unobserved cells in the category x segment [x facet] grid)
             if (unobserved_cells > 0L) {
-                private$.addNotice("WARNING", "Missing Data Combinations",
+                private$.addNotice("WARNING", .("Missing Data Combinations"),
                     .fmt(
                         .("Missing data combinations detected: {n} empty category-segment pairs. This may indicate sparse data."),
                         n = unobserved_cells
@@ -1225,9 +1251,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             y_var_safe <- htmltools::htmlEscape(self$options$y_var)
 
             total_li <- if (isTRUE(private$.optionOr("y_is_count", FALSE)) && private$.isCountData()) {
-                paste0("<li>Total cases (", y_var_safe, "): ", total_val_str, "</li>")
+                paste0("<li>", .fmt(.("Total cases ({yvar}): {tot}"), yvar = y_var_safe, tot = total_val_str), "</li>")
             } else {
-                paste0("<li>Summed value (", y_var_safe, "): ", total_val_str, "</li>")
+                paste0("<li>", .fmt(.("Summed value ({yvar}): {tot}"), yvar = y_var_safe, tot = total_val_str), "</li>")
             }
 
             max_p <- max(active_comp$percentage, na.rm = TRUE)
@@ -1247,9 +1273,12 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         "</li>"
                     )
                 } else {
+                    in_tpl <- .("{seg} in {cat}")
                     pairs_str <- paste(
-                        paste0(htmltools::htmlEscape(as.character(top_rows$segment)),
-                               " in ", htmltools::htmlEscape(as.character(top_rows$category))),
+                        mapply(function(sg, ct) .fmt(in_tpl, seg = sg, cat = ct),
+                               htmltools::htmlEscape(as.character(top_rows$segment)),
+                               htmltools::htmlEscape(as.character(top_rows$category)),
+                               USE.NAMES = FALSE),
                         collapse = "; "
                     )
                     largest_li <- paste0("<li><strong>", .("Largest segments (tied):"), "</strong> ",
@@ -1331,7 +1360,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             pct_vals <- active_comp$percentage[is.finite(active_comp$percentage)]
             min_prop <- if (length(pct_vals) > 0L) min(pct_vals) / 100 else NA_real_
             max_prop <- if (length(pct_vals) > 0L) max(pct_vals) / 100 else NA_real_
-            mean_prop <- if (length(pct_vals) > 0L) mean(pct_vals) / 100 else NA_real_
+            # No "Mean Percentage" row: every non-empty bar holds all S segments summing to 100%,
+            # so that mean is always 100/S and says nothing about the data (release review 2026-12-21).
 
             # Calculate segment with highest cross-category variation (SD of percentages;
             # avoids CV saturating at sqrt(k) on rare single-category 0%/0%/1% segments)
@@ -1361,7 +1391,6 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 total         = list(count = "", value = num_or_blank(total_obs), percentage = "", details = ""),
                 min_pct       = list(count = "", value = "", percentage = num_or_blank(min_prop), details = ""),
                 max_pct       = list(count = "", value = "", percentage = num_or_blank(max_prop), details = ""),
-                mean_pct      = list(count = "", value = "", percentage = num_or_blank(mean_prop), details = ""),
                 most_variable = list(count = "", value = "", percentage = "", details = most_var_str)
             )
 
@@ -1845,6 +1874,45 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
             }
             patterns_vary <- is.finite(cross_cat_rng) && cross_cat_rng > 1e-9
             max_p_fmt <- sprintf("%.1f", max_p)
+            rng_fmt <- sprintf("%.1f", cross_cat_rng)
+
+            # release review 2026-12-21 [LOW]: for case counts N is the number of cases, not the
+            # number of aggregated data rows.
+            is_cases <- isTRUE(private$.optionOr("y_is_count", FALSE)) && private$.isCountData()
+            n_clause <- if (is_cases) {
+                .fmt(.("N = {tot} cases from {rows} data rows"), tot = total_obs_safe, rows = n_rows_safe)
+            } else {
+                .fmt(.("{rows} data rows; total {yvar} = {tot}"), rows = n_rows_safe, yvar = y_var_safe, tot = total_obs_safe)
+            }
+
+            # release review 2026-12-21 [MEDIUM]: the copy-ready text used to call any difference
+            # "varied", even beside a non-significant test. Quote the test when one was run.
+            mt <- private$.mainTest
+            test_sentence <- if (!is.null(mt) && is.finite(mt$p)) {
+                p_txt <- if (mt$p < 0.001) "p < 0.001" else {
+                    near <- .jjPValueNearCutoff(mt$p, mt$alpha, 3L)
+                    paste0("p = ", if (is.null(near)) sprintf("%.3f", mt$p) else near)
+                }
+                if (isTRUE(mt$sig)) {
+                    .fmt(.("{test} indicated an association between {xvar} and {fill} ({p})."),
+                         test = mt$name, xvar = x_var_safe, fill = fill_var_safe, p = p_txt)
+                } else {
+                    .fmt(.("{test} did not detect an association between {xvar} and {fill} ({p}); the differences in composition may reflect chance."),
+                         test = mt$name, xvar = x_var_safe, fill = fill_var_safe, p = p_txt)
+                }
+            } else {
+                .("These are descriptive proportions; no test of whether the composition differs between categories was run.")
+            }
+            if (!is.null(mt) && isTRUE(mt$low_expected > 0)) {
+                test_sentence <- paste(test_sentence, .fmt(
+                    .("This p-value is unreliable: {low} of {tot} cells have an expected count below 5. Tick Fisher's exact test for an exact p-value."),
+                    low = mt$low_expected, tot = mt$n_cells))
+            }
+            if (!is.null(mt) && isTRUE(mt$n_excluded > 0)) {
+                test_sentence <- paste(test_sentence, .fmt(
+                    .("The test leaves out {n} case(s) with a missing category, which are shown as '(Missing)'."),
+                    n = private$.fmtTotal(mt$n_excluded)))
+            }
 
             if (within_uniform) {
                 cat_names_safe <- paste(
@@ -1869,13 +1937,14 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     pct = max_p_fmt
                 )
                 report_sentence <- .fmt(
-                    .("Segmented total bar chart analysis of {yvar} by {xvar} (N={rows} rows; total {yvar} = {tot}): segment proportions were uniform across all categories ({pct}% each), with no between-category variation in composition."),
+                    .("Segmented total bar chart analysis of {yvar} by {xvar} ({nclause}): segment proportions were uniform across all categories ({pct}% each), with no between-category variation in composition."),
                     yvar = y_var_safe,
                     xvar = x_var_safe,
-                    rows = n_rows_safe,
-                    tot = total_obs_safe,
+                    nclause = n_clause,
                     pct = max_p_fmt
                 )
+                summary_text <- paste(summary_text, test_sentence)
+                report_sentence <- paste(report_sentence, test_sentence)
             } else {
                 top_rows <- active_comp[abs(active_comp$percentage - max_p) < 1e-9, , drop = FALSE]
                 cat_bal <- active_comp %>%
@@ -1908,18 +1977,14 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         pct = max_p_fmt
                     )
                 } else {
-                    tied_summary <- paste(
-                        sprintf("'%s' in '%s'",
-                                htmltools::htmlEscape(as.character(top_rows$segment)),
-                                htmltools::htmlEscape(as.character(top_rows$category))),
-                        collapse = ", "
-                    )
-                    tied_report <- paste(
-                        sprintf("%s in %s",
-                                htmltools::htmlEscape(as.character(top_rows$segment)),
-                                htmltools::htmlEscape(as.character(top_rows$category))),
-                        collapse = " and "
-                    )
+                    in_tpl <- .("{seg} in {cat}")
+                    tied_pairs <- function(quote) mapply(
+                        function(sg, ct) .fmt(in_tpl, seg = paste0(quote, sg, quote), cat = paste0(quote, ct, quote)),
+                        htmltools::htmlEscape(as.character(top_rows$segment)),
+                        htmltools::htmlEscape(as.character(top_rows$category)),
+                        USE.NAMES = FALSE)
+                    tied_summary <- paste(tied_pairs("'"), collapse = ", ")
+                    tied_report <- paste(tied_pairs(""), collapse = "; ")
                     prominent_summary <- .fmt(
                         .("The highest segment share ({pct}%) was tied across {ties}."),
                         pct = max_p_fmt,
@@ -1934,15 +1999,19 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
                 if (patterns_vary) {
                     if (length(bal_cats) == nrow(cat_bal) && nrow(cat_bal) > 1L) {
-                        balance_summary <- .("All categories showed equally balanced distributions across segments.")
-                        balance_report <- .("Distribution patterns varied across categories, with equal within-category balance across groups.")
+                        balance_summary <- .fmt(
+                            .("A segment's share differed between categories by up to {pp} percentage points, although every category was equally balanced across segments."),
+                            pp = rng_fmt)
+                        balance_report <- balance_summary
                     } else {
                         balance_summary <- .fmt(
-                            .("The '{cat}' category showed the most balanced distribution across all segments, indicating relatively equal representation of different outcomes within that group."),
+                            .("A segment's share differed between categories by up to {pp} percentage points. The '{cat}' category had the most even split across segments (the lowest coefficient of variation of its segment shares)."),
+                            pp = rng_fmt,
                             cat = balanced_category_safe
                         )
                         balance_report <- .fmt(
-                            .("Distribution patterns varied across categories, with {cat} showing the most balanced composition."),
+                            .("A segment's share differed between categories by up to {pp} percentage points, and {cat} had the most even composition."),
+                            pp = rng_fmt,
                             cat = balanced_category_safe
                         )
                     }
@@ -1966,19 +2035,20 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         yvar = y_var_safe
                     ),
                     prominent_summary,
-                    balance_summary
+                    balance_summary,
+                    test_sentence
                 )
 
                 report_sentence <- paste(
                     .fmt(
-                        .("Segmented total bar chart analysis of {yvar} by {xvar} (N={rows} rows; total {yvar} = {tot}):"),
+                        .("Segmented total bar chart analysis of {yvar} by {xvar} ({nclause}):"),
                         yvar = y_var_safe,
                         xvar = x_var_safe,
-                        rows = n_rows_safe,
-                        tot = total_obs_safe
+                        nclause = n_clause
                     ),
                     prominent_report,
-                    balance_report
+                    balance_report,
+                    test_sentence
                 )
             }
 
@@ -2129,8 +2199,9 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
             # Clear existing results and dynamic footnotes
             private$.clearTableRows(self$results$statistical_tests)
-            self$results$statistical_tests$setNote("count_assumption", NULL)
-            self$results$statistical_tests$setNote("stdres_note", NULL)
+            for (key in private$.testNoteKeys)
+                self$results$statistical_tests$setNote(key, NULL)
+            private$.mainTest <- NULL
 
             calc_cramers_v <- function(chi_stat, mat) {
                 n_tot <- sum(mat, na.rm = TRUE)
@@ -2139,6 +2210,19 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     return(NA_real_)
                 }
                 sqrt(as.numeric(chi_stat) / (n_tot * k_min))
+            }
+
+            # release review 2026-12-21 [LOW]: the Statistic column holds different quantities.
+            note_statistic_col <- function(has_fisher, has_resid) {
+                txt <- if (has_fisher && has_resid)
+                    .("In the Statistic column, Fisher rows show the conditional odds ratio (2 \u00d7 2 tables only) and the Standardized Residuals row shows the adjusted residual z.")
+                else if (has_fisher)
+                    .("In the Statistic column, Fisher rows show the conditional odds ratio (2 \u00d7 2 tables only); Fisher's test itself has no test statistic.")
+                else if (has_resid)
+                    .("In the Statistic column, the Standardized Residuals row shows the adjusted residual z, not a test statistic.")
+                else NULL
+                if (!is.null(txt))
+                    self$results$statistical_tests$setNote("statistic_col", txt, init = FALSE)
             }
 
             build_fisher_row <- function(mat, alpha_lvl, conf_lvl, panel_lbl = NULL) {
@@ -2185,9 +2269,16 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         # module audit 2026-12-07 [LOW]: round() + %d printed "98% CI" for a
                         # 97.5% interval; format() keeps the level the user chose.
                         ci_pct <- base::format(100 * conf_lvl)
-                        or_clause <- paste0("; ", sprintf(
-                            .("conditional OR = %.2f (%s%% CI: %.2f-%.2f)"),
-                            or_val, ci_pct, ft$conf.int[1], ft$conf.int[2]
+                        # release review 2026-12-21 [MEDIUM]: name the odds the OR compares.
+                        # fisher.test() estimates (a*d)/(b*c): the odds of the first segment
+                        # (rather than the second) in the first category relative to the second.
+                        lv_r <- private$.safeLabel(rownames(mat), note = FALSE)
+                        lv_c <- private$.safeLabel(colnames(mat), note = FALSE)
+                        or_clause <- paste0("; ", .fmt(
+                            .("conditional odds ratio = {or} ({ci}% CI {lo} to {hi}), the odds of '{seg1}' (rather than '{seg2}') in '{cat1}' relative to '{cat2}'"),
+                            or = sprintf("%.2f", or_val), ci = ci_pct,
+                            lo = sprintf("%.2f", ft$conf.int[1]), hi = sprintf("%.2f", ft$conf.int[2]),
+                            seg1 = lv_c[1], seg2 = lv_c[2], cat1 = lv_r[1], cat2 = lv_r[2]
                         ))
                     } else {
                         or_clause <- paste0("; ", .("conditional odds ratio not estimable: a zero cell makes it 0 or infinite"))
@@ -2220,13 +2311,40 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
                 cnt_vec <- private$.metricVec(data, "count")
 
+                # release review 2026-12-21 [MEDIUM]: '(Missing)' is a displayed category only.
+                # Drop it from every hypothesis test, and test in the data's own level order so
+                # Sort Categories (a display option) cannot invert the Fisher odds ratio.
+                miss <- private$.missing_levels
+                keep_row <- rep(TRUE, nrow(data))
+                if (!is.null(miss$x)) keep_row <- keep_row & as.character(data[[x_var]]) != miss$x
+                if (!is.null(miss$fill)) keep_row <- keep_row & as.character(data[[fill_var]]) != miss$fill
+                if (!is.null(facet_var) && !is.null(miss$facet))
+                    keep_row <- keep_row & as.character(data[[facet_var]]) != miss$facet
+                n_missing_cases <- sum(cnt_vec[!keep_row], na.rm = TRUE)
+                x_lv <- setdiff(if (is.null(private$.x_levels_orig)) levels(factor(data[[x_var]])) else private$.x_levels_orig, miss$x)
+                fill_lv <- setdiff(levels(factor(data[[fill_var]])), miss$fill)
+                test_r <- factor(as.character(data[[x_var]]), levels = x_lv)[keep_row]
+                test_c <- factor(as.character(data[[fill_var]]), levels = fill_lv)[keep_row]
+                test_k <- if (!is.null(facet_var) && facet_var %in% names(data)) {
+                    factor(as.character(data[[facet_var]]),
+                           levels = setdiff(levels(factor(data[[facet_var]])), miss$facet))[keep_row]
+                } else NULL
+                cnt_vec <- cnt_vec[keep_row]
+                if (n_missing_cases > 0) {
+                    self$results$statistical_tests$setNote(
+                        "missing_excluded",
+                        .fmt(.("{n} case(s) with a missing category ('(Missing)') are shown in the chart and the Composition Analysis table but are excluded from every test below."),
+                             n = private$.fmtTotal(n_missing_cases)),
+                        init = FALSE)
+                }
+
                 if (!is.null(facet_var) && facet_var %in% names(data)) {
                     facet_var_cell <- private$.safeLabel(facet_var, note = FALSE)
                     # Stratified contingency analysis across facet_var panels (prevents Simpson's paradox)
                     strat_data <- data.frame(
-                        r = data[[x_var]],
-                        c = data[[fill_var]],
-                        k = data[[facet_var]],
+                        r = test_r,
+                        c = test_c,
+                        k = test_k,
                         wt = cnt_vec,
                         stringsAsFactors = FALSE
                     )
@@ -2262,6 +2380,10 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         )
                         if (!inherits(cmh_test, "error") && !is.null(cmh_test) && is.finite(cmh_test$p.value)) {
                             cmh_sig <- cmh_test$p.value < alpha
+                            private$.mainTest <- list(name = .("The Cochran-Mantel-Haenszel test"),
+                                                      p = as.numeric(cmh_test$p.value), sig = cmh_sig,
+                                                      alpha = alpha, stratified = TRUE,
+                                                      n_excluded = n_missing_cases)
                             cmh_interp <- if (cmh_sig) {
                                 .fmt(.("Significant conditional association between {x} and {fill} stratified by {facet} (p < {alpha})"),
                                      x = x_var_cell, fill = fill_var_cell, facet = facet_var_cell, alpha = alpha)
@@ -2316,6 +2438,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                     }
 
                     panel_names <- dimnames(xt3)[[3]]
+                    panel_p <- c()
                     for (k in seq_len(dim(xt3)[3])) {
                         sub_m <- xt3[, , k, drop = TRUE]
                         if (!is.matrix(sub_m)) {
@@ -2344,6 +2467,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         }
 
                         chi_k <- suppressWarnings(stats::chisq.test(sub_m, correct = FALSE))
+                        if (is.finite(chi_k$p.value)) panel_p[p_lbl] <- chi_k$p.value
                         low_k <- sum(chi_k$expected < 5)
                         total_low_cells <- total_low_cells + low_k
                         total_checked_cells <- total_checked_cells + length(chi_k$expected)
@@ -2370,17 +2494,49 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         )
                         row_idx <- row_idx + 1L
 
+                        # audit 2026-12-21 [LOW]: with one non-empty panel there is no CMH test,
+                        # so this panel's test is the test; the summary must quote it.
+                        single_panel <- dim(xt3)[3] == 1L
+                        if (single_panel && is.finite(chi_k$p.value))
+                            private$.mainTest <- list(name = .("Pearson's chi-square test"),
+                                                      p = as.numeric(chi_k$p.value), sig = sig_k,
+                                                      alpha = alpha, stratified = FALSE,
+                                                      n_excluded = n_missing_cases,
+                                                      low_expected = low_k, n_cells = length(chi_k$expected))
+
                         if (use_fisher) {
-                            private$.addTestRow(
-                                rowKey = row_idx,
-                                values = build_fisher_row(sub_m, alpha, conf_lvl, panel_lbl = p_lbl)
-                            )
+                            fisher_k <- build_fisher_row(sub_m, alpha, conf_lvl, panel_lbl = p_lbl)
+                            private$.addTestRow(rowKey = row_idx, values = fisher_k)
                             row_idx <- row_idx + 1L
+                            if (single_panel && is.finite(fisher_k$p_value))
+                                private$.mainTest <- list(name = .("Fisher's exact test"),
+                                                          p = fisher_k$p_value,
+                                                          sig = fisher_k$p_value < alpha,
+                                                          alpha = alpha, stratified = FALSE,
+                                                          n_excluded = n_missing_cases)
                         }
                     }
 
+                    # release review 2026-12-21 [LOW]: each panel is tested separately; give the
+                    # Holm-adjusted panel p-values so a single "significant" panel is read in context.
+                    if (length(panel_p) >= 2L) {
+                        p_holm <- stats::p.adjust(panel_p, method = "holm")
+                        holm_txt <- paste(vapply(names(p_holm), function(nm) {
+                            pv <- p_holm[[nm]]
+                            .fmt(.("{panel}: {p}"), panel = private$.safeLabel(nm, note = TRUE),
+                                 p = if (pv < 0.001) "p < 0.001" else paste0("p = ", sprintf("%.3f", pv)))
+                        }, character(1)), collapse = "; ")
+                        self$results$statistical_tests$setNote(
+                            "panel_holm",
+                            .fmt(.("Per-panel chi-square p-values are not adjusted for testing {n} panels. Holm-adjusted panel p-values: {list}."),
+                                 n = length(panel_p), list = holm_txt),
+                            init = FALSE)
+                    }
+
+                    note_statistic_col(use_fisher, FALSE)
+
                     if (total_low_cells > 0L) {
-                        private$.addNotice("WARNING", "Low expected counts",
+                        private$.addNotice("WARNING", .("Low expected counts"),
                             .fmt(
                                 .("{low} of {tot} within-panel cells have expected counts below 5, so chi-square approximations may be unreliable in sparse panels."),
                                 low = total_low_cells,
@@ -2392,8 +2548,8 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
 
                 # Unfaceted contingency table for Pearson's chi-square test
                 contingency_data <- data.frame(
-                    r = data[[x_var]],
-                    c = data[[fill_var]],
+                    r = test_r,
+                    c = test_c,
                     wt = cnt_vec,
                     stringsAsFactors = FALSE
                 )
@@ -2414,7 +2570,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 # Expected-count check
                 low <- sum(chi_test$expected < 5)
                 if (low > 0)
-                    private$.addNotice("WARNING", "Low expected counts",
+                    private$.addNotice("WARNING", .("Low expected counts"),
                         .fmt(
                             .("{low} of {tot} cells have expected counts below 5, so the chi-square approximation is unreliable here."),
                             low = low,
@@ -2422,6 +2578,15 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         ))
 
                 is_significant <- is.finite(chi_test$p.value) && chi_test$p.value < alpha
+                # module audit 2026-12-21 [MEDIUM]: on a sparse table the copy-ready summary
+                # quoted the Pearson p (0.021) beside a Fisher p of 0.077. Fisher replaces it
+                # below when it was run; otherwise the summary says the p is unreliable.
+                if (is.finite(chi_test$p.value))
+                    private$.mainTest <- list(name = .("Pearson's chi-square test"),
+                                              p = as.numeric(chi_test$p.value), sig = is_significant,
+                                              alpha = alpha, stratified = FALSE,
+                                              n_excluded = n_missing_cases,
+                                              low_expected = low, n_cells = length(chi_test$expected))
 
                 interpretation <- if (is_significant) {
                     .fmt(.("Significant association between {x} and {fill} (p < {alpha})"),
@@ -2437,6 +2602,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                              low = low, tot = length(chi_test$expected)))
 
                 next_row_key <- 1L
+                has_resid_row <- FALSE
                 test_row <- list(
                     test_name = .("Pearson's Chi-square"),
                     statistic = chi_test$statistic[[1]],
@@ -2450,11 +2616,15 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                 next_row_key <- next_row_key + 1L
 
                 if (use_fisher) {
-                    private$.addTestRow(
-                        rowKey = next_row_key,
-                        values = build_fisher_row(contingency_matrix, alpha, conf_lvl, panel_lbl = NULL)
-                    )
+                    fisher_row <- build_fisher_row(contingency_matrix, alpha, conf_lvl, panel_lbl = NULL)
+                    private$.addTestRow(rowKey = next_row_key, values = fisher_row)
                     next_row_key <- next_row_key + 1L
+                    if (is.finite(fisher_row$p_value))
+                        private$.mainTest <- list(name = .("Fisher's exact test"),
+                                                  p = fisher_row$p_value,
+                                                  sig = fisher_row$p_value < alpha,
+                                                  alpha = alpha, stratified = FALSE,
+                                                  n_excluded = n_missing_cases)
                 }
 
                 # Post-hoc Haberman (1973) adjusted standardized residuals for any significant table > 2x2
@@ -2512,6 +2682,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         )
 
                         private$.addTestRow(rowKey = next_row_key, values = residual_row)
+                        has_resid_row <- TRUE
 
                         self$results$statistical_tests$setNote(
                             "stdres_note",
@@ -2524,6 +2695,7 @@ jjsegmentedtotalbarClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R
                         )
                     }
                 }
+                note_statistic_col(use_fisher, has_resid_row)
 
             }, error = function(e) {
                 private$.addNotice(

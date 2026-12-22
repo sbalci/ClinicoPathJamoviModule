@@ -237,21 +237,21 @@ test_that("jjpiestats handles invalid ratio specifications", {
   n1 <- notices(jjpiestats(
     data = jjpiestats_test,
     dep = "treatment_response",  # 4 levels
-    proportiontest = TRUE,
+    resultssubtitle = TRUE,
     ratio = "0.5,0.5"            # Only 2 ratios
   ))
   expect_match(n1, "Expected proportions ignored")
   expect_match(n1, "level")
 
-  # Ratios that don't sum to 1
+  # Ratios that don't sum to 1 are rescaled (audit 2026-12-21, as in jjbarstats)
   n2 <- notices(jjpiestats(
     data = jjpiestats_test,
     dep = "disease_severity",    # 3 levels
-    proportiontest = TRUE,
+    resultssubtitle = TRUE,
     ratio = "0.4,0.4,0.4"        # Sum = 1.2
   ))
-  expect_match(n2, "Expected proportions ignored")
-  expect_match(n2, "sums to")
+  expect_match(n2, "Expected proportions rescaled")
+  expect_match(n2, "sums to 1.2")
 })
 
 # ═══════════════════════════════════════════════════════════

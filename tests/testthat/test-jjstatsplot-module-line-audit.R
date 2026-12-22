@@ -17,11 +17,13 @@ test_that("Line Chart refreshes notices and trend rows when a case filter change
     notices <- function() {
         items <- Filter(function(item) inherits(item, "Notice") && isTRUE(item$visible),
                         analysis$results$items)
-        sum(vapply(items, function(item) identical(item$name, "unequalIntervals"), logical(1L)))
+        sum(vapply(items, function(item) identical(item$name, "smallSampleTrend"), logical(1L)))
     }
+    # The probe notice used to be unequalIntervals, which no longer fires for a numeric X
+    # (module audit 2026-12-21 [LOW]); smallSampleTrend fires for the filtered rows only.
     for (i in 1:3) {
         analysis$run()
-        expect_equal(notices(), 1L)
+        expect_equal(notices(), 0L)
     }
 
     filtered <- d[d$g == "A", , drop = FALSE]
@@ -31,12 +33,14 @@ test_that("Line Chart refreshes notices and trend rows when a case filter change
     fresh <- module_line_audit_fixture(filtered)
     fresh$run()
     expect_equal(analysis$results$correlation$asDF, fresh$results$correlation$asDF)
-    expect_equal(notices(), 0L)
+    expect_equal(notices(), 1L)
+    analysis$run()
+    expect_equal(notices(), 1L)
 
     analysis$.__enclos_env__$private$.data <- d
     analysis$run()
     expect_equal(sum(startsWith(unlist(analysis$results$correlation$rowKeys), "group_")), 2L)
-    expect_equal(notices(), 1L)
+    expect_equal(notices(), 0L)
 })
 
 test_that("Line Chart protects real less-than labels in the Group Names cell", {

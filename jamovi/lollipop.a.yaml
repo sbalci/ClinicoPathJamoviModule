@@ -149,23 +149,23 @@ options:
             Whether to display a reference line at the mean of the plotted values (group summaries when aggregation is selected).
 
     - name: colorScheme
-      title: 'Color scheme'
+      title: 'Lollipop color'
       type: List
       options:
-        - title: Default
+        - title: Default (blue)
           name: default
-        - title: jamovi (follow global)
+        - title: jamovi (first color of the global palette)
           name: jamovi
-        - title: Clinical
+        - title: Clinical (blue)
           name: clinical
-        - title: Viridis
+        - title: Viridis (dark purple)
           name: viridis
-        - title: Colorblind Safe
+        - title: Colorblind safe (orange)
           name: colorblind
       default: default
       description:
           R: >
-            Base color hue for the lollipops. The lollipop chart draws a single data
+            Color of the lollipops (one hue for every stem and point). The lollipop chart draws a single data
             series, so the scheme sets one base color (the first color of the chosen
             palette) rather than mapping a different color to each group. This option
             is ignored when Conditional coloring or Highlighting is active, since those

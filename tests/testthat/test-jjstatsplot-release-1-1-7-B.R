@@ -66,19 +66,21 @@ test_that("B-02 jjbarstats: expected proportions name the category each value is
     y = factor(sample(c("Low", "Mid", "High"), 200, TRUE, prob = c(.5, .3, .2)),
                levels = c("Low", "Mid", "High")),
     g = factor(sample(c("X", "Y"), 200, TRUE)))
-  ana <- b_run("jjbarstats", d, dep = "y", group = "g", ratio = "0.5,0.3,0.2")
+  ana <- b_run("jjbarstats", d, dep = "y", group = "g", ratio = "0.5,0.3,0.2",
+               proportiontest = TRUE)  # only the proportion tests use the ratio (audit 2026-12-21)
   expect_true(any(grepl("Low = 0.5, Mid = 0.3, High = 0.2", b_notices(ana), fixed = TRUE)))
 
   # A text variable is ordered alphabetically, and the notice must say so.
   d$y <- as.character(d$y)
-  ana <- b_run("jjbarstats", d, dep = "y", group = "g", ratio = "5,3,2")
+  ana <- b_run("jjbarstats", d, dep = "y", group = "g", ratio = "5,3,2",
+               proportiontest = TRUE)  # only the proportion tests use the ratio (audit 2026-12-21)
   expect_true(any(grepl("High = 0.5, Low = 0.3, Mid = 0.2", b_notices(ana), fixed = TRUE)))
 })
 
 test_that("B-03 jjpiestats: expected proportions name the category each value is matched to", {
   set.seed(4)
   d <- data.frame(y = sample(c("Low", "Mid", "High"), 200, TRUE, prob = c(.5, .3, .2)))
-  ana <- b_run("jjpiestats", d, dep = "y", ratio = "0.5,0.3,0.2")
+  ana <- b_run("jjpiestats", d, dep = "y", ratio = "0.5,0.3,0.2", resultssubtitle = TRUE)
   expect_true(any(grepl("High = 0.5, Low = 0.3, Mid = 0.2", b_notices(ana), fixed = TRUE)))
 })
 
@@ -86,7 +88,10 @@ test_that("B-04 jjpiestats: 'Nonparametric'/'Robust' say they run the same chi-s
   set.seed(5)
   d <- data.frame(y = factor(sample(c("R", "NR"), 120, TRUE)), g = factor(sample(c("A", "B", "C"), 120, TRUE)))
   for (ty in c("nonparametric", "robust")) {
-    ana <- b_run("jjpiestats", d, dep = "y", group = "g", typestatistics = ty)
+    # 1.2.1: the notice now needs the subtitle on - with it off no test is shown, so
+    # naming one was wrong.
+    ana <- b_run("jjpiestats", d, dep = "y", group = "g", typestatistics = ty,
+                 resultssubtitle = TRUE)
     expect_true(any(grepl("Pearson's chi-squared test of independence, exactly as with 'Parametric'",
                           b_notices(ana), fixed = TRUE)), info = ty)
   }

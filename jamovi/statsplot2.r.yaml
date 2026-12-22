@@ -16,7 +16,6 @@ items:
           - direction
           - subjectID
           - distribution
-          - forceContinuous
           - alluvsty
           - showSummary
           - excl
@@ -35,7 +34,6 @@ items:
           - direction
           - subjectID
           - distribution
-          - forceContinuous
           - alluvsty
           - excl
           - grvar
@@ -55,7 +53,6 @@ items:
           - direction
           - subjectID
           - distribution
-          - forceContinuous
           - alluvsty
           - showExplanations
           - excl
@@ -80,7 +77,6 @@ items:
           - direction
           - subjectID
           - distribution
-          - forceContinuous
           - alluvsty
           - excl
           - grvar

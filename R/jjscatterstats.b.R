@@ -61,7 +61,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(self$options$grvar)) {
                 mydata <- self$data
                 grvar <-  self$options$grvar
-                num_levels <- nlevels(droplevels(as.factor(.jjNormalizeFactorNA(mydata[[grvar]]))))
+                num_levels <- .jjPanelCount(.jjNormalizeFactorNA(mydata[[grvar]]))
                 # Cap the sizing multiplier so many-level factors do not blow up
                 # the canvas; the panels themselves still all render.
                 sizing_levels <- max(1, min(num_levels, 16))
@@ -132,6 +132,14 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # data through .plot3 correctly reported "Correlation not computed". Running the
             # check in .run() means it fires whichever plots are on screen.
             checkData <- private$.prepData()
+            # A Nominal integer column arrives as an unordered factor carrying its codes;
+            # toNumeric() correlates those codes, which are labels, not measurements.
+            for (v in unique(c(self$options$dep, self$options$group))) {
+                col_v <- self$data[[v]]
+                if (is.factor(col_v) && !is.ordered(col_v) && !is.null(attr(col_v, "values", exact = TRUE)))
+                    private$.appendWarning(.fmt(.("<b>Nominal variable correlated as numbers:</b> '{var}' is a nominal (unordered) variable, so its numeric codes are arbitrary labels and the correlation depends on how the categories happen to be numbered. Use it only if the codes are a true measurement; set its measure type to Ordinal if the categories have a natural order, or use a test for categorical data instead."),
+                        var = htmltools::htmlEscape(v)), type = "WARNING")
+            }
             private$.warnShapeLevels(checkData)
             private$.warnGGPubrPalette()
             if (identical(self$options$smoothMethod, "gam")) {
@@ -782,7 +790,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             } else if (st$p.value < p_cut) {
                 sprintf(paste0("p &lt; %.", p_dp, "f"), p_cut)
             } else {
-                paste0("p = ", private$.fmtStatVal(st$p.value, p_dp, cutoff = alpha_sig))
+                paste0("p = ", private$.fmtStatVal(st$p.value, p_dp, cutoff = alpha_sig, sci = TRUE))
             }
             significant <- is.finite(st$p.value) && st$p.value < alpha_sig
             band_sentence <- private$.summaryBandSentence(st$estimate, significant)
@@ -803,7 +811,16 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     sym = sym, est = est_s, ptxt = p_txt
                 )
             }
-            if (nzchar(band_sentence)) paste(stat_sentence, band_sentence) else stat_sentence
+            out <- if (nzchar(band_sentence)) paste(stat_sentence, band_sentence) else stat_sentence
+            # The Winsorized test (Wilcox t) and its percentile-bootstrap interval are
+            # computed separately and can disagree near the threshold; say so rather
+            # than state a verdict the interval does not support (release review 1.2.1).
+            if (identical(st$type, "robust") && has_ci && is.finite(st$p.value)) {
+                ci_excludes_zero <- st$conf.low > 0 || st$conf.high < 0
+                if (!identical(ci_excludes_zero, significant))
+                    out <- paste(out, .("The bootstrap confidence interval and the significance test disagree for this robust correlation, so treat the result as borderline."))
+            }
+            out
         },
 
         # Deterministic per-stratum seed so Summary and plot2 produce identical
@@ -909,9 +926,10 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(self$options$mytitle) && self$options$mytitle != "") {
                 title <- self$options$mytitle
             } else if (includeGrvar) {
-                title <- paste(self$options$dep, "vs", self$options$group, "by", self$options$grvar)
+                title <- .fmt(.("{x} vs {y} by {group}"), x = self$options$dep,
+                              y = self$options$group, group = self$options$grvar)
             } else {
-                title <- paste(self$options$dep, "vs", self$options$group)
+                title <- .fmt(.("{x} vs {y}"), x = self$options$dep, y = self$options$group)
             }
 
             if (!is.null(self$options$xtitle) && self$options$xtitle != "") {
@@ -1002,7 +1020,12 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             c(s[idx], s[idx + w])
         },
 
-        .fmtStatVal = function(val, dp = 2L, cutoff = NULL) {
+        # Scientific notation is for p-values only (sci = TRUE): an estimate or an
+        # interval bound printed as "1.14e-03" next to "0.64" reads as an error
+        # (release review 1.2.1). Other values use fixed decimals; a non-zero value
+        # that would round to zero gets the digits that keep its side of zero, so a
+        # CI bound of 0.0011 beside a significant p reads "0.001", not "0.00".
+        .fmtStatVal = function(val, dp = 2L, cutoff = NULL, sci = FALSE) {
             if (is.null(val) || length(val) != 1L || !is.finite(val))
                 return("NA")
             dp <- max(0L, min(5L, as.integer(dp)))
@@ -1010,9 +1033,11 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 near <- .jjPValueNearCutoff(val, cutoff, dp)
                 if (!is.null(near)) return(near)
             }
-            if (val != 0 && abs(val) < 10^(-dp) && dp > 0L) {
+            if (isTRUE(sci) && val != 0 && abs(val) < 10^(-dp) && dp > 0L) {
                 sprintf(paste0("%.", dp, "e"), val)
             } else {
+                near0 <- .jjPValueNearCutoff(val, 0, dp)
+                if (!is.null(near0)) return(near0)
                 sprintf(paste0("%.", dp, "f"), val)
             }
         },
@@ -1189,11 +1214,11 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )))
             }
 
-            p_s <- private$.fmtStatVal(st$p.value, dp, cutoff = round(1 - st$conf_level, 10))
+            p_s <- private$.fmtStatVal(st$p.value, dp, cutoff = round(1 - st$conf_level, 10), sci = TRUE)
             # module audit 2026-12-07 [LOW]: an exact p = 0 (|r| = 1, or t = +/-Inf under the
-            # robust method) printed "p = 0.00"; show it as p < 10^-dp, as the Summary does.
+            # robust method) printed "p = 0.00"; show it as p < 10^-max(dp, 3), the Summary's floor.
             p_term <- if (isTRUE(st$p.value == 0)) {
-                bquote(italic(p) < .(private$.fmtStatVal(10^(-max(dp, 1L)), max(dp, 1L))))
+                bquote(italic(p) < .(private$.fmtStatVal(10^(-max(dp, 3L)), max(dp, 3L))))
             } else {
                 bquote(italic(p) == .(p_s))
             }
@@ -1598,26 +1623,30 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     if (!isTRUE(st$valid)) {
                         list(sub = .("Correlation not computed (insufficient data)"), done = FALSE)
                     } else {
+                        # Same formatter as the main plot and the Summary, so a p-value
+                        # near the threshold keeps its side of it (0.0498, not 0.050).
                         dp <- max(0L, min(5L, as.integer(self$options$k)))
                         cor_symbol <- switch(test_type, nonparametric = "rho", "r")
-                        est <- sprintf(paste0("%s = %.", dp, "f"), cor_symbol, st$estimate)
+                        est <- paste0(cor_symbol, " = ", private$.fmtStatVal(st$estimate, dp))
                         ci_label <- if (identical(test_type, "bayes")) "HDI" else "CI"
                         ci_txt <- if (is.finite(st$conf.low) && is.finite(st$conf.high)) {
-                            sprintf(paste0(", %s%% %s [%.", dp, "f, %.", dp, "f]"),
-                                    round(100 * st$conf_level, 1), ci_label, st$conf.low, st$conf.high)
+                            paste0(", ", round(100 * st$conf_level, 1), "% ", ci_label, " [",
+                                   private$.fmtStatVal(st$conf.low, dp), ", ",
+                                   private$.fmtStatVal(st$conf.high, dp), "]")
                         } else {
                             ""
                         }
 
                         tail_txt <- if (identical(test_type, "bayes") && is.finite(st$log_bf01)) {
-                            sprintf(paste0("log_e(BF01) = %.", dp, "f"), st$log_bf01)
+                            paste0("log_e(BF01) = ", private$.fmtStatVal(st$log_bf01, dp))
                         } else if (is.finite(st$p.value)) {
                             p_dp <- max(dp, 3L)
                             p_cut <- 10^(-p_dp)
                             if (st$p.value < p_cut) {
                                 sprintf(paste0("p < %.", p_dp, "f"), p_cut)
                             } else {
-                                sprintf(paste0("p = %.", p_dp, "f"), st$p.value)
+                                paste0("p = ", private$.fmtStatVal(st$p.value, p_dp,
+                                    cutoff = round(1 - st$conf_level, 10), sci = TRUE))
                             }
                         } else {
                             "p = NA"
@@ -1629,7 +1658,11 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         )
                     }
                 }, error = function(e) {
-                    list(sub = .("Correlation not computed"), done = FALSE)
+                    # A notice raised from a render callback never reaches the results panel,
+                    # so the plot itself names the failed step and the reason. .run() computes
+                    # the same pooled statistic unwrapped, so a failure there is an analysis error.
+                    list(sub = .fmt(.("Correlation for this plot failed: {error}"),
+                                    error = conditionMessage(e)), done = FALSE)
                 })
                 .corr_done <- isTRUE(corr_res$done)
                 p <- p + ggplot2::labs(subtitle = corr_res$sub)
@@ -1707,6 +1740,7 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             ty <- as.character(private$.option("typestatistics"))
             implied <- switch(ty, parametric = "pearson", nonparametric = "spearman", NULL)
             chosen <- self$options$ggpubrCorrMethod
+            method_label <- function(m) switch(m, pearson = .("Pearson"), spearman = .("Spearman"), m)
 
             # robust/bayes have no ggpubr analogue, so the panel quietly fell back to an
             # ordinary Pearson/Spearman coefficient that appears nowhere in the analysis
@@ -1717,13 +1751,13 @@ jjscatterstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                    robust = .("robust (Winsorized Pearson)"),
                                    bayes = .("Bayesian"), ty)
                 private$.appendWarning(.fmt(.("<b>The panel below is not showing your analysis type.</b> The main plot runs a {method} correlation, which the publication-ready panel cannot draw; that panel instead reports an ordinary <b>{fallback}</b> coefficient computed on the same two variables. Quote the main plot's subtitle for the {method} result."),
-                    method = ty_label, fallback = chosen))
+                    method = ty_label, fallback = method_label(chosen)))
                 return(invisible(NULL))
             }
             if (identical(implied, chosen)) return(invisible(NULL))
 
             private$.appendWarning(.fmt(.("The publication-ready panel is reporting a <b>{panel}</b> correlation while the main plot reports <b>{main}</b>, because 'Correlation method (ggpubr)' is set independently of 'Statistical Test Type'. Both coefficients are correct for this data, but they are different statistics - set the two to match unless you intend to show both."),
-                panel = chosen, main = implied))
+                panel = method_label(chosen), main = method_label(implied)))
             invisible(NULL)
         },
 

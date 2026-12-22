@@ -230,6 +230,9 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
   # (R/utils-ggstatsplot.R). load_all() puts it on the search path; an installed package does not,
   # so the stub carries a copy with the same formal.
   env$.safeCellText <- function(x) gsub("<(?=[A-Za-z/!?])", "< ", as.character(x), perl = TRUE)
+  # module audit 2026-12-21 [LOW]: the comparison labels now go through .pasteT() (R/utils.R);
+  # for these brace-free labels it is the same single substitution as the .fmt() stub.
+  env$.pasteT <- env$.fmt
   env$private <- new.env(parent = emptyenv())
   env$self <- new.env(parent = emptyenv())
   env$self$options <- list(y_var = "y", x_var = "g", fill_var = NULL, id_var = "id",
@@ -326,9 +329,10 @@ testthat::test_that("A5 native numeric tables preserve calculations and clear ac
   testthat::expect_equal(response$n, c(1, 2, 1, 0))
   testthat::expect_equal(response$denominator, c(2, 3, 3, 3))
   testthat::expect_equal(response$percent, c(50, 66.7, 33.3, 0))
-  testthat::expect_message(
-    invalid <- env$private$.generate_change_analysis(paired, "y", "g", "id", "absent", 10),
-    "Specified baseline group")
+  # audit 2026-12-21 LOW: the condition is a notice only; no duplicate console message().
+  testthat::expect_no_message(
+    invalid <- env$private$.generate_change_analysis(paired, "y", "g", "id", "absent", 10))
+  testthat::expect_match(invalid$html, "was not found in the complete data", fixed = TRUE)
   testthat::expect_true(all(is.na(env$self$results$responseTable$asDF$n)))
   testthat::expect_true(is.na(env$self$results$changeSummaryTable$asDF$mean))
   missing <- df; missing$y[1] <- NA

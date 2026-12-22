@@ -12,7 +12,6 @@ statsplot2Options <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             subjectID = NULL,
             direction = "independent",
             distribution = "p",
-            forceContinuous = FALSE,
             alluvsty = "t1",
             showSummary = FALSE,
             showExplanations = FALSE,
@@ -61,10 +60,6 @@ statsplot2Options <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "r",
                     "bf"),
                 default="p")
-            private$..forceContinuous <- jmvcore::OptionBool$new(
-                "forceContinuous",
-                forceContinuous,
-                default=FALSE)
             private$..alluvsty <- jmvcore::OptionList$new(
                 "alluvsty",
                 alluvsty,
@@ -115,7 +110,6 @@ statsplot2Options <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..subjectID)
             self$.addOption(private$..direction)
             self$.addOption(private$..distribution)
-            self$.addOption(private$..forceContinuous)
             self$.addOption(private$..alluvsty)
             self$.addOption(private$..showSummary)
             self$.addOption(private$..showExplanations)
@@ -133,7 +127,6 @@ statsplot2Options <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         subjectID = function() private$..subjectID$value,
         direction = function() private$..direction$value,
         distribution = function() private$..distribution$value,
-        forceContinuous = function() private$..forceContinuous$value,
         alluvsty = function() private$..alluvsty$value,
         showSummary = function() private$..showSummary$value,
         showExplanations = function() private$..showExplanations$value,
@@ -150,7 +143,6 @@ statsplot2Options <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..subjectID = NA,
         ..direction = NA,
         ..distribution = NA,
-        ..forceContinuous = NA,
         ..alluvsty = NA,
         ..showSummary = NA,
         ..showExplanations = NA,
@@ -201,7 +193,6 @@ statsplot2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "direction",
                     "subjectID",
                     "distribution",
-                    "forceContinuous",
                     "alluvsty",
                     "showSummary",
                     "excl",
@@ -220,7 +211,6 @@ statsplot2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "direction",
                     "subjectID",
                     "distribution",
-                    "forceContinuous",
                     "alluvsty",
                     "excl",
                     "grvar",
@@ -239,7 +229,6 @@ statsplot2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "direction",
                     "subjectID",
                     "distribution",
-                    "forceContinuous",
                     "alluvsty",
                     "showExplanations",
                     "excl",
@@ -262,7 +251,6 @@ statsplot2Results <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "direction",
                     "subjectID",
                     "distribution",
-                    "forceContinuous",
                     "alluvsty",
                     "excl",
                     "grvar",
@@ -296,19 +284,22 @@ statsplot2Base <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' Automatic Plot Selection
 #'
 #' Automatically selects and generates the most appropriate statistical 
-#' visualization based on variable data types. Features enhanced error 
-#' messages with contextual guidance, robust data validation, and 
-#' comprehensive fallback options. Supports both independent and repeated 
+#' visualization based on variable data types (numeric variables are 
+#' continuous; nominal and ordinal variables are categorical). Features 
+#' enhanced error messages with contextual guidance, robust data validation, 
+#' and comprehensive fallback options. Supports both independent and repeated 
 #' measures designs with various plot types including violin plots, scatter 
 #' plots, bar charts, and alluvial diagrams.
 #'
 #' @examples
 #' \donttest{
-#' # Continuous outcome across groups: Grade is stored as the numbers
-#' # 1-3, so it is read as categorical (a notice says so) and a violin
-#' # plot with a nonparametric comparison is drawn.
+#' # Continuous outcome across groups. Grade is stored as the numbers
+#' # 1-3; a numeric variable is analyzed as continuous, so convert it to
+#' # a factor first. A violin plot with a nonparametric comparison is drawn.
+#' histo <- histopathology
+#' histo$Grade <- factor(histo$Grade)
 #' statsplot2(
-#'     data = histopathology,
+#'     data = histo,
 #'     dep = "Age",
 #'     group = "Grade",
 #'     distribution = "np",
@@ -317,7 +308,7 @@ statsplot2Base <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'
 #' # One panel per level of a third variable
 #' statsplot2(
-#'     data = histopathology,
+#'     data = histo,
 #'     dep = "Age",
 #'     group = "Grade",
 #'     grvar = "Sex"
@@ -343,12 +334,9 @@ statsplot2Base <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   measures comparisons.
 #' @param distribution Statistical approach: "p" = parametric, "np" =
 #'   nonparametric,  "r" = robust, "bf" = Bayes factor.
-#' @param forceContinuous If TRUE, every numeric variable is treated as
-#'   continuous. By default a numeric variable with 15 or fewer distinct
-#'   whole-number values is treated as categorical (a notice reports this),
-#'   which changes the plot type and the test used.
 #' @param alluvsty Style for alluvial diagrams: "t1" = ggalluvial with stratum
-#'   labels,  "t2" = easyalluvial with automatic variable selection.
+#'   labels, "t2" = easyalluvial (alluvial_wide) of the selected variables,
+#'   colored by the first time point.
 #' @param showSummary If TRUE, a plain-language result sentence with the test
 #'   statistic, p-value, effect size and sample size is added to the output.
 #' @param showExplanations If TRUE, an explanation panel describing the
@@ -388,7 +376,6 @@ statsplot2 <- function(
     subjectID = NULL,
     direction = "independent",
     distribution = "p",
-    forceContinuous = FALSE,
     alluvsty = "t1",
     showSummary = FALSE,
     showExplanations = FALSE,
@@ -422,7 +409,6 @@ statsplot2 <- function(
         subjectID = subjectID,
         direction = direction,
         distribution = distribution,
-        forceContinuous = forceContinuous,
         alluvsty = alluvsty,
         showSummary = showSummary,
         showExplanations = showExplanations,

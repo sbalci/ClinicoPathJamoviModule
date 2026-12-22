@@ -294,7 +294,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 intro_msg <- paste0(
                     "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin: 20px 0; color: inherit;'>",
                     "<h3 style='color: #1976d2; margin-top: 0;'> ", .("Welcome to Raincloud Plot Visualization!"), "</h3>",
-                    "<p><strong>", .("Comprehensive distribution analysis"), "</strong> ", .("using ggdist raincloud plots"), "</p>",
+                    "<p>", .("Comprehensive distribution analysis using ggdist raincloud plots."), "</p>",
                     "<p>", .("Based on R-Bloggers tutorial: 'Make a Raincloud Plot to Visualize Distribution in ggplot2'"), "</p>",
                     "<h4 style='color: #1976d2;'>", .("Required Variables:"), "</h4>",
                     "<ol>",
@@ -304,10 +304,11 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     "<h4 style='color: #1976d2;'>", .("What Raincloud Plots Show:"), "</h4>",
                     "<ul>",
                     "<li><strong>", .("Half-Violin Plot:"), "</strong> ", .("Probability density distribution shape"), "</li>",
-                    "<li><strong>", .("Box Plot:"), "</strong> ", .("Median, quartiles, and outliers"), "</li>",
+                    "<li><strong>", .("Box Plot:"), "</strong> ", .("Median and quartiles; with 'Highlight outliers' on, outliers are marked as open circles"), "</li>",
                     "<li><strong>", .("Data Points:"), "</strong> ", .("Individual observations as dots"), "</li>",
                     "<li><strong>", .("Distribution Patterns:"), "</strong> ", .("Multimodality, skewness, spread"), "</li>",
                     "</ul>",
+                    "<p>", .("With three or more groups and 'Group comparison test' on, choosing a method under 'Pairwise comparisons (p-value adjustment)' adds a table of pairwise comparisons; None turns it off."), "</p>",
                     "<h4 style='color: #1976d2;'>", .("Perfect For:"), "</h4>",
                     "<ul>",
                     "<li><strong>", .("Clinical Research:"), "</strong> ", .("Compare patient groups and biomarker distributions"), "</li>",
@@ -331,18 +332,6 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 jmvcore::reject(.("Error: The provided dataset contains no complete rows. Please check your data and try again."))
             }
 
-            # Safely require ggdist
-            if (!requireNamespace("ggdist", quietly = TRUE)) {
-                error_msg <- paste0(
-                    "<div style='color: red; background-color: rgba(255, 33, 67, 0.09); padding: 20px; border-radius: 8px;'>",
-                    "<h4>", .("ggdist Package Required"), "</h4>",
-                    "<p>", .("The ggdist package is required for raincloud plot functionality."), "</p>",
-                    "<p>", .("Please install it using:"), " <code>install.packages('ggdist')</code></p>",
-                    "</div>"
-                )
-                self$results$interpretation$setContent(error_msg)
-                return()
-            }
 
             # Get data and variables
             dataset <- self$data
@@ -469,9 +458,9 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     )
                 } else {
                     log_note <- if (identical(self$options$orientation, "horizontal")) {
-                        .("Note: The plot X-axis (dependent variable) uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale.")
+                        .("Note: The plot X-axis (dependent variable) uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale. The box and whiskers are drawn from the log10 values, so they need not agree with the outlier markers, which use the selected outlier rule on the original values.")
                     } else {
-                        .("Note: The plot Y-axis uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale.")
+                        .("Note: The plot Y-axis uses a log10 scale; summary statistics, outlier analysis, normality tests, and group comparisons are computed on the original (untransformed) scale. The box and whiskers are drawn from the log10 values, so they need not agree with the outlier markers, which use the selected outlier rule on the original values.")
                     }
                     interpretation_html <- paste0(
                         interpretation_html,
@@ -527,13 +516,20 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             p <- ggplot2::ggplot(analysis_data, ggplot2::aes(x = .data[[group_var]], y = .data[[dep_var]],
                                                              fill = .data[[color_mapping]], color = .data[[color_mapping]]))
             
+            # A colour variable other than the group splits each group into several clouds.
+            # One shared dodge puts each colour's cloud, box, dots and outliers at the same
+            # x (module audit 2026-12-21: only the boxes and outliers were dodged).
+            dodged <- !identical(color_mapping, group_var)
+            dodge_pos <- if (dodged) ggplot2::position_dodge(width = 0.8) else "identity"
+
             # Add raincloud components based on options
             if (self$options$show_violin) {
                 p <- p + ggdist::stat_halfeye(
                     alpha = self$options$alpha_violin,
                     width = self$options$violin_width,
                     .width = 0,
-                    point_colour = NA
+                    point_colour = NA,
+                    position = dodge_pos
                 )
             }
             
@@ -543,7 +539,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 p <- p + ggplot2::geom_boxplot(
                     width = self$options$box_width,
                     alpha = 0.7,
-                    outlier.shape = NA
+                    outlier.shape = NA,
+                    position = if (dodged) dodge_pos else "dodge2"
                 )
             }
 
@@ -554,18 +551,13 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 outlier_col %in% names(analysis_data) &&
                 any(analysis_data[[outlier_col]], na.rm = TRUE)) {
                 outlier_rows <- analysis_data[analysis_data[[outlier_col]], , drop = FALSE]
-                outlier_pos <- if (!identical(color_mapping, group_var)) {
-                    ggplot2::position_dodge(width = self$options$box_width)
-                } else {
-                    "identity"
-                }
                 p <- p + ggplot2::geom_point(
                     data = outlier_rows,
                     shape = 21,
                     fill = "white",
                     stroke = 1.2,
                     size = max(2.2, self$options$dots_size * 1.5),
-                    position = outlier_pos,
+                    position = dodge_pos,
                     show.legend = FALSE
                 )
             }
@@ -575,7 +567,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 p <- p + ggdist::stat_dots(
                     side = dots_side,
                     dotsize = self$options$dots_size,
-                    alpha = self$options$alpha_dots
+                    alpha = self$options$alpha_dots,
+                    position = dodge_pos
                 )
             }
             
@@ -600,12 +593,18 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             # Apply theme
             p <- p + private$.get_plot_theme(ggtheme)
             
-            # Add labels - keep each label tied to its aesthetic (x = group, y = dep).
-            # coord_flip() rotates the axes visually but does NOT reassign the x/y
-            # titles, so the labels must not be swapped by orientation.
-            x_label <- if (self$options$x_label != "") self$options$x_label else group_var
-            y_label <- if (self$options$y_label != "") self$options$y_label else dep_var
-            plot_title <- if (self$options$plot_title != "") self$options$plot_title else .("Raincloud Plot - Distribution Visualization")
+            # Axis titles. labs(x =) titles the group aesthetic, and coord_flip() carries
+            # it to the vertical axis, so in the default horizontal layout the typed
+            # "X-Axis Label" landed on the vertical axis (module audit 2026-12-21). Typed
+            # labels name the drawn axes; the defaults name the variables.
+            flipped <- identical(self$options$orientation, "horizontal")
+            group_typed <- if (flipped) self$options$y_label else self$options$x_label
+            dep_typed   <- if (flipped) self$options$x_label else self$options$y_label
+            x_label <- if (nzchar(group_typed)) group_typed else group_var
+            y_label <- if (nzchar(dep_typed)) dep_typed else dep_var
+            # The option default is English and never translated; the untouched default goes through .().
+            plot_title <- if (!self$options$plot_title %in% c("", "Raincloud Plot - Distribution Visualization"))
+                self$options$plot_title else .("Raincloud Plot - Distribution Visualization")
             
             p <- p + ggplot2::labs(
                 title = plot_title,
@@ -946,7 +945,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
 
             outlier_html <- paste0(
                 "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                "<h3 style='color: #856404; margin-top: 0;'> Outlier Detection (", outlier_method_label, " Method)</h3>",
+                "<h3 style='color: #856404; margin-top: 0;'>", jmvcore::format(.("Outlier Detection ({method} Method)"), method = outlier_method_label), "</h3>",
                 "<ul>"
             )
             
@@ -962,7 +961,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 }
                 total_outliers <- total_outliers + count
                 outlier_html <- paste0(outlier_html,
-                    "<li><strong>", htmltools::htmlEscape(group), ":</strong> ", count, " outliers detected</li>"
+                    "<li><strong>", htmltools::htmlEscape(group), ":</strong> ", jmvcore::format(.("{n} outliers detected"), n = count), "</li>"
                 )
             }
             
@@ -1047,6 +1046,14 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             near01 <- .jjPValueNearCutoff(p, 0.01, 3L)
             if (!is.null(near01)) return(near01)
             formatC(p, format = "f", digits = 3)
+        },
+
+        # "p < 0.001" / "p = 0.042" / "p not estimable" for use inside a sentence
+        # (release 1.2.1: the variance notes used to read "p = < 0.001").
+        .fmtPClause = function(p) {
+            txt <- private$.fmtPText(p)
+            if (is.null(p) || length(p) == 0 || is.na(p) || !is.finite(p)) return(paste("p", txt))
+            if (startsWith(txt, "<")) paste("p", txt) else paste("p =", txt)
         },
 
         # HTML-safe p-value formatter for the Copy-Ready Result HTML prose box.
@@ -1254,7 +1261,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     stat_val <- private$.safeNum(test_result$statistic)
                     df1_val <- private$.safeNum(test_result$parameter)
                     p_value <- private$.safeNum(test_result$p.value)
-                    test_details <- paste0("t = ", round(stat_val, 4), ", df = ", round(df1_val, 1))
+                    test_details <- .fmt(.("t = {t}, df = {df}"), t = round(stat_val, 4), df = round(df1_val, 1))
                     if (effect_size_flag) {
                         # t.test() defaults to var.equal = FALSE (Welch's t), so pair it with
                         # the unpooled-SD standardiser rather than Student's pooled SD.
@@ -1289,7 +1296,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     w_mode <- if (grepl("continuity correction", test_result$method, fixed = TRUE))
                         .("normal approx., continuity-corrected") else .("exact")
                     stat_footnote <- jmvcore::format(.("Wilcoxon rank-sum test ({mode})."), mode = w_mode)
-                    test_details <- paste0("W = ", round(stat_val, 4), " (", w_mode, ")")
+                    test_details <- .fmt(.("W = {w} ({mode})"), w = round(stat_val, 4), mode = w_mode)
                     if (effect_size_flag) {
                         es_footnote <- .("This panel reports standardized mean differences only with the t-test. A rank-based effect size for the Wilcoxon test is not implemented.")
                     }
@@ -1315,9 +1322,8 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                         df1_val <- private$.safeNum(ow$parameter[1])
                         df2_val <- private$.safeNum(ow$parameter[2])
                         p_value <- private$.safeNum(ow$p.value)
-                        test_details <- paste0("F(", round(df1_val, 0), ",",
-                                               round(df2_val, 2), ") = ",
-                                               round(stat_val, 4))
+                        test_details <- .fmt(.("F({df1},{df2}) = {f}"), df1 = round(df1_val, 0),
+                                             df2 = round(df2_val, 2), f = round(stat_val, 4))
                     }
                 } else {
                     aov_result <- run(stats::aov(fml, data = data))
@@ -1327,14 +1333,13 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                         df1_val <- private$.safeNum(summary_aov[[1]]$Df[1])
                         df2_val <- private$.safeNum(summary_aov[[1]]$Df[2])
                         p_value <- private$.safeNum(summary_aov[[1]][["Pr(>F)"]][1])
-                        test_details <- paste0("F(", summary_aov[[1]]$Df[1], ",",
-                                               summary_aov[[1]]$Df[2], ") = ",
-                                               round(stat_val, 4))
+                        test_details <- .fmt(.("F({df1},{df2}) = {f}"), df1 = summary_aov[[1]]$Df[1],
+                                             df2 = summary_aov[[1]]$Df[2], f = round(stat_val, 4))
                     }
                     if (unequal_var) {
                         variance_note <- jmvcore::format(
-                            .("Equal variances are doubtful (Brown-Forsythe p = {p}), and ordinary ANOVA assumes them. With unequal variances and unequal group sizes it can report a significant difference where none exists. Use Welch's ANOVA (choose Welch's ANOVA or Automatic) or Kruskal-Wallis."),
-                            p = private$.fmtPText(var_p)
+                            .("Equal variances are doubtful (Brown-Forsythe {p}), and ordinary ANOVA assumes them. With unequal variances and unequal group sizes it can report a significant difference where none exists. Use Welch's ANOVA (choose Welch's ANOVA or Automatic) or Kruskal-Wallis."),
+                            p = private$.fmtPClause(var_p)
                         )
                         private$.setComparisonNotice(".varianceNotice", variance_note, type = jmvcore::NoticeType$WARNING)
                     }
@@ -1352,17 +1357,21 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                     stat_val <- private$.safeNum(kw_result$statistic)
                     df1_val <- private$.safeNum(kw_result$parameter)
                     p_value <- private$.safeNum(kw_result$p.value)
-                    test_details <- paste0("\u03c7\u00b2 = ", round(stat_val, 4), ", df = ", kw_result$parameter)
+                    test_details <- .fmt(.("\u03c7\u00b2 = {chisq}, df = {df}"), chisq = round(stat_val, 4), df = kw_result$parameter)
                 }
                 if (unequal_var) {
                     variance_note <- jmvcore::format(
-                        .("Group variances appear unequal (Brown-Forsythe p = {p}). Kruskal-Wallis tests differences across overall distributions (including spread), not strictly equality of medians."),
-                        p = private$.fmtPText(var_p)
+                        .("Group variances appear unequal (Brown-Forsythe {p}). Kruskal-Wallis tests differences across overall distributions (including spread), not strictly equality of medians."),
+                        p = private$.fmtPClause(var_p)
                     )
                 }
                 if (effect_size_flag && n_groups == 2) {
                     es_footnote <- .("This panel reports standardized mean differences only with the t-test. A rank-based effect size for Kruskal-Wallis is not implemented.")
                 }
+            }
+
+            if (effect_size_flag && n_groups > 2 && is.null(es_footnote)) {
+                es_footnote <- .("Cohen's d compares two groups, so it is not reported when there are more than two groups.")
             }
 
             if (is.na(p_value) || !is.finite(p_value)) {
@@ -1402,7 +1411,7 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                         )
                     } else {
                         jmvcore::format(
-                            .("{method} was selected automatically from the normality and equal-variance checks (data-dependent test selection can affect Type I error; choose a specific test directly when assumptions are known in advance)."),
+                            .("{method} was selected automatically from the normality and equal-variance checks: Welch's ANOVA or ANOVA when every group passes Shapiro-Wilk at alpha = 0.05 divided by the number of tested groups (0.005 divided by it when the Brown-Forsythe test is significant at 0.05), otherwise Kruskal-Wallis. Data-dependent test selection can affect Type I error; choose a specific test directly when assumptions are known in advance."),
                             method = test_method
                         )
                     }
@@ -1531,14 +1540,14 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 "<h4 style='color: #2e7d32;'>", .("How to Read Raincloud Plots:"), "</h4>",
                 "<ul>",
                 "<li><strong>", .("Half-Violin:"), "</strong> ", .("Shows probability density - wider areas indicate more data points"), "</li>",
-                "<li><strong>", .("Box Plot:"), "</strong> ", .("Shows median (line), quartiles (box), and outliers (points)"), "</li>",
+                "<li><strong>", .("Box Plot:"), "</strong> ", .("Shows the median (line) and quartiles (box); whiskers reach the most extreme values within 1.5 IQR. Outliers are marked separately (open circles) by the selected outlier method when that option is on."), "</li>",
                 "<li><strong>", .("Data Points:"), "</strong> ", .("Individual observations reveal fine-grained patterns"), "</li>",
                 "<li><strong>", .("Shape Patterns:"), "</strong> ", .("Symmetric, skewed, bimodal, or multimodal distributions"), "</li>",
                 "</ul>",
                 
                 "<h4 style='color: #2e7d32;'>", .("Distribution Patterns to Look For:"), "</h4>",
                 "<ul>",
-                "<li><strong>", .("Symmetry:"), "</strong> ", .("Bell-shaped density indicates normal distribution"), "</li>",
+                "<li><strong>", .("Symmetry:"), "</strong> ", .("A symmetric, bell-shaped density is consistent with an approximately normal distribution; it does not prove normality"), "</li>",
                 "<li><strong>", .("Skewness:"), "</strong> ", .("Tail extending to one side (left-skewed or right-skewed)"), "</li>",
                 "<li><strong>", .("Multimodality:"), "</strong> ", .("Multiple peaks suggest subgroups within data"), "</li>",
                 "<li><strong>", .("Outliers:"), "</strong> ", .("Points far from the main distribution"), "</li>",
@@ -1585,14 +1594,13 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
             } else {
                 grepl("Wilcoxon|Kruskal", test_method)
             }
-            quantity <- if (is_rank_test) .("distributions") else .("means")
 
             p_txt <- private$.fmtP(p_value)
             p_txt <- if (base::startsWith(p_txt, "&lt;")) paste0("p ", p_txt) else paste0("p = ", p_txt)
 
             detail_parts <- character(0)
             if (!is.null(n_total) && is.finite(n_total)) {
-                detail_parts <- c(detail_parts, sprintf("N = %d", as.integer(n_total)))
+                detail_parts <- c(detail_parts, .fmt(.("N = {n}"), n = as.integer(n_total)))
             }
             if (!is.null(test_details) && nzchar(test_details)) {
                 detail_parts <- c(detail_parts, test_details)
@@ -1603,12 +1611,20 @@ raincloudClass <- if (requireNamespace("jmvcore")) R6::R6Class("raincloudClass",
                 ""
             }
 
-            report_text <- if (p_value < 0.05)
-                sprintf(.("A %s comparing %s%s found a statistically significant difference in %s (%s)."),
-                        test_method, paste(groups, collapse = " vs "), detail_clause, quantity, p_txt)
-            else
-                sprintf(.("A %s comparing %s%s did not find a statistically significant difference in %s (%s). This does not establish that the groups are equivalent; the study may simply lack the power to detect a difference of clinical interest."),
-                        test_method, paste(groups, collapse = " vs "), detail_clause, quantity, p_txt)
+            # Whole sentences per case; the quantity word is not spliced in (module audit 2026-12-21).
+            report_tpl <- if (p_value < 0.05) {
+                if (is_rank_test)
+                    .("A {test} comparing {groups}{details} found a statistically significant difference in distributions ({p}).")
+                else
+                    .("A {test} comparing {groups}{details} found a statistically significant difference in means ({p}).")
+            } else {
+                if (is_rank_test)
+                    .("A {test} comparing {groups}{details} did not find a statistically significant difference in distributions ({p}). This does not establish that the groups are equivalent; the study may simply lack the power to detect a difference of clinical interest.")
+                else
+                    .("A {test} comparing {groups}{details} did not find a statistically significant difference in means ({p}). This does not establish that the groups are equivalent; the study may simply lack the power to detect a difference of clinical interest.")
+            }
+            report_text <- .fmt(report_tpl, test = test_method, groups = paste(groups, collapse = " vs "),
+                                details = detail_clause, p = p_txt)
             
             return(paste0(
                 "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 15px; border-radius: 5px; margin: 10px 0; color: inherit;'>",

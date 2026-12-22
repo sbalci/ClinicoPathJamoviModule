@@ -248,7 +248,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (is.null(private$.messages)) {
                 private$.messages <- character()
             }
-            private$.messages <- append(private$.messages, message)
+            # A message is a string (WARNING) or a list(type, content) entry for another severity.
+            private$.messages <- c(as.list(private$.messages), list(message))
             .renderNativeNotices(self, private$.messages, default_type = "WARNING")
         },
 
@@ -542,7 +543,54 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     return(NULL)
                 }
             }
+            if (identical(opts$typestatistics, "robust"))
+                res <- private$.robustAKPAtLevel(res, long_data, opts)
             res$expression[[1]]
+        },
+
+        # release 1.2.1 [MEDIUM]: WRS2::dep.effect (two measurements) and wmcpAKP (three or
+        #   more) draw the AKP interval at a fixed 95% from 100 draws, whatever 'Confidence
+        #   level'. Redraw it at the chosen level (2000 draws, WRS2's percentile rule). For 3+
+        #   the interval is, as in wmcpAKP, the mean of the pairwise (earlier minus later)
+        #   bounds. The estimate is kept; if our AKP does not reproduce it, nothing changes.
+        .robustAKPAtLevel = function(res, long_data, opts, nboot = 2000L, tr = 0.2) {
+            m <- tapply(long_data$value,
+                        list(long_data$rowid, droplevels(as.factor(long_data$measurement))),
+                        function(v) v[1L])
+            m <- m[stats::complete.cases(m), , drop = FALSE]
+            if (ncol(m) < 2L || nrow(m) < 3L) return(res)
+            cterm <- sqrt(stats::integrate(function(z) z^2 * stats::dnorm(z),
+                                           stats::qnorm(tr), stats::qnorm(1 - tr))$value +
+                          2 * stats::qnorm(tr)^2 * tr)
+            akp <- function(d) {
+                n <- length(d)
+                lo <- floor(tr * n) + 1L
+                srt <- sort(d)
+                w <- pmin(pmax(d, srt[lo]), srt[n - lo + 1L])
+                cterm * mean(d, trim = tr) / stats::sd(w)
+            }
+            pairs <- utils::combn(ncol(m), 2L)
+            alpha <- 1 - opts$conflevel
+            ilow <- round(alpha / 2 * nboot)
+            per_pair <- apply(pairs, 2L, function(p) {
+                d <- m[, p[1]] - m[, p[2]]
+                b <- sort(replicate(nboot, akp(sample(d, replace = TRUE))))
+                c(akp(d), b[ilow + 1L], b[nboot - ilow])
+            })
+            est <- mean(per_pair[1, ])
+            ci <- rowMeans(per_pair[2:3, , drop = FALSE])
+            if (!all(is.finite(c(est, ci))) || abs(est - res$estimate[1]) > 1e-6) return(res)
+            res_new <- res
+            res_new$conf.low[1]   <- ci[1]
+            res_new$conf.high[1]  <- ci[2]
+            res_new$conf.level[1] <- opts$conflevel
+            res_new$expression <- NULL
+            dfd <- if (ncol(m) == 2L) 0L else opts$digits
+            tryCatch(
+                statsExpressions::add_expression_col(
+                    data = res_new, paired = TRUE, n = res_new$n.obs[1], digits = opts$digits,
+                    digits.df = dfd, digits.df.error = dfd),
+                error = function(e) res)
         },
 
         # Apply clinical presets for common scenarios (advisory checklist only)
@@ -555,35 +603,18 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                        !is.null(self$options$dep3), !is.null(self$options$dep4))
             cur_test <- private$.testLabel(self$options$typestatistics, n_m)
 
-            switch(self$options$clinicalpreset,
-                "biomarker" = {
-                    if (self$options$typestatistics == "parametric") {
-                        private$.accumulateMessage(.("Biomarker preset: Consider using Nonparametric test for skewed biomarker data<br>"))
-                    }
-                    private$.accumulateMessage(sprintf(
-                        .("<strong>Biomarker tracking (guidance only):</strong> Presets do not change settings automatically (currently running: %s). Select 'Nonparametric' if biomarker distributions are skewed.<br>"),
-                        private$.safeHtmlOutput(cur_test)))
-                },
-                "treatment" = {
-                    if (!self$options$pairwisecomparisons) {
-                        private$.accumulateMessage(.("Treatment preset: Enable pairwise comparisons to identify when treatment effects occur<br>"))
-                    }
-                    private$.accumulateMessage(sprintf(
-                        .("<strong>Treatment response (guidance only):</strong> Presets do not change settings automatically (currently running: %s). Enable 'Pairwise comparisons' to inspect changes between specific visits.<br>"),
-                        private$.safeHtmlOutput(cur_test)))
-                },
-                "laboratory" = {
-                    if (self$options$typestatistics == "parametric") {
-                        private$.accumulateMessage(.("Laboratory preset: Consider Robust test to handle outliers common in lab values<br>"))
-                    }
-                    if (!self$options$centralityplotting) {
-                        private$.accumulateMessage(.("Laboratory preset: Enable centrality plotting to see overall trends<br>"))
-                    }
-                    private$.accumulateMessage(sprintf(
-                        .("<strong>Laboratory values (guidance only):</strong> Presets do not change settings automatically (currently running: %s). Select 'Robust' to reduce outlier influence common in clinical laboratory values.<br>"),
-                        private$.safeHtmlOutput(cur_test)))
-                }
-            )
+            # module audit 2026-12-21 [LOW]: one INFO entry per preset. The presets change no
+            # setting, so their advice is not a WARNING, and each used to emit two overlapping ones.
+            guidance <- switch(self$options$clinicalpreset,
+                "biomarker" = .("Biomarker tracking (guidance only): presets do not change settings automatically (currently running: {test}). Select 'Nonparametric' if biomarker distributions are skewed."),
+                "treatment" = .("Treatment response (guidance only): presets do not change settings automatically (currently running: {test}). Enable 'Pairwise comparisons' to inspect changes between specific visits."),
+                "laboratory" = if (isTRUE(self$options$centralityplotting))
+                    .("Laboratory values (guidance only): presets do not change settings automatically (currently running: {test}). Select 'Robust' to reduce the influence of outliers common in clinical laboratory values.")
+                else
+                    .("Laboratory values (guidance only): presets do not change settings automatically (currently running: {test}). Select 'Robust' to reduce the influence of outliers common in clinical laboratory values, and enable 'Average values' to see the overall trend."),
+                NULL)
+            if (!is.null(guidance))
+                private$.accumulateMessage(list(type = "INFO", content = .fmt(guidance, test = cur_test)))
         },
 
         # Shared numeric coercion helper: unwraps jamovi integer-backed factor
@@ -833,24 +864,6 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             subject_ids <- seq_len(nrow(mydata))
 
-            # Check if required variables exist in dataset (raw names)
-            missing_vars <- vars[!vars %in% names(mydata)]
-            if (length(missing_vars) > 0) {
-                if (isTRUE(emit_messages))
-                    jmvcore::reject(.fmt(.("Variables not found in the dataset: {vars}."),
-                                         vars = paste(missing_vars, collapse = ", ")))
-                private$.accumulateDataMessage(
-                    paste0(
-                        "<br>",
-                        .fmt(
-                            .("Variables not found in the dataset: {vars}."),
-                            vars = private$.safeHtmlOutput(paste(missing_vars, collapse = ", "))),
-                        "<br>")
-                )
-                private$.prepared_data <- NULL
-                return(NULL)
-            }
-            
             # Checkpoint before expensive data conversion loop
             private$.checkpoint()
 
@@ -1209,7 +1222,7 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 " ", .("For three or more measurements, confidence intervals reported in the plot subtitle for partial eta-squared, partial omega-squared, and Kendall's W (100 bootstrap iterations) are one-sided lower-bound intervals with fixed upper bound 1.00."),
                 # module audit 2026-12-07 [LOW]: the robust 3+-measurement effect size had no
                 # disclosure of its direction, its averaging, or its fixed interval level.
-                " ", .("For the robust test with three or more measurements, the effect size is the mean of the signed AKP effects over every pair of measurements, each taken as earlier minus later, so it is positive when values fall, and changes in opposite directions can cancel to about 0 beside a large F. Its interval is a 100-draw percentile bootstrap at a fixed 95% level, whatever the Confidence level option."), "</p>",
+                " ", .("For the robust test with three or more measurements, the effect size is the mean of the signed AKP effects over every pair of measurements, each taken as earlier minus later, so it is positive when values fall, and changes in opposite directions can cancel to about 0 beside a large F. Its interval, like the two-measurement robust AKP interval, is a 2000-draw percentile bootstrap at the chosen confidence level (for three or more measurements, the mean of the pairwise interval bounds)."), "</p>",
                 "<p><strong>", .("Missing data:"), "</strong> ",
                 .("Only subjects with finite values across every selected measurement are analyzed (complete-case listwise deletion, which assumes missingness is unrelated to unobserved outcome changes)."), "</p>",
                 "<p><strong>", .("Note on the Wilcoxon p-value:"), "</strong> ",
@@ -1341,8 +1354,11 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # d_z = 1.27052) and 'unbiased' (Hedges' g_z = 1.24591). Say so,
                 # rather than letting the user believe they selected partial
                 # eta-squared and silently receive Cohen's d.
+                # release 1.2.1 [LOW]: with 'Bayes factor message' on, the subtitle is the package
+                #   default (Hedges' g, disclosed separately), so this note contradicted it.
                 if (isTRUE(self$options$resultssubtitle) &&
                     identical(self$options$typestatistics, "parametric") &&
+                    !isTRUE(self$options$bfmessage) &&
                     num_measurements <= 2 &&
                     self$options$effsizetype %in% c("eta", "omega")) {
                     private$.accumulateMessage(paste0(
@@ -1391,10 +1407,6 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     paste0("<br>", .fmt(.("Ready for analysis: Violin Plot comparing {n} repeated measurements."), n = num_measurements), "<br><hr>")
 
                 self$results$todo$setContent(todo)
-
-                if (nrow(self$data) == 0)
-                    jmvcore::reject(.("Data contains no (complete) rows"))
-
             }
         }
 
@@ -1617,15 +1629,22 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     # No colour aesthetic is mapped on purpose: this plot type
                     # draws a SINGLE mean trajectory, so a categorical palette
                     # has nothing to colour. The option description says so.
-                    agg <- stats::aggregate(
-                        Value ~ Measurement, data = long_data,
-                        FUN = function(v) c(mean = mean(v),
-                                            se = stats::sd(v) / sqrt(length(v))))
+                    #
+                    # module audit 2026-12-21 [MEDIUM]: the bars were an unlabeled
+                    # between-subject SE, which says nothing about the uncertainty of the
+                    # change. Within-subject SE: Cousineau (2005) normalization (remove each
+                    # subject's mean, add the grand mean) with Morey's (2008) sqrt(J/(J-1))
+                    # correction. The data hold complete subjects only.
+                    J <- length(deps)
+                    normed <- long_data$Value - stats::ave(long_data$Value, long_data$Subject_ID) +
+                        mean(long_data$Value)
+                    mean_v <- tapply(long_data$Value, long_data$Measurement, mean)
+                    se_v <- tapply(normed, long_data$Measurement,
+                                   function(v) stats::sd(v) / sqrt(length(v))) * sqrt(J / (J - 1))
                     agg <- data.frame(
-                        Measurement = agg$Measurement,
-                        Value = agg$Value[, "mean"],
-                        se    = agg$Value[, "se"])
-                    agg$Measurement <- factor(agg$Measurement, levels = deps)
+                        Measurement = factor(names(mean_v), levels = deps),
+                        Value = as.numeric(mean_v),
+                        se    = as.numeric(se_v))
 
                     plot <- ggpubr::ggline(
                         agg, x = "Measurement", y = "Value",
@@ -1633,7 +1652,8 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         ggplot2::geom_errorbar(
                             ggplot2::aes(ymin = .data[["Value"]] - .data[["se"]],
                                          ymax = .data[["Value"]] + .data[["se"]]),
-                            width = 0.1)
+                            width = 0.1) +
+                        ggplot2::labs(caption = .("Error bars: mean \u00b1 1 within-subject standard error (Cousineau-Morey), which reflects the uncertainty of the change between measurements."))
                 }
 
                 # Add statistical comparisons
@@ -1656,12 +1676,30 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             list(exact = FALSE, correct = TRUE)
                         else
                             list()
-                        plot <- plot + ggpubr::stat_compare_means(
-                            method = ggpubr_method,
-                            paired = TRUE,
-                            label = "p.signif",
-                            method.args = method_args
-                        )
+                        # module audit 2026-12-21 [LOW]: show the p-value, not significance stars.
+                        # ggpubr 1.0.0 fails on label = "p.format" (create_p_label not found) and
+                        # rebuilds a label mapping without its environment, so the same paired test
+                        # is run here and its p is written with this analysis's p formatting.
+                        id1 <- long_data$Subject_ID[long_data$Measurement == deps[1]]
+                        id2 <- long_data$Subject_ID[long_data$Measurement == deps[2]]
+                        v1 <- long_data$Value[long_data$Measurement == deps[1]]
+                        v2 <- long_data$Value[long_data$Measurement == deps[2]][match(id1, id2)]
+                        test_fn <- if (identical(ggpubr_method, "t.test")) stats::t.test else stats::wilcox.test
+                        p_pair <- tryCatch(
+                            do.call(test_fn, c(list(x = v1, y = v2, paired = TRUE), method_args))$p.value,
+                            error = function(e) NA_real_)
+                        p_txt <- if (!is.finite(p_pair)) {
+                            .("The paired test could not be computed for these data.")
+                        } else {
+                            if (p_pair < 1e-3) {
+                                .fmt(.("p < {p}"), p = "0.001")
+                            } else {
+                                near <- .jjPValueNearCutoff(p_pair, 0.05, 3L)
+                                .fmt(.("p = {p}"), p = if (!is.null(near)) near else formatC(p_pair, digits = 3, format = "fg"))
+                            }
+                        }
+                        plot <- plot + ggplot2::annotate("text", x = -Inf, y = Inf, hjust = -0.1,
+                                                         vjust = 1.5, label = p_txt)
                     } else {
                         stat_fn <- if (length(deps) > 2)
                             statsExpressions::oneway_anova
@@ -1692,12 +1730,16 @@ jjwithinstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         if (!is.null(rm_res) && "p.value" %in% names(rm_res) &&
                             is.finite(rm_res$p.value[1])) {
                             p_val <- rm_res$p.value[1]
-                            p_str <- if (p_val < 1e-3) "p < 0.001" else paste0("p = ", formatC(p_val, digits = 3, format = "fg"))
-                            plot <- plot + ggplot2::labs(subtitle = sprintf(
-                                .("%s: %s (n = %d subjects)"),
-                                private$.testLabel(self$options$typestatistics, length(deps)),
-                                p_str,
-                                length(unique(long_data$Subject_ID))))
+                            test_name <- private$.testLabel(self$options$typestatistics, length(deps))
+                            n_subj <- length(unique(long_data$Subject_ID))
+                            subtitle <- if (p_val < 1e-3) {
+                                .fmt(.("{test}: p < 0.001 (n = {n} subjects)"), test = test_name, n = n_subj)
+                            } else {
+                                p_near <- .jjPValueNearCutoff(p_val, 0.05, 3L)
+                                .fmt(.("{test}: p = {p} (n = {n} subjects)"), test = test_name, n = n_subj,
+                                     p = if (!is.null(p_near)) p_near else formatC(p_val, digits = 3, format = "fg"))
+                            }
+                            plot <- plot + ggplot2::labs(subtitle = subtitle)
                         } else {
                             test_name <- private$.testLabel(self$options$typestatistics, length(deps))
                             subtitle <- if (!isTRUE(self$options$resultssubtitle)) {

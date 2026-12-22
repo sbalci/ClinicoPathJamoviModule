@@ -341,11 +341,12 @@ lollipopBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param showValues Whether to display value labels on the lollipops.
 #' @param showMean Whether to display a reference line at the mean of the
 #'   plotted values (group summaries when aggregation is selected).
-#' @param colorScheme Base color hue for the lollipops. The lollipop chart
-#'   draws a single data series, so the scheme sets one base color (the first
-#'   color of the chosen palette) rather than mapping a different color to each
-#'   group. This option is ignored when Conditional coloring or Highlighting is
-#'   active, since those modes use their own fixed colors.
+#' @param colorScheme Color of the lollipops (one hue for every stem and
+#'   point). The lollipop chart draws a single data series, so the scheme sets
+#'   one base color (the first color of the chosen palette) rather than mapping
+#'   a different color to each group. This option is ignored when Conditional
+#'   coloring or Highlighting is active, since those modes use their own fixed
+#'   colors.
 #' @param theme Overall theme/appearance of the plot.
 #' @param pointSize Size of the lollipop points.
 #' @param lineWidth Width of the lollipop stems.

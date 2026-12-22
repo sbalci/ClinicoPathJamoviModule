@@ -135,8 +135,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 # Validate CV bands only when enabled
                 if (self$options$show_cv_bands) {
-                    private$.validate_numeric_range(self$options$cv_band_1, .("CV Band 1 percentage"), 1, 50)
-                    private$.validate_numeric_range(self$options$cv_band_2, .("CV Band 2 percentage"), 1, 50)
+                    private$.validate_numeric_range(self$options$cv_band_1, .("First band (percent of mean)"), 1, 50)
+                    private$.validate_numeric_range(self$options$cv_band_2, .("Second band (percent of mean)"), 1, 50)
                 }
 
                 # Validate numeric types
@@ -187,8 +187,10 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             # Analysis-note accumulator: operationally important, data-driven conditions
             # detected during .run() are surfaced in an always-visible Html output so they
             # persist in saved results (base warning()/message() do not).
-            .addAnalysisNote = function(msg) {
-                private$.analysis_notes <- c(private$.analysis_notes, msg)
+            .addAnalysisNote = function(msg, type = "WARNING") {
+                if (is.null(msg)) return(invisible(NULL))
+                private$.analysis_notes <- c(private$.analysis_notes,
+                    list(list(type = type, content = msg)))
             },
             .zeroLogCutoffNote = function(log_offset) {
                 if (isTRUE(self$options$show_clinical_cutoff) && isTRUE(self$options$log_transform) &&
@@ -197,13 +199,29 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 }
                 NULL
             },
+            # release 1.2.1 (2026-12-21) [MEDIUM]: ggrain's flanking layouts are built for two X
+            #   groups (f1x1) or a 2 x 2 design (f, f2x2: two X groups split by a two-level Fill).
+            #   With any other design geom_rain only warns and draws violins, boxes and points on
+            #   inconsistent sides. Use the left layout instead; .run() says so in a notice.
+            .effectiveRainSide = function(data) {
+                rs <- self$options$rain_side
+                if (!rs %in% c("f", "f1x1", "f2x2")) return(rs)
+                x_var <- self$options$x_var
+                fill_var <- self$options$fill_var
+                n_x <- length(levels(droplevels(as.factor(data[[x_var]]))))
+                has_fill <- !is.null(fill_var) && nzchar(fill_var) && !identical(fill_var, x_var) &&
+                    fill_var %in% names(data)
+                n_fill <- if (has_fill) length(levels(droplevels(as.factor(data[[fill_var]])))) else NA_integer_
+                ok <- n_x == 2L && (identical(rs, "f1x1") || (!is.na(n_fill) && n_fill == 2L))
+                if (ok) rs else "l"
+            },
             # The statistics panels compare Fill levels pooled across X when a Fill
             # variable is set; the plot is drawn by X, so say which grouping was tested.
             .poolingNote = function(x_var, group_var) {
                 if (identical(group_var, x_var)) return("")
                 paste0("<p style='font-size: 12px; margin: 0 0 10px 0;'><em>",
                     htmltools::htmlEscape(.fmt(
-                        .("Groups compared: levels of '{fill}', pooled across all levels of '{x}'."),
+                        .("Groups compared: levels of '{fill}', pooled across all levels of '{x}'. Each observation is treated as an independent unit; if '{x}' is a repeated visit of the same subjects, select the Longitudinal ID (the tests are then withheld) or analyse one visit at a time."),
                         fill = group_var, x = x_var)),
                     "</em></p>")
             },
@@ -342,7 +360,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 for (name in c("summaryTable", "comparisonTable", "effectSizeTable",
                                "changeSummaryTable", "responseTable", "missingDataTable"))
                     private$.resetNativeTable(name)
-                private$.analysis_notes <- character(0)
+                private$.analysis_notes <- list()
                 private$.analysis_data <- NULL
                 private$.comparison_results <- NULL
                 private$.effect_size_summary <- list(n = 0L, n_ci = 0L)
@@ -439,6 +457,10 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 analysis_data <- prep$data
                 analysis_vars <- prep$analysis_vars
 
+                if (!identical(private$.effectiveRainSide(analysis_data), self$options$rain_side)) {
+                    private$.addAnalysisNote(.("The flanking raincloud layouts need exactly two X-axis groups ('Flanking 1x1'), or two X-axis groups split by a Fill variable with exactly two levels ('Flanking' and 'Flanking 2x2'). This design does not match, so the left raincloud layout was drawn instead."))
+                }
+
                 # Generate summary statistics and/or missing data report if requested
                 if (self$options$show_statistics || self$options$show_missing_info) {
                     private$.checkpoint() # Before statistics generation
@@ -476,18 +498,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 # Generate effect size analysis if requested
                 if (self$options$show_effect_size) {
                     private$.checkpoint() # Before effect size calculations
-                    start_time <- Sys.time()
                     effect_size_html <- private$.generate_effect_sizes(analysis_data, y_var, x_var, self$options$effect_size_type, fill_var)
-                    elapsed <- round(difftime(Sys.time(), start_time, units = "secs"), 2)
-
-                    # Add timing info for complex calculations
-                    if (elapsed > 1) {
-                        effect_size_html <- paste0(
-                            effect_size_html,
-                            "<p style='font-size:10px;color:#666;margin-top:10px;'> Computed in ", elapsed, "s</p>"
-                        )
-                    }
-
                     self$results$effect_sizes$setContent(effect_size_html)
                 }
 
@@ -496,7 +507,6 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     private$.checkpoint() # Before change score analysis
                     if (is.null(id_var) || id_var == "") {
                         id_missing_msg <- .("Please provide an ID variable to compute change scores.")
-                        message(id_missing_msg)
                         private$.addAnalysisNote(id_missing_msg)
                         warning_html <- paste0(
                             "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-radius: 8px; color: inherit;'>",
@@ -505,14 +515,12 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         )
                         self$results$change_analysis$setContent(warning_html)
                     } else {
-                        # Always derive change_data from the exact analyzed cohort so
-                        # complete-case exclusions, outlier handling, and log-scale
-                        # back-transformation stay consistent across plot and tables.
-                        if (all(c(y_var, x_var, id_var) %in% names(analysis_data))) {
-                            change_data <- analysis_data[, unique(c(y_var, x_var, id_var,
-                                intersect(private$.armVar(), names(analysis_data)))), drop = FALSE]
-                            if (!is.null(prep$change_y))
-                                change_data[[y_var]] <- prep$change_y
+                        # Change scores use the complete-case cohort on the original scale,
+                        # before the log transform and outlier handling (release 1.2.1).
+                        change_source <- prep$change_source
+                        if (all(c(y_var, x_var, id_var) %in% names(change_source))) {
+                            change_data <- change_source[, unique(c(y_var, x_var, id_var,
+                                intersect(private$.armVar(), names(change_source)))), drop = FALSE]
                         } else {
                             change_data <- as.data.frame(dataset[c(y_var, x_var, id_var)], stringsAsFactors = FALSE)
                             change_data[[y_var]] <- private$.to_numeric_safe(dataset[[y_var]])
@@ -617,15 +625,10 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     ))
                 } else if (!is.null(self$options$population_type) && self$options$population_type != "itt" &&
                     self$options$population_type != "all") {
-                    pop_decl <- switch(self$options$population_type,
-                        "pp" = "Per-Protocol",
-                        "mitt" = "Modified ITT",
-                        "at" = "As-Treated",
-                        self$options$population_type
-                    )
+                    pop_decl <- private$.populationLabel(self$options$population_type)
                     private$.addAnalysisNote(sprintf(
                         .("Population is declared as '%s'. This setting applies an analytical label to the study report; adherence and protocol deviations are assumed as specified by the investigator."),
-                        pop_decl))
+                        pop_decl), type = "INFO")
                 }
 
                 # Small-sample non-parametric rank-test and asymptotic CI guard
@@ -657,7 +660,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 if (isTRUE(self$options$show_cv_bands) && !isTRUE(self$options$log_transform)) {
                     cv_means <- tapply(analysis_data[[y_var]], analysis_data[[x_var]], mean, na.rm = TRUE)
                     if (any(!is.na(cv_means) & cv_means <= 0)) {
-                        private$.addAnalysisNote(.("Coefficient of Variation (CV) bands assume a strictly positive ratio-scale variable (group mean > 0). One or more groups have a non-positive mean, so |mean| x CV% bands do not represent valid relative variability."))
+                        private$.addAnalysisNote(.("Relative tolerance bands (percent of mean) assume a strictly positive ratio-scale variable (group mean > 0). One or more groups have a non-positive mean, so bands of a percentage of |mean| are not meaningful there."))
                     }
                 }
 
@@ -776,7 +779,6 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 if (isTRUE(emit_notes) && length(unique(analysis_data[[y_var]])) == 1L) {
                     zero_var_msg <- .("The Y-axis variable has zero variance (all analyzed values are identical); kernel density shapes and dispersion statistics are degenerate.")
-                    message(zero_var_msg)
                     private$.addAnalysisNote(zero_var_msg)
                 }
 
@@ -799,30 +801,32 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
 
+                # release 1.2.1 (2026-12-21) [MEDIUM]: change scores and responder rates are
+                #   computed from this complete-case cohort on the original scale, BEFORE the
+                #   log transform and outlier handling. Pooled-visit Winsorizing clipped single
+                #   visits (mean change -7.11 vs -8.64, responders 2 vs 3 of 20), and trimming
+                #   broke baseline/follow-up pairs; both are display choices, not change rules.
+                change_source <- analysis_data
+
                 # Apply log transformation if requested. Use exact log(y) whenever all
                 # values are strictly positive; add a 0.01 offset only when exact zeros exist.
                 log_offset <- 0
-                change_y <- NULL
                 if (self$options$log_transform) {
                     if (any(analysis_data[[y_var]] < 0, na.rm = TRUE)) {
-                        jmvcore::reject(.("Log transformation cannot be applied: the Y-axis variable contains negative (non-positive) values. Remove the log transform or use a variable with non-negative values."))
+                        jmvcore::reject(.("Log transformation cannot be applied: the Y-axis variable contains negative values. Remove the log transform or use a variable with non-negative values."))
                     }
                     has_zeros <- any(analysis_data[[y_var]] == 0, na.rm = TRUE)
                     if (has_zeros) {
                         log_offset <- 0.01
                         if (isTRUE(emit_notes)) {
                             zero_msg <- .("Zero values were detected in the Y-axis variable; a 0.01 offset was added before log transformation (log(y + 0.01)).")
-                            message(zero_msg)
-                            private$.addAnalysisNote(zero_msg)
+                            private$.addAnalysisNote(zero_msg, type = "INFO")
                         }
                     }
                     # module audit 2026-12-07 [LOW]: no log-scale MCID note when MCID = 0 (band not drawn).
                     if (isTRUE(emit_notes) && isTRUE(self$options$show_mcid) &&
                         !identical(as.numeric(self$options$mcid_value), 0)) {
-                        private$.addAnalysisNote(.("The MCID band maps +/- MCID around each group's geometric mean onto the log-transformed scale."))
-                    }
-                    if (isTRUE(emit_notes) && isTRUE(self$options$show_change_scores)) {
-                        change_y <- stats::setNames(analysis_data[[y_var]], rownames(analysis_data))
+                        private$.addAnalysisNote(.("The MCID band maps +/- MCID around each group's geometric mean onto the log-transformed scale."), type = "INFO")
                     }
                     analysis_data[[y_var]] <- log(analysis_data[[y_var]] + log_offset)
                 }
@@ -870,23 +874,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
 
-                if (!is.null(change_y)) {
-                    # Preserve exact original measurements for retained, unclipped rows.
-                    # Inverting the log offset can turn zero or tiny values into rounding artifacts.
-                    change_y <- unname(change_y[rownames(analysis_data)])
-                    if (identical(self$options$outlier_method, "winsorize")) {
-                        logged <- analysis_data[[y_var]]
-                        clipped <- logged != log(change_y + log_offset)
-                        if (log_offset > 0) {
-                            change_y[clipped] <- exp(logged[clipped]) *
-                                -expm1(log(log_offset) - logged[clipped])
-                        } else {
-                            change_y[clipped] <- exp(logged[clipped])
-                        }
-                    }
-                }
-
-                list(data = analysis_data, analysis_vars = analysis_vars, change_y = change_y,
+                list(data = analysis_data, analysis_vars = analysis_vars, change_source = change_source,
                      source_data = source_data)
             },
             .plot = function(image, ggtheme, theme, ...) {
@@ -999,8 +987,9 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 )
 
                 # Create geom_rain with enhanced error handling and validation
+                rain_side <- private$.effectiveRainSide(analysis_data)
                 rain_params <- list(
-                    rain.side = self$options$rain_side,
+                    rain.side = rain_side,
                     seed = self$options$jitter_seed, # For consistent jittering
                     point.args = list(
                         size = self$options$point_size,
@@ -1010,7 +999,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         alpha = self$options$violin_alpha
                     ),
                     boxplot.args = list(outlier.shape = NA),
-                    boxplot.args.pos = if (self$options$rain_side %in% c("l", "r")) {
+                    boxplot.args.pos = if (rain_side %in% c("l", "r")) {
                         list(
                             width = self$options$boxplot_width,
                             position = ggplot2::position_nudge(x = 0.1)
@@ -1088,7 +1077,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         {
                             # Validate rain.side parameter with all official options
                             valid_sides <- c("l", "r", "f", "f1x1", "f2x2")
-                            if (!self$options$rain_side %in% valid_sides) {
+                            if (!rain_side %in% valid_sides) {
                                 rain_params$rain.side <- "l" # Default fallback
                                 # Console-only; the user-facing note is added in .run().
                                 warning(.("Invalid rain.side value. Using default 'l' (left)."))
@@ -1128,7 +1117,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                             }
 
                             # Build plot layers based on raincloud position
-                            if (self$options$rain_side == "l") {
+                            if (rain_side == "l") {
                                 # Left-side raincloud: violin on left, points on right
                                 p <- p +
                                     ggplot2::geom_violin(
@@ -1148,7 +1137,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                                         alpha = self$options$point_alpha,
                                         position = ggplot2::position_jitter(width = jitter_width, height = jitter_height)
                                     )
-                            } else if (self$options$rain_side == "r") {
+                            } else if (rain_side == "r") {
                                 # Right-side raincloud: points on left, violin on right
                                 p <- p +
                                     ggplot2::geom_point(
@@ -1168,7 +1157,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                                         position = ggplot2::position_nudge(x = 0.2),
                                         trim = FALSE
                                     )
-                            } else if (self$options$rain_side %in% c("f", "f1x1", "f2x2")) {
+                            } else if (rain_side %in% c("f", "f1x1", "f2x2")) {
                                 # Flanking: violin split or centered - handle different flanking types
                                 p <- p +
                                     ggplot2::geom_violin(
@@ -1331,7 +1320,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                                 "text",
                                 x = Inf,
                                 y = cutoff_y,
-                                label = "Clinical Threshold",
+                                label = .("Clinical Threshold"),
                                 hjust = 1.1,
                                 vjust = -0.5,
                                 color = "red",
@@ -1381,7 +1370,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                                 "text",
                                 x = -Inf,
                                 y = ref_max_y,
-                                label = "Normal Range",
+                                label = .("Normal Range"),
                                 hjust = -0.1,
                                 vjust = -0.5,
                                 color = "darkgreen",
@@ -1397,6 +1386,11 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         FUN = mean, na.rm = TRUE
                     )
                     mcid_val <- abs(self$options$mcid_value)
+                    # release 1.2.1 (2026-12-21) [LOW]: say what the band is; it is a visual scale,
+                    #   not a test of clinical importance.
+                    p <- private$.appendPlotNote(p, .fmt(
+                        .("Blue bands: each group's mean \u00b1 the MCID ({mcid}), shown as a visual scale only; the MCID applies to change or to differences, not to individual values."),
+                        mcid = format(mcid_val)))
 
                     for (i in seq_len(nrow(group_means))) {
                         if (isTRUE(self$options$log_transform)) {
@@ -1495,7 +1489,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                             "text",
                             x = i + 0.35,
                             y = cv_1_hi,
-                            label = paste0("CV ", self$options$cv_band_1, "%"),
+                            label = .fmt(.("\u00b1{pct}% of mean"), pct = self$options$cv_band_1),
                             size = 2.5,
                             color = "orange",
                             hjust = 0
@@ -1505,7 +1499,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                             "text",
                             x = i + 0.35,
                             y = cv_2_hi,
-                            label = paste0("CV ", self$options$cv_band_2, "%"),
+                            label = .fmt(.("\u00b1{pct}% of mean"), pct = self$options$cv_band_2),
                             size = 2.5,
                             color = "red",
                             hjust = 0
@@ -1564,12 +1558,8 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 # Add population type to title if specified
                 if (self$options$population_type != "itt") {
-                    pop_label <- switch(self$options$population_type,
-                        "pp" = "Per-Protocol",
-                        "mitt" = "Modified ITT",
-                        "at" = "As-Treated"
-                    )
-                    plot_title <- paste0(plot_title, " (", pop_label, " Population)")
+                    plot_title <- .pasteT(.("{title} ({population} Population)"), title = plot_title,
+                        population = private$.populationLabel(self$options$population_type))
                 }
 
                 p <- p + ggplot2::labs(
@@ -1704,14 +1694,21 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             },
             .generate_comparisons = function(data, y_var, x_var, fill_var) {
                 private$.resetNativeTable("comparisonTable")
-                if (private$.hasRepeatedSubjects(data))
+                self$results$comparisonTable$setNote("withheld", NULL, init = FALSE)
+                if (private$.hasRepeatedSubjects(data)) {
+                    self$results$comparisonTable$setNote("withheld",
+                        .("Not computed: repeated subject IDs were detected, so independent-group tests are not appropriate. Use jjwithinstats or a repeated-measures model for inference."),
+                        init = FALSE)
                     return(list(html = paste0("<p>", .("Repeated subject IDs detected. Independent-group tests are not appropriate. Use jjwithinstats or a repeated-measures model for inference; the descriptive plot and change scores remain available."), "</p>"), stats = NULL))
+                }
 
                 group_var <- if (!is.null(fill_var) && fill_var != "") fill_var else x_var
                 groups <- levels(droplevels(as.factor(data[[group_var]])))
                 n_groups <- length(groups)
 
                 if (n_groups < 2) {
+                    self$results$comparisonTable$setNote("withheld",
+                        .("Not computed: group comparisons require at least 2 groups."), init = FALSE)
                     return(list(
                         html = paste0("<div style='padding: 20px;'><p>", .("Group comparisons require at least 2 groups."), "</p></div>"),
                         stats = NULL
@@ -1723,7 +1720,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 if (length(unique(data[[y_var]][data[[group_var]] %in% groups])) < 2L) {
                     private$.writeNativeRows("comparisonTable", list(list(
                         method = .("Not testable: all values are identical"), statistic = NA_real_,
-                        df = NA_real_, p_value = NA_real_, result = "Not estimable")), keys = "test")
+                        df = NA_real_, p_value = NA_real_, result = .("Not estimable"))), keys = "test")
                     return(list(html = paste0(private$.poolingNote(x_var, group_var),
                         "<p>", .("All analyzed values are identical, so no group comparison can be made."), "</p>"),
                         stats = NULL))
@@ -1737,7 +1734,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                     # Use Wilcoxon test for robustness
                     test_result <- stats::wilcox.test(group1_data, group2_data)
-                    test_name <- "Wilcoxon rank-sum test"
+                    test_name <- .("Wilcoxon rank-sum test")
                     # release review 2026-12-06 [LOW]: numeric cell gets the unrounded statistic; jamovi's
                     # number formatting rounds it (module audit 2026-12-07 [LOW]: no column format applies)
                     test_stat <- unname(test_result$statistic)
@@ -1793,7 +1790,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
             .generate_interpretation_guide = function(data, y_var, x_var, id_var) {
                 n_total <- nrow(data)
                 n_groups <- length(levels(as.factor(data[[x_var]])))
-                rain_side <- self$options$rain_side
+                rain_side <- private$.effectiveRainSide(data)
                 has_longitudinal <- self$options$show_longitudinal && !is.null(id_var) && id_var != ""
                 has_likert <- self$options$likert_mode
 
@@ -1886,14 +1883,14 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 private$.effect_size_summary <- list(n = 0L, n_ci = 0L)
                 private$.resetNativeTable("effectSizeTable")
                 if (private$.hasRepeatedSubjects(data))
-                    return("<p>Independent-group effect-size intervals are omitted because subject IDs repeat. Use a paired effect-size analysis that accounts for within-subject covariance.</p>")
+                    return(paste0("<p>", .("Independent-group effect-size intervals are omitted because subject IDs repeat. Use a paired effect-size analysis that accounts for within-subject covariance."), "</p>"))
 
                 group_var <- if (!is.null(fill_var) && fill_var != "" && fill_var %in% names(data)) fill_var else x_var
                 groups <- levels(droplevels(as.factor(data[[group_var]])))
                 n_groups <- length(groups)
 
                 if (n_groups < 2) {
-                    return("<p>Effect size calculation requires at least 2 groups.</p>")
+                    return(paste0("<p>", .("Effect size calculation requires at least 2 groups."), "</p>"))
                 }
 
                 # Implement performance optimization: limit pairwise comparisons
@@ -1924,7 +1921,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 self$results$effectSizeTable$setNote("scale", if (nzchar(es_suffix))
                     .("Log transform Y-axis is on: effect sizes, their confidence intervals and the magnitude bands are computed on the log-transformed values, not on the original measurement scale.")
                     else NULL, init = FALSE)
-                html <- paste0("<p>Effect size type: <strong>", htmltools::htmlEscape(paste0(effect_type_label, es_suffix)), "</strong></p>")
+                html <- paste0("<p>", .("Effect size type:"), " <strong>", htmltools::htmlEscape(paste0(effect_type_label, es_suffix)), "</strong></p>")
                 effect_rows <- list()
                 total_comparisons <- (n_groups * (n_groups - 1)) / 2
                 comparison_count <- 0
@@ -1936,7 +1933,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                             private$.effect_size_summary$n_ci <- private$.effect_size_summary$n_ci + 1L
                     }
                     interpretation <- if (estimable) private$.interpret_effect_size(abs(effect_result$effect_size))
-                        else if (!is.null(effect_result$error)) effect_result$error else "Unable to calculate"
+                        else if (!is.null(effect_result$error)) effect_result$error else .("Unable to calculate")
                     effect_rows[[length(effect_rows) + 1L]] <<- list(comparison = .safeCellText(comp_label),
                         effect_size = effect_result$effect_size, ci_lower = effect_result$ci_lower,
                         ci_upper = effect_result$ci_upper, interpretation = interpretation)
@@ -1956,14 +1953,14 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         group1_data <- data[data[[group_var]] == groups[i], y_var]
                         group2_data <- data[data[[group_var]] == groups[j], y_var]
 
-                        base_label <- paste0(groups[i], " vs ", groups[j])
+                        base_label <- .pasteT(.("{first} vs {second}"), first = groups[i], second = groups[j])
                         if (effect_type == "glass_delta") {
                             res_g1 <- private$.calculate_effect_size(group1_data, group2_data, "glass_delta")
                             res_g2 <- private$.calculate_effect_size(group1_data, group2_data, "glass_delta_g2")
                             html <- paste0(
                                 html,
-                                append_es_row(paste0(base_label, " (ref: ", groups[i], " SD)"), res_g1),
-                                append_es_row(paste0(base_label, " (ref: ", groups[j], " SD)"), res_g2)
+                                append_es_row(.pasteT(.("{comparison} (ref: {group} SD)"), comparison = base_label, group = groups[i]), res_g1),
+                                append_es_row(.pasteT(.("{comparison} (ref: {group} SD)"), comparison = base_label, group = groups[j]), res_g2)
                             )
                         } else {
                             effect_result <- private$.calculate_effect_size(
@@ -2105,16 +2102,16 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 # already passes abs(), so this was latent rather than live; the
                 # guard is here so a second caller cannot reintroduce it.
                 if (is.null(es) || length(es) == 0 || is.na(es) || !is.finite(es))
-                    return("Not estimable")
+                    return(.("Not estimable"))
                 a <- abs(es)
                 if (a < 0.2) {
-                    return("Negligible")
+                    return(.("Negligible"))
                 } else if (a < 0.5) {
-                    return("Small")
+                    return(.("Small"))
                 } else if (a < 0.8) {
-                    return("Medium")
+                    return(.("Medium"))
                 } else {
-                    return("Large")
+                    return(.("Large"))
                 }
             },
             .generate_change_analysis = function(data, y_var, x_var, id_var, baseline_group, threshold,
@@ -2122,10 +2119,15 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                 private$.resetNativeTable("changeSummaryTable")
                 private$.resetNativeTable("responseTable")
                 self$results$changeSummaryTable$setNote("followup", NULL, init = FALSE)
-                # Change scores keep the original scale (prep$change_y) even with the log transform
+                # Change scores keep the original scale (prep$change_source) even with the log transform
                 # on, unlike every other table; say which scale (module audit 2026-12-07).
-                scale_note <- if (isTRUE(self$options$log_transform))
+                scale_note <- if (isTRUE(self$options$log_transform) &&
+                                  !identical(self$options$outlier_method, "none"))
+                    .("Change scores and responder percentages use the original values of every complete case: the log transform and the outlier handling apply to the plot and the other tables, not to change.")
+                    else if (isTRUE(self$options$log_transform))
                     .("Log transform Y-axis is on, but change scores and responder percentages use the original (untransformed) values.")
+                    else if (!identical(self$options$outlier_method, "none"))
+                    .("Change scores and responder percentages use the original values of every complete case: the outlier handling applies to the plot and the other tables, not to change.")
                     else NULL
                 self$results$changeSummaryTable$setNote("scale", scale_note, init = FALSE)
                 self$results$responseTable$setNote("scale", scale_note, init = FALSE)
@@ -2133,7 +2135,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     return(list(
                         html = paste0(
                             "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                            "<h3 style='color: #856404; margin-top: 0;'> Change Score Analysis</h3>",
+                            "<h3 style='color: #856404; margin-top: 0;'> ", .("Change Score Analysis"), "</h3>",
                             "<p>", .("Change analysis requires both a longitudinal ID variable and a baseline group specification."), "</p>",
                             "</div>"
                         ),
@@ -2185,12 +2187,11 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         group = htmltools::htmlEscape(baseline_group),
                         available = available_groups)
                     private$.addAnalysisNote(missing_bg_note)
-                    message(.("Specified baseline group was not found in the complete data."))
                     return(list(
                         html = paste0(
                             cleaning_report,
                             "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                            "<h3 style='color: #856404; margin-top: 0;'> Change Score Analysis</h3>",
+                            "<h3 style='color: #856404; margin-top: 0;'> ", .("Change Score Analysis"), "</h3>",
                             "<p>", missing_bg_msg, "</p>",
                             "</div>"
                         ),
@@ -2200,7 +2201,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 if (anyDuplicated(complete_data[c(".id", ".visit")]) > 0) {
                     return(list(html = paste0(cleaning_report,
-                        "<p>Change scores require one observation per subject and time point. Resolve duplicate subject/time records before analysis.</p>"),
+                        "<p>", .("Change scores require one observation per subject and time point. Resolve duplicate subject/time records before analysis."), "</p>"),
                         summary = NULL))
                 }
 
@@ -2210,7 +2211,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         html = paste0(
                             cleaning_report,
                             "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                            "<h3 style='color: #856404; margin-top: 0;'> Change Score Analysis</h3>",
+                            "<h3 style='color: #856404; margin-top: 0;'> ", .("Change Score Analysis"), "</h3>",
                             "<p>", .("No repeated observations found in complete data. Change analysis requires subjects with multiple measurements."), "</p>",
                             "</div>"
                         ),
@@ -2259,7 +2260,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         html = paste0(
                             cleaning_report,
                             "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                            "<h3 style='color: #856404; margin-top: 0;'> Change Score Analysis</h3>",
+                            "<h3 style='color: #856404; margin-top: 0;'> ", .("Change Score Analysis"), "</h3>",
                             "<p>", .("Insufficient baseline or follow-up observations to compute change scores. Check that the baseline group name matches and that follow-up levels follow it in factor order."), "</p>",
                             "</div>"
                         ),
@@ -2292,7 +2293,7 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         html = paste0(
                             cleaning_report,
                             "<div style='background-color: rgba(255, 202, 33, 0.23); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                            "<h3 style='color: #856404; margin-top: 0;'> Change Score Analysis</h3>",
+                            "<h3 style='color: #856404; margin-top: 0;'> ", .("Change Score Analysis"), "</h3>",
                             "<p>", .("No paired observations found for change analysis in complete data."), "</p>",
                             "</div>"
                         ),
@@ -2441,13 +2442,16 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
 
                 return(list(html = html, summary = summary))
             },
+            .populationLabel = function(pop_type) {
+                switch(pop_type,
+                    "itt" = .("Intention-to-Treat"),
+                    "pp" = .("Per-Protocol"),
+                    "mitt" = .("Modified ITT"),
+                    "at" = .("As-Treated"),
+                    pop_type)
+            },
             .generate_clinical_report = function(data, y_var, x_var, pop_type, fill_var = NULL) {
-                pop_label <- switch(pop_type,
-                    "itt" = "Intention-to-Treat",
-                    "pp" = "Per-Protocol",
-                    "mitt" = "Modified ITT",
-                    "at" = "As-Treated"
-                )
+                pop_label <- private$.populationLabel(pop_type)
                 group_var <- if (!is.null(fill_var) && fill_var != "" && fill_var %in% names(data)) fill_var else x_var
 
                 # The Analysis Population option selects a LABEL. It performs no
@@ -2483,27 +2487,27 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                         "</div>")
                 else ""
 
-                scale_note <- if (isTRUE(self$options$log_transform))
-                    paste0(" [", .("log scale"), "]") else ""
+                mean_sd_label <- if (isTRUE(self$options$log_transform))
+                    .("Overall mean (SD) on the log scale:") else .("Overall mean (SD):")
 
                 html <- paste0(
                     "<div style='background-color: rgba(33, 152, 239, 0.13); padding: 20px; border-radius: 8px; margin-bottom: 20px; color: inherit;'>",
-                    "<h3 style='color: #1565c0; margin-top: 0;'> Clinical Analysis Report</h3>",
-                    "<h4>Study Population</h4>",
-                    "<p>Analysis population as declared: <strong>", pop_label, "</strong>",
+                    "<h3 style='color: #1565c0; margin-top: 0;'> ", .("Clinical Analysis Report"), "</h3>",
+                    "<h4>", .("Study Population"), "</h4>",
+                    "<p>", .("Analysis population as declared:"), " <strong>", pop_label, "</strong>",
                     if (!is.na(n_dropped)) paste0(
                         " - ",
                         sprintf(.("%d of %d supplied rows analyzed"), n_analysed, n_supplied)) else "",
                     "</p>",
                     pop_caveat,
                     itt_warning,
-                    "<p>Total N: <strong>", nrow(data), "</strong></p>",
-                    "<h4>Primary Outcome</h4>",
-                    "<p>Variable: <strong>", htmltools::htmlEscape(y_var), "</strong></p>",
-                    "<p>Measurement type: Continuous</p>",
-                    "<h4>Statistical Summary</h4>",
-                    "<p>Number of groups: <strong>", length(levels(droplevels(as.factor(data[[group_var]])))), "</strong></p>",
-                    "<p>Overall mean (SD)", scale_note, ": <strong>",
+                    "<p>", .("Total N:"), " <strong>", nrow(data), "</strong></p>",
+                    "<h4>", .("Primary Outcome"), "</h4>",
+                    "<p>", .("Variable:"), " <strong>", htmltools::htmlEscape(y_var), "</strong></p>",
+                    "<p>", .("Measurement type: Continuous"), "</p>",
+                    "<h4>", .("Statistical Summary"), "</h4>",
+                    "<p>", .("Number of groups:"), " <strong>", length(levels(droplevels(as.factor(data[[group_var]])))), "</strong></p>",
+                    "<p>", mean_sd_label, " <strong>",
                     round(mean(data[[y_var]], na.rm = TRUE), 2), " (",
                     round(stats::sd(data[[y_var]], na.rm = TRUE), 2), ")</strong></p>",
                     "</div>"
@@ -2716,11 +2720,15 @@ advancedraincloudClass <- if (requireNamespace("jmvcore")) {
                     return(p)
                 }
 
-                label <- if (is.null(stats$p_value) || !is.finite(stats$p_value) || identical(stats$label, "NA")) {
-                    "p: not estimable"
+                p_txt <- if (is.null(stats$p_value) || !is.finite(stats$p_value) || identical(stats$label, "NA")) {
+                    .("p not estimable")
                 } else {
                     paste0("p ", if (startsWith(as.character(stats$label), "<")) "" else "= ", stats$label)
                 }
+                # release 1.2.1 (2026-12-21) [LOW]: name the test, so an omnibus rank test is not
+                #   read as a pairwise or parametric result.
+                label <- if (!is.null(stats$method) && nzchar(stats$method))
+                    paste0(stats$method, ": ", p_txt) else p_txt
                 fill_var <- self$options$fill_var
                 if (!is.null(fill_var) && nzchar(fill_var) && !identical(fill_var, x_var))
                     label <- paste0(label, " (", fill_var, ")")

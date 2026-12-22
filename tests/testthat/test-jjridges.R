@@ -246,7 +246,7 @@ test_that("statistical tests (.performSingleTest) work correctly", {
 
     skip_if_not_installed("BayesFactor")
     bay <- one("bayes")
-    expect_identical(bay$test_method, "Bayesian t-test")
+    expect_identical(bay$test_method, "Bayesian t-test (BF10)")  # 1.2.1 release review: label names BF10
     expect_true(is.na(bay$p_value))                 # a Bayes factor has no p-value
     bf <- BayesFactor::extractBF(BayesFactor::ttestBF(x = x1, y = x2))$bf
     expect_equal(bay$statistic, bf, tolerance = 1e-6)

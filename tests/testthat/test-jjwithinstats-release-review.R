@@ -467,36 +467,26 @@ test_that("the ggpubr companion never annotates with a test the user did not pic
     d$Post <- d$Pre - 4 + rnorm(n, 0, 3)
     d$Post[1:4] <- d$Post[1:4] + 50          # outliers: the reason to pick robust
 
-    # The tracer expression is evaluated inside ggpubr's own frame, so it can
-    # only reach a counter that lexical scoping finds - i.e. one in globalenv,
-    # not a test_that local. Cleaned up on exit.
-    assign(".jw_sc", 0L, envir = globalenv())
-    suppressWarnings(suppressMessages(trace(ggpubr::stat_compare_means,
-        tracer = quote(assign(".jw_sc", get(".jw_sc", envir = globalenv()) + 1L,
-                              envir = globalenv())),
-        print = FALSE, where = asNamespace("ggpubr"))))
-    on.exit({
-        suppressWarnings(suppressMessages(untrace(ggpubr::stat_compare_means,
-                                 where = asNamespace("ggpubr"))))
-        suppressWarnings(rm(".jw_sc", envir = globalenv()))
-    }, add = TRUE)
-
+    # module audit 2026-12-21 [LOW]: the two-measurement p-value is now written by the analysis
+    # (ggpubr 1.0.0 cannot draw label = "p.format"), so the check reads the text layer it adds.
     render <- function(ty) {
-        assign(".jw_sc", 0L, envir = globalenv())
         r <- jjwithinstats(data = d, dep1 = "Pre", dep2 = "Post",
                            typestatistics = ty, addGGPubrPlot = TRUE,
                            ggpubrAddStats = TRUE)
         f <- tempfile(fileext = ".png"); grDevices::png(f, 700, 500)
         on.exit(grDevices::dev.off(), add = TRUE)
         suppressWarnings(r$ggpubrPlot$.render(width = 700, height = 500))
-        get(".jw_sc", envir = globalenv())
+        p <- ggplot2::last_plot()
+        unname(unlist(lapply(p$layers, function(l) if (inherits(l$geom, "GeomText")) l$aes_params$label)))
     }
-    # ggpubr runs the chosen test only where it can express it faithfully
-    expect_gt(render("parametric"), 0)
-    expect_gt(render("nonparametric"), 0)
-    # robust / bayes must NOT reach stat_compare_means
-    expect_identical(render("robust"), 0L)
-    expect_identical(render("bayes"), 0L)
+    p_lab <- function(p) if (p < 0.001) "p < 0.001" else paste("p =", formatC(p, digits = 3, format = "fg"))
+    # the companion runs the chosen test only where it can express it faithfully
+    expect_identical(render("parametric"), p_lab(stats::t.test(d$Pre, d$Post, paired = TRUE)$p.value))
+    expect_identical(render("nonparametric"),
+                     p_lab(stats::wilcox.test(d$Pre, d$Post, paired = TRUE, exact = FALSE, correct = TRUE)$p.value))
+    # robust / bayes must NOT get a t-test or Wilcoxon p-value
+    expect_null(render("robust"))
+    expect_null(render("bayes"))
 })
 
 test_that("the Messages panel is reserved for problems the user must act on", {

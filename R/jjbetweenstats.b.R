@@ -8,7 +8,9 @@
     ggplot2::Stat,
     required_aes = c("x", "y"),
     default_aes = ggplot2::aes(label = ggplot2::after_stat(label)),
-    compute_panel = function(data, scales) {
+    # `p_label` turns the Welch p-value into the finished, translated label. It comes from the
+    # R6 method (.ggpubrStatLayer) because a file-level ggproto has no `self` for `.()`.
+    compute_panel = function(data, scales, p_label) {
         df <- data[is.finite(data$y) & !is.na(data$x), , drop = FALSE]
         if (nrow(df) < 3L || length(unique(df$x)) < 2L)
             return(data.frame())
@@ -26,12 +28,7 @@
         if (!is.finite(span) || span <= 0)
             span <- 1
         pval <- unname(wt$p.value)
-        p_txt <- sub("^<\\s*", "< ", base::format.pval(pval, digits = 2, eps = 1e-3))
-        lbl_txt <- if (grepl("^<", p_txt)) {
-            paste0("Welch ANOVA, p ", p_txt)
-        } else {
-            paste0("Welch ANOVA, p = ", p_txt)
-        }
+        lbl_txt <- p_label(pval)
         data.frame(
             x = min(as.numeric(df$x), na.rm = TRUE),
             y = yr[2] + 0.06 * span,
@@ -468,6 +465,17 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     res$conf.high[1] <- min(max(res$conf.high[1], 0), 1)
             }
 
+            # release 1.2.1 [MEDIUM]: statsExpressions scales the two-group AKP effect by the
+            #   FIRST group's winsorized SD (akp.effect EQVAR = FALSE), so its size changed with
+            #   the factor-level order (-1.74 vs 0.84 on the same data), and WRS2::yuen reports
+            #   |t|, so a positive t sat beside a negative d. Use the pooled winsorized SD
+            #   (order-invariant up to sign), sign t like the effect (first minus second group),
+            #   and draw the bootstrap CI at the chosen level.
+            if (n_lev == 2L && identical(stat_type, "robust")) {
+                res <- private$.pooledAKPResult(res, data, group_var, dep_var, opts)
+                expr <- res$expression[[1]]
+            }
+
             # statsExpressions omits paired = FALSE when calling effectsize::cohens_d /
             # hedges_g, causing Student's t-test (var.equal = TRUE) to display an
             # unpooled effect size whose CI can contradict the Student p-value.
@@ -507,6 +515,39 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             out_ok <- list(ok = TRUE, res = res, expr = expr, fallback = NULL)
             private$.statsCache[[cache_key]] <- out_ok
             out_ok
+        },
+
+        # Two-group robust effect size: Algina-Keselman-Penfield d with the pooled winsorized
+        # SD (20% trimming), first minus second group, 2000-draw percentile bootstrap CI at
+        # opts$conflevel. When it cannot be computed (an error, or a degenerate winsorized
+        # variance giving a non-finite estimate or bootstrap limit) `res` keeps statsExpressions'
+        # first-group-SD AKP and gains `akp.fallback = TRUE`, so the diagnostics note and the
+        # report name the estimator actually shown (module audit 2026-12-21 [LOW]).
+        .pooledAKPResult = function(res, data, group_var, dep_var, opts) {
+            g <- as.factor(data[[group_var]])
+            y <- data[[dep_var]]
+            keep <- !is.na(g) & is.finite(y)
+            df <- data.frame(y = y[keep], g = droplevels(g[keep]))
+            if (nlevels(df$g) != 2L) return(res)
+            akp <- tryCatch(
+                WRS2::akp.effect(y ~ g, data = df, EQVAR = TRUE, tr = 0.2,
+                                 nboot = 2000L, alpha = 1 - opts$conflevel),
+                error = function(e) NULL)
+            if (is.null(akp) || !all(is.finite(c(akp$AKPeffect, akp$AKPci)))) {
+                res$akp.fallback <- TRUE
+                return(res)
+            }
+            res_new <- res
+            res_new$estimate[1]  <- akp$AKPeffect
+            res_new$conf.low[1]  <- akp$AKPci[1]
+            res_new$conf.high[1] <- akp$AKPci[2]
+            res_new$statistic[1] <- sign(akp$AKPeffect) * abs(res$statistic[1])
+            res_new$expression <- NULL
+            tryCatch(
+                statsExpressions::add_expression_col(
+                    data = res_new, paired = FALSE, n = res_new$n.obs[1],
+                    digits = opts$k, digits.df = opts$k),
+                error = function(e) res)
         },
 
         .welchAnovaUnavailable = function(data, group_var, dep_var, opts) {
@@ -639,6 +680,36 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 ))
             }
 
+            # module audit 2026-12-21 [MEDIUM]: .sanitizePlotArgs() removes the brackets when a
+            # plot cannot support pairwise tests, and grouped_ggbetweenstats takes one setting
+            # for all panels, so one bad Split By panel removed them everywhere, silently.
+            if (isTRUE(self$options$pairwisecomparisons) && isTRUE(any_3plus)) {
+                grv <- self$options$grvar
+                main_blocked <- FALSE
+                blocked <- character()
+                for (v in deps) {
+                    if (!private$.panelSupportsPairwise(private$.subsetVar(mydata, v, FALSE), grp_col, v, opts))
+                        main_blocked <- TRUE
+                    if (!is.null(grv) && grv %in% names(mydata)) {
+                        sub_g <- private$.subsetVar(mydata, v, TRUE)
+                        for (lv in levels(sub_g[[grv]])) {
+                            if (!private$.panelSupportsPairwise(sub_g[sub_g[[grv]] == lv, , drop = FALSE], grp_col, v, opts))
+                                blocked <- c(blocked, lv)
+                        }
+                    }
+                }
+                if (main_blocked) {
+                    out <- c(out, paste0("<br>",
+                        .("Note: pairwise comparisons were not drawn on the main plot because a group has fewer than 2 observations (robust statistics), fewer than 2 groups remain, or the outcome is constant."),
+                        "<br>"))
+                }
+                if (length(blocked) > 0L) {
+                    out <- c(out, paste0("<br>", .fmt(
+                        .("Note: pairwise comparisons cannot be run in the Split By panel(s) {panels} because a group has fewer than 2 observations (robust statistics), fewer than 2 groups remain, or the outcome is constant. One setting applies to all panels, so the brackets were removed from every panel."),
+                        panels = htmltools::htmlEscape(paste(unique(blocked), collapse = ", "))), "<br>"))
+                }
+            }
+
             if (identical(self$options$typestatistics, "nonparametric") &&
                 isTRUE(self$options$resultssubtitle)) {
                 out <- c(out, paste0(
@@ -646,6 +717,42 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     .("Note: the nonparametric p-value is computed from the normal approximation with a continuity correction, not the exact test. For small samples without ties, stats::wilcox.test() in R defaults to the exact test, and with small groups or complete separation the two p-values can differ several-fold."),
                     "<br>"
                 ))
+            }
+
+            if (identical(self$options$typestatistics, "robust") &&
+                isTRUE(self$options$resultssubtitle)) {
+                lv2 <- NULL
+                for (v in deps) {
+                    g_v <- droplevels(as.factor(private$.subsetVar(mydata, v, FALSE)[[grp_col]]))
+                    if (nlevels(g_v) == 2L) { lv2 <- levels(g_v); break }
+                }
+                akp_fallback_vars <- Filter(function(v) {
+                    sub_v <- private$.subsetVar(mydata, v, FALSE)
+                    if (nlevels(droplevels(as.factor(sub_v[[grp_col]]))) != 2L) return(FALSE)
+                    st <- private$.computeStatsResult(sub_v, grp_col, v, opts)
+                    isTRUE(st$ok) && "akp.fallback" %in% names(st$res)
+                }, deps)
+                if (length(akp_fallback_vars) > 0L) {
+                    out <- c(out, paste0("<br>", .fmt(
+                        .("Note: the pooled-SD Algina-Keselman-Penfield effect size could not be computed for {vars} (the winsorized variance or a bootstrap limit is not finite). The effect size shown for it is the statsExpressions default, scaled by the first group's winsorized standard deviation, so its size depends on the group order."),
+                        vars = htmltools::htmlEscape(paste(akp_fallback_vars, collapse = ", "))),
+                        "<br>"))
+                }
+                if (!is.null(lv2) && length(akp_fallback_vars) < length(deps)) {
+                    out <- c(out, paste0("<br>", .fmt(
+                        .("Note: for two groups the robust effect size is the Algina-Keselman-Penfield d with the pooled winsorized standard deviation (20% trimming), computed as '{first}' minus '{second}'; the Yuen t carries the same sign. Its interval is a 2000-draw percentile bootstrap at the chosen confidence level; it is not derived from the Yuen test, so when p is near the significance level the interval and the p-value can disagree."),
+                        first = htmltools::htmlEscape(lv2[1]),
+                        second = htmltools::htmlEscape(lv2[2])),
+                        "<br>"))
+                }
+            }
+
+            if (isTRUE(self$options$addGGPubrPlot) && !isTRUE(self$options$colorblindSafe) &&
+                isTRUE(private$.ggpubrPaletteTooSmall(private$.nGroupLevels(mydata, grp_col)))) {
+                out <- c(out, paste0("<br>", .fmt(
+                    .("Note: the '{palette}' palette has fewer colors than there are groups, so the Publication-Ready Plot uses the jamovi palette instead."),
+                    palette = htmltools::htmlEscape(self$options$ggpubrPalette)),
+                    "<br>"))
             }
 
             if (isTRUE(private$.bfCaptionUnavailable(mydata))) {
@@ -789,8 +896,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 grvar <- self$options$grvar
 
                 if (!is.null(mydata) && grvar %in% names(mydata) && !is.null(mydata[[grvar]])) {
-                    clean_gr <- droplevels(private$.cleanFactor(mydata[[grvar]]))
-                    num_levels <- max(1L, nlevels(clean_gr))
+                    num_levels <- .jjPanelCount(private$.cleanFactor(mydata[[grvar]]))
                     ncol_estimate <- ceiling(sqrt(num_levels))
                     nrow_estimate <- ceiling(num_levels / ncol_estimate)
                     grouped_width <- min(4096L, as.integer(ncol_estimate * plotwidth))
@@ -937,13 +1043,25 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             two <- !is.na(n_groups) && n_groups <= 2
 
             if (identical(ts, "parametric") && !two && !isTRUE(self$options$varequal)) {
+                # module audit 2026-12-21 [LOW]: format.pval(digits = 2) drew p = 0.0496 as
+                # "p = 0.05". Same rule as the report sentence: >= 3 decimals and the near-0.05 fix.
+                k <- self$options$k
+                tpl_eq <- .("Welch ANOVA, p = {p}")
+                tpl_lt <- .("Welch ANOVA, p < {p}")
+                p_label <- function(p) {
+                    if (p < 0.001)
+                        return(.fmt(tpl_lt, p = "0.001"))
+                    digits <- max(k, 3L)
+                    near <- .jjPValueNearCutoff(p, 0.05, digits)
+                    .fmt(tpl_eq, p = if (!is.null(near)) near else private$.fmtStatVal(p, digits))
+                }
                 welch_layer <- ggplot2::layer(
                     stat = .jjbetweenStatWelchOneway,
                     geom = "text",
                     position = "identity",
                     show.legend = FALSE,
                     inherit.aes = TRUE,
-                    params = list(hjust = 0, vjust = 0, na.rm = TRUE)
+                    params = list(hjust = 0, vjust = 0, na.rm = TRUE, p_label = p_label)
                 )
                 return(list(
                     layer = welch_layer,
@@ -1225,12 +1343,16 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 "non-significant" = !is.na(pvals) & pvals >= 0.05,
                 !is.na(pvals)
             )
-            test_name <- if (isTRUE(opts$varequal)) "Student's t" else "Welch's t"
+            test_name <- if (isTRUE(opts$varequal)) .("Student's t") else .("Welch's t")
             bars_lbl <- switch(opts$pairwisedisplay,
-                "significant"     = "only significant",
-                "non-significant" = "only non-significant",
-                "all"
+                "significant"     = .("only significant"),
+                "non-significant" = .("only non-significant"),
+                .("all")
             )
+            lbl_test <- .("Pairwise test:")
+            lbl_bars <- .("Bars shown:")
+            lbl_adj <- .("p-value adjustment:")
+            adj_none <- .("none")
             if (!any(keep_mask)) {
                 plot_obj$layers[[idx]] <- NULL
             } else {
@@ -1247,9 +1369,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     sc <- plot_obj$scales$scales[[si]]
                     if (!is.null(sc$secondary.axis) && !inherits(sc$secondary.axis, "waiver")) {
                         sc$secondary.axis$name <- as.expression(bquote(list(
-                            "Pairwise test:" ~ bold(.(test_name)),
-                            "Bars shown:" ~ bold(.(bars_lbl)),
-                            "p-value adjustment:" ~ bold("none")
+                            .(lbl_test) ~ bold(.(test_name)),
+                            .(lbl_bars) ~ bold(.(bars_lbl)),
+                            .(lbl_adj) ~ bold(.(adj_none))
                         )))
                         plot_obj$scales$scales[[si]] <- sc
                     }
@@ -1315,6 +1437,15 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     !all(c(group_var, dep_var) %in% names(panel_i$data)))
                     next
                 sub_expr <- private$.subtitleExpr(panel_i$data, group_var, dep_var, opts)
+                # release 1.2.1 [MEDIUM]: grouped_ggbetweenstats leaves 3+ group panels without
+                #   the Bayes factor caption (its K >= 3 Bayes step fails); add the main figure's.
+                if (is.null(panel_i$labels$caption)) {
+                    bf_expr <- private$.bfCaptionExpr(panel_i$data, group_var, dep_var, opts)
+                    if (!is.null(bf_expr)) {
+                        panel_i <- panel_i + ggplot2::labs(caption = bf_expr)
+                        grouped_plot[[i]] <- panel_i
+                    }
+                }
                 if (!is.null(sub_expr)) {
                     grouped_plot[[i]] <- panel_i + ggplot2::labs(subtitle = sub_expr)
                 } else if (private$.welchAnovaUnavailable(panel_i$data, group_var, dep_var, opts)) {
@@ -1335,6 +1466,13 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             grouped_plot
         },
 
+        # TRUE when the chosen ggsci journal palette has fewer colours than `n` groups.
+        .ggpubrPaletteTooSmall = function(n) {
+            size <- c(jama = 7L, nejm = 8L, lancet = 9L, jco = 10L, npg = 10L, aaas = 10L)
+            pal <- self$options$ggpubrPalette
+            !is.na(n) && pal %in% names(size) && n > size[[pal]]
+        },
+
         # Palette for the ggpubr companion panels (including jamovi global palette).
         .ggpubrPaletteFor = function(data, theme = NULL) {
             n <- private$.nGroupLevels(data, self$options$group)
@@ -1342,7 +1480,10 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (isTRUE(self$options$colorblindSafe)) {
                 return(grDevices::hcl.colors(n, palette = "viridis"))
             }
-            if (identical(self$options$ggpubrPalette, "jamovi")) {
+            # release 1.2.1 [MEDIUM]: a journal palette with fewer colours than groups drew the
+            #   extra groups in NA colour (invisible); fall back to the jamovi palette instead.
+            if (identical(self$options$ggpubrPalette, "jamovi") ||
+                isTRUE(private$.ggpubrPaletteTooSmall(n))) {
                 pal_name <- if (!is.null(theme) && !is.null(theme$palette)) theme$palette else "jmv"
                 return(jmvcore::colorPalette(n = n, pal = pal_name))
             }
@@ -1535,7 +1676,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                             levene_p <- levene_result$`Pr(>F)`[1]
                             if (!is.na(levene_p) && levene_p < 0.05) {
                                 msg_lev <- .fmt(
-                                    .("{var}: Variances differ significantly between groups (Unequal variances: Levene's test {pClause})."),
+                                    .("{var}: Variances differ significantly between groups (Unequal variances: Brown-Forsythe test, i.e. median-centered Levene, {pClause})."),
                                     var = htmltools::htmlEscape(var),
                                     pClause = private$.fmtPClause(levene_p, html = TRUE)
                                 )
@@ -1554,7 +1695,7 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                                             paste0("<br>", msg_eq),
                                             level = "strong",
                                             plain_notice = .fmt(
-                                                .("{var}: 'Equal variances' is enabled despite significant variance heterogeneity (Levene's {pClause}); untick 'Equal variances' to use Welch's test."),
+                                                .("{var}: 'Equal variances' is enabled despite significant variance heterogeneity (Brown-Forsythe test {pClause}); untick 'Equal variances' to use Welch's test."),
                                                 var = var,
                                                 pClause = private$.fmtPClause(levene_p, html = FALSE)
                                             )
@@ -2157,8 +2298,12 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     "ETI"
                 }
                 if (n_lev == 2L) {
+                    # release 1.2.1 [LOW]: name the direction of the posterior difference.
+                    lv <- levels(droplevels(as.factor(sub_v[[grp_col]])))
                     res_line <- .fmt(
-                        .("{method} comparing {var} across {nGroups} groups (n = {nObs}) yielded log_e(BF_01) = {logBf01}, posterior difference = {est} ({ci}% {ciMethod}: {ciLo} to {ciHi})."),
+                        .("{method} comparing {var} across {nGroups} groups (n = {nObs}) yielded log_e(BF_01) = {logBf01}, posterior difference ({first} minus {second}) = {est} ({ci}% {ciMethod}: {ciLo} to {ciHi})."),
+                        first = htmltools::htmlEscape(lv[1]),
+                        second = htmltools::htmlEscape(lv[2]),
                         method = method_lbl,
                         var = var_esc,
                         nGroups = n_lev,
@@ -2223,7 +2368,9 @@ jjbetweenstatsClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     if (opts$effsizetype %in% c("unbiased", "omega")) "partial \u03c9\u00b2" else "partial \u03b7\u00b2"
                 },
                 "nonparametric" = if (n_lev == 2L) "rank-biserial r" else "\u03b5\u00b2",
-                "robust" = if (n_lev == 2L) "robust d_AKP" else "explanatory \u03be",
+                "robust" = if (n_lev != 2L) "explanatory \u03be"
+                           else if ("akp.fallback" %in% names(row1)) "robust d_AKP (first-group winsorized SD)"
+                           else "robust d_AKP (pooled winsorized SD)",
                 "effect size"
             )
 

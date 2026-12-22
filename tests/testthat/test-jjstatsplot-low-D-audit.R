@@ -72,7 +72,7 @@ test_that("jjscatterstats subtitle and Bayes summary do not misreport degenerate
              estimate = 1, n = 10, statistic = Inf, df = 8, p.value = 0)
   dep1 <- function(x) gsub("\\s+", " ", paste(deparse(x), collapse = " "))
   expr <- dep1(sc$.buildPlotmathExpr(st, digits = 2L))
-  expect_match(expr, "italic(p) < \"0.01\"", fixed = TRUE)
+  expect_match(expr, "italic(p) < \"0.001\"", fixed = TRUE)  # the Summary's floor, max(dp, 3) (audit 2026-12-21)
   expect_false(grepl("\"0.00\"", expr, fixed = TRUE))
   st$p.value <- 0.2
   expect_match(dep1(sc$.buildPlotmathExpr(st, digits = 2L)), "italic(p) == \"0.20\"", fixed = TRUE)

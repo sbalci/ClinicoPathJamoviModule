@@ -61,7 +61,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (is.null(self$options$group) || !nzchar(self$options$group)) {
                     if (!is.null(self$options$dep) && nzchar(self$options$dep)) {
                         self$results$plot4$setTitle(
-                            paste0(self$options$dep, " by ", self$options$grvar)
+                            .fmt(.("{dep} by {split}"), dep = self$options$dep, split = self$options$grvar)
                         )
                     }
                 }
@@ -74,14 +74,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 if (!is.null(mydata) && grvar %in% names(mydata)) {
                     # Count panels with observations and bound the grouped raster canvas.
-                    split_values <- as.character(mydata[[grvar]])
-                    num_levels <- max(1L, length(unique(split_values[!is.na(split_values)])))
+                    num_levels <- .jjPanelCount(mydata[[grvar]])
                     group <- self$options$group
 
                     if (!is.null(group) && nzchar(group) && group %in% names(mydata)) {
-                        group_values <- as.character(mydata[[group]])
-                        num_levels_group <- max(1L,
-                            length(unique(group_values[!is.na(group_values)])))
+                        num_levels_group <- .jjPanelCount(mydata[[group]])
                         grouped_width <- min((num_levels + num_levels_group) * 600, 4096)
                         self$results$plot4$setSize(grouped_width, 450)
                     } else {
@@ -130,6 +127,12 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 digits <- 2L
             }
 
+            # Slice-label decimals, separate from the statistics' digits (as in jjbarstats).
+            digitsperc <- suppressWarnings(as.integer(self$options$digitsperc))
+            if (length(digitsperc) != 1L || is.na(digitsperc) || digitsperc < 0L || digitsperc > 2L) {
+                digitsperc <- 0L
+            }
+
             conflevel <- suppressWarnings(as.numeric(self$options$conflevel))
             if (length(conflevel) != 1L || is.na(conflevel) || conflevel < 0.50 || conflevel > 0.99) {
                 conflevel <- 0.95
@@ -145,6 +148,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 paired = isTRUE(self$options$paired),
                 label = label,
                 digits = digits,
+                digitsperc = digitsperc,
                 conflevel = conflevel,
                 proportiontest = isTRUE(self$options$proportiontest),
                 bfmessage = isTRUE(self$options$bfmessage),
@@ -240,13 +244,15 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 usage = .('Use when you want to visualize proportions of categorical outcomes and test for significant differences between groups. Ideal for diagnostic test results, treatment responses, or biomarker categories.'),
                 preset_label = .('Current configuration'),
                 output_label = .('What you\'ll get'),
-                outputs = .('Interactive pie charts with statistical test results, confidence intervals, and effect sizes. Optional grouped analysis for complex study designs.')
+                outputs = .('Pie charts with the statistical test, its effect size and confidence interval in the subtitle when requested. Optional Split By panels for stratified designs.')
             )
         },
         
         # ggpiestats routes parametric, nonparametric and robust alike to Pearson's
         # chi-squared, so the type label is not the name of the test.
         .testName = function(opts, data = NULL) {
+            # release 1.2.1 [LOW]: with the subtitle off no test is computed or shown.
+            if (!isTRUE(opts$resultssubtitle)) return(.("Descriptive statistics (no test shown)"))
             if (identical(opts$typestatistics, "bayes")) return(.("Bayesian contingency table analysis"))
             if (private$.isMcNemar()) return(.("McNemar's test without continuity correction"))
             if (!is.null(opts$group) && nzchar(opts$group)) {
@@ -258,6 +264,25 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 return(.("Pearson's chi-squared test of independence"))
             }
             .("Pearson's chi-squared goodness-of-fit test")
+        },
+
+        # audit 2026-12-21 [LOW]: with a grouping variable, the overall pie (plot1) still
+        # carries a goodness-of-fit test of the outcome. Name that test and its null, or
+        # NULL when plot1 shows no test.
+        .overallGofSentence = function(opts, data) {
+            has_group <- !is.null(opts$group) && nzchar(opts$group)
+            if (!has_group || !isTRUE(opts$resultssubtitle) || isTRUE(opts$paired) || is.null(opts$dep))
+                return(NULL)
+            method <- if (identical(opts$typestatistics, "bayes"))
+                .('a Bayesian goodness-of-fit proportion analysis')
+            else .("Pearson's chi-squared goodness-of-fit test")
+            outcome <- htmltools::htmlEscape(opts$dep)
+            if (!is.null(private$.applyRatioLengthGuard(opts$ratio, data, opts$dep)))
+                .fmt(.("The overall pie chart of {outcome} also tests its categories against the expected proportions entered ({ratio}), using {method}."),
+                     outcome = outcome, ratio = htmltools::htmlEscape(self$options$ratio), method = method)
+            else
+                .fmt(.("The overall pie chart of {outcome} also tests its categories against equal proportions, using {method}."),
+                     outcome = outcome, method = method)
         },
 
         # library-audit 2026-12-05 jjstatsplot [LOW] DONE: use whole-sentence .() templates with {} placeholders via .fmt()
@@ -295,11 +320,15 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
             }
 
+            gof <- private$.overallGofSentence(opts, df)
+            gof_info <- if (is.null(gof)) "" else paste0("<p>\u2022 ", gof, "</p>")
+
             glue::glue(
                 "<h4>{summary_title}</h4>
                 <p>\u2022 {dep_info}</p>
                 <p>\u2022 {group_info}</p>
                 <p>\u2022 {method_info}</p>
+                {gof_info}
                 <p>\u2022 {sample_info}</p>
                 <hr>",
                 summary_title = .('Analysis Configuration')
@@ -324,7 +353,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Check for small sample sizes
             if (!is.null(self$options$group) && self$options$group %in% names(df)) {
-                tryCatch({
+                check_error <- tryCatch({
                     # CRITICAL FIX #4: Use weighted contingency table if counts variable present
                     counts_var <- self$options$counts
                     if (!is.null(counts_var) && counts_var != "" && counts_var %in% names(df)) {
@@ -429,9 +458,13 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             )
                         }
                     }
-                }, error = function(e) {
-                    # Silently continue if table creation fails
-                })
+                    NULL
+                }, error = function(e) conditionMessage(e))
+                # audit 2026-12-21 [LOW]: a failed check is reported, never read as "no issue".
+                if (!is.null(check_error))
+                    warnings_list <- c(warnings_list,
+                        .fmt(.("The expected-count check could not run, so sparse cells were not checked: {msg}"),
+                             msg = htmltools::htmlEscape(check_error)))
             }
             
             # General assumptions
@@ -512,7 +545,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # release review 2026-12-06 [LOW]: this preset used to explain sensitivity and
                 # specificity, which this analysis never computes. Say what it does show.
                 "diagnostic" = .('For diagnostic tests: the pie charts show the outcome proportions within each group, and the test asks whether outcome and group are associated. This analysis does not compute sensitivity, specificity or predictive values; use a diagnostic test accuracy analysis for those.'),
-                "treatment" = .('For treatment response: Look for significant differences between treatment arms. Example: 45% response in Treatment A vs 25% in Treatment B with 100 patients per arm (p = 0.003, Cram\u00e9r\'s V = 0.21) lies between the small (0.10) and medium (0.30) landmarks for a 2 x 2 table. Whether a difference of this magnitude matters for patients is a judgement about the outcome, not a property of the statistic; on the count scale the same contrast is an absolute risk difference of 20 percentage points, i.e. a number needed to treat of 1/0.20 = 5.'),
+                "treatment" = .('For treatment response: Look for significant differences between treatment arms. Example: 45% response in Treatment A vs 25% in Treatment B with 100 patients per arm (p = 0.003, bias-corrected Cram\u00e9r\'s V = 0.20, as the subtitle shows) lies between the small (0.10) and medium (0.30) landmarks for a 2 x 2 table. Whether a difference of this magnitude matters for patients is a judgement about the outcome, not a property of the statistic; on the count scale the same contrast is an absolute risk difference of 20 percentage points, i.e. a number needed to treat of 1/0.20 = 5.'),
                 "biomarker" = .('For biomarker analysis: Examine distribution patterns across patient groups. Example: High biomarker expression in 65% of responders vs 30% in non-responders (p < 0.001, OR = 4.3, 95% CI 2.1 to 8.7) describes an association between expression and response in this sample. A cross-sectional association does not establish predictive value; that requires evaluation in an independent cohort.'),
                 .('Interpret results in the context of your specific research question and clinical setting. Focus on effect sizes alongside hypothesis-test statistics for clinical significance assessment.')
             )
@@ -578,7 +611,12 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 )
             }
 
-            general_guidance <- if (identical(opts$typestatistics, "bayes")) {
+            # release 1.2.1 [LOW]: the one-way (no grouping variable) Bayesian subtitle shows the
+            # Bayes factor and the prior concentration only - there is no credible interval to read.
+            general_guidance <- if (identical(opts$typestatistics, "bayes") &&
+                                    (is.null(opts$group) || !nzchar(opts$group))) {
+                .('Pie charts show proportions visually - larger slices represent higher frequencies. In this one-variable Bayesian analysis the subtitle reports the Bayes factor and the prior concentration only, with no credible interval; unlike a p-value, a Bayes factor can quantify relative evidence for either the null or the alternative hypothesis.')
+            } else if (identical(opts$typestatistics, "bayes")) {
                 .('Pie charts show proportions visually - larger slices represent higher frequencies. In Bayesian analysis, interpret the Bayes factor together with the posterior credible interval and the assumed prior; unlike a p-value, a Bayes factor can quantify relative evidence for either the null or the alternative hypothesis.')
             } else {
                 .('Pie charts show proportions visually - larger slices represent higher frequencies. A significance test reports how compatible the observed data are with the hypothesis of no group difference: a small p-value means data this extreme would be unusual if there were no difference. It is not the probability that the difference is due to chance, nor the probability that the null hypothesis is true, and a large p-value does not establish that the groups are the same. Report both the p-value and the effect size with its confidence interval for complete interpretation.')
@@ -665,6 +703,9 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                      outcome = htmltools::htmlEscape(self$options$dep))
             }
 
+            gof <- private$.overallGofSentence(opts, df)
+            if (!is.null(gof))
+                sample_description <- paste(sample_description, gof)
             if (show_proportion) {
                 sample_description <- paste(sample_description,
                     .("Within-group goodness-of-fit tests were displayed with unadjusted p-values."))
@@ -1002,7 +1043,48 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             d <- max(3L, as.integer(private$.effectiveOptionsList()$digits %||% 2L))
             if (p < 10^(-d)) paste0("p ", if (html) "&lt;" else "<", " ",
                                     formatC(10^(-d), format = "f", digits = d))
-            else paste0("p = ", formatC(p, format = "f", digits = d))
+            else paste0("p = ", .jjPValueNearCutoff(p, 0.05, d) %||% formatC(p, format = "f", digits = d))
+        },
+
+        # release 1.2.1 [MEDIUM]: a p that rounds onto 0.05 at the chosen digits (0.0455 -> "0.05")
+        # keeps enough decimals to show which side of the threshold it is on. Rewrites the
+        # `italic(p) == "<x>"` (or Fisher's `italic("p")["Fisher"] == "<x>"`) element of a subtitle.
+        .nearCutoffExpr = function(expr, p, digits) {
+            near <- .jjPValueNearCutoff(p, 0.05, as.integer(digits))
+            if (is.null(near) || !is.call(expr)) return(expr)
+            for (i in seq_along(expr)) {
+                el <- expr[[i]]
+                if (is.call(el) && identical(el[[1]], as.name("==")) && is.character(el[[3]]) &&
+                    grepl('^italic\\("?p"?\\)', paste(deparse(el[[2]]), collapse = ""))) {
+                    expr[[i]][[3]] <- near
+                    break
+                }
+            }
+            expr
+        },
+
+        # Same for a ggpiestats plot: the subtitle (from subtitle_df) and the per-bar
+        # proportion-test labels (layers carrying `.p.label`).
+        .nearCutoffPlot = function(plot, digits) {
+            sub_df <- plot$plot_env$subtitle_df
+            if (is.data.frame(sub_df) && nrow(sub_df) == 1L && "p.value" %in% names(sub_df) &&
+                !is.null(plot$labels$subtitle)) {
+                patched <- private$.nearCutoffExpr(plot$labels$subtitle, sub_df$p.value, digits)
+                if (!identical(patched, plot$labels$subtitle))
+                    plot <- plot + ggplot2::labs(subtitle = patched)
+            }
+            for (i in seq_along(plot$layers)) {
+                ld <- plot$layers[[i]]$data
+                if (!is.data.frame(ld) || !all(c(".p.label", "p.value") %in% names(ld))) next
+                near <- vapply(ld$p.value, function(p)
+                    .jjPValueNearCutoff(p, 0.05, as.integer(digits)) %||% NA_character_, character(1))
+                if (all(is.na(near))) next
+                lab <- as.character(ld$.p.label)
+                lab[!is.na(near)] <- sprintf("list(~italic(p)=='%s')", near[!is.na(near)])
+                ld$.p.label <- lab
+                plot$layers[[i]]$data <- ld
+            }
+            plot
         },
 
         # Build a replacement subtitle carrying Fisher's exact test.
@@ -1020,7 +1102,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # McNemar test (see .pairedDiscordant); Fisher assumes independent samples.
         .exactSubtitle = function(data, dep_var, group_var, counts_var = NULL,
                                   conf_level = 0.95, digits = 2L) {
-            private$.fisherResult(data, dep_var, group_var, counts_var, conf_level, digits)$expression
+            fx <- private$.fisherResult(data, dep_var, group_var, counts_var, conf_level, digits)
+            if (is.null(fx)) return(NULL)
+            # fisherExactSubtitle() prints p with max(3, digits) decimals.
+            private$.nearCutoffExpr(fx$expression, fx$data$p.value,
+                                    max(3L, as.integer(digits %||% 2L)))
         },
 
         # The whole fisherExactSubtitle() result (expression, data row, compared levels) or
@@ -1345,12 +1431,15 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (any(ratios <= 0))
                 return(list(error = sprintf(.("'%s' contains a zero or negative proportion."), ratio_string)))
 
+            # Any positive total is rescaled to sum to 1, as jjbarstats does ("1,1,2").
             total <- sum(ratios)
-            if (!is.finite(total) || abs(total - 1) > 0.001)
-                return(list(error = sprintf(.("'%s' sums to %s, but expected proportions must sum to 1."),
-                                            ratio_string, format(total, digits = 7))))
+            if (!is.finite(total))
+                return(list(error = sprintf(
+                    .("'%s' is not a list of numbers in the expected format. Enter finite, comma-separated values such as '0.5,0.5'."),
+                    ratio_string)))
 
             list(ratio = ratios / total,
+                 total = total,
                  rescaled = abs(total - 1) > sqrt(.Machine$double.eps))
         },
 
@@ -1419,7 +1508,15 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             group <- opts$group
 
             ratio_info <- opts$ratio_info
-            if (!is.null(ratio_info$error)) {
+            # The proportions feed only the goodness-of-fit subtitle and the per-group
+            # proportion tests (not run by a Bayesian analysis).
+            ratio_used <- isTRUE(opts$resultssubtitle) ||
+                (!is.null(group) && nzchar(group) && isTRUE(opts$proportiontest) &&
+                     !identical(opts$typestatistics, "bayes"))
+            if (length(ratio_info) > 0L && !ratio_used) {
+                private$.addNotice("INFO", .('Expected proportions not used'),
+                    .('Expected proportions are used only by the goodness-of-fit test in the subtitle and by the proportion tests, and neither is shown, so they were ignored.'))
+            } else if (!is.null(ratio_info$error)) {
                 private$.addNotice("WARNING", .('Expected proportions ignored'),
                     paste0(ratio_info$error, " ", .('Equal theoretical proportions were used instead.')))
             } else if (!is.null(opts$ratio) && !is.null(dep) && !is.null(prepared_data[[dep]])) {
@@ -1440,7 +1537,8 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                        dep, paste(sprintf("%s = %s", lv, signif(vals, 7L)), collapse = ", "))
                     if (isTRUE(ratio_info$rescaled))
                         private$.addNotice("INFO", .('Expected proportions rescaled'),
-                            paste(.("The supplied values were rescaled to sum to 1."), mapping))
+                            sprintf(.("'%s' sums to %s, so it was rescaled to sum to 1. %s"),
+                                    self$options$ratio, format(ratio_info$total, digits = 7), mapping))
                     else
                         private$.addNotice("INFO", .('Expected proportions'), mapping)
                 }
@@ -1449,7 +1547,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # "Nonparametric" and "Robust" in the Type of Statistic list imply a
             # different test, but for counts the plotting package runs exactly the
             # same frequentist test as "Parametric". Say which test ran, always.
-            if (opts$typestatistics %in% c("nonparametric", "robust")) {
+            if (opts$typestatistics %in% c("nonparametric", "robust") && isTRUE(opts$resultssubtitle)) {
                 type_title <- if (identical(opts$typestatistics, "robust")) .('Robust') else .('Nonparametric')
                 private$.addNotice("INFO", .('Same test as Parametric'),
                     sprintf(.('For counts, the \'%s\' choice does not change the test: the chart reports %s, exactly as with \'Parametric\'.'),
@@ -1682,8 +1780,10 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (isTRUE(self$options$messages)) {
                 opts <- private$.effectiveOptionsList()
                 private$.addNotice("INFO", .("Analysis settings"),
-                    sprintf(.("Effective statistical method: %s. Paired: %s. Confidence level: %.1f%%."),
-                            private$.testName(opts, prepared_data), opts$paired, 100 * opts$conflevel))
+                    .fmt(.("Effective statistical method: {method}. Paired: {paired}. Confidence level: {ci}%."),
+                         method = private$.testName(opts, prepared_data),
+                         paired = if (isTRUE(opts$paired)) .("Yes") else .("No"),
+                         ci = sprintf("%.1f", 100 * opts$conflevel)))
             }
             private$.renderNotices()
         },
@@ -1744,29 +1844,30 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # Assumptions and Copy-Ready Report agree with the plotted data.
             private$.generateClinicalPanels(prepared_data)
                     
-                    # Enhanced success message with timing and caching info
-                    cache_status <- if (private$.validation_passed && !is.null(private$.processedData)) {
-                        " (cached)"
-                    } else {
-                        " (fresh validation)"
-                    }
-                    
                     # Performance warnings
                     eff_opts <- private$.effectiveOptionsList()
                     perf_warning <- ""
                     if (identical(eff_opts$typestatistics, "bayes")) {
                         perf_warning <- paste0("<br> <b>", .('Performance Note:'), "</b> ", .('Bayesian analysis is computationally intensive.'), "<br>")
                     }
-                    
-                    # Build status message
-                    dep_info <- paste(.('Variable:'), htmltools::htmlEscape(self$options$dep))
-                    group_info <- if (!is.null(self$options$group) && self$options$group != "") {
-                        paste(",", .('grouped by'), htmltools::htmlEscape(self$options$group))
-                    } else { "" }
-                    split_info <- if (!is.null(self$options$grvar) && self$options$grvar != "") {
-                        paste(",", .('split by'), htmltools::htmlEscape(self$options$grvar))
-                    } else { "" }
-                    
+
+                    # Status message: whole translated sentences (audit 2026-12-21 [LOW]).
+                    dep_h <- htmltools::htmlEscape(self$options$dep)
+                    has_group <- !is.null(self$options$group) && self$options$group != ""
+                    has_split <- !is.null(self$options$grvar) && self$options$grvar != ""
+                    group_h <- if (has_group) htmltools::htmlEscape(self$options$group) else ""
+                    split_h <- if (has_split) htmltools::htmlEscape(self$options$grvar) else ""
+                    ready_line <- if (has_group && has_split) {
+                        .fmt(.('Pie chart analysis ready for {dep}, grouped by {group} and split by {split}.'),
+                             dep = dep_h, group = group_h, split = split_h)
+                    } else if (has_group) {
+                        .fmt(.('Pie chart analysis ready for {dep}, grouped by {group}.'), dep = dep_h, group = group_h)
+                    } else if (has_split) {
+                        .fmt(.('Pie chart analysis ready for {dep}, split by {split}.'), dep = dep_h, split = split_h)
+                    } else {
+                        .fmt(.('Pie chart analysis ready for {dep}.'), dep = dep_h)
+                    }
+
                     obs_count <- if (!is.null(self$options$counts) && nzchar(self$options$counts) &&
                                      self$options$counts %in% names(prepared_data) &&
                                      is.numeric(prepared_data[[self$options$counts]])) {
@@ -1775,21 +1876,17 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         nrow(prepared_data)
                     }
 
-                    todo <- glue::glue(
-                        "<br>{ready_msg} {dep_info}{group_info}{split_info}.<br>
-                        <br>{data_msg}: {obs_count} {obs_msg}{cache_status}.<br>
-                        <br>{method_msg}: {private$.testName(eff_opts, prepared_data)}.<br>
-                        {perf_warning}
-                        {if(prep_time > 0.1) paste0('<br>', prep_time_msg, ': ', prep_time, ' ', seconds_msg, '.<br>') else ''}
-                        <hr>",
-                        ready_msg = .('Pie chart analysis ready'),
-                        data_msg = .('Data prepared'),
-                        obs_msg = .('observations'),
-                        method_msg = .('Statistical method'),
-                        prep_time_msg = .('Preparation time'),
-                        seconds_msg = .('seconds')
-                    )
-                    
+                    todo <- paste0(
+                        "<br>", ready_line, "<br>",
+                        "<br>", .fmt(.("Data prepared: {nEffective} observations."), nEffective = obs_count), "<br>",
+                        "<br>", .fmt(.("Statistical method: {method}."),
+                                     method = private$.testName(eff_opts, prepared_data)), "<br>",
+                        perf_warning,
+                        if (prep_time > 0.1)
+                            paste0("<br>", .fmt(.("Preparation time: {time} seconds."), time = prep_time), "<br>")
+                        else "",
+                        "<hr>")
+
                     self$results$todo$setContent(todo)
 
                     # Emit the data-dependent notices HERE, in .run(). They were
@@ -1903,13 +2000,14 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     conf.level = options_data$conflevel,
                     legend.title = if (!identical(x1_col, dep)) dep else NULL,
                     digits = options_data$digits,
-                    digits.perc = options_data$digits,
+                    digits.perc = options_data$digitsperc,
                     proportion.test = options_data$proportiontest,
                     ggtheme = private$.getPlotTheme(ggtheme),
                     palette = private$.selectPalette(mydata, dep),
                     ggplot.component = NULL,
                     results.subtitle = options_data$resultssubtitle
                     )
+            plot1 <- private$.nearCutoffPlot(plot1, options_data$digits)
 
             if (isTRUE(options_data$resultssubtitle) &&
                 (statsSeedMatters(options_data$typestatistics, "contingency") ||
@@ -2026,7 +2124,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     conf.level = options_data$conflevel,
                     legend.title = if (!identical(x2_col, dep)) dep else NULL,
                     digits = options_data$digits,
-                    digits.perc = options_data$digits,
+                    digits.perc = options_data$digitsperc,
                     proportion.test = options_data$proportiontest,
                     ggtheme = private$.getPlotTheme(ggtheme),
                     palette = private$.selectPalette(mydata, dep),
@@ -2034,6 +2132,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     results.subtitle = options_data$resultssubtitle && (is.null(exact_sub) || isTRUE(options_data$bfmessage))
                 )
 
+            plot2 <- private$.nearCutoffPlot(plot2, options_data$digits)
             if (!is.null(exact_sub))
                 plot2 <- plot2 + ggplot2::labs(subtitle = exact_sub)
 
@@ -2177,7 +2276,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             paired = options_data$paired,
                             label = options_data$label,
                             digits = options_data$digits,
-                            digits.perc = options_data$digits,
+                            digits.perc = options_data$digitsperc,
                             conf.level = options_data$conflevel,
                             legend.title = lt4,
                             proportion.test = proportion_test,
@@ -2187,10 +2286,11 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             ggtheme = selected_theme,
                             palette = private$.selectPalette(sub_df, dep)
                         )
+                        p_tmp <- private$.nearCutoffPlot(p_tmp, options_data$digits)
                         if (!is.null(exact_sub)) p_tmp <- p_tmp + ggplot2::labs(subtitle = exact_sub)
                         p_tmp
                     } else {
-                        ggstatsplot::ggpiestats(
+                        private$.nearCutoffPlot(ggstatsplot::ggpiestats(
                             data = al4$data,
                             x = !!rlang::sym(x4_col),
                             y = NULL,
@@ -2200,7 +2300,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             paired = FALSE,
                             label = options_data$label,
                             digits = options_data$digits,
-                            digits.perc = options_data$digits,
+                            digits.perc = options_data$digitsperc,
                             conf.level = options_data$conflevel,
                             legend.title = lt4,
                             proportion.test = options_data$proportiontest,
@@ -2209,7 +2309,7 @@ jjpiestatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             title = paste0(grvar, ": ", lv),
                             ggtheme = selected_theme,
                             palette = private$.selectPalette(sub_df, dep)
-                        )
+                        ), options_data$digits)
                     }
                     plist[[length(plist) + 1L]] <- p_sub
                 }

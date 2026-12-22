@@ -70,6 +70,6 @@ test_that("arc diagrams describe paths within components and rank hubs across th
     expect_length(disconnected, 1L)
     expect_match(disconnected, "Betweenness counts shortest paths within components", fixed = TRUE)
     expect_match(disconnected, "across the whole network", fixed = TRUE)
-    expect_match(result$networkStats$content, "Highest Betweenness:</strong> B  ( 1 )", fixed = TRUE)
+    expect_match(result$networkStats$content, "Highest Betweenness:</strong> B (1)", fixed = TRUE)
     expect_match(result$reportSentence$content, "ranked across the whole network", fixed = TRUE)
 })

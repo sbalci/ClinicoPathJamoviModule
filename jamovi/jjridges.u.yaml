@@ -63,7 +63,7 @@ children:
             enable: (bandwidth:custom && !plot_type:histogram_ridges)
           - type: TextBox
             name: binwidth
-            label: Histogram bin width
+            label: Histogram bin width (0 = automatic)
             format: number
             enable: (plot_type:histogram_ridges)
   - type: CollapseBox
@@ -252,7 +252,7 @@ children:
             label: Sample sizes
           - type: CheckBox
             name: add_density_values
-            label: Peak (mode) X values
+            label: Peak (KDE mode) X values
           - type: TextBox
             name: custom_annotations
             label: Custom annotations

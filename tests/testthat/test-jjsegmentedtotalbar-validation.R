@@ -120,7 +120,9 @@ test_that("C11-C15: detailed_stats matches closed-form summary metrics on comple
   expect_equal(row_by_key(tb_det, "total")$value, 200, tolerance = 1e-10)
   expect_equal(row_by_key(tb_det, "min_pct")$percentage, 0.2, tolerance = 1e-10)
   expect_equal(row_by_key(tb_det, "max_pct")$percentage, 0.6, tolerance = 1e-10)
-  expect_equal(row_by_key(tb_det, "mean_pct")$percentage, 1 / 3, tolerance = 1e-10)
+    # release 1.2.1 review (2026-12-21): the Mean Percentage row was removed; its value is
+    # 1/K by construction for every dataset, so it carried no information.
+  expect_false("mean_pct" %in% gsub('^"|"$', "", rownames(tb_det)))
   expect_equal(row_by_key(tb_det, "most_variable")$details, "High")
 })
 
@@ -378,7 +380,8 @@ test_that("C22, C23: clinical_summary prose, XSS escaping, and clinical readines
   ))
   clin_txt <- strip_html(res$clinical_summary$content)
   expect_match(clin_txt, "examined 10 rows across 3 categories of Gréade sc", fixed = TRUE)
-  expect_match(clin_txt, "(N=10 rows; total cnt = 200)", fixed = TRUE)
+    # release 1.2.1 review (2026-12-21): the N clause now names cases for affirmed counts.
+  expect_match(clin_txt, "(N = 200 cases from 10 data rows)", fixed = TRUE)
   expect_match(clin_txt, "High was the predominant segment in Stage III (60.0%)", fixed = TRUE)
 
   # XSS escaping in factor levels
@@ -417,13 +420,13 @@ test_that("C22, C23: clinical_summary prose, XSS escaping, and clinical readines
   df_ex95 <- data.frame(cat = c("A", "A", "B", "B"), seg = c("S1", "S2", "S1", "S2"), cnt = c(95, 5, 50, 50))
   df_ex96 <- data.frame(cat = c("A", "A", "B", "B"), seg = c("S1", "S2", "S1", "S2"), cnt = c(96, 4, 50, 50))
   expect_false(grepl(
-    ">95%",
+    "more than 95%", # release 1.2.1 review (2026-12-21): INFO "Dominant Segments" wording
     notice_txt(suppressWarnings(jjsegmentedtotalbar(data = df_ex95, x_var = "cat", y_var = "cnt", fill_var = "seg", show_plot = FALSE))),
     fixed = TRUE
   ))
   expect_match(
     notice_txt(suppressWarnings(jjsegmentedtotalbar(data = df_ex96, x_var = "cat", y_var = "cnt", fill_var = "seg", show_plot = FALSE))),
-    ">95%", fixed = TRUE
+    "more than 95%", fixed = TRUE
   )
 })
 
@@ -538,7 +541,9 @@ test_that("VAL-jjsegmentedtotalbar-03 (C12, C14, C15, C21 / IR-03): empty (0%) s
   # library-audit 2026-12-05 jjstatsplot [LOW] DONE: detailed_stats uses typed percentage/details columns
   tb_det <- res$detailed_stats$asDF
   expect_equal(row_by_key(tb_det, "min_pct")$percentage, 0, tolerance = 1e-10)
-  expect_equal(row_by_key(tb_det, "mean_pct")$percentage, 1 / 3, tolerance = 1e-10)
+    # release 1.2.1 review (2026-12-21): the Mean Percentage row was removed; its value is
+    # 1/K by construction for every dataset, so it carried no information.
+  expect_false("mean_pct" %in% gsub('^"|"$', "", rownames(tb_det)))
   expect_match(strip_html(res$interpretation$content), "Most balanced category: ArmB", fixed = TRUE)
 
   # Single category K = 1 reports N/A for cross-category variability
@@ -609,7 +614,9 @@ test_that("VAL-jjsegmentedtotalbar-06 (C03, C06 / IR-08): missing-value handling
   ))
   expect_false(any(is.na(res_ina$composition_table$asDF$category)))
   expect_true("(Missing)" %in% res_ina$composition_table$asDF$category)
-  expect_equal(res_ina$statistical_tests$asDF$df[1], 2L)
+    # release 1.2.1 review (2026-12-21): the "(Missing)" category is displayed but kept
+    # out of every test, so the chi-square is on the 2x2 table of A/B (df = 1), not 3x2.
+  expect_equal(res_ina$statistical_tests$asDF$df[1], 1L)
 })
 
 test_that("VAL-jjsegmentedtotalbar-07 (C20, C23 / IR-09): standardized residuals reported for 2x3 and 3x2 tables", {
@@ -924,7 +931,10 @@ test_that("VAL-jjsegmentedtotalbar-13 (Review Fixes): Cramer's V, Fisher's exact
   expect_true(is.na(st_fe$cramers_v[2]))
   expect_equal(st_fe$p_value[2], fe_ref$p.value, tolerance = 1e-10)
   expect_equal(st_fe$statistic[2], unname(fe_ref$estimate), tolerance = 1e-10)
-  expect_match(st_fe$interpretation[2], "90% CI:", fixed = TRUE)
+    # release 1.2.1 review (2026-12-21): the OR clause now names its levels and reads
+    # "(90% CI lo to hi), the odds of 'Pos' (rather than 'Neg') in 'ArmA' relative to 'ArmB'".
+  expect_match(st_fe$interpretation[2], "(90% CI ", fixed = TRUE)
+  expect_match(st_fe$interpretation[2], "the odds of 'Pos' (rather than 'Neg') in 'ArmA' relative to 'ArmB'", fixed = TRUE)
 
   # 2. Notice priority ordering (STRONG_WARNING -> WARNING -> INFO) via native jmvcore::Notice
   fe_notices <- Filter(function(it) inherits(it, "Notice") && isTRUE(it$visible), res_fe$items)

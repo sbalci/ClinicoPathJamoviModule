@@ -433,7 +433,7 @@ test_that("[C17] Formatting options (digits, conflevel, label) control CI width 
 
   d_rare <- data.frame(dep = factor(c("Rare", rep("Common", 249)), levels = c("Rare", "Common")))
   p_rare <- capture_jjpie_plot(
-    ClinicoPath:::jjpiestatsOptions$new(dep = "dep", label = "percentage", digits = 2),
+    ClinicoPath:::jjpiestatsOptions$new(dep = "dep", label = "percentage", digitsperc = 2),
     d_rare, ".plot1"
   )
   expect_false(identical(p_rare$data$.label[p_rare$data$dep == "Rare"], "0%"))

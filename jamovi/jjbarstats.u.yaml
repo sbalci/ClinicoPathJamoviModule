@@ -96,6 +96,7 @@ children:
                 name: ratio
                 label: Expected proportions (e.g., 0.5,0.5)
                 format: string
+                enable: (proportiontest && !typestatistics:bayes)
   - type: CollapseBox
     label: Plot Appearance
     collapsed: true

@@ -71,7 +71,7 @@ const PRESETS = {
         color_palette: "clinical_colorblind",
         show_stats: true,
         test_type: "robust",
-        effsize_type: "g",
+        effsize_type: "cliff_delta",
         p_adjust_method: "fdr"
     },
     survival_time_distribution: {

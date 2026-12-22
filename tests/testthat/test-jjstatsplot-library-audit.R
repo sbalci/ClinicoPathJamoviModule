@@ -151,7 +151,8 @@ test_that("fixed-row jjstatsplot tables are scaffolded before .run()", {
                   v = stats::runif(n, 1, 10), x = stats::rnorm(n), yb = factor(sample(c("no", "yes"), n, TRUE)))
   st <- after_init("jjsegmentedtotalbar", d, x_var = "g", y_var = "v", fill_var = "f")
   expect_identical(st("detailed_stats"),
-                   c("categories", "segments", "total", "min_pct", "max_pct", "mean_pct", "most_variable"))
+                   c("categories", "segments", "total", "min_pct", "max_pct", "most_variable"))
+  # release 1.2.1 review (2026-12-21): the Mean Percentage row (1/K by construction) was removed.
 
   # library-audit 2026-09-16 jjstatsplot [LOW] DONE: linechart correlation table scaffolds its 4 fixed rows in .init()
   if (exists("linechartClass")) {
@@ -927,7 +928,9 @@ test_that("shipped jjstatsplot summary tables send numeric values in typed numer
   expect_equal(row_by_key(lc_df, "y_median")$value, stats::median(d_lc$y), tolerance = 1e-10)
   expect_equal(row_by_key(lc_df, "y_sd")$value, stats::sd(d_lc$y), tolerance = 1e-10)
   expect_match(row_by_key(lc_df, "group_names")$details, "Alpha")
-  expect_true(nzchar(row_by_key(lc_df, "y_range")$details))
+  # release 1.2.1 review (2026-12-21): the "Y Range" text row became numeric Y Minimum / Y Maximum rows
+  expect_equal(row_by_key(lc_df, "y_min")$value, min(d_lc$y), tolerance = 1e-10)
+  expect_equal(row_by_key(lc_df, "y_max")$value, max(d_lc$y), tolerance = 1e-10)
 
   # 2. lollipop::summary — unrounded numeric mean/median/SD, integer counts, text details
   d_lol <- data.frame(
@@ -967,7 +970,8 @@ test_that("shipped jjstatsplot summary tables send numeric values in typed numer
   props <- d_stb$val / unname(cat_totals[as.character(d_stb$cat)])
   expect_equal(row_by_key(stb_df, "min_pct")$percentage, min(props), tolerance = 1e-10)
   expect_equal(row_by_key(stb_df, "max_pct")$percentage, max(props), tolerance = 1e-10)
-  expect_equal(row_by_key(stb_df, "mean_pct")$percentage, mean(props), tolerance = 1e-10)
+  # release 1.2.1 review (2026-12-21): no Mean Percentage row: mean(props) is 1/K for every dataset.
+  expect_false("mean_pct" %in% gsub('^"|"$', "", rownames(stb_df)))
   expect_true(nzchar(row_by_key(stb_df, "most_variable")$details))
 
   # ProtoBuf serialization check (no NaN injected into inapplicable blank cells)
@@ -1910,7 +1914,9 @@ test_that("jjsegmentedtotalbar Fisher row omits an infinite or zero odds ratio",
   st2 <- run(d)$results$statistical_tests
   or <- st2$getCell("statistic", rowNo = 2)$value
   expect_true(is.numeric(or) && is.finite(or))
-  expect_match(as.character(st2$getCell("interpretation", rowNo = 2)$value), "OR =", fixed = TRUE)
+  # release 1.2.1 review (2026-12-21): the clause is spelled out as "conditional odds ratio = ..."
+  # and names the levels it compares.
+  expect_match(as.character(st2$getCell("interpretation", rowNo = 2)$value), "odds ratio =", fixed = TRUE)
 })
 
 # Defect 3: statsplot2 said missing rows "appear as an 'NA' stratum in the diagram" for long-format

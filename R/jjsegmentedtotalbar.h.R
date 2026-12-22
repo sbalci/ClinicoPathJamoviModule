@@ -762,7 +762,8 @@ jjsegmentedtotalbarBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
 #' @param color_palette Color palette for segment fills.
 #' @param show_percentages Whether to display percentage labels on segments.
 #' @param percentage_format Format for percentage display.
-#' @param show_counts Whether to display raw count values on segments.
+#' @param show_counts Whether to display the raw value of each segment (alone
+#'   or with its percentage).
 #' @param label_threshold Minimum percentage for showing labels (0-50
 #'   percent).
 #' @param orientation Orientation of the bars.
@@ -787,13 +788,17 @@ jjsegmentedtotalbarBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6
 #' @param y_is_count Affirm that the Value Variable is a frequency (a number
 #'   of cases), not a measurement. Required before a chi-square test can be run,
 #'   because the test treats the summed values as cell counts.
-#' @param show_statistical_tests Whether to perform chi-square tests for
-#'   proportion differences.
+#' @param show_statistical_tests Whether to run a Pearson chi-square test of
+#'   independence with Cramer's V (with a Panel Variable, a
+#'   Cochran-Mantel-Haenszel test plus one chi-square test per panel). Requires
+#'   y_is_count = TRUE.
 #' @param fisher_exact Whether to perform an exact Fisher contingency test
 #'   (recommended when expected cell counts are below 5).
 #' @param confidence_level Confidence level for statistical tests (0.80-0.99).
-#' @param exclude_missing Whether to exclude rows with missing values in key
-#'   variables.
+#' @param exclude_missing Whether to exclude rows with a missing category,
+#'   segment or panel value. When FALSE, they are shown as a '(Missing)'
+#'   category in the chart and composition table but are still excluded from the
+#'   statistical tests.
 #' @param showInterpretation Show plain-language chart interpretation panel.
 #' @param showSummary Show natural-language clinical summary and copy-ready
 #'   manuscript sentence.

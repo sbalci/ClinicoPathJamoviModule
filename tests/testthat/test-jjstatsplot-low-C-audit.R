@@ -206,12 +206,14 @@ test_that("jjwithinstats: a failed robust 3+ AKP recomputation omits the subtitl
   expect_false(grepl("'Effect size type' does not affect", msgs, fixed = TRUE))
 })
 
-test_that("jjwithinstats explains the robust 3+ effect size's direction and fixed 95% interval", {
+test_that("jjwithinstats explains the robust 3+ effect size's direction and its interval level", {
   set.seed(16)
   d <- data.frame(pre = rnorm(30, 10), post = rnorm(30, 11), fu = rnorm(30, 12))
   a <- lowC_run("jjwithinstats", d, dep1 = "pre", dep2 = "post", dep3 = "fu",
                 typestatistics = "robust", showExplanations = TRUE)
   txt <- lowC_text(a$results$explanations$content)
   expect_match(txt, "positive when values fall", fixed = TRUE)
-  expect_match(txt, "fixed 95% level, whatever the Confidence level option", fixed = TRUE)
+  # jjstatsplot 1.2.1: the AKP interval is now drawn at the chosen Confidence level
+  #   (it used to be a fixed 95%, which this test asserted).
+  expect_match(txt, "2000-draw percentile bootstrap at the chosen confidence level", fixed = TRUE)
 })

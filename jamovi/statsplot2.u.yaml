@@ -76,8 +76,6 @@ children:
         margin: large
         children:
           - type: CheckBox
-            name: forceContinuous
-          - type: CheckBox
             name: sampleLarge
           - type: TextBox
             name: sampleThreshold

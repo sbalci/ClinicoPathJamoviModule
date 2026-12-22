@@ -10,7 +10,9 @@ test_that("Type inference works correctly", {
   # Mock data
   df <- data.frame(
     y_cont = rnorm(50),
-    y_cat_small = rep(1:3, length.out=50), # Integer 1-3
+    # release 1.2.1 review (2026-12-21): category codes are categorical only as a factor
+    # (the measure type decides; a numeric 1-3 column is continuous).
+    y_cat_small = factor(rep(1:3, length.out=50)), # codes 1-3
     y_cat_factor = factor(rep(c("A","B"), 25)),
     group_factor = factor(rep(c("G1","G2"), 25))
   )
@@ -27,7 +29,7 @@ test_that("Type inference works correctly", {
   # Content is in module$ExplanationMessage$content
   
   exp_msg <- module$ExplanationMessage$content
-  expect_match(exp_msg, "bar chart", label = "Small integer should be inferred as factor (bar chart)")
+  expect_match(exp_msg, "bar chart", label = "Factor codes should give a bar chart")
 })
 
 test_that("Sampling notice is generated for large datasets", {

@@ -154,6 +154,52 @@ fixRobustPairedAKP <- function(res, data, x, y, subject, digits = 2L, tr = 0.2, 
     )
 }
 
+#' Two-group robust effect size on a ggbetweenstats figure, with the pooled winsorized SD
+#'
+#' ggbetweenstats(type = "robust") with two groups shows statsExpressions' AKP d scaled by
+#' the FIRST group's winsorized SD (`akp.effect(EQVAR = FALSE)`), so its size changes with
+#' the level order. Replaces it, in the subtitle and in the table `extract_stats()` reads,
+#' with the pooled-SD AKP (20% trimming, 2000-draw percentile bootstrap CI, seeded), and
+#' signs the Yuen t like the effect (first minus second group). The fix jjbetweenstats and
+#' jjdotplotstats carry since 1.2.1; statsplot2 drew the old value (module audit 2026-12-21).
+#'
+#' @param plot A single ggbetweenstats ggplot (one panel).
+#' @param x,y Column names of the group and the outcome in `plot$data`.
+#' @param seed Seed for the bootstrap CI.
+#' @return `plot`, patched when the pooled value could be computed, otherwise unchanged.
+#' @noRd
+#' @keywords internal
+.jjPooledAKPPlot <- function(plot, x, y, seed = 42L, digits = 2L) {
+    sub_df <- tryCatch(plot$plot_env$subtitle_df, error = function(e) NULL)
+    if (is.null(sub_df) || nrow(sub_df) != 1L || !"estimate" %in% names(sub_df)) return(plot)
+    d <- plot$data
+    if (is.null(d) || !all(c(x, y) %in% names(d))) return(plot)
+    g <- as.factor(d[[x]])
+    v <- d[[y]]
+    keep <- !is.na(g) & is.finite(v)
+    df <- data.frame(y = v[keep], g = droplevels(g[keep]))
+    if (nlevels(df$g) != 2L) return(plot)
+    cl <- if (is.finite(sub_df$conf.level[1])) sub_df$conf.level[1] else 0.95
+    akp <- tryCatch(
+        withr::with_seed(seed, WRS2::akp.effect(y ~ g, data = df, EQVAR = TRUE, tr = 0.2,
+                                                nboot = 2000L, alpha = 1 - cl)),
+        error = function(e) NULL)
+    if (is.null(akp) || !all(is.finite(c(akp$AKPeffect, akp$AKPci)))) return(plot)
+    res <- sub_df
+    res$estimate[1]  <- akp$AKPeffect
+    res$conf.low[1]  <- akp$AKPci[1]
+    res$conf.high[1] <- akp$AKPci[2]
+    res$statistic[1] <- sign(akp$AKPeffect) * abs(sub_df$statistic[1])
+    res$expression <- NULL
+    res <- tryCatch(
+        statsExpressions::add_expression_col(data = res, paired = FALSE, n = res$n.obs[1],
+                                             digits = digits, digits.df = digits),
+        error = function(e) NULL)
+    if (is.null(res)) return(plot)
+    assign("subtitle_df", res, envir = plot$plot_env)
+    plot + ggplot2::labs(subtitle = res$expression[[1]])
+}
+
 #' Fisher's exact test for a sparse 2x2 table, as a ggstatsplot-style subtitle and result row
 #'
 #' ggbarstats has no exact test, so on a 2x2 table with an expected count below 5 its
@@ -284,15 +330,30 @@ addSeedCaption <- function(plot, self, seed) {
     else if (a < 0.90) "strong" else "very_strong"
 }
 
-# Preserve the side of a reporting threshold when ordinary rounding obscures it.
+# Preserve the side of a reporting threshold when ordinary rounding obscures it. A non-zero
+# cutoff that itself rounds to 0 (0.05 at 0 decimals) cannot be "near" anything: every p below
+# 0.5 would match and p = 1e-5 printed "0.00" (module audit 2026-12-21). Cutoff 0 stays: it
+# keeps a small estimate's side of zero.
 .jjPValueNearCutoff <- function(p, cutoff, digits) {
     if (!is.finite(p) || !is.finite(cutoff) || p == cutoff ||
+        (cutoff != 0 && round(cutoff, digits) == 0) ||
         round(p, digits) != round(cutoff, digits))
         return(NULL)
     places <- max(digits, ceiling(-log10(abs(p - cutoff))))
     if (places > 15L)
         return(base::format(p, digits = 16L, trim = TRUE))
     sprintf("%.*f", as.integer(places), p)
+}
+
+# Number of Split By panels to size a plot for. jamovi calls .init() with the columns and their
+# factor levels but no rows, so an empty column falls back to its declared levels; with rows,
+# only the observed values count (release 1.2.1: grouped plots were always one panel wide).
+.jjPanelCount <- function(x) {
+    if (is.null(x)) return(1L)
+    if (length(x) == 0L)
+        return(max(1L, sum(!is.na(levels(x)))))
+    x <- as.character(x)
+    max(1L, length(unique(x[!is.na(x)])))
 }
 
 .jjNormalizeFactorNA <- function(x) {

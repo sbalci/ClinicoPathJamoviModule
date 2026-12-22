@@ -120,6 +120,9 @@ options:
           'Flanking' (f): Density on both sides.
           'Flanking 1x1' (f1x1): Paired flanking for 1x1 comparisons.
           'Flanking 2x2' (f2x2): Grouped flanking for 2x2 comparisons.
+          'Flanking 1x1' needs exactly two X-axis groups; 'Flanking' and 'Flanking 2x2' need
+          two X-axis groups split by a Fill variable with exactly two levels. Any other design
+          is drawn with the left layout and a note says so.
 
     - name: likert_mode
       title: Likert scale mode
@@ -415,7 +418,9 @@ options:
       default: itt
       description:
         R: >
-          Type of analysis population for clinical trials.
+          Label for the analysis population (Intention-to-Treat, Per-Protocol, Modified ITT,
+          As-Treated). It only labels the plot and report and adds a disclosure note; it does not
+          select, exclude or reweight any participant.
 
     # Biomarker Features
     - name: log_transform
@@ -424,7 +429,9 @@ options:
       default: false
       description:
         R: >
-          Apply log transformation to Y-axis values.
+          Analyse and plot the natural log of the Y-axis values, log(y), or log(y + 0.01) when
+          the variable contains zeros. Negative values are rejected. Change scores and responder
+          percentages still use the original values.
           
     - name: outlier_method
       title: Outlier handling
@@ -444,32 +451,36 @@ options:
           Method for handling outliers in the data.
           
     - name: show_cv_bands
-      title: CV percent bands
+      title: Relative tolerance bands (percent of mean)
       type: Bool
       default: false
       description:
         R: >
-          Display coefficient of variation bands for assay variability.
+          Display tolerance bands at the mean plus or minus a fixed percentage of the
+          absolute mean (for example 15 percent for analytical variability). These are
+          acceptance limits, not the coefficient of variation of the data.
           
     - name: cv_band_1
-      title: CV band 1 percentage
+      title: First band (percent of mean)
       type: Number
       min: 1
       max: 50
       default: 15
       description:
         R: >
-          First CV band percentage (typically 15 percent for analytical variability).
+          Half-width of the first band as a percentage of the absolute mean (typically 15
+          percent for analytical variability).
           
     - name: cv_band_2
-      title: CV band 2 percentage
+      title: Second band (percent of mean)
       type: Number
       min: 1
       max: 50
       default: 20
       description:
         R: >
-          Second CV band percentage (typically 20 percent for biological variability).
+          Half-width of the second band as a percentage of the absolute mean (typically 20
+          percent for biological variability).
 
     # Publication Options
     - name: p_value_position
@@ -478,7 +489,7 @@ options:
       options:
         - title: "Above Plot"
           name: above
-        - title: "In Legend"
+        - title: "In Caption"
           name: legend
         - title: "In Table"
           name: table
@@ -487,7 +498,8 @@ options:
       default: above
       description:
         R: >
-          Where to display p-values from group comparisons.
+          Where to show the group-comparison p-value: above the plot, in the plot caption,
+          only in the comparison table, or nowhere. The label names the test that produced it.
           
     - name: journal_style
       title: Journal style format
@@ -506,7 +518,8 @@ options:
       default: default
       description:
         R: >
-          Apply journal-specific formatting guidelines.
+          Approximate journal-like plot styling (base theme and font sizes only). It does not
+          implement any journal's full figure guidelines; check the target journal's instructions.
 
     # Report Generation
     - name: generate_report
@@ -515,7 +528,7 @@ options:
       default: false
       description:
         R: >
-          Generate comprehensive clinical analysis report.
+          Add a short English summary report (sample size, group summaries and the test result).
           
     - name: include_methods
       title: Methods section text

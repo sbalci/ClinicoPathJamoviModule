@@ -85,7 +85,8 @@ test_that("Lollipop threshold colors and extrema are local to compared values", 
     analysis <- module_cat_run("lollipop", data[seq_len(n), ], dep = "value", group = "group",
       conditionalColor = TRUE, colorThreshold = 0, aggregation = "none")
     summary <- analysis$results$summary$asDF
-    expect_identical(summary$details[summary$statistic == "Lowest Value Group"], "A")
+    # 1.2.1 release review: without aggregation the row names the single lowest value.
+    expect_identical(summary$details[summary$statistic == "Group With the Lowest Single Value"], "A")
     grDevices::pdf(NULL)
     tryCatch({
       expect_true(analysis$.__enclos_env__$private$.plot(analysis$results$plot,

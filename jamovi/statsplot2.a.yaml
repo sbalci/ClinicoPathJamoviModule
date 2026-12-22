@@ -9,15 +9,17 @@ jas: '1.2'
 weightsSupport: none
 
 description:
-    main: 'Automatically selects and generates the most appropriate statistical visualization based on variable data types. Features enhanced error messages with contextual guidance, robust data validation, and comprehensive fallback options. Supports both independent and repeated measures designs with various plot types including violin plots, scatter plots, bar charts, and alluvial diagrams.'
+    main: 'Automatically selects and generates the most appropriate statistical visualization based on variable data types (numeric variables are continuous; nominal and ordinal variables are categorical). Features enhanced error messages with contextual guidance, robust data validation, and comprehensive fallback options. Supports both independent and repeated measures designs with various plot types including violin plots, scatter plots, bar charts, and alluvial diagrams.'
     R:
         dontrun: true
         usage: |
-            # Continuous outcome across groups: Grade is stored as the numbers
-            # 1-3, so it is read as categorical (a notice says so) and a violin
-            # plot with a nonparametric comparison is drawn.
+            # Continuous outcome across groups. Grade is stored as the numbers
+            # 1-3; a numeric variable is analyzed as continuous, so convert it to
+            # a factor first. A violin plot with a nonparametric comparison is drawn.
+            histo <- histopathology
+            histo$Grade <- factor(histo$Grade)
             statsplot2(
-                data = histopathology,
+                data = histo,
                 dep = "Age",
                 group = "Grade",
                 distribution = "np",
@@ -26,7 +28,7 @@ description:
 
             # One panel per level of a third variable
             statsplot2(
-                data = histopathology,
+                data = histo,
                 dep = "Age",
                 group = "Grade",
                 grvar = "Sex"
@@ -120,21 +122,6 @@ options:
             Statistical approach: "p" = parametric, "np" = nonparametric, 
             "r" = robust, "bf" = Bayes factor.
 
-    - name: forceContinuous
-      title: Treat all numeric variables as continuous
-      type: Bool
-      default: false
-      description:
-          ui: >
-            By default a numeric variable with 15 or fewer distinct whole-number
-            values (scores, counts, grades) is analyzed as categorical. Enable to
-            analyze every numeric variable as continuous.
-          R: >
-            If TRUE, every numeric variable is treated as continuous. By default a
-            numeric variable with 15 or fewer distinct whole-number values is
-            treated as categorical (a notice reports this), which changes the
-            plot type and the test used.
-
     - name: alluvsty
       title: Alluvial plot style
       type: List
@@ -147,8 +134,9 @@ options:
       description:
           ui: Style for alluvial diagrams when comparing two categorical variables in repeated measures
           R: >-
-            Style for alluvial diagrams: "t1" = ggalluvial with stratum labels, 
-            "t2" = easyalluvial with automatic variable selection.
+            Style for alluvial diagrams: "t1" = ggalluvial with stratum labels,
+            "t2" = easyalluvial (alluvial_wide) of the selected variables, colored by the
+            first time point.
 
 
     - name: showSummary

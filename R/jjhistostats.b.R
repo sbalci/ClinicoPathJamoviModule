@@ -68,7 +68,9 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     set_if_default("centralityline", TRUE)
                     set_if_default("centralitytype", 'parametric')
                     set_if_default("showInterpretation", TRUE)
-                    set_if_default("bfMessage", TRUE)
+                    # release 1.2.1 [LOW]: was TRUE, but the Bayes factor needs "Statistical
+                    # results", which no preset switches on (see above) - the caption never appeared.
+                    set_if_default("bfMessage", FALSE)
                 } else if (preset == 'biomarkers') {
                     set_if_default("typestatistics", 'nonparametric')
                     set_if_default("centralityline", TRUE)
@@ -148,8 +150,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
 
                 grvar <-  self$options$grvar
 
-                gr_chr <- as.character(mydata[[grvar]])
-                num_levels <- max(1L, length(unique(gr_chr[!is.na(gr_chr)])))
+                num_levels <- .jjPanelCount(mydata[[grvar]])
 
                 # For grouped analysis, calculate width based on layout
                 ncol_estimate <- ceiling(sqrt(num_levels))
@@ -189,20 +190,25 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
 
                 vars <- self$options$dep
 
-                # VALIDATE NUMERIC VARIABLES - reject factors instead of blind conversion
+                # VALIDATE NUMERIC VARIABLES - reject factors instead of blind conversion.
+                # An Ordinal integer column (tumor grade, severity score) arrives as an
+                # ordered factor carrying its codes in the "values" attribute; toNumeric()
+                # recovers them, as jjcorrmat does. Only a nominal factor, or text with no
+                # numeric codes, is categorical.
                 factor_warnings <- character()
                 for (var in vars) {
-                    if (is.factor(self$data[[var]])) {
+                    col_v <- self$data[[var]]
+                    if (is.factor(col_v) &&
+                        !(is.ordered(col_v) && !is.null(attr(col_v, "values", exact = TRUE)))) {
                         factor_warnings <- c(factor_warnings, var)
                     }
                 }
 
-                # Stop if any factors detected
+                # Stop if any factors detected (.fmt neutralizes braces in a column name)
                 if (length(factor_warnings) > 0) {
-                    jmvcore::reject(
+                    jmvcore::reject(.fmt(
                         .("Histogram analysis requires numeric variables. The following variables are categorical: {vars}. Please select continuous numeric variables for histogram analysis."),
-                        vars = paste(factor_warnings, collapse = ", ")
-                    )
+                        vars = paste(factor_warnings, collapse = ", ")))
                 }
 
                 # Get the data - ggstatsplot handles NAs internally
@@ -243,6 +249,8 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
 
             .formatStatP = function(p, digits) {
                 if (length(p) == 0 || is.na(p)) return("NA")
+                near <- .jjPValueNearCutoff(p, 0.05, as.integer(digits))
+                if (!is.null(near)) return(near)
                 if (p < 10^(-digits)) {
                     formatC(p, digits = digits, format = "e")
                 } else {
@@ -428,6 +436,19 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 expr
             },
 
+            # release 1.2.1 [LOW]: a one-sided subtitle or Bayes caption looked exactly like a
+            # two-sided one once copied out of jamovi. Append the alternative as a last element.
+            .appendSideLabel = function(expr, alternative, test_value) {
+                if (!is.call(expr) || !identical(expr[[1]], as.name("list")) ||
+                    !alternative %in% c("greater", "less")) return(expr)
+                val <- base::format(test_value)
+                lbl <- if (identical(alternative, "greater"))
+                    .fmt(.("one-sided, H1: greater than {value}"), value = val)
+                else
+                    .fmt(.("one-sided, H1: less than {value}"), value = val)
+                as.call(c(as.list(expr), lbl))
+            },
+
             # Single-panel histogram generator shared by .plot and grouped .plot2
             .generateSingleHistogram = function(data, x_var, options_data, aesthetics_data, ggtheme = NULL, panel_title = NULL, forced_binwidth = NULL) {
                 private$.checkpoint(flush = FALSE)
@@ -568,6 +589,9 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                         }
                     }
                     if (stat_ran) private$.statsComputed <- TRUE
+                    p$labels$subtitle <- private$.appendSideLabel(p$labels$subtitle, alt, test_val)
+                    if (identical(stat_type, "parametric") && isTRUE(options_data$bfMessage))
+                        p$labels$caption <- private$.appendSideLabel(p$labels$caption, alt, test_val)
                 }
 
                 p
@@ -701,7 +725,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     max_bins <- 5000
                     for (v in self$options$dep) {
                         if (!v %in% names(self$data)) next
-                        x <- self$data[[v]]
+                        x <- jmvcore::toNumeric(self$data[[v]])
                         if (!is.numeric(x)) x <- suppressWarnings(as.numeric(as.character(x)))
                         x <- x[is.finite(x)]
                         if (length(x) < 2) next
@@ -976,7 +1000,9 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                             n = length(var_data), var = htmltools::htmlEscape(var)))
                     }
                     
-                    # Extreme outlier detection (values beyond 3 MAD from median)
+                    # Values beyond 3 scaled MAD from the median. The rule is symmetric, so in a
+                    # right-skewed biomarker it flags genuine tail values; the wording says so
+                    # instead of calling them errors.
                     if (length(var_data) > 5) {
                         med <- median(var_data)
                         mad_val <- mad(var_data)
@@ -985,11 +1011,11 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                             if (outliers > 0) {
                                 warnings <- c(warnings, if (outliers == 1)
                                     .fmt(
-                                        .("Detected 1 extreme outlier in '{var}' (more than 3 scaled MAD from the median). Consider reviewing data quality, or using the robust method."),
+                                        .("One value in '{var}' lies more than 3 scaled MAD from the median. In a skewed variable this can be a genuine tail value rather than an error: check it against the source record before excluding it, or use the robust method."),
                                         var = htmltools::htmlEscape(var))
                                 else
                                     .fmt(
-                                        .("Detected {n} extreme outliers in '{var}' (more than 3 scaled MAD from the median). Consider reviewing data quality, or using the robust method."),
+                                        .("{n} values in '{var}' lie more than 3 scaled MAD from the median. In a skewed variable these can be genuine tail values rather than errors: check them against the source records before excluding any, or use the robust method."),
                                         n = outliers, var = htmltools::htmlEscape(var)))
                             }
                         }
@@ -1085,12 +1111,11 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 }
                 if (nzchar(self$options$title) &&
                     (length(self$options$dep) > 1 || !is.null(self$options$grvar))) {
-                    warnings <- c(warnings, paste0(
+                    warnings <- c(warnings,
                         if (length(self$options$dep) > 1)
-                            .("<strong>Your title was not used.</strong> With more than one variable selected, each panel is titled by its own variable,")
+                            .("<strong>Your title was not used.</strong> With more than one variable selected, each panel is titled by its own variable, so a single title would be stamped on all of them. Select one variable with no Split by variable to use your own title.")
                         else
-                            .("<strong>Your title was not used.</strong> With a Split by variable, each panel is titled by its own group,"),
-                        " ", .("so a single title would be stamped on all of them. Select one variable with no Split by variable to use your own title.")))
+                            .("<strong>Your title was not used.</strong> With a Split by variable, each panel is titled by its own group, so a single title would be stamped on all of them. Select one variable with no Split by variable to use your own title."))
                 }
                 if (nzchar(self$options$xlab) && length(self$options$dep) > 1) {
                     warnings <- c(warnings, .("<strong>Your X-axis label was not used.</strong> With more than one variable selected, each panel is labeled with its own variable name."))
@@ -1120,15 +1145,22 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                             var = htmltools::htmlEscape(var), used = n_used, total = n_total,
                             pct = base::format(round(100 * (n_total - n_used) / n_total, 1))))
                 }
+                # release 1.2.1 [LOW]: the grouped plot needs a value AND a group, so count rows
+                # complete on both, per variable (the old line counted the group variable alone).
                 if (!is.null(self$options$grvar) && self$options$grvar %in% names(data)) {
                     gv <- self$options$grvar
-                    n_g_total <- length(data[[gv]])
-                    n_g_used  <- sum(!is.na(data[[gv]]))
-                    if (n_g_used < n_g_total)
-                        dropped <- c(dropped, .fmt(
-                            .("{var} (grouped plot): n = {used} of {total} ({pct}% missing)"),
-                            var = htmltools::htmlEscape(gv), used = n_g_used, total = n_g_total,
-                            pct = base::format(round(100 * (n_g_total - n_g_used) / n_g_total, 1))))
+                    has_grp <- !is.na(as.character(data[[gv]]))
+                    for (var in variables) {
+                        if (!var %in% names(data)) next
+                        n_g_total <- length(data[[var]])
+                        n_g_used  <- sum(has_grp & !is.na(data[[var]]))
+                        if (n_g_used < n_g_total && any(!has_grp))
+                            dropped <- c(dropped, .fmt(
+                                .("{var} by {group} (grouped plot): n = {used} of {total} ({pct}% missing)"),
+                                var = htmltools::htmlEscape(var), group = htmltools::htmlEscape(gv),
+                                used = n_g_used, total = n_g_total,
+                                pct = base::format(round(100 * (n_g_total - n_g_used) / n_g_total, 1))))
+                    }
                 }
                 if (length(dropped) > 0)
                     warnings <- c(warnings, WARNING = .fmt(
@@ -1144,26 +1176,12 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                 # release review 2026-12-06 [LOW]: a message is named with its notice severity where it
                 #   is created (STRONG_WARNING / WARNING; unnamed = INFO); .run() reads the names.
                 
-                # Bayesian analysis performance warning
-                if (!is.null(options$typestatistics) && options$typestatistics == "bayes") {
-                    n_rows <- nrow(data)
-                    
-                    if (n_rows > 1000) {
-                        warnings <- c(warnings, WARNING = .fmt(
-                            .("<strong>Slow computation:</strong> a Bayesian analysis of {n} rows may take several minutes. Consider the parametric or nonparametric method for faster results."),
-                            n = n_rows))
-                    } else if (n_rows > 500) {
-                        warnings <- c(warnings, .fmt(
-                            .("<strong>Performance note:</strong> a Bayesian analysis of {n} rows may take 30 to 60 seconds. Wait for it, or switch to a faster method."),
-                            n = n_rows))
-                    } else {
-                        warnings <- c(warnings,
-                            .("<strong>Bayesian analysis:</strong> this method gives richer uncertainty quantification but takes 15 to 30 seconds to compute. The parametric or nonparametric method returns instant results."))
-                    }
-                    
-                    # Additional Bayesian guidance
+                # Bayesian guidance, only when a Bayesian test is actually run (Statistical
+                # results on). No timing claim: a one-sample Bayes factor on a few hundred
+                # rows takes well under a second.
+                if (identical(options$typestatistics, "bayes") && isTRUE(options$resultssubtitle)) {
                     warnings <- c(warnings,
-                        .("<strong>Faster frequentist options:</strong> the one-sample t-test concerns the mean. The Wilcoxon signed-rank test assumes symmetry for a location-shift interpretation. These methods answer different questions from the Bayesian analysis."))
+                        .("<strong>Frequentist alternatives:</strong> the one-sample t-test concerns the mean. The Wilcoxon signed-rank test assumes symmetry for a location-shift interpretation. These methods answer different questions from the Bayesian analysis."))
                 }
                 
                 # Large dataset general warning
@@ -1309,8 +1327,9 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                             .("<strong>Central tendency:</strong> mean = {mean}, median = {median}"),
                             mean = private$.formatDescNum(mean_val),
                             median = private$.formatDescNum(median_val)), "</li>",
-                        "<li>", .fmt(.("<strong>Variability:</strong> SD = {sd}"),
-                                                sd = private$.formatDescNum(sd_val)), "</li>",
+                        "<li>", .fmt(.("<strong>Variability:</strong> SD = {sd}, IQR = {iqr}"),
+                                     sd = private$.formatDescNum(sd_val),
+                                     iqr = private$.formatDescNum(stats::IQR(var_data))), "</li>",
                         "<li><strong>", .("Distribution shape:"), "</strong> ", shape_text, "</li>",
                         normality_text,
                         "<li><strong>", .("Clinical implications:"), "</strong> ", implications_text, "</li>",
@@ -1334,7 +1353,7 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                         "<li>", .("Consider outliers and their clinical significance."), "</li>",
                         "<li>", .("For biomarker data, evaluate reference ranges and clinical cut-offs."), "</li>",
                         "<li>", .("Use a Split by variable to compare distributions between clinical subgroups."), "</li>",
-                        "<li>", .("Verify normality assumptions with formal statistical tests before using parametric methods."), "</li>",
+                        "<li>", .("Judge normality from the histogram and the shape of the data rather than from a significance test alone; with moderate samples the t-test tolerates mild departures, and a markedly skewed variable is better summarized by its median and IQR."), "</li>",
                         "</ul></div>"
                     )
                     return(full_interpretation)
@@ -1476,12 +1495,8 @@ jjhistostatsClass <- if (requireNamespace('jmvcore'))
                     # Validate inputs BEFORE touching any result panel so jamovi preserves its
                     # greyed-out prior result presentation on reject() (guide Section 5 Round 8).
                     validation_result <- private$.validateInputs()
-                    if (!validation_result$valid) {
-                        # Only show error for actual data problems, not missing variables
-                        if (!grepl("Please select at least one variable", validation_result$message)) {
-                            jmvcore::reject(validation_result$message)
-                        }
-                    }
+                    if (!validation_result$valid)
+                        jmvcore::reject(validation_result$message)
 
                     # Hide onboarding welcome once active analysis begins.
                     self$results$todo$setContent("")

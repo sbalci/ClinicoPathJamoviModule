@@ -359,7 +359,11 @@ test_that("C23 & C24: centrality coordinates match exact sample summaries and gg
   eb_df <- Filter(function(df) all(c("ymin", "ymax") %in% names(df)) && nrow(df) == 3L, b_ln$data)[[1]]
   eb_df <- eb_df[order(eb_df$x), , drop = FALSE]
   means <- c(mean(x1), mean(x2), mean(x3))
-  ses   <- c(stats::sd(x1), stats::sd(x2), stats::sd(x3)) / sqrt(20)
+  # Since 2026-12-22 the bars are 1 within-subject SE (Cousineau-Morey): remove each subject's
+  # mean, add the grand mean, then scale the SE by sqrt(J / (J - 1)).
+  m  <- cbind(x1, x2, x3)
+  nm <- m - rowMeans(m) + mean(m)
+  ses <- unname(apply(nm, 2, stats::sd)) / sqrt(20) * sqrt(3 / 2)
   expect_equal(c(eb_df$ymin, eb_df$ymax), c(means - ses, means + ses), tolerance = 1e-8)
 })
 
@@ -402,12 +406,14 @@ test_that("C25 (VAL-jjwithinstats-04 / IR-04): companion ggpubrPlot refuses n < 
 })
 
 test_that("C26 (VAL-jjwithinstats-02 / IR-02): companion ggpubrPlot 2-group Wilcoxon test agrees with documented normal approximation in main plot and pairedChanges", {
-  # Oracle: stats::wilcox.test(exact = FALSE, correct = TRUE) -> p = 0.05191 ('ns') at n=7, W+=26
+  # Oracle: stats::wilcox.test(exact = FALSE, correct = TRUE) -> p = 0.05191 at n=7, W+=26
   skip_if_not_installed("ggpubr")
   d7 <- data.frame(Pre = rep(20, 7), Post = 20 + c(1.5, -2.5, 3.5, 4.5, 5.5, 6.5, 7.5))
   gg7 <- jw_val_render_ggpubr(d7, dep1 = "Pre", dep2 = "Post", typestatistics = "nonparametric",
                               addGGPubrPlot = TRUE, ggpubrPlotType = "boxplot", ggpubrAddStats = TRUE)
-  expect_equal(as.character(ggplot2::ggplot_build(gg7$plot)$data[[2]]$p.signif[1]), "ns")
+  # module audit 2026-12-21 [LOW]: the label is the p-value, not significance stars ("ns")
+  lbl <- unlist(lapply(ggplot2::ggplot_build(gg7$plot)$data, function(x) x$label))
+  expect_equal(lbl, "p = 0.0519")
 })
 
 test_that("C26 (VAL-jjwithinstats-09 / IR-12): ggpubrPlot 3-group small p-value subtitle avoids 'p = <1e-04' double operator", {

@@ -665,7 +665,9 @@ jjscatterstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #' @param labelvar Optional variable to label points. Uses ggrepel to avoid
 #'   overlapping labels.
 #' @param showRugPlot Add rug plot along axes to show data distribution.
-#' @param marginalType Add marginal distribution plots using ggExtra package.
+#' @param marginalType Add marginal distribution plots using the ggExtra
+#'   package. Applies only to the Plot with Aesthetics panel; the main plot uses
+#'   the Marginal histograms option.
 #' @param smoothMethod Method for the fitted smooth trend line on the scatter
 #'   plots.
 #' @param typestatistics Choose based on your data distribution. Pearson
@@ -682,8 +684,9 @@ jjscatterstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   alongside the posterior median and highest-density credible interval at the
 #'   selected confidence level.
 #' @param seed Random seed for the statistics computed by resampling or
-#'   posterior sampling (robust tests, Bayesian estimates, and some
-#'   nonparametric effect-size intervals). The plot caption names the seed
+#'   posterior sampling (the robust bootstrap confidence interval and the
+#'   Bayesian posterior estimates, including the Bayes factor caption). Spearman
+#'   and Pearson results do not depend on it. The plot caption names the seed
 #'   whenever it affected the numbers shown. The default reproduces the previous
 #'   fixed behavior.
 #' @param mytitle Optional custom plot title. When empty, a default title is
@@ -698,7 +701,8 @@ jjscatterstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   (coefficient, confidence or credible interval, p-value or Bayes factor, and
 #'   sample size) on the plots.
 #' @param conflevel Confidence level for confidence intervals (between 0.50
-#'   and 0.999).
+#'   and 0.999). The Summary judges statistical significance at alpha = 1 -
+#'   confidence level.
 #' @param bfmessage Adds a caption below the plot reporting log(BF01), the
 #'   Bayes factor in favor of the NULL hypothesis of no association. Note the
 #'   direction: BF01 is the RECIPROCAL of the more commonly quoted BF10, so a
@@ -729,10 +733,14 @@ jjscatterstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   p-value or Bayes factor, sample size, and clinical magnitude/direction
 #'   interpretation.
 #' @param showExplanations Show explanations of the statistical results
-#' @param clinicalPreset Clinical analysis preset. An explicitly selected
-#'   preset keeps its preset settings for R callers; use clinicalPreset =
-#'   "custom" for manual settings. In jamovi, editing a preset-owned control
-#'   automatically selects Custom.
+#' @param clinicalPreset Clinical analysis preset. For R callers a preset
+#'   other than "custom" overrides the options it owns, even when they are
+#'   passed explicitly in the same call: "biomarker_correlation" sets
+#'   typestatistics = "nonparametric"; "treatment_response_analysis" sets
+#'   typestatistics = "robust" and marginal = TRUE; "publication_ready" sets
+#'   originaltheme = TRUE and resultssubtitle = TRUE. Use clinicalPreset =
+#'   "custom" to set those options yourself. In jamovi, editing a preset-owned
+#'   control automatically selects Custom.
 #' @return A results object containing:
 #' \tabular{llllll}{
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr

@@ -401,8 +401,8 @@ jjbarstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' Bar charts of one or more categorical outcomes by a grouping variable, with 
 #' the test in the subtitle: Pearson's chi-squared, Fisher's exact test on a 
 #' sparse 2x2 table, McNemar's test for paired data, or a Bayesian contingency 
-#' analysis. Wraps ggstatsplot::ggbarstats and 
-#' ggstatsplot::grouped_ggbarstats.
+#' analysis. Wraps ggstatsplot::ggbarstats; with Split By, one ggbarstats 
+#' panel is drawn per level and the panels are combined.
 #' 
 #'
 #' @examples
@@ -437,7 +437,8 @@ jjbarstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param resultssubtitle Display statistical test results in plot subtitle.
 #'   Disabling improves performance significantly.
 #' @param paired Logical indicating whether data came from a within-subjects
-#'   or repeated measures design study. If TRUE, McNemar's test  will be used.
+#'   or repeated measures design study. If TRUE, McNemar's test will be used
+#'   (frequentist analyses only; the Bayesian analysis has no paired version).
 #'   If FALSE, Pearson's chi-square test will be used.
 #' @param label What information needs to be displayed on the label  in each
 #'   bar segment.
@@ -445,8 +446,9 @@ jjbarstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param digitsperc Number of decimal places for percentage labels.
 #' @param proportiontest Decides whether proportion test for x variable is to
 #'   be  carried out for each level of y.
-#' @param bfmessage Display Bayes Factor in favor of the null hypothesis.
-#'   Only relevant for parametric test.
+#' @param bfmessage Display a Bayes factor in favor of the null hypothesis as
+#'   a caption. Shown only for an unpaired, non-Bayesian analysis with the
+#'   statistical results subtitle switched on.
 #' @param conflevel Confidence/credible interval level.
 #' @param ratio A comma-separated list of expected proportions for the
 #'   proportion test  (should sum to 1). For example: '0.5,0.5' for two equal

@@ -5,7 +5,7 @@ const PRESETS = {
         "centralitytype": "parametric",
         "showInterpretation": true,
         "confLevel": 0.95,
-        "bfMessage": true,
+        "bfMessage": false,
         "changebinwidth": false,
         "binfill": "#87CEEB",
         "bincolor": "#4682B4",

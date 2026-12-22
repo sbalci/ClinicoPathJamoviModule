@@ -54,9 +54,30 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # release review 2026-12-06 [LOW]: effect-size-only skips (the test itself ran) kept apart from
         # .testWarnings so they are not headed "Some comparisons could not be computed". Reset in .generateTests.
         .effectSizeWarnings = character(0),
-        # Cached repeated-ID warning captured in .init() before jmvcore::Analysis$run()
-        # subsets self$data to only the selected OptionVariable columns.
-        .repeatedIdWarning = NULL,
+
+        # Display labels for option values shown in notices and panels (raw values such as
+        # "density_ridges" are not words a user reads, and cannot be translated).
+        .plotTypeLabel = function() {
+            switch(private$.option("plot_type"),
+                ridgeline               = .("Basic Ridgeline"),
+                density_ridges          = .("Density Ridges"),
+                density_ridges_gradient = .("Density with Gradient"),
+                histogram_ridges        = .("Histogram Ridges"),
+                violin_ridges           = .("Violin Ridges"),
+                private$.option("plot_type"))
+        },
+        .testTypeLabel = function() {
+            switch(private$.option("test_type"),
+                parametric    = .("Parametric"),
+                nonparametric = .("Non-parametric"),
+                robust        = .("Robust"),
+                bayes         = .("Bayesian"),
+                private$.option("test_type"))
+        },
+        .comparisonLabel = function(group1, group2, stratum_label = "") {
+            label <- .fmt(.("{first} vs {second}"), first = group1, second = group2)
+            if (nzchar(stratum_label)) paste0(label, " (", stratum_label, ")") else label
+        },
 
         .addNotice = function(type, title, content) {
             if (isTRUE(private$.suppressNotices))
@@ -246,8 +267,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
             if (identical(private$.option("plot_type"), "histogram_ridges")) {
                 binw_val <- private$.option("binwidth")
-                if (!is.numeric(binw_val) || length(binw_val) != 1L || !is.finite(binw_val) || binw_val <= 0) {
-                    jmvcore::reject(.("Histogram binwidth must be a finite positive number."))
+                if (!is.numeric(binw_val) || length(binw_val) != 1L || !is.finite(binw_val) || binw_val < 0) {
+                    jmvcore::reject(.("Histogram bin width must be 0 (automatic) or a finite positive number."))
                 }
             }
 
@@ -305,7 +326,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             small_groups <- group_counts[group_counts < private$.MIN_GROUP_SIZE]
             if (length(small_groups) > 0) {
                 warnings <- c(warnings, .fmt(
-                    .("Groups with fewer than {min} observations may show unreliable density estimates: {groups}"),
+                    .("Groups with fewer than {min} observations cannot give a reliable density and may not be drawn at all: {groups}. Enable Data points to show their observations."),
                     min = private$.MIN_GROUP_SIZE, groups = paste(names(small_groups), collapse = ", ")))
             }
             
@@ -416,10 +437,11 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             summary <- paste0(
                 "<div class='clinical-summary' style='background-color: rgba(138, 155, 172, 0.06); border-left:4px solid #007bff; padding:15px; margin:10px 0; color: inherit;'>",
                 "<h4 style='color:#007bff; margin-top:0;'>", .("Clinical Summary"), "</h4>",
-                "<p><strong>", .("Analysis:"), "</strong> ", .("Ridge plot comparing the distribution of"), " <strong>",
-                x_var_safe, "</strong> ", .("across"), " <strong>", n_groups, " ", .("groups"), "</strong> ", .("defined by"), " <strong>",
-                y_var_safe, "</strong>.</p>",
-                "<p><strong>", .("Sample:"), "</strong> n = ", n_total, " ", .("total observations across all groups"), ".</p>"
+                "<p><strong>", .("Analysis:"), "</strong> ",
+                .fmt(.("Ridge plot comparing the distribution of <strong>{xvar}</strong> across <strong>{n} groups</strong> defined by <strong>{yvar}</strong>."),
+                     xvar = x_var_safe, n = n_groups, yvar = y_var_safe), "</p>",
+                "<p><strong>", .("Sample:"), "</strong> ",
+                .fmt(.("n = {n} total observations across all groups."), n = n_total), "</p>"
             )
             
             # Add interpretation guidance
@@ -448,7 +470,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(self$options$fill_var) && "fill" %in% names(data)) {
                 grouping_vars <- c(grouping_vars, "fill")
             }
-            if (!is.null(self$options$facet_var) && "facet" %in% names(data)) {
+            if (!is.null(self$options$facet_var) && "facet" %in% names(data) &&
+                !identical(self$options$facet_var, self$options$fill_var)) {
                 grouping_vars <- c(grouping_vars, "facet")
             }
 
@@ -541,7 +564,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "<ul>",
                 "<li><strong>", .("Ridge Width:"), "</strong> ", .("Wide = high variability; Narrow = consistent values within group"), "</li>",
                 "<li><strong>", .("Ridge Position:"), "</strong> ", .("Left-shifted = lower values; Right-shifted = higher values"), "</li>",
-                "<li><strong>", .("Ridge Height:"), "</strong> ", .("Indicates probability density (taller = more observations in that range)"), "</li>",
+                "<li><strong>", .("Ridge Height:"), "</strong> ", .("Relative density within each group: every ridge encloses the same area whatever its sample size, so a small, tightly clustered group can be drawn taller than a large group. Height is not a count; enable Sample size to show each n"), "</li>",
                 "<li><strong>", .("Multiple Peaks:"), "</strong> ", .("May indicate distinct subpopulations or bimodal distributions"), "</li>",
                 "<li><strong>", .("Overlap:"), "</strong> ", .("Substantial overlap = similar distributions; Separation = distinct patterns"), "</li>",
                 "<li><strong>", .("Skewness:"), "</strong> ", .("Asymmetric ridges indicate skewed data (common in pathology measurements)"), "</li>",
@@ -615,7 +638,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             html <- paste0(
                 "<div style='background-color: rgba(255, 202, 33, 0.23); border-left:4px solid #ffc107; padding:15px; margin:10px 0; color: inherit;'>",
                 "<h3 style='color:#856404; margin-top:0;'> ", .("Statistical Assumptions &amp; Caveats"), "</h3>",
-                "<p><strong>", .("Selected Test Type:"), "</strong> ", htmltools::htmlEscape(tools::toTitleCase(gsub("_", " ", test_type))), "</p>"
+                "<p><strong>", .("Selected Test Type:"), "</strong> ", htmltools::htmlEscape(private$.testTypeLabel()), "</p>"
             )
 
             if (test_type == "parametric") {
@@ -633,7 +656,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 html <- paste0(html,
                     "<h4 style='color:#856404;'>", .("Non-parametric Test Assumptions"), "</h4>",
                     "<ul>",
-                    "<li><strong>", .("Independence:"), "</strong> ", .("Each observation must be independent. This is still required for non-parametric tests."), "</li>",
+                    "<li><strong>", .("Independence:"), "</strong> ", .("Each observation must be independent (one row per subject). This is still required for non-parametric tests."), "</li>",
                     "<li><strong>", .("Ordinal or Continuous Data:"), "</strong> ", .("Variables should be at least ordinal scale."), "</li>",
                     "<li><strong>", .("Similar Distributions:"), "</strong> ", .("For Mann-Whitney/Wilcoxon, groups should have similar distribution shapes (ridges with similar shapes but different positions) to interpret the test strictly as a difference in medians. If shapes differ, the test evaluates stochastic dominance across distributions."), "</li>",
                     "</ul>",
@@ -645,7 +668,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 html <- paste0(html,
                     "<h4 style='color:#856404;'>", .("Robust Test Assumptions"), "</h4>",
                     "<ul>",
-                    "<li><strong>", .("Independence:"), "</strong> ", .("Each observation must be independent."), "</li>",
+                    "<li><strong>", .("Independence:"), "</strong> ", .("Each observation must be independent (one row per subject)."), "</li>",
                     "<li><strong>", .("Outlier Resistance:"), "</strong> ", .("Robust tests use trimmed means (default 20% trimming), reducing outlier influence."), "</li>",
                     "<li><strong>", .("Heterogeneity Tolerance:"), "</strong> ", .("Does not assume equal variances across groups."), "</li>",
                     "</ul>",
@@ -689,7 +712,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 "<li><strong>", .("Multiple Testing:"), "</strong> ", .("Comparing many groups increases false positive risk. Apply p-value correction (Bonferroni, Holm, or FDR) when making multiple comparisons."), "</li>",
                 "<li><strong>", .("Clinical vs. Statistical Significance:"), "</strong> ", .("Statistically significant differences may not be clinically meaningful. Always report effect sizes and consider biological relevance."), "</li>",
                 "<li><strong>", .("Data Quality:"), "</strong> ", .("Measurement error, missing data patterns, and selection bias affect all statistical tests."), "</li>",
-                "<li><strong>", .("Repeated Measures:"), "</strong> ", .("Multiple observations per subject (biopsies, timepoints) violate independence. Aggregate to subject-level summaries or use specialized models."), "</li>",
+                "<li><strong>", .("Repeated Measures:"), "</strong> ", .("Each row must be an independent observation (one per subject). This analysis cannot tell whether rows belong to the same subject, so multiple observations per subject (biopsies, timepoints) make the tests invalid without any warning. Aggregate to subject-level summaries or use specialized models."), "</li>",
                 "</ul>",
 
                 "<h4 style='color:#856404;'>", .("Recommendations for Pathology Data"), "</h4>",
@@ -713,7 +736,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # files and fails if they ever drift apart.
         .PRESETS = list(
             biomarker_distribution = list(
-                list("plot_type",       "density_ridges",      function(self) .("Plot type set to density_ridges")),
+                list("plot_type",       "density_ridges",      function(self) .("Plot type set to Density Ridges")),
                 list("add_boxplot",     TRUE,                  function(self) .("Boxplots enabled")),
                 list("add_quantiles",   TRUE,                  function(self) .("Quantile lines enabled")),
                 list("quantiles",       "0.25, 0.5, 0.75",     function(self) .("Quantiles 0.25, 0.5, 0.75")),
@@ -725,7 +748,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 list("p_adjust_method", "fdr",                 function(self) .("FDR correction"))),
 
             treatment_response = list(
-                list("plot_type",       "violin_ridges",       function(self) .("Plot type set to violin_ridges")),
+                list("plot_type",       "violin_ridges",       function(self) .("Plot type set to Violin Ridges")),
                 list("show_stats",      TRUE,                  function(self) .("Statistics enabled")),
                 list("test_type",       "nonparametric",       function(self) .("Nonparametric tests")),
                 list("effsize_type",    "cliff_delta",         function(self) .("Cliff's delta effect size")),
@@ -735,7 +758,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 list("p_adjust_method", "bonferroni",          function(self) .("Bonferroni correction"))),
 
             age_by_stage = list(
-                list("plot_type",       "density_ridges",      function(self) .("Plot type set to density_ridges")),
+                list("plot_type",       "density_ridges",      function(self) .("Plot type set to Density Ridges")),
                 list("add_mean",        TRUE,                  function(self) .("Mean lines enabled")),
                 list("add_median",      TRUE,                  function(self) .("Median lines enabled")),
                 list("theme_style",     "theme_pubr",          function(self) .("Publication theme")),
@@ -746,7 +769,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 list("p_adjust_method", "holm",                function(self) .("Holm correction"))),
 
             tumor_size_comparison = list(
-                list("plot_type",       "density_ridges",      function(self) .("Plot type set to density_ridges")),
+                list("plot_type",       "density_ridges",      function(self) .("Plot type set to Density Ridges")),
                 list("add_boxplot",     TRUE,                  function(self) .("Boxplots enabled")),
                 list("add_quantiles",   TRUE,                  function(self) .("Quantile lines enabled")),
                 list("quantiles",       "0.25, 0.5, 0.75",     function(self) .("Quantiles 0.25, 0.5, 0.75")),
@@ -758,17 +781,19 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 list("p_adjust_method", "holm",                function(self) .("Holm correction"))),
 
             lab_values_by_group = list(
-                list("plot_type",       "density_ridges",      function(self) .("Plot type set to density_ridges")),
+                list("plot_type",       "density_ridges",      function(self) .("Plot type set to Density Ridges")),
                 list("add_boxplot",     TRUE,                  function(self) .("Boxplots enabled")),
                 list("theme_style",     "theme_pubr",          function(self) .("Publication theme")),
                 list("color_palette",   "clinical_colorblind", function(self) .("Clinical palette")),
                 list("show_stats",      TRUE,                  function(self) .("Statistics enabled")),
                 list("test_type",       "robust",              function(self) .("Robust tests")),
-                list("effsize_type",    "g",                   function(self) .("Hedges' g effect size")),
+                # Yuen's test compares trimmed means; an untrimmed Hedges' g is a different
+                # estimand. No trimmed-mean effect size is offered, so the robust rank one is.
+                list("effsize_type",    "cliff_delta",         function(self) .("Cliff's delta effect size")),
                 list("p_adjust_method", "fdr",                 function(self) .("FDR correction"))),
 
             survival_time_distribution = list(
-                list("plot_type",       "density_ridges",      function(self) .("Plot type set to density_ridges")),
+                list("plot_type",       "density_ridges",      function(self) .("Plot type set to Density Ridges")),
                 list("add_median",      TRUE,                  function(self) .("Median lines enabled")),
                 list("add_quantiles",   TRUE,                  function(self) .("Quantile lines enabled")),
                 list("quantiles",       "0.25, 0.5, 0.75",     function(self) .("Quantiles 0.25, 0.5, 0.75")),
@@ -898,19 +923,9 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (show_stats) {
                 private$.checkpoint()
 
-                # CRITICAL FIX: Check for potential repeated measures before running tests
-                repeated_measures_warning <- private$.checkRepeatedMeasures(plot_data)
-                if (!is.null(repeated_measures_warning)) {
-                    # Create STRONG_WARNING Notice about independence assumption violation
-                    notice_msg <- .fmt(
-                        .("INDEPENDENCE ASSUMPTION: {details} \u2022 Statistical tests assume independent observations. Repeated measures, matched samples, or clustered data may produce invalid results. \u2022 Recommendations: Aggregate to one value per subject, use specialized repeated measures models, or treat statistics as exploratory only."),
-                        details = repeated_measures_warning)
-                    private$.addNotice(
-                        type = "STRONG_WARNING",
-                        title = .("Independence Assumption Violation"),
-                        content = notice_msg
-                    )
-                }
+                # Repeated measurements of one subject cannot be detected here: jamovi passes
+                # only the selected columns, so an ID column is never visible. The assumptions
+                # and about panels state that each row must be an independent observation.
 
                 # The plot is built AFTER this call, so any exception raised while computing
                 # the statistics used to destroy the figure as well as the table. A failed
@@ -983,25 +998,25 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             plot_only <- show_stats && !isTRUE(has_test_result)
             notice_msg <- if (tests_failed) {
                 .fmt(.("Ridge plot drawn \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType} \u2022 Statistical tests were not computed; see the error above."),
-                     nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"))
+                     nObs = n_obs, nGroups = n_groups, plotType = private$.plotTypeLabel())
             } else if (plot_only) {
                 .fmt(.("Ridge plot drawn \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType} \u2022 No statistical tests produced a result."),
-                     nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"))
+                     nObs = n_obs, nGroups = n_groups, plotType = private$.plotTypeLabel())
             } else if (!show_stats) {
                 .fmt(.("Ridge plot analysis completed successfully \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType}"),
-                     nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"))
+                     nObs = n_obs, nGroups = n_groups, plotType = private$.plotTypeLabel())
             } else if (n_switches == 0L) {
                 .fmt(.("Ridge plot analysis completed successfully \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType} \u2022 Statistical tests: {testType}"),
-                     nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"),
-                     testType = private$.option("test_type"))
+                     nObs = n_obs, nGroups = n_groups, plotType = private$.plotTypeLabel(),
+                     testType = private$.testTypeLabel())
             } else if (n_switches == 1L) {
                 .fmt(.("Ridge plot analysis completed successfully \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType} \u2022 Statistical tests: {testType} (1 comparison flagged by normality diagnostics; Welch retained)"),
-                     nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"),
-                     testType = private$.option("test_type"))
+                     nObs = n_obs, nGroups = n_groups, plotType = private$.plotTypeLabel(),
+                     testType = private$.testTypeLabel())
             } else {
                 .fmt(.("Ridge plot analysis completed successfully \u2022 {nObs} observations across {nGroups} groups \u2022 Plot type: {plotType} \u2022 Statistical tests: {testType} ({nSwitches} comparisons flagged by normality diagnostics; Welch retained)"),
-                     nObs = n_obs, nGroups = n_groups, plotType = private$.option("plot_type"),
-                     testType = private$.option("test_type"), nSwitches = n_switches)
+                     nObs = n_obs, nGroups = n_groups, plotType = private$.plotTypeLabel(),
+                     testType = private$.testTypeLabel(), nSwitches = n_switches)
             }
             private$.addNotice(
                 type = "INFO",
@@ -1129,7 +1144,10 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     p <- p + ggplot2::geom_boxplot(
                         aes(group = interaction(y, fill), fill = fill),
                         width = 0.1,
-                        position = ggplot2::position_dodge(width = 0.25),
+                        # Violins are dodged across the full ridge width (`scale`), so the
+                        # boxes must use the same dodge width to sit inside their violins.
+                        position = ggplot2::position_dodge(
+                            width = if (identical(plot_type, "violin_ridges")) self$options$scale else 0.25),
                         outlier.shape = NA,
                         alpha = 0.7,
                         color = "black",
@@ -1179,42 +1197,74 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             seg_lo_off <- if (is_violin) -min(0.4, self$options$scale * 0.4) else 0
             seg_hi_off <- if (is_violin) min(0.4, self$options$scale * 0.4) else min(0.85, max(0.35, self$options$scale * 0.45))
 
+            # Vertical extent of each mean/median segment. With a Fill variable the
+            # overlays are per y x fill (release review 2026-12-21 [MEDIUM]): violins are
+            # dodged, so each segment is placed on its own violin; ridges share one
+            # baseline, so the segments are told apart by colour (the fill palette).
+            place_segments <- function(df) {
+                base <- as.numeric(factor(df$y, levels = levels(data$y)))
+                if (is_violin && strat_fill) {
+                    w <- self$options$scale
+                    pos <- data[, c("y", "fill", if (has_facet) "facet"), drop = FALSE]
+                    cell_cols <- setdiff(names(pos), "fill")
+                    cell <- do.call(paste, c(lapply(pos[cell_cols], as.character), sep = "\r"))
+                    df_cell <- do.call(paste, c(lapply(df[cell_cols], as.character), sep = "\r"))
+                    k <- vapply(seq_len(nrow(df)), function(i) {
+                        length(unique(as.character(pos$fill[cell == df_cell[i]])))
+                    }, numeric(1))
+                    idx <- vapply(seq_len(nrow(df)), function(i) {
+                        present <- levels(droplevels(pos$fill[cell == df_cell[i]]))
+                        match(as.character(df$fill[i]), present)
+                    }, numeric(1))
+                    centre <- base - w / 2 + (idx - 0.5) * w / k
+                    half <- 0.4 * w / k
+                    df$y_lo <- centre - half
+                    df$y_hi <- centre + half
+                } else {
+                    df$y_lo <- base + seg_lo_off
+                    df$y_hi <- base + seg_hi_off
+                }
+                df
+            }
+            add_overlay <- function(p, df, value_col, colour, linetype) {
+                df$value <- df[[value_col]]
+                if (strat_fill) {
+                    p + ggplot2::geom_segment(
+                        data = df,
+                        aes(x = value, xend = value, y = y_lo, yend = y_hi, colour = fill),
+                        inherit.aes = FALSE, linetype = linetype,
+                        linewidth = 0.8, alpha = 0.95, show.legend = FALSE)
+                } else {
+                    p + ggplot2::geom_segment(
+                        data = df,
+                        aes(x = value, xend = value, y = y_lo, yend = y_hi),
+                        inherit.aes = FALSE, color = colour, linetype = linetype,
+                        linewidth = 0.7, alpha = 0.85)
+                }
+            }
+
             if (private$.option("add_mean")) {
                 mean_data <- data %>%
                     group_by(across(all_of(overlay_grp))) %>%
                     summarise(mean_x = mean(x, na.rm = TRUE), .groups = "drop")
-                mean_data$y_lo <- as.numeric(factor(mean_data$y, levels = levels(data$y))) + seg_lo_off
-                mean_data$y_hi <- as.numeric(factor(mean_data$y, levels = levels(data$y))) + seg_hi_off
-                
-                p <- p + ggplot2::geom_segment(
-                    data = mean_data,
-                    aes(x = mean_x, xend = mean_x, y = y_lo, yend = y_hi),
-                    inherit.aes = FALSE,
-                    color = "red",
-                    linetype = "dashed",
-                    linewidth = 0.7,
-                    alpha = 0.85
-                )
+                p <- add_overlay(p, place_segments(mean_data), "mean_x", "red", "dashed")
             }
-            
+
             if (private$.option("add_median")) {
                 median_data <- data %>%
                     group_by(across(all_of(overlay_grp))) %>%
                     summarise(median_x = median(x, na.rm = TRUE), .groups = "drop")
-                median_data$y_lo <- as.numeric(factor(median_data$y, levels = levels(data$y))) + seg_lo_off
-                median_data$y_hi <- as.numeric(factor(median_data$y, levels = levels(data$y))) + seg_hi_off
-                
-                p <- p + ggplot2::geom_segment(
-                    data = median_data,
-                    aes(x = median_x, xend = median_x, y = y_lo, yend = y_hi),
-                    inherit.aes = FALSE,
-                    color = "blue",
-                    linetype = "dashed",
-                    linewidth = 0.7,
-                    alpha = 0.85
+                p <- add_overlay(p, place_segments(median_data), "median_x", "blue",
+                                 if (strat_fill) "dotted" else "dashed")
+            }
+
+            if (strat_fill && (isTRUE(private$.option("add_mean")) || isTRUE(private$.option("add_median")))) {
+                private$.addNotice(
+                    'INFO', .("Mean and median lines by fill level"),
+                    .("With a Fill variable, mean (dashed) and median (dotted) lines are drawn for each fill level in that level's color.")
                 )
             }
-            
+
             # Apply faceting if requested
             if (!is.null(self$options$facet_var)) {
                 show_facet_legend <- self$options$show_facet_legend %||% TRUE
@@ -1293,19 +1343,23 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 peak_grp <- c("y", if (strat_fill) "fill", if (has_facet) "facet")
                 bw_active <- private$.calculateBandwidth(data, emit_notice = FALSE)
                 # Compute per-facet joint nrd0 bandwidth when ggridges default (NULL) is active
+                # ggridges picks one joint bandwidth PER PANEL (calc_panel_params): the mean
+                # bw.nrd0 over the groups drawn in that panel.
                 compute_joint_nrd0 <- function(sub_df) {
                     sub_cols <- c("y", if (strat_fill) "fill")
                     parts <- split(sub_df$x, interaction(sub_df[sub_cols], drop = TRUE))
                     bws <- vapply(parts, function(v) {
                         v <- v[is.finite(v)]
-                        if (length(v) >= 2L && stats::var(v) > 0) stats::bw.nrd0(v) else NA_real_
+                        if (length(v) >= 2L) stats::bw.nrd0(v) else NA_real_
                     }, numeric(1))
                     bws <- bws[is.finite(bws) & bws > 0]
                     if (length(bws) > 0L) mean(bws) else NULL
                 }
-                bw_by_facet <- if (is.null(bw_active) && has_facet) {
+                # geom_violin (stat_ydensity) uses each group's own nrd0 bandwidth instead
+                # (release review 2026-12-21 [LOW]), so violins get no joint bandwidth.
+                bw_by_facet <- if (is.null(bw_active) && !is_violin && has_facet) {
                     lapply(split(data, data$facet), compute_joint_nrd0)
-                } else if (is.null(bw_active)) {
+                } else if (is.null(bw_active) && !is_violin) {
                     compute_joint_nrd0(data)
                 } else {
                     NULL
@@ -1314,7 +1368,10 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     group_by(across(all_of(peak_grp))) %>%
                     summarise(
                         peak_x = {
-                            if (length(x) > 2 && stats::var(x, na.rm = TRUE) > 0) {
+                            # n <= 2 has no density peak: no label (was the mean).
+                            if (length(x) <= 2) {
+                                NA_real_
+                            } else if (stats::var(x, na.rm = TRUE) > 0) {
                                 bw_use <- if (!is.null(bw_active) && is.finite(bw_active) && bw_active > 0) {
                                     bw_active
                                 } else if (has_facet && is.list(bw_by_facet)) {
@@ -1329,7 +1386,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 }
                                 dens$x[which.max(dens$y)]
                             } else {
-                                mean(x, na.rm = TRUE)
+                                x[1]
                             }
                         },
                         .groups = 'drop'
@@ -1521,6 +1578,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         },
         
         .createHistogramPlot = function(data) {
+            hist_bw <- private$.histogramBinwidth(data$x)
             p <- ggplot(data, aes(x = x, y = y))
             
             if (self$options$fill_ridges) {
@@ -1530,7 +1588,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     p <- p + ggridges::geom_density_ridges(
                         aes(fill = fill),
                         stat = "binline",
-                        binwidth = self$options$binwidth,
+                        binwidth = hist_bw,
                         scale = self$options$scale,
                         alpha = self$options$alpha,
                         color = "black",
@@ -1541,7 +1599,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     p <- p + ggridges::geom_density_ridges(
                         aes(fill = y),
                         stat = "binline",
-                        binwidth = self$options$binwidth,
+                        binwidth = hist_bw,
                         scale = self$options$scale,
                         alpha = self$options$alpha,
                         color = "black",
@@ -1555,7 +1613,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Outline only
                 p <- p + ggridges::geom_density_ridges(
                     stat = "binline",
-                    binwidth = self$options$binwidth,
+                    binwidth = hist_bw,
                     scale = self$options$scale,
                     fill = NA,
                     color = "black",
@@ -1566,6 +1624,52 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             return(p)
         },
         
+        # Bin width for histogram ridges, in X units. The option used to default to a fixed
+        # 1.0 (min 0.1), so a variable with a range of ~0.05 was drawn as one bin per group and
+        # a range of ~300 000 as ~300 000 bins (release review 2026-12-21 [MEDIUM]). 0 = auto:
+        # Freedman-Diaconis on the pooled data (one width for all ridges, as stat_binline
+        # uses one), falling back to range / 30. Bin counts outside 5-500 are reported, and
+        # more than 500 bins are widened to 500.
+        .histogramBinwidth = function(x) {
+            x <- x[is.finite(x)]
+            rng <- if (length(x) > 0L) diff(range(x)) else 0
+            user_bw <- self$options$binwidth
+            auto <- !is.numeric(user_bw) || length(user_bw) != 1L || !is.finite(user_bw) || user_bw <= 0
+            if (!is.finite(rng) || rng <= 0) {
+                return(if (auto) 1 else user_bw)
+            }
+            bw <- if (auto) {
+                fd <- 2 * stats::IQR(x) / length(x)^(1 / 3)
+                if (is.finite(fd) && fd > 0) fd else rng / 30
+            } else {
+                user_bw
+            }
+            n_bins <- rng / bw
+            requested_bw <- bw
+            if (n_bins > 500) {
+                bw <- rng / 500
+                private$.addNotice(
+                    'WARNING', .("Histogram bin width widened"),
+                    .fmt(.("A bin width of {requested} would give about {bins} bins across the range of '{variable}' ({range}); it was widened to {used} (500 bins)."),
+                         requested = signif(requested_bw, 3), bins = round(n_bins),
+                         variable = self$options$x_var, range = signif(rng, 3),
+                         used = signif(bw, 3)))
+            } else if (!auto && n_bins < 5) {
+                private$.addNotice(
+                    'WARNING', .("Very wide histogram bins"),
+                    .fmt(.("The bin width {requested} spans most of the range of '{variable}' ({range}), giving fewer than 5 bins, so the histogram ridges show almost no shape. Set the bin width to 0 to choose it from the data."),
+                         requested = signif(user_bw, 3), variable = self$options$x_var,
+                         range = signif(rng, 3)))
+            }
+            if (auto && n_bins <= 500) {
+                private$.addNotice(
+                    'INFO', .("Histogram bin width"),
+                    .fmt(.("Histogram bins are {width} units of '{variable}' wide, chosen from the data (Freedman-Diaconis rule). Enter a positive bin width to override."),
+                         width = signif(bw, 3), variable = self$options$x_var))
+            }
+            bw
+        },
+
         .createViolinPlot = function(data) {
             # This used to be geom_density_ridges(aes(height = stat(density))), which is
             # exactly what StatDensityRidges already maps - a no-op that made "Violin
@@ -1599,11 +1703,16 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 args$bw <- bw
 
             if (isTRUE(private$.option("add_quantiles"))) {
-                args$quantiles <- private$.quantileValues()
-                # geom_violin defaults quantile.linetype to 0 ("do not draw"), so passing
-                # `quantiles` alone computes them and shows nothing. Measured: identical
-                # PNG md5 with and without `quantiles` until linetype is set.
-                args$quantile.linetype <- 1
+                if (utils::packageVersion("ggplot2") >= "4.0.0") {
+                    args$quantiles <- private$.quantileValues()
+                    # geom_violin defaults quantile.linetype to 0 ("do not draw"), so passing
+                    # `quantiles` alone computes them and shows nothing. Measured: identical
+                    # PNG md5 with and without `quantiles` until linetype is set.
+                    args$quantile.linetype <- 1
+                } else {
+                    # ggplot2 3.5 knows neither argument and drops them as unknown parameters.
+                    args$draw_quantiles <- private$.quantileValues()
+                }
             }
 
             p <- ggplot(data, aes(x = x, y = y)) +
@@ -1739,16 +1848,16 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         .("One or more invalid color specifications were omitted from Custom Colors.")
                     )
                 }
-                p <- p + scale_fill_manual(values = stretch(colors), name = legend_title)
+                p <- p + scale_fill_manual(values = stretch(colors), name = legend_title, aesthetics = c("fill", "colour"))
             } else if (palette == "clinical_colorblind") {
                 # Clinical colorblind-safe palette
-                p <- p + scale_fill_manual(values = stretch(private$.CLINICAL_CB_SAFE_COLORS), name = legend_title)
+                p <- p + scale_fill_manual(values = stretch(private$.CLINICAL_CB_SAFE_COLORS), name = legend_title, aesthetics = c("fill", "colour"))
             } else if (palette %in% c("viridis", "plasma", "inferno", "magma")) {
                 if (requireNamespace("viridis", quietly = TRUE)) {
-                    p <- p + scale_fill_viridis_d(option = tolower(palette), name = legend_title)
+                    p <- p + scale_fill_viridis_d(option = tolower(palette), name = legend_title, aesthetics = c("fill", "colour"))
                 } else {
                     # Use constant instead of hardcoded values
-                    p <- p + scale_fill_manual(values = stretch(private$.VIRIDIS_FALLBACK), name = legend_title)
+                    p <- p + scale_fill_manual(values = stretch(private$.VIRIDIS_FALLBACK), name = legend_title, aesthetics = c("fill", "colour"))
                 }
             } else if (palette %in% c("Set1", "Set2", "Dark2", "Paired")) {
                 # Use RColorBrewer palettes, interpolating smoothly when n_levels exceeds brewer maxcolors
@@ -1756,17 +1865,17 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     max_n <- RColorBrewer::brewer.pal.info[palette, "maxcolors"]
                     if (n_levels > max_n) {
                         base_cols <- RColorBrewer::brewer.pal(max_n, palette)
-                        p <- p + scale_fill_manual(values = stretch(base_cols), name = legend_title)
+                        p <- p + scale_fill_manual(values = stretch(base_cols), name = legend_title, aesthetics = c("fill", "colour"))
                     } else {
-                        p <- p + scale_fill_brewer(palette = palette, name = legend_title)
+                        p <- p + scale_fill_brewer(palette = palette, name = legend_title, aesthetics = c("fill", "colour"))
                     }
                 } else {
                     # Fallback to clinical colors
-                    p <- p + scale_fill_manual(values = stretch(private$.CLINICAL_CB_SAFE_COLORS), name = legend_title)
+                    p <- p + scale_fill_manual(values = stretch(private$.CLINICAL_CB_SAFE_COLORS), name = legend_title, aesthetics = c("fill", "colour"))
                 }
             } else {
                 # Default to clinical colorblind-safe palette
-                p <- p + scale_fill_manual(values = stretch(private$.CLINICAL_CB_SAFE_COLORS), name = legend_title)
+                p <- p + scale_fill_manual(values = stretch(private$.CLINICAL_CB_SAFE_COLORS), name = legend_title, aesthetics = c("fill", "colour"))
             }
             
             return(p)
@@ -1869,7 +1978,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(self$options$fill_var) && "fill" %in% names(data)) {
                 grouping_vars <- c(grouping_vars, "fill")
             }
-            if (!is.null(self$options$facet_var) && "facet" %in% names(data)) {
+            if (!is.null(self$options$facet_var) && "facet" %in% names(data) &&
+                !identical(self$options$facet_var, self$options$fill_var)) {
                 grouping_vars <- c(grouping_vars, "facet")
             }
 
@@ -1940,7 +2050,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     stratum = if (nzchar(stratum_label)) paste0(" (", stratum_label, ")") else "")
                 private$.testWarnings <- c(private$.testWarnings, warning_msg)
                 return(list(
-                    comparison = paste(group1, "vs", group2),
+                    comparison = private$.comparisonLabel(group1, group2),
                     statistic = NA,
                     p_value = NA,
                     ci_lower = NA,
@@ -1969,7 +2079,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     stratum = if (nzchar(stratum_label)) paste0(" (", stratum_label, ")") else "")
                 private$.testWarnings <- c(private$.testWarnings, warning_msg)
                 return(list(
-                    comparison = paste(group1, "vs", group2),
+                    comparison = private$.comparisonLabel(group1, group2),
                     statistic = NA, p_value = NA, ci_lower = NA, ci_upper = NA,
                     effect_size = NA, effect_ci_lower = NA, effect_ci_upper = NA,
                     test_method = .("not testable (no variability)"),
@@ -2023,8 +2133,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 if (exists("variance_note", inherits = FALSE) && !is.null(variance_note)) {
                     private$.assumptionNotes <- unique(c(private$.assumptionNotes,
-                        paste0(group1, " vs ", group2,
-                               if (stratum_label != "") paste0(" (", stratum_label, ")") else "",
+                        paste0(private$.comparisonLabel(group1, group2, stratum_label),
                                ": ", variance_note)))
                 }
 
@@ -2036,8 +2145,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     private$.assumptionSwitches <- c(
                         private$.assumptionSwitches,
                         paste0(
-                            group1, " vs ", group2,
-                            if (stratum_label != "") paste0(" (", stratum_label, ")") else "",
+                            private$.comparisonLabel(group1, group2, stratum_label),
                             ": ", paste(assumption_violations, collapse = "; ")
                         )
                     )
@@ -2171,7 +2279,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         p_value <- NA  # Bayesian inference doesn't use p-values
                         ci_lower <- NA
                         ci_upper <- NA
-                        test_method <- .("Bayesian t-test")
+                        test_method <- .("Bayesian t-test (BF10)")
                     } else {
                         statistic <- NA
                         p_value <- NA
@@ -2204,16 +2312,11 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             effect_result <- private$.calculateEffectSizeWithCI(data1, data2)
             if (!is.null(effect_result$warning)) {
                 private$.effectSizeWarnings <- c(private$.effectSizeWarnings, paste0(
-                    group1, " vs ", group2,
-                    if (stratum_label != "") paste0(" (", stratum_label, ")") else "",
-                    ": ", effect_result$warning))
+                    private$.comparisonLabel(group1, group2, stratum_label), ": ", effect_result$warning))
             }
 
             # Build comparison label
-            comparison_label <- paste(group1, "vs", group2)
-            if (stratum_label != "") {
-                comparison_label <- paste0(comparison_label, " (", stratum_label, ")")
-            }
+            comparison_label <- private$.comparisonLabel(group1, group2, stratum_label)
 
             return(list(
                 comparison = comparison_label,
@@ -2416,38 +2519,6 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             ))
         },
 
-        # Helper method: Scan a data frame for clinical identifier columns with repeated IDs
-        .scanRepeatedIdColumns = function(df) {
-            if (is.null(df) || !is.data.frame(df)) return(NULL)
-            col_names <- names(df)
-            if (length(col_names) == 0L) return(NULL)
-            id_pattern <- "(^|[^a-z0-9])(patient_?id|subject_?id|participant_?id|case_?id|pt_?id|pat_?id|specimen_?id|sample_?id|biopsy_?id|record_?id|mrn|accession(_?id|_?no|_?number)?|id)([^a-z0-9]|$)"
-            id_cols <- col_names[grepl(id_pattern, tolower(col_names))]
-            # Exclude grouping/outcome variables the user intentionally placed in y_var/fill_var/facet_var
-            active_group_vars <- c(self$options$x_var, self$options$y_var, self$options$fill_var, self$options$facet_var)
-            id_cols <- setdiff(id_cols, active_group_vars)
-            for (col in id_cols) {
-                vals <- df[[col]]
-                vals <- vals[!is.na(vals)]
-                if (length(vals) > 0L && anyDuplicated(vals) > 0L) {
-                    return(.fmt(
-                        .("Identifier column '{column}' contains repeated values across rows. Multiple observations per subject violate the independence assumption."),
-                        column = col))
-                }
-            }
-            NULL
-        },
-
-        # Helper method: Check for potential repeated measures
-        .checkRepeatedMeasures = function(data) {
-            # Check current self$data first, then fall back to the full-dataset scan
-            # captured during .init() before jmvcore::Analysis$run() dropped unselected columns.
-            msg <- private$.scanRepeatedIdColumns(self$data)
-            if (!is.null(msg)) return(msg)
-            if (!is.null(private$.repeatedIdWarning)) return(private$.repeatedIdWarning)
-            return(NULL)
-        },
-
         # Helper method: Adjust p-values handling NA correctly
         .adjustPValues = function(p_values) {
             p_adjust_method <- private$.option("p_adjust_method")
@@ -2517,7 +2588,7 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             eff_type <- private$.option("effsize_type")
             tests_table$getColumn("effect_size")$setTitle(switch(eff_type,
                 d = .("Cohen's d"), g = .("Hedges' g"),
-                eta = .("Eta squared"), omega = .("Omega squared"),
+                eta = .("Eta squared (Welch)"), omega = .("Omega squared (Welch)"),
                 cliff_delta = .("Cliff's delta"), hodges_lehmann = .("Hodges-Lehmann shift"),
                 .("Effect Size")))
             tests_table$setNote("seed", if (identical(eff_type, "cliff_delta"))
@@ -2761,8 +2832,8 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             interpretation <- paste0(
                 clinical_summary,
                 "<h4>", .("Technical Interpretation"), "</h4>",
-                "<p>", .("The ridge plot displays the distribution of"), " <strong>", x_var_safe, "</strong> ",
-                .("across"), " <strong>", n_groups, " ", .("groups"), "</strong> ", .("defined by"), " <strong>", y_var_safe, "</strong>.</p>",
+                "<p>", .fmt(.("The ridge plot displays the distribution of <strong>{xvar}</strong> across <strong>{n} groups</strong> defined by <strong>{yvar}</strong>."),
+                            xvar = x_var_safe, n = n_groups, yvar = y_var_safe), "</p>",
                 "<ul>",
                 "<li><strong>", .("Each ridge:"), "</strong> ", .("Shows the probability density or frequency distribution for a group"), "</li>",
                 "<li><strong>", .("Overlapping areas:"), "</strong> ", .("Indicate similar value ranges between groups"), "</li>",
@@ -2776,8 +2847,9 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 interpretation <- paste0(
                     interpretation,
                     "<div style='background-color: rgba(33, 152, 239, 0.13); padding:10px; margin:10px 0; border-radius:4px; color: inherit;'>",
-                    "<strong> ", .("Gradient Coloring:"), "</strong> ", .("Colors represent the value of"), " ",
-                    x_var_safe, " ", .("along each ridge, helping visualize how values are distributed within groups."), "</div>"
+                    "<strong> ", .("Gradient Coloring:"), "</strong> ",
+                    .fmt(.("Colors represent the value of {xvar} along each ridge, helping visualize how values are distributed within groups."),
+                         xvar = x_var_safe), "</div>"
                 )
             }
             
@@ -2957,28 +3029,6 @@ jjridgesClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         }
     ), # End of private list
     public = list(
-        #' @description
-        #' Initialize a new \code{jjridgesClass} analysis instance and scan the full
-        #' input data frame for repeated clinical identifier columns prior to
-        #' \code{jmvcore} variable subsetting.
-        #' @param options A \code{jjridgesOptions} object specifying analysis options.
-        #' @param data Optional data frame containing the input dataset.
-        #' @param datasetId Character string identifying the jamovi dataset.
-        #' @param analysisId Character string identifying the jamovi analysis instance.
-        #' @param revision Numeric revision counter maintained by jamovi.
-        initialize = function(options, data = NULL, datasetId = "", analysisId = "", revision = 0) {
-            super$initialize(
-                options = options,
-                data = data,
-                datasetId = datasetId,
-                analysisId = analysisId,
-                revision = revision
-            )
-            # Scan the full data frame before jmvcore::Analysis$init() subsets private$.data
-            # to only self$options$varsRequired, which would otherwise hide patient/MRN ID columns.
-            private$.repeatedIdWarning <- private$.scanRepeatedIdColumns(data)
-        },
-
         #' @description
         #' Generate R source code for Ridge Plot analysis
         #' @return Character string with R syntax for reproducible analysis

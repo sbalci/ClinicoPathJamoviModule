@@ -189,8 +189,13 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 statistic = .("Y Median")))
             summaryTable$addRow(rowKey = "y_sd", values = list(
                 statistic = .("Y Standard Deviation")))
-            summaryTable$addRow(rowKey = "y_range", values = list(
-                statistic = .("Y Range")))
+            # Minimum and maximum as numbers in the typed Value column (release 1.2.1 review,
+            # 2026-12-21): a "min to max" string in the text Details column lost jamovi's
+            # number formatting (release gate check_text_number_cells).
+            summaryTable$addRow(rowKey = "y_min", values = list(
+                statistic = .("Y Minimum")))
+            summaryTable$addRow(rowKey = "y_max", values = list(
+                statistic = .("Y Maximum")))
 
             # library-audit 2026-09-16 jjstatsplot [LOW] DONE: scaffold fixed correlation rows in .init() and fill via setRow() in .run() (guide section 6)
             if (isTRUE(self$options$trendline) && !is.null(self$options$xvar) && !is.null(self$options$yvar)) {
@@ -345,8 +350,18 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     }
                     x_data <- x_num
                 } else {
-                    # Convert to factor
-                    x_data <- factor(x_data)
+                    # Natural order, not alphabetical: factor() put "Week 10" between
+                    # "Week 1" and "Week 2", so the line joined the visits out of time order.
+                    # Digit runs are zero-padded so they compare by value (release review
+                    # 2026-12-21 [MEDIUM]). A factor keeps the level order its owner set.
+                    pad_digits <- function(s) {
+                        m <- gregexpr("[0-9]+", s)
+                        regmatches(s, m) <- lapply(regmatches(s, m), function(v)
+                            paste0(strrep("0", pmax(0L, 20L - nchar(v))), v))
+                        s
+                    }
+                    x_levels <- unique_values[order(pad_digits(unique_values), method = "radix")]
+                    x_data <- factor(x_data, levels = x_levels)
                 }
                 data[[xvar]] <- x_data
             } else if (is.factor(x_data)) {
@@ -516,7 +531,11 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             # Flag if ANY duplicate X values occur (within group if grouped)
             has_repeated_measures <- anyDuplicated(data[c(xvar, groupby)]) > 0L
 
-            if (!is.null(groupby)) {
+            # A Group By with a single observed level is not grouped data: no pooling
+            # across groups happens, so no Simpson's-paradox caution applies.
+            multi_group <- !is.null(groupby) &&
+                nlevels(droplevels(as.factor(data[[groupby]]))) >= 2L
+            if (multi_group) {
                 correlation_stats$has_grouping <- TRUE
             }
 
@@ -525,7 +544,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             }
 
             # Apply independence / grouping limitation note to both numeric and categorical X
-            if (has_repeated_measures || !is.null(groupby)) {
+            if (has_repeated_measures || multi_group) {
                 correlation_stats$independence_note <-
                     .("IMPORTANT LIMITATION: these statistics assume independent observations and pool across any groups. For longitudinal data with repeated measures or grouped cohorts they may overstate significance or mask within-group patterns (Simpson's paradox). Consider patient-level summaries, group-specific models, or mixed-effects models in specialised software.")
             }
@@ -707,11 +726,15 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 value = num_or_blank(summary_stats$y_sd),
                 details = ""))
 
-            table$setRow(rowKey = "y_range", values = list(
+            table$setRow(rowKey = "y_min", values = list(
                 count = "",
-                value = "",
-                details = paste(private$.fmtNum(summary_stats$y_min), "-",
-                                private$.fmtNum(summary_stats$y_max))))
+                value = num_or_blank(summary_stats$y_min),
+                details = ""))
+
+            table$setRow(rowKey = "y_max", values = list(
+                count = "",
+                value = num_or_blank(summary_stats$y_max),
+                details = ""))
         },
 
         # Enhanced correlation table with copy-ready interpretations
@@ -836,9 +859,9 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     ))
                 } else {
                     anova_interpretation <- if (correlation_stats$anova_p < 0.05) {
-                        .("Significant differences between groups were detected (p < 0.05). Post-hoc testing is recommended to identify specific group differences.")
+                        .("Significant differences between the X-axis categories were detected (p < 0.05). Post-hoc testing is needed to identify which categories differ.")
                     } else {
-                        .("No statistically significant differences between groups were detected (p \u2265 0.05). This result does not establish equivalence between the group means.")
+                        .("No statistically significant differences between the X-axis categories were detected (p \u2265 0.05). This result does not establish equivalence between the category means.")
                     }
                     if (has_grouping) {
                         anova_interpretation <- paste0(
@@ -964,22 +987,25 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             }
             is_significant <- is.finite(p) && p < 0.05
 
-            ci_part <- if (!is.null(correlation_stats$pearson_ci_lower) &&
-                           !is.null(correlation_stats$pearson_ci_upper) &&
-                           is.finite(correlation_stats$pearson_ci_lower) &&
-                           is.finite(correlation_stats$pearson_ci_upper)) {
-                sprintf(", 95%% CI [%.3f, %.3f]",
-                        correlation_stats$pearson_ci_lower,
-                        correlation_stats$pearson_ci_upper)
+            has_ci <- !is.null(correlation_stats$pearson_ci_lower) &&
+                !is.null(correlation_stats$pearson_ci_upper) &&
+                is.finite(correlation_stats$pearson_ci_lower) &&
+                is.finite(correlation_stats$pearson_ci_upper)
+            has_n <- !is.null(correlation_stats$n_obs)
+            # module audit 2026-12-21 [LOW]: whole templates, not an English string built outside .()
+            stat_tpl <- if (has_ci && has_n) {
+                .("Pearson r = {r}, 95% CI {ci}, {p}, N = {n}")
+            } else if (has_ci) {
+                .("Pearson r = {r}, 95% CI {ci}, {p}")
+            } else if (has_n) {
+                .("Pearson r = {r}, {p}, N = {n}")
             } else {
-                ""
+                .("Pearson r = {r}, {p}")
             }
-            n_part <- if (!is.null(correlation_stats$n_obs)) {
-                sprintf(", N = %d", as.integer(correlation_stats$n_obs))
-            } else {
-                ""
-            }
-            stat_summary <- paste0("Pearson r = ", sprintf("%.3f", r), ci_part, ", ", sig_level, n_part)
+            stat_summary <- .fmt(stat_tpl, r = sprintf("%.3f", r), p = sig_level,
+                ci = if (has_ci) sprintf("[%.3f, %.3f]", correlation_stats$pearson_ci_lower,
+                                         correlation_stats$pearson_ci_upper) else "",
+                n = if (has_n) as.integer(correlation_stats$n_obs) else "")
 
             # Build copy-ready sentence using whole-sentence i18n templates (no word splicing)
             correlation_is_zero <- isTRUE(all.equal(
@@ -1192,10 +1218,17 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
                 # Fit group-stratified interaction model when groupby has >= 2 levels
                 # so between-group shifts do not masquerade as non-linearity or non-normality.
+                # module audit 2026-12-21 [LOW]: when the stratified fit fails the residual checks
+                # fall back to y ~ x, but the linearity F-test is skipped: against a polynomial *
+                # group model it would test group effects too, and the + group fallback was not nested.
+                lm_fallback <- FALSE
                 lm_model <- if (!is.null(x_data) && !is.null(correlation_stats$pearson_r)) {
                     x_data <- x_data - mean(x_data)
                     if (has_multigroup) {
-                        tryCatch(stats::lm(y_data ~ x_data * group_data), error = function(e) stats::lm(y_data ~ x_data))
+                        tryCatch(stats::lm(y_data ~ x_data * group_data), error = function(e) {
+                            lm_fallback <<- TRUE
+                            stats::lm(y_data ~ x_data)
+                        })
                     } else {
                         stats::lm(y_data ~ x_data)
                     }
@@ -1221,11 +1254,10 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                         } else {
                             0L
                         }
-                        poly_model <- if (poly_deg >= 2L) {
+                        poly_model <- if (poly_deg >= 2L && !lm_fallback) {
                             if (has_multigroup) {
                                 tryCatch(stats::lm(y_data ~ stats::poly(x_data, poly_deg) * group_data),
-                                         error = function(e) tryCatch(stats::lm(y_data ~ stats::poly(x_data, poly_deg) + group_data),
-                                                                      error = function(e2) NULL))
+                                         error = function(e) NULL)
                             } else {
                                 tryCatch(stats::lm(y_data ~ stats::poly(x_data, poly_deg)), error = function(e) NULL)
                             }
@@ -1251,6 +1283,8 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                             } else {
                                 .("Unable to assess linearity automatically.")
                             }
+                        } else if (is.null(poly_model) && poly_deg >= 2L && has_multigroup) {
+                            .("The linearity test was not run because the group-stratified polynomial model could not be fitted.")
                         } else {
                             .("Unable to assess linearity automatically.")
                         }
@@ -1384,7 +1418,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 "<h6>", .("Confidence Intervals:"), "</h6>",
                 "<p>", .("When displayed, confidence intervals show the uncertainty around trend lines. Wider intervals indicate greater uncertainty."), "</p>",
                 "<h6>", .("Sample Size Considerations:"), "</h6>",
-                "<p>", .("Minimum recommendations: 10+ observations for basic trends, 30+ for reliable confidence intervals, 50+ for robust correlation analysis."), "</p>",
+                "<p>", .("Small samples give wide confidence intervals and unstable correlation estimates; the interval width, not a fixed minimum sample size, shows how precise an estimate is."), "</p>",
                 "</div>",
                 "</div>"
             )
@@ -1614,18 +1648,42 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
             # X-axis spacing for time series (scale-invariant relative tolerance; supports numeric/Date/POSIXt)
             x_cont <- private$.isContinuousX(data[[xvar]])
-            if (x_cont) {
-                x_num <- private$.xNumeric(data[[xvar]])
-                x_diff <- diff(sort(unique(x_num)))
-                max_diff <- if (length(x_diff) > 0) max(abs(x_diff)) else 0
-                if (length(x_diff) > 1 && is.finite(max_diff) && max_diff > 0 &&
-                    length(unique(round(x_diff / max_diff, 6))) > 1) {
-                    warn_notices[["unequalIntervals"]] <- .("Unequal time intervals detected. Trend interpretation should account for irregular spacing.")
+            # module audit 2026-12-21 [LOW]: a numeric or date X is drawn to scale and the
+            # regression uses the real X, so unequal spacing (0/1/3/6/12 months) needs no notice.
+            # A categorical X with numeric labels is drawn evenly spaced, which is worth an INFO.
+            if (!x_cont) {
+                lv_num <- suppressWarnings(as.numeric(levels(droplevels(as.factor(data[[xvar]])))))
+                lv_diff <- diff(lv_num)
+                max_diff <- if (length(lv_diff) > 0 && !anyNA(lv_diff)) max(abs(lv_diff)) else 0
+                if (length(lv_diff) > 1 && is.finite(max_diff) && max_diff > 0 &&
+                    length(unique(round(lv_diff / max_diff, 6))) > 1) {
+                    info_notices[["unequalIntervals"]] <- .("The X levels are numbers with unequal spacing, but a categorical X is drawn with its levels evenly spaced. To draw the X axis to scale, set the X variable to Continuous.")
                 }
             }
 
+            # A categorical X is joined in its level order, which is not necessarily
+            # time order (alphabetical text levels, unordered visit labels). State the
+            # order so a reader can check it (release review 2026-12-21 [MEDIUM]).
+            if (!x_cont && n_x >= 2) {
+                x_lvls <- levels(droplevels(as.factor(data[[xvar]])))
+                shown <- if (length(x_lvls) > 20L)
+                    c(x_lvls[1:20], "\u2026") else x_lvls
+                info_notices[["xJoinOrder"]] <- .fmt(
+                    .("X is categorical, so the points are joined in this order: {order}. If this is not the chronological order, reorder the levels of the X variable in the data editor."),
+                    order = paste(shown, collapse = " \u2192 "))
+            }
+
+            # The line joins per-X means unless a LOESS curve is drawn for every series
+            # (LOESS needs a numeric X and >= 4 distinct X values per series).
+            smooth_everywhere <- isTRUE(self$options$smooth) && x_cont && {
+                if (!is.null(groupby)) {
+                    ux <- tapply(data[[xvar]], droplevels(as.factor(data[[groupby]])),
+                                 function(v) length(unique(v)))
+                    all(ux >= 4L)
+                } else n_x >= 4L
+            }
             repeated_x <- anyDuplicated(data[c(xvar, groupby)]) > 0L
-            if (!isTRUE(self$options$smooth) && repeated_x) {
+            if (!smooth_everywhere && repeated_x) {
                 warn_notices[["repeatedX"]] <- .(
                     "Several observations share the same X value, so the line joins the mean at each X and the points show the individual values. The line is not an individual trajectory.")
             }
@@ -1639,10 +1697,11 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     if (!is.null(groupby)) {
                         for (lv in levels(droplevels(as.factor(data[[groupby]])))) {
                             ux <- length(unique(data[[xvar]][data[[groupby]] == lv]))
-                            if (ux < 4L) sparse_smooth <- c(sparse_smooth, sprintf("%s (%d unique X)", lv, ux))
+                            if (ux < 4L) sparse_smooth <- c(sparse_smooth,
+                                .fmt(.("{group} ({n} unique X)"), group = lv, n = ux))
                         }
                     } else if (n_x < 4L) {
-                        sparse_smooth <- sprintf("%d unique X", n_x)
+                        sparse_smooth <- .fmt(.("{n} unique X"), n = n_x)
                     }
                     if (length(sparse_smooth) > 0L) {
                         warn_notices[["smoothTooFewX"]] <- .fmt(
@@ -1654,8 +1713,12 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
 
             # Disclose what the shaded confidence band actually represents
             if (isTRUE(self$options$confidence)) {
-                if (isTRUE(self$options$smooth) && x_cont) {
+                if (smooth_everywhere) {
                     info_notices[["confidenceBandInfo"]] <- .("The shaded band is the 95% confidence interval of a LOESS fit, not the uncertainty of the plotted points themselves.")
+                } else if (isTRUE(self$options$smooth) && x_cont && !is.null(groupby)) {
+                    # Mixed: LOESS (with band) where a series has >= 4 distinct X,
+                    # a plain connected line (no band) elsewhere - see .addGroupingAndLines().
+                    info_notices[["confidenceBandInfo"]] <- .("The shaded bands are 95% confidence intervals of LOESS fits, drawn only for series with at least 4 distinct X values; series with fewer X values are joined by a straight line without a band.")
                 } else if (x_cont) {
                     info_notices[["confidenceBandInfo"]] <- .("The shaded band is the 95% confidence interval of a straight-line (linear regression) fit, while the plotted line connects the observed values. The band therefore describes a linear trend, not the line you see; enable Smooth line if you want the band and the line to match.")
                 } else if (repeated_x) {
@@ -1690,7 +1753,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                 "<div class='alert alert-info'>",
                 "<h5>", .("Analysis Summary"), "</h5>",
                 "<p><strong>", .("Dataset:"), "</strong> ",
-                .fmt(.("{nobs} observations across {nx} time points."),
+                .fmt(.("{nobs} observations across {nx} distinct X values."),
                      nobs = summary_stats$n_observations,
                      nx = summary_stats$n_x_points),
                 "</p>"
@@ -1741,7 +1804,7 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
                     } else {
                         sprintf("p = %.3f", p_val)
                     }
-                    has_groups <- !is.null(groupby)
+                    has_groups <- !is.null(groupby) && isTRUE(summary_stats$n_groups > 1)
                     trend_sentence <- if (slope_is_zero) {
                         if (has_groups) {
                             .fmt(
@@ -1998,8 +2061,11 @@ linechartClass <- if (requireNamespace("jmvcore", quietly = TRUE)) R6::R6Class(
             refline_value <- as.numeric(self$options$refline)
             if (is.na(refline_value)) return(p)
 
+            # An option default is never translated, so the untouched English default
+            # 'Reference' is shown through .() like the empty-label fallback.
             refline_label <- if (!is.null(self$options$reflineLabel) &&
-                                nchar(self$options$reflineLabel) > 0) {
+                                nchar(self$options$reflineLabel) > 0 &&
+                                !identical(self$options$reflineLabel, "Reference")) {
                 self$options$reflineLabel
             } else {
                 .("Reference")

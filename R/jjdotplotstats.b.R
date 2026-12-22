@@ -24,6 +24,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # Set by .subtitleExpr() when the statsExpressions takeover could not be
         # used even though ggbetweenstats can still draw its default subtitle.
         .subtitleFallback = NULL,
+        .akpFallback = FALSE,
         # Set by .subtitleExpr() when no statistical subtitle can be computed at
         # all (e.g. singleton group n < 2 or zero post-trim spread).
         .subtitleUncomputable = NULL,
@@ -159,6 +160,27 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             }
         },
 
+        # release 1.2.1 [LOW]: a p that rounds onto 0.05 (0.046 or 0.054 at 2 decimals) keeps
+        # enough decimals to show which side of the threshold it is on.
+        .fmtPVal = function(p, digits = 2L) {
+            .jjPValueNearCutoff(p, 0.05, as.integer(digits)) %||% private$.fmtStatVal(p, digits)
+        },
+
+        # Same, inside a statsExpressions subtitle: rewrite its `italic(p) == "<x>"` element.
+        .patchNearCutoffP = function(expr, p, digits) {
+            near <- .jjPValueNearCutoff(p, 0.05, as.integer(digits))
+            if (is.null(near) || !is.call(expr)) return(expr)
+            for (i in seq_along(expr)) {
+                el <- expr[[i]]
+                if (is.call(el) && identical(el[[1]], as.name("==")) &&
+                    identical(deparse(el[[2]]), "italic(p)") && is.character(el[[3]])) {
+                    expr[[i]][[3]] <- near
+                    break
+                }
+            }
+            expr
+        },
+
         # init ----
 
         .init = function() {
@@ -171,7 +193,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 mydata <- self$data
                 grvar <- self$options$grvar
                 num_levels <- if (!is.null(mydata) && grvar %in% names(mydata)) {
-                    max(1L, nlevels(droplevels(private$.cleanFactor(mydata[[grvar]]))))
+                    .jjPanelCount(private$.cleanFactor(mydata[[grvar]]))
                 } else {
                     1L
                 }
@@ -259,8 +281,8 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             n_total <- nrow(mydata)
             if (n_total < 30) {
                 private$.addNotice(.fmt(
-                    .("Small total sample size (N = {n}). Statistical tests may be unreliable below 30 observations. Interpret the result cautiously or collect more data."),
-                    n = n_total), "STRONG_WARNING")
+                    .("Small total sample size (N = {n}). The tests remain valid, but power to detect a clinically relevant difference is limited and intervals are wide; a non-significant result does not show that the groups are equivalent."),
+                    n = n_total), "WARNING")
             }
 
             # Check minimum finite group size
@@ -269,8 +291,8 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (min_group_n < 10) {
                 min_group_name <- names(which.min(group_sizes))
                 private$.addNotice(.fmt(
-                    .("Very small group sizes detected: the smallest is n = {n} in group '{group}'. Groups below 10 observations may produce unreliable test results. Consider combining groups or collecting more data."),
-                    n = min_group_n, group = htmltools::htmlEscape(min_group_name)), "STRONG_WARNING")
+                    .("Small group size: the smallest is n = {n} in group '{group}'. With fewer than 10 observations a group's distribution shape cannot be judged and its estimates are imprecise; interpret the comparison cautiously."),
+                    n = min_group_n, group = htmltools::htmlEscape(min_group_name)), "WARNING")
             }
 
             # Validate centrality parameter consistency
@@ -382,15 +404,15 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                   mean = "parametric", median = "nonparametric", NULL)
                 if (!is.null(implied) && !identical(implied, centrality_type)) {
                     shown <- switch(centrality_type,
-                                    parametric = "mean", nonparametric = "median",
-                                    robust = "trimmed mean", bayes = "Bayesian (MAP) estimate",
+                                    parametric = .("mean"), nonparametric = .("median"),
+                                    robust = .("trimmed mean"), bayes = .("Bayesian (MAP) estimate"),
                                     htmltools::htmlEscape(as.character(centrality_type)))
                     private$.addNotice(.fmt(
                         .("Your two central-tendency settings disagree: 'Central Tendency Display' still carries the legacy value '{legacy}' while 'Central Tendency Measure' selects {selected}. The plot shows the {drawn}, because 'Central Tendency Display' only decides whether a line is drawn at all."),
                         legacy = htmltools::htmlEscape(as.character(self$options$centralityparameter)),
-                        selected = switch(centrality_type, parametric = "Mean",
-                                          nonparametric = "Median", robust = "Trimmed Mean",
-                                          bayes = "Bayesian Estimate",
+                        selected = switch(centrality_type, parametric = .("Mean"),
+                                          nonparametric = .("Median"), robust = .("Trimmed Mean"),
+                                          bayes = .("Bayesian Estimate"),
                                           htmltools::htmlEscape(as.character(centrality_type))),
                         drawn = shown), "WARNING")
                 }
@@ -681,12 +703,46 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             ci_lbl <- paste0(round(100 * opts$conflevel), "%")
             bquote(list(
                 chi["Kruskal-Wallis"]^2 * "(" * .(df_kw_val) * ")" == .(private$.fmtStatVal(H_stat, opts$digits)),
-                italic(p) == .(private$.fmtStatVal(p_val, opts$digits)),
-                widehat(epsilon)["ordinal"]^2 == .(private$.fmtStatVal(est, opts$digits)),
-                CI[.(ci_lbl)] ~ "[" * .(private$.fmtStatVal(ci_bounds[1], opts$digits)),
-                .(private$.fmtStatVal(ci_bounds[2], opts$digits)) * "]",
+                italic(p) == .(private$.fmtPVal(p_val, opts$digits)),
+                widehat(epsilon)["ordinal"]^2 == .(sprintf("%.*f", as.integer(opts$digits), est)),
+                CI[.(ci_lbl)] ~ "[" * .(sprintf("%.*f", as.integer(opts$digits), ci_bounds[1])),
+                .(sprintf("%.*f", as.integer(opts$digits), ci_bounds[2])) * "]",
                 italic("n")["obs"] == .(as.character(n_obs))
             ))
+        },
+
+        # Two-group robust effect size: Algina-Keselman-Penfield d with the pooled winsorized
+        # SD (20% trimming), first minus second group, 2000-draw percentile bootstrap CI at
+        # opts$conflevel (seeded). When it cannot be computed (an error, or a non-finite
+        # estimate or bootstrap limit) `res` keeps statsExpressions' first-group-SD AKP and gains
+        # `akp.fallback = TRUE`, so the explanation names the estimator actually shown (same as
+        # jjbetweenstats; module audit 2026-12-21 [LOW]).
+        .pooledAKPResult = function(res, data, group_var, dep_var, opts) {
+            g <- as.factor(data[[group_var]])
+            y <- data[[dep_var]]
+            keep <- !is.na(g) & is.finite(y)
+            df <- data.frame(y = y[keep], g = droplevels(g[keep]))
+            if (nlevels(df$g) != 2L) return(res)
+            akp <- tryCatch(
+                withr::with_seed(private$.seed(),
+                    WRS2::akp.effect(y ~ g, data = df, EQVAR = TRUE, tr = 0.2,
+                                     nboot = 2000L, alpha = 1 - opts$conflevel)),
+                error = function(e) NULL)
+            if (is.null(akp) || !all(is.finite(c(akp$AKPeffect, akp$AKPci)))) {
+                res$akp.fallback <- TRUE
+                return(res)
+            }
+            res_new <- res
+            res_new$estimate[1]  <- akp$AKPeffect
+            res_new$conf.low[1]  <- akp$AKPci[1]
+            res_new$conf.high[1] <- akp$AKPci[2]
+            res_new$statistic[1] <- sign(akp$AKPeffect) * abs(res$statistic[1])
+            res_new$expression <- NULL
+            tryCatch(
+                statsExpressions::add_expression_col(
+                    data = res_new, paired = FALSE, n = res_new$n.obs[1],
+                    digits = opts$digits, digits.df = opts$digits),
+                error = function(e) res)
         },
 
         # Build the plot subtitle ourselves (also invoked with force_compute = TRUE
@@ -695,8 +751,11 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.subtitleFallback <- NULL
             private$.subtitleUncomputable <- NULL
             private$.lastExactP <- NA_real_
-            if (!isTRUE(opts$resultssubtitle) && !isTRUE(force_compute)) return(NULL)
+            private$.akpFallback <- FALSE
 
+            # release 1.2.1 [MEDIUM]: the computability checks below run even when no subtitle is
+            # wanted. .plot() reads the flag to switch pairwise brackets off; returning before it
+            # left brackets on for a singleton group, and the robust plot failed to draw.
             grp_clean <- droplevels(private$.cleanFactor(data[[group_var]]))
             grp_counts <- table(grp_clean)
             n_lev <- length(grp_counts)
@@ -720,6 +779,8 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     return(NULL)
                 }
             }
+
+            if (!isTRUE(opts$resultssubtitle) && !isTRUE(force_compute)) return(NULL)
 
             df_se <- data.frame(
                 .jj_y = jmvcore::toNumeric(data[[dep_var]]),
@@ -808,7 +869,19 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 private$.lastExactP <- as.numeric(res$p.value[1])
             }
 
-            private$.clampXiExpr(res$expression[[1]], opts$digits)
+            # release 1.2.1 [MEDIUM]: statsExpressions scales the two-group AKP effect by the
+            #   FIRST group's winsorized SD (akp.effect EQVAR = FALSE), so its size changed with
+            #   the level order, and Yuen's |t| was unsigned beside a signed effect. Same fix as
+            #   jjbetweenstats: pooled winsorized SD, t signed like the effect, bootstrap CI at
+            #   the chosen level.
+            if (n_lev == 2L && identical(opts$typestatistics, "robust")) {
+                res <- private$.pooledAKPResult(res, df_se, ".jj_g", ".jj_y", opts)
+                private$.akpFallback <- isTRUE(res$akp.fallback)
+            }
+
+            private$.patchNearCutoffP(
+                private$.clampXiExpr(res$expression[[1]], opts$digits),
+                private$.lastExactP, opts$digits)
         },
 
         # Build the Bayes-factor caption ourselves, for the same reason as the
@@ -892,15 +965,15 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (opts$typestatistics %in% c("parametric", "bayes")) {
                     m_s  <- if (ng > 0L) private$.fmtStatVal(mean(vg), opts$digits) else "NA"
                     sd_s <- if (ng >= 2L) private$.fmtStatVal(stats::sd(vg), opts$digits) else .("not estimable")
-                    sprintf("%s (n = %d, mean = %s, SD = %s)", lv, ng, m_s, sd_s)
+                    .fmt(.("{group} (n = {n}, mean = {mean}, SD = {sd})"), group = lv, n = ng, mean = m_s, sd = sd_s)
                 } else if (identical(opts$typestatistics, "nonparametric")) {
                     med_s <- if (ng > 0L) private$.fmtStatVal(stats::median(vg), opts$digits) else "NA"
                     iqr_s <- if (ng > 0L) private$.fmtStatVal(stats::IQR(vg), opts$digits) else "NA"
-                    sprintf("%s (n = %d, median = %s, IQR = %s)", lv, ng, med_s, iqr_s)
+                    .fmt(.("{group} (n = {n}, median = {median}, IQR = {iqr})"), group = lv, n = ng, median = med_s, iqr = iqr_s)
                 } else {
                     tm_s  <- if (ng > 0L) private$.fmtStatVal(mean(vg, trim = 0.2), opts$digits) else "NA"
                     iqr_s <- if (ng > 0L) private$.fmtStatVal(stats::IQR(vg), opts$digits) else "NA"
-                    sprintf("%s (n = %d, 20%% trimmed mean = %s, IQR = %s)", lv, ng, tm_s, iqr_s)
+                    .fmt(.("{group} (n = {n}, 20% trimmed mean = {tmean}, IQR = {iqr})"), group = lv, n = ng, tmean = tm_s, iqr = iqr_s)
                 }
             }, character(1))
             grp_summary_txt <- paste(grp_parts, collapse = "; ")
@@ -977,8 +1050,8 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             private$.fmtStatVal(p_num, p_dp) else p_s
                     stat_sym <- switch(opts$typestatistics,
                         parametric    = if (n_groups == 2) "t" else "F",
-                        nonparametric = if (n_groups == 2) "W" else "chi-squared",
-                        robust        = if (n_groups == 2) "|t|" else "F",
+                        nonparametric = if (n_groups == 2) "W" else .("chi-squared"),
+                        robust        = if (n_groups == 2) "t" else "F",
                         "statistic"
                     )
                     verdict_txt <- if (is.finite(p_num) && p_num < 0.05) {
@@ -1057,11 +1130,23 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                .("partial eta-squared")),
                 nonparametric = if (n_groups == 2) .("the rank-biserial correlation")
                                 else .("ordinal epsilon-squared"),
-                robust        = if (n_groups == 2) .("the robust (AKP) standardized difference")
+                robust        = if (n_groups == 2 && isTRUE(private$.akpFallback))
+                                    .("robust d_AKP (first-group winsorized SD)")
+                                else if (n_groups == 2) .("robust d_AKP (pooled winsorized SD)")
                                 else .("the explanatory measure of effect size (xi)"),
                 bayes         = if (n_groups == 2) .("the posterior median difference")
                                 else .("posterior Bayesian R-squared"),
                 .("the selected effect size"))
+            # release 1.2.1 [LOW]: every 2-group effect size here is signed (first level minus
+            # second, checked against statsExpressions 2.1.1); a bare negative value had no direction.
+            if (n_groups == 2) {
+                lv2 <- levels(droplevels(private$.cleanFactor(data[[opts$group]])))
+                if (length(lv2) == 2L)
+                    # module audit 2026-12-21 [LOW]: raw levels here; the sentences that carry
+                    # eff_line are escaped once at output (Result summary, Methods sentence).
+                    eff_line <- .fmt(.("{effect} ({first} minus {second})"),
+                                     effect = eff_line, first = lv2[1], second = lv2[2])
+            }
 
             # module audit 2026-12-07 [LOW]: the Methods sentence said a plain "confidence interval"
             # where the result sentence and model note say the Welch-ANOVA interval (3+ groups) is
@@ -1133,8 +1218,15 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # quantile is kept at least at the percentile level, and the bounds are widened to
                 # contain the estimate. Say so instead of calling it BCa.
                 paste0("<p>", .("Ordinal epsilon-squared is accompanied by a two-sided bootstrap confidence interval across 1,000 group-stratified resamples. Its quantiles are bias-corrected and accelerated (BCa), except that when the bootstrap is biased upward the upper bound is kept at least at the percentile bound, and the interval is widened if needed to contain the estimate."), "</p>")
+            } else if (identical(opts$typestatistics, "robust") && n_groups == 2 &&
+                       isTRUE(private$.akpFallback)) {
+                paste0("<p>", .("Note: the pooled-SD Algina-Keselman-Penfield effect size could not be computed (the winsorized variance or a bootstrap limit is not finite). The effect size shown is the statsExpressions default, scaled by the first group's winsorized standard deviation, so its size depends on the group order."), "</p>")
             } else if (identical(opts$typestatistics, "robust") && n_groups == 2) {
-                paste0("<p>", .("Yuen's test reports an unsigned |t| statistic, while the robust AKP effect size standardizes the trimmed-mean difference by the first group's Winsorized spread."), "</p>")
+                lv_akp <- levels(droplevels(private$.cleanFactor(data[[opts$group]])))
+                paste0("<p>", .fmt(
+                    .("Note: for two groups the robust effect size is the Algina-Keselman-Penfield d with the pooled winsorized standard deviation (20% trimming), computed as '{first}' minus '{second}'; the Yuen t carries the same sign. Its interval is a 2000-draw percentile bootstrap at the chosen confidence level; it is not derived from the Yuen test, so when p is near the significance level the interval and the p-value can disagree."),
+                    first = htmltools::htmlEscape(lv_akp[1]),
+                    second = htmltools::htmlEscape(lv_akp[2])), "</p>")
             } else {
                 ""
             }
@@ -1703,7 +1795,7 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             )
             sp$comparisons <- comps[keep_mask]
             sp$annotations <- vapply(pvals[keep_mask], function(pv) {
-                paste0("list(italic(p)[", sub_tag, '] == "', private$.fmtStatVal(pv, opts$digits), '")')
+                paste0("list(italic(p)[", sub_tag, '] == "', private$.fmtPVal(pv, opts$digits), '")')
             }, character(1))
             plot_obj$layers[[idx]]$stat_params <- sp
             plot_obj
@@ -1756,6 +1848,27 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         )
                         if (is.null(attr(sub_kw_i, "error_msg", exact = TRUE))) {
                             panel_i <- panel_i + ggplot2::labs(subtitle = sub_kw_i)
+                        }
+                    } else if (!is.na(k_pan) &&
+                               ((identical(opts$typestatistics, "parametric") && k_pan >= 2L) ||
+                                (identical(opts$typestatistics, "robust") && k_pan == 2L))) {
+                        # release 1.2.1 [MEDIUM]: grouped_ggbetweenstats() ignores effsize.type, so
+                        # the panels showed Hedges' g / omega-squared while the main figure showed
+                        # the selected measure (default Cohen's d / eta-squared). Rebuild each
+                        # panel subtitle with the main figure's code path; the run's flags survive.
+                        # Robust two-group panels go the same way for the pooled-SD AKP d.
+                        saved_flags <- list(private$.subtitleFallback,
+                                            private$.subtitleUncomputable,
+                                            private$.lastExactP,
+                                            private$.akpFallback)
+                        sub_par_i <- private$.subtitleExpr(
+                            panel_i$data, group_var, dep_var, opts, force_compute = TRUE)
+                        private$.subtitleFallback <- saved_flags[[1]]
+                        private$.subtitleUncomputable <- saved_flags[[2]]
+                        private$.lastExactP <- saved_flags[[3]]
+                        private$.akpFallback <- saved_flags[[4]]
+                        if (!is.null(sub_par_i)) {
+                            panel_i <- panel_i + ggplot2::labs(subtitle = sub_par_i)
                         }
                     } else if (!is.null(panel_i$labels$subtitle)) {
                         panel_i$labels$subtitle <- private$.clampXiExpr(
@@ -1984,6 +2097,11 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             private$.addNotice(.fmt(
                                 .("Statistical test results could not be computed ({reason}), so no test subtitle is shown on the plot."),
                                 reason = htmltools::htmlEscape(private$.subtitleUncomputable)), "WARNING")
+                        } else if (!is.null(private$.subtitleUncomputable) &&
+                                   !identical(self$options$pairwisedisplay, "none")) {
+                            private$.addNotice(.fmt(
+                                .("Pairwise comparisons could not be computed ({reason}), so no pairwise brackets are shown on the plot."),
+                                reason = htmltools::htmlEscape(private$.subtitleUncomputable)), "WARNING")
                         } else if (!is.null(private$.subtitleFallback) && isTRUE(self$options$resultssubtitle)) {
                             private$.addNotice(.fmt(
                                 .("The effect size measure you selected could not be applied ({reason}), so the plot shows the statistics package default instead."),
@@ -2004,14 +2122,9 @@ jjdotplotstatsClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             private$.addNotice(.fmt(
                                 .("'Effect Size Measure' applies to the parametric test only. The {test} test reports its own effect size instead, so your selection was not used."),
                                 test = switch(self$options$typestatistics,
-                                              nonparametric = "nonparametric",
-                                              robust = "robust", bayes = "Bayesian",
+                                              nonparametric = .("nonparametric"),
+                                              robust = .("robust"), bayes = .("Bayesian"),
                                               htmltools::htmlEscape(as.character(self$options$typestatistics)))), "INFO")
-
-                        if (!is.null(self$options$grvar) &&
-                            identical(self$options$typestatistics, "parametric") &&
-                            isTRUE(self$options$resultssubtitle))
-                            private$.addNotice(.("The 'Effect Size Measure' setting does not reach the Split By panels: the statistics package computes one subtitle per panel internally and always uses its own default there. The single unsplit figure below honours your selection."), "INFO")
 
                         if (n_groups > 2 && is.null(private$.subtitleUncomputable) &&
                             identical(self$options$typestatistics, "parametric") &&

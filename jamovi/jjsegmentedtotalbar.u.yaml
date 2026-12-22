@@ -118,7 +118,7 @@ children:
             enable: (plot_type:stacked)
           - type: ComboBox
             name: percentage_format
-            enable: (plot_type:stacked && show_percentages)
+            enable: (plot_type:stacked && (show_percentages || !analysis_preset:custom))
             label: Percentage format
           - type: CheckBox
             name: show_counts
@@ -126,7 +126,7 @@ children:
             enable: (plot_type:stacked)
           - type: TextBox
             name: label_threshold
-            enable: (plot_type:stacked && (show_percentages || show_counts))
+            enable: (plot_type:stacked && (show_percentages || show_counts || !analysis_preset:custom))
             format: number
             suffix: '%'
             label: Minimum segment size for labels

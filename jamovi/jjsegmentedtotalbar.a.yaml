@@ -214,8 +214,8 @@ options:
       type: Bool
       default: false
       description:
-        R: Whether to display raw count values on segments.
-        jamovi: Show raw count values in addition to percentages.
+        R: Whether to display the raw value of each segment (alone or with its percentage).
+        jamovi: Show each segment's raw value (a count when 'Value Variable counts cases' is ticked), alone or with its percentage.
 
     - name: label_threshold
       title: "Min Segment Size for Labels (percent)"
@@ -456,8 +456,14 @@ options:
       type: Bool
       default: false
       description:
-        R: Whether to perform chi-square tests for proportion differences.
-        jamovi: Add statistical tests comparing proportions across categories.
+        R: >
+          Whether to run a Pearson chi-square test of independence with Cramer's V (with a Panel
+          Variable, a Cochran-Mantel-Haenszel test plus one chi-square test per panel). Requires
+          y_is_count = TRUE.
+        jamovi: >
+          Test whether the composition differs between categories (Pearson chi-square; with a
+          Panel Variable, Cochran-Mantel-Haenszel plus per-panel tests). Needs 'Value Variable
+          counts cases'.
 
     - name: fisher_exact
       title: "Fisher's exact test"
@@ -482,8 +488,13 @@ options:
       type: Bool
       default: true
       description:
-        R: Whether to exclude rows with missing values in key variables.
-        jamovi: Automatically remove rows with missing data from the analysis.
+        R: >
+          Whether to exclude rows with a missing category, segment or panel value. When FALSE,
+          they are shown as a '(Missing)' category in the chart and composition table but are
+          still excluded from the statistical tests.
+        jamovi: >
+          Remove rows with a missing category, segment or panel value. When unticked, they are
+          shown as a '(Missing)' category, but the statistical tests always leave them out.
 
     - name: showInterpretation
       title: "Chart Interpretation"

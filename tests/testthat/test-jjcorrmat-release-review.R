@@ -171,6 +171,13 @@ test_that("confidence intervals are present for every method", {
             }, numeric(2)))
             expect_lt(max(abs(got$conf_low - ref[1, ])), 0.08)
             expect_lt(max(abs(got$conf_high - ref[2, ])), 0.08)
+        } else if (ty == "nonparametric") {
+            # Bonett & Wright (2000), the interval jjscatterstats reports for the same pair
+            # (audit 2026-12-21 LOW); correlation::correlation() uses Fieller's 1.06/(n - 3).
+            z <- stats::qnorm(0.975)
+            expect_equal(got$conf_low, tanh(atanh(got$r) - z * sqrt((1 + got$r^2 / 2) / (got$n - 3))),
+                         tolerance = 1e-12)
+            expect_equal(got$r, cm_ggcorrmat_ref(d, type = ty)$rho, tolerance = 1e-12)
         } else {
             expect_equal(got$conf_low, cm_ggcorrmat_ref(d, type = ty)$CI_low,
                          tolerance = 1e-12)

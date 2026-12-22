@@ -133,6 +133,10 @@ children:
                 name: digits
                 label: Decimal places (statistics)
                 format: number
+              - type: TextBox
+                name: digitsperc
+                label: Decimal places (percentages)
+                format: number
       - type: Label
         label: Donut Chart Options
         fitToGrid: true

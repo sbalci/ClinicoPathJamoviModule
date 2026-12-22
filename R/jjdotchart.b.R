@@ -12,14 +12,20 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
     "jjdotchartClass",
     inherit = jjdotchartBase,
     public = list(
-        #' @description Initialize analysis options and guard non-finite reference values.
+        #' @description Initialize the analysis; a non-numeric reference value is rejected in .run().
         #' @param noThrow Logical; whether to catch initialization exceptions.
         init = function(noThrow = FALSE) {
+            # jmvcore's Number check inside super$init() cannot compare NA (it fails with
+            # "missing value where TRUE/FALSE needed"). Let that check see the default, and
+            # give the user's value back as soon as super$init() returns, so .validate()
+            # rejects it in .run() after the results are invalidated. The value is not
+            # replaced for the analysis (audit 2026-12-21 [LOW]: it used to become Inf);
+            # .init() does not read it.
             opt_tv <- self$options$option("testvalue")
-            if (!is.null(opt_tv)) {
-                tv <- opt_tv$value
-                if (!is.numeric(tv) || length(tv) != 1L || is.na(tv))
-                    opt_tv$value <- Inf
+            tv <- opt_tv$value
+            if (!is.numeric(tv) || length(tv) != 1L || is.na(tv)) {
+                opt_tv$value <- opt_tv$default
+                on.exit(opt_tv$value <- tv, add = TRUE)
             }
             super$init(noThrow = noThrow)
         }
@@ -187,6 +193,29 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
         .clearNotices = function() {
             private$.noticeList <- list()
             private$.renderNotices()
+        },
+
+        # statsExpressions labels the count "n_obs", but here it is the number of group
+        # summaries k, and its p carries no near-0.05 guard (release 1.2.1).
+        .relabelOstExpr = function(e, p, dig) {
+            p <- suppressWarnings(as.numeric(p)[1L])
+            near05 <- .jjPValueNearCutoff(p, 0.05, dig)
+            walk <- function(x) {
+                if (!is.call(x)) return(x)
+                if (identical(x[[1L]], as.name("==")) && length(x) == 3L) {
+                    if (!is.null(near05) && identical(x[[2L]], quote(italic(p)))) {
+                        x[[3L]] <- near05
+                        return(x)
+                    }
+                    if (identical(x[[2L]], quote(italic("n")["obs"]))) {
+                        x[[2L]] <- quote(italic("k")["groups"])
+                        return(x)
+                    }
+                }
+                for (i in seq_along(x)[-1L]) x[[i]] <- walk(x[[i]])
+                x
+            }
+            walk(e)
         },
 
         # ---- vocabulary -------------------------------------------------------
@@ -649,6 +678,9 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             fmt <- function(v) sprintf(paste0("%.", dig, "f"), v)
             fmt_p_val <- function(p) {
                 if (!is.finite(p)) return("NA")
+                # release 1.2.1: p = 0.0496 printed as "0.05"; show enough places to keep its side of 0.05.
+                near05 <- .jjPValueNearCutoff(p, 0.05, dig)
+                if (!is.null(near05)) return(near05)
                 if (p > 0 && p < 10^(-dig)) {
                     sprintf(paste0("%.", max(dig, 2L), "e"), p)
                 } else {
@@ -680,7 +712,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     return(list(ok = FALSE, reason = .("non-finite test statistic or effect-size interval")))
                 return(list(
                     ok         = TRUE,
-                    expression = res$expression[[1]],
+                    expression = private$.relabelOstExpr(res$expression[[1]], res$p.value, dig),
                     p.value    = res$p.value[1],
                     warnings   = character(0)
                 ))
@@ -735,7 +767,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     italic(p) == .(fmt_p_val(p_val)),
                     widehat(italic("r"))["biserial"]^"rank" == .(fmt(r_rb)),
                     CI[.(ci_pct)] ~ "[" * .(fmt(ci[1])), .(fmt(ci[2])) * "]",
-                    italic("n")["obs"] == .(as.character(length(values)))
+                    italic("k")["groups"] == .(as.character(length(values)))
                 ))
                 return(list(
                     ok         = TRUE,
@@ -819,7 +851,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         italic(p) < .(bound_p),
                         widehat(mu)["trimmed"] == .(fmt(est)),
                         CI[.(ci_pct)] ~ "[" * .(fmt(ci[1])), .(fmt(ci[2])) * "]",
-                        italic("n")["obs"] == .(as.character(k_v))
+                        italic("k")["groups"] == .(as.character(k_v))
                     ))
                 } else {
                     expr <- bquote(list(
@@ -827,7 +859,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         italic(p) == .(fmt_p),
                         widehat(mu)["trimmed"] == .(fmt(est)),
                         CI[.(ci_pct)] ~ "[" * .(fmt(ci[1])), .(fmt(ci[2])) * "]",
-                        italic("n")["obs"] == .(as.character(k_v))
+                        italic("k")["groups"] == .(as.character(k_v))
                     ))
                 }
                 return(list(
@@ -862,7 +894,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             if (isTRUE(se_ok)) {
                 return(list(
                     ok         = TRUE,
-                    expression = res$expression[[1]],
+                    expression = private$.relabelOstExpr(res$expression[[1]], res$p.value, dig),
                     p.value    = NA_real_,
                     warnings   = character(0)
                 ))
@@ -885,7 +917,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                         widehat(delta)["difference"]^"posterior" == .(fmt(est)),
                         CI[.(ci_pct)]^ETI ~ "[" * .(fmt(qs[1])), .(fmt(qs[2])) * "]",
                         italic("r")["Cauchy"]^"JZS" == .(fmt(bf_r)),
-                        italic("n")["obs"] == .(as.character(length(values)))
+                        italic("k")["groups"] == .(as.character(length(values)))
                     ))
                 }),
                 error = function(e) NULL
@@ -1150,6 +1182,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             one_grp_lvls <- character(0)
             low_k_info <- character(0)
             failed_lvls <- character(0)
+            two_grp_lvls <- character(0)
 
             for (item in p_list) {
                 slv <- item$level
@@ -1168,7 +1201,10 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     }
                     if (!is.null(item$ost)) {
                         ost_s <- item$ost
-                        if (!isTRUE(ost_s$ok)) {
+                        if (!isTRUE(ost_s$ok) && ks == 2L) {
+                            # release 1.2.1: the designed k = 2 refusal is a warning, not an error.
+                            two_grp_lvls <- c(two_grp_lvls, sprintf("'%s'", htmltools::htmlEscape(slv)))
+                        } else if (!isTRUE(ost_s$ok)) {
                             failed_lvls <- c(failed_lvls, sprintf(
                                 "'%s' (%s)",
                                 htmltools::htmlEscape(slv),
@@ -1199,6 +1235,12 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     lvls = paste(low_k_info, collapse = ", ")
                 ), "WARNING")
             }
+            if (length(two_grp_lvls) > 0L) {
+                private$.addNotice(.fmt(
+                    .("Split By panel(s) {lvls} have only two groups; the one-sample test needs at least three group summaries, so no test is shown in those panel subtitles."),
+                    lvls = paste(two_grp_lvls, collapse = ", ")
+                ), "WARNING")
+            }
             if (length(failed_lvls) > 0L) {
                 private$.addNotice(.fmt(
                     .("Split By panel statistics could not be computed for {lvls}, so the corresponding panel subtitle is omitted."),
@@ -1215,7 +1257,10 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             h <- private$.plotHeightVal()
             self$results$plot$setSize(w, h)
             if (!is.null(self$options$grvar) && self$options$grvar %in% names(self$data)) {
-                n <- max(1L, nlevels(private$.cleanFactor(self$data[[self$options$grvar]])))
+                # .cleanFactor() drops unused levels, so on the zero-row .init() header it
+                # counted 0 panels (module audit 2026-12-21).
+                g <- self$data[[self$options$grvar]]
+                n <- .jjPanelCount(if (length(g) > 0L) private$.cleanFactor(g) else g)
                 ncol_s <- ceiling(sqrt(n))
                 nrow_s <- ceiling(n / ncol_s)
                 self$results$plot2$setSize(min(ncol_s * w, 3000L), min(nrow_s * h, 4096L))
@@ -1571,7 +1616,7 @@ jjdotchartClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     labels = plot_df$grp,
                     breaks = plot_df$rank,
                     sec.axis = ggplot2::dup_axis(
-                        name   = .("percentile"),
+                        name   = .("percent rank among groups"),
                         breaks = plot_df$rank,
                         labels = pct_labels
                     )

@@ -122,10 +122,16 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 statistic = .("Standard Deviation")))
             summaryTable$addRow(rowKey = "range", values = list(
                 statistic = .("Value Range")))
+            # Without aggregation these rows name the group holding the single most
+            # extreme ROW, while value sorting ranks groups by their mean, so a
+            # "descending" chart could start with another group (release review 1.2.1).
+            no_agg <- identical(self$options$aggregation, "none")
             summaryTable$addRow(rowKey = "highest", values = list(
-                statistic = .("Highest Value Group")))
+                statistic = if (no_agg) .("Group With the Highest Single Value")
+                            else .("Highest Value Group")))
             summaryTable$addRow(rowKey = "lowest", values = list(
-                statistic = .("Lowest Value Group")))
+                statistic = if (no_agg) .("Group With the Lowest Single Value")
+                            else .("Lowest Value Group")))
 
             # Check for required packages
             missing_packages <- c()
@@ -618,7 +624,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             max_str  <- trimws(base::format(summary_stats$dep_max, digits = 3))
 
             overview_text <- .fmt(
-                .("This analysis compared {n} plotted values across {g} groups."),
+                .("This chart shows {n} plotted values across {g} groups."),
                 n = paste0("<strong>", summary_stats$n_observations, "</strong>"),
                 g = paste0("<strong>", summary_stats$n_groups, "</strong>")
             )
@@ -644,9 +650,9 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             summary_html <- paste0(
                 "<div class='alert alert-success'>",
                 "<h5>", .("Clinical Summary"), "</h5>",
-                "<p><strong>", .("Analysis Overview"), ":</strong> ", overview_text, "</p>",
+                "<p><strong>", .("Analysis Overview:"), "</strong> ", overview_text, "</p>",
 
-                "<p><strong>", .("Key Findings"), ":</strong></p>",
+                "<p><strong>", .("Key Findings:"), "</strong></p>",
                 "<ul>",
                 "<li>", mean_text, "</li>",
                 "<li>", range_text, "</li>",
@@ -654,7 +660,7 @@ lollipopClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 "<li>", lowest_text, "</li>",
                 "</ul>",
                 
-                "<p><strong>", .("Clinical Interpretation"), ":</strong> ",
+                "<p><strong>", .("Clinical Interpretation:"), "</strong> ",
                 .("These are descriptive summaries of the plotted values. When aggregation is selected, each point represents a group summary. Clinical importance requires a prespecified threshold and appropriate comparison; it cannot be inferred from the range or standard deviation."), "</p>",
                 "</div>"
             )

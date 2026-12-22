@@ -46,7 +46,7 @@ if (!exists("statsplot2Class", inherits = TRUE)) {
 
 # Helper to instantiate and run statsplot2Class from the current test environment
 sp2_run <- function(data, dep = NULL, group = NULL, grvar = NULL, subjectID = NULL,
-                    direction = "independent", distribution = "p", forceContinuous = FALSE,
+                    direction = "independent", distribution = "p",
                     alluvsty = "t1", showSummary = FALSE, showExplanations = FALSE,
                     excl = FALSE, sampleLarge = FALSE, sampleThreshold = 10000,
                     sampleSize = 5000, seed = 42, originaltheme = FALSE) {
@@ -54,7 +54,7 @@ sp2_run <- function(data, dep = NULL, group = NULL, grvar = NULL, subjectID = NU
   anl_cls  <- get("statsplot2Class", inherits = TRUE)
   opts <- opts_cls$new(
     dep = dep, group = group, grvar = grvar, subjectID = subjectID,
-    direction = direction, distribution = distribution, forceContinuous = forceContinuous,
+    direction = direction, distribution = distribution,
     alluvsty = alluvsty, showSummary = showSummary, showExplanations = showExplanations,
     excl = excl, sampleLarge = sampleLarge, sampleThreshold = sampleThreshold,
     sampleSize = sampleSize, seed = seed, originaltheme = originaltheme
@@ -83,7 +83,7 @@ sp2_strip_html <- function(x) {
 }
 
 # Deterministic tiny fixtures (hand-checkable, n <= 18; non-integer values so
-# .infer_type() classifies them as continuous without needing forceContinuous = TRUE)
+# numeric columns are always continuous since release 1.2.1)
 d_tiny_2g <- data.frame(
   y = c(10.1, 12.1, 12.1, 14.1, 16.1, 18.1,
         20.1, 22.1, 24.1, 24.1, 28.1, 30.1, NA_real_),
@@ -156,18 +156,22 @@ test_that("C01-C06: Automatic dispatch across all six plot families", {
   expect_equal(tally_df$n[tally_df$gr == "Ctrl" & tally_df$dp == "Neg"], 15L)
 })
 
-test_that("C07: Integer-coded variables (<=15 vs >15 levels) and forceContinuous override", {
+# release 1.2.1 review (2026-12-21): the measure type decides. jamovi passes a Nominal/Ordinal
+# column as a factor and a Continuous one as numeric, so a numeric column is continuous whatever
+# its number of distinct values (the old <=15-integers-means-categorical rule and the
+# forceContinuous option were removed); an R caller converts category codes with factor().
+test_that("C07: a numeric variable is continuous whatever its distinct-value count; a factor is categorical", {
   d_15int <- data.frame(y = rep(1:15, each = 2), g = factor(rep(c("A", "B"), 15)))
-  d_16int <- data.frame(y = rep(1:16, each = 2), g = factor(rep(c("A", "B"), 16)))
-
-  expect_equal(sp2_run(d_15int, "y", "g", forceContinuous = FALSE)$private$.detectAnalysisType()$dep_type, "factor")
-  expect_equal(sp2_run(d_15int, "y", "g", forceContinuous = TRUE)$private$.detectAnalysisType()$dep_type, "continuous")
-  expect_equal(sp2_run(d_16int, "y", "g", forceContinuous = FALSE)$private$.detectAnalysisType()$dep_type, "continuous")
+  expect_equal(sp2_run(d_15int, "y", "g")$private$.detectAnalysisType()$dep_type, "continuous")
+  d_15fac <- d_15int
+  d_15fac$y <- factor(d_15fac$y)
+  expect_equal(sp2_run(d_15fac, "y", "g")$private$.detectAnalysisType()$dep_type, "factor")
 })
 
 test_that("C07 (VAL-statsplot2-02): Reclassified integer categories in easyalluvial (alluvsty='t2') keep category labels", {
   set.seed(902)
-  d_num_alluv <- data.frame(t0 = rep(1:3, each = 10), t1 = sample(1:3, 30, replace = TRUE))
+  # release 1.2.1 review (2026-12-21): category codes are categorical only as factors.
+  d_num_alluv <- data.frame(t0 = factor(rep(1:3, each = 10)), t1 = factor(sample(1:3, 30, replace = TRUE)))
   r_t2 <- sp2_run(d_num_alluv, dep = "t1", group = "t0", direction = "repeated", alluvsty = "t2")
   lvls <- levels(r_t2$plot$data$value)
   expect_true(all(c("1", "2", "3") %in% lvls))
@@ -220,7 +224,10 @@ test_that("C10: Yuen's 20% trimmed-means test matches closed-form trimmed/Winsor
   df_exp <- (d1 + d2)^2 / (d1^2 / 3 + d2^2 / 3)
   p_exp  <- 2 * pt(-abs(t_exp), df = df_exp)
 
-  expect_equal(r$sd$statistic, t_exp,  tolerance = 1e-8)
+  # Signed by the effect direction since 1.2.1 (group 1 lower -> negative), as in
+  # jjbetweenstats and jjdotplotstats; the magnitude is Yuen's |t|.
+  expect_equal(abs(r$sd$statistic), t_exp, tolerance = 1e-8)
+  expect_lt(r$sd$statistic, 0)
   expect_equal(r$sd$df.error,  df_exp, tolerance = 1e-8)
   expect_equal(r$sd$p.value,   p_exp,  tolerance = 1e-8)
 })

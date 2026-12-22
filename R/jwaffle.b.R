@@ -187,7 +187,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             
             if (!is.null(facet_var) && !is.null(self$data)) {
                 if (facet_var %in% names(self$data)) {
-                    num_levels <- max(1L, length(unique(stats::na.omit(self$data[[facet_var]]))))
+                    num_levels <- .jjPanelCount(self$data[[facet_var]])
                     n_cols <- min(num_levels, 4L)
                     n_rows_grid <- ceiling(num_levels / n_cols)
                     width <- min(max(base_width, n_cols * base_width), 2400L)
@@ -430,7 +430,10 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 pal_name <- self$options$color_palette
                 selected_palette <- switch(
                     pal_name,
-                    default      = grDevices::colorRampPalette(c("#4DA6FF", "#FFB84D"))(n_groups),
+                    # 4+ categories: a two-colour blue->orange ramp is a sequential scale on
+                    # nominal categories, so use the qualitative Okabe-Ito set (blue first).
+                    default      = pick_discrete(c("#56B4E9", "#E69F00", "#009E73", "#F0E442",
+                                                   "#0072B2", "#D55E00", "#CC79A7", "#999999"), n_groups),
                     colorblind   = pick_discrete(c("#999999", "#E69F00", "#56B4E9", "#009E73",
                                                    "#F0E442", "#0072B2", "#D55E00", "#CC79A7"), n_groups),
                     professional = pick_discrete(c("#2C3E50", "#E74C3C", "#3498DB", "#2ECC71",
@@ -818,6 +821,15 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # before flowing into setContent on Html outputs.
             groups_name_safe <- htmltools::htmlEscape(self$options$groups)
 
+            # Beyond 8 categories the Okabe-Ito set is interpolated so every category keeps
+            # its own colour (recycling would give two categories one colour), but the
+            # extra colours are no longer colour-blind safe: say so.
+            if (n_categories > 8 && self$options$color_palette %in% c("default", "colorblind")) {
+                private$.accumulateMessage(.fmt(
+                    .("{n} categories exceed the 8 colors of the color-blind-safe palette, so the extra colors were interpolated and some neighboring categories may be hard to tell apart for readers with color-vision deficiency. Consider grouping rare categories."),
+                    n = n_categories), notice_type = "INFO")
+            }
+
             if (n_categories > 10) {
                 private$.accumulateMessage(paste0(
                     "<br> <strong>", .("Many Categories:"), "</strong> ",
@@ -886,12 +898,12 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                     rare_panel_msg <- if (has_counts) {
                         .fmt(
-                            .("Some panel categories hold fewer than 5 weighted cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate check below reports categories too small to be DRAWN at all.)"),
+                            .("Some panel categories hold fewer than 5 weighted cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate notice reports any category too small to be DRAWN at all.)"),
                             items = rp_txt
                         )
                     } else {
                         .fmt(
-                            .("Some panel categories hold fewer than 5 cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate check below reports categories too small to be DRAWN at all.)"),
+                            .("Some panel categories hold fewer than 5 cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate notice reports any category too small to be DRAWN at all.)"),
                             items = rp_txt
                         )
                     }
@@ -932,12 +944,12 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     }
                     rare_msg <- if (has_counts) {
                         .fmt(
-                            .("Some categories hold fewer than 5 weighted cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate check below reports categories too small to be DRAWN at all.)"),
+                            .("Some categories hold fewer than 5 weighted cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate notice reports any category too small to be DRAWN at all.)"),
                             items = small_cats_safe
                         )
                     } else {
                         .fmt(
-                            .("Some categories hold fewer than 5 cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate check below reports categories too small to be DRAWN at all.)"),
+                            .("Some categories hold fewer than 5 cases: {items}. Estimates for these are unreliable - consider combining them into an 'Other' group. (A separate notice reports any category too small to be DRAWN at all.)"),
                             items = small_cats_safe
                         )
                     }
@@ -1115,10 +1127,11 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # module audit 2026-12-07 [LOW]: counts and totals were printed with sprintf("%g"), which
         # switches to scientific notation at 1e6 ("n=1.52346e+06", reachable with a Counts
         # variable), and a raw total passed to .fmt() printed "3e+05". Plain digits with a
-        # thousands separator; weighted (non-integer) counts keep their decimals.
+        # thousands separator; weighted (non-integer) counts are rounded to at most 2
+        # decimals ("n=223.6122" read as false precision), integers stay integers.
         .fmtCount = function(x) {
-            vapply(as.numeric(x), function(v) base::format(v, big.mark = ",", scientific = FALSE, trim = TRUE),
-                   character(1), USE.NAMES = FALSE)
+            vapply(round(as.numeric(x), 2), function(v) base::format(v, big.mark = ",", scientific = FALSE,
+                   trim = TRUE, digits = 15), character(1), USE.NAMES = FALSE)
         },
 
         .generateSummary = function(plotdata, groups_var, facet_var = NULL, total_cases, is_weighted = FALSE) {
@@ -1154,7 +1167,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     facet_data <- plotdata[plotdata[[facet_var]] == facet_level, ]
                     facet_total <- sum(private$.countVec(facet_data))
                     if (!is.finite(facet_total) || facet_total <= 0) {
-                        summary_parts[[facet_level]] <- .fmt(
+                        summary_parts[[facet_level]] <- .pasteT(
                             .("<b>Among {facetVar} {facetLevel}</b> (n=0): No positive counts available."),
                             facetVar = facet_var_safe,
                             facetLevel = facet_level
@@ -1187,7 +1200,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     dom <- private$.dominantPhrase(facet_data[[groups_var]], proportions)
 
                     summary_parts[[facet_level]] <- if (dom$tied) {
-                        .fmt(
+                        .pasteT(
                             .("<b>Among {facetVar} {facetLevel}</b> (n={n}): {breakdown} \u2192 <i>{groupsVar} {domLabel} are tied for the largest share ({pct}%)</i>"),
                             facetVar = facet_var_safe,
                             facetLevel = facet_level,
@@ -1201,7 +1214,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         # module audit 2026-12-07 [LOW]: "predominates" was written for any untied
                         # largest category (34% of a three-way split), against the panel's own
                         # ">60% suggests predominance"; neutral wording as in the unfaceted branch.
-                        .fmt(
+                        .pasteT(
                             .("<b>Among {facetVar} {facetLevel}</b> (n={n}): {breakdown} \u2192 <i>{groupsVar} {domLabel} is the largest share ({pct}%)</i>"),
                             facetVar = facet_var_safe,
                             facetLevel = facet_level,
@@ -1216,7 +1229,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 n_facet_groups <- length(unique(plotdata[[facet_var]]))
                 overall_sample_txt <- if (is_weighted) {
-                    .fmt(
+                    .pasteT(
                         .("{total} weighted units showing {groupsVar} distribution across {nFacets} {facetVar} groups."),
                         total = private$.fmtCount(total_cases),
                         groupsVar = groups_var_safe,
@@ -1224,7 +1237,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         facetVar = facet_var_safe
                     )
                 } else {
-                    .fmt(
+                    .pasteT(
                         .("{total} cases showing {groupsVar} distribution across {nFacets} {facetVar} groups."),
                         total = private$.fmtCount(total_cases),
                         groupsVar = groups_var_safe,
@@ -1233,13 +1246,13 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     )
                 }
                 clinical_note_txt <- if (is_weighted) {
-                    .fmt(
+                    .pasteT(
                         .("Compare how {groupsVar} patterns differ between {facetVar} groups. Each square represents a fixed proportion of weighted units."),
                         groupsVar = groups_var_safe,
                         facetVar = facet_var_safe
                     )
                 } else {
-                    .fmt(
+                    .pasteT(
                         .("Compare how {groupsVar} patterns differ between {facetVar} groups. Each square represents a fixed proportion of cases."),
                         groupsVar = groups_var_safe,
                         facetVar = facet_var_safe
@@ -1247,7 +1260,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
 
                 summary_text <- paste0(
-                    "<b> ", .fmt(.("Waffle Chart Summary by {facetVar}:"), facetVar = facet_var_safe), "</b><br><br>",
+                    "<b> ", .pasteT(.("Waffle Chart Summary by {facetVar}:"), facetVar = facet_var_safe), "</b><br><br>",
                     paste(summary_parts, collapse = "<br><br>"),
                     "<br><br><b> ", .("Overall Sample:"), "</b> ", overall_sample_txt,
                     "<br><br><b> ", .("Clinical Note:"), "</b> ", clinical_note_txt
@@ -1276,13 +1289,13 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 max_n_str <- private$.fmtCount(private$.countVec(plotdata)[max_prop_idx])
 
                 sample_line <- if (is_weighted) {
-                    .fmt(
+                    .pasteT(
                         .("The sample contains {total} weighted units distributed as: {breakdown}."),
                         total = total_str,
                         breakdown = breakdown_list
                     )
                 } else {
-                    .fmt(
+                    .pasteT(
                         .("The sample contains {total} cases distributed as: {breakdown}."),
                         total = total_str,
                         breakdown = breakdown_list
@@ -1290,25 +1303,25 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
 
                 key_finding_line <- if (dom$tied && is_weighted) {
-                    .fmt(
+                    .pasteT(
                         .("{cat} are tied for the largest proportion ({pct}% of weighted units)."),
                         cat = dominant_category,
                         pct = max_prop_str
                     )
                 } else if (dom$tied) {
-                    .fmt(
+                    .pasteT(
                         .("{cat} are tied for the largest proportion ({pct}% of cases)."),
                         cat = dominant_category,
                         pct = max_prop_str
                     )
                 } else if (is_weighted) {
-                    .fmt(
+                    .pasteT(
                         .("{cat} represents the largest proportion ({pct}% of weighted units)."),
                         cat = dominant_category,
                         pct = max_prop_str
                     )
                 } else {
-                    .fmt(
+                    .pasteT(
                         .("{cat} represents the largest proportion ({pct}% of cases)."),
                         cat = dominant_category,
                         pct = max_prop_str
@@ -1316,7 +1329,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
 
                 report_sentence <- if (dom$tied && is_weighted) {
-                    .fmt(
+                    .pasteT(
                         .("Distribution analysis revealed {cat} as the most frequent categories, tied ({pct}%, n={n} each) in our sample of {total} weighted units."),
                         cat = dominant_category,
                         pct = max_prop_str,
@@ -1324,7 +1337,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         total = total_str
                     )
                 } else if (dom$tied) {
-                    .fmt(
+                    .pasteT(
                         .("Distribution analysis revealed {cat} as the most frequent categories, tied ({pct}%, n={n} each) in our sample of {total} cases."),
                         cat = dominant_category,
                         pct = max_prop_str,
@@ -1332,7 +1345,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         total = total_str
                     )
                 } else if (is_weighted) {
-                    .fmt(
+                    .pasteT(
                         .("Distribution analysis revealed {cat} as the most frequent category ({pct}%, n={n}) in our sample of {total} weighted units."),
                         cat = dominant_category,
                         pct = max_prop_str,
@@ -1340,7 +1353,7 @@ jwaffleClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         total = total_str
                     )
                 } else {
-                    .fmt(
+                    .pasteT(
                         .("Distribution analysis revealed {cat} as the most frequent category ({pct}%, n={n}) in our sample of {total} cases."),
                         cat = dominant_category,
                         pct = max_prop_str,

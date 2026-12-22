@@ -17,6 +17,7 @@ jjpiestatsOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             paired = FALSE,
             label = "percentage",
             digits = 2,
+            digitsperc = 0,
             conflevel = 0.95,
             proportiontest = FALSE,
             bfmessage = FALSE,
@@ -112,6 +113,12 @@ jjpiestatsOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 default=2,
                 min=0,
                 max=5)
+            private$..digitsperc <- jmvcore::OptionInteger$new(
+                "digitsperc",
+                digitsperc,
+                default=0,
+                min=0,
+                max=2)
             private$..conflevel <- jmvcore::OptionNumber$new(
                 "conflevel",
                 conflevel,
@@ -191,6 +198,7 @@ jjpiestatsOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$.addOption(private$..paired)
             self$.addOption(private$..label)
             self$.addOption(private$..digits)
+            self$.addOption(private$..digitsperc)
             self$.addOption(private$..conflevel)
             self$.addOption(private$..proportiontest)
             self$.addOption(private$..bfmessage)
@@ -218,6 +226,7 @@ jjpiestatsOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         paired = function() private$..paired$value,
         label = function() private$..label$value,
         digits = function() private$..digits$value,
+        digitsperc = function() private$..digitsperc$value,
         conflevel = function() private$..conflevel$value,
         proportiontest = function() private$..proportiontest$value,
         bfmessage = function() private$..bfmessage$value,
@@ -244,6 +253,7 @@ jjpiestatsOptions <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
         ..paired = NA,
         ..label = NA,
         ..digits = NA,
+        ..digitsperc = NA,
         ..conflevel = NA,
         ..proportiontest = NA,
         ..bfmessage = NA,
@@ -302,6 +312,7 @@ jjpiestatsResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "seed",
                     "label",
                     "digits",
+                    "digitsperc",
                     "conflevel",
                     "proportiontest",
                     "bfmessage",
@@ -408,9 +419,9 @@ jjpiestatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 
 #' Pie Charts
 #'
-#' Wrapper Function for ggstatsplot::ggpiestats and 
-#' ggstatsplot::grouped_ggpiestats to generate Pie Charts with statistical 
-#' analysis.
+#' Pie charts of a categorical outcome, alone or by a grouping variable, with 
+#' statistical analysis. Wraps ggstatsplot::ggpiestats; with Split By, one 
+#' ggpiestats panel is drawn per level and the panels are combined.
 #' 
 #'
 #' @examples
@@ -447,8 +458,10 @@ jjpiestatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   variable will be used to create pie slices representing the proportion of
 #'   each category. Must be a factor variable.
 #' @param group Optional grouping variable for creating contingency table
-#'   analysis. When specified, creates a 2x2 or 2xN contingency table and
-#'   performs association tests (Chi-square, Fisher's exact test, etc.).
+#'   analysis. When specified, cross-tabulates it against the outcome (any r x c
+#'   table) and tests the association: Pearson's chi-squared, Fisher's exact
+#'   test on a sparse 2x2 table, McNemar's test for paired data, or a Bayesian
+#'   contingency analysis.
 #' @param grvar Optional variable to create separate pie charts for each level
 #'   of this grouping variable. Creates a panel of pie charts, one for each
 #'   group level (e.g., separate charts by treatment center or study site).
@@ -471,15 +484,16 @@ jjpiestatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   represents a single observation. Use this when your data is  already
 #'   aggregated/tabulated.
 #' @param ratio A comma-separated list of expected proportions for the
-#'   proportion test  (should sum to 1). For example: '0.5,0.5' for two equal
-#'   groups or  '0.25,0.25,0.25,0.25' for four equal groups. Leave empty for
-#'   equal  theoretical proportions.
+#'   goodness-of-fit  and proportion tests (positive values, rescaled to sum to
+#'   1). For example: '0.5,0.5' for two equal groups or  '0.25,0.25,0.25,0.25'
+#'   for four equal groups. Leave empty for equal  theoretical proportions.
 #' @param paired Logical indicating whether data came from a within-subjects
 #'   or repeated measures design study (Default: FALSE). If TRUE, McNemar's test
 #'   will be used. If FALSE, Pearson's chi-square test will be used.
 #' @param label What information needs to be displayed on the label  in each
 #'   pie slice.
 #' @param digits Number of digits after decimal point for statistical results.
+#' @param digitsperc Number of decimal places for percentage labels.
 #' @param conflevel Confidence/credible interval level.
 #' @param proportiontest Decides whether proportion test for x variable is to
 #'   be carried out for each level of y.
@@ -540,6 +554,7 @@ jjpiestats <- function(
     paired = FALSE,
     label = "percentage",
     digits = 2,
+    digitsperc = 0,
     conflevel = 0.95,
     proportiontest = FALSE,
     bfmessage = FALSE,
@@ -586,6 +601,7 @@ jjpiestats <- function(
         paired = paired,
         label = label,
         digits = digits,
+        digitsperc = digitsperc,
         conflevel = conflevel,
         proportiontest = proportiontest,
         bfmessage = bfmessage,

@@ -31,7 +31,9 @@ test_that("jjarcdiagram: hub ties use a relative tolerance (weights of order 1e-
     report <- d_plain(a$results$reportSentence$content)
     expect_match(stats, "Highest Degree: a \\(", fixed = FALSE)
     expect_false(grepl("tied", stats, fixed = TRUE))
-    expect_match(report, "The entity 'a' emerged", fixed = TRUE)
+    # jjstatsplot 1.2.1: the report no longer says "emerged as the most highly connected hub
+    #   ..., suggesting a central role" (overclaim); it names the most connected node.
+    expect_match(report, "The entity 'a' is the most connected node", fixed = TRUE)
     # Bullet shows the value, not round(6e-10, 2) = 0
     expect_match(stats, "6e-10 weighted strength", fixed = TRUE)
     # Genuine ties are still reported

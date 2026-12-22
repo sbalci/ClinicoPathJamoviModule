@@ -62,7 +62,9 @@ test_that("C01-C08: summary table matches closed-form hand arithmetic with tie a
   expect_equal(lc_val_sum(res, "Y Mean"), "9.50")
   expect_equal(lc_val_sum(res, "Y Median"), "9.00")
   expect_equal(lc_val_sum(res, "Y Standard Deviation"), "6.44")
-  expect_equal(lc_val_sum(res, "Y Range"), "2.00 - 21.0")
+  # release 1.2.1 review (2026-12-21): "Y Range" text row replaced by numeric Y Minimum / Y Maximum rows
+  expect_equal(as.numeric(lc_val_sum(res, "Y Minimum")), 2)
+  expect_equal(as.numeric(lc_val_sum(res, "Y Maximum")), 21)
 })
 
 test_that("C09-C13: Pearson r, Fisher-z 95% CI, p-value, R-squared, and OLS slope match closed-form oracle", {
@@ -481,13 +483,19 @@ test_that("C16 [VAL-linechart-15]: .correlationStrength() is sign-symmetric at e
   expect_true(startsWith(i_neg, "moderate "))
 })
 
-test_that("C23 [VAL-linechart-16]: Unequal X spacing detected on small-scale (1e-12) numeric X", {
-  # Oracle: spacing ratio 10:1 is scale-invariant; relative tolerance required instead of round(x_diff, 6)
+test_that("C23 [VAL-linechart-16]: unequal X spacing is noted only for a categorical X with numeric levels", {
+  # module audit 2026-12-21 [LOW]: a numeric X is drawn to scale and the regression uses the real X,
+  # so unequal spacing raises no notice; numeric-looking factor levels are drawn evenly spaced, so
+  # they get an INFO note. The spacing test stays scale-invariant (ratio 10:1 at 1e-12).
   skip_if_not_installed("jmvcore")
   skip_if_not_installed("ggplot2")
   d <- data.frame(x = c(1, 2, 5, 10, 20) * 1e-12, y = c(2, 4, 11, 19, 41) * 1e-12)
   res <- ClinicoPath::linechart(data = d, xvar = "x", yvar = "y")
-  expect_match(lc_val_notices(res), "Unequal time intervals", fixed = TRUE)
+  expect_false(grepl("unequal spacing", lc_val_notices(res), fixed = TRUE))
+  d2 <- data.frame(x = factor(rep(c(0, 1, 3, 6, 12), 2), levels = c(0, 1, 3, 6, 12)),
+                   y = c(2, 4, 11, 19, 41, 3, 5, 10, 20, 40))
+  res2 <- ClinicoPath::linechart(data = d2, xvar = "x", yvar = "y")
+  expect_match(lc_val_notices(res2), "numbers with unequal spacing", fixed = TRUE)
 })
 
 test_that("C14 [IR-LC-16]: Untied Spearman at n >= 1290 discloses asymptotic approximation", {

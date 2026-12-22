@@ -213,7 +213,7 @@ test_that("clinical warnings are ordered by severity, not by code position", {
     a <- run_analysis(d, dep = "w", resultssubtitle = TRUE, typestatistics = "parametric")
     todo <- a$results$todo$content
     p_zero    <- regexpr("testing against zero", todo, fixed = TRUE)
-    p_outlier <- regexpr("extreme outlier", todo, fixed = TRUE)
+    p_outlier <- regexpr("scaled MAD from the median", todo, fixed = TRUE)
     expect_gt(p_zero, 0)
     expect_gt(p_outlier, 0)
     expect_lt(p_zero, p_outlier)

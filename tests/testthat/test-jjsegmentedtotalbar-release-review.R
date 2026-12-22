@@ -97,7 +97,10 @@ test_that("the copy-ready sentence puts N on the rows, not on the sum", {
     res <- jjsegmentedtotalbar(data = stb_cost(), x_var = "arm", fill_var = "path",
                                y_var = "cost", showSummary = TRUE, showExplanations = TRUE)
     t <- stb_txt(res$clinical_summary$content)
-    expect_match(t, "(N=90 rows", fixed = TRUE)
+    # release 1.2.1 review (2026-12-21): the clause now reads
+    # "(90 data rows; total cost = 26678)" for a non-count y; the rows are still
+    # what is counted, the sum is labelled as a total of the y variable.
+    expect_match(t, "(90 data rows; total cost = 26678)", fixed = TRUE)
     expect_false(grepl("N=26678", t, fixed = TRUE))
 })
 

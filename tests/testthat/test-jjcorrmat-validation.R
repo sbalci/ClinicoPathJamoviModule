@@ -40,14 +40,15 @@ test_that("C01/C02/C03/C17: zero-order Pearson r, Fisher-z CI, t-test p and list
   expect_equal(tb$p[1], exp_p, tolerance = 1e-12)
 })
 
-test_that("C04/C05/C06: zero-order Spearman rho, Fieller CI and asymptotic p match hand arithmetic", {
-  # Oracle: exact hand average-rank Pearson r, Fieller (1957) SE=sqrt(1.06/(n-3)), t-approx df=n-2
+test_that("C04/C05/C06: zero-order Spearman rho, Bonett-Wright CI and asymptotic p match hand arithmetic", {
+  # Oracle: exact hand average-rank Pearson r, Bonett & Wright (2000) SE=sqrt((1+rho^2/2)/(n-3))
+  # (the interval jjscatterstats reports; audit 2026-12-21 LOW), t-approx df=n-2
   d <- data.frame(
     x = c(1, 2, 2, 4, 5, 6, 8, 10, NA),
     y = c(2, 3, 5, 4, 8, 7, 11, 12, 99)
   )
   exp_rho <- 39 / sqrt(41.5 * 42)
-  exp_ci <- tanh(atanh(exp_rho) + c(-1, 1) * stats::qnorm(0.975) * sqrt(1.06 / (8 - 3)))
+  exp_ci <- tanh(atanh(exp_rho) + c(-1, 1) * stats::qnorm(0.975) * sqrt((1 + exp_rho^2 / 2) / (8 - 3)))
   exp_p <- 2 * stats::pt(-abs(exp_rho * sqrt(6 / (1 - exp_rho^2))), df = 6)
 
   res <- jjcorrmat(

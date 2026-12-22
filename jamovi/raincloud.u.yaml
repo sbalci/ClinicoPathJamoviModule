@@ -196,4 +196,4 @@ children:
         children:
           - type: CheckBox
             name: log_transform
-            label: "Log-transform Y-axis"
+            label: "Log scale for the dependent variable"

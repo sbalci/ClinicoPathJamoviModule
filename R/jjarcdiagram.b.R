@@ -239,17 +239,17 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
             # Create the plot with proper error handling
             private$.checkpoint()  # Before expensive plot creation
-            ok <- tryCatch({
+            # A notice written from a renderer never reaches jamovi (the results were
+            # already sent), which left a blank plot. Raise instead: jamovi shows a
+            # renderer's error on the plot itself (as jjwithinstats does).
+            tryCatch({
                 private$.createArcPlot(network_data, theme)
                 TRUE
             }, error = function(e) {
                 if (identical(e$code, "restart")) stop(e)
-                private$.addNotice("ERROR", .("Plot Creation Error"),
-                    sprintf(.("Error creating plot: %s"), conditionMessage(e)))
-                FALSE
+                jmvcore::reject(.fmt(.("The arc diagram could not be created: {error}"),
+                    error = conditionMessage(e)))
             })
-
-            ok
         },
 
         # Helper method to escape variable names for safe igraph handling
@@ -819,8 +819,9 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                 rule_desc <- .("deterministic majority/alphabetical resolution")
                             }
                             group_conflicts <- c(group_conflicts,
-                                sprintf(.("Warning: Node '%s' has conflicting groups (%s). Using %s: '%s'"),
-                                    node_original, paste(uniq_grps, collapse = ", "), rule_desc, chosen))
+                                .pasteT(.("'{node}' has groups {groups} and was assigned '{chosen}' by {rule}"),
+                                    node = node_original, groups = paste(uniq_grps, collapse = ", "),
+                                    chosen = chosen, rule = rule_desc))
                             node_groups[node_escaped] <- chosen
                         }
                     }
@@ -841,12 +842,18 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 }
 
                 # Display group conflict warnings as Notices (sorted by node for invariance)
+                # One notice, capped at 10 named nodes: with a source-side group column
+                # almost every hub conflicts, and one banner per node buried the output.
                 if (length(group_conflicts) > 0) {
                     group_conflicts <- sort(group_conflicts)
-                    for (i in seq_along(group_conflicts)) {
-                        msg <- sub("^Warning: ", "", group_conflicts[i])
-                        private$.addNotice("WARNING", .("Group Conflict"), msg)
-                    }
+                    shown <- head(group_conflicts, 10L)
+                    msg <- if (length(group_conflicts) > 10L)
+                        .pasteT(.("{n} node(s) have conflicting group labels; the first 10 are: {list}"),
+                            n = length(group_conflicts), list = paste(shown, collapse = "; "))
+                    else
+                        .pasteT(.("{n} node(s) have conflicting group labels: {list}"),
+                            n = length(group_conflicts), list = paste(shown, collapse = "; "))
+                    private$.addNotice("WARNING", .("Group Conflict"), msg)
                 }
             }
 
@@ -1115,10 +1122,10 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     ))
                 }
 
-                # Get color palette (color-blind safe)
-                # Use viridis-based palettes for better accessibility
+                # Group colour palette. turbo is a rainbow map: it separates categories
+                # well but is NOT colour-vision-deficiency safe.
                 if (n_groups <= 8) {
-                    # viridis "turbo" palette - excellent for categorical data, CB-safe
+                    # viridisLite "turbo" (rainbow) palette
                     group_colors <- viridisLite::turbo(n_groups, begin = 0.1, end = 0.9)
                 } else if (n_groups <= 12) {
                     # Extend to 12 colors with viridis
@@ -1405,17 +1412,24 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 stats_text <- paste(stats_text,
                     .("<h4>Centrality Measures:</h4>"),
                     "<ul>",
-                    paste(.("<li><strong>Highest Degree:</strong>"), htmltools::htmlEscape(highest_degree_node), " (", signif(max_degree, 4), " ", degree_label, ")</li>"),
+                    paste0("<li><strong>", if (is_distance_mode) .("Largest Summed Edge Distance:") else .("Highest Degree:"), "</strong> ",
+                        htmltools::htmlEscape(.pasteT(.("{node} ({value} {unit})"), node = highest_degree_node,
+                            value = signif(max_degree, 4), unit = degree_label)), "</li>"),
                     if (is_distance_mode && !is.null(top_unw)) {
                         unw_lbl <- if (is_dir) .("total connections, in + out") else .("connections")
-                        paste(.("<li><strong>Most Connected (Unweighted):</strong>"), htmltools::htmlEscape(top_unw$display), " (", round(top_unw$max_val, 0), " ", unw_lbl, ")</li>")
+                        paste0("<li><strong>", .("Most Connected (Unweighted):"), "</strong> ",
+                            htmltools::htmlEscape(.pasteT(.("{node} ({value} {unit})"), node = top_unw$display,
+                                value = round(top_unw$max_val, 0), unit = unw_lbl)), "</li>")
                     } else {
                         ""
                     },
                     if (max_betweenness > 0) {
-                        paste(.("<li><strong>Highest Betweenness:</strong>"), htmltools::htmlEscape(highest_betweenness_node), " (", round(max_betweenness, 2), ")</li>")
+                        paste0("<li><strong>", .("Highest Betweenness:"), "</strong> ",
+                            htmltools::htmlEscape(.pasteT(.("{node} ({value})"), node = highest_betweenness_node,
+                                value = round(max_betweenness, 2))), "</li>")
                     } else {
-                        .("<li><strong>Highest Betweenness:</strong> none (no node lies on a shortest path between two others)</li>")
+                        paste0("<li><strong>", .("Highest Betweenness:"), "</strong> ",
+                            .("none (no node lies on a shortest path between two others)"), "</li>")
                     },
                     "</ul>",
                     sep = "\n"
@@ -1430,7 +1444,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     if (is_distance_mode) {
                         unw_clause <- if (!is.null(top_unw)) {
                             if (top_unw$n_tied > 1L) {
-                                paste0(" ", sprintf(.("By unweighted link count (used for node sizing and degree sorting), '%s' have the most connections (%.0f)."),
+                                paste0(" ", sprintf(.("By unweighted link count (used for node sizing and degree sorting), %s have the most connections (%.0f)."),
                                         htmltools::htmlEscape(top_unw$display), top_unw$max_val))
                             } else {
                                 paste0(" ", sprintf(.("By unweighted link count (used for node sizing and degree sorting), '%s' has the most connections (%.0f)."),
@@ -1438,7 +1452,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             }
                         } else ""
                         if (top_deg$n_tied > 1L) {
-                            paste0("<p>", sprintf(.("<strong>Key Players:</strong> '%s' have the largest summed edge distance (%s). Because weights are read as distances here, a high sum can reflect either many connections or long distances rather than stronger hubs (and among nodes of equal degree marks the most peripheral entities)."),
+                            paste0("<p>", sprintf(.("<strong>Key Players:</strong> %s have the largest summed edge distance (%s). Because weights are read as distances here, a high sum can reflect either many connections or long distances rather than stronger hubs (and among nodes of equal degree marks the most peripheral entities)."),
                                     htmltools::htmlEscape(highest_degree_node), deg_val_fmt), unw_clause, "</p>")
                         } else {
                             paste0("<p>", sprintf(.("<strong>Key Players:</strong> '%s' has the largest summed edge distance (%s). Because weights are read as distances here, a high sum can reflect either many connections or long distances rather than a stronger hub (and among nodes of equal degree marks the most peripheral entity)."),
@@ -1446,7 +1460,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         }
                     } else {
                         if (top_deg$n_tied > 1L) {
-                            sprintf(.("<p><strong>Key Players:</strong> '%s' have the largest summed edge metric (%s %s).</p>"),
+                            sprintf(.("<p><strong>Key Players:</strong> %s have the largest summed edge metric (%s %s).</p>"),
                                     htmltools::htmlEscape(highest_degree_node), deg_val_fmt, degree_label)
                         } else {
                             sprintf(.("<p><strong>Key Players:</strong> '%s' has the largest summed edge metric (%s %s).</p>"),
@@ -1600,7 +1614,7 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         identical(self$options$weightMode, "distance")) {
                         top_unw <- private$.getTopNodes(network_data$degrees_unweighted, network_data)
                         if (top_unw$n_tied > 1L) {
-                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entities '%s' have the most connections (%.0f). Edge weights were interpreted as distances, so they describe path length rather than tie strength and do not rank hubs; see the network statistics panel for betweenness-based centrality."),
+                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entities %s have the most connections (%.0f). Edge weights were interpreted as distances, so they describe path length rather than tie strength and do not rank hubs; see the network statistics panel for betweenness-based centrality."),
                                     htmltools::htmlEscape(top_unw$display), top_unw$max_val), disconn_clause, "</p>")
                         } else {
                             paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entity '%s' has the most connections (%.0f). Edge weights were interpreted as distances, so they describe path length rather than tie strength and do not rank hubs; see the network statistics panel for betweenness-based centrality."),
@@ -1608,18 +1622,18 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                         }
                     } else if (isTRUE(network_data$has_weight_var)) {
                         if (top_deg$n_tied > 1L) {
-                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entities '%s' emerged as the most highly connected hubs with a weighted strength of %.4g, suggesting a central role in the network."),
+                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entities %s are the most connected nodes in this network, with a weighted strength of %.4g."),
                                     htmltools::htmlEscape(top_deg$display), top_deg$max_val), disconn_clause, "</p>")
                         } else {
-                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entity '%s' emerged as the most highly connected hub with a weighted strength of %.4g, suggesting a central role in the network."),
+                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entity '%s' is the most connected node in this network, with a weighted strength of %.4g."),
                                     htmltools::htmlEscape(top_deg$display), top_deg$max_val), disconn_clause, "</p>")
                         }
                     } else {
                         if (top_deg$n_tied > 1L) {
-                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entities '%s' emerged as the most highly connected hubs with %.0f direct connections, suggesting a central role in the network."),
+                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entities %s are the most connected nodes in this network, with %.0f direct connections each."),
                                     htmltools::htmlEscape(top_deg$display), top_deg$max_val), disconn_clause, "</p>")
                         } else {
-                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entity '%s' emerged as the most highly connected hub with %.0f direct connections, suggesting a central role in the network."),
+                            paste0("<p>", sprintf(.("<strong>Key Findings:</strong> The entity '%s' is the most connected node in this network, with %.0f direct connections."),
                                     htmltools::htmlEscape(top_deg$display), top_deg$max_val), disconn_clause, "</p>")
                         }
                     }
@@ -1633,10 +1647,10 @@ jjarcdiagramClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     if (group_count == 0L) {
                         ""
                     } else if (isTRUE(self$options$colorByGroup)) {
-                        sprintf(.("<p><strong>Grouping:</strong> %d nodes were categorized into %d distinct groups, with color-coding revealing potential functional clusters or classifications.</p>"),
+                        sprintf(.("<p><strong>Grouping:</strong> %d nodes were categorized into %d distinct groups and are colored by group. Each row's group label is given to both its source and its target node, so a node that appears only as a target takes the group of the rows that point to it.</p>"),
                                 sum(!is.na(network_data$node_groups)), group_count)
                     } else {
-                        sprintf(.("<p><strong>Grouping:</strong> %d nodes were categorized into %d distinct groups.</p>"),
+                        sprintf(.("<p><strong>Grouping:</strong> %d nodes were categorized into %d distinct groups. Each row's group label is given to both its source and its target node, so a node that appears only as a target takes the group of the rows that point to it.</p>"),
                                 sum(!is.na(network_data$node_groups)), group_count)
                     }
                 } else {

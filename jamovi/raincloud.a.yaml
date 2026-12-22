@@ -310,7 +310,8 @@ options:
       default: ""
       description:
         R: >
-          Custom label for X-axis. If empty, uses variable name.
+          Custom label for the horizontal axis (the value axis in the default horizontal
+          orientation). If empty, uses the variable name.
 
     - name: y_label
       title: Y-Axis Label
@@ -318,7 +319,8 @@ options:
       default: ""
       description:
         R: >
-          Custom label for Y-axis. If empty, uses variable name.
+          Custom label for the vertical axis (the group axis in the default horizontal
+          orientation). If empty, uses the variable name.
 
     - name: show_statistics
       title: Summary statistics
@@ -373,7 +375,7 @@ options:
       options:
         - title: "Automatic"
           name: auto
-        - title: "t-test"
+        - title: "Welch's t-test"
           name: ttest
         - title: "Wilcoxon"
           name: wilcoxon
@@ -389,10 +391,10 @@ options:
           Statistical test method for comparing groups.
 
     - name: adjust_method
-      title: P-value adjustment
+      title: Pairwise comparisons (p-value adjustment)
       type: List
       options:
-        - title: "None"
+        - title: "None (no pairwise comparisons)"
           name: none
         - title: "Holm"
           name: holm
@@ -403,7 +405,9 @@ options:
       default: none
       description:
         R: >
-          Adjustment method applied to the reported p-value (useful for multiple comparisons).
+          With three or more groups, a method other than None adds a pairwise comparisons
+          table whose p-values are adjusted by this method (Holm, Bonferroni or
+          Benjamini-Hochberg). The overall test p-value is never adjusted.
 
     - name: effect_size
       title: Effect size (2 groups)
@@ -411,14 +415,18 @@ options:
       default: false
       description:
         R: >
-          If TRUE and two groups are present, reports Cohen's d effect size.
+          With exactly two groups and Welch's t-test (chosen directly or by Automatic), reports
+          Cohen's d standardised by the average-variance SD, sqrt((s1^2 + s2^2) / 2), to match
+          Welch's unpooled test. Not reported for Wilcoxon, ANOVA, Kruskal-Wallis or more than
+          two groups.
 
     - name: log_transform
-      title: Log-transform Y-axis
+      title: Log scale for the dependent variable
       type: Bool
       default: false
       description:
         R: >
-          Apply log10 transformation to the Y-axis (requires all positive values).
+          Draw the dependent-variable axis on a log10 scale (the horizontal axis in the
+          default horizontal orientation; requires all positive values).
 
 ...

@@ -41,7 +41,11 @@ test_that("the copy-ready Methods sentence names the test that actually ran", {
     for (ty in c("parametric", "nonparametric", "robust")) {
         t <- methods(pie_sparse(), typestatistics = ty, resultssubtitle = TRUE)
         expect_match(t, "using Fisher's exact test for the sparse two-way chart", fixed = TRUE, info = ty)
-        expect_false(grepl("Pearson", t, fixed = TRUE), info = ty)
+        # audit 2026-12-21 [LOW]: the overall pie's own goodness-of-fit test is named too;
+        # the two-way comparison must still not be called a Pearson test.
+        gof <- "The overall pie chart of resp also tests its categories against equal proportions, using Pearson's chi-squared goodness-of-fit test."
+        expect_match(t, gof, fixed = TRUE, info = ty)
+        expect_false(grepl("Pearson", sub(gof, "", t, fixed = TRUE), fixed = TRUE), info = ty)
         t <- methods(pie_wide(), typestatistics = ty, resultssubtitle = TRUE)
         expect_match(t, "using Pearson's chi-squared test", fixed = TRUE, info = ty)
         expect_false(grepl("Fisher", t, fixed = TRUE), info = ty)
@@ -106,14 +110,18 @@ test_that("every malformed expected-proportions entry is reported", {
     # jamovi discards notices - so the proportion test silently used equal
     # proportions and said nothing. Four distinct failure modes, all silent.
     d <- pie_wide()   # resp has 4 levels
+    # audit 2026-12-21 [LOW]: a positive total is now rescaled (as in jjbarstats),
+    # and the proportions are used only when a test reads them (the subtitle here).
+    r <- pie_notices(jjpiestats(data = d, dep = "resp", resultssubtitle = TRUE, ratio = "0.5,0.5,0.5,0.5"))
+    expect_match(r, "Expected proportions rescaled")
+    expect_match(r, "sums to 2")
     cases <- list(
-        list(r = "0.5,0.5,0.5,0.5", want = "sums to"),
         list(r = "0.5,0.5",         want = "level"),
         list(r = "abc,1,2,3",       want = "not a list of numbers"),
         list(r = "-1,1,1,1",        want = "zero or negative")
     )
     for (cs in cases) {
-        n <- pie_notices(jjpiestats(data = d, dep = "resp", proportiontest = TRUE, ratio = cs$r))
+        n <- pie_notices(jjpiestats(data = d, dep = "resp", resultssubtitle = TRUE, ratio = cs$r))
         expect_match(n, "Expected proportions ignored", info = cs$r)
         expect_match(n, cs$want, info = cs$r)
     }
@@ -121,7 +129,7 @@ test_that("every malformed expected-proportions entry is reported", {
 
 test_that("a valid expected-proportions entry is accepted silently", {
     n <- pie_notices(jjpiestats(data = pie_wide(), dep = "resp",
-                                proportiontest = TRUE, ratio = "0.25,0.25,0.25,0.25"))
+                                resultssubtitle = TRUE, ratio = "0.25,0.25,0.25,0.25"))
     expect_false(grepl("Expected proportions ignored", n, fixed = TRUE))
 })
 

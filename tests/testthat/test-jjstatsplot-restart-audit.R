@@ -70,7 +70,7 @@
   list(file = "jjridges.b.R", method = ".run", helper = ".generateTests",
        notice = "Statistical tests could not be computed"),
   list(file = "jjarcdiagram.b.R", method = ".plot", helper = ".createArcPlot",
-       notice = "Plot Creation Error"),
+       rejection = "The arc diagram could not be created: calculation failed"),
   list(file = "jjpiestats.b.R", method = ".plot1", helper = ".getCachedData",
        rejection = "Data preparation failed in plot1: calculation failed"),
   list(file = "jjpiestats.b.R", method = ".plot2", helper = ".getCachedData",

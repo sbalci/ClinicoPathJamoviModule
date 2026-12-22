@@ -143,7 +143,7 @@ test_that("C11: Bayesian t-test BF10 matches independent numerical integral of R
           log(r) - 0.5 * log(2 * pi) - 0.5 * u - r^2 / (2 * g) - log_den)
   }, lower = -40, upper = 40, rel.tol = 1e-10)$value
 
-  expect_equal(res$tests$asDF$method[1], "Bayesian t-test")
+  expect_equal(res$tests$asDF$method[1], "Bayesian t-test (BF10)")  # 1.2.1 release review: label names BF10
   expect_equal(res$tests$asDF$statistic[1], bf_exp, tolerance = 1e-5)
   expect_true(is.na(res$tests$asDF$p_value[1]))
   expect_true(is.na(res$tests$asDF$p_adjusted[1]))
@@ -620,8 +620,12 @@ test_that("IR-jjridges-08, 09, 13: clearWith completeness, accurate Welch/Bayes 
   expect_match(rb$assumptionsPanel$content, "equal population variances|pooled Student", ignore.case = TRUE)
 
   d_mrn <- data.frame(mrn = rep(paste0("M", 1:5), each = 4), val = stats::rnorm(20, 10, 2), grp = factor(rep(c("Core", "Margin"), 10)))
-  r_mrn <- quiet_run(ClinicoPath::jjridges(data = d_mrn, x_var = "val", y_var = "grp", show_stats = TRUE))
-  expect_match(.native_notice_text(r_mrn), "Independence Assumption Violation", fixed = TRUE)
+  # audit 2026-12-21 LOW: the ID scan could never see an ID column in jamovi (only selected
+  # columns reach the analysis), so it is gone; the assumptions panel states the requirement.
+  r_mrn <- quiet_run(ClinicoPath::jjridges(data = d_mrn, x_var = "val", y_var = "grp", show_stats = TRUE,
+                                           showAssumptions = TRUE))
+  expect_false(grepl("Independence Assumption Violation", .native_notice_text(r_mrn), fixed = TRUE))
+  expect_match(r_mrn$assumptionsPanel$content, "one per subject", fixed = TRUE)
 })
 
 test_that("Release-review regression: A->B option mutation matches fresh B and large-N Hodges-Lehmann avoids O(n1*n2) blowup", {

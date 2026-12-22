@@ -601,7 +601,9 @@ jjbetweenstatsBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   journal palettes.
 #' @param ggpubrPlotType Type of companion plot to display when addGGPubrPlot
 #'   is enabled.
-#' @param ggpubrPalette Color palette for the companion publication plot.
+#' @param ggpubrPalette Color palette for the companion publication plot. A
+#'   journal palette with fewer colors than groups (JAMA 7, NEJM 8, Lancet 9,
+#'   JCO/NPG/AAAS 10) falls back to the jamovi palette.
 #' @param ggpubrAddStats Display omnibus statistical comparison p-values on
 #'   the companion plot.
 #' @param ggpubrAddPoints Overlay jittered individual data points on the

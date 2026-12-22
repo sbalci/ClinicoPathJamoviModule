@@ -44,7 +44,9 @@ test_that("reported values are rounded, not printed at full precision", {
         expect_lt(nchar(v), 8L)                       # 15-16 chars before the fix
         expect_match(v, "^-?[0-9.]+$", info = stat)
     }
-    expect_match(lc_cell(res, "Y Range"), "^-?[0-9.]+ - -?[0-9.]+$")
+    # release 1.2.1 review (2026-12-21): "Y Range" text row replaced by numeric Y Minimum / Y Maximum rows
+    for (stat in c("Y Minimum", "Y Maximum"))
+        expect_match(as.character(lc_cell(res, stat)), "^-?[0-9.]+$", info = stat)
 
     # the slope sentence is copy-ready text; it read "0.829075514952931 unit"
     slope_txt <- lc_interp(res, "Regression Slope")
