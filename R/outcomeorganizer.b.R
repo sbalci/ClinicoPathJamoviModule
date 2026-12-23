@@ -763,7 +763,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
 
                 diagnostics$multievent_coding <- sprintf(
                     .("%s: %d event(s), %d censored, %d competing, %d missing."),
-                    res$estimand, res$n_event, res$n_censored,
+                    .estimandLabel(res$estimand), res$n_event, res$n_censored,
                     res$n_competing, res$n_missing)
 
             } else if (analysistype == 'multistate') {
@@ -1436,6 +1436,7 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             # so eventRecodeInfo matches outputTable, naturalSummary, and addOutcome.
             if ((isTRUE(applied$hierarchy) || isTRUE(applied$admin)) && !is.null(private$.eventRecode)) {
                 final_status <- mydata[["myoutcome"]]
+                censored_before <- private$.eventRecode$n_censored
                 private$.eventRecode$status     <- final_status
                 private$.eventRecode$n_event    <- sum(final_status == 1, na.rm = TRUE)
                 private$.eventRecode$n_censored <- sum(final_status == 0, na.rm = TRUE)
@@ -1443,6 +1444,25 @@ outcomeorganizerClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     private$.eventRecode$n_competing <- sum(final_status == 2, na.rm = TRUE)
                 }
                 private$.eventRecode$n_missing  <- sum(is.na(final_status))
+                # The coding row was written before these steps ran: state the
+                # counts the analysis actually exports next to it.
+                rc <- private$.eventRecode
+                moved <- rc$n_censored - (censored_before %||% rc$n_censored)
+                private$.eventRecode$n_moved_to_censored <- max(0L, moved)
+                if (moved != 0) {
+                    final_counts <- if (isTRUE(rc$has_competing))
+                        sprintf(.("Final counts after all recoding steps: %d event(s), %d censored, %d competing, %d missing."),
+                                rc$n_event, rc$n_censored, rc$n_competing, rc$n_missing)
+                    else
+                        sprintf(.("Final counts after all recoding steps: %d event(s), %d censored, %d missing."),
+                                rc$n_event, rc$n_censored, rc$n_missing)
+                    # Every coding row, including the TTP and composite-endpoint rows,
+                    # which otherwise keep their pre-cut-off counts.
+                    coding_rows <- c("multievent_coding", "binary_check", "ttp_handling",
+                                     "rfs_handling", "pfs_handling", "dfs_handling")
+                    for (key in intersect(coding_rows, names(diagnostics)))
+                        diagnostics[[key]] <- paste(diagnostics[[key]], final_counts)
+                }
             }
 
             # Create a data frame with row names and recoded outcome

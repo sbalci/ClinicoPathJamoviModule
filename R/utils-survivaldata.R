@@ -294,3 +294,13 @@
     if (factory_by && by > end / 2) by <- end / 5
     list(end = end, by = by)
 }
+
+# The translated word for a `timetypeoutput` value ("days", "weeks", "months",
+# "years"), for a {unit} placeholder in a translated sentence. Splicing the raw
+# option value left "months" in English inside Turkish sentences.
+.timeUnitWord <- function(unit) {
+    . <- .callerTranslator(parent.frame())
+    switch(as.character(unit)[1],
+        days = .("days"), weeks = .("weeks"), months = .("months"), years = .("years"),
+        as.character(unit)[1])
+}

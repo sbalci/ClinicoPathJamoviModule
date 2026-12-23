@@ -59,7 +59,7 @@ children:
             isTarget: true
             enable: (intervalCensoring)
       - type: TargetLayoutBox
-        label: Administrative Censoring Date
+        label: Administrative Censoring Time
         children:
           - type: VariablesListBox
             name: adminDate

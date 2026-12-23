@@ -62,6 +62,7 @@ library(testthat)
     .numericAsDigitStrings = bind(pm$.numericAsDigitStrings),
     .flagImplausibleYears = bind(pm$.flagImplausibleYears),
     .warnSerialStraddle   = bind(pm$.warnSerialStraddle),
+    .excelWallClock       = bind(pm$.excelWallClock),
     .processNumericVector = bind(pm$.processNumericVector),
     .prepareDatetimeInput = bind(pm$.prepareDatetimeInput),
     .parseDatetime        = bind(pm$.parseDatetime),

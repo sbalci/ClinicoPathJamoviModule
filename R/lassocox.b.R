@@ -935,10 +935,16 @@ lassocoxClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     private$.checkpoint()
                     cv_fit <- run_cv(cv_args)
                 }
-                }, warning = function(w) cv_warnings <<- c(cv_warnings, conditionMessage(w)))
+                }, warning = function(w) {
+                    cv_warnings <<- c(cv_warnings, conditionMessage(w))
+                    invokeRestart("muffleWarning")
+                })
                 .lassocoxCvCache$entry <- list(key = cv_key, cv_fit = cv_fit,
                     lambda_searched = lambda_searched, warnings = cv_warnings,
                     eta_unresolved = eta_unresolved)
+                # Raised here, after the discarded unclipped pass has been dropped, exactly
+                # as the cache hit above raises them: the same fit gives the same notes.
+                for (m in cv_warnings) warning(m, call. = FALSE)
             }
             if (isTRUE(.lassocoxCvCache$entry$eta_unresolved) || length(cv_fit$lambda) < lambda_searched) {
                 note_msg <- if (isTRUE(.lassocoxCvCache$entry$eta_unresolved)) {

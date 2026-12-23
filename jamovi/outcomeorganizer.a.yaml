@@ -259,12 +259,15 @@ options:
             If true, applies administrative censoring at a specified date.
 
     - name: adminDate
-      title: "Administrative Censoring Date"
+      title: "Administrative Censoring Time"
       type: Variable
       default: null
       description:
           R: >
-            Variable containing the administrative censoring date.
+            Variable holding each patient's administrative cut-off on the
+            follow-up time scale, in the same units and from the same origin as
+            Follow-up Time (for example, months from diagnosis to the study
+            closing date). A calendar date column is not accepted.
 
     - name: outputTable
       title: "Output table"

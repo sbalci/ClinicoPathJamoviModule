@@ -540,14 +540,14 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           nums <- private$.getDefaultCutpoints()
           private$.addWarning(sprintf(
             .('No usable %s remained, so the built-in defaults (%s %s) were used instead. Enter one or more valid time points to override them.'),
-            tolower(what), paste(nums, collapse = ", "), self$options$timetypeoutput))
+            tolower(what), paste(nums, collapse = ", "), .timeUnitWord(self$options$timetypeoutput)))
         }
 
         if (identical(gsub("[[:space:]]", "", as.character(optString)), "12,36,60") &&
             !identical(self$options$timetypeoutput, "months")) {
           private$.addInfo(sprintf(
             .('%s were used exactly as entered (%s) and are read in %s, the selected time unit. Note that "12, 36, 60" is also the built-in default, which is written in months; if you meant 1, 3 and 5 years, enter %s.'),
-            what, paste(nums, collapse = ", "), self$options$timetypeoutput,
+            what, paste(nums, collapse = ", "), .timeUnitWord(self$options$timetypeoutput),
             paste(private$.getDefaultCutpoints(), collapse = ", ")))
         }
         nums
@@ -588,7 +588,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           private$.addInfo(sprintf(
             .('Requested time point(s) %s lie beyond the longest follow-up in the data (%s %s). Every subject observed at that time had a terminal event, so %s.'),
             paste(utimes[beyond], collapse = ", "),
-            base::format(round(max_followup, 1)), self$options$timetypeoutput,
+            base::format(round(max_followup, 1)), .timeUnitWord(self$options$timetypeoutput),
             final_text))
           return(utimes)
         }
@@ -596,7 +596,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         private$.addWarning(sprintf(
           .('Requested time point(s) %s are beyond the longest follow-up in the data (%s %s) and were omitted: the longest observation is censored, so subjects were still event-free when observation stopped and the estimate is undefined past that point.'),
           paste(utimes[beyond], collapse = ", "),
-          base::format(round(max_followup, 1)), self$options$timetypeoutput))
+          base::format(round(max_followup, 1)), .timeUnitWord(self$options$timetypeoutput)))
         utimes[!beyond]
       },
 
@@ -615,7 +615,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         lm <- private$.landmarkInfo
         if (is.null(lm)) return("")
         paste0(" (", .fmt(.("time since landmark, {offset} {unit}; {n} of {total} at risk there"),
-                          offset = lm$offset, unit = self$options$timetypeoutput,
+                          offset = lm$offset, unit = .timeUnitWord(self$options$timetypeoutput),
                           n = lm$n_kept, total = lm$n_before), ")")
       },
 
@@ -623,13 +623,13 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         lm <- private$.landmarkInfo
         if (is.null(lm)) return(invisible(NULL))
         tbl$setNote("landmark", .fmt(.("Times are measured from the landmark at {offset} {unit}, not from diagnosis; add {offset} to express a time as time from diagnosis."),
-                                     offset = lm$offset, unit = self$options$timetypeoutput))
+                                     offset = lm$offset, unit = .timeUnitWord(self$options$timetypeoutput)))
         invisible(NULL)
       },
 
       # `state` is image$state: a renderer can run after .load() with no .run().
       .timeAxisLabel = function(state, time_name = NULL) {
-        unit <- self$options$timetypeoutput
+        unit <- .timeUnitWord(self$options$timetypeoutput)
         if (!is.null(state$landmark_offset))
           return(.fmt(.("Time since landmark ({unit})"), unit = unit))
         if (!is.null(time_name)) return(paste0(time_name, " (", unit, ")"))
@@ -1183,7 +1183,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           # "year" survival read off days 12, 36 and 60.
           private$.addInfo(sprintf(
             .('Pre-calculated elapsed time is used exactly as supplied; no unit conversion is performed. The analysis assumes "%s" is the unit "%s" is already recorded in, and scales cutpoints, thresholds and axis labels accordingly. If that is not the unit of your data, change "Time Type in Output".'),
-            self$options$timetypeoutput, self$options$elapsedtime))
+            .timeUnitWord(self$options$timetypeoutput), self$options$elapsedtime))
 
           mydata[["mytime"]] <-
             jmvcore::toNumeric(mydata[[mytime_labelled]])
@@ -1315,11 +1315,11 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           n_missing <- sum(is.na(df_time$mytime))
           if (self$options$tint) {
             if (n_parse_failed == 0L)
-              private$.addWarning(sprintf(.('Calculated time from dates contains %d missing value%s. These observations will be excluded from the analysis. Please verify date format matches selected type and check for missing or invalid dates.'),
-                                         n_missing, ifelse(n_missing == 1, '', 's')))
+              private$.addWarning(.fmt(.('Calculated time from dates contains {n} missing value(s). These observations will be excluded from the analysis. Please verify date format matches selected type and check for missing or invalid dates.'),
+                                       n = n_missing))
           } else {
-            private$.addWarning(sprintf(.('Time variable contains %d missing value%s. These observations will be excluded from the analysis.'),
-                                       n_missing, ifelse(n_missing == 1, '', 's')))
+            private$.addWarning(.fmt(.('Time variable contains {n} missing value(s). These observations will be excluded from the analysis.'),
+                                     n = n_missing))
           }
         }
         # Infinite follow-up is not follow-up.
@@ -1381,7 +1381,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             private$.addWarning(sprintf(
               .('Median follow-up in "%s" is %s, which under the declared unit "%s" is %.0f years - longer than a human lifetime. The unit is probably mis-declared (a column of days or weeks read as %s). Check "Time Type in Output"; nothing has been changed automatically.'),
               self$options$elapsedtime, base::format(round(med, 1)),
-              self$options$timetypeoutput, med_years, self$options$timetypeoutput))
+              .timeUnitWord(self$options$timetypeoutput), med_years, .timeUnitWord(self$options$timetypeoutput)))
         } else {
           max_years <- suppressWarnings(max(df_time$mytime, na.rm = TRUE)) / yr
           n_impl <- sum(df_time$mytime / yr > 150, na.rm = TRUE)
@@ -1441,8 +1441,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         mydata[["myalive"]] <- res$alive
 
         if (res$n_missing > 0) {
-          private$.addWarning(sprintf(.('Outcome variable contains %d missing value%s. These observations will be excluded from the analysis.'),
-                                      res$n_missing, ifelse(res$n_missing == 1, '', 's')))
+          private$.addWarning(.fmt(.('Outcome variable contains {n} missing value(s). These observations will be excluded from the analysis.'),
+                                   n = res$n_missing))
         }
 
         # (The old 0/1/2 range check and second missing-value warning lived here.
@@ -1517,8 +1517,8 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # Report if rows were removed
         if (n_before > n_after) {
           n_removed <- n_before - n_after
-          private$.addInfo(sprintf(.('Excluded %d observation%s with missing time or outcome values. Analysis based on %d complete cases.'),
-                                  n_removed, ifelse(n_removed == 1, '', 's'), n_after))
+          private$.addInfo(.fmt(.('Excluded {n} observation(s) with missing time or outcome values. Analysis based on {complete} complete cases.'),
+                                n = n_removed, complete = n_after))
         }
 
         # Check if any data remains after removing missing values
@@ -1561,20 +1561,20 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           # needed" -- an R internals message, for a plain configuration error.
           if (n_after == 0) {
             private$.addError(sprintf(.('No subjects remain after the landmark at %s %s: every subject\'s follow-up ended at or before that time (longest follow-up was %s %s). Choose a landmark inside the observed follow-up range.'),
-                                      landmark, self$options$timetypeoutput,
+                                      landmark, .timeUnitWord(self$options$timetypeoutput),
                                       base::format(round(max_before, 1)),
-                                      self$options$timetypeoutput))
+                                      .timeUnitWord(self$options$timetypeoutput)))
             private$.displayMessages()
             return(NULL)
           }
 
           if (n_after < n_before) {
             private$.addWarning(sprintf(.('Landmark analysis removed %d subject(s) whose follow-up ended at or before %s %s; %d remain. Time is measured from the landmark, and estimates are conditional on surviving to it.'),
-                                     n_before - n_after, landmark, self$options$timetypeoutput, n_after))
+                                     n_before - n_after, landmark, .timeUnitWord(self$options$timetypeoutput), n_after))
           } else {
             # Every time is still shifted, so a "12-month" row means 12 months after the landmark.
             private$.addInfo(sprintf(.('Landmark analysis at %s %s: no subject was excluded, but every time is measured from the landmark and estimates are conditional on surviving to it.'),
-                                     landmark, self$options$timetypeoutput))
+                                     landmark, .timeUnitWord(self$options$timetypeoutput)))
           }
 
           if (landmark > 0)
@@ -2008,7 +2008,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                                  counts_text,
                                  followup_label,
                                  data_quality$median_followup,
-                                 paste0(self$options$timetypeoutput, private$.landmarkSuffix()),
+                                 paste0(.timeUnitWord(self$options$timetypeoutput), private$.landmarkSuffix()),
                                  analysis_type,
                                  method_used))
 
@@ -2142,7 +2142,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
               private$.cifTailPct <- 100 * cif_est[median_idx]
               private$.addWarning(.fmt(.("The cumulative incidence of the event of interest reaches 50% only at the very last observed time ({time} {unit}), stepping from {before}% to {after}% with {atrisk} subject(s) still at risk. That step is driven by the final observation rather than by the cohort, so no median is reported. Report the cumulative incidence at fixed time points instead, or extend follow-up."),
                 time   = base::format(round(candidate, 1), trim = TRUE),
-                unit   = self$options$timetypeoutput,
+                unit   = .timeUnitWord(self$options$timetypeoutput),
                 before = sprintf("%.1f", 100 * prev_est),
                 after  = sprintf("%.1f", 100 * cif_est[median_idx]),
                 atrisk = n_at_risk))
@@ -2281,7 +2281,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                     else
                       .("Restricted mean survival time is the area under the Kaplan-Meier curve from the landmark to the largest observed time after it (%s %s). It is therefore horizon-dependent and should only be compared when the same restriction time is used."),
                     base::format(round(max(mydata[[mytime]], na.rm = TRUE), 2), trim = TRUE),
-                    self$options$timetypeoutput))
+                    .timeUnitWord(self$options$timetypeoutput)))
           self$results$medianSummary$setTitle(
             .fmt(.("{median}: Natural Language Summary"), median = estimand_meta$median))
           self$results$medianSurvivalExplanation$setTitle(
@@ -2321,7 +2321,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         ## Median Survival Summary ----
 
         # FIX: Use correct time unit in narrative
-        time_unit <- self$options$timetypeoutput
+        time_unit <- .timeUnitWord(self$options$timetypeoutput)
 
         # A median that does not exist must not be printed as one.
         #
@@ -2383,7 +2383,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         if (!is.null(results$data_quality)) {
           dq <- results$data_quality
           quality_info <- paste0(
-              .pasteT(.("Descriptive follow-up: range {minTime}-{maxTime} {timetypeoutput}{lmSuffix}."), minTime = dq$min_time, maxTime = dq$max_time, timetypeoutput = self$options$timetypeoutput, lmSuffix = lm_suffix),
+              .pasteT(.("Descriptive follow-up: range {minTime}-{maxTime} {timetypeoutput}{lmSuffix}."), minTime = dq$min_time, maxTime = dq$max_time, timetypeoutput = .timeUnitWord(self$options$timetypeoutput), lmSuffix = lm_suffix),
               " ")
         }
         
@@ -2552,7 +2552,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # the observed follow-up are dropped further down.
         if (private$.isCompetingRisk()) {
           surv_title <- sprintf(.("Cumulative Incidence of the Event of Interest at Selected Time Points (%s)"),
-                                self$options$timetypeoutput)
+                                .timeUnitWord(self$options$timetypeoutput))
           self$results$survTable$getColumn("surv")$setTitle(.("Cumulative incidence"))
           self$results$survTableSummary$setTitle(
             .("Cumulative Incidence Natural Language Summary"))
@@ -2561,7 +2561,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         } else {
           surv_title <- .fmt(.("{probability} at Selected Time Points ({unit})"),
                                 probability = estimand_meta$probability,
-                                unit = self$options$timetypeoutput)
+                                unit = .timeUnitWord(self$options$timetypeoutput))
           self$results$survTable$getColumn("surv")$setTitle(
             estimand_meta$probability)
           self$results$survTableSummary$setTitle(
@@ -2735,7 +2735,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
           km_fit_df %>%
             dplyr::mutate(
-              description = .pasteT(.("At {time} {timetypeoutput}{lmSuffix}, the cumulative incidence of the event of interest is {surv}{ci}. \n At this time point {nRisk} of the {cohortN} subjects were still at risk. \n {nEvent} target event(s) occurred between {prevTime} and {time} {timetypeoutput}; {eventsCum} target event(s) had been observed by {time} {timetypeoutput}."), time = time, timetypeoutput = self$options$timetypeoutput, lmSuffix = lm_suffix, surv = scales::percent(surv, accuracy = 0.1), ci = ci, nRisk = n.risk, cohortN = cohort_n, nEvent = n.event, prevTime = prev_time, eventsCum = events_cum)
+              description = .pasteT(.("At {time} {timetypeoutput}{lmSuffix}, the cumulative incidence of the event of interest is {surv}{ci}. \n At this time point {nRisk} of the {cohortN} subjects were still at risk. \n {nEvent} target event(s) occurred between {prevTime} and {time} {timetypeoutput}; {eventsCum} target event(s) had been observed by {time} {timetypeoutput}."), time = time, timetypeoutput = .timeUnitWord(self$options$timetypeoutput), lmSuffix = lm_suffix, surv = scales::percent(surv, accuracy = 0.1), ci = ci, nRisk = n.risk, cohortN = cohort_n, nEvent = n.event, prevTime = prev_time, eventsCum = events_cum)
             ) %>%
             dplyr::select(description) %>%
             dplyr::pull(.) -> survTableSummary
@@ -2885,7 +2885,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         km_fit_df %>%
           dplyr::mutate(
             description =
-              .pasteT(.("{probability} at {time} {timetypeoutput}{lmSuffix} was {surv}{ci}. \n At this time point {nRisk} of the {cohortN} subjects were still at risk. \n {nEvent} event(s) occurred between {prevTime} and {time} {timetypeoutput}; {eventsCum} event(s) had been observed by {time} {timetypeoutput}. The observed event count is not 1 minus the Kaplan-Meier estimate because censoring is accounted for in the estimate."), probability = estimand_meta$probability, time = time, timetypeoutput = self$options$timetypeoutput, lmSuffix = lm_suffix, surv = scales::percent(surv, accuracy = 0.1), ci = ci, nRisk = n.risk, cohortN = cohort_n, nEvent = n.event, prevTime = prev_time, eventsCum = events_cum)
+              .pasteT(.("{probability} at {time} {timetypeoutput}{lmSuffix} was {surv}{ci}. \n At this time point {nRisk} of the {cohortN} subjects were still at risk. \n {nEvent} event(s) occurred between {prevTime} and {time} {timetypeoutput}; {eventsCum} event(s) had been observed by {time} {timetypeoutput}. The observed event count is not 1 minus the Kaplan-Meier estimate because censoring is accounted for in the estimate."), probability = estimand_meta$probability, time = time, timetypeoutput = .timeUnitWord(self$options$timetypeoutput), lmSuffix = lm_suffix, surv = scales::percent(surv, accuracy = 0.1), ci = ci, nRisk = n.risk, cohortN = cohort_n, nEvent = n.event, prevTime = prev_time, eventsCum = events_cum)
           ) %>%
           dplyr::select(description) %>%
           dplyr::pull(.) -> survTableSummary
@@ -3038,7 +3038,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         n_t0 <- sum(event_indicator & mydata[[mytime]] == 0, na.rm = TRUE)
 
         # Get time unit
-        time_unit <- htmltools::htmlEscape(self$options$timetypeoutput)
+        time_unit <- htmltools::htmlEscape(.timeUnitWord(self$options$timetypeoutput))
 
         person_table <- self$results$personTimeTable
         person_table$setNote("timezero", if (n_t0 > 0)
@@ -3064,7 +3064,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         if (!is.finite(rate_multiplier) || rate_multiplier <= 0) {
           private$.addError(sprintf(.('Rate multiplier must be a finite positive number (received %s). It is the unit rates are expressed in - 100 for "events per 100 person-%s", 1000 for "per 1000". A negative or zero multiplier would report negative incidence rates. Person-time analysis was not performed.'),
                                     base::format(self$options$rate_multiplier),
-                                    self$options$timetypeoutput))
+                                    .timeUnitWord(self$options$timetypeoutput)))
           return()
         }
 
@@ -3074,10 +3074,10 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         person_table$setTitle(paste0(
           if (private$.isCompetingRisk())
             .fmt(.("Crude Cause-Specific Person-Time Rate (rates per {m} person-{unit})"),
-                 m = rate_m, unit = self$options$timetypeoutput)
+                 m = rate_m, unit = .timeUnitWord(self$options$timetypeoutput))
           else
             .fmt(.("Person-Time Analysis (rates per {m} person-{unit})"),
-                 m = rate_m, unit = self$options$timetypeoutput),
+                 m = rate_m, unit = .timeUnitWord(self$options$timetypeoutput)),
           lm_suffix))
         private$.landmarkNote(person_table)
 
@@ -3137,7 +3137,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
               .("Person-time interval boundaries %s are at or beyond the longest observed follow-up (%s %s), so no person-time can accrue past them. They were omitted rather than producing an empty or negative interval."),
               paste(base::format(.dropped, trim = TRUE), collapse = ", "),
               base::format(round(.max_fu, 1), trim = TRUE),
-              self$options$timetypeoutput))
+              .timeUnitWord(self$options$timetypeoutput)))
         }
 
         if (length(time_intervals) > 0) {
@@ -3324,7 +3324,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
             !(self$options$sc || self$options$ce || self$options$ch || self$options$kmunicate))
           return()
 
-        unit <- htmltools::htmlEscape(self$options$timetypeoutput)
+        unit <- htmltools::htmlEscape(.timeUnitWord(self$options$timetypeoutput))
         if (private$.isCompetingRisk()) {
           txt <- paste0(
               '<div class="explanation-box" style="background-color: rgba(33, 152, 255, 0.07);padding:15px;border-radius:8px;margin:10px 0; color: inherit;">',
@@ -3461,7 +3461,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
 
         n_bins <- nrow(hz)
         pooled_rate <- sum(hz$events) / sum(hz$person_time)
-        unit_esc <- htmltools::htmlEscape(self$options$timetypeoutput)
+        unit_esc <- htmltools::htmlEscape(.timeUnitWord(self$options$timetypeoutput))
         if (n_bins >= 3L) {
           peak_text <- sprintf(
             .("<b>%s</b> in the interval ending at %.1f %s (highest of %d equal-width intervals)"),
@@ -4237,7 +4237,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
               title = .("Piecewise Hazard-Rate Estimates"),
               subtitle = .("Equal-width intervals; events divided by exact person-time"),
               x = private$.timeAxisLabel(results),
-              y = sprintf(.("Events per person-%s"), self$options$timetypeoutput)) +
+              y = sprintf(.("Events per person-%s"), .timeUnitWord(self$options$timetypeoutput))) +
             ggplot2::theme_minimal()
           if (!missing(ggtheme) && !is.null(ggtheme))
             plot <- plot + ggtheme
@@ -4449,7 +4449,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
         # grade now lives on the median follow-up row below, where a robust
         # summary of the observation window belongs.
         quality_table$setRow(rowKey = "followup_range", values = list(
-          value = paste0(dq$min_time, "-", dq$max_time, " ", self$options$timetypeoutput),
+          value = paste0(dq$min_time, "-", dq$max_time, " ", .timeUnitWord(self$options$timetypeoutput)),
           assessment = not_graded
         ))
 
@@ -4457,7 +4457,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           metric = if (isTRUE(dq$median_followup_reverse_km))
             unname(private$.dataQualityLabels()[["median_followup"]]) else
             .("Median Observed Time (reverse KM not estimable)"),
-          value = paste(dq$median_followup, self$options$timetypeoutput),
+          value = paste(dq$median_followup, .timeUnitWord(self$options$timetypeoutput)),
           assessment = not_graded
         ))
 
@@ -4531,7 +4531,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
                 .("Descriptive Data Diagnostics"),
                 "</h4>"),
               "<p>",
-              .pasteT(.("This analysis includes <strong>{nTotal} subjects</strong>: <strong>{countText}</strong> ({eventRate}% observed target-event proportion) over an observed-time range of {minTime} to {maxTime} {timetypeoutput}{v1}."), nTotal = dq$n_total, countText = count_text, eventRate = dq$event_rate, minTime = dq$min_time, maxTime = dq$max_time, timetypeoutput = htmltools::htmlEscape(self$options$timetypeoutput), v1 = private$.landmarkSuffix()),
+              .pasteT(.("This analysis includes <strong>{nTotal} subjects</strong>: <strong>{countText}</strong> ({eventRate}% observed target-event proportion) over an observed-time range of {minTime} to {maxTime} {timetypeoutput}{v1}."), nTotal = dq$n_total, countText = count_text, eventRate = dq$event_rate, minTime = dq$min_time, maxTime = dq$max_time, timetypeoutput = htmltools::htmlEscape(.timeUnitWord(self$options$timetypeoutput)), v1 = private$.landmarkSuffix()),
               "</p>",
               warning_text,
               paste0(
@@ -4594,7 +4594,7 @@ singlearmClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Class(
           n_censored <- if (!is.null(results$data_quality$n_censored))
             results$data_quality$n_censored else n_total - n_events - n_competing
           
-          time_unit <- htmltools::htmlEscape(self$options$timetypeoutput)
+          time_unit <- htmltools::htmlEscape(.timeUnitWord(self$options$timetypeoutput))
 
           # NO PROGNOSIS VERDICT.
           #

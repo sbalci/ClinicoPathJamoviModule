@@ -197,7 +197,7 @@ test_that(".populateExplanations() no longer overwrites the person-time panel", 
 
 test_that("Html sinks escape the stratification and RCS variable names", {
   src <- readLines(.ssrc("survival.b.R"))
-  expect_true(any(grepl('paste("Stratified by", htmltools::htmlEscape(strata_var)', src, fixed = TRUE)))
+  expect_true(any(grepl('strata = htmltools::htmlEscape(strata_var)', src, fixed = TRUE)))
   expect_true(any(grepl("rcs_var_html <- htmltools::htmlEscape(rcs_var)", src, fixed = TRUE)))
   expect_false(any(grepl('"<strong>", rcs_var,', src, fixed = TRUE)))
   expect_false(any(grepl('linear term for ", rcs_var,', src, fixed = TRUE)))

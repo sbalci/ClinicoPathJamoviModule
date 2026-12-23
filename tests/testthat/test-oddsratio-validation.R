@@ -297,12 +297,12 @@ test_that("VAL-oddsratio-02 (Claim I-03): Firth forest plot (.firthOrPlot) plots
   ana_sp$run()
   priv <- ana_sp$.__enclos_env__$private
   pl_sp <- ana_sp$results$plot$state
-  pd_sp <- priv$.createPlotDataWithOriginalNames(
-    priv$.plotModelData(pl_sp), pl_sp$originalNames, pl_sp$formulaDependent, pl_sp$formulaExplanatory
-  )
-  fml_sp <- stats::as.formula(jmvcore::constructFormula(pd_sp$formulaDependent, as.list(pd_sp$formulaExplanatory)))
-  est_sp <- priv$.firthEstimates(logistf::logistf(fml_sp, data = pd_sp$data))
-  rows_sp <- priv$.firthRows(pd_sp$data, pd_sp$formulaExplanatory, est_sp)$rows
+  # The renderer passes the cleaned data and cleaned names to .firthOrPlot(),
+  # which restores the user's names only for the labels; follow that path.
+  md_sp <- priv$.plotModelData(pl_sp)
+  fml_sp <- stats::as.formula(jmvcore::constructFormula(pl_sp$formulaDependent, as.list(pl_sp$formulaExplanatory)))
+  est_sp <- priv$.firthEstimates(logistf::logistf(fml_sp, data = md_sp))
+  rows_sp <- priv$.firthRows(md_sp, pl_sp$formulaExplanatory, est_sp)$rows
   expect_equal(sum(is.finite(rows_sp$or)), 2L)
 })
 

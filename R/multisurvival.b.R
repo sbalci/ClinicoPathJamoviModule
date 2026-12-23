@@ -537,7 +537,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           if (!is.null(n_missing) && !is.na(n_missing) && n_missing > 0)
               excl <- paste0(excl, " ", .fmt(.("Patients with no follow-up time could not be assessed at the landmark and were also excluded (n = {n})."), n = n_missing))
           paste0(
-              "<br><b>", .fmt(.("Landmark analysis at {time} {unit}."), time = format(landmark), unit = self$options$timetypeoutput), "</b>",
+              "<br><b>", .fmt(.("Landmark analysis at {time} {unit}."), time = format(landmark), unit = .timeUnitWord(self$options$timetypeoutput)), "</b>",
               excl, " ",
               .("All times reported here are measured FROM the landmark, not from study entry, and all estimates are conditional on being event-free at the landmark. They are not comparable with unlandmarked survival times.")
           )
@@ -555,20 +555,21 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       .landmarkNote = function(tbl) {
           offset <- private$.landmarkOffset()
           if (is.null(offset)) return(invisible(NULL))
-          tbl$setNote("landmark", .fmt(.("Times are measured from the landmark at {offset} {unit}, not from diagnosis; add {offset} to express a time as time from diagnosis."), offset = round(offset, 2), unit = self$options$timetypeoutput))
+          tbl$setNote("landmark", .fmt(.("Times are measured from the landmark at {offset} {unit}, not from diagnosis; add {offset} to express a time as time from diagnosis."), offset = round(offset, 2), unit = .timeUnitWord(self$options$timetypeoutput)))
           invisible(NULL)
       },
 
       # The output unit for a sentence or a table cell that names a time.
       .timeUnitLabel = function() {
-          unit <- self$options$timetypeoutput
+          unit <- .timeUnitWord(self$options$timetypeoutput)   # translated word, not the option token
           if (is.null(private$.landmarkOffset())) unit
           else .fmt(.("{unit} from the landmark"), unit = unit)
       },
 
       .timeAxisLabel = function() {
-          if (is.null(private$.landmarkOffset())) .pasteT(.("Time ({unit})"), unit = self$options$timetypeoutput)
-          else .pasteT(.("Time ({unit}) from landmark"), unit = self$options$timetypeoutput)
+          unit <- .timeUnitWord(self$options$timetypeoutput)
+          if (is.null(private$.landmarkOffset())) .pasteT(.("Time ({unit})"), unit = unit)
+          else .pasteT(.("Time ({unit}) from landmark"), unit = unit)
       },
 
       # Reset the per-run compute caches so a re-run recomputes cleaned data and
@@ -1445,7 +1446,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             "info",
             .("Time unit"),
             sprintf(.('Pre-calculated elapsed time is used exactly as supplied; no unit conversion is performed. The analysis assumes "%s" is the unit "%s" is already recorded in. Typed time points (cut-off times, intervals) are read in that same unit and are not rescaled automatically. If that is not the unit of your data, change "Time type in output".'),
-                    self$options$timetypeoutput, self$options$elapsedtime))
+                    .timeUnitWord(self$options$timetypeoutput), self$options$elapsedtime))
 
           mydata[["mytime"]] <-
             jmvcore::toNumeric(mydata[[mytime_labelled]])
@@ -2115,7 +2116,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
               "info",
               .("Plot horizon shorter than follow-up"),
               .fmt(.("Survival plots stop at the Plot End Time ({end} {unit}) although follow-up extends to {max} {unit}. Increase Plot End Time under Plot Options to show the full curves; the tables are not affected."),
-                   end = private$.plotEndTime(), unit = self$options$timetypeoutput,
+                   end = private$.plotEndTime(), unit = .timeUnitWord(self$options$timetypeoutput),
                    max = sprintf("%.1f", max_t)))
         }
 
@@ -2198,6 +2199,29 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         }
       },
 
+      .discloseEventRecode = function() {
+          # Always disclose how the outcome was recoded. A silent recode is a
+          # clinical-safety hazard: the reader of a survival curve cannot otherwise
+          # see which levels were collapsed into "censored", nor which estimand
+          # the probability-scale outputs actually correspond to.
+          if (!is.null(private$.eventRecode)) {
+            recode_html <- .describeEventIndicator(private$.eventRecode, self$options$outcome)
+            raw_outcome <- self$data[[self$options$outcome]]
+            # A numeric outcome is the easiest to misread: 1/2 means "2 = event" in
+            # some exports and "1 = event" in others. Say exactly how it was read.
+            if (is.numeric(raw_outcome) && !isTRUE(self$options$multievent) &&
+                nzchar(recode_html)) {
+              recode_html <- paste0(recode_html, "<p style='margin-top:8px'>", .fmt(
+                .("How this numeric outcome was read: the value {event} is the event and every other value ({censored}) is treated as censored. Values are matched exactly, not by size, so for a column coded 1/2 the Event Level decides which value is the event."),
+                event = htmltools::htmlEscape(private$.eventRecode$event_label),
+                censored = htmltools::htmlEscape(paste(private$.eventRecode$censored_labels, collapse = ", "))),
+                "</p>")
+            }
+            self$results$eventRecodeInfo$setContent(recode_html)
+            .fillEventRecodeTable(self$results$eventRecodeTable, private$.eventRecode)
+          }
+      },
+
       .run = function() {
         .populateSurvivalTable(self$results$fittedTable, data.frame())
         private$.resetComputeCaches()
@@ -2216,29 +2240,12 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         if (is.null(analysis_results)) {
           private$.clearUnavailableModelOutputs()
           private$.blankHtmlPanels()
+          # The outcome coding does not depend on the withheld model: keep it visible.
+          private$.discloseEventRecode()
           return()
         }
 
-        # Always disclose how the outcome was recoded. A silent recode is a
-        # clinical-safety hazard: the reader of a survival curve cannot otherwise
-        # see which levels were collapsed into "censored", nor which estimand
-        # the probability-scale outputs actually correspond to.
-        if (!is.null(private$.eventRecode)) {
-          recode_html <- .describeEventIndicator(private$.eventRecode, self$options$outcome)
-          raw_outcome <- self$data[[self$options$outcome]]
-          # A numeric outcome is the easiest to misread: 1/2 means "2 = event" in
-          # some exports and "1 = event" in others. Say exactly how it was read.
-          if (is.numeric(raw_outcome) && !isTRUE(self$options$multievent) &&
-              nzchar(recode_html)) {
-            recode_html <- paste0(recode_html, "<p style='margin-top:8px'>", .fmt(
-              .("How this numeric outcome was read: the value {event} is the event and every other value ({censored}) is treated as censored. Values are matched exactly, not by size, so for a column coded 1/2 the Event Level decides which value is the event."),
-              event = htmltools::htmlEscape(private$.eventRecode$event_label),
-              censored = htmltools::htmlEscape(paste(private$.eventRecode$censored_labels, collapse = ", "))),
-              "</p>")
-          }
-          self$results$eventRecodeInfo$setContent(recode_html)
-          .fillEventRecodeTable(self$results$eventRecodeTable, private$.eventRecode)
-        }
+        private$.discloseEventRecode()
 
         if (isTRUE(self$options$multievent) && identical(self$options$analysistype, "dfs")) {
           private$.addHtmlMessage(
@@ -2271,7 +2278,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           mfu <- .medianFollowUp(mydata$mytime, cens)
           median_followup <- mfu$value
           followup_is_reverse_km <- isTRUE(mfu$reverse)
-          time_unit <- self$options$timetypeoutput
+          # Under a landmark mytime is measured from the landmark; the unit says so.
+          time_unit <- private$.timeUnitLabel()
 
           # Reconcile against the recode disclosure shown just above.
           #
@@ -2792,7 +2800,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         total_events <- sum(event_indicator, na.rm = TRUE)
 
         # Get time unit
-        time_unit <- self$options$timetypeoutput
+        time_unit <- .timeUnitWord(self$options$timetypeoutput)   # only ever printed
 
         # Get rate multiplier
         rate_multiplier <- self$options$rate_multiplier
@@ -2925,7 +2933,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             .("Person-time cutpoints beyond follow-up not used"),
             .fmt(.("Cutpoint(s) {dropped} lie at or beyond the observed maximum follow-up ({max} {unit}) and were not used."),
                  dropped = paste(time_intervals[beyond], collapse = ", "),
-                 max = sprintf("%.2f", max_followup), unit = self$options$timetypeoutput))
+                 max = sprintf("%.2f", max_followup), unit = .timeUnitWord(self$options$timetypeoutput)))
         }
         valid_intervals <- usable & !beyond
         time_intervals <- sort(unique(time_intervals[valid_intervals]))
@@ -3238,7 +3246,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                     rval <- br_ref$Brier[br_ref$times == t]
                     if (length(rval) == 1 && !is.na(rval) && rval > 0) {
                       ipa <- 1 - bval / rval
-                      paste0(.fmt(.("{ipa} vs Kaplan-Meier ({reference})"), ipa = sprintf("%+.1f%%", ipa * 100), reference = sprintf("%.3f", rval)),
+                      paste0(.fmt(.("Index of prediction accuracy {ipa}: relative reduction in Brier score from the Kaplan-Meier reference ({reference}); higher is better"), ipa = sprintf("%.1f%%", ipa * 100), reference = sprintf("%.3f", rval)),
                              if (ipa <= 0) paste0(" - ", .("no better than ignoring covariates")) else "")
                     } else .("no reference available")
                   }
@@ -3267,7 +3275,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                     rref <- utils::tail(br_ref$IBS[!is.na(br_ref$IBS)], 1)
                     if (length(rref) == 1 && rref > 0) {
                       ipa <- 1 - ibs / rref
-                      paste0(.fmt(.("{ipa} vs Kaplan-Meier ({reference})"), ipa = sprintf("%+.1f%%", ipa * 100), reference = sprintf("%.3f", rref)),
+                      paste0(.fmt(.("Index of prediction accuracy {ipa}: relative reduction in Brier score from the Kaplan-Meier reference ({reference}); higher is better"), ipa = sprintf("%.1f%%", ipa * 100), reference = sprintf("%.3f", rref)),
                              if (ipa <= 0) paste0(" - ", .("no better than ignoring covariates")) else "")
                     } else .("no reference available")
                   }
@@ -3707,7 +3715,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             .("Nomogram timepoints beyond follow-up not used"),
             .fmt(.("Timepoint(s) {dropped} lie beyond the observed maximum follow-up ({max} {unit}) and were not used."),
                  dropped = paste(pred_times[beyond_pred], collapse = ", "),
-                 max = sprintf("%.2f", max_followup), unit = self$options$timetypeoutput))
+                 max = sprintf("%.2f", max_followup), unit = .timeUnitWord(self$options$timetypeoutput)))
         }
         valid_pred <- usable_pred & !beyond_pred
         pred_times <- sort(unique(pred_times[valid_pred]))
@@ -3718,7 +3726,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             "info",
             .("Nomogram timepoint selected from follow-up"),
             sprintf(.("No requested timepoint was estimable; the nomogram uses the median observed follow-up (%.2f %s)."),
-                    pred_times, self$options$timetypeoutput))
+                    pred_times, .timeUnitWord(self$options$timetypeoutput)))
         }
 
         # Add checkpoint before creating nomogram
@@ -3776,6 +3784,21 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
         # Store results
         if (!inherits(nom, "try-error")) {
+          # rms titles each axis with the cleaned column name, and an interaction
+          # axis as "var (other=value)"; show the user's names. Exact matches on the
+          # model's own predictors only: another dataset column cleaned to "lp" or
+          # "Points" would otherwise rename rms's scale axes and break their detection.
+          display <- private$.displayNames(cleaneddata)
+          relabel <- function(x) {
+            d <- if (!is.null(display) && x %in% intersect(names(display), var_names)) display[[x]] else NA_character_
+            if (is.na(d) || !nzchar(d)) x else d
+          }
+          ia <- regmatches(names(nom), regexec("^(.+) \\((.+)=(.*)\\)$", names(nom)))
+          names(nom) <- vapply(seq_along(nom), function(i) {
+            p <- ia[[i]]
+            if (length(p) == 4) paste0(relabel(p[2]), " (", relabel(p[3]), "=", p[4], ")")
+            else relabel(names(nom)[i])
+          }, character(1))
           private$.nom_object <- nom
 
           # Create the nomogram points table
@@ -4895,8 +4918,12 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
           .fmt(.("Harrell's C-index (apparent, in-sample): {cindex}"), cindex = c_index_formatted), "<br><i>",
           if (is.na(c_index))
             .("Harrell's C assumes a single event type. Under competing risks it would be computed from expanded pseudo-observations rather than patients, so it is not reported here.")
+          # The validation table is shown only when the bootstrap is on; point to
+          # it then, and otherwise to the option that turns it on.
+          else if (isTRUE(self$options$ci_optimism))
+            .("This apparent concordance is optimistic; see the Optimism-Corrected Discrimination (Harrell's C-index) table for an optimism-corrected estimate.")
           else
-            .("This apparent concordance is optimistic; see the C-index validation table for an optimism-corrected estimate."),
+            .("This apparent concordance is optimistic. For an optimism-corrected estimate, turn on 'Optimism-corrected C-index (bootstrap)' under Risk Score Grouping > Model Discrimination."),
           "</i><br><br>")
 
         self$results$riskScoreMetrics$setContent(metrics_html)
@@ -6008,11 +6035,14 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
             lower = if (is.finite(r$x0_95lcl)) round(r$x0_95lcl, 1) else .("not estimable"),
             upper = if (is.finite(r$x0_95ucl)) round(r$x0_95ucl, 1) else .("not estimable")))
         quantity <- if (is_cr) .("adjusted median time to the event of interest") else .("adjusted median survival")
-        description <- .fmt(.("For {variable} = {level}, {quantity} is {median}{ci} {unit}."),
-                            variable = htmltools::htmlEscape(adj_var_display), level = htmltools::htmlEscape(r$factor), quantity = quantity,
-                            median = if (is.finite(r$median)) round(r$median, 1)
-                                     else .("not reached"),
-                            ci = ci, unit = private$.timeUnitLabel())
+        description <- if (is.finite(r$median))
+          .fmt(.("For {variable} = {level}, {quantity} is {median}{ci} {unit}."),
+               variable = htmltools::htmlEscape(adj_var_display), level = htmltools::htmlEscape(r$factor), quantity = quantity,
+               median = round(r$median, 1), ci = ci, unit = private$.timeUnitLabel())
+        else
+          .fmt(.("For {variable} = {level}, {quantity} is not reached{ci}; times are in {unit}."),
+               variable = htmltools::htmlEscape(adj_var_display), level = htmltools::htmlEscape(r$factor), quantity = quantity,
+               ci = ci, unit = private$.timeUnitLabel())
         if (is.na(r$median)) {
           description <- paste0(description, "\n", .("Note:"), " ",
             if (is_cr)
@@ -6140,6 +6170,49 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
         p <- p + ggplot2::scale_colour_manual(values = jmvcore::colorPalette(
           length(unique(df$effect)), theme$palette))
       p
+    }
+      ,
+    # The row label of one coefficient in the Cox and Fine-Gray tables, as whole
+    # translatable phrases (the sprintf/paste0 fragments left "vs", "contrast",
+    # "(interaction)" and ", at" in English).
+    .termLabel = function(tt, condition = "") {
+      text <- switch(tt$kind,
+        level = .fmt(.("{variable}: {level} (vs {reference})"),
+          variable = tt$var, level = tt$level, reference = tt$ref),
+        continuous = .fmt(.("{variable} (per 1-unit increase)"), variable = tt$var),
+        contrast = .fmt(.("{variable} ({contrast} contrast)"),
+          variable = tt$var, contrast = tt$suffix),
+        interaction = .fmt(.("{variable} (interaction)"), variable = tt$var),
+        tt$var)
+      if (nzchar(condition)) .fmt(.("{effect}, at {conditions}"), effect = text, conditions = condition)
+      else text
+    }
+      ,
+    # finalfit writes its model-metrics line in English (with the counts and the
+    # concordance already corrected above). Read its numbers back and say the same
+    # thing through one translatable sentence. A line not in finalfit's layout is
+    # returned unchanged, so a finalfit format change degrades to English, not to
+    # a wrong number.
+    .ffMetricsText = function(x) {
+      rx <- paste0(
+        "^Number in dataframe = ([0-9]+), Number in model = ([0-9]+), Missing = ([0-9]+)",
+        "(?:, Excluded by landmark = ([0-9]+))?, Number of events = ([0-9]+), ",
+        "Concordance = ([^ ,]+)(?: \\(SE = ([^)]+)\\))?, ",
+        "R-squared = ([^ ,]+) \\(max possible = ([^)]+)\\), ",
+        "Likelihood ratio test = ([^ ,]+) \\(df = ([^,)]+), (p [<=] [^)]+)\\)$")
+      vapply(x, function(line) {
+        m <- regmatches(line, regexec(rx, line, perl = TRUE))[[1]]
+        if (length(m) == 0L) return(line)
+        conc <- if (nzchar(m[8])) .fmt(.("{value} (SE = {se})"), value = m[7], se = m[8]) else m[7]
+        args <- list(ndata = m[2], nmodel = m[3], nmissing = m[4], nlandmark = m[5],
+                     nevents = m[6], concordance = conc, rsq = m[9], rsqmax = m[10],
+                     lrt = m[11], df = m[12], p = m[13])
+        template <- if (nzchar(m[5]))
+          .("Number in dataframe = {ndata}, Number in model = {nmodel}, Missing = {nmissing}, Excluded by landmark = {nlandmark}, Number of events = {nevents}, Concordance = {concordance}, R-squared = {rsq} (max possible = {rsqmax}), Likelihood ratio test = {lrt} (df = {df}, {p})")
+        else
+          .("Number in dataframe = {ndata}, Number in model = {nmodel}, Missing = {nmissing}, Number of events = {nevents}, Concordance = {concordance}, R-squared = {rsq} (max possible = {rsqmax}), Likelihood ratio test = {lrt} (df = {df}, {p})")
+        do.call(.fmt, c(list(template), args))
+      }, character(1), USE.NAMES = FALSE)
     }
       ,
     # Recover variable / level / reference for each coefficient of a coxph.
@@ -6339,14 +6412,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
 
       for (i in seq_len(nrow(coef_matrix))) {
         tt <- terms[[i]]
-        var_label <- paste0(switch(
-          tt$kind,
-          level       = sprintf("%s: %s (vs %s)", tt$var, tt$level, tt$ref),
-          continuous  = .fmt(.("{variable} (per 1-unit increase)"), variable = tt$var),
-          contrast    = sprintf("%s (%s contrast)", tt$var, tt$suffix),
-          interaction = sprintf("%s (interaction)", tt$var),
-          tt$var
-        ), if (nzchar(cond$coef[i])) paste0(", at ", cond$coef[i]))
+        var_label <- private$.termLabel(tt, cond$coef[i])
         est_ok <- is.finite(coef_matrix[i, 1]) && is.finite(coef_matrix[i, 2]) && is.finite(coef_matrix[i, 3])
         vals <- list(
           Variable = .rocLabel(var_label, note = FALSE),
@@ -6498,14 +6564,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
     cond <- .coefConditions(fg_model, cleaneddata$cleanData, display)
     term_labels <- vapply(seq_along(term_info), function(i) {
       tt <- term_info[[i]]
-      paste0(switch(
-        tt$kind,
-        level = sprintf("%s: %s (vs %s)", tt$var, tt$level, tt$ref),
-        continuous = .fmt(.("{variable} (per 1-unit increase)"), variable = tt$var),
-        contrast = sprintf("%s (%s contrast)", tt$var, tt$suffix),
-        interaction = sprintf("%s (interaction)", tt$var),
-        tt$var
-      ), if (nzchar(cond$coef[i])) paste0(", at ", cond$coef[i]))
+      private$.termLabel(tt, cond$coef[i])
     }, character(1))
 
     beta <- cf[, coef_col]
@@ -6725,6 +6784,8 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
       metrics_text <- sub("Concordance = [0-9.]+( \\(SE = [0-9.]+\\))?",
                           conc_txt, metrics_text)
     }
+
+    metrics_text <- private$.ffMetricsText(metrics_text)
 
     # Create the model metrics text for text2
     text2_html <- paste0("<br><b>", .("Model Metrics:"), "</b><br>", paste(metrics_text, collapse = "<br>"), "<br>")
@@ -7084,7 +7145,7 @@ multisurvivalClass <- if (requireNamespace('jmvcore'))
                   term_info <- tryCatch(private$.coefTerms(cox_model, display), error = function(e) NULL)
                   if (length(term_info) == nrow(cox_results)) {
                     rownames(cox_results) <- vapply(term_info, function(tt)
-                      if (identical(tt$kind, "level")) sprintf("%s: %s (vs %s)", tt$var, tt$level, tt$ref)
+                      if (identical(tt$kind, "level")) .fmt(.("{variable}: {level} (vs {reference})"), variable = tt$var, level = tt$level, reference = tt$ref)
                       else tt$var, character(1))
                     is_interaction <- vapply(term_info, function(tt) identical(tt$kind, "interaction"), logical(1))
                     not_ranked <- which(is_interaction | nzchar(.coefConditions(cox_model, mydata, display)$coef))

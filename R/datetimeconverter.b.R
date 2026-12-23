@@ -77,6 +77,28 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         # library-audit 2026-11-20 jsurvival [LOW] DEFERRED: Html message panels kept by maintainer
         #   decision; revisit when these messages have been tried as jmvcore::Notice in the jamovi app
         # Add a notice to the collection
+        # An Excel serial is a wall-clock date and time with no timezone: read it in the
+        # selected timezone, as text dates are, so a serial and a text date for the same day
+        # give the same instant (a UTC reading put them hours apart in the numeric output).
+        # A time inside the spring-forward gap does not exist there and is left empty, with
+        # the same notice the text path gives.
+        .excelWallClock = function(numeric_vector, origin) {
+            utc <- as.POSIXct(round(numeric_vector * 86400), origin = origin, tz = 'UTC')
+            tz_info <- private$.resolveTimezone()
+            out <- lubridate::force_tz(utc, tzone = tz_info$tz)
+            gap <- !is.na(utc) & is.na(out)
+            if (any(gap))
+                private$.addNotice(
+                    type = "WARNING",
+                    title = .("Times In A Daylight-Saving Gap"),
+                    content = .fmt(
+                        .("{count} value(s) could not be converted because that clock time does not exist in the {tz} timezone: it falls in the hour skipped when daylight-saving time starts (first: {example}). \u2022 These rows are left empty. \u2022 If the times were recorded in UTC or another fixed offset, set Timezone to UTC; otherwise correct the times at source."),
+                        count = sum(gap),
+                        tz = tz_info$summary,
+                        example = base::format(utc[which(gap)[1]], "%Y-%m-%d %H:%M:%S")))
+            out
+        },
+
         .addNotice = function(type, title, content, class = NULL) {
             # Drop an exact duplicate. Some helpers are legitimately reached more than
             # once in a run -- .resolveTimezone() is now called from both
@@ -717,8 +739,8 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (!is.null(force_format) && force_format == 'excel_serial') {
                 # Excel serials count DAYS; as.POSIXct.numeric reads SECONDS. Without
                 # the * 86400 every Excel date collapsed onto the origin itself.
-                parsed_dates <- as.POSIXct(round(numeric_vector * 86400), origin = '1899-12-30', tz = 'UTC')
-                notes <- c(notes, .("Forced Excel serial interpretation (1900 system); converted using origin 1899-12-30 (UTC)."))
+                parsed_dates <- private$.excelWallClock(numeric_vector, origin = '1899-12-30')
+                notes <- c(notes, .("Forced Excel serial interpretation (1900 system); converted using origin 1899-12-30, read in the selected timezone."))
                 return(list(
                     original_display = original_display,
                     parsing_vector = parsed_dates,
@@ -741,8 +763,8 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 # Legacy Mac Excel (1904 system): serial 0 is 1904-01-01, exactly
                 # 1462 days after the 1900 system's 1899-12-30 origin. Excel serials
                 # count DAYS while as.POSIXct.numeric reads SECONDS, hence * 86400.
-                parsed_dates <- as.POSIXct(round(numeric_vector * 86400), origin = '1904-01-01', tz = 'UTC')
-                notes <- c(notes, .("Forced Excel serial interpretation (1904 system); converted using origin 1904-01-01 (UTC)."))
+                parsed_dates <- private$.excelWallClock(numeric_vector, origin = '1904-01-01')
+                notes <- c(notes, .("Forced Excel serial interpretation (1904 system); converted using origin 1904-01-01, read in the selected timezone."))
                 return(list(
                     original_display = original_display,
                     parsing_vector = parsed_dates,
@@ -895,8 +917,8 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             if (excel_like) {
                 # Excel serials count DAYS; as.POSIXct.numeric reads SECONDS. Without
                 # the * 86400 every Excel date collapsed onto the origin itself.
-                parsed_dates <- as.POSIXct(round(numeric_vector * 86400), origin = '1899-12-30', tz = 'UTC')
-                notes <- c(notes, .("Detected Excel serial numbers (1900 system); converted using origin 1899-12-30 (UTC)."))
+                parsed_dates <- private$.excelWallClock(numeric_vector, origin = '1899-12-30')
+                notes <- c(notes, .("Detected Excel serial numbers (1900 system); converted using origin 1899-12-30, read in the selected timezone."))
                 # 1900 and 1904 serials are numerically identical; no heuristic can
                 # separate them. Default to 1900 (Windows Excel, and Mac Excel 2011+)
                 # and DISCLOSE the assumption with a worked example from this data.
@@ -2254,9 +2276,12 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             tz_summary <- tz_info$summary
             note_lines <- preprocessing_notes
             timezone_lines <- character()
-            if (detected_format %in% c("excel_serial", "excel_serial_1904", "unix_epoch", "unix_epoch_ms")) {
-                timezone_lines <- .("Conversions from numeric formats (Excel/Unix) always use UTC regardless of the timezone option.")
+            if (detected_format %in% c("unix_epoch", "unix_epoch_ms")) {
+                timezone_lines <- .("Unix epoch values are instants counted from 1970-01-01 UTC; the timezone option does not shift them.")
                 tz_summary <- .("UTC (numeric conversion)")
+            } else if (detected_format %in% c("excel_serial", "excel_serial_1904")) {
+                # Excel serials are wall-clock dates read in the selected timezone (see .processNumericVector).
+                timezone_lines <- .("Excel serial dates carry no timezone; they are read as dates and times in the selected timezone, as text dates are.")
             } else if (nzchar(tz_info$note)) {
                 # Previously gated on !already_parsed, so a POSIXct column was told
                 # nothing about the timezone at all -- the one branch where the option
@@ -2266,6 +2291,16 @@ datetimeconverterClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 timezone_lines <- if (prepared$already_parsed && !is.null(tz_info$note_parsed))
                     tz_info$note_parsed
                 else tz_info$note
+            }
+            # "...T10:30:00Z" / "+02:00" name an exact instant: lubridate converts it,
+            # so the displayed clock time differs from the text. Say so.
+            if (is.character(quality_vector)) {
+                n_offset <- sum(grepl("\\d:\\d{2}(:\\d{2}(\\.\\d+)?)?\\s*(Z|[+-]\\d{2}(:?\\d{2})?)$",
+                                      trimws(quality_vector), ignore.case = TRUE), na.rm = TRUE)
+                if (n_offset > 0)
+                    timezone_lines <- c(timezone_lines, sprintf(
+                        .("%d value(s) carry a UTC marker (Z) or a UTC offset; they were read as exact instants and are shown in %s, so their clock time can differ from the text."),
+                        n_offset, tz_info$summary))
             }
             note_lines <- c(note_lines, timezone_lines, format_warnings)
             note_lines <- note_lines[nzchar(note_lines)]

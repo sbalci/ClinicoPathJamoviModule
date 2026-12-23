@@ -224,6 +224,18 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 )
             },
 
+            # The factory text "12, 36, 60" is written in months but read in the selected
+            # unit. Under any other unit, say so on the table and give the 1/3/5-year values.
+            .factoryPointsNote = function(table, value, sentence = NULL) {
+                factory <- identical(gsub("[[:space:]]", "", as.character(value)), "12,36,60") &&
+                    !identical(self$options$timetypeoutput, "months")
+                if (is.null(sentence))
+                    sentence <- .("Time points 12, 36, 60 are read in {unit}, the selected time unit. This is also the built-in default, which is written in months; for 1, 3 and 5 years enter {points}.")
+                table$setNote("unit_default", if (factory) .fmt(sentence,
+                    unit = .timeUnitWord(self$options$timetypeoutput),
+                    points = paste(private$.getDefaultCutpoints(), collapse = ", ")) else NULL)
+            },
+
             # After a landmark, every reported time is measured FROM the landmark,
             # but the numbers carry no marker saying so -- a "median survival of 18
             # months" is really 18 months beyond the landmark. Stamp the tables that
@@ -233,14 +245,14 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 if (isTRUE(self$options$uselandmark) &&
                     is.finite(jmvcore::toNumeric(self$options$landmark)) &&
                     jmvcore::toNumeric(self$options$landmark) > 0)
-                    .pasteT(.("Time ({unit}) from landmark"), unit = self$options$timetypeoutput)
-                else .pasteT(.("Time ({unit})"), unit = self$options$timetypeoutput)
+                    .pasteT(.("Time ({unit}) from landmark"), unit = .timeUnitWord(self$options$timetypeoutput))
+                else .pasteT(.("Time ({unit})"), unit = .timeUnitWord(self$options$timetypeoutput))
             },
 
             .landmarkSentence = function(results) {
                 offset <- results$landmark_offset
                 if (is.null(offset) || !is.finite(offset) || offset <= 0) return(NULL)
-                .fmt(.("Times are measured from the landmark at {offset} {unit}, not from diagnosis; add {offset} to express a time as time from diagnosis."), offset = round(offset, 2), unit = self$options$timetypeoutput)
+                .fmt(.("Times are measured from the landmark at {offset} {unit}, not from diagnosis; add {offset} to express a time as time from diagnosis."), offset = round(offset, 2), unit = .timeUnitWord(self$options$timetypeoutput))
             },
 
             .landmarkNote = function(tbl, results) {
@@ -270,9 +282,9 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
             # static number -- 60, which is five years ONLY in months. On a
             # day-scale study every survival curve was clipped at 60 days; on a
             # year-scale study the axis ran to 60 years. Treat the untouched
-            # factory value the same way .parseSurvivalTimePoints() already treats
-            # the factory "12, 36, 60" for cutp: as a request for the unit-aware
-            # 5-year point. Any other value is the user's own and is used as-is.
+            # factory value as a request for the unit-aware 5-year point, as the
+            # other survival analyses do. Any other value is the user's own and is
+            # used as-is.
             .plotEndTime = function() {
                 .plotWindow(self$options$endplot, self$options$byplot, self$options$timetypeoutput)$end
             },
@@ -484,20 +496,10 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
             # Clinical assumption checking
             .checkClinicalAssumptions = function(data, time_var, outcome_var, contexpl_var = NULL) {
                 warnings <- list()
-
-                # Sample size checks
+                # Sample size (n < 20 / n < 50) and marker variability (< 10 / < 20 unique
+                # values) are reported once each, as notices in .run(); they are not
+                # repeated in this box.
                 n <- nrow(data)
-                if (n < 30) {
-                    warnings <- append(warnings, glue::glue(
-                        .('Very small sample size (n = {n}). Results may be unreliable. Recommend n \u2265 50 for stable cut-off analysis.'),
-                        n = n
-                    ))
-                } else if (n < 50) {
-                    warnings <- append(warnings, glue::glue(
-                        .('Small sample size (n = {n}). Consider larger sample for more reliable cut-off analysis.'),
-                        n = n
-                    ))
-                }
 
                 # Event rate checks
                 events <- sum(data[[outcome_var]], na.rm = TRUE)
@@ -509,7 +511,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     ))
                 } else if (event_rate > 0.9) {
                     warnings <- append(warnings, glue::glue(
-                        .('Very high event rate ({rate}%). Consider competing risks or cause-specific analysis.'),
+                        .('Very high event rate ({rate}%): few patients are censored. Check that censored patients were not coded as events.'),
                         rate = round(event_rate * 100, 1)
                     ))
                 }
@@ -542,7 +544,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     "years"  = 0.5,
                     6)
                 if (!is.na(median_time) && median_time < short_followup) {
-                    safe_units <- htmltools::htmlEscape(as.character(self$options$timetypeoutput))
+                    safe_units <- htmltools::htmlEscape(.timeUnitWord(self$options$timetypeoutput))
                     warnings <- append(warnings, if (isTRUE(mfu$reverse)) glue::glue(
                         .('Short median follow-up ({time} {units}, reverse Kaplan-Meier). May be insufficient for meaningful survival analysis.'),
                         time = round(median_time, 1),
@@ -552,14 +554,6 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         time = round(median_time, 1),
                         units = safe_units
                     ))
-                }
-
-                # Continuous variable distribution checks
-                if (!is.null(contexpl_var) && contexpl_var %in% names(data)) {
-                    cont_var <- data[[contexpl_var]]
-                    if (length(unique(cont_var[!is.na(cont_var)])) < 10) {
-                        warnings <- append(warnings, .('Limited variability in continuous explanatory variable. Consider treating as categorical.'))
-                    }
                 }
 
                 return(warnings)
@@ -872,7 +866,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         .("Time unit"),
                         sprintf(
                             .('Pre-calculated elapsed time is used exactly as supplied; no unit conversion is performed. The analysis assumes "%s" is the unit "%s" is already recorded in, and scales cutpoints, thresholds and axis labels accordingly. If that is not the unit of your data, change "Time Type in Output".'),
-                            self$options$timetypeoutput, self$options$elapsedtime))
+                            .timeUnitWord(self$options$timetypeoutput), self$options$elapsedtime))
 
                     mydata[["mytime"]] <-
                         jmvcore::toNumeric(mydata[[mytime_labelled]])
@@ -885,7 +879,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             .fmt(.("The longest time in {var} is {longest} {unit}, which is more than 50 years. Check that {unit} is the unit this column is recorded in."),
                                  var = self$options$elapsedtime,
                                  longest = .fmtTimeLabel(longest),
-                                 unit = self$options$timetypeoutput))
+                                 unit = .timeUnitWord(self$options$timetypeoutput)))
 
 
                 } else if (tint) {
@@ -1251,7 +1245,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                        if (excl_pct > 30)
                                            paste0(" ", .("Excluding this share of the cohort can introduce selection bias; the landmark should be prespecified."))
                                        else ""),
-                                landmark, self$options$timetypeoutput,
+                                landmark, .timeUnitWord(self$options$timetypeoutput),
                                 n_landmark_excluded, n_pre_landmark, excl_pct,
                                 nrow(cleanData)))
                     }
@@ -1508,8 +1502,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         )
                     }
 
-                    # Small sample size warning
-                    if (n_total < 50) {
+                    # Small sample size warning (below 20, .validateInputs() says "Very Small Sample")
+                    if (n_total >= 20 && n_total < 50) {
                         private$.addHtmlMessage(
                             type = "warning",
                             title = .("Small Sample Size"),
@@ -1665,20 +1659,26 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         private$.multicutRan <- TRUE
                         private$.multipleCutoffTables(multicut_results)
 
-                        # Persist only the vectors each renderer needs. Storing the
-                        # complete clean-data/results object twice made saved .omv files
-                        # unnecessarily large and duplicated fitted survfit objects.
+                        # Persist only the vectors each renderer needs, and only for an
+                        # image that is switched on (the state is saved into the .omv even
+                        # when the image is hidden).
+                        # state-payload: the histogram is drawn from the marker values; one
+                        #   numeric column, about 8 KB per 1000 patients (2 KB compressed)
                         self$results$plotMultipleCutoffs$setState(list(
                             values = results$cleanData[[results$name3contexpl]],
                             cutoff_values = multicut_results$cutoff_values,
                             method = multicut_results$method
                         ))
-                        self$results$plotMultipleSurvival$setState(list(
-                            time = results$cleanData[[results$name1time]],
-                            outcome = results$cleanData[[results$analysis_outcome]],
-                            risk_groups = multicut_results$risk_groups,
-                            method = multicut_results$method
-                        ))
+                        if (isTRUE(self$options$sc)) {
+                            # state-payload: the curves are refitted from rows; three columns
+                            #   (time, status, group), about 16 KB per 1000 patients (8 KB compressed)
+                            self$results$plotMultipleSurvival$setState(list(
+                                time = results$cleanData[[results$name1time]],
+                                outcome = results$cleanData[[results$analysis_outcome]],
+                                risk_groups = multicut_results$risk_groups,
+                                method = multicut_results$method
+                            ))
+                        }
 
                         # Add multiple cutoff groups to data
                         if (self$options$calculatedmulticut &&
@@ -2119,7 +2119,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                    paste0("Number in dataframe = ", n_total_df), metrics_raw)
                 metrics_raw <- sub("Missing = [0-9]+",
                                    paste0("Missing = ", n_missing_df,
-                                          if (n_landmark_df > 0) paste0(", Excluded by landmark = ", n_landmark_df) else ""),
+                                          if (n_landmark_df > 0) paste0(", ", .("Excluded by landmark"), " = ", n_landmark_df) else ""),
                                    metrics_raw)
                 tCoxtext2 <- glue::glue(.('{tooltip}<p><b>Model Metrics:</b> {metrics}</p>'),
                     tooltip = cox_tooltip,
@@ -2131,7 +2131,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     tCoxtext2 <- glue::glue(.('{previous_text}<p><b>Landmark Analysis:</b> Analysis is conditional on remaining under observation and event-free through {time} {units}. This can address guarantee-time bias when the landmark is prespecified, but it changes the target population and does not remove ordinary confounding or lead-time bias.</p>'),
                         previous_text = tCoxtext2,
                         time = landmark,
-                        units = htmltools::htmlEscape(as.character(self$options$timetypeoutput)))
+                        units = htmltools::htmlEscape(.timeUnitWord(self$options$timetypeoutput)))
                 }
 
                 self$results$tCoxtext2$setContent(tCoxtext2)
@@ -2456,7 +2456,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         .fmt(
                             .("Restricted mean survival time (rmean) in this table is integrated up to the longest observed follow-up ({max} {unit}, survival::survfit default). For RMST at a prespecified or common group horizon (tau), see the Restricted Mean Survival Time table."),
                             max = round(max_obs_time, 2),
-                            unit = self$options$timetypeoutput
+                            unit = .timeUnitWord(self$options$timetypeoutput)
                         )
                     )
                 }
@@ -2488,7 +2488,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                 factor_val = factor_display,
                                 median_val = round(median, digits = 2),
                                 ci_str = ci_str,
-                                units = self$options$timetypeoutput))
+                                units = .timeUnitWord(self$options$timetypeoutput)))
                         )
                     ) %>%
                     dplyr::select(description) %>%
@@ -2525,6 +2525,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     self$options$cutp,
                     default_points = private$.getDefaultCutpoints()
                 )
+                private$.factoryPointsNote(self$results$survTable, self$options$cutp)
 
                 # 'results' is passed in from .run() (already computed via .cleandata())
                 # to avoid re-running clean_names/labelled processing on every call.
@@ -2575,9 +2576,9 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 dropped <- utimes[utimes > max_observed]
                 utimes <- utimes[utimes <= max_observed]
                 if (length(dropped) > 0)
-                    self$results$survTable$setNote("horizon", .fmt(.("Time point(s) {dropped} omitted: they exceed the longest observed follow-up ({max} {unit}). Survival cannot be estimated beyond the data."), dropped = paste(dropped, collapse = ", "), max = round(max_observed, 2), unit = self$options$timetypeoutput))
+                    self$results$survTable$setNote("horizon", .fmt(.("Time point(s) {dropped} omitted: they exceed the longest observed follow-up ({max} {unit}). Survival cannot be estimated beyond the data."), dropped = paste(dropped, collapse = ", "), max = round(max_observed, 2), unit = .timeUnitWord(self$options$timetypeoutput)))
                 if (length(utimes) == 0) {
-                    self$results$survTable$setNote("horizon", .fmt(.("No survival time point could be reported: every requested time exceeds the longest observed follow-up ({max} {unit}). Choose earlier time points."), max = round(max_observed, 2), unit = self$options$timetypeoutput))
+                    self$results$survTable$setNote("horizon", .fmt(.("No survival time point could be reported: every requested time exceeds the longest observed follow-up ({max} {unit}). Choose earlier time points."), max = round(max_observed, 2), unit = .timeUnitWord(self$options$timetypeoutput)))
                     self$results$survTableSummary$setContent("")
                     return()
                 }
@@ -2617,7 +2618,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     affected_groups <- unique(stratum_levels[beyond_stratum])
                     affected_desc <- vapply(affected_groups, function(g) {
                         sprintf("%s = %s (max %s %s)", self$options$contexpl, g,
-                                round(max_by_stratum[[g]], 2), self$options$timetypeoutput)
+                                round(max_by_stratum[[g]], 2), .timeUnitWord(self$options$timetypeoutput))
                     }, character(1))
                     self$results$survTable$setNote(
                         "stratum_horizon",
@@ -2627,6 +2628,15 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         )
                     )
                 }
+
+                # Greenwood/log-log limits have zero width where the curve is exactly 1
+                # (before any event) or 0, and print as "100% (100%-100%)": false
+                # certainty. Blank them, as Single Arm Survival does.
+                km_boundary <- is.finite(km_fit_df$surv) & (km_fit_df$surv <= 0 | km_fit_df$surv >= 1)
+                km_fit_df$lower[km_boundary] <- NA_real_
+                km_fit_df$upper[km_boundary] <- NA_real_
+                self$results$survTable$setNote("boundary_ci", if (any(km_boundary))
+                    .("Confidence limits are left blank where the Kaplan-Meier event-free estimate is exactly 0% or 100%. The Greenwood-based complementary log-log interval degenerates at a probability boundary; the absence of observed events does not establish zero population risk."))
 
                 km_fit_df2 <- km_fit_df
 
@@ -2647,6 +2657,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     surv_cells <- c(data_frame[i, c("surv", "lower", "upper")])
                     .footnoteMissingCells(survTable, i, surv_cells,
                         if (is.na(surv_cells$surv)) .("Beyond the observed follow-up of this group.")
+                        else if (km_boundary[i]) .("Not estimable at this time point; see the table note.")
                         else .("Confidence limits could not be estimated for this survival estimate."))
                 }
 
@@ -2673,12 +2684,13 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         description = dplyr::case_when(
                             is.na(surv) ~ as.character(glue::glue(.('When {strata_val}, {time_val} {units} survival is not estimable (exceeds maximum observed follow-up in this group).'),
                                 strata_val = strata, time_val = time,
-                                units = self$options$timetypeoutput)),
-                            TRUE ~ as.character(glue::glue(.('When {strata_val}, {time_val} {units} survival is {survival} {ci_str}.'),
+                                units = .timeUnitWord(self$options$timetypeoutput))),
+                            # A blanked (boundary) interval leaves "100.0% ." behind.
+                            TRUE ~ sub(" \\.$", ".", as.character(glue::glue(.('When {strata_val}, {time_val} {units} survival is {survival} {ci_str}.'),
                                 strata_val = strata, time_val = time,
                                 survival = scales::percent(surv),
                                 ci_str = ci_str,
-                                units = self$options$timetypeoutput))
+                                units = .timeUnitWord(self$options$timetypeoutput))))
                         )
                     ) %>%
                     dplyr::select(description) %>%
@@ -2739,7 +2751,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     "units",
                     .fmt(.("Rates are per {m} person-{unit}."),
                          m = base::format(rate_multiplier, scientific = FALSE, trim = TRUE),
-                         unit = time_unit))
+                         unit = .timeUnitWord(time_unit)))
                 self$results$personTimeTable$setNote(
                     "ci",
                     .("Exact (Garwood) Poisson 95% CI. Rows with 0 events give a one-sided 97.5% upper bound; intervals with very little accrued person-time yield correspondingly wide bounds."))
@@ -2752,7 +2764,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 .deleteTableRows(self$results$personTimeTable)
                 private$.landmarkNote(self$results$personTimeTable, results)
                 self$results$personTimeTable$addRow(rowKey=1, values=list(
-                    interval=.("Overall (0-max)"),
+                    # Under a landmark, 0 is the landmark, not diagnosis.
+                    interval=if (isTRUE(results$landmark_offset > 0)) .("Overall (from landmark)") else .("Overall (0-max)"),
                     events=total_events,
                     person_time=round(total_time, 2),
                     rate=overall_rate,
@@ -2766,10 +2779,12 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # NOT whitespace. "12 36 60" therefore parsed to NA and every
                 # boundary was silently dropped. Same class of bug as the one fixed
                 # in .parseSurvivalTimePoints; use the same unambiguous pattern.
-                # The untouched factory "12, 36, 60" means 1, 3 and 5 years in the selected unit,
-                # exactly as it does for the survival time points (.parseSurvivalTimePoints()).
+                # Blank or "default" select 1, 3 and 5 years in the selected unit, as for
+                # the survival time points; the factory "12, 36, 60" is used as typed.
+                private$.factoryPointsNote(self$results$personTimeTable, self$options$time_intervals,
+                    .("Interval boundaries 12, 36, 60 are read in {unit}, the selected time unit. This is also the built-in default, which is written in months; for 1, 3 and 5 years enter {points}."))
                 raw_intervals <- if (tolower(gsub("[[:space:]]+", "", self$options$time_intervals)) %in%
-                                     c("", "default", "12,36,60"))
+                                     c("", "default"))
                     private$.getDefaultCutpoints()
                 else suppressWarnings(as.numeric(unlist(strsplit(
                     trimws(self$options$time_intervals),
@@ -2884,7 +2899,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     <p>{scope}</p>
                     <p>This represents the rate at which events occurred in your study population. The incidence rate is calculated as the number of events divided by the total person-time at risk, accounting for varying follow-up durations across patients.</p>'),
                     total_time_val = round(total_time, 1),
-                    units = htmltools::htmlEscape(as.character(time_unit)),
+                    units = htmltools::htmlEscape(.timeUnitWord(time_unit)),
                     events = total_events, rate = round_rate(overall_rate),
                     multiplier = htmltools::htmlEscape(as.character(rate_multiplier)),
                     ci_str = pt_ci_str,
@@ -4022,7 +4037,11 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             group_labels[i + 1] else paste("Group", i + 1)
                     ))
                 }
-                cutoff_table$setNote("multiplicity", .("Warning: Multiple cut-off searches inflate type I error; treat p-values as exploratory and validate externally."))
+                # Quantile cut-offs are set without looking at survival: there was no
+                # search, so there is no multiplicity to warn about.
+                cutoff_table$setNote("multiplicity",
+                    if (!startsWith(multicut_results$method, "quantile"))
+                        .("Warning: Multiple cut-off searches inflate type I error; treat p-values as exploratory and validate externally."))
 
                 # Calculate and display overall log-rank test as separate text
                 if (!is.null(multicut_results$risk_groups) && length(unique(multicut_results$risk_groups)) > 1) {
@@ -4056,7 +4075,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         interpretation <- if (outcome_guided)
                             .("This unadjusted p is not a valid test: the cut-offs were chosen from the same survival outcomes, so it falls below 0.05 in about 30% to 65% of simulated data sets with no association (150 patients, two cut-offs). No selection-adjusted p-value is available for several cut-offs chosen together. Validate data-derived cut-points independently before clinical use.")
                         else
-                            .("The log-rank p above is unadjusted. When survival outcomes guided the cut-point search, this comparison is optimistic and exploratory. No selection-adjusted p-value is reported; a single-split maximally selected-rank adjustment does not cover a multiple-cutoff procedure. Validate data-derived cut-points independently before clinical use.")
+                            .("The cut-offs are quantiles of the marker, set without reference to the survival outcomes, so this log-rank test needs no adjustment for cut-off selection.")
 
                         full_text <- paste(logrank_text, interpretation, sep = "\n\n")
 
@@ -4109,7 +4128,9 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     self$options$cutp,
                     default_points = private$.getDefaultCutpoints()
                 )
+                private$.factoryPointsNote(survtable, self$options$cutp)
 
+                any_boundary <- FALSE
                 for (group_name in names(multicut_results$group_stats)) {
                     stats <- multicut_results$group_stats[[group_name]]
                     if (!is.null(stats) && !is.null(stats$surv_fit)) {
@@ -4126,6 +4147,9 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                 beyond_group <- !is.na(max_group_time) && time_point > max_group_time && !(surv_val %in% 0)
 
                                 if (!beyond_group && is.finite(surv_val)) {
+                                    # Zero-width limits at S = 0 or 1 are blanked, as in the survival table.
+                                    boundary <- surv_val <= 0 || surv_val >= 1
+                                    if (boundary) any_boundary <- TRUE
                                     # Don't multiply by 100 - the YAML format: pc does this automatically
                                     list(
                                         row = list(
@@ -4133,10 +4157,11 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                                             time_point = time_point,
                                             n_risk = surv_summary$n.risk[1],
                                             survival_prob = round(surv_val, 3),  # Keep as proportion
-                                            surv_lower = round(surv_summary$lower[1], 3),
-                                            surv_upper = round(surv_summary$upper[1], 3)
+                                            surv_lower = if (boundary) NA_real_ else round(surv_summary$lower[1], 3),
+                                            surv_upper = if (boundary) NA_real_ else round(surv_summary$upper[1], 3)
                                         ),
-                                        note = .("Not estimable at this time point.")
+                                        note = if (boundary) .("Not estimable at this time point; see the table note.")
+                                               else .("Not estimable at this time point.")
                                     )
                                 } else {
                                     list(
@@ -4158,6 +4183,8 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         }
                     }
                 }
+                survtable$setNote("boundary_ci", if (any_boundary)
+                    .("Confidence limits are left blank where the Kaplan-Meier event-free estimate is exactly 0% or 100%. The Greenwood-based complementary log-log interval degenerates at a probability boundary; the absence of observed events does not establish zero population risk."))
             }
 
             # Multiple cutoffs visualization ----
@@ -4201,7 +4228,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                             title = .pasteT(.("Multiple Cut-offs for {contexpl}"), contexpl = self$options$contexpl),
                             subtitle = .pasteT(.("Method: {method} | Number of cut-offs: {nCutoffValues}"), method = plotData$method, nCutoffValues = length(cutoff_values)),
                             x = self$options$contexpl,
-                            y = "Frequency"
+                            y = .("Frequency")
                         ) +
                         ggplot2::theme_minimal() +
                         ggplot2::theme(plot.title = ggplot2::element_text(hjust = 0.5),
@@ -4521,7 +4548,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                 # Create RMST summary
                 if (length(rmst_results) > 0) {
                     summary_text <- paste0(
-                        .pasteT(.("Restricted Mean Survival Time (RMST) Analysis\nTime horizon (\u03c4): {tau} {timetypeoutput}\n\nThe RMST represents the average time a patient can expect to survive up to the specified time horizon.\nThis metric is particularly useful when the survival curves do not reach 50% (median undefined)."), tau = base::format(signif(tau, 6), trim = TRUE), timetypeoutput = self$options$timetypeoutput),
+                        .pasteT(.("Restricted Mean Survival Time (RMST) Analysis\nTime horizon (\u03c4): {tau} {timetypeoutput}\n\nThe RMST represents the average time a patient can expect to survive up to the specified time horizon.\nThis metric is particularly useful when the survival curves do not reach 50% (median undefined)."), tau = base::format(signif(tau, 6), trim = TRUE), timetypeoutput = .timeUnitWord(self$options$timetypeoutput)),
                         "\n\n")
 
                     # Add group comparisons if multiple groups
@@ -4534,13 +4561,13 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         )
                         diff_ci <- diff_rmst + c(-1, 1) * stats::qnorm(0.975) * diff_se
                         if (all(is.finite(diff_ci))) {
-                            summary_text <- .pasteT(.("{summaryText}Difference in RMST ({v1} vs {v2}): {diffRmst} {timetypeoutput} {lb}95% CI: {diffCi} to {diffCi2}]\nDescriptive interpretation: Patients in '{v1}' group had on average {v3} {v4} {timetypeoutput} of observed restricted survival up to {tau} {timetypeoutput}. Cut-off groups are data-derived, so this comparison is exploratory and requires external validation."), summaryText = summary_text, v1 = group_names[2], v2 = group_names[1], diffRmst = round(diff_rmst, 2), timetypeoutput = self$options$timetypeoutput, diffCi = round(diff_ci[1], 2), diffCi2 = round(diff_ci[2], 2), v3 = abs(round(diff_rmst, 2)), v4 = if (diff_rmst > 0) .("more") else .("fewer"), tau = base::format(signif(tau, 6), trim = TRUE), lb = "[")
+                            summary_text <- .pasteT(.("{summaryText}Difference in RMST ({v1} vs {v2}): {diffRmst} {timetypeoutput} {lb}95% CI: {diffCi} to {diffCi2}]\nDescriptive interpretation: Patients in '{v1}' group had on average {v3} {v4} {timetypeoutput} of observed restricted survival up to {tau} {timetypeoutput}. Cut-off groups are data-derived, so this comparison is exploratory and requires external validation."), summaryText = summary_text, v1 = group_names[2], v2 = group_names[1], diffRmst = round(diff_rmst, 2), timetypeoutput = .timeUnitWord(self$options$timetypeoutput), diffCi = round(diff_ci[1], 2), diffCi2 = round(diff_ci[2], 2), v3 = abs(round(diff_rmst, 2)), v4 = if (diff_rmst > 0) .("more") else .("fewer"), tau = base::format(signif(tau, 6), trim = TRUE), lb = "[")
                         } else {
                             summary_text <- .pasteT(
                                 .("{summaryText}Difference in RMST ({v1} vs {v2}): {diffRmst} {timetypeoutput}. A 95% confidence interval is unavailable because at least one group has no usable standard error. Cut-off groups are data-derived, so this comparison is exploratory and requires external validation."),
                                 summaryText = summary_text, v1 = group_names[2],
                                 v2 = group_names[1], diffRmst = round(diff_rmst, 2),
-                                timetypeoutput = self$options$timetypeoutput
+                                timetypeoutput = .timeUnitWord(self$options$timetypeoutput)
                             )
                         }
                     }
@@ -4669,13 +4696,16 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
 
                     # Store residuals for plotting. setState() persists the data with the
                     # results so the plot renders after a saved .omv is reopened without re-running.
+                    # unname(): the row-name labels doubled the saved size.
                     residuals_state <- list(
-                        martingale = martingale_resid,
-                        deviance = deviance_resid,
-                        fitted = cox_model$linear.predictors,
+                        martingale = unname(martingale_resid),
+                        deviance = unname(deviance_resid),
+                        fitted = unname(cox_model$linear.predictors),
                         model = model_note
                     )
                     private$residuals_data <- residuals_state
+                    # state-payload: both panels are scatters of one point per patient; three
+                    #   numeric columns, about 24 KB per 1000 patients (set only when shown)
                     self$results$residualsPlot$setState(residuals_state)
 
                 }, error = function(e) {
@@ -5065,7 +5095,7 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                         ggplot2::geom_density(alpha = 0.3, fill = "red") +
                         ggplot2::labs(
                             x = .("Deviance Residuals"),
-                            y = "Frequency",
+                            y = .("Frequency"),
                             title = .("Distribution of Deviance Residuals")
                         ) +
                         ggplot2::theme_minimal()
@@ -5551,10 +5581,10 @@ survivalcontClass <- if (requireNamespace("jmvcore")) {
                     tolower(gsub("[[:space:]]+", "", cutp_string))
                 }
 
-                # "12, 36, 60" is the historical factory value. Treat it as
-                # the unit-aware default so old saved analyses do not request
-                # 12-, 36-, and 60-year estimates when the selected scale is years.
-                if (normalized %in% c("", "default", "12,36,60")) {
+                # Blank or "default" select the unit-aware 1-, 3- and 5-year points.
+                # The factory text "12, 36, 60" is used as typed, as in Survival,
+                # Single Arm and Multivariable Survival; .factoryPointsNote() says so.
+                if (normalized %in% c("", "default")) {
                     return(default_points)
                 }
 

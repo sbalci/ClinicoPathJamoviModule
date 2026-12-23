@@ -49,7 +49,9 @@ test_that("S1: Firth forest-plot formula goes through the asFormula-guarded help
                   check.names = FALSE)
   res <- f(d, "out come", c("x y", "z"))
 
-  expect_null(res)
+  # A failure inside the method is returned as the condition (not NULL), so the
+  # notice can say the plot could not be drawn rather than blame the data.
+  expect_s3_class(res, "error")
   expect_identical(rec$formula, "`out come` ~ `x y` + z")
   # and the guarded helper accepts exactly what the method now hands it
   u <- new.env(parent = globalenv())

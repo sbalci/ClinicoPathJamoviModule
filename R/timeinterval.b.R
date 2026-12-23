@@ -897,8 +897,10 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                     tz_out <- if (is.null(tz) || !nzchar(tz)) Sys.timezone() else tz
                     start_dates <- as.POSIXct(data[[dx_date]], origin = "1970-01-01", tz = tz_out)
                     end_dates   <- as.POSIXct(data[[fu_date]], origin = "1970-01-01", tz = tz_out)
+                    # Disclosed as INFO in .describeIntervalParsing(). Not stored in
+                    # .formatDetectionNote, which means "day/month order unproven" and
+                    # withholds the Clinical Summary; epoch seconds have no order to doubt.
                     detected_format <- "unix_epoch"
-                    private$.formatDetectionNote <- .("Detected numeric Unix epoch seconds (seconds since 1970-01-01 UTC).")
                 } else {
                 # so a raw spreadsheet export can arrive as day-count serials. Checked
                 # before format detection so the guard covers an explicitly chosen
@@ -1428,11 +1430,15 @@ timeintervalClass <- if (requireNamespace("jmvcore")) R6::R6Class(
             for (caveat in parse_caveats())
                 add_message("warning", caveat)
 
+            if (identical(calculated_times$detected_format, "unix_epoch"))
+                add_message("info", .("Both date columns were read as Unix epoch seconds (seconds since 1970-01-01 UTC)."))
+
             # Timezone reaches only a parser with a time component; every date-only
             # format yields a Date, which carries no zone. Tested against the format
             # ACTUALLY used, because under "auto" the detector may pick a time format and
             # the setting would then be live.
             if (identical(self$options$timezone, "utc") &&
+                !identical(calculated_times$detected_format, "unix_epoch") &&
                 !.dateHasTime(calculated_times$detected_format)) {
                 add_message("info", .fmt(
                     .("The UTC timezone setting applies only to values carrying a time of day. These dates were read as \"{format}\", so they are calendar days and the timezone has no effect on the intervals."),

@@ -254132,3 +254132,191 @@ msgstr "Sürekli değişkenlerin ortalama (SS) mı yoksa medyan (Q1, Q3) olarak 
 
 msgid "Generate publication-ready cross tables comparing continuous and categorical variables across groups in six styles (Comprehensive comparison, Clinical summary, Publication-ready, NEJM, Lancet, and Hmisc) with style-appropriate hypothesis tests (chi-square, Fisher's exact, ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), optional multiple-testing correction in Publication-ready style (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), unweighted two-group standardized mean differences, plain-language summaries, and data-quality warnings. Runs unweighted per row assuming independent observations (dataset weights are not applied; clustered multi-core or repeated-measure data require patient-level aggregation or mixed-effects models)."
 msgstr "Sürekli ve kategorik değişkenleri gruplar arasında karşılaştıran yayına hazır çapraz tabloları altı stilde (Kapsamlı karşılaştırma, Klinik özet, Yayına hazır, NEJM, Lancet ve Hmisc) oluşturur: stile uygun hipotez testleri (ki-kare, Fisher kesin, ANOVA, Kruskal-Wallis, Wilcoxon sıra toplamı ve sıra tabanlı F), Yayına hazır stilinde isteğe bağlı çoklu test düzeltmesi (Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli), ağırlıksız iki grup standartlaştırılmış ortalama farkları, düz dilde özetler ve veri kalitesi uyarıları. Bağımsız gözlemler varsayılarak satır başına ağırlıksız çalışır (veri kümesi ağırlıkları uygulanmaz; kümelenmiş çok örnekli veya tekrarlı ölçüm verileri hasta düzeyinde birleştirme ya da karma etkiler modelleri gerektirir)."
+
+#: jsurvival release review 2026-12-22
+msgid "Forced Excel serial interpretation (1900 system); converted using origin 1899-12-30, read in the selected timezone."
+msgstr "Zorunlu Excel seri yorumu (1900 sistemi); 1899-12-30 başlangıcı kullanılarak dönüştürüldü ve seçilen saat diliminde okundu."
+
+#: jsurvival release review 2026-12-22
+msgid "Forced Excel serial interpretation (1904 system); converted using origin 1904-01-01, read in the selected timezone."
+msgstr "Zorunlu Excel seri yorumu (1904 sistemi); 1904-01-01 başlangıcı kullanılarak dönüştürüldü ve seçilen saat diliminde okundu."
+
+#: jsurvival release review 2026-12-22
+msgid "Detected Excel serial numbers (1900 system); converted using origin 1899-12-30, read in the selected timezone."
+msgstr "Excel seri numaraları (1900 sistemi) algılandı; 1899-12-30 başlangıcı kullanılarak dönüştürüldü ve seçilen saat diliminde okundu."
+
+#: jsurvival release review 2026-12-22
+msgid "Index of prediction accuracy {ipa}: relative reduction in Brier score from the Kaplan-Meier reference ({reference}); higher is better"
+msgstr "Tahmin doğruluğu indeksi {ipa}: Kaplan-Meier referansına ({reference}) göre Brier skorundaki göreli azalma; yüksek değer daha iyidir"
+
+#: jsurvival release review 2026-12-22
+msgid "For {variable} = {level}, {quantity} is not reached{ci}; times are in {unit}."
+msgstr "{variable} = {level} için {quantity} ulaşılmadı{ci}; süreler {unit} cinsindendir."
+
+#: jsurvival release review 2026-12-22
+msgid "Very high event rate ({rate}%): few patients are censored. Check that censored patients were not coded as events."
+msgstr "Olay hızı çok yüksek (%{rate}): sansürlenen hasta sayısı az. Sansürlenen hastaların olay olarak kodlanmadığını kontrol edin."
+
+#: jsurvival release review 2026-12-22
+msgid "Cutpoint(s) %s exceed the observed follow-up in at least one group (longest follow-up per group: %s %s) and were omitted for each group whose follow-up ended earlier; groups still under follow-up keep them. Kaplan-Meier estimates beyond the last observation are extrapolation, not estimates, and would be shown with no patients still at risk."
+msgstr "%s kesim noktası en az bir grupta gözlenen izlemi aşıyor (grup başına en uzun izlem: %s %s) ve izlemi daha önce biten her grup için çıkarıldı; izlemi devam eden gruplarda korunur. Son gözlemin ötesindeki Kaplan-Meier tahminleri tahmin değil, dışdeğerlemedir ve risk altında hasta kalmadan gösterilirdi."
+
+#: jsurvival release review 2026-12-22
+msgid "Unix epoch values are instants counted from 1970-01-01 UTC; the timezone option does not shift them."
+msgstr "Unix epoch değerleri 1970-01-01 UTC'den itibaren sayılan anlardır; saat dilimi seçeneği bunları kaydırmaz."
+
+#: jsurvival release review 2026-12-22
+msgid "Excel serial dates carry no timezone; they are read as dates and times in the selected timezone, as text dates are."
+msgstr "Excel seri tarihleri saat dilimi taşımaz; metin tarihleri gibi seçilen saat diliminde tarih ve saat olarak okunur."
+
+#: jsurvival release review 2026-12-22
+msgid "The hazard ratio for {levels} could not be estimated. The likelihood ratio test and concordance remain valid; Wald confidence intervals and p-values for that level do not."
+msgstr "{levels} için tehlike oranı tahmin edilemedi. Olabilirlik oranı testi ve uyum indeksi geçerliliğini korur; bu düzeyin Wald güven aralıkları ve p değerleri ise geçerli değildir."
+
+#: jsurvival release review 2026-12-22
+#, c-format
+msgid "Final counts after all recoding steps: %d event(s), %d censored, %d competing, %d missing."
+msgstr "Tüm yeniden kodlama adımlarından sonraki son sayılar: %d olay, %d sansürlü, %d yarışan, %d eksik."
+
+#: jsurvival release review 2026-12-22
+#, c-format
+msgid "Final counts after all recoding steps: %d event(s), %d censored, %d missing."
+msgstr "Tüm yeniden kodlama adımlarından sonraki son sayılar: %d olay, %d sansürlü, %d eksik."
+
+#: jsurvival release review 2026-12-22
+#, c-format
+msgid "Censored includes %d record(s) whose event was reset by the event hierarchy or the administrative cut-off; their outcome levels are listed in the other rows."
+msgstr "Sansürlü satırı, olayı olay hiyerarşisi veya idari kesme noktası tarafından sıfırlanan %d kaydı içerir; bu kayıtların sonuç düzeyleri diğer satırlarda listelenmiştir."
+
+#: jsurvival release review 2026-12-22
+#, c-format
+msgid "%d value(s) carry a UTC marker (Z) or a UTC offset; they were read as exact instants and are shown in %s, so their clock time can differ from the text."
+msgstr "%d değer bir UTC işareti (Z) veya UTC farkı taşıyor; bunlar kesin anlar olarak okundu ve %s saat diliminde gösteriliyor, bu nedenle saatleri metindekinden farklı olabilir."
+
+#: jsurvival release review 2026-12-22
+msgid "Both date columns were read as Unix epoch seconds (seconds since 1970-01-01 UTC)."
+msgstr "Her iki tarih sütunu da Unix epoch saniyesi (1970-01-01 UTC'den itibaren saniye) olarak okundu."
+
+#: jsurvival release review 2026-12-22
+msgid "Interval boundaries 12, 36, 60 are read in {unit}, the selected time unit. This is also the built-in default, which is written in months; for 1, 3 and 5 years enter {points}."
+msgstr "12, 36, 60 aralık sınırları seçilen zaman birimi olan {unit} cinsinden okunur. Bu aynı zamanda ay cinsinden yazılmış yerleşik varsayılandır; 1, 3 ve 5 yıl için {points} girin."
+
+#: jsurvival release review 2026-12-22
+msgid "Time points for survival-probability estimates, as comma- or space-separated positive values in the selected output time unit. Values are used exactly as entered. The built-in text \"12, 36, 60\" is written in months, so under another unit it means 12, 36 and 60 of that unit, and a table note gives the 1-, 3- and 5-year values to enter instead. The word \"default\" (or an empty box) selects 1, 3 and 5 years in the selected unit (for example 365, 1095 and 1825 for days)."
+msgstr "Sağkalım olasılığı tahminleri için zaman noktaları; seçilen çıktı zaman biriminde, virgül veya boşlukla ayrılmış pozitif değerler olarak. Değerler tam olarak girildiği gibi kullanılır. Yerleşik \"12, 36, 60\" metni ay cinsinden yazılmıştır; bu nedenle başka bir birimde o birimin 12, 36 ve 60'ı anlamına gelir ve bir tablo notu bunun yerine girilecek 1, 3 ve 5 yıllık değerleri verir. \"default\" sözcüğü (veya boş kutu) seçilen birimde 1, 3 ve 5 yılı seçer (örneğin gün için 365, 1095 ve 1825)."
+
+#: jsurvival release review 2026-12-22
+msgid "Time intervals for stratified person-time analysis, as a comma-separated list in the selected output time unit. For example, \"12, 36, 60\" creates the intervals 0-12, 12-36, 36-60 and 60+. Values are used exactly as entered; under a unit other than months a table note gives the 1-, 3- and 5-year boundaries. The word \"default\" selects 1, 3 and 5 years in the selected unit."
+msgstr "Tabakalı kişi-zaman analizi için zaman aralıkları; seçilen çıktı zaman biriminde virgülle ayrılmış bir liste olarak. Örneğin \"12, 36, 60\", 0-12, 12-36, 36-60 ve 60+ aralıklarını oluşturur. Değerler tam olarak girildiği gibi kullanılır; ay dışındaki bir birimde bir tablo notu 1, 3 ve 5 yıllık sınırları verir. \"default\" sözcüğü seçilen birimde 1, 3 ve 5 yılı seçer."
+
+#: jsurvival release review 2026-12-23
+msgid "This apparent concordance is optimistic; see the Optimism-Corrected Discrimination (Harrell's C-index) table for an optimism-corrected estimate."
+msgstr "Bu görünür uyum iyimserdir; iyimserlik düzeltmeli tahmin için İyimserlik Düzeltmeli Ayırt Etme (Harrell C-indeksi) tablosuna bakın."
+
+#: jsurvival release review 2026-12-23
+msgid "This apparent concordance is optimistic. For an optimism-corrected estimate, turn on 'Optimism-corrected C-index (bootstrap)' under Risk Score Grouping > Model Discrimination."
+msgstr "Bu görünür uyum iyimserdir. İyimserlik düzeltmeli tahmin için Risk Skoru Gruplama > Model Ayırt Etme Gücü altında 'İyimserlik düzeltmeli C-indeksi (bootstrap)' seçeneğini açın."
+
+#: jsurvival release review 2026-12-23
+msgid "{variable} (interaction)"
+msgstr "{variable} (etkileşim)"
+
+#: jsurvival release review 2026-12-23
+msgid "{value} (SE = {se})"
+msgstr "{value} (SH = {se})"
+
+#: jsurvival release review 2026-12-23
+msgid "Number in dataframe = {ndata}, Number in model = {nmodel}, Missing = {nmissing}, Number of events = {nevents}, Concordance = {concordance}, R-squared = {rsq} (max possible = {rsqmax}), Likelihood ratio test = {lrt} (df = {df}, {p})"
+msgstr "Veri çerçevesindeki sayı = {ndata}, Modeldeki sayı = {nmodel}, Eksik = {nmissing}, Olay sayısı = {nevents}, Uyum = {concordance}, R-kare = {rsq} (olası en yüksek = {rsqmax}), Olabilirlik oranı testi = {lrt} (sd = {df}, {p})"
+
+#: jsurvival release review 2026-12-23
+msgid "Number in dataframe = {ndata}, Number in model = {nmodel}, Missing = {nmissing}, Excluded by landmark = {nlandmark}, Number of events = {nevents}, Concordance = {concordance}, R-squared = {rsq} (max possible = {rsqmax}), Likelihood ratio test = {lrt} (df = {df}, {p})"
+msgstr "Veri çerçevesindeki sayı = {ndata}, Modeldeki sayı = {nmodel}, Eksik = {nmissing}, Landmark nedeniyle hariç tutulan = {nlandmark}, Olay sayısı = {nevents}, Uyum = {concordance}, R-kare = {rsq} (olası en yüksek = {rsqmax}), Olabilirlik oranı testi = {lrt} (sd = {df}, {p})"
+
+#: jsurvival release review 2026-12-23
+msgid "Calculated time from dates contains {n} missing value(s). These observations will be excluded from the analysis. Please verify date format matches selected type and check for missing or invalid dates."
+msgstr "Tarihlerden hesaplanan süre {n} eksik değer içeriyor. Bu gözlemler analizden hariç tutulacaktır. Lütfen tarih biçiminin seçilen türle eşleştiğini doğrulayın ve eksik veya geçersiz tarihleri kontrol edin."
+
+#: jsurvival release review 2026-12-23
+msgid "Time variable contains {n} missing value(s). These observations will be excluded from the analysis."
+msgstr "Zaman değişkeni {n} eksik değer içeriyor. Bu gözlemler analizden hariç tutulacaktır."
+
+#: jsurvival release review 2026-12-23
+msgid "Outcome variable contains {n} missing value(s). These observations will be excluded from the analysis."
+msgstr "Sonuç değişkeni {n} eksik değer içeriyor. Bu gözlemler analizden hariç tutulacaktır."
+
+#: jsurvival release review 2026-12-23
+msgid "Excluded {n} observation(s) with missing time or outcome values. Analysis based on {complete} complete cases."
+msgstr "Eksik zaman veya sonuç değerleri olan {n} gözlem hariç tutuldu. Analiz {complete} eksiksiz olguya dayanmaktadır."
+
+#: jsurvival release review 2026-12-23
+msgid "The penalized (Firth) forest plot could not be drawn: {message}"
+msgstr "Cezalandırılmış (Firth) orman grafiği çizilemedi: {message}"
+
+#: jsurvival release review 2026-12-23
+msgid "Number in dataframe = {ndf}, Number in model = {nmodel}, Missing = {nmissing}, AIC = {aic}, C-statistic (in-sample) = {cstat}, H&L = {hl}"
+msgstr "Veri çerçevesindeki sayı = {ndf}, Modeldeki sayı = {nmodel}, Eksik = {nmissing}, AIC = {aic}, C-istatistiği (örneklem içi) = {cstat}, H&L = {hl}"
+
+#: jsurvival release review 2026-12-23
+msgid "not applicable (separation)"
+msgstr "uygulanamaz (ayrışma)"
+
+#: jsurvival release review 2026-12-23
+msgid "Chi-sq({df}) {chisq} ({p})"
+msgstr "Ki-kare({df}) {chisq} ({p})"
+
+#: jsurvival release review 2026-12-23
+msgid "Administrative Censoring Time"
+msgstr "İdari Sansürleme Süresi"
+
+#: jsurvival release review 2026-12-23
+msgid "Variable holding each patient's administrative cut-off on the follow-up time scale, in the same units and from the same origin as Follow-up Time (for example, months from diagnosis to the study closing date). A calendar date column is not accepted."
+msgstr "Her hastanın takip süresi ölçeğindeki idari kesme noktasını içeren değişken; Takip Süresi ile aynı birimde ve aynı başlangıç noktasından ölçülür (örneğin tanıdan çalışmanın kapanış tarihine kadar geçen ay). Takvim tarihi sütunu kabul edilmez."
+
+#: jsurvival release review 2026-12-23
+msgid "Concordance = {value} (SE = {se})"
+msgstr "Uyum = {value} (SH = {se})"
+
+#: jsurvival release review 2026-12-23
+msgid "Likelihood ratio test = {stat} (df = {df}, {p})"
+msgstr "Olabilirlik oranı testi = {stat} (sd = {df}, {p})"
+
+#: jsurvival release review 2026-12-23
+msgid "Number in dataframe = {nData}, Number in model = {nModel}, Missing = {nMissing}, Number of events = {nEvents}"
+msgstr "Veri çerçevesindeki sayı = {nData}, Modeldeki sayı = {nModel}, Eksik = {nMissing}, Olay sayısı = {nEvents}"
+
+#: jsurvival release review 2026-12-23
+msgid "Stratified by {strata}: {metrics}"
+msgstr "{strata} değişkenine göre tabakalı: {metrics}"
+
+#: jsurvival release review 2026-12-23
+msgid "Global test p-value {p}; a value below 0.05 suggests a violation."
+msgstr "Genel test p değeri {p}; 0.05'in altındaki bir değer bir ihlale işaret eder."
+
+#: jsurvival release review 2026-12-23
+msgid "Global test p-value {p}; this is not below 0.05, so the test gives no evidence of a violation."
+msgstr "Genel test p değeri {p}; bu değer 0.05'in altında olmadığından test bir ihlale ilişkin kanıt sunmuyor."
+
+#: jsurvival release review 2026-12-23
+msgid "Cutpoint(s) {cutpoints} exceed the observed follow-up in at least one group (longest follow-up per group: {followup} {unit}) and were omitted for each group whose follow-up ended earlier, unless its curve had already reached 0%; groups still under follow-up keep them. Kaplan-Meier estimates beyond the last observation are extrapolation, not estimates, and would be shown with no patients still at risk."
+msgstr "{cutpoints} kesim noktası en az bir grupta gözlenen izlemi aşıyor (grup başına en uzun izlem: {followup} {unit}) ve izlemi daha önce biten her grup için, eğrisi zaten %0'a ulaşmadıysa, çıkarıldı; izlemi devam eden gruplarda korunur. Son gözlemin ötesindeki Kaplan-Meier tahminleri tahmin değil, dışdeğerlemedir ve risk altında hasta kalmadan gösterilirdi."
+
+#: jsurvival release review 2026-12-23
+msgid "The survival difference between {first} and {second} could not be tested because neither group has any events."
+msgstr "{first} ile {second} arasındaki sağkalım farkı test edilemedi, çünkü iki grupta da hiç olay yok."
+
+#: jsurvival release review 2026-12-23
+msgid "<b>Calibration slope:</b> not estimable; it could not be estimated across the bootstrap resamples, so it is withheld."
+msgstr "<b>Kalibrasyon eğimi:</b> tahmin edilemez; bootstrap yeniden örneklemlerinde tahmin edilemediği için gösterilmiyor."
+
+#: jsurvival release review 2026-12-23
+msgid "Risk groups are quantiles of predicted survival at {time} {unit}: Q1 has the lowest predicted survival (highest risk). Events counts the events at or before {time} {unit}, the period the observed Kaplan-Meier estimate covers."
+msgstr "Risk grupları, {time} {unit} zamanındaki öngörülen sağkalımın kantilleridir: Q1 en düşük öngörülen sağkalıma (en yüksek riske) sahiptir. Olaylar sütunu, gözlenen Kaplan-Meier tahmininin kapsadığı dönem olan {time} {unit} zamanına kadar (dahil) gerçekleşen olayları sayar."
+
+#: jsurvival release review 2026-12-23
+msgid "The cut-offs are quantiles of the marker, set without reference to the survival outcomes, so this log-rank test needs no adjustment for cut-off selection."
+msgstr "Kesim noktaları belirtecin kantilleridir ve sağkalım sonuçlarına bakılmadan belirlenmiştir; bu nedenle bu log-rank testi kesim noktası seçimi için düzeltme gerektirmez."
+
+#: jsurvival release review 2026-12-23
+msgid "Excluded by landmark"
+msgstr "Landmark nedeniyle dışlanan"

@@ -38,7 +38,7 @@ dtc_parsed <- function(data, var, ...) {
 
 test_that("Excel serial numbers convert on the 1899-12-30 origin", {
     pv <- dtc_parsed(data.frame(s = c(45000, 45001, 61)), "s",
-                     datetime_format = "excel_serial")
+                     datetime_format = "excel_serial", timezone = "UTC")
 
     expect_s3_class(pv, "POSIXct")
     expect_equal(attr(pv, "tzone"), "UTC")
@@ -51,6 +51,13 @@ test_that("Excel serial numbers convert on the 1899-12-30 origin", {
 
     ref <- as.POSIXct(c(45000, 45001, 61) * 86400, origin = "1899-12-30", tz = "UTC")
     expect_equal(as.numeric(pv), as.numeric(ref))
+
+    # A serial has no timezone: it is the same wall-clock date in any zone, read
+    # like a text date (it was UTC midnight whatever the option said).
+    tk <- dtc_parsed(data.frame(s = 45000), "s", datetime_format = "excel_serial",
+                     timezone = "Asia/Tokyo")
+    expect_equal(fmt(tk, "%Y-%m-%d %H:%M", tz = "Asia/Tokyo"), "2023-03-15 00:00")
+    expect_equal(as.numeric(tk), as.numeric(ref[1]) - 9 * 3600)
 })
 
 test_that("Unix epoch round-trips exactly and lands on the right UTC instant", {

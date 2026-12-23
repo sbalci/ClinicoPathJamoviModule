@@ -71,7 +71,12 @@
 
 # Raw colon-joined interaction terms for finalfit `explanatory` vectors
 # (main effects are passed to finalfit unescaped, so match that).
+# Expanded hierarchically here, as .cox_model_impl() does, so the finalfit
+# table and forest plot fit the same model as every other output: A:B:C alone
+# gave finalfit A+B+C+A:B:C while the Cox model had A:B, A:C and B:C too.
+# Expansion is idempotent, so already-expanded terms pass through unchanged.
 .interactionTermsForFinalfit <- function(real_terms) {
+  real_terms <- .expandHierarchicalInteractions(real_terms)$terms
   if (length(real_terms) == 0) return(character(0))
   vapply(real_terms, paste, character(1), collapse = ":", USE.NAMES = FALSE)
 }

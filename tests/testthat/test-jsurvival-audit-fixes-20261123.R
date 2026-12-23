@@ -584,13 +584,19 @@ test_that("Single Arm notice cards show a readable severity, not the internal ke
   expect_match(out, "Warning:", fixed = TRUE)
 })
 
-test_that("the factory person-time intervals follow the time unit in Continuous Survival", {
+test_that("Continuous Survival reads the factory person-time intervals as typed and says how to get years", {
+  # Changed 2026-12-22: "12, 36, 60" used to be rescaled to 1/3/5 years in
+  # survivalcont only; the other three survival analyses use it as typed.
   d <- af23_cont_data()
-  d$time <- round(d$time * 365)                       # a days scale: 12, 36, 60 days would be meaningless
+  d$time <- round(d$time * 365)
   a <- af23_run("survivalcont", d, modifyList(af23_cont_args, list(timetypeoutput = "days", person_time = TRUE)))
   rows <- as.character(a$results$personTimeTable$asDF$interval)
-  expect_false(any(grepl("^0-12$|12-36|36-60", rows)))
-  expect_true(any(grepl("365", rows)))
+  expect_true(any(grepl("^0-12$", rows)))
+  expect_match(a$results$personTimeTable$notes$unit_default$note, "365, 1095, 1825", fixed = TRUE)
+  b <- af23_run("survivalcont", d, modifyList(af23_cont_args, list(timetypeoutput = "days", person_time = TRUE,
+    time_intervals = "default")))
+  expect_true(any(grepl("365", as.character(b$results$personTimeTable$asDF$interval))))
+  expect_null(b$results$personTimeTable$notes$unit_default)
 })
 
 # Third pass: the items left open after the follow-up pass.

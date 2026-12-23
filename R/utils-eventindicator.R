@@ -488,6 +488,22 @@
     invisible(table)
 }
 
+# `estimand` is an English key (callers compare it with identical()); translate it only
+# for display, with the caller's translator.
+.estimandLabel <- function(estimand) {
+    . <- .callerTranslator(parent.frame())
+    switch(as.character(estimand)[1],
+        "overall survival" = .("overall survival"),
+        "cause-specific survival" = .("cause-specific survival"),
+        "disease-free survival" = .("disease-free survival"),
+        "recurrence-free survival" = .("recurrence-free survival"),
+        "progression-free survival" = .("progression-free survival"),
+        "competing risks" = .("competing risks"),
+        "Kaplan-Meier survival for the selected event" = .("Kaplan-Meier survival for the selected event"),
+        "Kaplan-Meier survival for the coded event" = .("Kaplan-Meier survival for the coded event"),
+        estimand)
+}
+
 # Fill the outcome recode table from the result of `.defineEventIndicator()`.
 .fillEventRecodeTable <- function(table, res) {
     if (is.null(res) || !is.null(res$error)) return(invisible(table))
@@ -511,19 +527,14 @@
                         levels = "", n = res$n_missing))
     for (key in names(rows))
         if (!is.null(rows[[key]])) .fillRow(table, key, rows[[key]])
-    estimand <- switch(as.character(res$estimand)[1],
-        "overall survival" = .("overall survival"),
-        "cause-specific survival" = .("cause-specific survival"),
-        "disease-free survival" = .("disease-free survival"),
-        "recurrence-free survival" = .("recurrence-free survival"),
-        "progression-free survival" = .("progression-free survival"),
-        "competing risks" = .("competing risks"),
-        "Kaplan-Meier survival for the selected event" = .("Kaplan-Meier survival for the selected event"),
-        "Kaplan-Meier survival for the coded event" = .("Kaplan-Meier survival for the coded event"),
-        res$estimand)
+    estimand <- .estimandLabel(res$estimand)
     table$setNote("estimand", paste0(
         .("Estimand:"), " ", estimand, ". ",
         .("Counts are taken before analysis-specific row exclusions.")))
+    moved <- res$n_moved_to_censored %||% 0L
+    table$setNote("moved_to_censored", if (moved > 0) sprintf(
+        .("Censored includes %d record(s) whose event was reset by the event hierarchy or the administrative cut-off; their outcome levels are listed in the other rows."),
+        moved))
     invisible(table)
 }
 

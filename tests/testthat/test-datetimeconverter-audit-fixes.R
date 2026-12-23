@@ -31,6 +31,13 @@ dtc_priv <- function() {
         options = datetimeconverterOptions$new(datetime_var = "v"),
         data = data.frame(v = 1))$.__enclos_env__$private
 }
+# Excel serials are wall-clock dates read in the selected timezone (2026-12-22 fix);
+# tests of origin arithmetic pin UTC so the expected date does not depend on the machine.
+dtc_priv_utc <- function() {
+    datetimeconverterClass$new(
+        options = datetimeconverterOptions$new(datetime_var = "v", timezone = "UTC"),
+        data = data.frame(v = 1))$.__enclos_env__$private
+}
 dtc_notices <- function(data, var, ...) strip_html(dtc_obj(data, var, ...)$results$notices$content)
 dtc_detect <- function(x) quietly(dtc_priv()$.detectDatetimeFormat(x))
 # values actually stored in an Output result item
@@ -92,7 +99,7 @@ test_that("a genuine day/month ambiguity is still reported", {
 # and labelled "1900 system", with no override available anywhere in the UI.
 
 test_that("the 1904 override converts on the 1904 origin", {
-    p <- dtc_priv()
+    p <- dtc_priv_utc()
     x <- c(42798, 42800, 42830)
     r04 <- quietly(p$.processNumericVector(x, character(), x, force_format = "excel_serial_1904"))
     r00 <- quietly(p$.processNumericVector(x, character(), x, force_format = "excel_serial"))
@@ -138,7 +145,7 @@ test_that("a negative sentinel no longer decides the epoch or void the column", 
     # -99 / -1 are ordinary missing sentinels. They were the ONLY route into the
     # 1904 branch, so one of them silently reinterpreted the whole column; with
     # that branch removed they would instead push it out of excel_like entirely.
-    p <- dtc_priv()
+    p <- dtc_priv_utc()
     x <- c(-99, 42798, 45000, 44000)
     r <- quietly(p$.processNumericVector(x, character(), x))
     expect_equal(r$format_hint, "excel_serial")
@@ -294,7 +301,7 @@ test_that("pre-1970 Unix timestamps survive the negative mask", {
 test_that("the Excel path still masks negative serials", {
     # The exemption above must not reopen the 1904 hole.
     x <- c(-99, 42798, 45000, 44000)
-    r <- quietly(dtc_priv()$.processNumericVector(x, character(), x))
+    r <- quietly(dtc_priv_utc()$.processNumericVector(x, character(), x))
     expect_equal(r$format_hint, "excel_serial")
     expect_equal(sum(is.na(r$parsed_dates)), 1L)
     expect_equal(fmt(as.Date(r$parsed_dates[2])), "2017-03-04")
@@ -684,7 +691,7 @@ test_that("implausible Unix epoch values are flagged like Excel ones", {
 
 test_that("the Excel epoch matches an independently computed origin", {
     # as.Date(serial - 25569) is the standard identity; 1904 is exactly 1462 days later.
-    p <- dtc_priv()
+    p <- dtc_priv_utc()
     s <- c(25569, 36526, 44927, 45292, 45658, 61, 100, 44000)
     g00 <- quietly(p$.processNumericVector(s, character(), s, force_format = "excel_serial"))
     g04 <- quietly(p$.processNumericVector(s, character(), s, force_format = "excel_serial_1904"))

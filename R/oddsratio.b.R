@@ -1164,7 +1164,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                                     explanatory = jmvcore::composeTerm(v)
                                 ))))))
                         hl_txt <- if (length(separated[["OR (multivariable)"]]) > 0)
-                            "not applicable (separation)"
+                            .("not applicable (separation)")
                         else
                             private$.hosmerLemeshow(glm_fit$y, glm_fit$fitted,
                                                     nrow(unique(stats::model.matrix(glm_fit))) <= glm_fit$rank)
@@ -1176,14 +1176,16 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             coef_table[, 1L] + stats::qnorm(0.975) * coef_table[, 2L],
                             setdiff(explanatory_variable_names, separated[["OR (multivariable)"]]),
                             mydata, all_labels)
+                        # as.character(): the numbers print exactly as paste0() printed them.
                         metrics_out <- as.data.frame(
-                            paste0(
-                                "Number in dataframe = ", n_dataframe,
-                                ", Number in model = ", nrow(mydata),
-                                ", Missing = ", n_dataframe - nrow(mydata),
-                                ", AIC = ", aic_val,
-                                ", C-statistic (in-sample) = ", if (is.na(auc_val)) "not available" else auc_val,
-                                ", H&L = ", hl_txt
+                            .fmt(
+                                .("Number in dataframe = {ndf}, Number in model = {nmodel}, Missing = {nmissing}, AIC = {aic}, C-statistic (in-sample) = {cstat}, H&L = {hl}"),
+                                ndf = as.character(n_dataframe),
+                                nmodel = as.character(nrow(mydata)),
+                                nmissing = as.character(n_dataframe - nrow(mydata)),
+                                aic = as.character(aic_val),
+                                cstat = if (is.na(auc_val)) .("not available") else as.character(auc_val),
+                                hl = hl_txt
                             ),
                             stringsAsFactors = FALSE
                         )
@@ -1351,12 +1353,18 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 if (isTRUE(self$options$usePenalized) &&
                     requireNamespace("logistf", quietly = TRUE)) {
                     private$.checkpoint()
-                    if (is.null(private$.firthOrPlot(
+                    firth_plot <- private$.firthOrPlot(
                             .data         = mydata,
                             dependent     = formulaDependent,
                             explanatory   = formulaExplanatory,
                             outcome_label = self$options$outcome,
-                            all_labels    = all_labels))) {
+                            all_labels    = all_labels)
+                    # A failure is not a statement about the data: say it failed, and why.
+                    if (inherits(firth_plot, "error")) {
+                        private$.addNotice(jmvcore::NoticeType$WARNING, .fmt(
+                            .("The penalized (Firth) forest plot could not be drawn: {message}"),
+                            message = conditionMessage(firth_plot)))
+                    } else if (is.null(firth_plot)) {
                         private$.addNotice(jmvcore::NoticeType$WARNING,
                             .("The penalized (Firth) forest plot has no finite, printable odds ratios to display and is withheld. Check the odds ratio table and convergence warnings above."))
                     }
@@ -2189,7 +2197,8 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             chisq <- sum((obs - expd)^2 / expd + (obs - expd)^2 / (n_g - expd))
             if (hl_df < 1L || !is.finite(chisq)) return(na_txt)
             p <- stats::pchisq(chisq, hl_df, lower.tail = FALSE)
-            sprintf("Chi-sq(%d) %.2f (%s)", hl_df, chisq, .pValueText(p))
+            .fmt(.("Chi-sq({df}) {chisq} ({p})"),
+                 df = as.character(hl_df), chisq = sprintf("%.2f", chisq), p = .pValueText(p))
         },
 
         # Terms of one glm fit with no finite maximum-likelihood estimate (Albert &
@@ -2287,7 +2296,11 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     m <- regmatches(cell, regexec(paste0("^(", num_re, ") \\((", num_re, ")-(", num_re, "),"), cell))[[1]]
                     if (length(m) != 4) next
                     shown <- suppressWarnings(as.numeric(m[2:4]))
-                    if (all(is.finite(shown)) && all(shown < 1e12)) next
+                    # Symmetric with the forest-plot filter. A tiny limit printed by
+                    # sprintf("%.2f") reads "0.00" and parses as 0, which is kept: it
+                    # cannot be told apart from an ordinary limit below 0.005.
+                    if (all(is.finite(shown)) && all(shown < 1e12) &&
+                        !any(shown > 0 & shown <= 1e-12)) next
                     cells[i] <- .("too extreme to print")
                     rows[["extreme"]] <- c(rows[["extreme"]], if (grepl("multivariable", names(tbl)[j])) i)
                     if (!is.na(var_col[i])) extreme <- unique(c(extreme, var_col[i]))
@@ -2531,7 +2544,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                             all_labels    = originalNames
                         )
 
-                        if (!is.null(firth_plot)) {
+                        if (inherits(firth_plot, "grob")) {
                             grid::grid.newpage()
                             grid::grid.draw(firth_plot)
                             return(TRUE)
@@ -3016,60 +3029,7 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
         }
 
 
-        # Helper function to create plot data with original variable names
-        ,
-        .createPlotDataWithOriginalNames = function(mydata, all_labels, dep_clean, exp_clean) {
-            if (is.null(all_labels) || length(all_labels) == 0) {
-                # Fallback: return data as-is if no labels available
-                return(list(
-                    data = mydata,
-                    formulaDependent = dep_clean,
-                    formulaExplanatory = exp_clean
-                ))
-            }
 
-            # Create a copy of the data with original column names
-            plotData <- mydata
-            name_mapping <- setNames(unlist(all_labels), names(all_labels))
-
-            # Restore original column names
-            original_names <- character(ncol(plotData))
-            for (i in seq_along(names(plotData))) {
-                clean_name <- names(plotData)[i]
-                if (clean_name %in% names(name_mapping)) {
-                    original_names[i] <- name_mapping[clean_name]
-                } else {
-                    original_names[i] <- clean_name  # Keep as-is if not found
-                }
-            }
-
-            names(plotData) <- original_names
-
-            # Map dependent and explanatory from cleaned names to original names
-            # Use unname() to avoid named vectors which cause "Can't rename variables" error
-            original_dependent <- if (!is.null(dep_clean) && dep_clean %in% names(name_mapping)) {
-                unname(name_mapping[dep_clean])
-            } else {
-                dep_clean
-            }
-
-            original_explanatory <- unname(sapply(exp_clean, function(clean_name) {
-                if (!is.null(clean_name) && clean_name %in% names(name_mapping)) {
-                    name_mapping[clean_name]
-                } else {
-                    clean_name
-                }
-            }, USE.NAMES = FALSE))
-
-            return(list(
-                data = plotData,
-                formulaDependent = original_dependent,
-                formulaExplanatory = original_explanatory
-            ))
-        }
-
-        # Helper function to fit Firth penalized logistic regression
-        # Mimics the output structure of finalfit::finalfit for compatibility
         ,
         # Forest plot drawn from the PENALIZED fit.
         #
@@ -3201,11 +3161,12 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     df$variable <- private$.originalNames(df$variable, all_labels)
                 }
 
-                # Drop rows with non-estimable or extreme OR/CI (>= 1e12 or <= 0) from the forest
-                # plot so extreme predictor scaling cannot squash all other terms onto a 1e25 axis.
+                # Drop rows with non-estimable or extreme OR/CI (>= 1e12 or <= 1e-12) from the
+                # forest plot: on a log axis a limit of 1e-20 squashes every other term just as
+                # a 1e25 one does, so the filter is symmetric.
                 is_ref <- is.na(df$or) & (df$or_text == "-")
-                extreme_row <- !is_ref & (!is.finite(df$or) | !is.finite(df$lower) | !is.finite(df$upper) |
-                                          df$or <= 0 | df$lower <= 0 | df$or >= 1e12 | df$upper >= 1e12)
+                vals <- cbind(df$or, df$lower, df$upper)
+                extreme_row <- !is_ref & rowSums(!is.finite(vals) | vals <= 1e-12 | vals >= 1e12) > 0
                 omitted_vars <- unique(df$variable[extreme_row])
                 if (any(extreme_row)) {
                     df <- df[!extreme_row, , drop = FALSE]
@@ -3308,7 +3269,9 @@ oddsratioClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                     bottom = grid::textGrob(
                         bottom_txt,
                         gp = grid::gpar(fontsize = 9, col = "grey30")))
-            }, error = function(e) NULL)
+            # The error is returned, not swallowed: NULL means "nothing to plot", and the
+            # caller must not report a failure as a property of the data.
+            }, error = function(e) e)
         }
         ,
         .fitFirthModel = function(.data, dependent, explanatory, n_missing, all_labels) {

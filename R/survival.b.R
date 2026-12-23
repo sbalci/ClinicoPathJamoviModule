@@ -378,14 +378,14 @@ survivalClass <- if (requireNamespace('jmvcore'))
             .timeAxisLabel = function() {
                 if (isTRUE(self$options$uselandmark) &&
                     isTRUE(jmvcore::toNumeric(self$options$landmark) > 0))
-                    .pasteT(.("Time ({unit}) from landmark"), unit = self$options$timetypeoutput)
-                else .pasteT(.("Time ({unit})"), unit = self$options$timetypeoutput)
+                    .pasteT(.("Time ({unit}) from landmark"), unit = .timeUnitWord(self$options$timetypeoutput))
+                else .pasteT(.("Time ({unit})"), unit = .timeUnitWord(self$options$timetypeoutput))
             },
 
             .landmarkNote = function(tbl, results) {
                 offset <- results$landmark_offset
                 tbl$setNote("landmark", if (!is.null(offset) && is.finite(offset) && offset > 0)
-                    .fmt(.("Times are measured from the landmark at {offset} {unit}, not from diagnosis; add {offset} to express a time as time from diagnosis."), offset = round(offset, 2), unit = self$options$timetypeoutput))
+                    .fmt(.("Times are measured from the landmark at {offset} {unit}, not from diagnosis; add {offset} to express a time as time from diagnosis."), offset = round(offset, 2), unit = .timeUnitWord(self$options$timetypeoutput)))
                 invisible(NULL)
             },
 
@@ -413,7 +413,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     return("")
                 paste0(" ", .fmt(.("Among patients event-free at the landmark of {offset} {unit}, with time measured from the landmark."),
                                  offset = jmvcore::toNumeric(self$options$landmark),
-                                 unit = self$options$timetypeoutput))
+                                 unit = .timeUnitWord(self$options$timetypeoutput)))
             },
 
             # Unified survival formula builder - always escapes variable names
@@ -1068,7 +1068,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                   self$results$medianTable$setNote("landmark_cohort",
                       .fmt(.("Landmark analysis at {time} {unit}: {n} patients excluded (follow-up ended at or before the landmark) and {missing} with missing time. All estimates are conditional on being event-free at the landmark and are not comparable with unlandmarked survival times."),
                           time = landmark,
-                          unit = self$options$timetypeoutput,
+                          unit = .timeUnitWord(self$options$timetypeoutput),
                           n = applied$n_excluded,
                           missing = applied$n_missing))
                 }
@@ -1884,7 +1884,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     return(list(
                         table = rmst_table,
                         tau = tau,
-                        interpretation = .pasteT(.("Restricted Mean Survival Time (RMST) represents the average survival time up to {tau} {timetypeoutput}. This metric is useful when median survival cannot be estimated (curves don't reach 50%) or when comparing survival over a specific time horizon."), tau = base::format(signif(tau, 6), trim = TRUE), timetypeoutput = self$options$timetypeoutput)
+                        interpretation = .pasteT(.("Restricted Mean Survival Time (RMST) represents the average survival time up to {tau} {timetypeoutput}. This metric is useful when median survival cannot be estimated (curves don't reach 50%) or when comparing survival over a specific time horizon."), tau = base::format(signif(tau, 6), trim = TRUE), timetypeoutput = .timeUnitWord(self$options$timetypeoutput))
                     ))
                 }, error = function(e) {
                     if (identical(e$code, "restart")) stop(e)   # a jamovi restart is not a failure
@@ -1978,7 +1978,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                                         .fmt(.("In group {group}, the cumulative incidence of the event of interest reaches 50% only at the very last observed time ({time} {unit}), stepping from {before}% to {after}% with {atrisk} subject(s) still at risk. That step is driven by the final observation rather than by the cohort, so no median is reported."),
                                              group = as.character(group),
                                              time = base::format(round(candidate, 1), trim = TRUE),
-                                             unit = self$options$timetypeoutput,
+                                             unit = .timeUnitWord(self$options$timetypeoutput),
                                              before = sprintf("%.1f", 100 * prev_est),
                                              after = sprintf("%.1f", 100 * cif_est[median_idx]),
                                              atrisk = n_at_risk)
@@ -2020,7 +2020,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                                     .("Competing-risk median reached only at final observation"),
                                     .fmt(.("The cumulative incidence of the event of interest reaches 50% only at the very last observed time ({time} {unit}), stepping from {before}% to {after}% with {atrisk} subject(s) still at risk. That step is driven by the final observation rather than by the cohort, so no median is reported."),
                                          time = base::format(round(candidate, 1), trim = TRUE),
-                                         unit = self$options$timetypeoutput,
+                                         unit = .timeUnitWord(self$options$timetypeoutput),
                                          before = sprintf("%.1f", 100 * prev_est),
                                          after = sprintf("%.1f", 100 * cif_est[median_idx]),
                                          atrisk = n_at_risk)
@@ -2144,7 +2144,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 # Pre-calculated time carries no unit, so the setting only names it.
                 medianTable$setNote("time_unit", if (!isTRUE(self$options$tint)) sprintf(
                     .('Pre-calculated elapsed time is used exactly as supplied; no unit conversion is performed. The analysis assumes "%s" is the unit "%s" is already recorded in, and labels results and default plot axes accordingly; time points you enter are read in that unit as typed. If that is not the unit of your data, change "Time Type in Output".'),
-                    self$options$timetypeoutput, .rocLabel(self$options$elapsedtime, note = TRUE)))
+                    .timeUnitWord(self$options$timetypeoutput), .rocLabel(self$options$elapsedtime, note = TRUE)))
                 # summary.survfit() restricts every group's mean at the longest follow-up of any
                 # group, so a group followed for less time is carried forward at its last estimate.
                 medianTable$setNote("rmean", if (!private$.isCompetingRisk()) .fmt(
@@ -2186,7 +2186,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         if (private$.isCompetingRisk()) {
                             return(if (is.finite(median_num[i]))
                                 sprintf(.("When %s, the cumulative incidence of the event of interest reached 50%% at %.1f %s."),
-                                        factor_label, median_num[i], self$options$timetypeoutput)
+                                        factor_label, median_num[i], .timeUnitWord(self$options$timetypeoutput))
                             else .pasteT(.("When {factorLabel}, the cumulative incidence of the event of interest did not reach 50% during observed follow-up."), factorLabel = factor_label))
                         }
 
@@ -2200,16 +2200,16 @@ survivalClass <- if (requireNamespace('jmvcore'))
                             .pasteT(.("When {factorLabel}, median survival is {median} {lb}{lower} - {upper}, 95% CI] {unit}."),
                                     factorLabel = factor_label, median = sprintf("%.1f", median_num[i]), lb = "[",
                                     lower = sprintf("%.1f", lower_num[i]), upper = sprintf("%.1f", upper_num[i]),
-                                    unit = self$options$timetypeoutput)
+                                    unit = .timeUnitWord(self$options$timetypeoutput))
                         } else if (is.finite(lower_num[i])) {
                             .pasteT(.("When {factorLabel}, median survival is {median} {lb}{lower} - not reached, 95% CI] {unit}."),
                                     factorLabel = factor_label, median = sprintf("%.1f", median_num[i]), lb = "[",
                                     lower = sprintf("%.1f", lower_num[i]),
-                                    unit = self$options$timetypeoutput)
+                                    unit = .timeUnitWord(self$options$timetypeoutput))
                         } else {
                             .pasteT(.("When {factorLabel}, median survival is {median} {lb}95% CI not estimable] {unit}."),
                                     factorLabel = factor_label, median = sprintf("%.1f", median_num[i]), lb = "[",
-                                    unit = self$options$timetypeoutput)
+                                    unit = .timeUnitWord(self$options$timetypeoutput))
                         }
                     },
                     character(1)
@@ -2459,9 +2459,9 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         cox_narrative_model <- multi_mod
                         s_multi <- summary(multi_mod)
                         conc_str <- if (!is.null(s_multi$concordance)) {
-                            sprintf("Concordance = %s (SE = %s )",
-                                    round(s_multi$concordance[1], 3),
-                                    round(s_multi$concordance[2], 3))
+                            .pasteT(.("Concordance = {value} (SE = {se})"),
+                                 value = round(unname(s_multi$concordance[1]), 3),
+                                 se = round(unname(s_multi$concordance[2]), 3))
                         } else ""
                         rsq_str <- if (!is.null(s_multi$rsq)) {
                             sprintf(.("R-square = %s ( Max possible = %s )"),
@@ -2469,23 +2469,21 @@ survivalClass <- if (requireNamespace('jmvcore'))
                                     round(s_multi$rsq[2], 3))
                         } else ""
                         lrt_p <- s_multi$logtest["pvalue"]
-                        lrt_str <- sprintf("Likelihood ratio test = %s (df = %d, %s)",
-                                           round(s_multi$logtest["test"], 2),
-                                           as.integer(round(s_multi$logtest["df"])),
-                                           .pValueText(unname(lrt_p)))
+                        lrt_str <- .pasteT(.("Likelihood ratio test = {stat} (df = {df}, {p})"),
+                                        stat = round(unname(s_multi$logtest["test"]), 2),
+                                        df = as.integer(round(s_multi$logtest["df"])),
+                                        p = .pValueText(unname(lrt_p)))
                         # The column holds the stratified estimate now; its title says so.
                         self$results$coxTable$getColumn("HR_univariable")$setTitle(.("HR (stratified)"))
-                        strat_metrics <- sprintf(
-                            "Number in dataframe = %d, Number in model = %d, Missing = %d, Number of events = %d, %s, %s, %s",
-                            n_before_strata,
-                            s_multi$n,
-                            n_before_strata - s_multi$n,
-                            s_multi$nevent,
-                            conc_str,
-                            rsq_str,
-                            lrt_str
-                        )
-                        tCox[[2]][[1]] <- paste("Stratified by", htmltools::htmlEscape(strata_var), "-", strat_metrics)
+                        strat_counts <- .pasteT(
+                            .("Number in dataframe = {nData}, Number in model = {nModel}, Missing = {nMissing}, Number of events = {nEvents}"),
+                            nData = n_before_strata, nModel = s_multi$n,
+                            nMissing = n_before_strata - s_multi$n, nEvents = s_multi$nevent)
+                        # Absent metrics ("") are dropped, not left as ", , ". .pasteT, not .fmt:
+                        # a strata name with braces must stay literal.
+                        strat_metrics <- paste(Filter(nzchar, c(strat_counts, conc_str, rsq_str, lrt_str)), collapse = ", ")
+                        tCox[[2]][[1]] <- .pasteT(.("Stratified by {strata}: {metrics}"),
+                                               strata = htmltools::htmlEscape(strata_var), metrics = strat_metrics)
                     } else if (!isTRUE(strat_applied)) {
                         # Never claim stratification that was not applied.
                         tCox[[2]][[1]] <- .pasteT(.("NOT stratified (the stratified estimates could not be matched to the table) - {v1}"), v1 = tCox[[2]][[1]])
@@ -2560,6 +2558,13 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 tCoxtext2 <- paste0("<br><b>", .("Model Metrics:"), "</b> ",
                                     .tidyFinalfitMetrics(unlist(tCox[[2]])),
                                     "<br>")
+                # Monotone likelihood: the LR test and concordance stay valid
+                # (Heinze & Schemper 2001); only the Wald results for those levels do not.
+                if (length(nonest_levels) > 0) {
+                    tCoxtext2 <- paste0(tCoxtext2, htmltools::htmlEscape(.fmt(
+                        .("The hazard ratio for {levels} could not be estimated. The likelihood ratio test and concordance remain valid; Wald confidence intervals and p-values for that level do not."),
+                        levels = paste(nonest_levels, collapse = ", "))), "<br>")
+                }
 
                 if (self$options$uselandmark) {
 
@@ -2568,7 +2573,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                   tCoxtext2 <- paste0(tCoxtext2,
                                       sprintf(.("<br><b>Landmark analysis at %s %s.</b>"),
                                               format(landmark),
-                                              self$options$timetypeoutput),
+                                              .timeUnitWord(self$options$timetypeoutput)),
                                       " ", .("All times reported here are measured FROM the landmark, not from study entry, and all estimates are conditional on being event-free at the landmark. They are not comparable with unlandmarked survival times.")
                   )
                 }
@@ -2878,7 +2883,10 @@ survivalClass <- if (requireNamespace('jmvcore'))
                             "<div style='background-color: rgba(255, 202, 33, 0.23); border-left: 4px solid #ffc107; padding: 15px; margin: 15px 0; border-radius: 4px; color: inherit;'><strong style='color: inherit;'> ",
                             .("WARNING: Proportional Hazards Assumption May Be Violated"),
                             "</strong><br/>",
-                            sprintf("<p style='margin: 10px 0 0 0;'>Global test p-value %s (p < 0.05 suggests violation)</p>", if (p_value < 0.0001) "< 0.0001" else sprintf("= %.4f", p_value)),
+                            "<p style='margin: 10px 0 0 0;'>",
+                            htmltools::htmlEscape(.pasteT(.("Global test p-value {p}; a value below 0.05 suggests a violation."),
+                                                       p = if (p_value < 0.0001) "< 0.0001" else sprintf("= %.4f", p_value))),
+                            "</p>",
                             "</div>")
                     } else {
                         html <- paste0(
@@ -2886,7 +2894,10 @@ survivalClass <- if (requireNamespace('jmvcore'))
                             "<div style='background-color: rgba(33, 162, 64, 0.19); border-left: 4px solid #28a745; padding: 15px; margin: 15px 0; border-radius: 4px; color: inherit;'><strong style='color: inherit;'> ",
                             .("No Evidence Against the Proportional Hazards Assumption"),
                             "</strong><br/>",
-                            sprintf("<p style='margin: 10px 0 0 0;'>Global test p-value %s (p \u2265 0.05)</p>", if (p_value < 0.0001) "< 0.0001" else sprintf("= %.4f", p_value)),
+                            "<p style='margin: 10px 0 0 0;'>",
+                            htmltools::htmlEscape(.pasteT(.("Global test p-value {p}; this is not below 0.05, so the test gives no evidence of a violation."),
+                                                       p = if (p_value < 0.0001) "< 0.0001" else sprintf("= %.4f", p_value))),
+                            "</p>",
                             "</div>")
                     }
 
@@ -2979,9 +2990,14 @@ survivalClass <- if (requireNamespace('jmvcore'))
             ,
             .exportSurvivalData = function(results) {
                 # Export Kaplan-Meier estimates for external analysis
-                if (!self$options$export_survival_data || !self$results$export_survival_data$isNotFilled()) {
+                if (!self$options$export_survival_data) {
                     return()
                 }
+                # .resetRunOutputs() blanks survivalExportSummary on every run, but an
+                # option outside the column's clearWith leaves the column filled. Recompute
+                # (one survfit) so the summary is always written; write the column only
+                # when it needs filling.
+                fill_column <- self$results$export_survival_data$isNotFilled()
                 
                 tryCatch({
                     mytime <- results$name1time
@@ -3044,8 +3060,10 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     surv_vals <- round(as.numeric(surv_vals), 4)
 
                     # Add to data sheet as exportable Output column
-                    self$results$export_survival_data$setRowNums(results$cleanData$row_names)
-                    self$results$export_survival_data$setValues(surv_vals)
+                    if (fill_column) {
+                        self$results$export_survival_data$setRowNums(results$cleanData$row_names)
+                        self$results$export_survival_data$setValues(surv_vals)
+                    }
                     # No setTitle() here: unlike timeinterval's unit-dependent column,
                     # this one has no dynamic part, so the static varTitle in the
                     # .r.yaml is the single source of the column name.
@@ -3069,7 +3087,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                                 "</p>")
                         else "",
                         "<p>",
-                        .pasteT(.("Time range: {v1} to {v2} {timetypeoutput}"), v1 = round(min(times, na.rm=TRUE), 1), v2 = round(max(times, na.rm=TRUE), 1), timetypeoutput = self$options$timetypeoutput),
+                        .pasteT(.("Time range: {v1} to {v2} {timetypeoutput}"), v1 = round(min(times, na.rm=TRUE), 1), v2 = round(max(times, na.rm=TRUE), 1), timetypeoutput = .timeUnitWord(self$options$timetypeoutput)),
                         "</p>")
 
                     self$results$survivalExportSummary$setContent(export_summary)
@@ -3228,13 +3246,13 @@ survivalClass <- if (requireNamespace('jmvcore'))
 
                 if (any(beyond_support)) {
                     dropped <- unique(km_fit_df$time[beyond_support])
-                    survTableNotes <- paste(c(survTableNotes, sprintf(
-                        .("Cutpoint(s) %s exceed the observed follow-up in at least one group (longest follow-up per group: %s %s) and were omitted. Kaplan-Meier estimates beyond the last observation are extrapolation, not estimates, and would be shown with no patients still at risk."),
-                        paste(dropped, collapse = ", "),
-                        paste(sprintf("%s = %.1f",
+                    survTableNotes <- paste(c(survTableNotes, .pasteT(
+                        .("Cutpoint(s) {cutpoints} exceed the observed follow-up in at least one group (longest follow-up per group: {followup} {unit}) and were omitted for each group whose follow-up ended earlier, unless its curve had already reached 0%; groups still under follow-up keep them. Kaplan-Meier estimates beyond the last observation are extrapolation, not estimates, and would be shown with no patients still at risk."),
+                        cutpoints = paste(dropped, collapse = ", "),
+                        followup = paste(sprintf("%s = %.1f",
                                       .rocLabel(.stripPrefix(names(strata_max), paste0(myfactor, "=")), note = TRUE),
                                       as.numeric(strata_max)), collapse = "; "),
-                        self$options$timetypeoutput)), collapse = " ")
+                        unit = .timeUnitWord(self$options$timetypeoutput))), collapse = " ")
 
                     km_fit_df <- km_fit_df[!beyond_support, , drop = FALSE]
                 }
@@ -3246,7 +3264,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     year_units <- switch(self$options$timetypeoutput, days = 365, weeks = 52, years = 1, 12)
                     survTableNotes <- paste(c(survTableNotes, .fmt(
                         .("Time points 12, 36, 60 are read in {unit}, the selected time unit. This is also the built-in default, which is written in months; for 1, 3 and 5 years enter {points}."),
-                        unit = self$options$timetypeoutput,
+                        unit = .timeUnitWord(self$options$timetypeoutput),
                         points = paste(round(c(1, 3, 5) * year_units), collapse = ", "))), collapse = " ")
                 }
 
@@ -3321,7 +3339,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 )
 
                 # Determine time unit label from user option
-                time_unit_label <- self$options$timetypeoutput
+                time_unit_label <- .timeUnitWord(self$options$timetypeoutput)
                 if (is.null(time_unit_label)) time_unit_label <- "month"
                 # Singularize for label (e.g., "months" -> "month")
                 time_unit_label <- sub("s$", "", time_unit_label)
@@ -3330,9 +3348,9 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 km_fit_df2 %>%
                     dplyr::mutate(
                         ci_text = ifelse(is.na(lower), .("95% CI not estimable"),
-                                         paste0(scales::percent(lower), "-", scales::percent(upper), ", 95% CI")),
+                                         paste0(scales::percent(lower, accuracy = 0.1), "-", scales::percent(upper, accuracy = 0.1), ", 95% CI")),
                         description =
-                            paste0(.pasteT(.("When {strata}, {time} {timeUnitLabel} survival is {surv} {lb}{ciText}]. For the {strata} group, the estimated probability of surviving beyond {time} {timeUnitLabel}s was {surv} {lb}{ciText}]. At this time point, {nRisk} subjects were still at risk; {nEvent} events occurred since the previous time point, {cumEvent} in total by this time."), strata = strata, time = time, timeUnitLabel = time_unit_label, surv = scales::percent(surv), ciText = ci_text, nRisk = n.risk, nEvent = n.event, cumEvent = cum.event, lb = "["), landmark_suffix)
+                            paste0(.pasteT(.("When {strata}, {time} {timeUnitLabel} survival is {surv} {lb}{ciText}]. For the {strata} group, the estimated probability of surviving beyond {time} {timeUnitLabel}s was {surv} {lb}{ciText}]. At this time point, {nRisk} subjects were still at risk; {nEvent} events occurred since the previous time point, {cumEvent} in total by this time."), strata = strata, time = time, timeUnitLabel = time_unit_label, surv = scales::percent(surv, accuracy = 0.1), ciText = ci_text, nRisk = n.risk, nEvent = n.event, cumEvent = cum.event, lb = "["), landmark_suffix)
                     ) %>%
                     dplyr::select(description) %>%
                     dplyr::pull(.) -> survTableSummary
@@ -3477,21 +3495,26 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     note = .pasteT(.("{v1} p-value adjustment method: {padjustmethod}"), v1 = .fmt(.("Test: {test}."), test = pw_test), padjustmethod = padjustmethod)
                 )
 
-                mypairwise2 %>%
-                    dplyr::mutate(
-                        description =
-                            paste0(
-                                .pasteT(.("The difference of {group} between {first} and {second} has a p-value of {p}."),
-                                        group = title2, first = rowname, second = name,
-                                        p = format.pval(value, digits = 3, eps = 0.001)),
-                                .pasteT(.("The survival difference between {first} and {second} groups was tested using a {test} test. The p-value of {p} {verdict} in survival between these groups (using {adjustment} adjustment for multiple comparisons)."),
-                                        first = rowname, second = name,
-                                        test = ifelse(pw_rho == 0, 'log-rank', ifelse(pw_rho == 1, 'Peto-Peto (Fleming-Harrington rho=1)', paste0('Fleming-Harrington weighted log-rank (rho=', pw_rho, ')'))),
-                                        p = format.pval(value, digits = 3, eps = 0.001),
-                                        verdict = ifelse(value < 0.05, .("indicates a statistically significant difference"), .("suggests no statistically significant difference")),
-                                        adjustment = padjustmethod))
-                    ) %>%
-                    dplyr::pull(description) -> pairwiseSummary
+                # One entry per pair. A pair of zero-event groups is kept in the
+                # table with a blank p (not estimable); say so here instead of
+                # printing "p-value of NA". The test name is the translated pw_test.
+                pairwiseSummary <- vapply(seq_len(nrow(mypairwise2)), function(k) {
+                    first <- mypairwise2$rowname[k]
+                    second <- mypairwise2$name[k]
+                    p_k <- mypairwise2$value[k]
+                    if (!is.finite(p_k)) {
+                        return(.pasteT(.("The survival difference between {first} and {second} could not be tested because neither group has any events."),
+                                    first = first, second = second))
+                    }
+                    p_txt <- format.pval(p_k, digits = 3, eps = 0.001)
+                    paste(
+                        .pasteT(.("The difference of {group} between {first} and {second} has a p-value of {p}."),
+                                group = title2, first = first, second = second, p = p_txt),
+                        .pasteT(.("The survival difference between {first} and {second} groups was tested using a {test} test. The p-value of {p} {verdict} in survival between these groups (using {adjustment} adjustment for multiple comparisons)."),
+                                first = first, second = second, test = pw_test, p = p_txt,
+                                verdict = if (p_k < 0.05) .("indicates a statistically significant difference") else .("suggests no statistically significant difference"),
+                                adjustment = padjustmethod))
+                }, character(1))
 
                 pairwiseSummary <- unlist(pairwiseSummary)
 
@@ -4024,7 +4047,10 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     "</li><li>",
                     .pasteT(.("<b>Corrected C-index:</b> {cCorrected} (realistic estimate of model performance; rated as <b>{cRating}</b>)"), cCorrected = round(c_corrected, 3), cRating = c_rating),
                     "</li><li>",
-                    .pasteT(.("<b>Calibration slope:</b> {calSlope} (ideal = 1.0; values &lt; 1 indicate overfitting)"), calSlope = round(cal_slope, 3)),
+                    # The table blanks a non-finite slope; never print "NA" here.
+                    if (is.finite(cal_slope))
+                        .pasteT(.("<b>Calibration slope:</b> {calSlope} (ideal = 1.0; values &lt; 1 indicate overfitting)"), calSlope = round(cal_slope, 3))
+                    else .("<b>Calibration slope:</b> not estimable; it could not be estimated across the bootstrap resamples, so it is withheld."),
                     "</li></ul>",
                     paste0(
                         "<h4>",
@@ -4129,7 +4155,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                 total_events <- sum(mydata[[myoutcome]] == 1, na.rm = TRUE)
 
                 # Get time unit
-                time_unit <- self$options$timetypeoutput
+                time_unit <- .timeUnitWord(self$options$timetypeoutput)
 
                 # Get rate multiplier
                 rate_multiplier <- suppressWarnings(as.numeric(self$options$rate_multiplier))
@@ -5453,7 +5479,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         # without knowing the disease, the endpoint, the treatment
                         # setting -- or even the time unit, since the sentence was
                         # hard-coded to "months" while the unit is user-selectable.
-                        time_unit <- self$options$timetypeoutput
+                        time_unit <- .timeUnitWord(self$options$timetypeoutput)
 
                         if (private$.isCompetingRisk()) {
                             clinical_meaning <- if (is.na(median_val)) .fmt(
@@ -5689,7 +5715,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                                 group = group_name)
                             else .fmt(
                                 .("For the {group} group the cumulative incidence of the event of interest reached 50% at {median} {unit}."),
-                                group = group_name, median = median_val, unit = self$options$timetypeoutput)
+                                group = group_name, median = median_val, unit = .timeUnitWord(self$options$timetypeoutput))
                         } else if (is.na(median_val) || median_val == "NR") {
                             # "Not reached" is a statement about the observed
                             # follow-up, not a favourable prognosis -- short
@@ -5703,7 +5729,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                                 .("Median survival for the {group} group was {median} {unit}."),
                                 group = group_name,
                                 median = median_val,
-                                unit = self$options$timetypeoutput
+                                unit = .timeUnitWord(self$options$timetypeoutput)
                             )
                         } else {
                             # The unit is user-selectable; this sentence used to
@@ -5712,7 +5738,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                                 .("Median survival for the {group} group was {median} {unit} (95% CI: {lower} to {upper} {unit})."),
                                 group = group_name,
                                 median = median_val,
-                                unit = self$options$timetypeoutput,
+                                unit = .timeUnitWord(self$options$timetypeoutput),
                                 lower = ifelse(is.na(ci_lower), "NR", ci_lower),
                                 upper = ifelse(is.na(ci_upper), "NR", ci_upper)
                             )
@@ -5840,7 +5866,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         unlist(strsplit(self$options$cutp, ",")))))
                     common_times <- sort(unique(common_times[!is.na(common_times)]))
                     if (length(common_times) == 0) common_times <- c(12, 36, 60)
-                    time_unit <- self$options$timetypeoutput
+                    time_unit <- .timeUnitWord(self$options$timetypeoutput)
 
                     for (time_point in common_times) {
                         surv_at_time <- results$survTable[as.numeric(results$survTable$time) == time_point, ]
@@ -6185,6 +6211,11 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     # Observed survival per group via KM
                     group_table <- self$results$calibrationGroupTable
                     .deleteTableRows(group_table)
+                    # Groups are quantiles of predicted SURVIVAL, so Q1 is the highest-risk
+                    # group; Events stops at cal_time, the span the KM column covers.
+                    group_table$setNote("groups", .pasteT(
+                        .("Risk groups are quantiles of predicted survival at {time} {unit}: Q1 has the lowest predicted survival (highest risk). Events counts the events at or before {time} {unit}, the period the observed Kaplan-Meier estimate covers."),
+                        time = round(cal_time, 1), unit = .timeUnitWord(self$options$timetypeoutput)))
                     group_pred <- c()
                     group_obs <- c()
 
@@ -6195,7 +6226,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                         if (length(idx) < 5) next
 
                         n_g <- length(idx)
-                        events_g <- sum(event_col[idx], na.rm = TRUE)
+                        events_g <- sum(event_col[idx] == 1 & time_col[idx] <= cal_time, na.rm = TRUE)
                         mean_pred <- mean(pred_surv[idx], na.rm = TRUE)
 
                         # KM estimate at cal_time (log-log CI matching the rest of the analysis)
@@ -7515,7 +7546,7 @@ survivalClass <- if (requireNamespace('jmvcore'))
                     self$results$ageTimeScaleTable$setNote("exit_age",
                         if (any(age_exit > 120, na.rm = TRUE)) .fmt(
                             .("Some ages at exit exceed 120 years (maximum {max}). Check that {unit} is the unit of the time variable and that age is in years."),
-                            max = round(max(age_exit, na.rm = TRUE)), unit = time_unit))
+                            max = round(max(age_exit, na.rm = TRUE)), unit = .timeUnitWord(time_unit)))
 
                     # Validate
                     valid <- !is.na(age_entry) & !is.na(age_exit) & age_exit > age_entry & age_entry >= 0

@@ -64,7 +64,8 @@ test_that('SC-D03 tree no-split fallback is disclosed with the actual method', {
   # With every follow-up/event identical rpart has no improvement/split; the
   # retained fallback is the marker's 1/3 and 2/3 quantiles, not tree split points.
   d <- data.frame(time = rep(1, 120), status = rep(1, 120), marker = seq_len(120))
-  got <- sc_daily_call(d, multiple_cutoffs = TRUE, cutoff_method = 'tree')
+  # sc = TRUE: the survival-curve plot (and its state) exists only when switched on.
+  got <- sc_daily_call(d, multiple_cutoffs = TRUE, cutoff_method = 'tree', sc = TRUE)
   expect_equal(got$multipleCutTable$asDF$cutpoint_value,
                signif(unname(quantile(d$marker, c(1/3, 2/3))), 6))
   expect_match(got$warnings$content, 'Quantile cut-points are shown instead', fixed = TRUE)
@@ -131,6 +132,7 @@ test_that('SC-D04 log-rank caveat distinguishes outcome-guided from marker-only 
                        cutoff_method = 'quantile')
   note <- got$multipleCutTable$notes$logrank$note
   expect_false(grepl('largest of many statistics', note, fixed = TRUE))
-  expect_match(note, 'When survival outcomes guided the cut-point search', fixed = TRUE)
-  expect_match(note, 'unadjusted', fixed = TRUE)
+  # Quantile cut-offs never looked at the outcomes, so no selection adjustment applies.
+  expect_match(note, 'quantiles of the marker', fixed = TRUE)
+  expect_false(grepl('cut-point search', note, fixed = TRUE))
 })
