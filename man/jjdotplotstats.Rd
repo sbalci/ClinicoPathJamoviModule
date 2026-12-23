@@ -62,13 +62,15 @@ underlying statistics package uses one vocabulary for a two-group test and
 another for a three-or-more-group one. 'biased' and 'eta' both give Cohen's
 d with two groups and partial eta-squared with three or more; 'unbiased'
 and 'omega' both give Hedges' g with two groups and partial omega-squared
-with three or more. Rules of thumb: d and g small=0.2, medium=0.5,
-large=0.8; eta-squared and omega-squared small=0.01, medium=0.06,
-large=0.14. Two limits: it applies to the parametric test only - the
-nonparametric, robust and Bayesian tests each report one fixed effect size
-of their own - and it reaches the single figure only, since the Split By
-panels always use the statistics package default. The analysis says so when
-either limit applies.}
+with three or more. With two groups, d and g are standardised by the square
+root of the average of the two group variances (not the pooled SD),
+consistent with Welch's test, and are signed as the first group minus the
+second. Rules of thumb: d and g small=0.2, medium=0.5, large=0.8;
+eta-squared and omega-squared small=0.01, medium=0.06, large=0.14. It
+applies to the parametric test only - the nonparametric, robust and
+Bayesian tests each report one fixed effect size of their own - and the
+analysis says so. The Split By panels use the same measure as the single
+figure.}
 
 \item{pairwisedisplay}{Which post-hoc comparisons between individual pairs
 of groups are drawn as brackets on comparisons of three or more groups

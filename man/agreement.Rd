@@ -713,9 +713,9 @@ intervals and when they are preferred over analytical CIs.}
 \item{multiAnnotatorConcordance}{Compute concordance metrics where a
 prediction is considered correct if it matches ANY of the reference
 annotators. Useful for AI validation studies where multiple pathologists
-annotate the same cases and no single ground truth exists (e.g., Ottl et
-al. 2025 HER2 scoring). Reports concordance accuracy, per-class concordance
-F1, and comparison to strict consensus-based evaluation.}
+annotate the same cases and no single ground truth exists (for example,
+HER2 scoring). Reports concordance accuracy, per-class concordance F1, and
+comparison to strict consensus-based evaluation.}
 
 \item{predictionRater}{The rater column whose ratings are the predictions
 to evaluate, for example the AI model's calls. It must also be one of the

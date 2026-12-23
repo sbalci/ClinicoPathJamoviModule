@@ -119,7 +119,6 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
     "crosstableResults",
     inherit = jmvcore::Group,
     active = list(
-        subtitle = function() private$.items[["subtitle"]],
         todo = function() private$.items[["todo"]],
         todo2 = function() private$.items[["todo2"]],
         tablestyle1 = function() private$.items[["tablestyle1"]],
@@ -156,13 +155,6 @@ crosstableResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "HyndmanFan1996",
                     "kableExtra",
                     "MASS"))
-            self$add(jmvcore::Preformatted$new(
-                options=options,
-                name="subtitle",
-                title="`Cross Table - ${group}`",
-                clearWith=list(
-                    "vars",
-                    "group")))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
@@ -360,7 +352,7 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'
 #' Generate publication-ready cross tables comparing continuous and 
 #' categorical variables across groups in six styles (Comprehensive 
-#' comparison, Clinical summary, Publication-ready, NEJM, Lancet, and hmisc) 
+#' comparison, Clinical summary, Publication-ready, NEJM, Lancet, and Hmisc) 
 #' with style-appropriate hypothesis tests (chi-square, Fisher's exact, ANOVA, 
 #' Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), optional 
 #' multiple-testing correction in Publication-ready style (Bonferroni, Holm, 
@@ -402,7 +394,8 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   the finalfit style and the uncorrected Pearson chi-square in the arsenal
 #'   and gtsummary styles, so those p-values differ between styles.
 #' @param p_adjust Method for adjusting p-values for multiple comparisons
-#'   across variables. Only available with gtsummary table style.
+#'   across variables. Only available with the Publication-ready (gtsummary)
+#'   table style.
 #' @param showSMD Add an unweighted standardized mean difference (SMD) table
 #'   comparing the two groups for each variable - a standard balance diagnostic
 #'   for matched or randomized cohorts. Requires exactly two groups; dataset
@@ -415,7 +408,6 @@ crosstableBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   style).
 #' @return A results object containing:
 #' \tabular{llllll}{
-#'   \code{results$subtitle} \tab \tab \tab \tab \tab a preformatted \cr
 #'   \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$todo2} \tab \tab \tab \tab \tab a html \cr
 #'   \code{results$tablestyle1} \tab \tab \tab \tab \tab a html \cr

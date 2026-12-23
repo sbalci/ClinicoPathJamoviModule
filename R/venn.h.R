@@ -519,12 +519,7 @@ vennResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                 name="",
                 title="Venn Diagram",
                 refs=list(
-                    "ClinicoPathJamoviModule",
-                    "ComplexUpset",
-                    "UpSetR",
-                    "ggVennDiagram",
-                    "ggvenn",
-                    "viridis"),
+                    "ClinicoPathJamoviModule"),
                 clearWith=list(
                     "show_ggvenn",
                     "show_ggVennDiagram",
@@ -792,7 +787,7 @@ vennResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="reportSentences",
-                title="Copy-Ready Clinical Summary",
+                title="Copy-Ready Report Sentences",
                 visible="(reportSentences || explanatory)",
                 clearWith=list(
                     "var1",

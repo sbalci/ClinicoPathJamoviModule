@@ -95,11 +95,17 @@ threshold and sample size) as initial screening guidance, not formal
 diagnostic criteria. Should be supplemented with formal normality tests and
 expert judgment.}
 
-\item{clinicalPreset}{Presets fill default-valued settings for R callers;
-use clinicalPreset = "custom" for manual settings. In jamovi, editing a
-preset-owned control automatically selects Custom. Predefined
-configurations optimized for common clinical data types. Automatically sets
-appropriate statistical methods and visualization options.}
+\item{clinicalPreset}{Presets fill default-valued settings for R callers:
+every option a preset owns (typestatistics, centralityline, centralitytype,
+showInterpretation, bfMessage, changebinwidth, binwidth) that still holds
+its default value is replaced by the preset's value, even when that default
+was passed explicitly (clinicalPreset = "biomarkers", typestatistics =
+"parametric" runs the nonparametric test). Only a non-default value
+survives. Use clinicalPreset = "custom" to set those options yourself. In
+jamovi, editing a preset-owned control automatically selects Custom.
+Predefined configurations optimized for common clinical data types.
+Automatically sets appropriate statistical methods and visualization
+options.}
 
 \item{enableOneSampleTest}{Whether the Test Value below is used as the null
 value of the one-sample test. IMPORTANT: this does not control whether a

@@ -10,7 +10,7 @@ plots, and interpretation based on selected options
 \description{
 Advanced outlier detection using multiple statistical methods from the easystats performance package.
 This function provides comprehensive outlier detection through univariate methods (Z-scores, IQR, confidence intervals),
-multivariate methods (Mahalanobis distance, MCD, OPTICS, LOF), and composite scoring across multiple algorithms.
+multivariate methods (Mahalanobis distance, MCD, ICS, OPTICS, LOF), and composite scoring across multiple algorithms.
 Complements existing data quality assessment modules with state-of-the-art outlier detection capabilities.
 Perfect for clinical research data quality control and preprocessing.
 }

@@ -127,9 +127,9 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 \description{
 Creates Hull plots to visualize clusters and groups in scatter plots using
 ggforce. Hull plots draw polygonal boundaries around data points grouped by
-categorical variables, making it easy to identify customer segments, group
-membership, and data clusters. Based on the geom_mark_hull() function from
-ggforce package.
+categorical variables, showing where each group (for example, tumour
+subtype or treatment arm) lies on two measurements. Based on the
+geom_mark_hull() function from ggforce package.
 }
 \examples{
 \donttest{

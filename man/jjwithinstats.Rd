@@ -159,7 +159,9 @@ subtitle.}
 within-subjects/paired data.}
 
 \item{ggpubrPlotType}{Type of ggpubr plot for within-subjects data. Paired
-plot shows individual trajectories.}
+plot shows individual trajectories. Line plot shows the mean at each
+measurement with error bars of 1 within-subject (Cousineau-Morey) standard
+error.}
 
 \item{ggpubrPalette}{Color palette for the ggpubr plot. Applies to the
 boxplot, violin and paired plot types; the line plot draws a single mean

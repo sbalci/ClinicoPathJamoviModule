@@ -47,7 +47,8 @@ the finalfit style and the uncorrected Pearson chi-square in the arsenal
 and gtsummary styles, so those p-values differ between styles.}
 
 \item{p_adjust}{Method for adjusting p-values for multiple comparisons
-across variables. Only available with gtsummary table style.}
+across variables. Only available with the Publication-ready (gtsummary)
+table style.}
 
 \item{showSMD}{Add an unweighted standardized mean difference (SMD) table
 comparing the two groups for each variable - a standard balance diagnostic
@@ -64,7 +65,6 @@ style).}
 \value{
 A results object containing:
 \tabular{llllll}{
-\code{results$subtitle} \tab \tab \tab \tab \tab a preformatted \cr
 \code{results$todo} \tab \tab \tab \tab \tab a html \cr
 \code{results$todo2} \tab \tab \tab \tab \tab a html \cr
 \code{results$tablestyle1} \tab \tab \tab \tab \tab a html \cr
@@ -87,7 +87,7 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 \description{
 Generate publication-ready cross tables comparing continuous and
 categorical variables across groups in six styles (Comprehensive
-comparison, Clinical summary, Publication-ready, NEJM, Lancet, and hmisc)
+comparison, Clinical summary, Publication-ready, NEJM, Lancet, and Hmisc)
 with style-appropriate hypothesis tests (chi-square, Fisher's exact, ANOVA,
 Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), optional
 multiple-testing correction in Publication-ready style (Bonferroni, Holm,

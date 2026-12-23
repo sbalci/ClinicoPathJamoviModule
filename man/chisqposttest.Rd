@@ -102,8 +102,9 @@ for the overall table and applies Fisher's exact test to any pairwise
 comparison whose expected counts fall below 5. Always Fisher's exact
 applies it to the overall table as well as to every pairwise comparison.}
 
-\item{exportResults}{Export comprehensive analysis results to downloadable
-format for further analysis}
+\item{exportResults}{Add a table that lists every reported statistic as one
+row (measure, value, interpretation), ready to copy into a spreadsheet.
+Nothing is written to a file.}
 
 \item{showClinicalSummary}{Display natural-language summary of results for
 clinical interpretation}
@@ -147,20 +148,21 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 \code{as.data.frame(results$chisqTable)}
 }
 \description{
-Performs Chi-Square test and post-hoc pairwise comparisons. Post-hoc
-pairwise comparisons are ONLY performed when the overall chi-square test is
-significant (p < alpha). This enforces proper statistical workflow and
-prevents data dredging. Selecting 'None' for post-hoc method DISABLES all
-pairwise testing. If you want unadjusted pairwise comparisons, this feature
-is not available (by design, as it would encourage inappropriate multiple
-testing). The chi-square statistic, the pairwise p-values and their
-adjustment are checked against base R (chisq.test, fisher.test, p.adjust)
-in the package tests. Read the pairwise results together with the effect
-sizes and the residuals, not from the p-values alone.
+Tests the association between two categorical variables with a chi-square
+or Fisher's exact test, then locates it with adjusted standardized
+residuals and pairwise comparisons corrected for multiple testing
+(Bonferroni, Holm or FDR). Pairwise comparisons are run only when the
+overall test is significant, and unadjusted pairwise p-values are not
+offered, because either would invite selective reporting. Choosing no
+post-hoc method turns pairwise testing off. The chi-square statistic, the
+pairwise p-values and their adjustment are checked against base R
+(chisq.test, fisher.test, p.adjust) in the package tests. Read the pairwise
+results together with the effect sizes and the residuals, not from the
+p-values alone.
 }
 \examples{
 \donttest{
-# Tumour grade by treatment group, using the histopathology data
+# Tumor grade by treatment group, using the histopathology data
 # bundled with the module. The overall test is significant
 # (p = 0.010) and the three grade levels give three pairwise
 # comparisons, so the post-hoc table is populated.

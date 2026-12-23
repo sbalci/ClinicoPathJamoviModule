@@ -56,8 +56,10 @@ analysis}
 \item{heterogeneity_analysis}{Perform heterogeneity analysis including
 I-squared and Q statistics}
 
-\item{publication_bias}{Assess publication bias using Deeks' funnel plot
-test}
+\item{publication_bias}{Deeks' funnel plot asymmetry test for small-study
+effects. Asymmetry can reflect publication bias, heterogeneity or threshold
+differences, and a non-significant result does not rule out publication
+bias.}
 
 \item{confidence_level}{Confidence level for all intervals: the pooled
 estimates and likelihood ratios, the prediction interval for a future
@@ -106,7 +108,9 @@ procedures those names denote in Sweeting et al. 2004.)}
 
 \item{sroc_plot}{Generate summary receiver operating characteristic plot}
 
-\item{funnel_plot}{Generate funnel plot for publication bias assessment}
+\item{funnel_plot}{Generate the Deeks funnel plot of small-study effects
+(shown together with the publication bias assessment, which must also be
+selected).}
 
 \item{show_individual_studies}{Display results for individual studies in
 summary tables}

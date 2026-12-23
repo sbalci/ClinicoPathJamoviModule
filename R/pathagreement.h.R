@@ -4019,8 +4019,11 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   is a different estimator, not a more precise version of Fleiss' kappa.
 #' @param multiraterMethod Choose specific method for multi-rater agreement
 #'   analysis or use automatic selection.
-#' @param fleissCI Calculate 95 percent confidence intervals for Fleiss' kappa
-#'   using asymptotic standard errors.
+#' @param fleissCI Calculate 95 percent confidence intervals for the kappa
+#'   coefficients. Cohen's kappa uses the non-null asymptotic standard error
+#'   with a normal interval; Fleiss' and Conger's kappa use the irrCAC
+#'   linearization standard error with a t distribution on n - 1 degrees of
+#'   freedom.
 #' @param kripp Calculate Krippendorff's alpha for factor ratings using the
 #'   selected disagreement function. Cases with at least two observed ratings
 #'   are used, including cases with missing ratings from one or more other
@@ -4068,11 +4071,14 @@ pathagreementBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   adjusts for bootstrap bias and skewness using leave-one-case-out estimates.
 #'   If BCa cannot be estimated, the analysis reports a percentile interval and
 #'   explains the fallback.
-#' @param bootstrapSamples Number of bootstrap samples for confidence interval
-#'   calculation.
-#' @param seed Seed for the bootstrap resampling (Krippendorff's alpha
-#'   confidence interval and agreement stability) so that results are
-#'   reproducible.
+#' @param bootstrapSamples Number of bootstrap samples for every resampled
+#'   interval in this analysis (Krippendorff's alpha, agreement stability,
+#'   style-group comparisons and the reader-workflow case or patient-cluster
+#'   bootstrap).
+#' @param seed Seed for every resampling step in this analysis (Krippendorff's
+#'   alpha confidence interval, agreement stability, style-group and
+#'   reader-workflow bootstrap intervals, and simulated Fisher p-values) so that
+#'   results are reproducible.
 #' @param pairwiseAnalysis Detailed agreement analysis for each rater pair.
 #'   Each pair uses all cases rated by both raters, so pair-specific sample
 #'   sizes can differ.

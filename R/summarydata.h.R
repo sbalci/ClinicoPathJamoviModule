@@ -264,9 +264,8 @@ summarydataBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #' @param data The data as a data frame.
 #' @param vars A character vector naming the numeric variables from
 #'   \code{data} to summarize. At least one selected numeric variable must
-#'   contain an observed value. jmvcore rejects a zero-column selection on
-#'   non-empty data. Use \code{data = data.frame(), vars = NULL} to view the
-#'   welcome instructions.
+#'   contain an observed value. With no variables selected (\code{vars = NULL},
+#'   the default) the welcome instructions are shown.
 #' @param distr If TRUE, additional distribution diagnostics (Shapiro-Wilk
 #'   test, skewness, and kurtosis) will be computed and explained.
 #' @param decimal_places Decimal places for measurements in the text and

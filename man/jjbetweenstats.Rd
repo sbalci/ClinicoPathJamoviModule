@@ -139,7 +139,9 @@ journal palettes.}
 \item{ggpubrPlotType}{Type of companion plot to display when addGGPubrPlot
 is enabled.}
 
-\item{ggpubrPalette}{Color palette for the companion publication plot.}
+\item{ggpubrPalette}{Color palette for the companion publication plot. A
+journal palette with fewer colors than groups (JAMA 7, NEJM 8, Lancet 9,
+JCO/NPG/AAAS 10) falls back to the jamovi palette.}
 
 \item{ggpubrAddStats}{Display omnibus statistical comparison p-values on
 the companion plot.}

@@ -1034,7 +1034,6 @@ importFrom(janitor,
 )
 importFrom(jmvcore,
   .,
-  constructFormula,
   naOmit,
   select,
   toNumeric
@@ -1342,6 +1341,7 @@ importFrom(survminer,
   ggsurvplot
 )
 importFrom(sva,ComBat)
+importFrom(svglite,svglite)
 importFrom(tableone,CreateTableOne)
 importFrom(tibble,
   column_to_rownames,

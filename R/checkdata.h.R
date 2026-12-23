@@ -164,7 +164,8 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                     "swedeisenhart1943",
                     "wilson1927",
                     "little1988",
-                    "naniar"))
+                    "naniar",
+                    "bulmer1979"))
             self$add(jmvcore::Html$new(
                 options=options,
                 name="todo",
@@ -235,19 +236,22 @@ checkdataResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `type`="number"),
                     list(
                         `name`="zscore", 
-                        `title`="Z-Score", 
+                        `title`="Z-score", 
                         `type`="number"),
                     list(
                         `name`="zscoreFlag", 
                         `title`="Z-score", 
+                        `superTitle`="Flagged by", 
                         `type`="text"),
                     list(
                         `name`="iqrFlag", 
                         `title`="IQR", 
+                        `superTitle`="Flagged by", 
                         `type`="text"),
                     list(
                         `name`="madFlag", 
                         `title`="MAD", 
+                        `superTitle`="Flagged by", 
                         `type`="text"),
                     list(
                         `name`="severity", 

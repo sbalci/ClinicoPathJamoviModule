@@ -106,7 +106,10 @@ event might have occurred.}
 \item{adminCensoring}{If true, applies administrative censoring at a
 specified date.}
 
-\item{adminDate}{Variable containing the administrative censoring date.}
+\item{adminDate}{Variable holding each patient's administrative cut-off on
+the follow-up time scale, in the same units and from the same origin as
+Follow-up Time (for example, months from diagnosis to the study closing
+date). A calendar date column is not accepted.}
 
 \item{outputTable}{If true, displays a table showing the frequency of each
 recoded outcome value.}

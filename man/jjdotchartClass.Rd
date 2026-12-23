@@ -57,7 +57,7 @@ Dot Chart (Summary vs Reference Value)
 \if{html}{\out{<a id="method-jjdotchartClass-init"></a>}}
 \if{latex}{\out{\hypertarget{method-jjdotchartClass-init}{}}}
 \subsection{\code{jjdotchartClass$init()}}{
-  Initialize analysis options and guard non-finite reference values.
+  Initialize the analysis; a non-numeric reference value is rejected in .run().
   \subsection{Usage}{
     \if{html}{\out{<div class="r">}}
     \preformatted{jjdotchartClass$init(noThrow = FALSE)}

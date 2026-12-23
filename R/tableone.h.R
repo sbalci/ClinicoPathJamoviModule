@@ -119,7 +119,7 @@ tableoneResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
             self$add(jmvcore::Html$new(
                 options=options,
                 name="assumptions",
-                title="Data Quality & Assumptions",
+                title="Data Quality",
                 visible="(vars)",
                 clearWith=list(
                     "vars",

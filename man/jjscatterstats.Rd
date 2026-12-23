@@ -84,7 +84,9 @@ overlapping labels.}
 
 \item{showRugPlot}{Add rug plot along axes to show data distribution.}
 
-\item{marginalType}{Add marginal distribution plots using ggExtra package.}
+\item{marginalType}{Add marginal distribution plots using the ggExtra
+package. Applies only to the Plot with Aesthetics panel; the main plot uses
+the Marginal histograms option.}
 
 \item{smoothMethod}{Method for the fitted smooth trend line on the scatter
 plots.}
@@ -104,8 +106,9 @@ alongside the posterior median and highest-density credible interval at the
 selected confidence level.}
 
 \item{seed}{Random seed for the statistics computed by resampling or
-posterior sampling (robust tests, Bayesian estimates, and some
-nonparametric effect-size intervals). The plot caption names the seed
+posterior sampling (the robust bootstrap confidence interval and the
+Bayesian posterior estimates, including the Bayes factor caption). Spearman
+and Pearson results do not depend on it. The plot caption names the seed
 whenever it affected the numbers shown. The default reproduces the previous
 fixed behavior.}
 
@@ -126,7 +129,8 @@ the active jamovi theme.}
 sample size) on the plots.}
 
 \item{conflevel}{Confidence level for confidence intervals (between 0.50
-and 0.999).}
+and 0.999). The Summary judges statistical significance at alpha = 1 -
+confidence level.}
 
 \item{bfmessage}{Adds a caption below the plot reporting log(BF01), the
 Bayes factor in favor of the NULL hypothesis of no association. Note the
@@ -176,10 +180,14 @@ interpretation.}
 
 \item{showExplanations}{Show explanations of the statistical results}
 
-\item{clinicalPreset}{Clinical analysis preset. An explicitly selected
-preset keeps its preset settings for R callers; use clinicalPreset =
-"custom" for manual settings. In jamovi, editing a preset-owned control
-automatically selects Custom.}
+\item{clinicalPreset}{Clinical analysis preset. For R callers a preset
+other than "custom" overrides the options it owns, even when they are
+passed explicitly in the same call: "biomarker_correlation" sets
+typestatistics = "nonparametric"; "treatment_response_analysis" sets
+typestatistics = "robust" and marginal = TRUE; "publication_ready" sets
+originaltheme = TRUE and resultssubtitle = TRUE. Use clinicalPreset =
+"custom" to set those options yourself. In jamovi, editing a preset-owned
+control automatically selects Custom.}
 }
 \value{
 A results object containing:

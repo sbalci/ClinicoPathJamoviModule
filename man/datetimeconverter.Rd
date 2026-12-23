@@ -62,8 +62,9 @@ Columns with four-digit years are unaffected by this setting.}
 
 \item{timezone}{Timezone for datetime parsing. Provide an Olson identifier
 such as "Europe/Istanbul", "America/New_York", "UTC", or "system" to use
-the local machine timezone. Excel serial and Unix epoch conversions always
-use UTC regardless of this setting.}
+the local machine timezone. Text dates and Excel serials (which carry no
+timezone) are read in this timezone; Unix epoch values are already instants
+and are not shifted.}
 
 \item{preview_rows}{Number of rows to display in preview tables. Shows
 original values, corrected datetimes, and extracted components for quality

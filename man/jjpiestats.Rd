@@ -17,6 +17,7 @@ jjpiestats(
   paired = FALSE,
   label = "percentage",
   digits = 2,
+  digitsperc = 0,
   conflevel = 0.95,
   proportiontest = FALSE,
   bfmessage = FALSE,
@@ -41,8 +42,10 @@ variable will be used to create pie slices representing the proportion of
 each category. Must be a factor variable.}
 
 \item{group}{Optional grouping variable for creating contingency table
-analysis. When specified, creates a 2x2 or 2xN contingency table and
-performs association tests (Chi-square, Fisher's exact test, etc.).}
+analysis. When specified, cross-tabulates it against the outcome (any r x c
+table) and tests the association: Pearson's chi-squared, Fisher's exact
+test on a sparse 2x2 table, McNemar's test for paired data, or a Bayesian
+contingency analysis.}
 
 \item{grvar}{Optional variable to create separate pie charts for each level
 of this grouping variable. Creates a panel of pie charts, one for each
@@ -71,9 +74,9 @@ represents a single observation. Use this when your data is  already
 aggregated/tabulated.}
 
 \item{ratio}{A comma-separated list of expected proportions for the
-proportion test  (should sum to 1). For example: '0.5,0.5' for two equal
-groups or  '0.25,0.25,0.25,0.25' for four equal groups. Leave empty for
-equal  theoretical proportions.}
+goodness-of-fit  and proportion tests (positive values, rescaled to sum to
+1). For example: '0.5,0.5' for two equal groups or  '0.25,0.25,0.25,0.25'
+for four equal groups. Leave empty for equal  theoretical proportions.}
 
 \item{paired}{Logical indicating whether data came from a within-subjects
 or repeated measures design study (Default: FALSE). If TRUE, McNemar's test
@@ -83,6 +86,8 @@ will be used. If FALSE, Pearson's chi-square test will be used.}
 pie slice.}
 
 \item{digits}{Number of digits after decimal point for statistical results.}
+
+\item{digitsperc}{Number of decimal places for percentage labels.}
 
 \item{conflevel}{Confidence/credible interval level.}
 
@@ -146,9 +151,9 @@ A results object containing:
 }
 }
 \description{
-Wrapper Function for ggstatsplot::ggpiestats and
-ggstatsplot::grouped_ggpiestats to generate Pie Charts with statistical
-analysis.
+Pie charts of a categorical outcome, alone or by a grouping variable, with
+statistical analysis. Wraps ggstatsplot::ggpiestats; with Split By, one
+ggpiestats panel is drawn per level and the panels are combined.
 }
 \examples{
 \donttest{

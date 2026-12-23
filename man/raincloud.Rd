@@ -82,9 +82,11 @@ Prism palettes.}
 
 \item{plot_title}{Custom title for the raincloud plot.}
 
-\item{x_label}{Custom label for X-axis. If empty, uses variable name.}
+\item{x_label}{Custom label for the horizontal axis (the value axis in the
+default horizontal orientation). If empty, uses the variable name.}
 
-\item{y_label}{Custom label for Y-axis. If empty, uses variable name.}
+\item{y_label}{Custom label for the vertical axis (the group axis in the
+default horizontal orientation). If empty, uses the variable name.}
 
 \item{show_statistics}{If TRUE, displays summary statistics table for each
 group.}
@@ -103,13 +105,19 @@ groups.}
 
 \item{comparison_method}{Statistical test method for comparing groups.}
 
-\item{adjust_method}{Adjustment method applied to the reported p-value
-(useful for multiple comparisons).}
+\item{adjust_method}{With three or more groups, a method other than None
+adds a pairwise comparisons table whose p-values are adjusted by this
+method (Holm, Bonferroni or Benjamini-Hochberg). The overall test p-value
+is never adjusted.}
 
-\item{effect_size}{If TRUE and two groups are present, reports Cohen's d
-effect size.}
+\item{effect_size}{With exactly two groups and Welch's t-test (chosen
+directly or by Automatic), reports Cohen's d standardised by the
+average-variance SD, sqrt((s1^2 + s2^2) / 2), to match Welch's unpooled
+test. Not reported for Wilcoxon, ANOVA, Kruskal-Wallis or more than two
+groups.}
 
-\item{log_transform}{Apply log10 transformation to the Y-axis (requires all
+\item{log_transform}{Draw the dependent-variable axis on a log10 scale (the
+horizontal axis in the default horizontal orientation; requires all
 positive values).}
 }
 \value{

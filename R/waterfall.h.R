@@ -889,13 +889,14 @@ waterfallBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 
 #' Treatment Response: Patient-Level Burden
 #'
-#' Use this when you have one tumor burden number per patient: either a 
-#' percent change from baseline you have already calculated (one row per 
-#' patient), or a single measurement recorded at each visit (one row per 
-#' patient per visit). It draws waterfall and spider plots, assigns each 
-#' patient a best response from their largest shrinkage from baseline (with a 
-#' time variable, up to the first progression), and reports ORR and DCR with 
-#' exact binomial confidence intervals, group comparison, time to response and 
+#' Use this when you have one tumor burden number per patient or per visit: 
+#' either a percent change from baseline you have already calculated (one row 
+#' per patient, or one row per visit with a time variable), or a raw 
+#' measurement recorded at each visit (one row per patient per visit, with a 
+#' time variable). It draws waterfall and spider plots, assigns each patient a 
+#' best response from their largest shrinkage from baseline (with a time 
+#' variable, up to the first progression), and reports ORR and DCR with exact 
+#' binomial confidence intervals, group comparison, time to response and 
 #' duration of response. When a time variable is supplied, progression is 
 #' measured against the patient's smallest recorded burden (nadir), not 
 #' against baseline. Categories are named CR, PR, SD and PD and the thresholds 
@@ -959,11 +960,15 @@ waterfallBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 #'   measured value but a supplied category (e.g. PD for clinical progression or
 #'   death before the first scan) is counted with that category. NE, "not
 #'   evaluable" and UNK are read as Unknown (not evaluable), and the full names
-#'   (e.g. "Partial response") are accepted. Give one value per patient. When a
-#'   patient's values differ across rows they are read as per-visit responses:
-#'   the category is the best one in time order (row order without a time
-#'   variable) up to and including the first PD (CR, then PR, then SD, then PD;
-#'   NE visits do not count), and a notice names those patients.
+#'   (e.g. "Partial response") are accepted. Give one value per patient, or one
+#'   per visit. When the values differ across rows for at least one patient, the
+#'   whole column is read as per-visit responses: a recognised category controls
+#'   its visit (PD takes precedence among conflicting categories at the same
+#'   time), progression is still derived from the measurement at visits without
+#'   a recognised category, and the category is the best one in time order (row
+#'   order without a time variable) up to and including the first progression
+#'   (CR, then PR, then SD, then PD; NE visits do not count). A notice names the
+#'   patients with differing values.
 #' @param showCategoryLabels Print the response category (CR, PR, SD, PD)
 #'   above each waterfall bar, so the category can be read directly instead of
 #'   being mapped back from the bar color.

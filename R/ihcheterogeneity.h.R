@@ -823,8 +823,9 @@ ihcheterogeneityBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 #' the comparison mean): ruled out when its 90 percent CI lies inside the 
 #' margin (two one-sided tests), shown to be material when a 
 #' Bonferroni-adjusted CI lies entirely beyond it, and inconclusive otherwise. 
-#' Optional variance components, sample-size planning for ICC precision 
-#' (Bonett 2002) and comparisons between spatial compartments.
+#' Optional variance components, sample-size planning for the precision of the 
+#' consistency ICC(3,1) (expected exact F-interval width, starting from Bonett 
+#' 2002) and comparisons between spatial compartments.
 #' 
 #'
 #' @examples

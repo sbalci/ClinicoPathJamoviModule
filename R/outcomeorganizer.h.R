@@ -690,7 +690,10 @@ outcomeorganizerBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Cla
 #'   event might have occurred.
 #' @param adminCensoring If true, applies administrative censoring at a
 #'   specified date.
-#' @param adminDate Variable containing the administrative censoring date.
+#' @param adminDate Variable holding each patient's administrative cut-off on
+#'   the follow-up time scale, in the same units and from the same origin as
+#'   Follow-up Time (for example, months from diagnosis to the study closing
+#'   date). A calendar date column is not accepted.
 #' @param outputTable If true, displays a table showing the frequency of each
 #'   recoded outcome value.
 #' @param diagnostics If true, displays diagnostic information about the

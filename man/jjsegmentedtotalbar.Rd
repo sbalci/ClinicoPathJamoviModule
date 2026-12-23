@@ -74,7 +74,8 @@ bars or Flerlage-style segmented total bars.}
 
 \item{percentage_format}{Format for percentage display.}
 
-\item{show_counts}{Whether to display raw count values on segments.}
+\item{show_counts}{Whether to display the raw value of each segment (alone
+or with its percentage).}
 
 \item{label_threshold}{Minimum percentage for showing labels (0-50
 percent).}
@@ -120,16 +121,20 @@ percent).}
 of cases), not a measurement. Required before a chi-square test can be run,
 because the test treats the summed values as cell counts.}
 
-\item{show_statistical_tests}{Whether to perform chi-square tests for
-proportion differences.}
+\item{show_statistical_tests}{Whether to run a Pearson chi-square test of
+independence with Cramer's V (with a Panel Variable, a
+Cochran-Mantel-Haenszel test plus one chi-square test per panel). Requires
+y_is_count = TRUE.}
 
 \item{fisher_exact}{Whether to perform an exact Fisher contingency test
 (recommended when expected cell counts are below 5).}
 
 \item{confidence_level}{Confidence level for statistical tests (0.80-0.99).}
 
-\item{exclude_missing}{Whether to exclude rows with missing values in key
-variables.}
+\item{exclude_missing}{Whether to exclude rows with a missing category,
+segment or panel value. When FALSE, they are shown as a '(Missing)'
+category in the chart and composition table but are still excluded from the
+statistical tests.}
 
 \item{showInterpretation}{Show plain-language chart interpretation panel.}
 

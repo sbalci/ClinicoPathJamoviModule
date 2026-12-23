@@ -66,7 +66,8 @@ gdoc, the ggstatsplot default.}
 Disabling improves performance significantly.}
 
 \item{paired}{Logical indicating whether data came from a within-subjects
-or repeated measures design study. If TRUE, McNemar's test  will be used.
+or repeated measures design study. If TRUE, McNemar's test will be used
+(frequentist analyses only; the Bayesian analysis has no paired version).
 If FALSE, Pearson's chi-square test will be used.}
 
 \item{label}{What information needs to be displayed on the label  in each
@@ -79,8 +80,9 @@ bar segment.}
 \item{proportiontest}{Decides whether proportion test for x variable is to
 be  carried out for each level of y.}
 
-\item{bfmessage}{Display Bayes Factor in favor of the null hypothesis.
-Only relevant for parametric test.}
+\item{bfmessage}{Display a Bayes factor in favor of the null hypothesis as
+a caption. Shown only for an unpaired, non-Bayesian analysis with the
+statistical results subtitle switched on.}
 
 \item{conflevel}{Confidence/credible interval level.}
 
@@ -133,8 +135,8 @@ A results object containing:
 Bar charts of one or more categorical outcomes by a grouping variable, with
 the test in the subtitle: Pearson's chi-squared, Fisher's exact test on a
 sparse 2x2 table, McNemar's test for paired data, or a Bayesian contingency
-analysis. Wraps ggstatsplot::ggbarstats and
-ggstatsplot::grouped_ggbarstats.
+analysis. Wraps ggstatsplot::ggbarstats; with Split By, one ggbarstats
+panel is drawn per level and the panels are combined.
 }
 \examples{
 \donttest{

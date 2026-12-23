@@ -50,10 +50,10 @@ analyses:
     menuSubgroup: ClinicoPath Descriptives
     menuTitle: Summary of Categorical Variables
     description: >
-      Generates a detailed summary of categorical variables including counts,
-      percentages, and missing value information. The output is presented in
-      both textual and visual formats, making it easy to interpret the
-      distribution of your data.
+      Summarizes categorical variables with counts, percentages of valid and of
+      all cases, and missing-value information. Results are given as
+      plain-language sentences for each variable, a category frequency table and
+      a compact summary table. Dataset weights are applied when present.
     ribbon: analyses
     category: analyses
   - title: Benford Analysis
@@ -81,8 +81,13 @@ analyses:
     menuSubgroup: ClinicoPath Descriptive Plots
     ribbon: analyses
     category: analyses
-    description: |
-      Generates an age pyramid from an age variable and a gender variable.
+    description: >
+      Draws an age pyramid from an age variable and a gender variable, and
+      tabulates the counts and percentages in each age band. Age bands can be
+      set by width, by custom break points or from presets (WHO, pediatric,
+      reproductive, geriatric, life course), and percentages can be taken within
+      each gender or of the whole cohort. Dataset weights are applied when
+      present.
   - title: Alluvial Diagrams
     name: alluvial
     ns: ClinicoPath
@@ -154,7 +159,7 @@ analyses:
     description: >
       Generate publication-ready cross tables comparing continuous and
       categorical variables across groups in six styles (Comprehensive
-      comparison, Clinical summary, Publication-ready, NEJM, Lancet, and hmisc)
+      comparison, Clinical summary, Publication-ready, NEJM, Lancet, and Hmisc)
       with style-appropriate hypothesis tests (chi-square, Fisher's exact,
       ANOVA, Kruskal-Wallis, Wilcoxon rank-sum, and rank-based F), optional
       multiple-testing correction in Publication-ready style (Bonferroni, Holm,
@@ -172,14 +177,15 @@ analyses:
     menuSubgroup: Patient Follow-Up Plots
     menuTitle: 'Treatment Response: Patient-Level Burden'
     description: >
-      Use this when you have one tumor burden number per patient: either a
-      percent change from baseline you have already calculated (one row per
-      patient), or a single measurement recorded at each visit (one row per
-      patient per visit). It draws waterfall and spider plots, assigns each
-      patient a best response from their largest shrinkage from baseline (with a
-      time variable, up to the first progression), and reports ORR and DCR with
-      exact binomial confidence intervals, group comparison, time to response
-      and duration of response. When a time variable is supplied, progression is
+      Use this when you have one tumor burden number per patient or per visit:
+      either a percent change from baseline you have already calculated (one row
+      per patient, or one row per visit with a time variable), or a raw
+      measurement recorded at each visit (one row per patient per visit, with a
+      time variable). It draws waterfall and spider plots, assigns each patient
+      a best response from their largest shrinkage from baseline (with a time
+      variable, up to the first progression), and reports ORR and DCR with exact
+      binomial confidence intervals, group comparison, time to response and
+      duration of response. When a time variable is supplied, progression is
       measured against the patient's smallest recorded burden (nadir), not
       against baseline. Categories are named CR, PR, SD and PD and the
       thresholds are adapted from RECIST v1.1, but this is NOT a RECIST v1.1
@@ -810,9 +816,9 @@ analyses:
     description: >
       Creates Hull plots to visualize clusters and groups in scatter plots using
       ggforce. Hull plots draw polygonal boundaries around data points grouped
-      by categorical variables, making it easy to identify customer segments,
-      group membership, and data clusters. Based on the geom_mark_hull()
-      function from ggforce package.
+      by categorical variables, showing where each group (for example, tumour
+      subtype or treatment arm) lies on two measurements. Based on the
+      geom_mark_hull() function from ggforce package.
     ribbon: analyses
     category: analyses
   - title: Raincloud Plot
@@ -941,16 +947,17 @@ analyses:
     menuTitle: Chi-Square Post-Hoc Tests
     menuSubgroup: ClinicoPath Comparisons
     description: >
-      Performs Chi-Square test and post-hoc pairwise comparisons. Post-hoc
-      pairwise comparisons are ONLY performed when the overall chi-square test
-      is significant (p < α). This enforces proper statistical workflow and
-      prevents data dredging. Selecting 'None' for post-hoc method DISABLES all
-      pairwise testing. If you want unadjusted pairwise comparisons, this
-      feature is not available (by design, as it would encourage inappropriate
-      multiple testing). The chi-square statistic, the pairwise p-values and
-      their adjustment are checked against base R (chisq.test, fisher.test,
-      p.adjust) in the package tests. Read the pairwise results together with
-      the effect sizes and the residuals, not from the p-values alone.
+      Tests the association between two categorical variables with a chi-square
+      or Fisher's exact test, then locates it with adjusted standardized
+      residuals and pairwise comparisons corrected for multiple testing
+      (Bonferroni, Holm or FDR). Pairwise comparisons are run only when the
+      overall test is significant, and unadjusted pairwise p-values are not
+      offered, because either would invite selective reporting. Choosing no
+      post-hoc method turns pairwise testing off. The chi-square statistic, the
+      pairwise p-values and their adjustment are checked against base R
+      (chisq.test, fisher.test, p.adjust) in the package tests. Read the
+      pairwise results together with the effect sizes and the residuals, not
+      from the p-values alone.
     ribbon: analyses
     category: analyses
   - title: Group and Summarize
@@ -1138,7 +1145,7 @@ analyses:
   - title: Odds Ratio Table and Plot
     name: oddsratio
     ns: ClinicoPath
-    menuGroup: Survival
+    menuGroup: SurvivalT
     menuSubgroup: General Statistics
     menuTitle: Odds Ratio Table and Plot
     menuSubtitle: Odds Ratio for Binary Outcomes
@@ -1830,8 +1837,8 @@ analyses:
       Bar charts of one or more categorical outcomes by a grouping variable,
       with the test in the subtitle: Pearson's chi-squared, Fisher's exact test
       on a sparse 2x2 table, McNemar's test for paired data, or a Bayesian
-      contingency analysis. Wraps ggstatsplot::ggbarstats and
-      ggstatsplot::grouped_ggbarstats.
+      contingency analysis. Wraps ggstatsplot::ggbarstats; with Split By, one
+      ggbarstats panel is drawn per level and the panels are combined.
     ribbon: analyses
     category: analyses
     menuSubtitle: Bar Charts, Grouped Bar Charts
@@ -1844,9 +1851,9 @@ analyses:
     ribbon: analyses
     category: analyses
     description: >
-      Wrapper Function for ggstatsplot::ggpiestats and
-      ggstatsplot::grouped_ggpiestats to generate Pie Charts with statistical
-      analysis.
+      Pie charts of a categorical outcome, alone or by a grouping variable, with
+      statistical analysis. Wraps ggstatsplot::ggpiestats; with Split By, one
+      ggpiestats panel is drawn per level and the panels are combined.
   - title: Waffle Charts
     name: jwaffle
     ns: ClinicoPath
@@ -1870,9 +1877,10 @@ analyses:
     menuTitle: Automatic Plot Selection
     description: >-
       Automatically selects and generates the most appropriate statistical
-      visualization based on variable data types. Features enhanced error
-      messages with contextual guidance, robust data validation, and
-      comprehensive fallback options. Supports both independent and repeated
+      visualization based on variable data types (numeric variables are
+      continuous; nominal and ordinal variables are categorical). Features
+      enhanced error messages with contextual guidance, robust data validation,
+      and comprehensive fallback options. Supports both independent and repeated
       measures designs with various plot types including violin plots, scatter
       plots, bar charts, and alluvial diagrams.
     menuSubtitle: Automatic Plot Selection Based on Variable Types
@@ -2505,8 +2513,9 @@ analyses:
       the comparison mean): ruled out when its 90 percent CI lies inside the
       margin (two one-sided tests), shown to be material when a
       Bonferroni-adjusted CI lies entirely beyond it, and inconclusive
-      otherwise. Optional variance components, sample-size planning for ICC
-      precision (Bonett 2002) and comparisons between spatial compartments.
+      otherwise. Optional variance components, sample-size planning for the
+      precision of the consistency ICC(3,1) (expected exact F-interval width,
+      starting from Bonett 2002) and comparisons between spatial compartments.
   - title: IHC Immunoreactive Score (IRS)
     name: ihcirs
     ns: ClinicoPath

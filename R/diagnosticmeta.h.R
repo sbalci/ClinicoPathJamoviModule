@@ -797,8 +797,10 @@ diagnosticmetaBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #' @param meta_regression Perform meta-regression with specified covariate
 #' @param heterogeneity_analysis Perform heterogeneity analysis including
 #'   I-squared and Q statistics
-#' @param publication_bias Assess publication bias using Deeks' funnel plot
-#'   test
+#' @param publication_bias Deeks' funnel plot asymmetry test for small-study
+#'   effects. Asymmetry can reflect publication bias, heterogeneity or threshold
+#'   differences, and a non-significant result does not rule out publication
+#'   bias.
 #' @param confidence_level Confidence level for all intervals: the pooled
 #'   estimates and likelihood ratios, the prediction interval for a future
 #'   study, the per-study Wilson intervals, and the confidence and prediction
@@ -841,7 +843,9 @@ diagnosticmetaBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class
 #'   procedures those names denote in Sweeting et al. 2004.)
 #' @param forest_plot Generate forest plot for sensitivity and specificity
 #' @param sroc_plot Generate summary receiver operating characteristic plot
-#' @param funnel_plot Generate funnel plot for publication bias assessment
+#' @param funnel_plot Generate the Deeks funnel plot of small-study effects
+#'   (shown together with the publication bias assessment, which must also be
+#'   selected).
 #' @param show_individual_studies Display results for individual studies in
 #'   summary tables
 #' @param show_interpretation Display clinical interpretation guidelines and

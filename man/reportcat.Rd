@@ -35,10 +35,10 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 \code{as.data.frame(results$frequencies)}
 }
 \description{
-Generates a detailed summary of categorical variables including counts,
-percentages, and missing value information. The output is presented in both
-textual and visual formats, making it easy to interpret the distribution of
-your data.
+Summarizes categorical variables with counts, percentages of valid and of
+all cases, and missing-value information. Results are given as
+plain-language sentences for each variable, a category frequency table and
+a compact summary table. Dataset weights are applied when present.
 }
 \examples{
 \donttest{

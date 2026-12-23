@@ -346,12 +346,12 @@ agepyramidResults <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
                         `name`="Female_Pct", 
                         `title`="Female (%)", 
                         `type`="number", 
-                        `format`="dp:1"),
+                        `format`="pc"),
                     list(
                         `name`="Male_Pct", 
                         `title`="Male (%)", 
                         `type`="number", 
-                        `format`="dp:1")),
+                        `format`="pc")),
                 clearWith=list(
                     "age",
                     "gender",
@@ -475,7 +475,12 @@ agepyramidBase <- if (requireNamespace("jmvcore", quietly=TRUE)) R6::R6Class(
 
 #' Age Pyramid
 #'
-#' Generates an age pyramid from an age variable and a gender variable.
+#' Draws an age pyramid from an age variable and a gender variable, and 
+#' tabulates the counts and percentages in each age band. Age bands can be set 
+#' by width, by custom break points or from presets (WHO, pediatric, 
+#' reproductive, geriatric, life course), and percentages can be taken within 
+#' each gender or of the whole cohort. Dataset weights are applied when 
+#' present.
 #' 
 #'
 #' @examples

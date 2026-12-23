@@ -179,7 +179,12 @@ Tables can be converted to data frames with \code{asDF} or \code{\link{as.data.f
 \code{as.data.frame(results$dataInfo)}
 }
 \description{
-Generates an age pyramid from an age variable and a gender variable.
+Draws an age pyramid from an age variable and a gender variable, and
+tabulates the counts and percentages in each age band. Age bands can be set
+by width, by custom break points or from presets (WHO, pediatric,
+reproductive, geriatric, life course), and percentages can be taken within
+each gender or of the whole cohort. Dataset weights are applied when
+present.
 }
 \examples{
 \donttest{

@@ -107,11 +107,13 @@ according to the selected mapping. Competing-risk coding is retained for
 compatibility but is not analyzed by this continuous cut-off function;
 select it to receive guidance to a competing-risk analysis.}
 
-\item{cutp}{Specify time points for survival-probability estimates. The
-historical factory value "12, 36, 60" and the word "default" both select
-unit-aware 1-, 3-, and 5-year points (for example 365, 1095, and 1825 for
-days, or 1, 3, and 5 for years). Enter any other comma- or space-separated
-positive values to request custom points in the selected output time scale.}
+\item{cutp}{Time points for survival-probability estimates, as comma- or
+space-separated positive values in the selected output time unit. Values
+are used exactly as entered. The built-in text "12, 36, 60" is written in
+months, so under another unit it means 12, 36 and 60 of that unit, and a
+table note gives the 1-, 3- and 5-year values to enter instead. The word
+"default" (or an empty box) selects 1, 3 and 5 years in the selected unit
+(for example 365, 1095 and 1825 for days).}
 
 \item{timetypedata}{select the time type in data}
 
@@ -211,10 +213,12 @@ time on the survival plot.}
 metrics, including total follow-up time and incidence rates. These metrics
 help quantify the rate of events per unit of time in your study population.}
 
-\item{time_intervals}{Specify time intervals for stratified person-time
-analysis. Enter a  comma-separated list of time points to create intervals.
-For example,  "12, 36, 60" will create intervals 0-12, 12-36, 36-60, and
-60+.}
+\item{time_intervals}{Time intervals for stratified person-time analysis,
+as a comma-separated list in the selected output time unit. For example,
+"12, 36, 60" creates the intervals 0-12, 12-36, 36-60 and 60+. Values are
+used exactly as entered; under a unit other than months a table note gives
+the 1-, 3- and 5-year boundaries. The word "default" selects 1, 3 and 5
+years in the selected unit.}
 
 \item{rate_multiplier}{Specify the multiplier for incidence rates (for
 example, 100 reports events per 100 units of the selected output time

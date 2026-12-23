@@ -69,10 +69,12 @@ Sheather-Jones kernel MAP modes (B = 500 percentile bootstrap CIs) and a
 Cauchy-JZS Bayes factor t-test (r = 0.707, where positive log_e(BF_01)
 favors the Reference Value null).}
 
-\item{conflevel}{Confidence (or credible) level for both the within-group
-error bars in the chart and Group Summaries table and the one-sample
-effect-size interval in the plot subtitle (0.95 gives 95 percent
-intervals).}
+\item{conflevel}{Confidence (or credible) level for the within-group error
+bars in the chart and Group Summaries table, and for the interval in the
+plot subtitle (0.95 gives 95 percent intervals). The subtitle interval is
+for Hedges' g (parametric), the rank-biserial correlation (nonparametric),
+the trimmed mean of the group summaries (robust) or the posterior
+difference (Bayesian).}
 
 \item{k}{Number of decimal places for the statistics annotated on the plot
 subtitle and optional centrality label. Table cell rounding follows
