@@ -2585,7 +2585,11 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           # untranslated "NR"); a not-reached median keeps its finite lower limit.
           fmt_lim <- function(x) if (is.na(x)) .("not estimable") else sprintf("%.1f", x)
           ci_text <- sprintf(.("95%% CI %s to %s"), fmt_lim(s$km_median_lcl), fmt_lim(s$km_median_ucl))
-          no_followup <- s$n_responders >= 2 && !isTRUE(s$any_followup_after_response)
+          # No responder was assessed after their first response: every DoR is 0,
+          # censored. The naive median is then unknown, not 0, for any number of
+          # responders; the Kaplan-Meier wording keeps its own 2-responder rule.
+          no_followup_any <- s$n_responders > 0 && !isTRUE(s$any_followup_after_response)
+          no_followup <- s$n_responders >= 2 && no_followup_any
           km_text <- if (no_followup) {
             sprintf(.("not estimable (no assessment after the first response for any of the %d responders)"),
                     s$n_responders)
@@ -2646,8 +2650,8 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
                 detail = sprintf(.("RECIST PR or better; %s; n=%d responders"), unit, s$n_responders))))
               rdt$setRow(rowKey = "dor_naive", values = private$.tableValues(list(
                 metric = .("Median duration of response (naive)"),
-                value = if (no_followup) "" else s$median_duration_of_response,
-                detail = if (no_followup)
+                value = if (no_followup_any) "" else s$median_duration_of_response,
+                detail = if (no_followup_any)
                   .("Not estimable: no responder has an assessment after the first response")
                 else
                   sprintf(.("Ignores censoring; %s; n=%d with duration data"),
@@ -3115,9 +3119,15 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           df <- df[order(df$response, decreasing = decreasing, na.last = TRUE),]
         } else if (plotData$options$sortBy == "id") {
           # Natural order (PT2 before PT10), not lexicographic.
-          ids_chr <- as.character(df[[plotData$options$patientID]])
-          id_num <- suppressWarnings(as.numeric(sub("^\\D*(\\d+).*$", "\\1", ids_chr)))
-          df <- df[order(sub("\\d.*$", "", ids_chr), id_num, ids_chr, na.last = TRUE),]
+          ids <- df[[plotData$options$patientID]]
+          if (is.numeric(ids)) {
+            # as.character(100000) is "1e+05": order numbers by value
+            df <- df[order(ids, na.last = TRUE),]
+          } else {
+            ids_chr <- as.character(ids)
+            id_num <- suppressWarnings(as.numeric(sub("^\\D*(\\d+).*$", "\\1", ids_chr)))
+            df <- df[order(sub("\\d.*$", "", ids_chr), id_num, ids_chr, na.last = TRUE),]
+          }
         }
 
         # A not-evaluable patient has no bar. Kept in the frame, each took an

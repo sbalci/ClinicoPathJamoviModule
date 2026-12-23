@@ -1572,11 +1572,16 @@ diagnosticmetaClass <- R6::R6Class(
             # A test below chance as coded is almost always swapped columns or an
             # inverted positive call; without this the table simply reads as a
             # "useless test" (DM-L1, 2026-12-23).
+            # Only an interval wholly below 1 shows worse than chance; a point
+            # estimate below 1 with an interval across 1 is an uninformative test.
             if (is.finite(pooled_dor) && pooled_dor < 1) {
-                below_txt <- .("Pooled sensitivity plus specificity is below 1 (diagnostic odds ratio below 1): the test performs worse than chance as coded. Check the TP/FP/FN/TN column assignment and that a positive result means disease present.")
-                private$.addNotice(
-                    if (is.finite(lr_ci$dor[2]) && lr_ci$dor[2] < 1) "STRONG_WARNING" else "WARNING",
-                    .("Test performs below chance"), below_txt)
+                if (is.finite(lr_ci$dor[2]) && lr_ci$dor[2] < 1) {
+                    below_txt <- .("Pooled sensitivity plus specificity is below 1 (diagnostic odds ratio below 1): the test performs worse than chance as coded. Check the TP/FP/FN/TN column assignment and that a positive result means disease present.")
+                    private$.addNotice("STRONG_WARNING", .("Test performs below chance"), below_txt)
+                } else {
+                    below_txt <- .("The pooled diagnostic odds ratio is below 1 but its confidence interval includes 1: the test was not shown to discriminate between diseased and non-diseased cases. If an informative test was expected, check the TP/FP/FN/TN column assignment and that a positive result means disease present.")
+                    private$.addNotice("WARNING", .("Test not shown to discriminate"), below_txt)
+                }
                 bivariate_table$setNote("below_chance", below_txt)
             }
 
@@ -2286,13 +2291,27 @@ diagnosticmetaClass <- R6::R6Class(
                     # A level's contrast is only as good as the studies in it:
                     # one PET study among 20 gave a plain-looking coefficient
                     # with nothing saying it was one study (DM-L2, 2026-12-23).
+                    # The reference level has no row of its own (every other level is
+                    # compared with it) and an ordered factor's .L/.Q contrasts use every
+                    # level, so neither is described as "its own coefficient".
                     if (is.factor(data$covariate) || is.character(data$covariate)) {
-                        lvl_n <- table(as.character(data$covariate))
+                        cov_f <- if (is.factor(data$covariate)) droplevels(data$covariate) else factor(data$covariate)
+                        lvl_n <- table(cov_f)
                         sparse <- names(lvl_n)[lvl_n < 3]
+                        # " [" would be read as a translation context; "<b" as markup
+                        note_safe <- function(x) gsub("<(?=[A-Za-z/!?])", "< ",
+                            gsub(" [", "\u00a0[", x, fixed = TRUE), perl = TRUE)
+                        listed <- paste(sprintf("%s (%d)", note_safe(sparse), lvl_n[sparse]), collapse = ", ")
                         if (length(sparse) > 0)
-                            metareg_table$setNote(paste0("sparse_level_", key), sprintf(
-                                .("%s meta-regression: covariate level(s) with fewer than 3 studies - %s. Their coefficients rest on these few studies only and should not be interpreted on their own."),
-                                measure, paste(sprintf("%s (%d)", names(lvl_n)[lvl_n < 3], lvl_n[lvl_n < 3]), collapse = ", ")))
+                            metareg_table$setNote(paste0("sparse_level_", key), if (is.ordered(cov_f))
+                                sprintf(.("%s meta-regression: covariate level(s) with fewer than 3 studies - %s. Every polynomial-contrast coefficient of an ordered covariate uses all of its levels, so all of them rest partly on these few studies."),
+                                    measure, listed)
+                            else if (levels(cov_f)[1] %in% sparse)
+                                sprintf(.("%s meta-regression: covariate level(s) with fewer than 3 studies - %s. %s is the reference level: every coefficient compares another level with it, so none should be interpreted on its own."),
+                                    measure, listed, note_safe(levels(cov_f)[1]))
+                            else
+                                sprintf(.("%s meta-regression: covariate level(s) with fewer than 3 studies - %s. The coefficients of these levels rest on these few studies only and should not be interpreted on their own."),
+                                    measure, listed))
                     }
 
                     fit_mr_once <- function(ctrl = list()) {

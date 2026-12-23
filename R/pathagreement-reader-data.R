@@ -306,7 +306,8 @@
 # (unweighted 0.377 for a quadratic-weighted 0.604 on the IHC example).
 # When every rater is an ordered factor and the raters' level orders
 # determine exactly ONE merged order - every rater's levels are a
-# subsequence of it - all columns are re-levelled to that order.
+# subsequence of it, or numeric labels that every rater orders by value -
+# all columns are re-levelled to that order.
 # Unordered data are returned unchanged. Orders that contradict each
 # other, or leave two levels unordered, are reported, never guessed.
 .paMergeOrdinalLevels <- function(df) {
@@ -336,14 +337,21 @@
             return(out)
         }
     }
+    nodes <- unique(unlist(lv, use.names = FALSE))
+    # Integer-coded scores (IHC 0/1/2/3) fix the order by their values: a
+    # rater who used {0, 3} beside {0, 1, 2} leaves no ambiguity, though
+    # the precedence edges alone do. Only when every rater's levels
+    # increase numerically; a reverse-coded rater goes to the sort below.
+    num <- suppressWarnings(as.numeric(nodes))
+    numeric_scale <- all(is.finite(num)) && !anyDuplicated(num) &&
+        all(vapply(lv, function(l) !is.unsorted(as.numeric(l), strictly = TRUE), logical(1)))
     # Kahn's topological sort over "a directly precedes b" edges; the
     # merged order is accepted only when it is unique.
-    nodes <- unique(unlist(lv, use.names = FALSE))
     edges <- do.call(rbind, lapply(lv, function(l) {
         if (length(l) > 1) cbind(utils::head(l, -1), l[-1]) else NULL
     }))
-    merged <- character()
-    remaining <- nodes
+    merged <- if (numeric_scale) nodes[order(num)] else character()
+    remaining <- if (numeric_scale) character() else nodes
     while (length(remaining) > 0) {
         blocked <- if (is.null(edges)) character() else
             edges[edges[, 1] %in% remaining & edges[, 2] %in% remaining, 2]

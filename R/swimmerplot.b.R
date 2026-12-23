@@ -4647,10 +4647,10 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             n_lost <- length(private$.lostPatients)
             if (n_lost == 1)
                 basic_text <- paste(basic_text,
-                    .("A further patient with no usable start and end times was excluded from all counts and rates."))
+                    .("A further patient whose start and end times were missing or invalid was excluded from all counts and rates."))
             else if (n_lost > 1)
                 basic_text <- paste(basic_text, sprintf(
-                    .("A further %d patients with no usable start and end times were excluded from all counts and rates."),
+                    .("A further %d patients whose start and end times were missing or invalid were excluded from all counts and rates."),
                     n_lost))
 
             # Add response analysis if available

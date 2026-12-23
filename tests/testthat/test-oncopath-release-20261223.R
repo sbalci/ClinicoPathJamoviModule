@@ -25,7 +25,7 @@ local({
     expect_match(notices, "1 patient has no usable row", fixed = TRUE)
     expect_match(notices, "P10", fixed = TRUE)
     copy <- res$copyReadyReport$content
-    expect_match(copy, "A further patient with no usable start and end times was excluded", fixed = TRUE)
+    expect_match(copy, "A further patient whose start and end times were missing or invalid was excluded", fixed = TRUE)
     # SW-D: one response per patient still says the categories were taken as recorded
     expect_match(copy, "taken as recorded in the data", fixed = TRUE)
   })
@@ -35,7 +35,19 @@ local({
     d$e[10] <- 21
     res <- fn("swimmerplot")(data = d, patientID = "id", startTime = "s",
                              endTime = "e", responseVar = "resp", showCopyReady = TRUE)
-    expect_false(grepl("no usable", res$copyReadyReport$content, fixed = TRUE))
+    expect_false(grepl("A further patient", res$copyReadyReport$content, fixed = TRUE))
+  })
+
+  test_that("swimmerplot: a patient lost to an end before the start is not called 'missing'", {
+    d <- swim_lost
+    d$e[10] <- 21
+    d$s[3] <- 20  # P03: start 20, end 7
+    res <- fn("swimmerplot")(data = d, patientID = "id", startTime = "s",
+                             endTime = "e", responseVar = "resp", showCopyReady = TRUE)
+    expect_match(res$notices$content, "end time before the start time", fixed = TRUE)
+    copy <- res$copyReadyReport$content
+    expect_match(copy, "A further patient whose start and end times were missing or invalid was excluded", fixed = TRUE)
+    expect_false(grepl("no usable start and end times", copy, fixed = TRUE))
   })
 
   # DM-L1: a test below chance as coded (sensitivity ~0.27, specificity ~0.33;
@@ -109,5 +121,67 @@ local({
     if (is.null(p)) skip("waterfall plot object not reachable")
     labs <- ggplot2::ggplot_build(p)$layout$panel_params[[1]]$x$get_labels()
     expect_identical(as.character(unname(labs)), c("PT1", "PT2", "PT3", "PT10"))
+  })
+
+  # Check-module review 2026-12-23 ---------------------------------------
+  test_that("diagnosticmeta: a DOR below 1 with a CI across 1 is not called worse than chance", {
+    tp <- c(27, 19, 16, 15, 18, 23, 19, 26, 17, 20)
+    tn <- c(17, 18, 22, 16, 20, 16, 20, 13, 27, 18)
+    u <- data.frame(study = paste0("S", 1:10), tp = tp, fn = 40 - tp, tn = tn, fp = 40 - tn)
+    res <- fn("diagnosticmeta")(data = u, study = "study", true_positives = "tp", false_positives = "fp",
+                                false_negatives = "fn", true_negatives = "tn")
+    dor <- res$bivariateresults$asDF
+    dor <- dor[nrow(dor), ]
+    skip_if_not(dor$estimate < 1 && dor$ci_upper > 1, "fixture no longer gives DOR < 1 with CI across 1")
+    expect_false(grepl("worse than chance", res$notices$content, fixed = TRUE))
+    expect_match(res$bivariateresults$notes$below_chance$note, "not shown to discriminate", fixed = TRUE)
+  })
+
+  test_that("diagnosticmeta: a sparse reference level and an ordered covariate are described correctly", {
+    d <- dm_swapped
+    d[, c("tp", "fn")] <- d[, c("fn", "tp")]
+    notes_for <- function(cov) {
+      d$cov <- cov
+      res <- fn("diagnosticmeta")(data = d, study = "study", true_positives = "tp", false_positives = "fp",
+                                  false_negatives = "fn", true_negatives = "tn",
+                                  covariate = "cov", meta_regression = TRUE)
+      n <- vapply(res$metaregression$notes, function(n) n$note, "")
+      n[grepl("fewer than 3 studies", n, fixed = TRUE)]
+    }
+    ref <- notes_for(c("CT", rep("MRI", 4), rep("US", 3)))
+    expect_true(length(ref) > 0)
+    expect_true(all(grepl("CT is the reference level", ref, fixed = TRUE)))
+    ord <- notes_for(factor(c(rep("low", 4), rep("mid", 2), rep("high", 2)), c("low", "mid", "high"), ordered = TRUE))
+    expect_true(length(ord) > 0)
+    expect_true(all(grepl("polynomial-contrast", ord, fixed = TRUE)))
+    br <- notes_for(c(rep("CT", 4), rep("MRI", 3), "PET [old protocol]"))
+    expect_true(any(grepl("PET\u00a0[old protocol] (1)", br, fixed = TRUE)))
+  })
+
+  test_that("waterfall: numeric patient IDs sort by value under sortBy = id", {
+    d <- data.frame(id = c(99999, 100000, 100001, 2, 10), y = c(-40, 10, -20, 25, -5))
+    res <- fn("waterfall")(data = d, patientID = "id", responseVar = "y",
+                           inputType = "percentage", sortBy = "id")
+    grDevices::pdf(NULL)
+    on.exit(grDevices::dev.off(), add = TRUE)
+    print(res$waterfallplot)
+    b <- ggplot2::ggplot_build(ggplot2::last_plot())
+    bars <- b$data[[1]][order(b$data[[1]]$x), "y"]
+    expect_equal(bars, c(25, -5, -40, 10, -20))
+  })
+
+  # Audit MEDIUM (2026-12-23): one responder whose response is at their last
+  # scan has an unknown duration of response, not a duration of 0.
+  test_that("waterfall: naive DoR is blank for a single responder with no later assessment", {
+    d <- data.frame(id = c("P1", "P1", "P2", "P2", "P3", "P3"), t = c(0, 2, 0, 2, 0, 2),
+                    m = c(100, 50, 100, 90, 100, 110))
+    res <- fn("waterfall")(data = d, patientID = "id", responseVar = "m", timeVar = "t",
+                           inputType = "raw", measurementUnit = "mm", showResponseDuration = TRUE)
+    rdt <- res$responseDurationTable
+    expect_identical(rdt$getCell(rowKey = "dor_naive", "value")$value, "")
+    expect_identical(rdt$getCell(rowKey = "dor_naive", "detail")$value,
+                     "Not estimable: no responder has an assessment after the first response")
+    expect_identical(rdt$getCell(rowKey = "dor_km", "detail")$value,
+                     "Not estimable with fewer than 2 responders")
   })
 })
