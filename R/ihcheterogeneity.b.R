@@ -466,6 +466,64 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                  ci = matrix(f(ci), 2))
         },
 
+        # A difference that changes with the level (three-slope gate passed) and
+        # whose 90% CI at the low and/or high end of the level lies entirely
+        # beyond the margin; not material. Which end: "low", "high", "both" or NULL.
+        .beyondEnd = function(r) {
+            if (!isTRUE(r$prop_shown) || isTRUE(r$material) || length(r$end_beyond) != 2) return(NULL)
+            b <- r$end_beyond
+            if (isTRUE(b[1]) && isTRUE(b[2])) "both" else if (isTRUE(b[1])) "low" else if (isTRUE(b[2])) "high" else NULL
+        },
+        .levelBeyond = function(r) !is.null(private$.beyondEnd(r)),
+
+        # Second sentence for such a difference: where it lies beyond the margin.
+        .beyondSentence = function(r, table = FALSE) {
+            m <- private$.endValues(r)$margin
+            switch(private$.beyondEnd(r),
+                low = if (table) sprintf(.("Beyond the \u00b1%s margin at the low end of the observed range; agreement across the range is not supported (a slope alone is not graded material)."), m)
+                      else sprintf(.("It lies beyond the \u00b1%s margin at the low end of the observed range, so agreement across the range is not supported. A slope alone is not graded as material, because unequal measurement error can exaggerate it."), m),
+                high = if (table) sprintf(.("Beyond the \u00b1%s margin at the high end of the observed range; agreement across the range is not supported (a slope alone is not graded material)."), m)
+                       else sprintf(.("It lies beyond the \u00b1%s margin at the high end of the observed range, so agreement across the range is not supported. A slope alone is not graded as material, because unequal measurement error can exaggerate it."), m),
+                both = if (table) sprintf(.("Beyond the \u00b1%s margin at both ends of the observed range; agreement across the range is not supported (a slope alone is not graded material)."), m)
+                       else sprintf(.("It lies beyond the \u00b1%s margin at both ends of the observed range, so agreement across the range is not supported. A slope alone is not graded as material, because unequal measurement error can exaggerate it."), m))
+        },
+
+        # Regions (or pairs of regions) whose correlation meets the threshold as a
+        # point estimate while the lower 95% limit does not. With several regions
+        # the mean has no CI, so the caveat names each one (it used to test the
+        # CI of the mean, which exists only for one region, and never fired).
+        .ciBelowText = function(metrics, threshold) {
+            corr <- if (isTRUE(metrics$has_reference)) metrics$ref_corr else metrics$pair_corr
+            cis <- if (isTRUE(metrics$has_reference)) metrics$ref_ci else metrics$pair_ci
+            if (length(corr) < 2 || is.null(cis)) return(NULL)
+            hit <- Filter(function(nm) {
+                ci <- cis[[nm]]
+                !is.na(corr[[nm]]) && corr[[nm]] >= threshold && !is.null(ci) && !is.na(ci[1]) && ci[1] < threshold
+            }, names(corr))
+            if (length(hit) == 0) return(NULL)
+            items <- paste(vapply(hit, function(nm) sprintf("'%s' (%s)", nm, sprintf("%.3f", cis[[nm]][1])), ""), collapse = ", ")
+            if (isTRUE(metrics$has_reference)) {
+                if (length(hit) == 1)
+                    sprintf(.("The lower 95%% confidence limit of the correlation of region %s with the reference is below the %s threshold, although the point estimate meets it."), items, threshold)
+                else
+                    sprintf(.("The lower 95%% confidence limits of the correlations of regions %s with the reference are below the %s threshold, although the point estimates meet it."), items, threshold)
+            } else {
+                if (length(hit) == 1)
+                    sprintf(.("The lower 95%% confidence limit of the correlation of the region pair %s is below the %s threshold, although the point estimate meets it."), items, threshold)
+                else
+                    sprintf(.("The lower 95%% confidence limits of the correlations of the region pairs %s are below the %s threshold, although the point estimates meet it."), items, threshold)
+            }
+        },
+
+        # A CV for text, with enough decimals that rounding never moves it across
+        # a band edge (half the threshold, the threshold): 10.04 printed as
+        # "10.0" beside "Moderate" read as a contradiction.
+        .fmtCV = function(x, threshold) {
+            band <- function(v) if (v <= threshold / 2) 1L else if (v <= threshold) 2L else 3L
+            for (d in 1:4) if (band(round(x, d)) == band(x)) return(sprintf(paste0("%.", d, "f"), x))
+            sprintf("%.4f", x)
+        },
+
         # Any regional slot (1-4) or the Additional list starts the analysis: a
         # variable in slot 2 with slot 1 empty used to be ignored without a word.
         .hasRegionalMeasurement = function() {
@@ -1564,6 +1622,14 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     rows[[i]]$end_ci90 <- e90
                     rows[[i]]$end_equivalent <- all(abs(e90) <= margin_abs)
                     rows[[i]]$equivalent <- rows[[i]]$equivalent && rows[[i]]$end_equivalent
+                    # The 90% CI of the fitted difference lies entirely beyond the
+                    # margin at the low and/or the high end (rows of e90). Not graded
+                    # material (a slope alone can be exaggerated by unequal error),
+                    # but agreement across the range is not supported: it used to read
+                    # "neither ruled out nor shown" under "thresholds met, not
+                    # confirmed" while both end CIs lay outside the margin (review
+                    # 2026-12-23, IH-B).
+                    rows[[i]]$end_beyond <- !not_judged & (e90[, 1] > margin_abs | e90[, 2] < -margin_abs)
                 }
             }
 
@@ -1661,6 +1727,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 rows = rows,
                 skipped = c(skipped, pooled_skipped),
                 any_material = any(vapply(rows, function(r) isTRUE(r$material), logical(1))),
+                any_level_beyond = any(vapply(rows, private$.levelBeyond, logical(1))),
                 all_equivalent = length(rows) > 0 && length(c(skipped, pooled_skipped)) == 0 &&
                     all(vapply(rows, function(r) isTRUE(r$equivalent), logical(1))),
                 reference_constant = reference_constant)
@@ -1695,6 +1762,16 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             # average keeps the average-difference text.
             if (isTRUE(r$prop_shown) && zone != "material") {
                 end <- private$.endValues(r)
+                if (zone == "open" && private$.levelBeyond(r)) {
+                    first <- if (isTRUE(r$prop$exact_linear))
+                        sprintf(.("Changes linearly with the level (exact relation, no residual): %s at %s, %s at %s."),
+                                end$fit[1], end$at[1], end$fit[2], end$at[2])
+                    else
+                        sprintf(.("Changes with the level (the mean of the two measurements): %s at %s (90%% CI %s to %s), %s at %s (90%% CI %s to %s)."),
+                                end$fit[1], end$at[1], end$ci[1, 1], end$ci[1, 2],
+                                end$fit[2], end$at[2], end$ci[2, 1], end$ci[2, 2])
+                    return(paste(first, private$.beyondSentence(r, table = TRUE)))
+                }
                 if (zone == "open") {
                     if (isTRUE(r$end_equivalent)) {
                         ci <- r$rel_ci90
@@ -2282,6 +2359,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 reference_name = self$options$wholesection,
                 bias_rows = if (is.null(bias)) list() else bias$rows,
                 bias_material = isTRUE(bias$any_material),
+                level_beyond = isTRUE(bias$any_level_beyond),
                 bias_equivalent = isTRUE(bias$all_equivalent),
                 reference_constant = isTRUE(bias$reference_constant),
                 ordinal = isTRUE(private$.ordinal)
@@ -2300,6 +2378,10 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             if (isTRUE(metrics$reference_constant)) return("insufficient")
             if (isTRUE(metrics$ordinal)) return("ordinal")
             if (isTRUE(metrics$bias_material)) return("bias")
+            # A difference that changes with the level and lies beyond the margin at
+            # an end of the observed range: not material (a slope alone is never
+            # graded so), but not "met" either (review 2026-12-23, IH-B).
+            if (isTRUE(metrics$level_beyond)) return("level")
             corr <- if (!is.null(metrics$verdict_corr)) metrics$verdict_corr else metrics$overall_corr
             cv <- metrics$within_cv
             if (is.null(corr) || is.null(cv) || is.na(corr) || is.na(cv)) return("insufficient")
@@ -2375,7 +2457,44 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             if (length(open_rows) == 0)
                 return(.("Systematic differences could not be expressed relative to the comparison because its mean is near zero; see the Sampling Bias Analysis table."))
             reach <- function(x) max(abs(c(x$rel, if (isTRUE(x$prop_shown)) x$prop$fit / abs(x$ref_mean) * 100)))
-            r <- open_rows[[which.max(vapply(open_rows, reach, numeric(1)))]]
+            # A difference beyond the margin at an end of the level is named first.
+            beyond <- Filter(private$.levelBeyond, open_rows)
+            pool <- if (length(beyond) > 0) beyond else open_rows
+            r <- pool[[which.max(vapply(pool, reach, numeric(1)))]]
+            main <- private$.openRowSentence(r, rows)
+            all_zero <- all(vapply(rows, function(x) isTRUE(x$constant) && !is.na(x$rel) && x$rel == 0, logical(1)))
+            # Every other comparison not ruled out is named too: only the largest
+            # used to be, so the others read as ruled out (review 2026-12-23, IH-E).
+            others <- Filter(function(x) !isTRUE(x$equivalent) && !identical(x, r), rows)
+            if (all_zero || length(others) == 0) return(main)
+            paste(c(main, private$.alsoOpenText(others)), collapse = " ")
+        },
+
+        # Names the comparisons (other than the one described) that were not ruled
+        # out, one whole sentence per kind of comparison.
+        .alsoOpenText = function(others) {
+            pooled <- Filter(function(x) isTRUE(x$pooled), others)
+            pairs <- Filter(function(x) isTRUE(x$pair), others)
+            regions <- Filter(function(x) !isTRUE(x$pooled) && !isTRUE(x$pair), others)
+            q <- function(v) paste(sprintf("'%s'", v), collapse = ", ")
+            c(
+                if (length(regions) == 1)
+                    sprintf(.("The difference of region %s from the reference was not ruled out either."), q(regions[[1]]$name))
+                else if (length(regions) > 1)
+                    sprintf(.("The differences of regions %s from the reference were not ruled out either."), q(vapply(regions, function(x) x$name, ""))),
+                if (length(pairs) == 1)
+                    sprintf(.("The difference within the region pair %s was not ruled out either."),
+                            sprintf("'%s' vs '%s'", pairs[[1]]$name, pairs[[1]]$comparator))
+                else if (length(pairs) > 1)
+                    sprintf(.("The differences within the region pairs %s were not ruled out either."),
+                            paste(vapply(pairs, function(x) sprintf("'%s' vs '%s'", x$name, x$comparator), ""), collapse = ", ")),
+                if (length(pooled) > 0)
+                    .("The difference between the mean of all regions and the reference was not ruled out either."))
+        },
+
+        # The sentence for one comparison that was not ruled out.
+        .openRowSentence = function(r, rows) {
+            margin <- self$options$bias_margin
             if (isTRUE(r$constant)) {
                 rel <- sprintf("%.1f", r$rel)
                 if (r$rel == 0) {
@@ -2398,6 +2517,26 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             if (isTRUE(r$prop_shown)) {
                 end <- private$.endValues(r)
                 ci <- end$ci
+                if (private$.levelBeyond(r)) {
+                    exact <- isTRUE(r$prop$exact_linear)
+                    first <- if (r$pooled) {
+                        if (exact) sprintf(.("The difference between the mean of all regions and the reference follows an exact linear relation with the level: %s where the mean of the two measurements is %s and %s at %s (no residual variance)."),
+                                           end$fit[1], end$at[1], end$fit[2], end$at[2])
+                        else sprintf(.("The difference between the mean of all regions and the reference changes with the level: an estimated %s where the mean of the two measurements is %s (90%% CI %s to %s) and %s at %s (90%% CI %s to %s)."),
+                                     end$fit[1], end$at[1], ci[1, 1], ci[1, 2], end$fit[2], end$at[2], ci[2, 1], ci[2, 2])
+                    } else if (isTRUE(r$pair)) {
+                        if (exact) sprintf(.("The difference between regions '%s' and '%s' follows an exact linear relation with the level: %s where the mean of the two measurements is %s and %s at %s (no residual variance)."),
+                                           r$name, r$comparator, end$fit[1], end$at[1], end$fit[2], end$at[2])
+                        else sprintf(.("The difference between regions '%s' and '%s' changes with the level: an estimated %s where the mean of the two measurements is %s (90%% CI %s to %s) and %s at %s (90%% CI %s to %s)."),
+                                     r$name, r$comparator, end$fit[1], end$at[1], ci[1, 1], ci[1, 2], end$fit[2], end$at[2], ci[2, 1], ci[2, 2])
+                    } else {
+                        if (exact) sprintf(.("The difference between region '%s' and the reference follows an exact linear relation with the level: %s where the mean of the two measurements is %s and %s at %s (no residual variance)."),
+                                           r$name, end$fit[1], end$at[1], end$fit[2], end$at[2])
+                        else sprintf(.("The difference between region '%s' and the reference changes with the level: an estimated %s where the mean of the two measurements is %s (90%% CI %s to %s) and %s at %s (90%% CI %s to %s)."),
+                                     r$name, end$fit[1], end$at[1], ci[1, 1], ci[1, 2], end$fit[2], end$at[2], ci[2, 1], ci[2, 2])
+                    }
+                    return(paste(first, private$.beyondSentence(r)))
+                }
                 if (isTRUE(r$end_equivalent)) {
                     rci <- r$rel_ci90
                     rel_str <- sprintf("%.1f", r$rel)
@@ -2494,9 +2633,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                             else
                                 .("Mean Spearman correlation with the reference = %s across %d regions, which is below your %s threshold."),
                             f3(metrics$overall_corr), length(ref_corr), correlation_threshold),
-                    if (metrics$overall_corr >= correlation_threshold && length(metrics$overall_ci) == 2 &&
-                        !is.na(metrics$overall_ci[1]) && metrics$overall_ci[1] < correlation_threshold)
-                        sprintf(.("Its 95%% CI extends down to %s, below the threshold."), f3(metrics$overall_ci[1])),
+                    private$.ciBelowText(metrics, correlation_threshold),
                     if (length(shown) > 0)
                         sprintf(.("Shown to be below the threshold on their own (upper 95%% limit below it): %s."),
                                 paste(vapply(shown, with_ci, ""), collapse = ", ")),
@@ -2540,12 +2677,16 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                                     sprintf(.("'%s' (r = %s, 95%% CI %s to %s)"), nm, f3(metrics$pair_corr[[nm]]), f3(ci[1]), f3(ci[2]))
                             }, ""), collapse = ", "))))
                 }
+                if (!metrics$has_reference && length(metrics$pair_corr) > 1) {
+                    ci_below <- private$.ciBelowText(metrics, correlation_threshold)
+                    if (!is.null(ci_below)) text <- paste(text, htmltools::htmlEscape(ci_below))
+                }
                 if (!is.null(unassessed_text)) text <- paste(text, htmltools::htmlEscape(unassessed_text))
                 li(.("Representativeness:"), text)
             }
 
             variability_item <- if (!is.na(metrics$within_cv) && isTRUE(metrics$ordinal)) {
-                li(.("Sampling Variability:"), sprintf(.("Within-case CV = %s%% (not graded: ordinal or binned values)"), sprintf("%.1f", metrics$within_cv)))
+                li(.("Sampling Variability:"), sprintf(.("Within-case CV = %s%% (not graded: ordinal or binned values)"), private$.fmtCV(metrics$within_cv, cv_threshold)))
             } else if (!is.na(metrics$within_cv)) {
                 # Same (thr/2, thr) bands as the reproducibility table.
                 # No "the median is within your threshold" rider: the median per-case
@@ -2555,7 +2696,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     if (metrics$within_cv <= cv_threshold / 2) .("Within-case CV = %s%% (Low variability)") else
                     if (metrics$within_cv <= cv_threshold) .("Within-case CV = %s%% (Moderate variability)") else
                     .("Within-case CV = %s%% (High variability)"),
-                    sprintf("%.1f", metrics$within_cv))
+                    private$.fmtCV(metrics$within_cv, cv_threshold))
                 li(.("Sampling Variability:"), text)
             } else {
                 li(.("Sampling Variability:"), .("Not available."))
@@ -2603,6 +2744,24 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                          else if (info$opposite) .("The regions are offset in opposite directions, so each needs its own calibration.")
                          else .("Calibrate the affected measurement against the reference before using it in its place."),
                     "</p>"),
+                level = paste0(
+                    "<p><strong>", .("Agreement not confirmed, the difference changes with the level:"), "</strong> ",
+                    if (metrics$has_reference && thresholds_met)
+                        sprintf(.("The correlation and CV thresholds (correlation \u2265 %s, CV \u2264 %s%%) are met, but a difference from the reference changes with the level and lies beyond the %s%% margin at one or both ends of the observed range, so agreement across the range is not supported."),
+                                correlation_threshold, cv_threshold, margin)
+                    else if (metrics$has_reference)
+                        sprintf(.("A difference from the reference changes with the level and lies beyond the %s%% margin at one or both ends of the observed range, so agreement across the range is not supported."), margin)
+                    else if (thresholds_met)
+                        sprintf(.("The correlation and CV thresholds (correlation \u2265 %s, CV \u2264 %s%%) are met, but a difference between regions changes with the level and lies beyond the %s%% margin at one or both ends of the observed range, so agreement across the range is not supported."),
+                                correlation_threshold, cv_threshold, margin)
+                    else
+                        sprintf(.("A difference between regions changes with the level and lies beyond the %s%% margin at one or both ends of the observed range, so agreement across the range is not supported."), margin),
+                    " ", .("It is not graded as a material systematic difference, because unequal measurement error can exaggerate a slope, and no single correction removes it."),
+                    " ", if (metrics$has_reference)
+                        .("Calibrate the affected measurement across the range of the marker before using it in place of the reference; see the Sampling Bias Analysis table.")
+                    else
+                        .("Resolve the difference across the range of the marker before using the regions interchangeably; see the Sampling Bias Analysis table."),
+                    " ", caveat, "</p>"),
                 ordinal = paste0(
                     "<p><strong>", .("Not graded:"), "</strong> ",
                     .("The measurements look like an ordinal score or coarsely binned values (only a few whole-number values), so no sampling verdict is given: the CV and the percentage-difference margin assume a finely measured continuous scale. Assess agreement of an ordinal score with weighted kappa or the proportion of cases in the same category."),
@@ -2651,7 +2810,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             # Severity is carried by the box border; the text inherits the theme
             # colour (orange text was 2.0:1 on the light theme, and the scope
             # caveat used to be coloured green like reassurance).
-            border <- switch(verdict, bias = "#dc2626", inadequate = "#dc2626",
+            border <- switch(verdict, bias = "#dc2626", inadequate = "#dc2626", level = "#d97706",
                              moderate = "#d97706", met_uncertain = "#d97706", met = "#16a34a", "#6b7280")
             paste0(
                 "<h4>", .("Key Findings:"), "</h4>",
@@ -2680,7 +2839,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             # it told a study that met the CV threshold to take more regions).
             sampling_item <- if (verdict == "ordinal") {
                 .("No regions-per-case advice is given for an ordinal score or binned values, because it rests on the CV.")
-            } else if (verdict == "bias") {
+            } else if (verdict %in% c("bias", "level")) {
                 .("A systematic difference is present, and averaging more regions removes neither an offset nor a difference that changes with the level. Address the systematic difference first.")
             } else if (verdict == "insufficient" || is.null(single) || is.na(single)) {
                 .("Insufficient data for a sampling recommendation.")
@@ -2774,6 +2933,10 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 # One comparison has no mean of all regions and no adjustment (both
                 # used to be described whatever ran).
                 if (isTRUE(metrics$reference_constant) || length(rows) == 0) NULL
+                # Ordinal or binned values: the margin rules were not applied, so the
+                # Methods must not describe them (review 2026-12-23, IH-C).
+                else if (isTRUE(metrics$ordinal))
+                    .("Systematic differences were described with paired mean differences (95% CI) and Bland-Altman 95% limits of agreement; the percentage-margin rules were not applied, because the measurements looked like an ordinal score or coarsely binned values.")
                 else if (has_reference && k == 1)
                     sprintf(.("Systematic differences from the reference measurement were assessed with a paired t-test (mean difference with 95%% CI) and Bland-Altman 95%% limits of agreement. With a margin of %s%% of the reference mean, a difference was ruled out when its 90%% CI lay within the margin (two one-sided tests) and considered material when its 95%% CI lay entirely beyond it; the CIs of the percentage difference are Fieller intervals, which allow for the uncertainty in the reference mean."), margin)
                 else if (has_reference)
@@ -2803,10 +2966,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                             else
                                 .("The mean Spearman correlation between regional and reference measurements was %s (range %s to %s across regions), below the %s threshold set for this analysis."),
                             f3(metrics$overall_corr), f3(min(ref_corr)), f3(max(ref_corr)), correlation_threshold),
-                    if (metrics$overall_corr >= correlation_threshold && length(metrics$overall_ci) == 2 &&
-                        !is.na(metrics$overall_ci[1]) && metrics$overall_ci[1] < correlation_threshold)
-                        sprintf(.("The lower 95%% confidence limit of the mean correlation (%s) is below that threshold."),
-                                f3(metrics$overall_ci[1])),
+                    private$.ciBelowText(metrics, correlation_threshold),
                     if (length(shown) > 0)
                         sprintf(.("The correlation of region(s) %s was shown to be below the threshold (upper 95%% confidence limit below it)."),
                                 paste(sprintf("'%s'", shown), collapse = ", "))),
@@ -2864,6 +3024,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                                         .("The mean Spearman correlation between regional measurements was %s, below the %s threshold set for this analysis."),
                                     f3(metrics$overall_corr), correlation_threshold)
                         },
+                        if (length(pair_corr) > 1) private$.ciBelowText(metrics, correlation_threshold),
                         if (length(shown) > 0)
                             sprintf(.("The correlation of the region pair(s) %s was shown to be below the threshold (upper 95%% confidence limit below it)."),
                                     paste(sprintf("'%s'", shown), collapse = ", "))),
@@ -2890,7 +3051,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     .("The ICC was computed on the %d cases with every measurement."), as.integer(metrics$icc_n)))
 
             variability_sentence <- if (!is.null(metrics$within_cv) && !is.na(metrics$within_cv) && isTRUE(metrics$ordinal)) {
-                sprintf(.("The within-case CV was %s%%; it was not graded, because the measurements looked like an ordinal score or coarsely binned values."), sprintf("%.1f", metrics$within_cv))
+                sprintf(.("The within-case CV was %s%%; it was not graded, because the measurements looked like an ordinal score or coarsely binned values."), private$.fmtCV(metrics$within_cv, cv_threshold))
             } else if (!is.null(metrics$within_cv) && !is.na(metrics$within_cv)) {
                 sprintf(
                     if (metrics$within_cv <= cv_threshold / 2)
@@ -2899,7 +3060,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                         .("Sampling variability was moderate (within-case CV = %s%%).")
                     else
                         .("Sampling variability was high (within-case CV = %s%%)."),
-                    sprintf("%.1f", metrics$within_cv))
+                    private$.fmtCV(metrics$within_cv, cv_threshold))
             } else {
                 .("Sampling variability could not be estimated.")
             }
@@ -2931,6 +3092,10 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                                    signif(correlation_threshold - 0.2, 6), signif(cv_threshold * 1.5, 6)),
                 inadequate = .("The sampling approach did not meet the predefined quality criteria."),
                 ordinal = .("No sampling verdict was given, because the measurements looked like an ordinal score or coarsely binned values and the CV and percentage-difference criteria assume a finely measured continuous scale."),
+                level = if (has_reference)
+                        .("A difference from the reference changed with the level and lay beyond the margin at one or both ends of the observed range, so agreement across the range was not supported, whatever the correlation and CV; a slope alone was not graded as material.")
+                      else
+                        .("A difference between regions changed with the level and lay beyond the margin at one or both ends of the observed range, so agreement across the range was not supported, whatever the correlation and CV; a slope alone was not graded as material."),
                 .("Data were insufficient to evaluate overall sampling quality against predefined criteria."))
 
             clinical_sentence <- if (verdict == "bias" && !has_reference) {
@@ -2946,6 +3111,10 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                         .("In this dataset the mean of all regions is systematically offset from the reference, although no single region is materially offset on its own."),
                     if (info$opposite) .("The regions are offset in opposite directions, so each needs its own calibration.")),
                     collapse = " ")
+            } else if (verdict == "level" && has_reference) {
+                .("In this dataset a regional measurement differs from the reference by an amount that changes with the level, so it should be calibrated across the range of the marker before being used in its place.")
+            } else if (verdict == "level") {
+                .("In this dataset the regions differ by an amount that changes with the level, so they should not be used interchangeably until the difference is resolved across the range of the marker.")
             } else if (verdict == "ordinal") {
                 .("In this dataset the measurements looked like an ordinal score or coarsely binned values, so their agreement should be judged with weighted kappa or category agreement rather than with the CV.")
             } else if (verdict == "met_uncertain") {
@@ -3010,6 +3179,11 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                         sprintf(.("The mean of all regions is offset from the reference by more than the %s%% margin, although no single region is materially offset on its own."), margin),
                     private$.assessmentPointer()))
             }
+            if (identical(private$.verdict(metrics, cv_threshold, correlation_threshold), "level"))
+                private$.addNotice("WARNING", .("Difference changes with the level"), paste(
+                    sprintf(.("A difference between measurements changes with the level and lies beyond the %s%% margin at one or both ends of the observed range, so agreement across the range is not supported. It is not graded as material, because unequal measurement error can exaggerate a slope."),
+                            self$options$bias_margin),
+                    private$.assessmentPointer()))
             if (isTRUE(self$options$generate_recommendations) && !isTRUE(self$options$showInterpretation))
                 private$.addNotice("INFO", .("Recommendations not shown"),
                     .("Clinical recommendations are shown inside the clinical interpretation; tick Clinical interpretation under Output Options to see them."))
@@ -3092,7 +3266,9 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                     .("Intraclass correlation ICC(2,1), absolute agreement, two-way random effects, with the F-based 95% CI of McGraw & Wong (1996); the consistency form ICC(3,1) is shown beside it.")
                   else .("An intraclass correlation could not be estimated from these data.")),
                 li(.("Variability:"), .("Coefficient of variation per case (SD / mean of the case's measurements), combined over cases as a root mean square (the within-case CV); cases whose mean is near zero are left out.")),
-                li(.("Systematic difference:"), sprintf(
+                li(.("Systematic difference:"), if (isTRUE(metrics$ordinal))
+                    .("Paired mean differences with their 95% CIs and Bland-Altman 95% limits of agreement. The percentage-margin rules (ruled out, material) were not applied, because the measurements look like an ordinal score or coarsely binned values.")
+                  else sprintf(
                     if (metrics$has_reference && metrics$n_biopsies == 1)
                         .("Paired t-test of region minus reference, with the 95%% CI of the mean difference and Bland-Altman 95%% limits of agreement. With a margin of %s%% of the reference mean, a difference is ruled out when its 90%% CI lies within the margin (two one-sided tests) and material when its 95%% CI lies entirely beyond it; otherwise it is inconclusive. The CI of the percentage difference is a Fieller interval.")
                     else if (metrics$has_reference)
@@ -3157,6 +3333,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 block(.("Verdicts"), "#6b7280", c(
                     entry(.("Agreement thresholds met:"), .("The correlation and CV thresholds you set are met, every region's correlation reaches the correlation threshold as a point estimate, and the average difference of every comparison was shown to lie within your margin (90% CI inside it); a difference that changes with the level must also lie within it at both ends of the range. If the thresholds are met on average but a region falls short or a difference was not ruled out, the verdict is 'met, not confirmed'. Either way this is average agreement: individual cases can differ by as much as the limits of agreement.")),
                     entry(.("Moderate sampling:"), .("The thresholds are met only after relaxing them to the correlation threshold minus 0.2 and 1.5 times the CV threshold. This band is a heuristic of this analysis, not a published criterion.")),
+                    entry(.("Agreement not confirmed, the difference changes with the level:"), .("A difference that changes with the level (the slopes against both measurements and against their mean agree in direction) lies beyond your margin at one or both ends of the observed range. It is not graded as material, because unequal measurement error can exaggerate a slope, but agreement across the range is not supported, so the thresholds cannot be reported as met.")),
                     entry(.("Not adequate for substitution:"), .("A systematic difference was shown to exceed your margin (Bonferroni-adjusted CI entirely beyond it); correlation and CV cannot rescue it.")))),
                 block(.("IHC terms"), "#805ad5", c(
                     entry(.("Spatial heterogeneity:"), .("Variation in biomarker expression across regions of the same tumor.")),
@@ -3186,6 +3363,7 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 met_uncertain = paste(.("Overall: the regional measurements met your correlation and variability thresholds on average, but agreement was not confirmed."), private$.assessmentPointer()),
                 moderate = .("Overall: the regional measurements met your thresholds only after relaxing them, so a single region may not represent the case well."),
                 inadequate = .("Overall: the regional measurements did not meet your agreement thresholds."),
+                level = paste(.("Overall: agreement was not confirmed, because a difference between measurements changes with the level and lies beyond your margin at one or both ends of the observed range."), private$.assessmentPointer()),
                 ordinal = .("Overall: no verdict, because the measurements look like an ordinal score or coarsely binned values and the thresholds of this analysis assume a finely measured continuous scale."),
                 bias = if (!metrics$has_reference && !is.null(info$culprit))
                         sprintf(.("Overall: region '%s' differs systematically from the other regions, so the regions cannot be used interchangeably."), info$culprit)
@@ -3204,17 +3382,17 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
                 # verdict ("almost all ... not from which measurement was used" sat
                 # under a bias headline).
                 template <- switch(private$.iccBand(icc_value),
-                    excellent = .("Excellent reliability band (ICC = %.2f)."),
-                    good = .("Good reliability band (ICC = %.2f)."),
-                    moderate = .("Moderate reliability band (ICC = %.2f)."),
-                    poor = .("Poor reliability band (ICC = %.2f)."))
+                    excellent = .("Excellent reliability band (ICC = %.3f)."),
+                    good = .("Good reliability band (ICC = %.3f)."),
+                    moderate = .("Moderate reliability band (ICC = %.3f)."),
+                    poor = .("Poor reliability band (ICC = %.3f)."))
                 paste0("<li><strong>", .("Agreement Level:"), "</strong> ", sprintf(template, icc_value), "</li>")
             } else if (is_icc) {
                 template <- switch(private$.iccBand(icc_value),
-                    excellent = .("Excellent (ICC = %.2f): almost all of the variation in scores comes from differences between cases, not from which measurement was used."),
-                    good = .("Good (ICC = %.2f): most of the variation in scores comes from differences between cases rather than from which measurement was used."),
-                    moderate = .("Moderate (ICC = %.2f): a substantial part of the variation in scores comes from which measurement was used."),
-                    poor = .("Poor (ICC = %.2f): much of the variation in scores comes from which measurement was used rather than from differences between cases."))
+                    excellent = .("Excellent (ICC = %.3f): almost all of the variation in scores comes from differences between cases, not from which measurement was used."),
+                    good = .("Good (ICC = %.3f): most of the variation in scores comes from differences between cases rather than from which measurement was used."),
+                    moderate = .("Moderate (ICC = %.3f): a substantial part of the variation in scores comes from which measurement was used."),
+                    poor = .("Poor (ICC = %.3f): much of the variation in scores comes from which measurement was used rather than from differences between cases."))
                 paste0("<li><strong>", .("Agreement Level:"), "</strong> ", sprintf(template, icc_value), "</li>")
             } else {
                 paste0("<li><strong>", .("Agreement Level:"), "</strong> ",
@@ -3223,16 +3401,16 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
 
             variability_sentence <- if (!is.na(within_cv) && isTRUE(metrics$ordinal)) {
                 paste0("<li><strong>", .("Variability:"), "</strong> ",
-                       sprintf(.("CV = %.1f%%, not graded because the measurements look like an ordinal score or coarsely binned values."), within_cv), "</li>")
+                       sprintf(.("CV = %s%%, not graded because the measurements look like an ordinal score or coarsely binned values."), private$.fmtCV(within_cv, cv_thr)), "</li>")
             } else if (!is.na(within_cv)) {
                 template <- if (within_cv <= cv_thr / 2) {
-                    .("Low (CV = %.1f%%, graded against your %s%% threshold) - measurements of the same case were consistent.")
+                    .("Low (CV = %s%%, graded against your %s%% threshold) - measurements of the same case were consistent.")
                 } else if (within_cv <= cv_thr) {
-                    .("Moderate (CV = %.1f%%, graded against your %s%% threshold) - measurements of the same case varied moderately.")
+                    .("Moderate (CV = %s%%, graded against your %s%% threshold) - measurements of the same case varied moderately.")
                 } else {
-                    .("High (CV = %.1f%%, graded against your %s%% threshold) - measurements of the same case varied substantially.")
+                    .("High (CV = %s%%, graded against your %s%% threshold) - measurements of the same case varied substantially.")
                 }
-                paste0("<li><strong>", .("Variability:"), "</strong> ", sprintf(template, within_cv, private$.fmtNum(cv_thr)), "</li>")
+                paste0("<li><strong>", .("Variability:"), "</strong> ", sprintf(template, private$.fmtCV(within_cv, cv_thr), private$.fmtNum(cv_thr)), "</li>")
             } else {
                 paste0("<li><strong>", .("Variability:"), "</strong> ",
                        .("Not available - insufficient data to estimate variability."), "</li>")
@@ -3242,18 +3420,18 @@ ihcheterogeneityClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cl
             correlation_sentence <- if (length(shown) > 0 && !isTRUE(metrics$has_reference)) {
                 weakest <- shown[which.min(metrics$pair_corr[shown])]
                 paste0("<li><strong>", .("Correlation:"), "</strong> ", htmltools::htmlEscape(sprintf(
-                    .("The weakest pair of regions, '%s', correlated %.2f, shown to be below your %.2f threshold; the average was %.2f."),
+                    .("The weakest pair of regions, '%s', correlated %.3f, shown to be below your %.2f threshold; the average was %.3f."),
                     weakest, metrics$pair_corr[[weakest]], cor_thr, metrics$overall_corr)), "</li>")
             } else if (length(shown) > 0) {
                 # The statistic the verdict grades, not only the mean.
                 weakest <- shown[which.min(metrics$ref_corr[shown])]
                 paste0("<li><strong>", .("Correlation:"), "</strong> ", htmltools::htmlEscape(sprintf(
-                    .("The weakest region, '%s', correlated %.2f with the reference, shown to be below your %.2f threshold; the average was %.2f."),
+                    .("The weakest region, '%s', correlated %.3f with the reference, shown to be below your %.2f threshold; the average was %.3f."),
                     weakest, metrics$ref_corr[[weakest]], cor_thr, metrics$overall_corr)), "</li>")
             } else if (!is.na(metrics$overall_corr)) {
                 paste0("<li><strong>", .("Correlation:"), "</strong> ", sprintf(
-                    if (metrics$overall_corr >= cor_thr) .("Average correlation of %.2f, which meets your %.2f threshold.")
-                    else .("Average correlation of %.2f, below your %.2f threshold."),
+                    if (metrics$overall_corr >= cor_thr) .("Average correlation of %.3f, which meets your %.2f threshold.")
+                    else .("Average correlation of %.3f, below your %.2f threshold."),
                     metrics$overall_corr, cor_thr), "</li>")
             } else {
                 paste0("<li><strong>", .("Correlation:"), "</strong> ",

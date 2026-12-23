@@ -1569,6 +1569,17 @@ diagnosticmetaClass <- R6::R6Class(
                 p_value = NULL
             )))
 
+            # A test below chance as coded is almost always swapped columns or an
+            # inverted positive call; without this the table simply reads as a
+            # "useless test" (DM-L1, 2026-12-23).
+            if (is.finite(pooled_dor) && pooled_dor < 1) {
+                below_txt <- .("Pooled sensitivity plus specificity is below 1 (diagnostic odds ratio below 1): the test performs worse than chance as coded. Check the TP/FP/FN/TN column assignment and that a positive result means disease present.")
+                private$.addNotice(
+                    if (is.finite(lr_ci$dor[2]) && lr_ci$dor[2] < 1) "STRONG_WARNING" else "WARNING",
+                    .("Test performs below chance"), below_txt)
+                bivariate_table$setNote("below_chance", below_txt)
+            }
+
             bivariate_table$setNote("method", sprintf(.("Reitsma bivariate model, %s estimation."),
                 private$.methodTitle(method_used)))
         },
@@ -2271,6 +2282,17 @@ diagnosticmetaClass <- R6::R6Class(
                         metareg_table$setNote(paste0("small_sample_", key), sprintf(
                             .("%s meta-regression on %d studies with a covariate contributing %d model parameter(s) (%d residual degrees of freedom). The usual recommendation is at least 10 studies per covariate, so estimates may be unstable and confidence intervals unreliable. Report this as exploratory only."),
                             measure, nrow(data), n_param, resid_df))
+                    }
+                    # A level's contrast is only as good as the studies in it:
+                    # one PET study among 20 gave a plain-looking coefficient
+                    # with nothing saying it was one study (DM-L2, 2026-12-23).
+                    if (is.factor(data$covariate) || is.character(data$covariate)) {
+                        lvl_n <- table(as.character(data$covariate))
+                        sparse <- names(lvl_n)[lvl_n < 3]
+                        if (length(sparse) > 0)
+                            metareg_table$setNote(paste0("sparse_level_", key), sprintf(
+                                .("%s meta-regression: covariate level(s) with fewer than 3 studies - %s. Their coefficients rest on these few studies only and should not be interpreted on their own."),
+                                measure, paste(sprintf("%s (%d)", names(lvl_n)[lvl_n < 3], lvl_n[lvl_n < 3]), collapse = ", ")))
                     }
 
                     fit_mr_once <- function(ctrl = list()) {

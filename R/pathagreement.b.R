@@ -196,7 +196,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 if (length(vars) < 2 || is.null(self$data) || !all(vars %in% names(self$data))) {
                     return()
                 }
-                dm <- private$.dropMetadataRows(self$data[vars])
+                dm <- .paMergeOrdinalLevels(private$.dropMetadataRows(self$data[vars]))$data
                 kept <- which(!private$.metadataRowFlags())[complete.cases(dm)]
                 dm <- dm[complete.cases(dm), , drop = FALSE]
                 n <- nrow(dm)
@@ -436,13 +436,18 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         cases = partial_n,
                         raters = private$.n_raters,
                         categories = length(private$.categories),
-                        overall_agreement = NaN,
+                        # "" is a blank cell; NaN rendered as the text "NaN"
+                        overall_agreement = "",
                         primary_method = if (self$options$multiraterMethod == "krippendorff") {
                             .("Krippendorff's Alpha")
                         } else {
                             .("Pairwise available-case analysis")
                         }
                     ))
+                    self$results$overviewTable$addFootnote(rowNo = 1, col = "overall_agreement",
+                        .("Not defined: no case was rated by every rater."))
+                    self$results$overviewTable$setNote("population",
+                        .("No case was rated by every rater, so Cases counts the cases with at least two ratings."))
                     private$.accumulateMessage(
                         .("No case is complete across all selected raters. Requested analyses that support partially observed ratings used the available data; analyses requiring jointly complete rows were skipped."),
                         severity = "strong_warning"
@@ -672,6 +677,9 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 } else {
                     private$.rater_metadata <- NULL
                 }
+                # Raters on one ordered scale that some did not fully use are put on
+                # the merged scale, so every estimator reads the same levels.
+                data_subset <- .paMergeOrdinalLevels(data_subset)$data
 
                 # Check for missing data warnings
                 original_n <- nrow(data_subset)
@@ -754,7 +762,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 primary_method <- if (self$options$multiraterMethod == "krippendorff") {
                     .("Krippendorff's Alpha")
                 } else if (private$.n_raters == 2 || self$options$multiraterMethod == "cohen") {
-                    .("Cohen's Kappa")
+                    private$.cohenLabel(private$.appliedKappaWeight())
                 } else if (self$options$exct) {
                     .("Conger's Kappa")
                 } else {
@@ -790,6 +798,28 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         }
                     }
                 }
+
+                # Say when the primary coefficient used more cases than the Cases
+                # column (jointly complete rows): Krippendorff's alpha keeps partially
+                # rated cases, pairwise Cohen keeps every case rated by both of a pair.
+                population_note <- NULL
+                method <- self$options$multiraterMethod
+                kripp_n <- if (is.null(private$.kripp_data_matrix)) 0L else nrow(private$.kripp_data_matrix)
+                if (method == "krippendorff" && kripp_n > total_cases) {
+                    population_note <- if (total_cases == 1) {
+                        .fmt(.("Cases counts the 1 case rated by every rater; Krippendorff's alpha used {used} cases with at least two ratings."),
+                             used = kripp_n)
+                    } else {
+                        .fmt(.("Cases counts the {complete} cases rated by every rater; Krippendorff's alpha used {used} cases with at least two ratings."),
+                             complete = total_cases, used = kripp_n)
+                    }
+                } else if (method == "cohen" && private$.n_raters > 2 &&
+                           any(apply(utils::combn(private$.n_raters, 2), 2, function(index) {
+                               sum(stats::complete.cases(private$.available_data_matrix[, index, drop = FALSE]))
+                           }) > total_cases)) {
+                    population_note <- .("Cases counts the cases rated by every rater; each pairwise Cohen's kappa row uses every case rated by both raters of its pair (pair sizes are listed under Kappa Statistics).")
+                }
+                self$results$overviewTable$setNote("population", population_note)
 
                 # Populate overview table
                 overview <- self$results$overviewTable
@@ -953,7 +983,11 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     if (!private$.commonOrdinalScale(private$.data_matrix)) {
                         # Instead of error, fallback to unweighted kappa with explanation
                         wght <- "unweighted"
-                        private$.accumulateMessage(.("Weighted kappa requires ordered factors with the same category levels in the same order. Analysis reverted to unweighted kappa."))
+                        if (all(vapply(private$.data_matrix, is.ordered, logical(1)))) {
+                            private$.accumulateMessage(.("Weighted kappa needs one shared ordered scale, and the raters' category orders could not be combined into one (see the message on category order). Analysis reverted to unweighted kappa."))
+                        } else {
+                            private$.accumulateMessage(.("Weighted kappa requires ordered factors with the same category levels in the same order. Analysis reverted to unweighted kappa."))
+                        }
                         interpretation_note <- .("Note: The ordered category scale was not consistent across raters, so unweighted kappa was used.")
                     } else {
                         interpretation_note <- ""
@@ -992,8 +1026,9 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 # Add to table
+                table$setNote("weights", private$.weightsNote(wght))
                 table$setRow(rowKey = "cohens", values = list(
-                    method = .("Cohen's Kappa"),
+                    method = private$.cohenLabel(wght),
                     kappa = result$value,
                     se = se_value,
                     ci_lower = ci_lower,
@@ -1030,10 +1065,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             table$setRow(
                                 rowKey = paste0("cohens_", i, "_", j),
                                 values = list(
-                                    method = .fmt(
-                                        .("Cohen's Kappa: {first} vs {second}"),
-                                        first = nm[i], second = nm[j]
-                                    ),
+                                    method = private$.cohenLabel(wght, nm[i], nm[j]),
                                     kappa = "",
                                     se = "",
                                     ci_lower = "",
@@ -1050,10 +1082,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             table$setRow(
                                 rowKey = paste0("cohens_", i, "_", j),
                                 values = list(
-                                    method = .fmt(
-                                        .("Cohen's Kappa: {first} vs {second}"),
-                                        first = nm[i], second = nm[j]
-                                    ),
+                                    method = private$.cohenLabel(wght, nm[i], nm[j]),
                                     kappa = "",
                                     se = "",
                                     ci_lower = "",
@@ -1082,10 +1111,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         table$setRow(
                             rowKey = paste0("cohens_", i, "_", j),
                             values = list(
-                                method = .fmt(
-                                    .("Cohen's Kappa: {first} vs {second}"),
-                                    first = nm[i], second = nm[j]
-                                ),
+                                method = private$.cohenLabel(wght, nm[i], nm[j]),
                                 kappa = res$value,
                                 se = se_value,
                                 ci_lower = ci_lower,
@@ -1104,6 +1130,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         counts = paste(pair_sizes, collapse = "; ")
                     )
                 )
+                table$setNote("weights", private$.weightsNote(wght))
             },
 
             # Krippendorff's Alpha as primary method
@@ -2094,6 +2121,35 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 all(vapply(dm, function(col) identical(levels(col), reference), logical(1)))
             },
 
+            # Kappa weights actually applied to Cohen's kappa on these ratings:
+            # linear/quadratic weights need one shared ordered scale.
+            .appliedKappaWeight = function(dm = private$.data_matrix) {
+                w <- self$options$wght
+                if (w %in% c("equal", "squared") && private$.commonOrdinalScale(dm)) w else "unweighted"
+            },
+
+            # Name of the two-rater coefficient, so a weighted kappa is never shown
+            # under the unweighted name (tables, plots, summary, report).
+            .cohenLabel = function(weight, first = NULL, second = NULL) {
+                if (is.null(first)) {
+                    return(switch(weight,
+                        equal = .("Weighted Kappa (linear weights)"),
+                        squared = .("Weighted Kappa (quadratic weights)"),
+                        .("Cohen's Kappa")))
+                }
+                switch(weight,
+                    equal = .fmt(.("Weighted Kappa (linear weights): {first} vs {second}"), first = first, second = second),
+                    squared = .fmt(.("Weighted Kappa (quadratic weights): {first} vs {second}"), first = first, second = second),
+                    .fmt(.("Cohen's Kappa: {first} vs {second}"), first = first, second = second))
+            },
+
+            .weightsNote = function(weight) {
+                switch(weight,
+                    equal = .("Linear (equal-spacing) weighted kappa: a disagreement of d categories on the k-category ordered scale receives credit 1 - d/(k - 1). Unused declared categories count towards k."),
+                    squared = .("Quadratic (Fleiss-Cohen) weighted kappa: a disagreement of d categories on the k-category ordered scale receives credit 1 - (d/(k - 1))^2. Unused declared categories count towards k."),
+                    NULL)
+            },
+
             # Krippendorff's alpha, shared by the primary-method row and the
             # dedicated table, via irr::kripp.alpha() on a raters x units NUMERIC
             # matrix. Checked against Krippendorff's (2011) published worked example
@@ -2120,11 +2176,21 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     method <- "nominal"
                     downgraded <- FALSE
                     if (!quiet) {
-                        if (requested %in% c("interval", "ratio")) {
+                        if (requested %in% c("interval", "ratio") && ncol(dm) > 0 &&
+                            all(vapply(dm, is.ordered, logical(1)))) {
+                            private$.accumulateMessage(.fmt(
+                                .("{scale} Krippendorff's alpha requires numeric categories; these rating variables are ordered text categories, and ordinal alpha in their place needs one shared ordered scale, which the raters' category orders could not form (see the message on category order). Nominal alpha is reported."),
+                                scale = private$.krippScaleLabel(requested)
+                            ))
+                        } else if (requested %in% c("interval", "ratio")) {
                             private$.accumulateMessage(.fmt(
                                 .("{scale} Krippendorff's alpha requires numeric categories with an ordering; these rating variables are unordered text categories, so nominal alpha is reported."),
                                 scale = private$.krippScaleLabel(requested)
                             ))
+                        } else if (ncol(dm) > 0 && all(vapply(dm, is.ordered, logical(1)))) {
+                            private$.accumulateMessage(
+                                .("Ordinal Krippendorff's alpha needs one shared ordered scale, and the raters' category orders could not be combined into one (see the message on category order), so nominal alpha is reported.")
+                            )
                         } else {
                             private$.accumulateMessage(
                                 .("Ordinal Krippendorff's alpha needs an order: the rating variables are unordered text categories, so nominal alpha is reported. Set the variables' measure type to Ordinal in jamovi, with the levels in clinical order, to obtain ordinal alpha.")
@@ -2227,10 +2293,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 dm <- private$.available_data_matrix
                 nm <- private$.rater_names
                 n <- private$.n_raters
-                wght <- self$options$wght
-                if (!private$.commonOrdinalScale(dm)) {
-                    wght <- "unweighted"
-                }
+                wght <- private$.appliedKappaWeight(dm)
                 zc <- qnorm(0.975)
 
                 out <- list()
@@ -2313,6 +2376,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     ))
                 }
                 tbl$setNote("ci", .("Confidence intervals use the non-null asymptotic standard error (vcd::Kappa), which is the appropriate standard error for an interval; a blank interval means the rating table was degenerate."))
+                tbl$setNote("weights", private$.weightsNote(private$.appliedKappaWeight(private$.available_data_matrix)))
                 tbl$setNote("p", .("Each p-value tests kappa = 0 for one pair and is not adjusted for multiple comparisons; judge pairs by their kappa and confidence interval."))
                 tbl$setNote(
                     "pairwise_n",
@@ -2589,13 +2653,15 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                 # Create pairwise agreement matrix
                 n_raters <- private$.n_raters
                 rater_names <- private$.rater_names
-                agreement_matrix <- matrix(1, nrow = n_raters, ncol = n_raters)
+                # The diagonal (a rater with itself) is not an estimate; it is left
+                # empty so kappa = 1 does not anchor the colour scale.
+                agreement_matrix <- matrix(NA_real_, nrow = n_raters, ncol = n_raters)
                 rownames(agreement_matrix) <- rater_names
                 colnames(agreement_matrix) <- rater_names
 
                 # Weighted kappa only for ordinal ratings, as in the kappa table; on
                 # nominal categories the weights imposed an order that does not exist.
-                heatmap_weight <- if (private$.commonOrdinalScale(private$.available_data_matrix)) self$options$wght else "unweighted"
+                heatmap_weight <- private$.appliedKappaWeight(private$.available_data_matrix)
 
                 # Fill matrix with pairwise kappa values
                 for (i in 1:(n_raters - 1)) {
@@ -2634,8 +2700,16 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                 # Add text labels if heatmapDetails is enabled
                 if (self$options$heatmapDetails) {
-                    p <- p + geom_text(aes(label = round(value, 3)), color = "black", size = 3)
+                    p <- p + geom_text(aes(label = ifelse(is.na(value), "", round(value, 3))), color = "black", size = 3)
                 }
+
+                # Fixed limits: an auto-ranged scale painted the lowest observed pair
+                # (e.g. kappa 0.64) in the colour of "no agreement".
+                kappa_limits <- c(min(0, suppressWarnings(min(melted_matrix$value, na.rm = TRUE))), 1)
+                legend_name <- switch(heatmap_weight,
+                    equal = .("Linear-weighted kappa"),
+                    squared = .("Quadratic-weighted kappa"),
+                    .("Cohen's kappa"))
 
                 # Apply color scale based on theme
                 if (identical(self$options$heatmapTheme, "jamovi")) {
@@ -2643,13 +2717,16 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     # kappa is drawn in one hue: white up to the palette's first colour.
                     pal <- if (!is.null(theme) && !is.null(theme$palette)) theme$palette else "jmv"
                     p <- p + ggplot2::scale_fill_gradient(low = "white",
-                        high = jmvcore::colorPalette(1, pal, "color"), name = .("Kappa"))
+                        high = jmvcore::colorPalette(1, pal, "color"), name = legend_name,
+                        limits = kappa_limits, na.value = "grey90")
                 } else if (self$options$heatmapTheme %in% c("viridis", "plasma", "cividis")) {
-                    p <- p + scale_fill_viridis_c(option = self$options$heatmapTheme, name = .("Kappa"))
+                    p <- p + scale_fill_viridis_c(option = self$options$heatmapTheme, name = legend_name,
+                        limits = kappa_limits, na.value = "grey90")
                 } else {
                     p <- p + scale_fill_gradient2(
                         low = theme_colors$low, mid = theme_colors$mid,
-                        high = theme_colors$high, midpoint = 0.5, name = .("Kappa")
+                        high = theme_colors$high, midpoint = 0.5, name = legend_name,
+                        limits = kappa_limits, na.value = "grey90"
                     )
                 }
 
@@ -2731,7 +2808,10 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                         drop = TRUE, name = .("Agreement")) +
                     ggplot2::scale_x_continuous(limits = c(min(-0.05, min(res$lo, na.rm = TRUE)), 1)) +
                     ggplot2::labs(
-                        title = .("Cohen's Kappa by Rater Pair"),
+                        title = switch(private$.appliedKappaWeight(private$.available_data_matrix),
+                            equal = .("Linear-Weighted Kappa by Rater Pair"),
+                            squared = .("Quadratic-Weighted Kappa by Rater Pair"),
+                            .("Cohen's Kappa by Rater Pair")),
                         subtitle = .("95% CI; dotted lines: Landis & Koch cutoffs"),
                         x = .("Kappa"), y = NULL
                     ) +
@@ -3528,6 +3608,40 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     }
                 }
 
+                # All raters ordered: report the merged scale, or why one cannot be
+                # formed. Unordered ratings keep the messages below unchanged.
+                merge <- .paMergeOrdinalLevels(vdata[var_names])
+                if (merge$status != "not_ordinal") {
+                    inconsistent_vars <- c()
+                    inconsistent_order_vars <- c()
+                }
+                if (merge$status == "merged") {
+                    lacking <- vapply(seq_along(var_names), function(i) {
+                        miss <- merge$missing[[i]]
+                        if (length(miss)) paste0(var_names[i], ": ", paste(miss, collapse = ", ")) else NA_character_
+                    }, character(1))
+                    private$.accumulateMessage(.fmt(
+                        .("Not every rater used every ordered category, so all raters were analyzed on one shared ordered scale ({scale}). Categories a rater never used: {missing}."),
+                        scale = paste(merge$scale, collapse = " < "),
+                        missing = paste(stats::na.omit(lacking), collapse = "; ")
+                    ), severity = "info")
+                } else if (merge$status == "conflict") {
+                    private$.accumulateMessage(.fmt(
+                        .("{rater2} uses a different category order from {rater1}: {rater1} places {level1} before {level2}, but {rater2} places {level2} before {level1}. Weighted kappa, ordinal Krippendorff's alpha, ICC and Gwet's AC2 therefore use nominal scoring."),
+                        rater1 = merge$detail$rater1, rater2 = merge$detail$rater2,
+                        level1 = merge$detail$level1, level2 = merge$detail$level2
+                    ), severity = "strong_warning")
+                } else if (merge$status == "undetermined") {
+                    private$.accumulateMessage(.fmt(
+                        .("No rater used both {level1} and {level2}, so their order on a shared ordered scale is not defined. Weighted kappa, ordinal Krippendorff's alpha, ICC and Gwet's AC2 therefore use nominal scoring."),
+                        level1 = merge$detail$level1, level2 = merge$detail$level2
+                    ), severity = "strong_warning")
+                } else if (merge$status == "cycle") {
+                    private$.accumulateMessage(
+                        .("The raters' ordered category scales cannot be combined into one order. Weighted kappa, ordinal Krippendorff's alpha, ICC and Gwet's AC2 therefore use nominal scoring."),
+                        severity = "strong_warning")
+                }
+
                 if (length(inconsistent_vars) > 0) {
                     private$.accumulateMessage(.fmt(
                         .("The following raters have different factor levels than the first rater: {raters}. This may affect agreement calculations."),
@@ -3807,10 +3921,19 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                     if (!is.na(overall_agreement)) {
                         paste0(
                             "<p style='margin: 0 0 10px 0; font-size: 14px;'>",
-                            .fmt(
-                                .("<strong>Complete agreement (all raters identical):</strong> {pct}%"),
-                                pct = round(overall_agreement, 1)
-                            ),
+                            # Complete agreement is computed on the jointly complete
+                            # cases, which can be fewer than the cases the coefficient used.
+                            if (private$.n_cases == 1) {
+                                .fmt(
+                                    .("<strong>Complete agreement (all raters identical):</strong> {pct}% of the 1 case rated by every rater"),
+                                    pct = round(overall_agreement, 1)
+                                )
+                            } else {
+                                .fmt(
+                                    .("<strong>Complete agreement (all raters identical):</strong> {pct}% of the {n} cases rated by every rater"),
+                                    pct = round(overall_agreement, 1), n = private$.n_cases
+                                )
+                            },
                             "</p>"
                         )
                     } else {
@@ -3911,7 +4034,13 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
 
                 # Add overall agreement if available
                 overall_sentence <- if (!is.na(overall_agreement)) {
-                    .fmt(.("All raters gave the same rating in {pct}% of cases."), pct = sprintf("%.1f", overall_agreement))
+                    if (private$.n_cases == 1) {
+                        .fmt(.("All raters gave the same rating in {pct}% of the 1 case rated by every rater."),
+                             pct = sprintf("%.1f", overall_agreement))
+                    } else {
+                        .fmt(.("All raters gave the same rating in {pct}% of the {n} cases rated by every rater."),
+                             pct = sprintf("%.1f", overall_agreement), n = private$.n_cases)
+                    }
                 } else {
                     ""
                 }
@@ -5190,7 +5319,7 @@ pathagreementClass <- if (requireNamespace("jmvcore")) {
                             kappa_label <- if (identical(self$options$multiraterMethod, "krippendorff")) {
                                 .("Krippendorff's alpha")
                             } else if (private$.n_raters == 2) {
-                                .("Cohen's kappa")
+                                private$.cohenLabel(private$.appliedKappaWeight())
                             } else if (isTRUE(self$options$exct)) {
                                 .("Conger's kappa")
                             } else {

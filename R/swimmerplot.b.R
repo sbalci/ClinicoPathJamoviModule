@@ -38,6 +38,9 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         .noticeList = list(),
         # The censoring coding decided once per run by .censorCoding().
         .censor_coding = NULL,
+        # Patients whose every row was excluded: they leave every count and
+        # denominator, so the copy-ready text has to say so.
+        .lostPatients = character(0),
         # Row-level response values that are not RECIST categories, including
         # those a recognised best response hides.
         .nonRecistRowLabels = character(0),
@@ -800,15 +803,30 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 }
                 show_lost <- function(x) paste0(paste(utils::head(x, 8), collapse = ", "),
                                                 if (length(x) > 8) ", ..." else "")
+                # A patient whose only row is excluded has no "remaining rows":
+                # it leaves ORR/DCR, follow-up and person-time entirely, so the
+                # rates below are over fewer patients than the data hold.
+                pid_chr_all <- as.character(patient_data$patient_id)
+                lost_pat <- setdiff(unique(stats::na.omit(pid_chr_all[!valid_rows])),
+                                    unique(stats::na.omit(pid_chr_all[valid_rows])))
+                private$.lostPatients <- lost_pat
+                if (length(lost_pat) == 1)
+                    reasons <- c(reasons, sprintf(
+                        .("1 patient has no usable row and is left out of every count and denominator (ORR, DCR, follow-up and person-time): %s."),
+                        show_lost(lost_pat)))
+                else if (length(lost_pat) > 1)
+                    reasons <- c(reasons, sprintf(
+                        .("%d patients have no usable row and are left out of every count and denominator (ORR, DCR, follow-up and person-time): %s."),
+                        length(lost_pat), show_lost(lost_pat)))
                 lost_resp <- lost_vals("response")
                 if (length(lost_resp) > 0)
                     reasons <- c(reasons, sprintf(
-                        .("%d excluded rows had a recorded response that is not used: %s. Best response, ORR and DCR for these patients come from their remaining rows only. An ongoing line with a blank end time is a common cause: enter the data cutoff as its end to keep it."),
+                        .("%d excluded rows had a recorded response that is not used: %s. Best response, ORR and DCR for patients with other usable rows come from those rows only. An ongoing line with a blank end time is a common cause: enter the data cutoff as its end to keep it."),
                         length(lost_resp), show_lost(lost_resp)))
                 lost_cens <- lost_vals("censor_status")
                 if (length(lost_cens) > 0)
                     reasons <- c(reasons, sprintf(
-                        .("%d excluded rows had a censoring/event value that is not used: %s. Follow-up, the reverse Kaplan-Meier estimate and the status arrows for these patients come from their remaining rows only."),
+                        .("%d excluded rows had a censoring/event value that is not used: %s. Follow-up, the reverse Kaplan-Meier estimate and the status arrows for patients with other usable rows come from those rows only."),
                         length(lost_cens), show_lost(lost_cens)))
                 ev_col <- self$options$eventVar
                 lost_ev <- if (isTRUE(self$options$showEventMarkers) && !is.null(ev_col) &&
@@ -2538,11 +2556,11 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
         # limit to be reached. survfit reported "18 (95% CI 12 - NA)" and the
         # module showed an empty cell, throwing away a lower bound that is the
         # useful half. "NR" (not reached) is the manuscript convention.
-        .followUpCIText = function(lower, upper) {
+        .followUpCIText = function(lower, upper, digits = 2) {
             lower <- suppressWarnings(as.numeric(lower %||% NA_real_))
             upper <- suppressWarnings(as.numeric(upper %||% NA_real_))
             if (!is.finite(lower) && !is.finite(upper)) return(NA_character_)
-            fmt <- function(x, nr) if (is.finite(x)) sprintf("%.2f", x) else nr
+            fmt <- function(x, nr) if (is.finite(x)) sprintf("%.*f", digits, x) else nr
             # Not "NE": that token is the RECIST "not evaluable" category in
             # the same output.
             paste(fmt(lower, .("not estimable")), "-", fmt(upper, .("NR")))
@@ -2668,6 +2686,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # only .addNotice() used to do.
             private$.noticeList <- list()
             private$.censor_coding <- NULL
+            private$.lostPatients <- character(0)
             private$.nonRecistRowLabels <- character(0)
             private$.groupConflicts <- 0L
             private$.renderNotices()
@@ -3243,7 +3262,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 ) %>%
                 dplyr::mutate(
                     time_range = paste0(
-                        round(min_time, 1), " - ", round(max_time, 1), " ", 
+                        round(min_time, 2), " - ", round(max_time, 2), " ", 
                         private$.timeUnitWord()
                     )
                 )
@@ -4593,7 +4612,8 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
             # publish.
             fu_ci <- if (identical(fu_method, "reverse_km"))
                 private$.followUpCIText(stats$median_followup_ci_lower,
-                                        stats$median_followup_ci_upper) else NA_character_
+                                        stats$median_followup_ci_upper,
+                                        digits = 1) else NA_character_
             fu_value_text <- if (!is.na(fu_ci))
                 sprintf(.("%.1f %s (95%% CI %s)"), fu_value, private$.timeUnitWord(), fu_ci)
                 else sprintf("%.1f %s", fu_value, private$.timeUnitWord())
@@ -4624,6 +4644,14 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                 private$.timeUnitWord()
             )
             if (nzchar(pt_text)) basic_text <- paste(basic_text, pt_text)
+            n_lost <- length(private$.lostPatients)
+            if (n_lost == 1)
+                basic_text <- paste(basic_text,
+                    .("A further patient with no usable start and end times was excluded from all counts and rates."))
+            else if (n_lost > 1)
+                basic_text <- paste(basic_text, sprintf(
+                    .("A further %d patients with no usable start and end times were excluded from all counts and rates."),
+                    n_lost))
 
             # Add response analysis if available
             response_text <- ""
@@ -4686,7 +4714,7 @@ swimmerplotClass <- if (requireNamespace('jmvcore', quietly = TRUE)) R6::R6Class
                             dcr_pct, dcr_count, n_eval, dcr_ci_text),
                         if (isTRUE((stats$n_response_derived %||% 0) > 0))
                             .("For patients with more than one different response recorded, best response was the best category recorded up to and including the first progression; those responses were not confirmed and no minimum duration was required for stable disease.")
-                        else ""))
+                        else .("Response categories were taken as recorded in the data; confirmation of complete or partial response was not assessed by this analysis.")))
                 }
             }
 

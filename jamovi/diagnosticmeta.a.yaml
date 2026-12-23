@@ -134,7 +134,10 @@ options:
       type: Bool
       default: false
       description:
-          R: Assess publication bias using Deeks' funnel plot test
+          R: >
+            Deeks' funnel plot asymmetry test for small-study effects. Asymmetry can
+            reflect publication bias, heterogeneity or threshold differences, and a
+            non-significant result does not rule out publication bias.
 
     - name: confidence_level
       title: Confidence level
@@ -201,7 +204,9 @@ options:
       type: Bool
       default: false
       description:
-          R: Generate funnel plot for publication bias assessment
+          R: >
+            Generate the Deeks funnel plot of small-study effects (shown together with the
+            publication bias assessment, which must also be selected).
 
     - name: show_individual_studies
       title: Individual study results

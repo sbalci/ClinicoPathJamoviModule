@@ -10161,10 +10161,7 @@ msgid ""
 "%d assessment(s) for %d patient(s) have a response value but no time, so "
 "they were not used for best response, progression or duration of response: "
 "%s. Fill in the visit time to include them."
-msgstr ""
-"%d hastaya ait %d değerlendirmenin yanıt değeri var ama zamanı yok; bu "
-"yüzden en iyi yanıt, progresyon ve yanıt süresi için kullanılmadı: %s. Dahil "
-"etmek için vizit zamanını doldurun."
+msgstr "%2$d hastaya ait %1$d değerlendirmenin yanıt değeri var ama zamanı yok; bu yüzden en iyi yanıt, progresyon ve yanıt süresi için kullanılmadı: %3$s. Dahil etmek için vizit zamanını doldurun."
 
 #: R/swimmerplot.b.R
 msgid "%d belong to patients not in the analysis."
@@ -195342,10 +195339,7 @@ msgid ""
 "Showing the first %d of %d patients, in the order the plot uses. Building "
 "this table is slow for large cohorts, so it is capped. The plot, the "
 "statistics and every other table use all %d patients."
-msgstr ""
-"%d/%d hastanın ilki, grafiğin sırasıyla gösterilir. Büyük topluluklarda bu "
-"tabloyu oluşturmak yavaş olduğundan sınırlandırılmıştır. Grafik, "
-"istatistikler ve diğer tüm tablolar %d hastanın tamamını kullanır."
+msgstr "%2$d hastanın ilk %1$d tanesi, grafiğin kullandığı sırayla gösteriliyor. Büyük topluluklarda bu tabloyu oluşturmak yavaş olduğundan sınırlandırılmıştır. Grafik, istatistikler ve diğer tüm tablolar %3$d hastanın tamamını kullanır."
 
 #: R/lassologistic.b.R
 msgid ""
@@ -251535,10 +251529,10 @@ msgid "A blank slope p-value with a reported slope indicates a deterministic (ex
 msgstr "Raporlanan bir eğimle birlikte boş eğim p-değeri, sıfır artık varyansa sahip deterministik (tam doğrusal) bir ilişkiyi gösterir; bu nedenle standart hata veya p-değeri hesaplanmaz."
 
 msgid "A systematic difference was neither ruled out nor shown: although the fitted difference between region '%s' and the reference stays within ±%s at both ends (%s at %s and %s at %s), the overall percentage difference is %s%% (%s%% CI %s%% to %s%%), which is inconclusive at the %s%% margin."
-msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' bölgesi ile referans arasındaki uyumlanan fark her iki uçta da ±%s içinde kalsa da (%s düzeyinde %s ve %s düzeyinde %s), genel yüzde fark %%%s (%%%s GA %%%s ile %%%s arası) olup %%%s sınırında kesin değildir."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%1$s' bölgesi ile referans arasındaki uyumlanan fark her iki uçta da ±%2$s içinde kalsa da (%4$s düzeyinde %3$s ve %6$s düzeyinde %5$s), genel yüzde fark %%%7$s (%%%8$s GA %%%9$s ile %%%10$s arası) olup %%%11$s sınırında kesin değildir."
 
 msgid "A systematic difference was neither ruled out nor shown: although the fitted difference between regions '%s' and '%s' stays within ±%s at both ends (%s at %s and %s at %s), the overall percentage difference is %s%% (%s%% CI %s%% to %s%%), which is inconclusive at the %s%% margin."
-msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' ve '%s' bölgeleri arasındaki uyumlanan fark her iki uçta da ±%s içinde kalsa da (%s düzeyinde %s ve %s düzeyinde %s), genel yüzde fark %%%s (%%%s GA %%%s ile %%%s arası) olup %%%s sınırında kesin değildir."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%1$s' ve '%2$s' bölgeleri arasındaki uyumlanan fark her iki uçta da ±%3$s içinde kalsa da (%5$s düzeyinde %4$s ve %7$s düzeyinde %6$s), genel yüzde fark %%%8$s (%%%9$s GA %%%10$s ile %%%11$s arası) olup %%%12$s sınırında kesin değildir."
 
 msgid "A systematic difference was neither ruled out nor shown: region '%s' differs by an estimated %s%% of the comparison mean (%s%% CI %s%% to %s%%), which straddles the %s%% margin after multiplicity adjustment."
 msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' bölgesi karşılaştırma ortalamasından tahminen %%%s farklıdır (%%%s GA %%%s ile %%%s arası) ve çoklu karşılaştırma düzeltmesinden sonra %%%s sınırını kesmektedir."
@@ -251547,19 +251541,19 @@ msgid "A systematic difference was neither ruled out nor shown: regions '%s' and
 msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' ve '%s' bölgeleri kendi ortalamalarından tahminen %%%s farklıdır (%%%s GA %%%s ile %%%s arası) ve çoklu karşılaştırma düzeltmesinden sonra %%%s sınırını kesmektedir."
 
 msgid "A systematic difference was neither ruled out nor shown: the difference between region '%s' and the reference changes with the level, an estimated %s where the mean of the two measurements is %s (90%% CI %s to %s) and %s at %s (90%% CI %s to %s); agreement within the ±%s margin needs both CIs inside it."
-msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' bölgesi ile referans arasındaki fark düzeye bağlı olarak değişmektedir; iki ölçümün ortalaması %s iken tahmini %s (%%90 GA %s ile %s arası) ve %s düzeyinde %s (%%90 GA %s ile %s arası) olup ±%s sınırı içinde uyum için her iki GA'nın da bu aralıkta olması gerekir."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%1$s' bölgesi ile referans arasındaki fark düzeye bağlı olarak değişmektedir; iki ölçümün ortalaması %3$s iken tahmini %2$s (%%90 GA %4$s ile %5$s arası) ve %7$s düzeyinde %6$s (%%90 GA %8$s ile %9$s arası) olup ±%10$s sınırı içinde uyum için her iki GA'nın da bu aralıkta olması gerekir."
 
 msgid "A systematic difference was neither ruled out nor shown: the difference between region '%s' and the reference follows an exact linear relation with the level (%s at %s and %s at %s, no residual variance; margin ±%s)."
-msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' bölgesi ile referans arasındaki fark düzeyle tam doğrusal bir ilişki izlemektedir (%s düzeyinde %s ve %s düzeyinde %s, artık varyans yok; sınır ±%s)."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%1$s' bölgesi ile referans arasındaki fark düzeyle tam doğrusal bir ilişki izlemektedir (%3$s düzeyinde %2$s ve %5$s düzeyinde %4$s, artık varyans yok; sınır ±%6$s)."
 
 msgid "A systematic difference was neither ruled out nor shown: the difference between regions '%s' and '%s' changes with the level, an estimated %s where the mean of the two measurements is %s (90%% CI %s to %s) and %s at %s (90%% CI %s to %s); agreement within the ±%s margin needs both CIs inside it."
-msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' ve '%s' bölgeleri arasındaki fark düzeye bağlı olarak değişmektedir; iki ölçümün ortalaması %s iken tahmini %s (%%90 GA %s ile %s arası) ve %s düzeyinde %s (%%90 GA %s ile %s arası) olup ±%s sınırı içinde uyum için her iki GA'nın da bu aralıkta olması gerekir."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%1$s' ve '%2$s' bölgeleri arasındaki fark düzeye bağlı olarak değişmektedir; iki ölçümün ortalaması %4$s iken tahmini %3$s (%%90 GA %5$s ile %6$s arası) ve %8$s düzeyinde %7$s (%%90 GA %9$s ile %10$s arası) olup ±%11$s sınırı içinde uyum için her iki GA'nın da bu aralıkta olması gerekir."
 
 msgid "A systematic difference was neither ruled out nor shown: the difference between regions '%s' and '%s' follows an exact linear relation with the level (%s at %s and %s at %s, no residual variance; margin ±%s)."
-msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%s' ve '%s' bölgeleri arasındaki fark düzeyle tam doğrusal bir ilişki izlemektedir (%s düzeyinde %s ve %s düzeyinde %s, artık varyans yok; sınır ±%s)."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: '%1$s' ve '%2$s' bölgeleri arasındaki fark düzeyle tam doğrusal bir ilişki izlemektedir (%4$s düzeyinde %3$s ve %6$s düzeyinde %5$s, artık varyans yok; sınır ±%7$s)."
 
 msgid "A systematic difference was neither ruled out nor shown: the difference between the mean of all regions and the reference follows an exact linear relation with the level (%s at %s and %s at %s, no residual variance; margin ±%s)."
-msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: tüm bölgelerin ortalaması ile referans arasındaki fark düzeyle tam doğrusal bir ilişki izlemektedir (%s düzeyinde %s ve %s düzeyinde %s, artık varyans yok; sınır ±%s)."
+msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: tüm bölgelerin ortalaması ile referans arasındaki fark düzeyle tam doğrusal bir ilişki izlemektedir (%2$s düzeyinde %1$s ve %4$s düzeyinde %3$s, artık varyans yok; sınır ±%5$s)."
 
 msgid "A systematic difference was neither ruled out nor shown: the difference is an exact constant proportion of the comparison value across cases (estimate %s%%), so the Fieller percentage CI is degenerate."
 msgstr "Sistematik bir fark ne dışlandı ne de gösterildi: fark tüm olgularda karşılaştırma değerinin tam sabit bir oranıdır (tahmin %%%s), bu nedenle Fieller yüzde GA yozlaşmıştır."
@@ -251574,7 +251568,7 @@ msgid "Change 'Time input type' from 'Raw values (numeric)' to 'Date/time'"
 msgstr "'Zaman giriş türü'nü 'Ham değerler (sayısal)' seçeneğinden 'Tarih/saat' seçeneğine değiştirin"
 
 msgid "Changes linearly with the level (exact relation, no residual): %s at %s, %s at %s; inconclusive at the ±%s margin"
-msgstr "Düzeyle doğrusal değişir (tam ilişki, artık yok): %s düzeyinde %s, %s düzeyinde %s; ±%s sınırında kesin değil"
+msgstr "Düzeyle doğrusal değişir (tam ilişki, artık yok): %2$s düzeyinde %1$s, %4$s düzeyinde %3$s; ±%5$s sınırında kesin değil"
 
 msgid "Choose Input type"
 msgstr "Giriş Türünü Seçin"
@@ -254320,3 +254314,324 @@ msgstr "Kesim noktaları belirtecin kantilleridir ve sağkalım sonuçlarına ba
 #: jsurvival release review 2026-12-23
 msgid "Excluded by landmark"
 msgstr "Landmark nedeniyle dışlanan"
+
+msgid "{rater2} uses a different category order from {rater1}: {rater1} places {level1} before {level2}, but {rater2} places {level2} before {level1}. Weighted kappa, ordinal Krippendorff's alpha, ICC and Gwet's AC2 therefore use nominal scoring."
+msgstr "{rater2} değerlendiricisinin kategori sırası {rater1} değerlendiricisininkinden farklıdır: {rater1} {level1} düzeyini {level2} düzeyinden önce sıralarken {rater2} {level2} düzeyini {level1} düzeyinden önce sıralıyor. Bu nedenle ağırlıklı kappa, sıralı Krippendorff alfası, ICC ve Gwet AC2 nominal puanlama kullanır."
+
+msgid "{scale} Krippendorff's alpha requires numeric categories; these rating variables are ordered text categories, and ordinal alpha in their place needs one shared ordered scale, which the raters' category orders could not form (see the message on category order). Nominal alpha is reported."
+msgstr "{scale} Krippendorff alfası sayısal kategoriler gerektirir; bu değerlendirme değişkenleri sıralı metin kategorileridir ve bunların yerine sıralı alfa için tek bir ortak sıralı ölçek gerekir, ancak değerlendiricilerin kategori sıraları böyle bir ölçek oluşturamadı (kategori sırasıyla ilgili mesaja bakınız). Nominal alfa raporlanmaktadır."
+
+msgid "%d excluded rows had a censoring/event value that is not used: %s. Follow-up, the reverse Kaplan-Meier estimate and the status arrows for patients with other usable rows come from those rows only."
+msgstr "Hariç tutulan %d satırda kullanılmayan bir sansür/olay değeri vardı: %s. Başka kullanılabilir satırı olan hastaların takip süresi, ters Kaplan-Meier kestirimi ve durum okları yalnızca bu satırlardan elde edilir."
+
+msgid "%d excluded rows had a recorded response that is not used: %s. Best response, ORR and DCR for patients with other usable rows come from those rows only. An ongoing line with a blank end time is a common cause: enter the data cutoff as its end to keep it."
+msgstr "Hariç tutulan %d satırda kullanılmayan kayıtlı bir yanıt vardı: %s. Başka kullanılabilir satırı olan hastaların en iyi yanıtı, ORR ve DCR yalnızca bu satırlardan elde edilir. Bitiş zamanı boş bırakılmış, devam eden bir tedavi basamağı sık bir nedendir: korumak için bitişi olarak veri kesim tarihini girin."
+
+msgid "%d patient(s) have more than one assessment at the same time point: %s. Rows at one time point are read as one visit, largest value first, so the result does not depend on the row order and a repeated row cannot by itself count as progression."
+msgstr "%d hastanın aynı zaman noktasında birden fazla değerlendirmesi var: %s. Bir zaman noktasındaki satırlar en büyük değer önce olmak üzere tek bir vizit olarak okunur; böylece sonuç satır sırasına bağlı olmaz ve yinelenen bir satır tek başına progresyon sayılamaz."
+
+msgid "%d patients have no usable row and are left out of every count and denominator (ORR, DCR, follow-up and person-time): %s."
+msgstr "%d hastanın kullanılabilir satırı yoktur; bu hastalar tüm sayımların ve paydaların (ORR, DCR, takip süresi ve kişi-zaman) dışında bırakılmıştır: %s."
+
+msgid "%s meta-regression: covariate level(s) with fewer than 3 studies - %s. Their coefficients rest on these few studies only and should not be interpreted on their own."
+msgstr "%s meta-regresyonu: 3'ten az çalışma içeren ortak değişken düzey(ler)i - %s. Bu düzeylerin katsayıları yalnızca bu az sayıdaki çalışmaya dayanır ve tek başlarına yorumlanmamalıdır."
+
+msgid "<strong>Complete agreement (all raters identical):</strong> {pct}% of the {n} cases rated by every rater"
+msgstr "<strong>Tam uyum (tüm değerlendiriciler aynı):</strong> tüm değerlendiricilerin değerlendirdiği {n} olguda %{pct}"
+
+msgid "<strong>Complete agreement (all raters identical):</strong> {pct}% of the 1 case rated by every rater"
+msgstr "<strong>Tam uyum (tüm değerlendiriciler aynı):</strong> tüm değerlendiricilerin değerlendirdiği 1 olguda %{pct}"
+
+msgid "1 patient has no usable row and is left out of every count and denominator (ORR, DCR, follow-up and person-time): %s."
+msgstr "1 hastanın kullanılabilir satırı yoktur; bu hasta tüm sayımların ve paydaların (ORR, DCR, takip süresi ve kişi-zaman) dışında bırakılmıştır: %s."
+
+msgid "A difference between measurements changes with the level and lies beyond the %s%% margin at one or both ends of the observed range, so agreement across the range is not supported. It is not graded as material, because unequal measurement error can exaggerate a slope."
+msgstr "Ölçümler arasındaki bir fark düzeye göre değişmekte ve gözlenen aralığın bir veya her iki ucunda %%%s marjının ötesinde kalmaktadır; bu nedenle aralık boyunca uyum desteklenmemektedir. Eşit olmayan ölçüm hatası bir eğimi abartabileceğinden fark önemli olarak derecelendirilmemiştir."
+
+msgid "A difference between regions changed with the level and lay beyond the margin at one or both ends of the observed range, so agreement across the range was not supported, whatever the correlation and CV; a slope alone was not graded as material."
+msgstr "Bölgeler arasındaki bir fark düzeye göre değişti ve gözlenen aralığın bir veya her iki ucunda marjın ötesinde kaldı; bu nedenle korelasyon ve CV ne olursa olsun aralık boyunca uyum desteklenmedi; tek başına bir eğim önemli olarak derecelendirilmedi."
+
+msgid "A difference between regions changes with the level and lies beyond the %s%% margin at one or both ends of the observed range, so agreement across the range is not supported."
+msgstr "Bölgeler arasındaki bir fark düzeye göre değişmekte ve gözlenen aralığın bir veya her iki ucunda %%%s marjının ötesinde kalmaktadır; bu nedenle aralık boyunca uyum desteklenmemektedir."
+
+msgid "A difference from the reference changed with the level and lay beyond the margin at one or both ends of the observed range, so agreement across the range was not supported, whatever the correlation and CV; a slope alone was not graded as material."
+msgstr "Referanstan bir fark düzeye göre değişti ve gözlenen aralığın bir veya her iki ucunda marjın ötesinde kaldı; bu nedenle korelasyon ve CV ne olursa olsun aralık boyunca uyum desteklenmedi; tek başına bir eğim önemli olarak derecelendirilmedi."
+
+msgid "A difference from the reference changes with the level and lies beyond the %s%% margin at one or both ends of the observed range, so agreement across the range is not supported."
+msgstr "Referanstan bir fark düzeye göre değişmekte ve gözlenen aralığın bir veya her iki ucunda %%%s marjının ötesinde kalmaktadır; bu nedenle aralık boyunca uyum desteklenmemektedir."
+
+msgid "A difference that changes with the level (the slopes against both measurements and against their mean agree in direction) lies beyond your margin at one or both ends of the observed range. It is not graded as material, because unequal measurement error can exaggerate a slope, but agreement across the range is not supported, so the thresholds cannot be reported as met."
+msgstr "Düzeye göre değişen bir fark (her iki ölçüme ve ortalamalarına karşı eğimler aynı yönde) gözlenen aralığın bir veya her iki ucunda marjınızın ötesinde kalmaktadır. Eşit olmayan ölçüm hatası bir eğimi abartabileceğinden önemli olarak derecelendirilmemiştir; ancak aralık boyunca uyum desteklenmediğinden eşiklerin karşılandığı bildirilemez."
+
+msgid "A further %d patients with no usable start and end times were excluded from all counts and rates."
+msgstr "Kullanılabilir başlangıç ve bitiş zamanı olmayan %d hasta daha tüm sayımlardan ve oranlardan dışlandı."
+
+msgid "A further patient with no usable start and end times was excluded from all counts and rates."
+msgstr "Kullanılabilir başlangıç ve bitiş zamanı olmayan bir hasta daha tüm sayımlardan ve oranlardan dışlandı."
+
+msgid "Agreement not confirmed, the difference changes with the level:"
+msgstr "Uyum doğrulanmadı, fark düzeye göre değişiyor:"
+
+msgid "All raters gave the same rating in {pct}% of the {n} cases rated by every rater."
+msgstr "Tüm değerlendiricilerin değerlendirdiği {n} olgunun %{pct} kadarında tüm değerlendiriciler aynı puanı verdi."
+
+msgid "All raters gave the same rating in {pct}% of the 1 case rated by every rater."
+msgstr "Tüm değerlendiricilerin değerlendirdiği 1 olgunun %{pct} kadarında tüm değerlendiriciler aynı puanı verdi."
+
+msgid "Average correlation of %.3f, below your %.2f threshold."
+msgstr "Ortalama korelasyon %.3f; %.2f eşiğinizin altında."
+
+msgid "Average correlation of %.3f, which meets your %.2f threshold."
+msgstr "Ortalama korelasyon %.3f; %.2f eşiğinizi karşılıyor."
+
+msgid "Beyond the ±%s margin at both ends of the observed range; agreement across the range is not supported (a slope alone is not graded material)."
+msgstr "Gözlenen aralığın her iki ucunda ±%s marjının ötesinde; aralık boyunca uyum desteklenmiyor (tek başına bir eğim önemli olarak derecelendirilmez)."
+
+msgid "Beyond the ±%s margin at the high end of the observed range; agreement across the range is not supported (a slope alone is not graded material)."
+msgstr "Gözlenen aralığın yüksek ucunda ±%s marjının ötesinde; aralık boyunca uyum desteklenmiyor (tek başına bir eğim önemli olarak derecelendirilmez)."
+
+msgid "Beyond the ±%s margin at the low end of the observed range; agreement across the range is not supported (a slope alone is not graded material)."
+msgstr "Gözlenen aralığın düşük ucunda ±%s marjının ötesinde; aralık boyunca uyum desteklenmiyor (tek başına bir eğim önemli olarak derecelendirilmez)."
+
+msgid "Calibrate the affected measurement across the range of the marker before using it in place of the reference; see the Sampling Bias Analysis table."
+msgstr "Etkilenen ölçümü referansın yerine kullanmadan önce belirtecin tüm aralığı boyunca kalibre edin; Örnekleme Yanlılığı Analizi tablosuna bakınız."
+
+msgid "Cases counts the {complete} cases rated by every rater; Krippendorff's alpha used {used} cases with at least two ratings."
+msgstr "Olgu sütunu, tüm değerlendiricilerin değerlendirdiği {complete} olguyu sayar; Krippendorff alfası en az iki değerlendirmesi olan {used} olguyu kullandı."
+
+msgid "Cases counts the 1 case rated by every rater; Krippendorff's alpha used {used} cases with at least two ratings."
+msgstr "Olgu sütunu, tüm değerlendiricilerin değerlendirdiği 1 olguyu sayar; Krippendorff alfası en az iki değerlendirmesi olan {used} olguyu kullandı."
+
+msgid "Cases counts the cases rated by every rater; each pairwise Cohen's kappa row uses every case rated by both raters of its pair (pair sizes are listed under Kappa Statistics)."
+msgstr "Olgu sütunu, tüm değerlendiricilerin değerlendirdiği olguları sayar; ikili Cohen kappa satırlarının her biri, çiftteki iki değerlendiricinin de değerlendirdiği tüm olguları kullanır (çift büyüklükleri Kappa İstatistikleri altında listelenmiştir)."
+
+msgid "Changes linearly with the level (exact relation, no residual): %s at %s, %s at %s."
+msgstr "Düzeye göre doğrusal olarak değişir (tam ilişki, artık yok): %s (düzey %s), %s (düzey %s)."
+
+msgid "Changes with the level (the mean of the two measurements): %s at %s (90%% CI %s to %s), %s at %s (90%% CI %s to %s)."
+msgstr "Düzeye göre değişir (iki ölçümün ortalaması): %s (düzey %s; %%90 GA %s ile %s), %s (düzey %s; %%90 GA %s ile %s)."
+
+msgid "CV = %s%%, not graded because the measurements look like an ordinal score or coarsely binned values."
+msgstr "CV = %%%s; ölçümler sıralı bir skora ya da kaba aralıklarla kaydedilmiş değerlere benzediği için derecelendirilmedi."
+
+msgid "Difference changes with the level"
+msgstr "Fark düzeye göre değişiyor"
+
+msgid "Excellent (ICC = %.3f): almost all of the variation in scores comes from differences between cases, not from which measurement was used."
+msgstr "Mükemmel (ICC = %.3f): skorlardaki değişkenliğin neredeyse tamamı hangi ölçümün kullanıldığından değil, vakalar arasındaki farklardan kaynaklanır."
+
+msgid "Excellent reliability band (ICC = %.3f)."
+msgstr "Mükemmel güvenilirlik kategorisi (ICC = %.3f)."
+
+msgid "Exploratory description of treatment activity"
+msgstr "Tedavi aktivitesinin keşif amaçlı betimlenmesi"
+
+msgid "Good (ICC = %.3f): most of the variation in scores comes from differences between cases rather than from which measurement was used."
+msgstr "İyi (ICC = %.3f): skorlardaki değişkenliğin çoğu hangi ölçümün kullanıldığından çok vakalar arasındaki farklardan kaynaklanır."
+
+msgid "Good reliability band (ICC = %.3f)."
+msgstr "İyi güvenilirlik kategorisi (ICC = %.3f)."
+
+msgid "High (CV = %s%%, graded against your %s%% threshold) - measurements of the same case varied substantially."
+msgstr "Yüksek (CV = %%%s, %%%s eşiğinize göre derecelendirildi) - aynı vakanın ölçümleri belirgin şekilde farklılık gösterdi."
+
+msgid "If the data hold one row per lesion, each patient is categorized from a single lesion's extreme value and the categories are not valid: sum the target-lesion diameters per visit first (or enter one percent change per patient and visit). Otherwise check for duplicated rows."
+msgstr "Veriler lezyon başına bir satır içeriyorsa her hasta tek bir lezyonun uç değerine göre kategorize edilir ve kategoriler geçerli olmaz: önce her vizit için hedef lezyon çaplarını toplayın (ya da hasta ve vizit başına bir yüzde değişim girin). Aksi halde yinelenen satırları kontrol edin."
+
+msgid "If the rows are lesions, the smallest lesion change is not the patient's response: sum the target-lesion diameters per visit first."
+msgstr "Satırlar lezyonlarsa en küçük lezyon değişimi hastanın yanıtı değildir: önce her vizit için hedef lezyon çaplarını toplayın."
+
+msgid "In this dataset a regional measurement differs from the reference by an amount that changes with the level, so it should be calibrated across the range of the marker before being used in its place."
+msgstr "Bu veri setinde bir bölgesel ölçüm referanstan düzeye göre değişen bir miktarda farklıdır; bu nedenle referansın yerine kullanılmadan önce belirtecin tüm aralığı boyunca kalibre edilmelidir."
+
+msgid "In this dataset the regions differ by an amount that changes with the level, so they should not be used interchangeably until the difference is resolved across the range of the marker."
+msgstr "Bu veri setinde bölgeler düzeye göre değişen bir miktarda farklıdır; bu nedenle fark belirtecin tüm aralığı boyunca giderilene kadar bölgeler birbirinin yerine kullanılmamalıdır."
+
+msgid "It is not graded as a material systematic difference, because unequal measurement error can exaggerate a slope, and no single correction removes it."
+msgstr "Eşit olmayan ölçüm hatası bir eğimi abartabileceğinden önemli bir sistematik fark olarak derecelendirilmez ve tek bir düzeltme bu farkı ortadan kaldırmaz."
+
+msgid "It lies beyond the ±%s margin at both ends of the observed range, so agreement across the range is not supported. A slope alone is not graded as material, because unequal measurement error can exaggerate it."
+msgstr "Fark, gözlenen aralığın her iki ucunda ±%s marjının ötesinde kalmaktadır; bu nedenle aralık boyunca uyum desteklenmez. Eşit olmayan ölçüm hatası bir eğimi abartabileceğinden tek başına bir eğim önemli olarak derecelendirilmez."
+
+msgid "It lies beyond the ±%s margin at the high end of the observed range, so agreement across the range is not supported. A slope alone is not graded as material, because unequal measurement error can exaggerate it."
+msgstr "Fark, gözlenen aralığın yüksek ucunda ±%s marjının ötesinde kalmaktadır; bu nedenle aralık boyunca uyum desteklenmez. Eşit olmayan ölçüm hatası bir eğimi abartabileceğinden tek başına bir eğim önemli olarak derecelendirilmez."
+
+msgid "It lies beyond the ±%s margin at the low end of the observed range, so agreement across the range is not supported. A slope alone is not graded as material, because unequal measurement error can exaggerate it."
+msgstr "Fark, gözlenen aralığın düşük ucunda ±%s marjının ötesinde kalmaktadır; bu nedenle aralık boyunca uyum desteklenmez. Eşit olmayan ölçüm hatası bir eğimi abartabileceğinden tek başına bir eğim önemli olarak derecelendirilmez."
+
+msgid "Linear (equal-spacing) weighted kappa: a disagreement of d categories on the k-category ordered scale receives credit 1 - d/(k - 1). Unused declared categories count towards k."
+msgstr "Doğrusal (eşit aralıklı) ağırlıklı kappa: k kategorili sıralı ölçekte d kategorilik bir uyumsuzluk 1 - d/(k - 1) puan alır. Kullanılmayan tanımlı kategoriler de k'ye dahil edilir."
+
+msgid "Linear-weighted kappa"
+msgstr "Doğrusal ağırlıklı kappa"
+
+msgid "Linear-Weighted Kappa by Rater Pair"
+msgstr "Değerlendirici Çiftine Göre Doğrusal Ağırlıklı Kappa"
+
+msgid "Low (CV = %s%%, graded against your %s%% threshold) - measurements of the same case were consistent."
+msgstr "Düşük (CV = %%%s, %%%s eşiğinize göre derecelendirildi) - aynı vakanın ölçümleri tutarlıydı."
+
+msgid "Moderate (CV = %s%%, graded against your %s%% threshold) - measurements of the same case varied moderately."
+msgstr "Orta (CV = %%%s, %%%s eşiğinize göre derecelendirildi) - aynı vakanın ölçümleri orta düzeyde farklılık gösterdi."
+
+msgid "Moderate (ICC = %.3f): a substantial part of the variation in scores comes from which measurement was used."
+msgstr "Orta (ICC = %.3f): skorlardaki değişkenliğin önemli bir kısmı hangi ölçümün kullanıldığından kaynaklanır."
+
+msgid "Moderate reliability band (ICC = %.3f)."
+msgstr "Orta düzeyde güvenilirlik kategorisi (ICC = %.3f)."
+
+msgid "No case was rated by every rater, so Cases counts the cases with at least two ratings."
+msgstr "Hiçbir olgu tüm değerlendiriciler tarafından değerlendirilmediğinden Olgu sütunu, en az iki değerlendirmesi olan olguları sayar."
+
+msgid "No rater used both {level1} and {level2}, so their order on a shared ordered scale is not defined. Weighted kappa, ordinal Krippendorff's alpha, ICC and Gwet's AC2 therefore use nominal scoring."
+msgstr "Hiçbir değerlendirici hem {level1} hem de {level2} kategorisini kullanmadığından, ortak bir sıralı ölçekte bunların sırası tanımlı değildir. Bu nedenle ağırlıklı kappa, sıralı Krippendorff alfası, ICC ve Gwet AC2 nominal puanlama kullanır."
+
+msgid "Not defined: no case was rated by every rater."
+msgstr "Tanımlı değil: hiçbir olgu tüm değerlendiriciler tarafından değerlendirilmedi."
+
+msgid "Not equivalent to RECIST v1.1 'Best Overall Response', which combines target, non-target and new-lesion assessments and, in non-randomized trials with response as the primary endpoint, requires confirmation."
+msgstr "RECIST v1.1 'En İyi Genel Yanıt' ile eşdeğer değildir; bu yanıt hedef, hedef dışı ve yeni lezyon değerlendirmelerini birleştirir ve yanıtın birincil sonlanım noktası olduğu randomize olmayan çalışmalarda doğrulama gerektirir."
+
+msgid "Not every rater used every ordered category, so all raters were analyzed on one shared ordered scale ({scale}). Categories a rater never used: {missing}."
+msgstr "Her değerlendirici her sıralı kategoriyi kullanmadığından tüm değerlendiriciler tek bir ortak sıralı ölçekte ({scale}) analiz edildi. Bir değerlendiricinin hiç kullanmadığı kategoriler: {missing}."
+
+msgid "Optional per-patient RECIST category (CR/PR/SD/PD, or NE for not evaluable). It overrides the computed category, and counts a patient with no measured value (e.g. PD before the first scan). Affects coloring and metrics. If the values vary within any patient, the column is read per visit: the best category up to and including the first progression is used."
+msgstr "İsteğe bağlı hasta başına RECIST kategorisi (CR/PR/SD/PD veya değerlendirilemez için NE). Hesaplanan kategorinin yerine geçer ve ölçülmüş değeri olmayan bir hastayı da sayar (örneğin ilk taramadan önce PD). Renklendirmeyi ve ölçütleri etkiler. Değerler herhangi bir hastada değişiyorsa sütun ziyaret bazlı okunur: ilk progresyon dahil o ana kadarki en iyi kategori kullanılır."
+
+msgid "Ordinal cutoff mode needs at least two ordered categories."
+msgstr "Sıralı eşik modu en az iki sıralı kategori gerektirir."
+
+msgid "Ordinal cutoff mode needs one shared category order, and the readers' category orders cannot be combined into one."
+msgstr "Sıralı eşik modu tek bir ortak kategori sırası gerektirir ve değerlendiricilerin kategori sıraları tek bir sırada birleştirilemez."
+
+msgid "Ordinal cutoff mode needs one shared category order, but {rater1} places {level1} before {level2} while {rater2} places {level2} before {level1}."
+msgstr "Sıralı eşik modu tek bir ortak kategori sırası gerektirir, ancak {rater1} {level1} düzeyini {level2} düzeyinden önce sıralarken {rater2} {level2} düzeyini {level1} düzeyinden önce sıralıyor."
+
+msgid "Ordinal cutoff mode needs one shared category order, but no reader used both {level1} and {level2}, so their order is not defined. Declare the full level order in every reader column."
+msgstr "Sıralı eşik modu tek bir ortak kategori sırası gerektirir, ancak hiçbir değerlendirici hem {level1} hem de {level2} kategorisini kullanmadığından bunların sırası tanımlı değildir. Her değerlendirici sütununda tam düzey sırasını tanımlayın."
+
+msgid "Ordinal Krippendorff's alpha needs one shared ordered scale, and the raters' category orders could not be combined into one (see the message on category order), so nominal alpha is reported."
+msgstr "Sıralı Krippendorff alfası tek bir ortak sıralı ölçek gerektirir ve değerlendiricilerin kategori sıraları tek bir sırada birleştirilemedi (kategori sırasıyla ilgili mesaja bakınız); bu nedenle nominal alfa raporlanmaktadır."
+
+msgid "Overall: agreement was not confirmed, because a difference between measurements changes with the level and lies beyond your margin at one or both ends of the observed range."
+msgstr "Genel: uyum doğrulanmadı, çünkü ölçümler arasındaki bir fark düzeye göre değişmekte ve gözlenen aralığın bir veya her iki ucunda marjınızın ötesinde kalmaktadır."
+
+msgid "Paired mean differences with their 95% CIs and Bland-Altman 95% limits of agreement. The percentage-margin rules (ruled out, material) were not applied, because the measurements look like an ordinal score or coarsely binned values."
+msgstr "Eşleştirilmiş ortalama farklar, %95 GA'ları ve Bland-Altman %95 uyum sınırlarıyla birlikte. Ölçümler sıralı bir skora ya da kaba aralıklarla kaydedilmiş değerlere benzediği için yüzde-marj kuralları (dışlandı, önemli) uygulanmadı."
+
+msgid "Pooled sensitivity plus specificity is below 1 (diagnostic odds ratio below 1): the test performs worse than chance as coded. Check the TP/FP/FN/TN column assignment and that a positive result means disease present."
+msgstr "Birleştirilmiş duyarlılık artı özgüllük 1'in altında (tanısal olasılık oranı 1'in altında): test, kodlandığı haliyle şanstan daha kötü performans gösteriyor. TP/FP/FN/TN sütun atamalarını ve pozitif sonucun hastalığın varlığı anlamına geldiğini kontrol edin."
+
+msgid "Poor (ICC = %.3f): much of the variation in scores comes from which measurement was used rather than from differences between cases."
+msgstr "Zayıf (ICC = %.3f): skorlardaki değişkenliğin büyük kısmı vakalar arasındaki farklardan değil, hangi ölçümün kullanıldığından kaynaklanmaktadır."
+
+msgid "Poor reliability band (ICC = %.3f)."
+msgstr "Zayıf güvenilirlik bandı (ICC = %.3f)."
+
+msgid "Quadratic (Fleiss-Cohen) weighted kappa: a disagreement of d categories on the k-category ordered scale receives credit 1 - (d/(k - 1))^2. Unused declared categories count towards k."
+msgstr "Karesel (Fleiss-Cohen) ağırlıklı kappa: k kategorili sıralı ölçekte d kategorilik bir uyumsuzluk 1 - (d/(k - 1))^2 puan alır. Kullanılmayan tanımlı kategoriler de k'ye dahil edilir."
+
+msgid "Quadratic-weighted kappa"
+msgstr "Karesel ağırlıklı kappa"
+
+msgid "Quadratic-Weighted Kappa by Rater Pair"
+msgstr "Değerlendirici Çiftine Göre Karesel Ağırlıklı Kappa"
+
+msgid "Quantifies how well regional IHC measurements (biopsies, cores, fields) represent a case. With a reference measurement (whole section, hotspot or overall score) it reports the Spearman correlation of each region with the reference, the absolute-agreement ICC(2,1), the per-case coefficient of variation, and, for each region, the mean difference from the reference with its 95 percent CI and Bland-Altman limits of agreement. Without a reference it compares the regions with one another. Each difference is judged against a margin set by the user (bias_margin, default 5 percent of the comparison mean): ruled out when its 90 percent CI lies inside the margin (two one-sided tests), shown to be material when a Bonferroni-adjusted CI lies entirely beyond it, and inconclusive otherwise. Optional variance components, sample-size planning for the precision of the consistency ICC(3,1) (expected exact F-interval width, starting from Bonett 2002) and comparisons between spatial compartments."
+msgstr "Bölgesel IHC ölçümlerinin (biyopsiler, kor örnekleri, alanlar) bir vakayı ne kadar iyi temsil ettiğini ölçer. Bir referans ölçümü (bütün kesit, hotspot veya genel skor) varsa her bölgenin referansla Spearman korelasyonunu, mutlak uyum ICC(2,1) değerini, vaka başına varyasyon katsayısını ve her bölge için referanstan ortalama farkı yüzde 95 GA ve Bland-Altman uyum sınırlarıyla birlikte raporlar. Referans yoksa bölgeleri birbirleriyle karşılaştırır. Her fark, kullanıcının belirlediği bir marja (bias_margin, varsayılan olarak karşılaştırma ortalamasının yüzde 5'i) göre değerlendirilir: yüzde 90 GA marj içinde kaldığında fark dışlanır (iki tek yönlü test), Bonferroni düzeltmeli bir GA tamamen marjın ötesinde kaldığında farkın önemli olduğu gösterilmiş olur, aksi halde sonuç belirsizdir. İsteğe bağlı olarak varyans bileşenleri, tutarlılık ICC(3,1) kesinliği için örneklem büyüklüğü planlaması (beklenen kesin F-aralığı genişliği, Bonett 2002'den başlayarak) ve uzamsal kompartmanlar arası karşılaştırmalar sunar."
+
+msgid "Resolve the difference across the range of the marker before using the regions interchangeably; see the Sampling Bias Analysis table."
+msgstr "Bölgeleri birbirinin yerine kullanmadan önce farkı belirtecin tüm aralığı boyunca giderin; Örnekleme Yanlılığı Analizi tablosuna bakınız."
+
+msgid "Response categories (thresholds adapted from RECIST v1.1):"
+msgstr "Yanıt kategorileri (eşikler RECIST v1.1'den uyarlanmıştır):"
+
+msgid "Response categories were taken as recorded in the data; confirmation of complete or partial response was not assessed by this analysis."
+msgstr "Yanıt kategorileri verilerde kaydedildiği şekliyle alındı; tam veya kısmi yanıtın doğrulanması bu analizde değerlendirilmedi."
+
+msgid "Systematic differences were described with paired mean differences (95% CI) and Bland-Altman 95% limits of agreement; the percentage-margin rules were not applied, because the measurements looked like an ordinal score or coarsely binned values."
+msgstr "Sistematik farklar eşleştirilmiş ortalama farklar (%95 GA) ve Bland-Altman %95 uyum sınırlarıyla betimlendi; ölçümler sıralı bir skora ya da kaba aralıklarla kaydedilmiş değerlere benzediği için yüzde-marj kuralları uygulanmadı."
+
+msgid "Test performs below chance"
+msgstr "Test şanstan daha kötü performans gösteriyor"
+
+msgid "The correlation and CV thresholds (correlation ≥ %s, CV ≤ %s%%) are met, but a difference between regions changes with the level and lies beyond the %s%% margin at one or both ends of the observed range, so agreement across the range is not supported."
+msgstr "Korelasyon ve CV eşikleri (korelasyon ≥ %s, CV ≤ %%%s) karşılanıyor, ancak bölgeler arasındaki bir fark düzeye göre değişmekte ve gözlenen aralığın bir veya her iki ucunda %%%s marjının ötesinde kalmaktadır; bu nedenle aralık boyunca uyum desteklenmemektedir."
+
+msgid "The correlation and CV thresholds (correlation ≥ %s, CV ≤ %s%%) are met, but a difference from the reference changes with the level and lies beyond the %s%% margin at one or both ends of the observed range, so agreement across the range is not supported."
+msgstr "Korelasyon ve CV eşikleri (korelasyon ≥ %s, CV ≤ %%%s) karşılanıyor, ancak referanstan bir fark düzeye göre değişmekte ve gözlenen aralığın bir veya her iki ucunda %%%s marjının ötesinde kalmaktadır; bu nedenle aralık boyunca uyum desteklenmemektedir."
+
+msgid "The difference between region '%s' and the reference changes with the level: an estimated %s where the mean of the two measurements is %s (90%% CI %s to %s) and %s at %s (90%% CI %s to %s)."
+msgstr "'%s' bölgesi ile referans arasındaki fark düzeye göre değişmektedir: tahmini fark %s (iki ölçümün ortalaması %s iken; %%90 GA %s ile %s) ve %s (düzey %s; %%90 GA %s ile %s)."
+
+msgid "The difference between region '%s' and the reference follows an exact linear relation with the level: %s where the mean of the two measurements is %s and %s at %s (no residual variance)."
+msgstr "'%s' bölgesi ile referans arasındaki fark düzeyle tam doğrusal bir ilişki izlemektedir: %s (iki ölçümün ortalaması %s iken) ve %s (düzey %s); artık varyans yok."
+
+msgid "The difference between regions '%s' and '%s' changes with the level: an estimated %s where the mean of the two measurements is %s (90%% CI %s to %s) and %s at %s (90%% CI %s to %s)."
+msgstr "'%s' ve '%s' bölgeleri arasındaki fark düzeye göre değişmektedir: tahmini fark %s (iki ölçümün ortalaması %s iken; %%90 GA %s ile %s) ve %s (düzey %s; %%90 GA %s ile %s)."
+
+msgid "The difference between regions '%s' and '%s' follows an exact linear relation with the level: %s where the mean of the two measurements is %s and %s at %s (no residual variance)."
+msgstr "'%s' ve '%s' bölgeleri arasındaki fark düzeyle tam doğrusal bir ilişki izlemektedir: %s (iki ölçümün ortalaması %s iken) ve %s (düzey %s); artık varyans yok."
+
+msgid "The difference between the mean of all regions and the reference changes with the level: an estimated %s where the mean of the two measurements is %s (90%% CI %s to %s) and %s at %s (90%% CI %s to %s)."
+msgstr "Tüm bölgelerin ortalaması ile referans arasındaki fark düzeye göre değişmektedir: tahmini fark %s (iki ölçümün ortalaması %s iken; %%90 GA %s ile %s) ve %s (düzey %s; %%90 GA %s ile %s)."
+
+msgid "The difference between the mean of all regions and the reference follows an exact linear relation with the level: %s where the mean of the two measurements is %s and %s at %s (no residual variance)."
+msgstr "Tüm bölgelerin ortalaması ile referans arasındaki fark düzeyle tam doğrusal bir ilişki izlemektedir: %s (iki ölçümün ortalaması %s iken) ve %s (düzey %s); artık varyans yok."
+
+msgid "The difference between the mean of all regions and the reference was not ruled out either."
+msgstr "Tüm bölgelerin ortalaması ile referans arasındaki fark da dışlanamadı."
+
+msgid "The difference of region %s from the reference was not ruled out either."
+msgstr "%s bölgesinin referanstan farkı da dışlanamadı."
+
+msgid "The difference within the region pair %s was not ruled out either."
+msgstr "%s bölge çifti içindeki fark da dışlanamadı."
+
+msgid "The differences of regions %s from the reference were not ruled out either."
+msgstr "%s bölgelerinin referanstan farkları da dışlanamadı."
+
+msgid "The differences within the region pairs %s were not ruled out either."
+msgstr "%s bölge çiftleri içindeki farklar da dışlanamadı."
+
+msgid "The lower 95%% confidence limit of the correlation of region %s with the reference is below the %s threshold, although the point estimate meets it."
+msgstr "%s bölgesinin referansla korelasyonunun %%95 alt güven sınırı, nokta tahmini %s eşiğini karşılasa da bu eşiğin altındadır."
+
+msgid "The lower 95%% confidence limit of the correlation of the region pair %s is below the %s threshold, although the point estimate meets it."
+msgstr "%s bölge çiftinin korelasyonunun %%95 alt güven sınırı, nokta tahmini %s eşiğini karşılasa da bu eşiğin altındadır."
+
+msgid "The lower 95%% confidence limits of the correlations of regions %s with the reference are below the %s threshold, although the point estimates meet it."
+msgstr "%s bölgelerinin referansla korelasyonlarının %%95 alt güven sınırları, nokta tahminleri %s eşiğini karşılasa da bu eşiğin altındadır."
+
+msgid "The lower 95%% confidence limits of the correlations of the region pairs %s are below the %s threshold, although the point estimates meet it."
+msgstr "%s bölge çiftlerinin korelasyonlarının %%95 alt güven sınırları, nokta tahminleri %s eşiğini karşılasa da bu eşiğin altındadır."
+
+msgid "The raters' ordered category scales cannot be combined into one order. Weighted kappa, ordinal Krippendorff's alpha, ICC and Gwet's AC2 therefore use nominal scoring."
+msgstr "Değerlendiricilerin sıralı kategori ölçekleri tek bir sırada birleştirilemez. Bu nedenle ağırlıklı kappa, sıralı Krippendorff alfası, ICC ve Gwet AC2 nominal puanlama kullanır."
+
+msgid "The weakest pair of regions, '%s', correlated %.3f, shown to be below your %.2f threshold; the average was %.3f."
+msgstr "En zayıf bölge çifti '%s', %.3f korelasyon gösterdi ve %.2f eşiğinizin altında olduğu gösterildi; ortalama %.3f idi."
+
+msgid "The weakest region, '%s', correlated %.3f with the reference, shown to be below your %.2f threshold; the average was %.3f."
+msgstr "En zayıf bölge olan '%s', referansla %.3f korelasyon gösterdi ve bu değerin %.2f eşiğinizin altında olduğu gösterildi; ortalama %.3f idi."
+
+msgid "Thresholds adapted from RECIST v1.1 (not a lesion-level assessment):"
+msgstr "Eşikler RECIST v1.1'den uyarlanmıştır (lezyon düzeyinde bir değerlendirme değildir):"
+
+msgid "Use this when you have one tumor burden number per patient or per visit: either a percent change from baseline you have already calculated (one row per patient, or one row per visit with a time variable), or a raw measurement recorded at each visit (one row per patient per visit, with a time variable). It draws waterfall and spider plots, assigns each patient a best response from their largest shrinkage from baseline (with a time variable, up to the first progression), and reports ORR and DCR with exact binomial confidence intervals, group comparison, time to response and duration of response. When a time variable is supplied, progression is measured against the patient's smallest recorded burden (nadir), not against baseline. Categories are named CR, PR, SD and PD and the thresholds are adapted from RECIST v1.1, but this is NOT a RECIST v1.1 implementation: because it never sees individual lesions it cannot sum target lesions, detect a new lesion, or judge non-target progression, and it cannot apply the 4-week confirmation rule (a confirmation column only adds markers to the plot; to count confirmed responses, supply confirmed categories through the category override). If your data list each lesion separately, sum the target lesions per patient and visit first."
+msgstr "Hasta başına veya vizit başına tek bir tümör yükü değeriniz olduğunda kullanın: önceden hesapladığınız başlangıca göre yüzde değişim (hasta başına bir satır ya da zaman değişkeniyle vizit başına bir satır) veya her vizitte kaydedilen ham bir ölçüm (zaman değişkeniyle hasta ve vizit başına bir satır). Şelale ve örümcek grafikleri çizer, her hastaya başlangıca göre en büyük küçülmesinden (zaman değişkeni varsa ilk progresyona kadar) bir en iyi yanıt atar ve ORR ile DCR'yi kesin binom güven aralıklarıyla, grup karşılaştırması, yanıta kadar geçen süre ve yanıt süresiyle birlikte raporlar. Zaman değişkeni verildiğinde progresyon başlangıca göre değil, hastanın kaydedilen en küçük tümör yüküne (nadir) göre ölçülür. Kategoriler CR, PR, SD ve PD olarak adlandırılır ve eşikler RECIST v1.1'den uyarlanmıştır, ancak bu bir RECIST v1.1 uygulaması DEĞİLDİR: tek tek lezyonları görmediği için hedef lezyonları toplayamaz, yeni lezyonu saptayamaz ya da hedef dışı progresyonu değerlendiremez; 4 haftalık doğrulama kuralını da uygulayamaz (doğrulama sütunu yalnızca grafiğe işaretçi ekler; doğrulanmış yanıtları saymak için doğrulanmış kategorileri kategori geçersiz kılma aracılığıyla verin). Verileriniz her lezyonu ayrı listeliyorsa önce hedef lezyonları hasta ve vizit başına toplayın."
+
+msgid "Weighted Kappa (linear weights)"
+msgstr "Ağırlıklı Kappa (doğrusal ağırlıklar)"
+
+msgid "Weighted Kappa (linear weights): {first} vs {second}"
+msgstr "Ağırlıklı Kappa (doğrusal ağırlıklar): {first} - {second}"
+
+msgid "Weighted Kappa (quadratic weights)"
+msgstr "Ağırlıklı Kappa (karesel ağırlıklar)"
+
+msgid "Weighted Kappa (quadratic weights): {first} vs {second}"
+msgstr "Ağırlıklı Kappa (karesel ağırlıklar): {first} - {second}"
+
+msgid "Weighted kappa needs one shared ordered scale, and the raters' category orders could not be combined into one (see the message on category order). Analysis reverted to unweighted kappa."
+msgstr "Ağırlıklı kappa tek bir ortak sıralı ölçek gerektirir ve değerlendiricilerin kategori sıraları tek bir sırada birleştirilemedi (kategori sırasıyla ilgili mesaja bakınız). Analiz ağırlıksız kappaya döndü."

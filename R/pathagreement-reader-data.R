@@ -183,10 +183,24 @@
       if (!all(vapply(raw, is.ordered, logical(1)))) {
         stop(.("Ordinal cutoff mode requires ordered factors with a common declared level order."))
       }
-      scale <- levels(raw[[1]])
-      if (length(scale) < 2L || !all(vapply(raw, function(x) identical(levels(x), scale), logical(1)))) {
-        stop(.("All ordinal readers must use the same declared level order."))
+      # A reader who never used a grade lacks that level; put every reader on
+      # the one order their levels determine, and name the cause when none exists.
+      merge <- .paMergeOrdinalLevels(raw)
+      detail <- merge$detail
+      if (merge$status == "conflict") {
+        stop(.pasteT(.("Ordinal cutoff mode needs one shared category order, but {rater1} places {level1} before {level2} while {rater2} places {level2} before {level1}."),
+                     rater1 = detail$rater1, rater2 = detail$rater2, level1 = detail$level1, level2 = detail$level2))
       }
+      if (merge$status == "undetermined") {
+        stop(.pasteT(.("Ordinal cutoff mode needs one shared category order, but no reader used both {level1} and {level2}, so their order is not defined. Declare the full level order in every reader column."),
+                     level1 = detail$level1, level2 = detail$level2))
+      }
+      if (merge$status == "cycle") {
+        stop(.("Ordinal cutoff mode needs one shared category order, and the readers' category orders cannot be combined into one."))
+      }
+      raw <- merge$data
+      scale <- levels(raw[[1]])
+      if (length(scale) < 2L) stop(.("Ordinal cutoff mode needs at least two ordered categories."))
       if (!nzchar(o$ordinalCutoff)) return(pending(.("Enter the ordinal boundary category.")))
       boundary <- match(o$ordinalCutoff, scale)
       if (is.na(boundary)) stop(.pasteT(.("Unknown ordinal boundary. Available: {levels}"),
@@ -281,4 +295,77 @@
        rows = rows, ids = ids, clusters = clusters, pairs = pairs, rule = rule,
        scale = scale, metadata_n = sum(meta), vars = vars,
        shared = stats::complete.cases(calls) & !is.na(ref))
+}
+
+# One ordered scale for raters who did not all use every grade.
+#
+# A jamovi column carries only the levels that occur in it, so a rater
+# who never called "Absent" held a 3-level ordered factor beside the
+# others' 4 levels. .commonOrdinalScale() then failed and weighted
+# kappa, ordinal alpha, ICC and AC2 all fell back to nominal scoring
+# (unweighted 0.377 for a quadratic-weighted 0.604 on the IHC example).
+# When every rater is an ordered factor and the raters' level orders
+# determine exactly ONE merged order - every rater's levels are a
+# subsequence of it - all columns are re-levelled to that order.
+# Unordered data are returned unchanged. Orders that contradict each
+# other, or leave two levels unordered, are reported, never guessed.
+.paMergeOrdinalLevels <- function(df) {
+    out <- list(data = df, status = "not_ordinal")
+    if (ncol(df) == 0 || !all(vapply(df, is.ordered, logical(1)))) {
+        return(out)
+    }
+    lv <- lapply(df, levels)
+    if (all(vapply(lv, identical, logical(1), lv[[1]]))) {
+        out$status <- "identical"
+        return(out)
+    }
+    raters <- names(df)
+    # Two raters that place a shared pair of levels in opposite order.
+    for (i in seq_along(lv)) for (j in seq_along(lv)) {
+        if (i >= j) next
+        common <- intersect(lv[[i]], lv[[j]])
+        if (length(common) < 2) next
+        in_i <- common[order(match(common, lv[[i]]))]
+        in_j <- common[order(match(common, lv[[j]]))]
+        if (!identical(in_i, in_j)) {
+            k <- which(in_i != in_j)[1]
+            a <- in_i[k]
+            b <- in_j[k]
+            out$status <- "conflict"
+            out$detail <- list(rater1 = raters[i], rater2 = raters[j], level1 = a, level2 = b)
+            return(out)
+        }
+    }
+    # Kahn's topological sort over "a directly precedes b" edges; the
+    # merged order is accepted only when it is unique.
+    nodes <- unique(unlist(lv, use.names = FALSE))
+    edges <- do.call(rbind, lapply(lv, function(l) {
+        if (length(l) > 1) cbind(utils::head(l, -1), l[-1]) else NULL
+    }))
+    merged <- character()
+    remaining <- nodes
+    while (length(remaining) > 0) {
+        blocked <- if (is.null(edges)) character() else
+            edges[edges[, 1] %in% remaining & edges[, 2] %in% remaining, 2]
+        ready <- remaining[!remaining %in% blocked]
+        if (length(ready) != 1) {
+            out$status <- if (length(ready) == 0) "cycle" else "undetermined"
+            if (length(ready) > 1) {
+                out$detail <- list(level1 = ready[1], level2 = ready[2])
+            }
+            return(out)
+        }
+        merged <- c(merged, ready)
+        remaining <- setdiff(remaining, ready)
+    }
+    for (col in names(df)) {
+        label <- attr(df[[col]], "label", exact = TRUE)
+        df[[col]] <- factor(as.character(df[[col]]), levels = merged, ordered = TRUE)
+        attr(df[[col]], "label") <- label
+    }
+    out$data <- df
+    out$status <- "merged"
+    out$scale <- merged
+    out$missing <- lapply(lv, function(l) setdiff(merged, l))
+    out
 }

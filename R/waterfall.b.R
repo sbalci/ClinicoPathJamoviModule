@@ -1717,9 +1717,10 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             private$.addNotice(
               type = "STRONG_WARNING",
               title = .("Several rows per patient"),
-              content = sprintf(
+              content = paste(sprintf(
                 .("%d patient(s) have more than one row but no time variable is selected: %s. The smallest value was used as each patient's best response. If the rows are visits, a 0%% baseline row takes part in that minimum, so a tumor that only grew is scored SD instead of PD. Select the visit time as the Time Variable."),
-                length(multi), paste(utils::head(multi, 10), collapse = ", "))
+                length(multi), paste(utils::head(multi, 10), collapse = ", ")),
+                .("If the rows are lesions, the smallest lesion change is not the patient's response: sum the target-lesion diameters per visit first."))
             )
           }
         } else {
@@ -1743,12 +1744,19 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           dup_visit <- duplicated(timed[, c(patientID, timeVar)])
           if (any(dup_visit)) {
             dup_ids <- .patientIDLabels(unique(timed[[patientID]][dup_visit]))
+            # One row per lesion is the usual cause, and then each patient is
+            # categorized from a single lesion's extreme value (largest row for
+            # progression, smallest for best response): -50%/+10% lesions read
+            # PR where the summed change is SD (WF-R1, 2026-12-23).
+            n_pat_timed <- length(unique(timed[[patientID]]))
+            per_lesion_likely <- length(dup_ids) > n_pat_timed / 2
             private$.addNotice(
-              type = "WARNING",
+              type = if (per_lesion_likely) "STRONG_WARNING" else "WARNING",
               title = .("Repeated visit times"),
-              content = sprintf(
-                .("%d patient(s) have more than one assessment at the same time point: %s. Rows at one time point are read as one visit, largest value first, so the result does not depend on the row order and a repeated row cannot by itself count as progression. Check for duplicated rows."),
-                length(dup_ids), paste(utils::head(dup_ids, 10), collapse = ", "))
+              content = paste(sprintf(
+                .("%d patient(s) have more than one assessment at the same time point: %s. Rows at one time point are read as one visit, largest value first, so the result does not depend on the row order and a repeated row cannot by itself count as progression."),
+                length(dup_ids), paste(utils::head(dup_ids, 10), collapse = ", ")),
+                .("If the data hold one row per lesion, each patient is categorized from a single lesion's extreme value and the categories are not valid: sum the target-lesion diameters per visit first (or enter one percent change per patient and visit). Otherwise check for duplicated rows."))
             )
           }
         }
@@ -1976,7 +1984,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           "<br>- ", .("Tool automatically calculates percent changes"),
           "<br>- ", .("Baseline assumed at Time = 0"),
           "<br><br>",
-          "<b> ", .("RECIST v1.1 Categories:"), "</b>",
+          "<b> ", .("Response categories (thresholds adapted from RECIST v1.1):"), "</b>",
           # Complete sentences per .() (no gluing single words), and the PD
           # boundary matches the classifier: exactly +20% IS PD (inclusive).
           "<br>- ", sprintf(.("Complete Response (CR): a change of %d%% (complete disappearance)"), private$RECIST_CR_THRESHOLD),
@@ -3106,7 +3114,10 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           decreasing <- !identical(plotData$options$sortDirection, "reverse")
           df <- df[order(df$response, decreasing = decreasing, na.last = TRUE),]
         } else if (plotData$options$sortBy == "id") {
-          df <- df[order(df[[plotData$options$patientID]], na.last = TRUE),]
+          # Natural order (PT2 before PT10), not lexicographic.
+          ids_chr <- as.character(df[[plotData$options$patientID]])
+          id_num <- suppressWarnings(as.numeric(sub("^\\D*(\\d+).*$", "\\1", ids_chr)))
+          df <- df[order(sub("\\d.*$", "", ids_chr), id_num, ids_chr, na.last = TRUE),]
         }
 
         # A not-evaluable patient has no bar. Kept in the frame, each took an
@@ -3377,6 +3388,14 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
             panel.grid.minor.x = ggplot2::element_blank(),
             legend.position = "right"
           )
+        # Sorted by patient ID: draw the IDs, or the order cannot be read (WF-R3).
+        if (identical(plotData$options$sortBy, "id")) {
+          p <- p +
+            ggplot2::scale_x_discrete(labels = stats::setNames(
+              .patientIDLabels(df[[plotData$options$patientID]]), levels(df$.bar_x))) +
+            ggplot2::theme(axis.text.x = ggplot2::element_text(
+              angle = 90, hjust = 1, vjust = 0.5, size = 7))
+        }
 
 
 
@@ -3818,7 +3837,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           "<h5>", .("When to Use This Analysis:"), "</h5>",
           "<ul>",
           "<li>", .("Oncology clinical trials and treatment response studies"), "</li>",
-          "<li>", .("Drug efficacy evaluation"), "</li>",
+          "<li>", .("Exploratory description of treatment activity"), "</li>",
           "<li>", .("Tumor response monitoring"), "</li>",
           "<li>", .("Biomarker correlation studies"), "</li>",
           "</ul>",
@@ -3832,7 +3851,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           
           "<h5>", .("Key Assumptions & Limitations:"), "</h5>",
           "<ul>",
-          sprintf("<li>%s CR \u2264%d%%, PR \u2264%d%%, PD \u2265+%d%%</li>", .("RECIST v1.1 thresholds:"), private$RECIST_CR_THRESHOLD, private$RECIST_PR_THRESHOLD, private$RECIST_PD_THRESHOLD),
+          sprintf("<li>%s CR \u2264%d%%, PR \u2264%d%%, PD \u2265+%d%%</li>", .("Thresholds adapted from RECIST v1.1 (not a lesion-level assessment):"), private$RECIST_CR_THRESHOLD, private$RECIST_PR_THRESHOLD, private$RECIST_PD_THRESHOLD),
           "<li>", .("For raw measurements, baseline assumed at time = 0"), "</li>",
           "<li>", .("Waterfall plot shows each patient's best response (see the rule in the notices)"), "</li>",
           "<li>", .("Missing values are excluded from analysis"), "</li>",
@@ -4285,7 +4304,7 @@ waterfallClass <- if (requireNamespace('jmvcore')) R6::R6Class(
           "<ul style='margin: 0; padding-left: 15px; line-height: 1.6;'>",
           "<li><strong>", .("ORR (Objective Response Rate - Unconfirmed):"), "</strong> ", .("Percentage of patients achieving threshold-based CR (\u2264-100%) or PR (\u2264-30%) without RECIST v1.1 confirmation requirement. May overestimate true confirmed ORR."), "</li>",
           "<li><strong>", .("DCR (Disease Control Rate - Unconfirmed):"), "</strong> ", .("Percentage achieving threshold-based response or stable disease (CR + PR + SD) without confirmation. Exploratory endpoint only."), "</li>",
-          "<li><strong>", .("Best response (simplified):"), "</strong> ", paste(c(private$.bestResponseRule()[1], .("Not equivalent to RECIST v1.1 'Best Overall Response', which requires confirmation.")), collapse = " "), "</li>",
+          "<li><strong>", .("Best response (simplified):"), "</strong> ", paste(c(private$.bestResponseRule()[1], .("Not equivalent to RECIST v1.1 'Best Overall Response', which combines target, non-target and new-lesion assessments and, in non-randomized trials with response as the primary endpoint, requires confirmation.")), collapse = " "), "</li>",
           "<li><strong>", .("Person-Time:"), "</strong> ", .("Total time patients are followed, accounting for different follow-up durations"), "</li>",
           "</ul>",
           "</div>",

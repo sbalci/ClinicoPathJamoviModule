@@ -176,7 +176,10 @@ options:
       default: true
       description:
           R: >
-            Calculate 95 percent confidence intervals for Fleiss' kappa using asymptotic standard errors.
+            Calculate 95 percent confidence intervals for the kappa coefficients. Cohen's kappa
+            uses the non-null asymptotic standard error with a normal interval; Fleiss' and
+            Conger's kappa use the irrCAC linearization standard error with a t distribution
+            on n - 1 degrees of freedom.
 
     - name: kripp
       title: "Krippendorff's Alpha"
@@ -381,7 +384,9 @@ options:
       default: 1000
       description:
           R: >
-            Number of bootstrap samples for confidence interval calculation.
+            Number of bootstrap samples for every resampled interval in this analysis
+            (Krippendorff's alpha, agreement stability, style-group comparisons and the
+            reader-workflow case or patient-cluster bootstrap).
 
     - name: seed
       title: Random seed
@@ -390,8 +395,10 @@ options:
       default: 42
       description:
           R: >
-            Seed for the bootstrap resampling (Krippendorff's alpha confidence
-            interval and agreement stability) so that results are reproducible.
+            Seed for every resampling step in this analysis (Krippendorff's alpha
+            confidence interval, agreement stability, style-group and reader-workflow
+            bootstrap intervals, and simulated Fisher p-values) so that results are
+            reproducible.
 
     - name: pairwiseAnalysis
       title: Pairwise Rater Analysis
