@@ -5,6 +5,50 @@ prevents them. Newest first. Release notes for users live in `NEWS.md`.
 
 ---
 
+## 2026-12-23 — meddecide 1.2.0 second pre-release review
+
+### A variable dropped in a refactor crashes only on the error path
+
+- **Failure mode.** `psychopdaROC` stopped with "object 'groupName' not found" when a subgroup had
+  too few cases. The 1.2.0 cohort-pooling refactor moved the definition, and only the messages
+  for thin subgroups still used the name. 2,254 passing tests never reached that branch.
+- **Detection signal.** `codetools`-style scan for undefined variables over the R6 methods, then
+  a data set with one single-class subgroup.
+- **Prevention rule.** After moving code between methods, run the undefined-variable scan and
+  exercise each `reject()` message once. Regression test:
+  `tests/testthat/test-meddecide-release-1-2-0-review-2.R`.
+
+### A trusted package returned a wrong interval
+
+- **Failure mode.** `irr::icc(type = "agreement", unit = "average")` counts k twice in the
+  confidence interval, so ICC(2,k) limits were wrong for every user. `vcd::Kappa` returns an ASE
+  near 1e-8 instead of 0 when one rater uses a single category, which passed an `ase <= 0` guard
+  and printed "0.000 to 0.000".
+- **Detection signal.** The published Shrout and Fleiss (1979) example and `psych::ICC`; the point
+  estimate agreed and the limits did not.
+- **Prevention rule.** Compare intervals with a second implementation, not only estimates. Guard a
+  standard error with a tolerance, never with `<= 0`.
+
+### A guard that repairs an impossible value can damage a possible one
+
+- **Failure mode.** The ICC guard clamped every value below -1. That is impossible for a single
+  rating but normal for an average-rating ICC when one rater's scale is reversed, so the table
+  showed -1 and told the user to look for 999 codes.
+- **Prevention rule.** Write the parameter space of each variant beside the clamp and test one
+  legitimate value close to each bound.
+
+### A label helper applied site by site leaves sites behind
+
+- **Failure mode.** jamovi reads cells and titles as HTML, so a level called `<LOD` shows blank.
+  `.rocLabel()` had been added where someone noticed it; 17 `agreement` tables, 4 `decisioncompare`
+  tables and the `$key` titles in `psychopdaROC` were still raw.
+- **Detection signal.** Run each analysis with `<` in every name and level, then walk the results
+  tree. A grep cannot see a title that comes from `title: $key` in the yaml.
+- **Prevention rule.** Clean labels once, on the results tree, when `.run()` ends
+  (`.safeResultLabels()`, `R/utils.R`). Never earlier: the same strings are used as keys.
+
+---
+
 ## 2026-12-21 — ClinicoPathDescriptives 1.2.0 second pass (reading the rendered output)
 
 The first pass ended with every test green. Opening the nine old example `.omv` files in the

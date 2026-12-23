@@ -361,7 +361,7 @@ test_that("FIX-17 the paired-agreement and Robinson's A bootstraps are cancellab
                                  conditionBVars = c("b1", "b2"), pairedBootN = 500)
     a <- ns$agreementClass$new(options = o, data = d); a$init()
     priv <- cancel_inside(a, ".calculatePairedAgreementComparison")
-    expect_error(priv$.calculatePairedAgreementComparison(d[c("a1", "a2")]), "restart")
+    expect_error(priv$.calculatePairedAgreementComparison(d[c("a1", "a2")], d), "restart")
 
     o2 <- ns$agreementOptions$new(vars = c("a1", "a2"), robinsonA = TRUE, nBoot = 200)
     a2 <- ns$agreementClass$new(options = o2, data = d); a2$init()

@@ -4033,7 +4033,7 @@ enhancedROCClass <- R6::R6Class(
             interpretation <- trimws(paste(pos_txt, neg_txt))
 
             # Add NPV/PPV context
-            if (context == "screening") {
+            if (context == "screening" && is.finite(npv)) {
                 lr_neg_txt <- if (is.na(lr_neg)) {
                     .("not estimable")
                 } else if (is.infinite(lr_neg)) {
@@ -5790,7 +5790,7 @@ enhancedROCClass <- R6::R6Class(
                                     content = if (isTRUE(risk$constant)) {
                                         sprintf(.("The logistic slope of %s is not estimable because the marker is constant in the analyzed rows, so every patient receives the same predicted risk (the sample prevalence) and there are no risk groups to compare."), predictor)
                                     } else {
-                                        sprintf(.("The predicted risks of %1$s take only %2$s distinct values, too few for Hosmer-Lemeshow grouping, which needs at least %3$s risk groups. This happens when the marker has very few distinct values or is heavily tied."), predictor, length(unique_probs), min_hl_groups)
+                                        sprintf(.("Ties in the predicted risks of %1$s leave only %2$s risk group(s) for the Hosmer-Lemeshow test, which needs at least %3$s. This happens when the marker has very few distinct values or is heavily tied."), predictor, max(actual_groups, 1L), min_hl_groups)
                                     }
                                 )
                             } else {

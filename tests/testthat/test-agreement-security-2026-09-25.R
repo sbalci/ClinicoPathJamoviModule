@@ -24,9 +24,10 @@ test_that("a free-text positive category and data labels are escaped in the not-
                        specificPositiveCategory = "<b>x</b>")
     note <- agreement_subanalysis_notice(a$results$specificAgreementGroup$specificAgreementTable)
     expect_true(nzchar(note))
-    expect_match(note, "'&lt;b&gt;x&lt;/b&gt;' not found", fixed = TRUE)
-    expect_match(note, "&lt;1%", fixed = TRUE)
-    expect_match(note, "&gt;=50%", fixed = TRUE)
+    # Since 2026-10-23 .noticeText() breaks a tag with a space and leaves labels readable.
+    expect_match(note, "'< b>x< /b>' not found", fixed = TRUE)
+    expect_match(note, "<1%", fixed = TRUE)
+    expect_match(note, ">=50%", fixed = TRUE)
     expect_no_match(note, "<b>", fixed = TRUE)
     expect_no_match(note, "&amp;lt;", fixed = TRUE)
 })

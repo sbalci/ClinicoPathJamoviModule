@@ -676,6 +676,9 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
             },
 
             .run = function() {
+                # "<LOD" in a cell or title opens a tag and shows blank. Runs on every exit; its own
+                # errors must not replace the analysis' error.
+                on.exit(tryCatch(.safeResultLabels(self$results), error = function(e) NULL), add = TRUE)
                 # Reset per-run state so notices/flags do not accumulate or leak
                 # across successive runs when jamovi reuses the R6 instance.
                 private$.noticeList <- list()
@@ -1699,6 +1702,26 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     )
                 }
 
+                # A test read backwards (Sens + Spec < 1) used to pass with no warning. Graded by
+                # sampling error, as in decision and decisioncombine: only when the Agresti-Caffo
+                # 95% interval for Youden's J lies wholly below 0.
+                if (isTRUE(add_notices) && isTRUE(Sens + Spec < 1)) {
+                    p1 <- (TP + 1) / (TP + FN + 2)
+                    p0 <- (FP + 1) / (FP + TN + 2)
+                    half <- stats::qnorm(0.975) *
+                        sqrt(p1 * (1 - p1) / (TP + FN + 2) + p0 * (1 - p0) / (FP + TN + 2))
+                    if (p1 - p0 + half < 0) {
+                        j_text <- function(x) if (abs(x) < 0.0005) base::format(signif(x, 2)) else sprintf("%.3f", x)
+                        private$.addNotice(
+                            type = "STRONG_WARNING",
+                            title = jmvcore::.("Positive Level May Be Inverted"),
+                            content = .fmt(jmvcore::.("{test} classifies worse than chance in this sample, beyond sampling variation: Youden's J = {youden} (Agresti-Caffo 95% CI {lower} to {upper}). Its sensitivity and specificity add up to less than 1, the signature of a reversed positive level. Check the level chosen as positive for {test} and for the reference before interpreting or ranking these results."),
+                                test = test_label, youden = j_text(Sens + Spec - 1),
+                                lower = j_text(p1 - p0 - half), upper = j_text(p1 - p0 + half))
+                        )
+                    }
+                }
+
                 return(list(
                     Sens = Sens, Spec = Spec, AccurT = AccurT,
                     PPV = PPV, NPV = NPV, LRP = LRP, LRN = LRN,
@@ -2061,6 +2084,8 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                             .fmt(jmvcore::.("{test} in {stratum}"), test = tv, stratum = stratum),
                             add_notices = FALSE
                         )
+                        # With one reference class PPV and NPV are 0 or 1 by construction.
+                        if (TP + FN == 0 || FP + TN == 0) metrics$PPV <- metrics$NPV <- NA_real_
                         opa_val <- if (total > 0) (TP + TN) / total else NA_real_
 
                         stratTable$addRow(
@@ -2085,7 +2110,7 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 }
 
                 stratTable$setNote("not_estimable", if (any_blank)
-                    jmvcore::.("A blank rate is not estimable in that subgroup: its denominator is zero (no reference-positive cases for sensitivity, no reference-negative cases for specificity, no positive or no negative results for PPV or NPV)."))
+                    jmvcore::.("A blank rate is not estimable in that subgroup: its denominator is zero (no reference-positive cases for sensitivity, no reference-negative cases for specificity, no positive or no negative results for PPV or NPV). PPV and NPV are also blank in a subgroup with only one reference class, where they would be 0 or 1 whatever the test does."))
                 if (row_idx == 0) {
                     private$.addNotice(
                         type = "WARNING",
@@ -2102,6 +2127,11 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                 spec_pct <- metrics$Spec * 100
                 lrp <- metrics$LRP
                 lrn <- metrics$LRN
+
+                # Below-chance accuracy comes first: the bands read each rate alone and called
+                # sensitivity 90% with specificity 5% "moderately high sensitivity".
+                if (isTRUE(metrics$Sens + metrics$Spec < 1 - 1e-9))
+                    return(jmvcore::.("Sensitivity and specificity add up to less than 100% in this sample: a positive result was more common among reference-negative than among reference-positive cases. Check which level is selected as positive"))
 
                 # Determine primary clinical strength
                 interpretations <- c()
@@ -3504,6 +3534,11 @@ decisioncompareClass <- if (requireNamespace("jmvcore")) {
                     conflict_note,
                     sprintf(jmvcore::.("The likelihood ratio for positive results was %1$s and for negative results was %2$s."),
                         fmt_number(best_metrics$LRP), fmt_number(best_metrics$LRN)),
+                    if (isTRUE(best_metrics$lrp_corrected))
+                        jmvcore::.("No false positive was observed, so the likelihood ratio for positive results is infinite in the observed counts; the value given was computed after adding 0.5 to every cell of the 2x2 table.")
+                    else if (isTRUE(best_metrics$lrn_corrected))
+                        jmvcore::.("No true negative was observed, so the likelihood ratio for negative results is infinite in the observed counts; the value given was computed after adding 0.5 to every cell of the 2x2 table.")
+                    else "",
                     if (indistinguishable)
                         jmvcore::.("Because the differences in overall accuracy were not statistically significant, this ranking reflects the observed sample and should not be reported as evidence that one test outperforms the others.")
                     else ""

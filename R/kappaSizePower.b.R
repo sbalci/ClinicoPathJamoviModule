@@ -205,7 +205,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
         .buildNotices = function(n_required, sparse, outcome, raters, kappa0, kappa1, power,
                                  sparse_min = NA_real_, sparse_below5 = NA_integer_,
                                  sparse_total = NA_integer_, marg_min = NA_real_,
-                                 marg_sparse = FALSE, est = NULL) {
+                                 marg_sparse = FALSE, est = NULL, min_prop = NA_real_) {
             info_div <- "<div style='margin:6px 0; padding:8px 10px; border-left:3px solid #3c8dbc; background-color: rgba(72, 138, 188, 0.06); color: inherit;'>"
             # Each warning is one native banner (.renderNativeNotices()): the title sentence, then the body.
             block <- function(title, ...)
@@ -317,7 +317,11 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             # One remedy for both blocks below: the two conditions are different, but what the
             # user can do about either is the same, and printing the identical sentence twice
             # reads like a copy-paste slip. Whichever block comes first carries it.
-            remedy <- if (outcome == 2L) {
+            # "Enriching" only helps when there is a rare finding: near even prevalence the thin
+            # cell is the disagreement cell, which moving the prevalence further off makes thinner.
+            remedy <- if (outcome == 2L && isTRUE(min_prop > 0.3)) {
+                .("Consider planning a larger study.")
+            } else if (outcome == 2L) {
                 .("Consider enriching the case series so the rare finding is more common (the calculation assumes the stated prevalence), or planning a larger study.")
             } else {
                 .("Consider collapsing rare categories or planning a larger study.")
@@ -471,6 +475,10 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
             # --- Parse and validate the proportions ---------------------------
             parsed <- private$.parseProps(self$options$props)
             props  <- parsed$values
+
+            # "20%, 80%" and "20, 80": a percentage, not an unreadable number or a decimal comma.
+            if (kappaSizePropsLookPercent(parsed$raw, props))
+                jmvcore::reject(.("Proportions must be fractions, not percentages: write 0.20, 0.80 rather than 20, 80."), code = "props_percent")
 
             if (length(props) == 0 || anyNA(props))
                 jmvcore::reject(
@@ -721,7 +729,7 @@ kappaSizePowerClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Clas
                                       sparse_below5 = sum(e < 5), sparse_total = length(e),
                                       marg_min = marg_min,
                                       marg_sparse = is.finite(n_required) && marg_min < 5,
-                                      est = est)
+                                      est = est, min_prop = marg_min / n_required)
             .renderNativeNotices(self, notes$notices)  # also hides an earlier run's banners
             self$results$methodology$setContent(notes$html)
         })

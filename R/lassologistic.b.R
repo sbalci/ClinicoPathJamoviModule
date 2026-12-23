@@ -1191,7 +1191,7 @@ lassologisticClass <- if (requireNamespace("jmvcore", quietly = TRUE)) {
                 # estimates on the selected variables"; that table reports AUC, AIC and
                 # Brier only, no estimates.
                 table$setNote("ci_note",
-                    .("LASSO coefficients are penalized (shrunken) and have no valid standard confidence intervals; they are omitted rather than shown as blanks. Bootstrap validation estimates optimism-corrected performance (AUC, Brier score, calibration slope), not coefficient uncertainty."))
+                    .("Penalized coefficients are shrunken toward zero and have no valid standard confidence intervals; they are omitted rather than shown as blanks. Bootstrap validation estimates optimism-corrected performance (AUC, Brier score, calibration slope), not coefficient uncertainty."))
                 table$setNote("scale_note", if (isTRUE(self$options$standardize))
                     .("Predictors were standardized before fitting so that the penalty treats them comparably, but the Coefficient and Odds Ratio columns are reported on the ORIGINAL measurement scale (per 1 unit of a continuous predictor, or present vs absent for a binary one). The Importance column is the per-standard-deviation magnitude, which is what can be compared across predictors with different units. Odds ratios remain penalized (shrunk toward 1).")
                 else

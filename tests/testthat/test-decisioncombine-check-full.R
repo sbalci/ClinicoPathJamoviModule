@@ -89,9 +89,10 @@ test_that("CF-01 notices are banners above every table", {
     inputs <- c("gold", "goldPositive", "test1", "test1Positive", "test2", "test2Positive",
                 "test3", "test3Positive")
     for (nm in c("combinationTable", "combinationTableCI",
-                 "combinationTableCIRatios", "pairedComparisonTable")) {
+                 "combinationTableCIRatios")) {
         expect_identical(unlist(items[[nm]]$clearWith), inputs, info = nm)
     }
+    expect_identical(unlist(items$pairedComparisonTable$clearWith), c(inputs, "showPairedComparison"))
     # The ranking also clears on the bootstrap options: jamovi restores an existing row's
     # cells when no clearWith option changed, so a new seed would otherwise show the
     # previous corrected J until the rerun finished (review-function 2026-10-01).

@@ -254848,3 +254848,87 @@ msgstr "Sentetik veri, 15 hasta: 0, 2, 4 ve 6. aylarda mm cinsinden tümör öl�
 #: package/datasets/WaterfallandSpiderPlot.name
 msgid "Waterfall and Spider Plot"
 msgstr "Şelale ve Örümcek Grafiği"
+
+msgid "{label}. The raters gave the same rating to every case, so there is no residual variance and the F test is undefined."
+msgstr "{label}. Değerlendiriciler her olguya aynı puanı verdiğinden artık varyans yoktur ve F testi tanımsızdır."
+
+msgid "{tag1}Clinical Impact:{tag2} Reflex ISH limits the harm of disagreement on 2+. The boundary between 0 and 1+ still matters: HER2-low and HER2-ultralow breast cancers can be eligible for trastuzumab deruxtecan, so a slip at that boundary can change treatment."
+msgstr "{tag1}Klinik Etki:{tag2} Refleks ISH, 2+ üzerindeki uyumsuzluğun zararını sınırlar. 0 ile 1+ arasındaki sınır yine de önemlidir: HER2-düşük ve HER2-ultra düşük meme kanserleri trastuzumab derukstekan için uygun olabilir; bu nedenle bu sınırdaki bir kayma tedaviyi değiştirebilir."
+
+msgid "{tag1}Clinical Interpretation:{tag2} Individual consistency between glass and digital\n                            platforms is good to excellent by the Koo {tag3} Li (2016) bands (ICC 0.78-0.91), and inter-rater\n                            reliability is good (ICC=0.82). A high ICC does not exclude a systematic offset between platforms.\n                            ICC(2,1) measures absolute agreement, so a constant added to every WSI count lowers it, but\n                            the drop is small when cases differ widely, and the ICC does not show the direction or the\n                            size of the offset. The Bland-Altman Statistics table in this analysis does: the Mean\n                            Difference is the offset, and the Lower and Upper limits of agreement give the spread of\n                            individual case differences around it."
+msgstr "{tag1}Klinik Yorum:{tag2} Cam ve dijital platformlar arasındaki bireysel tutarlılık Koo {tag3} Li (2016) bantlarına göre iyi ile mükemmel arasındadır (ICC 0.78-0.91) ve değerlendiriciler arası güvenilirlik iyidir (ICC=0.82). Yüksek bir ICC, platformlar arasında sistematik bir kaymayı dışlamaz. ICC(2,1) mutlak uyumu ölçer; dolayısıyla her WSI sayımına eklenen bir sabit onu düşürür, ancak olgular birbirinden çok farklı olduğunda bu düşüş küçüktür ve ICC kaymanın yönünü veya büyüklüğünü göstermez. Bu analizdeki Bland-Altman İstatistikleri tablosu bunu gösterir: Ortalama Fark kaymanın kendisidir; Alt ve Üst uyum sınırları ise bu fark etrafında tek tek olgu farklarının yayılımını verir."
+
+msgid "{tag1}Confidence Intervals:{tag2} the bootstrap is recommended; the Wilson interval is an approximation, because specific agreement is not a simple proportion of cases"
+msgstr "{tag1}Güven Aralıkları:{tag2} bootstrap önerilir; Wilson aralığı bir yaklaşımdır, çünkü özgül uyum olguların basit bir oranı değildir"
+
+msgid "{tag1}Interpretation:{tag2} Excellent agreement at the two ends of the scale (0 and 3+), but poor agreement on 1+ and 2+."
+msgstr "{tag1}Yorum:{tag2} Ölçeğin iki ucunda (0 ve 3+) mükemmel uyum, ancak 1+ ve 2+ için zayıf uyum."
+
+msgid "{tag1}Overall Kappa:{tag2} 0.73 (substantial agreement)"
+msgstr "{tag1}Genel Kappa:{tag2} 0.73 (önemli düzeyde uyum)"
+
+msgid "{tag1}Overall Weighted Kappa:{tag2} 0.83 (almost perfect)"
+msgstr "{tag1}Genel Ağırlıklı Kappa:{tag2} 0.83 (neredeyse mükemmel)"
+
+msgid "{tag1}Range restriction:{tag2} A narrow measurement range lowers CCC even when the differences between methods stay just as small"
+msgstr "{tag1}Aralık kısıtlılığı:{tag2} Dar bir ölçüm aralığı, yöntemler arasındaki farklar aynı küçüklükte kalsa bile CCC değerini düşürür"
+
+msgid "{tag1}Result: p = 0.005{tag2} - when these two disagree, B is almost always the\n                        higher scorer. That is a directional difference worth a calibration session."
+msgstr "{tag1}Sonuç: p = 0.005{tag2} - bu iki değerlendirici anlaşamadığında daha yüksek puanı neredeyse her zaman B verir. Bu, bir kalibrasyon oturumuna değer yönlü bir farktır."
+
+msgid "{tag1}What these ICCs cover:{tag2} how consistently each pathologist reproduced their own\n                            mitotic count across the two platforms, and how closely the four agreed on the same cases, in\n                            this one cohort. They do not show the size of any glass-to-WSI offset, nor the\n                            behavior at the mitotic-count thresholds that change grade - the Bland-Altman output and\n                            agreement measured at those thresholds are the parts of this analysis that address those."
+msgstr "{tag1}Bu ICC değerlerinin kapsamı:{tag2} bu tek kohortta her patoloğun iki platformda kendi mitoz sayımını ne kadar tutarlı yinelediği ve dört patoloğun aynı olgularda ne kadar yakın uyum gösterdiği. Cam ile WSI arasındaki herhangi bir kaymanın büyüklüğünü veya dereceyi değiştiren mitoz sayısı eşiklerindeki davranışı göstermezler - bunları bu analizde Bland-Altman çıktısı ve bu eşiklerde ölçülen uyum ele alır."
+
+msgid "{test} classifies worse than chance in this sample, beyond sampling variation: Youden's J = {youden} (Agresti-Caffo 95% CI {lower} to {upper}). Its sensitivity and specificity add up to less than 1, the signature of a reversed positive level. Check the level chosen as positive for {test} and for the reference before interpreting or ranking these results."
+msgstr "{test} bu örneklemde, örnekleme değişkenliğinin ötesinde, şanstan daha kötü sınıflandırıyor: Youden J = {youden} (Agresti-Caffo %95 GA {lower} ila {upper}). Duyarlılık ve özgüllüğünün toplamı 1'den küçüktür; bu, ters çevrilmiş bir pozitif düzeyin işaretidir. Bu sonuçları yorumlamadan veya sıralamadan önce {test} ve referans için pozitif olarak seçilen düzeyi kontrol edin."
+
+msgid "A blank rate is not estimable in that subgroup: its denominator is zero (no reference-positive cases for sensitivity, no reference-negative cases for specificity, no positive or no negative results for PPV or NPV). PPV and NPV are also blank in a subgroup with only one reference class, where they would be 0 or 1 whatever the test does."
+msgstr "Boş bir oran o alt grupta tahmin edilemez: paydası sıfırdır (duyarlılık için referans-pozitif olgu, özgüllük için referans-negatif olgu, PPV veya NPV için pozitif ya da negatif sonuç yoktur). PPV ve NPV, yalnızca tek bir referans sınıfı bulunan alt grupta da boş bırakılır; orada test ne yaparsa yapsın 0 veya 1 olurlardı."
+
+msgid "A blank Youden-reference cell means that no finite cutoff classified better than chance in the selected direction, in the sample or at that limit of the bootstrap distribution."
+msgstr "Boş bir Youden referans hücresi, örneklemde veya bootstrap dağılımının o sınırında, seçilen yönde hiçbir sonlu kesim değerinin şanstan daha iyi sınıflandırmadığı anlamına gelir."
+
+msgid "An average-rating ICC has no lower limit of -1. A value this low means that ratings of the same case differ more than ratings of different cases. Treat it as no reliability, and check whether one rater's scale is reversed."
+msgstr "Ortalama puan ICC değerinin -1 gibi bir alt sınırı yoktur. Bu kadar düşük bir değer, aynı olguya verilen puanların farklı olgulara verilen puanlardan daha çok farklılaştığı anlamına gelir. Bunu güvenilirlik yok şeklinde yorumlayın ve değerlendiricilerden birinin ölçeğinin ters olup olmadığını kontrol edin."
+
+msgid "An interval is left blank where every case gave the same difference from the colleagues, or only one case was read: there is no spread to estimate it from."
+msgstr "Her olgu meslektaşlardan aynı farkı verdiğinde veya yalnızca bir olgu okunduğunda aralık boş bırakılır: aralığı tahmin edecek bir yayılım yoktur."
+
+msgid "Consider enrolling more subjects."
+msgstr "Daha fazla olgu almayı düşünün."
+
+msgid "Consider planning a larger study."
+msgstr "Daha büyük bir çalışma planlamayı düşünün."
+
+msgid "Interpretation: %1$s (r = %2$.3f, one rater pair). Correlation measures linear association, not absolute agreement."
+msgstr "Yorum: %1$s (r = %2$.3f, tek değerlendirici çifti). Korelasyon doğrusal ilişkiyi ölçer, mutlak uyumu değil."
+
+msgid "Interpretation: %1$s (rho = %2$.3f, one rater pair). The correlation shows whether the raters rank cases similarly, not whether they give the same rating."
+msgstr "Yorum: %1$s (rho = %2$.3f, tek değerlendirici çifti). Korelasyon, değerlendiricilerin olguları benzer şekilde sıralayıp sıralamadığını gösterir; aynı puanı verip vermediklerini göstermez."
+
+msgid "Light's kappa is not estimable: every rating is the same category, so agreement expected by chance is already 100% and kappa is 0 divided by 0."
+msgstr "Light kappası tahmin edilemez: tüm puanlar aynı kategoridedir; bu nedenle şansla beklenen uyum zaten %100 olur ve kappa 0 bölü 0 olur."
+
+msgid "No false positive was observed, so the likelihood ratio for positive results is infinite in the observed counts; the value given was computed after adding 0.5 to every cell of the 2x2 table."
+msgstr "Hiç yanlış pozitif gözlenmedi; bu nedenle pozitif sonuçlar için olabilirlik oranı gözlenen sayımlarda sonsuzdur; verilen değer, 2x2 tablonun her hücresine 0.5 eklendikten sonra hesaplanmıştır."
+
+msgid "No true negative was observed, so the likelihood ratio for negative results is infinite in the observed counts; the value given was computed after adding 0.5 to every cell of the 2x2 table."
+msgstr "Hiç gerçek negatif gözlenmedi; bu nedenle negatif sonuçlar için olabilirlik oranı gözlenen sayımlarda sonsuzdur; verilen değer, 2x2 tablonun her hücresine 0.5 eklendikten sonra hesaplanmıştır."
+
+msgid "PABAK uses q = %d, the number of categories defined on the rating scale; only one of them occurs in these data."
+msgstr "PABAK q = %d kullanır; bu, puanlama ölçeğinde tanımlı kategori sayısıdır; bu verilerde bunlardan yalnızca biri görülmektedir."
+
+msgid "Penalized coefficients are shrunken toward zero and have no valid standard confidence intervals; they are omitted rather than shown as blanks. Bootstrap validation estimates optimism-corrected performance (AUC, Brier score, calibration slope), not coefficient uncertainty."
+msgstr "Cezalandırılmış katsayılar sıfıra doğru daraltılmıştır ve geçerli standart güven aralıkları yoktur; boş olarak gösterilmek yerine atlanmıştır. Bootstrap doğrulaması katsayı belirsizliğini değil, iyimserlik düzeltmeli performansı (AUC, Brier skoru, kalibrasyon eğimi) tahmin eder."
+
+msgid "Positive Level May Be Inverted"
+msgstr "Pozitif Düzey Ters Olabilir"
+
+msgid "Sensitivity and specificity add up to less than 100% in this sample: a positive result was more common among reference-negative than among reference-positive cases. Check which level is selected as positive"
+msgstr "Bu örneklemde duyarlılık ve özgüllüğün toplamı %100'den küçüktür: pozitif sonuç, referans-negatif olgularda referans-pozitif olgulardan daha sıktı. Hangi düzeyin pozitif olarak seçildiğini kontrol edin"
+
+msgid "This represents: of all the positive calls made by the two raters, what proportion were matched by a positive call from the other rater?"
+msgstr "Bunun anlamı: iki değerlendiricinin verdiği tüm pozitif kararların ne kadarına diğer değerlendirici de pozitif kararla karşılık verdi?"
+
+msgid "Ties in the predicted risks of %1$s leave only %2$s risk group(s) for the Hosmer-Lemeshow test, which needs at least %3$s. This happens when the marker has very few distinct values or is heavily tied."
+msgstr "%1$s öngörülen risklerindeki bağlar, Hosmer-Lemeshow testi için yalnızca %2$s risk grubu bırakıyor; test en az %3$s grup gerektirir. Bu durum belirtecin çok az farklı değere sahip olduğu veya yoğun bağlar içerdiği durumlarda görülür."

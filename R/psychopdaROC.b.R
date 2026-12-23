@@ -1318,6 +1318,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
         } else {
           identity <- private$.varIdentity[[var]]
           varName <- identity$marker
+          groupName <- identity$group
           varNameEscaped <- private$.escapeVar(varName)
           # Match by native value so large numeric IDs (e.g. 1e15+1 vs 1e15+2) do not
           # collide through as.character() formatting and pool the same cohort twice.
@@ -2477,6 +2478,9 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
       },
 
       .run = function() {
+        # "<LOD" in a cell or title opens a tag and shows blank. Runs on every exit; its own
+        # errors must not replace the analysis' error.
+        on.exit(tryCatch(.safeResultLabels(self$results), error = function(e) NULL), add = TRUE)
         # jamovi reuses the R6 instance across runs, so a warning raised once
         # would otherwise persist into every later run of the analysis.
         # -----------------------------------------------------------------------
@@ -3898,6 +3902,7 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
           # Table visibility is controlled by YAML: visible: (bootstrapCI)
 
+          no_finite_cut <- FALSE
           for (var in vars) {
             # Get the necessary data
             prepared <- private$.prepareVarData(data, var, subGroup)
@@ -3913,7 +3918,17 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
 
             # Add to table
             if (!is.null(bootstrap_results)) {
+              # An infinite threshold calls everyone (or no one) positive: it is not a cutoff, and
+              # the sensitivity 1 / specificity 0 beside it is not performance. Blank as in the
+              # main results table, which refuses infinite cutpoints.
+              no_cut <- isTRUE(is.infinite(bootstrap_results$threshold$estimate))
               for (param in names(bootstrap_results)) {
+                values <- unlist(bootstrap_results[[param]])
+                if (any(is.infinite(values)) || (no_cut && param != "auc")) {
+                  no_finite_cut <- TRUE
+                  bootstrap_results[[param]] <- lapply(bootstrap_results[[param]], function(x)
+                    if (no_cut || any(is.infinite(x))) NA_real_ else x)
+                }
                 est <- bootstrap_results[[param]]$estimate
                 if (is.null(est) || length(est) == 0) est <- NA
                 if (length(est) > 1) est <- est[1]
@@ -3948,6 +3963,8 @@ psychopdaROCClass <- if (requireNamespace("jmvcore")) {
               }
             }
           }
+          self$results$bootstrapCITable$setNote("no_finite_cut", if (no_finite_cut)
+            .("A blank Youden-reference cell means that no finite cutoff classified better than chance in the selected direction, in the sample or at that limit of the bootstrap distribution."), init = FALSE)
         }
 
         # Calculate precision-recall curves if requested

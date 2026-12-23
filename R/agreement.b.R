@@ -1422,9 +1422,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</td>\n                        </tr>\n                        <tr>\n                            <td style='padding: 8px;'>",
                     jmvcore::format(.("{tag1}Typical value{tag2}"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</td>\n                            <td style='padding: 8px;'>",
-                    .("Often slightly lower"),
-                    "</td>\n                            <td style='padding: 8px;'>",
                     .("Often slightly higher"),
+                    "</td>\n                            <td style='padding: 8px;'>",
+                    .("Often slightly lower"),
                     "</td>\n                        </tr>\n                    </table>\n                </div>\n\n                <div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid #333; padding: 15px; margin-bottom: 20px; color: inherit;'>\n                    <h4 style='margin: 0 0 10px 0; color: inherit;'>",
                     .("Clinical Example"),
                     "</h4>\n                    <p style='margin: 0; font-style: italic;'>",
@@ -1481,6 +1481,13 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     private$.subAnalysisFailed(self$results$lightKappaTableGroup$lightKappaTable,
                         .("Insufficient complete cases for Light's kappa calculation. At least 2 cases required.")
                     )
+                    return()
+                }
+
+                if (length(unique(unlist(lapply(
+                        ratings_clean[stats::complete.cases(ratings_clean), , drop = FALSE], as.character)))) < 2) {
+                    private$.subAnalysisFailed(self$results$lightKappaTableGroup$lightKappaTable,
+                        .("Light's kappa is not estimable: every rating is the same category, so agreement expected by chance is already 100% and kappa is 0 divided by 0."))
                     return()
                 }
 
@@ -1915,6 +1922,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             "Two-way (subjects and raters random)"
                         }
 
+                        # Raters who never differ leave no residual variance: F is a
+                        # division by zero, printed as infinity with p < .001.
+                        no_resid <- !isTRUE(is.finite(finn_result$statistic)) ||
+                            finn_result$statistic > 1e12
+
                         # Interpret the coefficient value
                         finn_val <- finn_result$value
                         if (is.na(finn_val)) {
@@ -1945,9 +1957,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             raters = finn_result$raters,
                             levels = n_levels,
                             finn_value = finn_result$value,
-                            f_statistic = finn_result$statistic,
-                            df = finn_result$stat.name,
-                            p = finn_result$p.value,
+                            f_statistic = if (no_resid) "" else finn_result$statistic,
+                            df = if (no_resid) "" else finn_result$stat.name,
+                            p = if (no_resid) "" else finn_result$p.value,
                             interpretation = interp
                         ))
 
@@ -1956,7 +1968,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             "interpretation",
                             # The p text is built outside the sentence: "%.3f" printed
                             # "p = 0.000" for p = 5e-9.
-                            sprintf(.("%1$s. The accompanying F-test (%2$s) only asks whether agreement exceeds chance, which is rarely the question of interest; judge adequacy from the coefficient itself and its precision, not from the p-value. The variance-based approach is especially useful when rater variance is low."), interp,
+                            if (no_resid) .fmt(
+                                .("{label}. The raters gave the same rating to every case, so there is no residual variance and the F test is undefined."),
+                                label = interp)
+                            else sprintf(.("%1$s. The accompanying F-test (%2$s) only asks whether agreement exceeds chance, which is rarely the question of interest; judge adequacy from the coefficient itself and its precision, not from the p-value. The variance-based approach is especially useful when rater variance is low."), interp,
                                     if (isTRUE(finn_result$p.value < 0.001)) "p < .001"
                                     else sprintf("p = %.3f", finn_result$p.value))
                         )
@@ -2449,6 +2464,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         conf <- self$options$confLevel
                         alpha <- 1 - conf
                         ci <- stats::quantile(boot_a, c(alpha / 2, 1 - alpha / 2), na.rm = TRUE, names = FALSE)
+                        const_boot <- !isTRUE(diff(ci) > 1e-10)
+                        self$results$lightKappaTableGroup$robinsonATable$setNote("const_boot", if (const_boot)
+                            .("Bootstrap confidence intervals are left blank for rows whose resamples had zero variance (for example, perfect agreement); a zero-width interval does not quantify sampling uncertainty."))
 
                         # The label comes from the chance-corrected A* = (mA - 1) / (m - 1).
                         # Raters who agree no better than chance score A of about 1/m, not
@@ -2475,8 +2493,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             subjects = n_subjects,
                             raters = n_raters,
                             robinsonA = a_value,
-                            ci_lower = ci[1],
-                            ci_upper = ci[2],
+                            ci_lower = if (const_boot) "" else ci[1],
+                            ci_upper = if (const_boot) "" else ci[2],
                             interpretation = interp
                         ))
 
@@ -2829,7 +2847,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # and everything after it never reached the user.
                         self$results$lightKappaTableGroup$meanSpearmanTable$setNote(
                             "interpretation",
-                            sprintf(.("Interpretation: %1$s (Mean \u03C1 = %2$.3f). Pairwise correlations range from %3$.3f to %4$.3f, indicating %5$s among rater pairs. High positive correlations indicate raters rank cases similarly. The pairwise values are called consistent when they span less than 0.20; that cut-off is this module's display convention, not a published rule."), interp, mean_rho, min_rho, max_rho, if (max_rho - min_rho < 0.20) .("consistent agreement") else .("variability in agreement")) # both branches were bare English spliced into a translated sentence
+                            if (n_raters == 2) sprintf(
+                                .("Interpretation: %1$s (rho = %2$.3f, one rater pair). The correlation shows whether the raters rank cases similarly, not whether they give the same rating."),
+                                interp, mean_rho)
+                            else sprintf(.("Interpretation: %1$s (Mean \u03C1 = %2$.3f). Pairwise correlations range from %3$.3f to %4$.3f, indicating %5$s among rater pairs. High positive correlations indicate raters rank cases similarly. The pairwise values are called consistent when they span less than 0.20; that cut-off is this module's display convention, not a published rule."), interp, mean_rho, min_rho, max_rho, if (max_rho - min_rho < 0.20) .("consistent correlation") else .("variability in correlation")) # both branches were bare English spliced into a translated sentence
                         )
 
                         # Disclose the per-pair n: each correlation uses only the cases
@@ -3146,7 +3167,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # by jmvcore's unanchored msgctxt regex inside setNote().
                         self$results$iccGroup$meanPearsonTable$setNote(
                             "interpretation",
-                            sprintf(.("Interpretation: %1$s (Mean r = %2$.3f). Pairwise correlations range from %3$.3f to %4$.3f, indicating %5$s among rater pairs. High correlations indicate measurements vary together linearly. Note: Correlation measures association, not absolute agreement. The pairwise values are called consistent when they span less than 0.20; that cut-off is this module's display convention, not a published rule."), interp, mean_r, min_r, max_r, if (max_r - min_r < 0.20) .("consistent correlation") else .("variability in correlation")) # both branches were bare English spliced into a translated sentence
+                            if (n_raters == 2) sprintf(
+                                .("Interpretation: %1$s (r = %2$.3f, one rater pair). Correlation measures linear association, not absolute agreement."),
+                                interp, mean_r)
+                            else sprintf(.("Interpretation: %1$s (Mean r = %2$.3f). Pairwise correlations range from %3$.3f to %4$.3f, indicating %5$s among rater pairs. High correlations indicate measurements vary together linearly. Note: Correlation measures association, not absolute agreement. The pairwise values are called consistent when they span less than 0.20; that cut-off is this module's display convention, not a published rule."), interp, mean_r, min_r, max_r, if (max_r - min_r < 0.20) .("consistent correlation") else .("variability in correlation")) # both branches were bare English spliced into a translated sentence
                         )
 
                         # Disclose the per-pair n: each correlation uses only the cases
@@ -3383,7 +3407,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</li>\n                        <li>",
                     jmvcore::format(.("{tag1}Outliers:{tag2} CCC is sensitive to outliers; investigate extreme values before analysis"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
-                    jmvcore::format(.("{tag1}Range restriction:{tag2} Limited measurement range can artificially inflate CCC"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Range restriction:{tag2} A narrow measurement range lowers CCC even when the differences between methods stay just as small"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
                     jmvcore::format(.("{tag1}Missing data:{tag2} Only complete pairs are analyzed; ensure balanced missingness"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>\n                        <li>",
@@ -3699,8 +3723,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 } else if (panel == "heatmap") {
                     html <- paste0(html, "Friendly M. Visualizing Categorical Data. <em>SAS Institute.</em> 2000.<br>")
                     html <- paste0(
-                        html, "Warrens MJ. Understanding the Cohen-Fleiss paradox in the context of ",
-                        "disagreement. <em>J Classif.</em> 2020;37:648-661.<br>"
+                        html, "Warrens MJ. A formal proof of a paradox associated with Cohen's kappa. ",
+                        "<em>J Classif.</em> 2010;27:322-332.<br>"
                     )
                     html <- paste0(
                         html, "Wilkinson L, Friendly M. The history of the cluster heat map. ",
@@ -4442,7 +4466,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 html <- paste0(html, "<ul>")
                 html <- paste0(html, paste0(
                     "<li>",
-                    jmvcore::format(.("{tag1}Overall Kappa:{tag2} 0.82 (substantial agreement)"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Overall Kappa:{tag2} 0.73 (substantial agreement)"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>"
                 ))
                 html <- paste0(html, paste0(
@@ -4480,7 +4504,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 html <- paste0(html, "<ul>")
                 html <- paste0(html, paste0(
                     "<li>",
-                    jmvcore::format(.("{tag1}Overall Weighted Kappa:{tag2} 0.68 (moderate)"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Overall Weighted Kappa:{tag2} 0.83 (almost perfect)"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</li>"
                 ))
                 html <- paste0(html, paste0(
@@ -4607,7 +4631,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 ))
                 html <- paste0(html, paste0(
                     "<p>",
-                    .("This represents: Of all cases either rater called positive, what proportion did both raters agree were positive?"),
+                    .("This represents: of all the positive calls made by the two raters, what proportion were matched by a positive call from the other rater?"),
                     "</p>"
                 ))
 
@@ -4629,7 +4653,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
 
                 html <- paste0(html, paste0(
                     "<p>",
-                    jmvcore::format(.("{tag1}Confidence Intervals:{tag2} Wilson score method (recommended for proportions)"), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Confidence Intervals:{tag2} the bootstrap is recommended; the Wilson interval is an approximation, because specific agreement is not a simple proportion of cases"), tag1 = "<strong>", tag2 = "</strong>"),
                     "</p>"
                 ))
 
@@ -5272,12 +5296,12 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 html <- paste0(html, "</ul>")
                 html <- paste0(html, paste0(
                     "<p>",
-                    jmvcore::format(.("{tag1}Interpretation:{tag2} Excellent agreement on clinically critical categories (0 = no treatment, 3+ = treatment), but poor agreement on equivocal 2+ which requires FISH testing."), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Interpretation:{tag2} Excellent agreement at the two ends of the scale (0 and 3+), but poor agreement on 1+ and 2+."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</p>"
                 ))
                 html <- paste0(html, paste0(
                     "<p>",
-                    jmvcore::format(.("{tag1}Clinical Impact:{tag2} This is acceptable since 2+ cases undergo reflex FISH anyway. The important reliability is distinguishing clear negative (0) from clear positive (3+)."), tag1 = "<strong>", tag2 = "</strong>"),
+                    jmvcore::format(.("{tag1}Clinical Impact:{tag2} Reflex ISH limits the harm of disagreement on 2+. The boundary between 0 and 1+ still matters: HER2-low and HER2-ultralow breast cancers can be eligible for trastuzumab deruxtecan, so a slip at that boundary can change treatment."), tag1 = "<strong>", tag2 = "</strong>"),
                     "</p>"
                 ))
 
@@ -7837,9 +7861,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "<br>",
                     paste0("\n                            ", jmvcore::format(.("{tag1} Inter-rater: Overall ICC=0.82"), tag1 = "&#x2022;"), "\n                        "),
                     "</p>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1}Clinical Interpretation:{tag2} Individual consistency between glass and digital\n                            platforms is good to excellent by the Koo {tag3} Li (2016) bands (ICC 0.78-0.91), and inter-rater\n                            reliability is good (ICC=0.82). An ICC is the share of the total variance that sits between\n                            cases, so a high value does not exclude a systematic offset between platforms: adding a constant\n                            to every WSI count leaves the between-case variance untouched and the ICC barely moves. The\n                            Bland-Altman Statistics table in this analysis is where such an offset shows up, as the Mean\n                            Difference, with the Lower and Upper limits of agreement giving the spread of individual\n                            case differences around it."), tag1 = "<strong>", tag2 = "</strong>", tag3 = "&amp;"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("{tag1}Clinical Interpretation:{tag2} Individual consistency between glass and digital\n                            platforms is good to excellent by the Koo {tag3} Li (2016) bands (ICC 0.78-0.91), and inter-rater\n                            reliability is good (ICC=0.82). A high ICC does not exclude a systematic offset between platforms.\n                            ICC(2,1) measures absolute agreement, so a constant added to every WSI count lowers it, but\n                            the drop is small when cases differ widely, and the ICC does not show the direction or the\n                            size of the offset. The Bland-Altman Statistics table in this analysis does: the Mean\n                            Difference is the offset, and the Lower and Upper limits of agreement give the spread of\n                            individual case differences around it."), tag1 = "<strong>", tag2 = "</strong>", tag3 = "&amp;"), "\n                        "),
                     "</p>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
-                    paste0("\n                            ", jmvcore::format(.("{tag1}What these ICCs cover:{tag2} how consistently each pathologist reproduced their own\n                            mitotic count across the two platforms, and how consistently the four ranked the same cases, in\n                            this one cohort. They carry no information about the size of any glass-to-WSI offset, nor about\n                            behavior at the mitotic-count thresholds that change grade - the Bland-Altman output and\n                            agreement measured at those thresholds are the parts of this analysis that address those."), tag1 = "<strong>", tag2 = "</strong>"), "\n                        "),
+                    paste0("\n                            ", jmvcore::format(.("{tag1}What these ICCs cover:{tag2} how consistently each pathologist reproduced their own\n                            mitotic count across the two platforms, and how closely the four agreed on the same cases, in\n                            this one cohort. They do not show the size of any glass-to-WSI offset, nor the\n                            behavior at the mitotic-count thresholds that change grade - the Bland-Altman output and\n                            agreement measured at those thresholds are the parts of this analysis that address those."), tag1 = "<strong>", tag2 = "</strong>"), "\n                        "),
                     "</p>\n                    </div>\n\n                    <div style='margin-bottom: 20px;'>\n                        <h5 style='color: inherit; margin: 10px 0 5px 0;'>",
                     paste0("\n                            ", jmvcore::format(.("{tag1}3{tag2}\n                            Fatigue Study in Frozen Section Diagnosis"), tag1 = "<span style='background: #C2185B; color: white; padding: 2px 8px; border-radius: 3px; margin-right: 8px;'>", tag2 = "</span>"), "\n                        "),
                     "</h5>\n                        <p style='margin: 5px 0; padding-left: 30px;'>",
@@ -8633,7 +8657,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     "</h4>\n                    <p style='margin: 0; padding: 10px; background: rgba(155, 155, 155, 0.12); color: inherit; border-radius: 4px; font-size: 13px;'>",
                     paste0("\n                        ", jmvcore::format(.("{tag1}Scenario:{tag2} Two pathologists grade 50 tumor samples as G1/G2/G3.\n                        They disagree on 18 cases. On 15 of them Pathologist B gave the higher grade; on 3\n                        of them Pathologist A did."), tag1 = "<strong>", tag2 = "</strong>")),
                     "<br><br>",
-                    paste0("\n                        ", jmvcore::format(.("{tag1}Result: p {tag2} 0.001{tag3} - when these two disagree, B is almost always the\n                        higher scorer. That is a directional difference worth a calibration session."), tag1 = "<strong>", tag2 = "&lt;", tag3 = "</strong>")),
+                    paste0("\n                        ", jmvcore::format(.("{tag1}Result: p = 0.005{tag2} - when these two disagree, B is almost always the\n                        higher scorer. That is a directional difference worth a calibration session."), tag1 = "<strong>", tag2 = "</strong>")),
                     "<br><br>",
                     paste0("\n                        ", jmvcore::format(.("{tag1}What it does not tell you:{tag2} if instead B over-called G2 at A's expense\n                        and A over-called G3 at B's expense, the two directions would cancel and this test\n                        would return p = 1 even though the two pathologists use the grades quite differently.\n                        Enable the {tag3}Bhapkar{tag4} test for that question. This test needs exactly\n                        two raters; with three or more, compare them pairwise or use the rater profile plots."), tag1 = "<strong>", tag2 = "</strong>", tag3 = "<strong>", tag4 = "</strong>"), "\n                    "),
                     "</p>\n                </div>\n\n                <div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid #333; padding: 15px; margin-bottom: 20px; color: inherit;'>\n                    <h4 style='margin: 0 0 10px 0; color: inherit;'>",
@@ -10203,7 +10227,10 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             }
                             kappa <- unname(comp[["value"]])
                             ase <- unname(comp[["ASE"]])
-                            if (is.na(kappa) || is.na(ase) || ase <= 0) {
+                            # Tolerance, not 0: with one rater in a single category the true
+                            # ASE is 0 but vcd returns rounding noise near 1e-8, which printed
+                            # an interval of 0.000 to 0.000 (release review 2026-12-23).
+                            if (is.na(kappa) || is.na(ase) || ase < 1e-6) {
                                 stop("non-finite kappa or ASE")
                             }
                             z <- kappa / ase
@@ -10855,7 +10882,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 problems <- character(0)
 
                 val <- icc$value
-                if (!is.null(val) && is.finite(val) && (val > 1 || val < -1)) {
+                # An average-rating ICC has no lower bound of -1: 1 - MSW/MSB falls without
+                # limit when raters contradict one another (a reversed scale). Only a
+                # single-rating value below -1 is impossible (release review 2026-12-23).
+                is_average <- identical(icc$unit, "average")
+                if (!is.null(val) && is.finite(val) && (val > 1 || (val < -1 && !is_average))) {
                     icc$value <- max(-1, min(1, val))
                     problems <- c(problems, .("the coefficient fell outside the -1 to 1 parameter space and has been clamped to the nearest bound"))
                 }
@@ -10888,6 +10919,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         .("Numerically unreliable at this data scale: %s. This happens when the rating values span many orders of magnitude, so the residual variance is lost to floating-point rounding. Check the ratings for sentinel or placeholder codes such as 999 or 1e12, check for a unit mix-up between columns, and rescale to one unit before reading these numbers."),
                         paste(problems, collapse = "; ")
                     )
+                else if (is_average && !is.null(val) && is.finite(val) && val < -1)
+                    icc$guardNote <- .("An average-rating ICC has no lower limit of -1. A value this low means that ratings of the same case differ more than ratings of different cases. Treat it as no reliability, and check whether one rater's scale is reversed.")
 
                 icc
             },
@@ -10964,13 +10997,28 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                         # output for identical ratings and for a sentinel code, so only
                         # the data can tell "the raters agreed exactly" from "check for
                         # 999 / 1e12" (release review 2026-09-25, L427).
-                        icc_result <- private$.guardICCResult(irr::icc(
+                        icc_raw <- irr::icc(
                             ratings_clean,
                             model = model_param,
                             type = type_param,
                             unit = unit_param,
                             conf.level = self$options$confLevel
-                        ), ratings = ratings_clean)
+                        )
+                        # irr 0.85 counts k twice in the ICC(2,k) interval (Shrout & Fleiss 6 x 4:
+                        # 0.039 to 0.929 against 0.071 to 0.927). Step up the ICC(2,1) limits
+                        # with Spearman-Brown instead, as McGraw & Wong (1996) and psych::ICC do.
+                        if (identical(icc_type, "icc2k")) {
+                            single <- irr::icc(ratings_clean, model = "twoway", type = "agreement",
+                                               unit = "single", conf.level = self$options$confLevel)
+                            k <- ncol(ratings_clean)
+                            step_up <- function(x) {
+                                denom <- 1 + (k - 1) * x
+                                if (isTRUE(denom > 0)) k * x / denom else NULL
+                            }
+                            icc_raw$lbound <- step_up(single$lbound)
+                            icc_raw$ubound <- step_up(single$ubound)
+                        }
+                        icc_result <- private$.guardICCResult(icc_raw, ratings = ratings_clean)
 
                         # Determine model name for display
                         model_names <- list(
@@ -11218,7 +11266,8 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             iota_val, interp
                         )
 
-                        self$results$maxwellREGroup$iotaTable$setNote("info", note_text)
+                        self$results$maxwellREGroup$iotaTable$setNote("info",
+                            if (isTRUE(is.finite(iota_val))) note_text)
 
                         # A non-finite iota used to reach `if (NA < 0.40)` and raise
                         # "missing value where TRUE/FALSE needed"; the band helper
@@ -11430,10 +11479,13 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                             if (q_expanded_by_observed) {
                                 sprintf(.("PABAK uses q = %1$d, the number of distinct categories observed across the two raters (which exceeds the %2$d categories declared on a single variable)."),
                                     as.integer(n_cat), as.integer(n_cat_scale))
+                            } else if (q_from_scale && n_cat > n_cat_observed && n_cat_observed < 2) {
+                                sprintf(.("PABAK uses q = %d, the number of categories defined on the rating scale; only one of them occurs in these data."),
+                                    as.integer(n_cat))
                             } else if (q_from_scale && n_cat > n_cat_observed) {
                                 sprintf(.("PABAK uses q = %1$d, the number of categories defined on the rating scale, of which only %2$d occur in these data. Computing it from the %3$d observed categories instead would give %4$.3f; the scale-based value is the correct one, because PABAK corrects for chance over the categories a rater could have chosen."),
                                     as.integer(n_cat), as.integer(n_cat_observed), as.integer(n_cat_observed),
-                                    if (n_cat_observed > 1) (n_cat_observed * po - 1) / (n_cat_observed - 1) else NA_real_)
+                                    (n_cat_observed * po - 1) / (n_cat_observed - 1))
                             } else if (q_from_scale) {
                                 sprintf(.("PABAK uses q = %d, the number of categories defined on the rating scale."), as.integer(n_cat))
                             } else {
@@ -14761,9 +14813,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     .("Multi-Annotator Concordance"),
                     "</h3>\n                <p>",
                     .("Evaluates predictions against all annotators simultaneously. A prediction is correct\n                if it matches ANY reference annotator's label (concordance) or only the majority\n                consensus (strict)."),
-                    "</p>\n                <div style='background-color: rgba(155, 155, 155, 0.06); padding: 12px; border-left: 4px solid #333; margin-top: 15px; color: inherit;'>",
-                    paste0("\n                    ", jmvcore::format(.("{tag1}Reference:{tag2} Ottl et al. (2025) used concordance F1 for HER2 scoring\n                    evaluation with multiple annotators."), tag1 = "<strong>", tag2 = "</strong>"), "\n                "),
-                    "</div>\n            </div>"
+                    "</p>\n            </div>"
                 )
                 self$results$advancedGroup$concordanceF1Explanation$setContent(html)
             },
@@ -15490,7 +15540,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     .("ICC"),
                     "</th>\n                        </tr>\n                        <tr>\n                            <td style='padding: 8px; border-bottom: 1px solid #ddd;'>",
                     .("Handles missing data"),
-                    "</td>\n                            <td style='padding: 8px; text-align: center; border-bottom: 1px solid #ddd;'>\u2713</td>\n                            <td style='padding: 8px; text-align: center; border-bottom: 1px solid #ddd;'>\u2717</td>\n                            <td style='padding: 8px; text-align: center; border-bottom: 1px solid #ddd;'>\u2717</td>\n                        </tr>\n                        <tr>\n                            <td style='padding: 8px; border-bottom: 1px solid #ddd;'>",
+                    "</td>\n                            <td style='padding: 8px; text-align: center; border-bottom: 1px solid #ddd;'>\u2713</td>\n                            <td style='padding: 8px; text-align: center; border-bottom: 1px solid #ddd;'>\u2713</td>\n                            <td style='padding: 8px; text-align: center; border-bottom: 1px solid #ddd;'>\u2717</td>\n                        </tr>\n                        <tr>\n                            <td style='padding: 8px; border-bottom: 1px solid #ddd;'>",
                     .("Any number of raters"),
                     "</td>\n                            <td style='padding: 8px; text-align: center; border-bottom: 1px solid #ddd;'>\u2713</td>\n                            <td style='padding: 8px; text-align: center; border-bottom: 1px solid #ddd;'>\u2713</td>\n                            <td style='padding: 8px; text-align: center; border-bottom: 1px solid #ddd;'>\u2713</td>\n                        </tr>\n                        <tr>\n                            <td style='padding: 8px; border-bottom: 1px solid #ddd;'>",
                     .("Nominal/ordinal/interval"),
@@ -15500,9 +15550,7 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     .("Continuous only"),
                     "</td>\n                        </tr>\n                        <tr>\n                            <td style='padding: 8px;'>",
                     .("Kappa paradox resistant"),
-                    "</td>\n                            <td style='padding: 8px; text-align: center;'>",
-                    .("Partially"),
-                    "</td>\n                            <td style='padding: 8px; text-align: center;'>\u2717</td>\n                            <td style='padding: 8px; text-align: center;'>",
+                    "</td>\n                            <td style='padding: 8px; text-align: center;'>\u2717</td>\n                            <td style='padding: 8px; text-align: center;'>\u2717</td>\n                            <td style='padding: 8px; text-align: center;'>",
                     .("N/A"),
                     "</td>\n                        </tr>\n                    </table>\n                </div>\n\n                <div style='background-color: rgba(155, 155, 155, 0.06); border-left: 4px solid #333; padding: 15px; color: inherit;'>\n                    <h4 style='margin: 0 0 10px 0; color: inherit;'>",
                     .("Clinical Example"),
@@ -15850,11 +15898,16 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                     # An undetermined category order has no boundaries: one row per category.
                     by_boundary <- ordinal_scale && !isTRUE(sc$ambiguous)
                     bnd <- agreement_boundary_table(long, ordinal = by_boundary, conf = conf)
+                    # No spread (or one case) gives no t interval: blank, not 0.000 to 0.000.
+                    no_ci <- !(is.finite(bnd$se) & bnd$se > 1e-10)
                     for (i in seq_len(nrow(bnd)))
                         bnd_tbl$addRow(rowKey = paste0("b", i), values = list(
                             pathologist = bnd$rater[i], boundary = bnd$boundary[i],
                             n = as.integer(bnd$n[i]), excess = bnd$excess[i],
-                            ci_lower = bnd$lower[i], ci_upper = bnd$upper[i]))
+                            ci_lower = if (no_ci[i]) "" else bnd$lower[i],
+                            ci_upper = if (no_ci[i]) "" else bnd$upper[i]))
+                    bnd_tbl$setNote("no_ci", if (any(no_ci))
+                        .("An interval is left blank where every case gave the same difference from the colleagues, or only one case was read: there is no spread to estimate it from."))
                     bnd_tbl$setNote("excess", if (by_boundary)
                         .("Excess over colleagues: how much more often this pathologist calls a case at or above the boundary grade than the colleagues who read the same cases, as a difference in proportions (0.10 = 10 percentage points more often). Negative values mean less often.")
                     else
@@ -16235,6 +16288,9 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                 # analysis' error, so they are dropped (this wraps only the display pass).
                 on.exit(tryCatch(private$.blankNumericNACells(self$results),
                                  error = function(e) NULL), add = TRUE)
+                # "<LOD" in a cell or title opens a tag and shows blank. Runs on every exit; its own
+                # errors must not replace the analysis' error.
+                on.exit(tryCatch(.safeResultLabels(self$results), error = function(e) NULL), add = TRUE)
                 # A failed optional sub-analysis is a WARNING notice naming it (.subAnalysisFailed);
                 # analysis-wide input checks reject(). Last run's notices go before anything is computed.
                 private$.resetSubAnalysisNotices()
@@ -17283,8 +17339,11 @@ agreementClass <- if (requireNamespace("jmvcore")) {
                                 ci <- quantile(alpha_boots, c(kripp_alpha_level / 2, 1 - kripp_alpha_level / 2), na.rm = TRUE)
 
                                 # Add CI values to list
-                                values_list$ci_lower <- ci[1]
-                                values_list$ci_upper <- ci[2]
+                                const_boot <- !isTRUE(diff(range(ci)) > 1e-10)
+                                values_list$ci_lower <- if (const_boot) "" else ci[1]
+                                values_list$ci_upper <- if (const_boot) "" else ci[2]
+                                krippTable$setNote("const_boot", if (const_boot)
+                                    .("Bootstrap confidence intervals are left blank for rows whose resamples had zero variance (for example, perfect agreement); a zero-width interval does not quantify sampling uncertainty."))
                             }
 
                             # Interpretation (Krippendorff 2004 thresholds)

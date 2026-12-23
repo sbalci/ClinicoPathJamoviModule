@@ -70,6 +70,14 @@ kappaSizePropsLookDecimalComma <- function(raw) {
     length(v) > 0 && all(is.finite(v)) && all(v > 0 & v < 1)
 }
 
+# TRUE when the proportions were typed as percentages: a "%" sign, or positive values that add
+# up to 100 ("20, 80"). A decimal comma ("0,20 0,80" also adds up to 100) is not a percentage.
+kappaSizePropsLookPercent <- function(raw, values) {
+    if (grepl("%", raw, fixed = TRUE)) return(TRUE)
+    length(values) > 1 && all(is.finite(values)) && all(values > 0) &&
+        abs(sum(values) - 100) <= 0.1 && !kappaSizePropsLookDecimalComma(raw)
+}
+
 # Syntax pane. jmvcore's sourcify() wraps a string in quotes without escaping it, and the options
 # of an analysis opened from an .omv/.omt reach it unchecked: jamovi copies the saved options
 # through as they are, so ANY option, not only the free-text props, can hold a string or a list.

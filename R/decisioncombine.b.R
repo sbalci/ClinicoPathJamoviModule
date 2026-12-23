@@ -3854,6 +3854,11 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                 table_df$rowType <- factor(table_df$rowType,
                                            levels = unique(table_df$rowType))
 
+                # The label room below must not produce a "120%" tick.
+                rate_breaks <- function(limits) {
+                    at <- scales::extended_breaks()(limits)
+                    at[at > -1e-9 & at < 1 + 1e-9]
+                }
                 p <- ggplot2::ggplot(table_df, ggplot2::aes(x = .data$sens, y = .data$spec)) +
                     ggplot2::geom_point(ggplot2::aes(size = .data$youden, colour = .data$rowType)) +
                     ggplot2::geom_text(data = label_df, ggplot2::aes(label = .data$label),
@@ -3861,10 +3866,10 @@ decisioncombineClass <- if (requireNamespace("jmvcore")) {
                     # Room for labels at 100% sensitivity or specificity, and no clipping at
                     # the panel edge (three "Parallel" labels were cut in half).
                     ggplot2::scale_x_continuous(
-                        labels = scales::percent_format(),
+                        labels = scales::percent_format(), breaks = rate_breaks,
                         expand = ggplot2::expansion(mult = c(0.08, 0.3))) +
                     ggplot2::scale_y_continuous(
-                        labels = scales::percent_format(),
+                        labels = scales::percent_format(), breaks = rate_breaks,
                         expand = ggplot2::expansion(mult = c(0.08, 0.15))) +
                     ggplot2::coord_cartesian(clip = "off") +
                     ggplot2::labs(

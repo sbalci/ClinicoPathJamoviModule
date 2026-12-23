@@ -1639,12 +1639,16 @@ decisioncurveClass <- if (requireNamespace("jmvcore")) R6::R6Class(
                 rule_domain <- if (is.factor(rule_data) && nlevels(rule_data) == 2) {
                     levels(rule_data)
                 } else if (length(rule_levels) == 1 && !is.null(rule_positive) && nzchar(as.character(rule_positive))) {
-                    # Constant numeric/character binary rule after filtering: accept as treat-all/none.
-                    c(as.character(rule_levels), paste0("not_", as.character(rule_levels)))
+                    # Constant rule after filtering: accept as treat-all/none when the positive
+                    # level is the value left or another declared level of the column.
+                    unique(c(as.character(rule_levels),
+                             intersect(as.character(rule_positive), levels(rule_data))))
                 } else {
                     as.character(rule_levels)
                 }
-                if (length(rule_levels) > 2 || length(rule_domain) != 2) {
+                constant_rule <- length(rule_levels) == 1 && !is.null(rule_positive) &&
+                    nzchar(as.character(rule_positive))
+                if (length(rule_levels) > 2 || (length(rule_domain) != 2 && !constant_rule)) {
                     private$.fatal(
                         .("Rule Not Binary"),
                         paste(

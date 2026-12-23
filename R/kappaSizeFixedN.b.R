@@ -372,7 +372,11 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
             # The binary remedy no longer offers a larger alpha: re-run at alpha 0.20 that removed the
             # sparsity in 2 of 103 sparse designs, where doubling n removed it in 48 (VAL-07).
             if (isTRUE(sparse_cells)) {
-                remedy <- if (outcome == 2)
+                # "Enriching" only helps when there is a rare finding: near even prevalence the thin
+                # cell is the disagreement cell, which moving the prevalence further off makes thinner.
+                remedy <- if (outcome == 2 && isTRUE(min_prop > 0.3))
+                    .("Consider enrolling more subjects.")
+                else if (outcome == 2)
                     .("Consider enriching the case series so the rare finding is more common (the calculation assumes the stated prevalence), or enrolling more subjects.")
                 else
                     .("Consider collapsing rare categories or enrolling more subjects.")
@@ -545,6 +549,10 @@ kappaSizeFixedNClass <- if (requireNamespace('jmvcore', quietly=TRUE)) R6::R6Cla
 
             if (!isTRUE(raters %in% 2:6))
                 jmvcore::reject(.("Number of raters must be 2, 3, 4, 5, or 6."), code = NULL)
+
+            # "20%, 80%" and "20, 80": a percentage, not an unreadable number or a decimal comma.
+            if (kappaSizePropsLookPercent(parsed$raw, props4))
+                jmvcore::reject(.("Proportions must be fractions, not percentages: write 0.20, 0.80 rather than 20, 80."), code = NULL)
 
             if (length(props4) == 0 || any(is.na(props4)))
                 jmvcore::reject(
