@@ -11,7 +11,7 @@ txt <- function(html) gsub("\\s+", " ", gsub("<[^>]+>", " ", paste(html, collaps
 verdict_of <- function(res) {
     t <- txt(res$interpretation$content)
     regmatches(t, regexpr(
-        "(Agreement thresholds met, not confirmed|Agreement thresholds met|Moderate sampling|Inadequate sampling|Not adequate for substitution|Insufficient data):", t)) |>
+        "(Agreement not confirmed, the difference changes with the level|Agreement thresholds met, not confirmed|Agreement thresholds met|Moderate sampling|Inadequate sampling|Not adequate for substitution|Insufficient data):", t)) |>
         sub(pattern = ":$", replacement = "")  # labels are sentence case; the colon marks the verdict
 }
 ihc <- function(d, ...) ClinicoPath::ihcheterogeneity(showInterpretation = TRUE, data = d, ...)
@@ -744,7 +744,8 @@ test_that("a 3% offset is never 'material' and is ruled out once the 90% CI fits
     res <- ihc(d, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2")
     expect_equal(verdict_of(res), "Agreement thresholds met")
     # A 3% SCALING changes with the level: about 2.3 points at the top of the range
-    # against a 2.5-point margin (5% of the mean). It is still never material.
+    # against a 2.5-point margin (5% of the mean). Here b1 samples beyond it at the high
+    # end, which has its own verdict since 2026-12-23. It is still never material.
     dm <- data.frame(whole = w, b1 = w * 1.03 * (1 + rnorm(n, 0, 0.04)), b2 = w * 1.03 * (1 + rnorm(n, 0, 0.04)))
     expect_false(verdict_of(ihc(dm, wholesection = "whole", biopsy1 = "b1", biopsy2 = "b2")) == "Not adequate for substitution")
 })

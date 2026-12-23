@@ -620,13 +620,16 @@ test_that("pathagreement handles errors appropriately", {
     )
   )
 
-  # Test with single variable (need at least 2 raters)
-  expect_error(
-    pathagreement(
-      data = pathagreement_two_raters,
-      vars = "Pathologist_A"
-    )
+  # A single rater is an unfinished selection, not an error: the instruction
+  # panel asks for a second rater and no agreement statistic is reported
+  res <- pathagreement(
+    data = pathagreement_two_raters,
+    vars = "Pathologist_A"
   )
+  expect_true(res$todo$visible)
+  expect_match(res$todo$content, "Rater variables: 1/2 minimum", fixed = TRUE)
+  expect_match(res$todo$content, "Select at least 2 rater variables", fixed = TRUE)
+  expect_equal(nrow(res$kappaTable$asDF), 0)
 })
 
 

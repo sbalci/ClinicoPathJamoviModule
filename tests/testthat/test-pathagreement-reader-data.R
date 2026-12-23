@@ -47,12 +47,21 @@ test_that("ordinal boundaries respect common declared order and metadata mapping
   expect_equal(p$rows, 2:3)
   expect_equal(p$metadata_n, 1L)
   expect_equal(p$ids, c("C1", "C2"))
-  # Removing metadata rows never redefines the declared clinical ordering.
-  expect_equal(p$scale, lv)
+  # "Absent" occurs only in the metadata row, so it is not a clinical category
+  # (OncoPath 1.2.0, as in .dropMetadataRows); the order of the others is kept.
+  expect_equal(p$scale, c("Weak", "Strong"))
+  expect_equal(unname(p$calls), matrix(c(TRUE, NA, TRUE, TRUE), 2))
   o$nearCutoffLevels <- "Weak; Strong"
   expect_equal(.paReaderPrepare(d, o)$near, p$near)
   o$ordinalCutoff <- "Absent"
-  expect_true(.paReaderPrepare(d, o)$ready)
+  expect_error(.paReaderPrepare(d, o), "Unknown ordinal boundary")
+  # A declared category that no row uses is not metadata: it keeps its place and
+  # can be the boundary, while the real metadata value "GYN" is dropped.
+  d[c("a", "b")] <- lapply(d[c("a", "b")], function(x)
+    ordered(c("GYN", as.character(x[2:3])), c("GYN", lv)))
+  p <- .paReaderPrepare(d, o)
+  expect_true(p$ready)
+  expect_equal(p$scale, lv)
   d$b <- factor(d$b, levels = lv, ordered = FALSE)
   expect_error(.paReaderPrepare(d, o), "ordered factors")
 })
@@ -66,5 +75,5 @@ test_that("unknown labels, incompatible ordinal scales and missing clusters fail
   expect_error(.paReaderPrepare(d, o), "available levels")
   d$a <- ordered(d$a, c("Y", "N")); d$b <- ordered(d$b, c("N", "Y"))
   expect_error(.paReaderPrepare(d, list(readerWorkflow = "ordinal_cutoff", vars = c("a", "b"),
-    ordinalCutoff = "Y")), "same declared")
+    ordinalCutoff = "Y")), "one shared category order, but a places Y before N while b places N before Y", fixed = TRUE)
 })
